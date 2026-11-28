@@ -30,6 +30,23 @@ TopoDraw is ported as orkpdf's own module (`src/draw/`), keeping TopoDraw's page
 | Keep editable (vector art + drawing data in the PDF, never painted twice) or flatten | Done, unit tested on rotated pages |
 | Blank drawing page / new blank drawing | Done |
 | Page tools that move pages wait until drawings are flattened | Done (limitation, see below) |
-| Still to port: lasso, handwriting to text, tables, templates, icons, format painter, presenter mode, draw.io / Visio export | Next |
+| TopoDraw 2.9.2 review fixes (DR292-001..015) that apply to orkpdf: quote-aware TSV, 200 × 30 table limit with a message, short rows padded, table pasted into a selected box goes inside it, paste and format painter skip locked items, exports include only visible items, draw.io export with pictures only, SVG bounds include stroke width, arrow-pen head, eraser cuts long two-point strokes, lasso skips locked items and brings boxes inside picked boxes, lasso resize, right-angle lines route round boxes, highlighter/arrow strokes keep their kind when copied | Done, unit tested |
+| Tables (tool, cell editing with Tab/Enter, rows/columns, header, Excel paste) | Done |
+| Pictures and icons (insert PNG/JPEG/SVG/WebP/GIF, paste screenshots, resize keeping shape, saved as PDF images) | Done |
+| Lasso, format painter, lock in place, copy / cut / paste of drawn items, CLI output pasted in a fixed-width font | Done |
+| Templates: ring, spine and leaf, MPLS path, 4G / 5G core, PTP tree | Done |
+| Presenter mode: full screen, laser pointer, Tab clean screen, arrow keys | Done |
+| Exports: SVG, PNG, draw.io (visible items only) | Done |
+| Handwriting to text | Done where Windows offers recognition (feature-detected; button is disabled otherwise) |
+| Drawing words (box names, fields, labels, notes, table cells) in the global search | Done |
+
+## Fonts and languages (Edit milestone; same engine for Draw text)
+
+Requirement from Adeeb: font choices and languages, and fonts that behave like Microsoft Word.
+
+- Font list = fonts installed on the PC (read from the Windows Fonts folder, no admin) plus bundled open fonts (Inter, Noto Sans / Serif / Mono).
+- Languages: bundled Noto for Latin, Greek, Cyrillic, Bengali, Arabic (right to left), Devanagari. Chinese, Japanese and Korean use the PC's own fonts (bundling them adds about 60 MB).
+- Word-style Font group: family, size, grow / shrink, bold, italic, underline, strikethrough, superscript / subscript, text colour, highlight, clear formatting; per-word bold / italic. Font dialog with character spacing. Paragraph group: alignment, line spacing, indents.
+- Fonts embedded as subsets (only the characters used). Replaces the standard-font "?" limitation below.
 
 Limitation: rotate, remove and reorder pages are blocked while a file has editable drawings; flatten first. Text in flattened drawings uses the PDF standard fonts, so characters outside Western European ones are saved as "?" (editable data keeps them).

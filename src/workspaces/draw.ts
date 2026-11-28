@@ -1,36 +1,45 @@
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
 // an SVG layer in page points. Tool keys work like TopoDraw's and never animate.
 import { state, controller, renderer, refresh } from '../app/state';
-import { esc, $, toast } from '../app/dom';
+import { esc, $, toast, download } from '../app/dom';
 import { icons } from '../ui/icons';
 import { drawings } from '../draw/store';
-import { toPrims, toSvg, linkRoute } from '../draw/display';
-import { uid, bbOf, type DPage, type DBox, type Shape, type DLink } from '../draw/model';
+import { toPrims, toSvg, linkRoute, cellRect, ROW_H } from '../draw/display';
+import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
+import {
+  copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
+  TEMPLATES, template, exportSvg, exportDrawio, drawnBounds, anchorOf, tableSize, type Clip, type Fmt, type TemplateId,
+} from '../draw/features';
+import { present } from './present';
 import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geometry';
 import { saveDrawingsOp, withoutArt } from '../draw/pdf';
 import { PDFDocument } from 'pdf-lib';
 
 const PT = 96 / 72;
-type Tool = 'select' | 'box' | 'circle' | 'router' | 'text' | 'note' | 'line' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp';
+type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'text' | 'note' | 'table' | 'line' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint';
 const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'select', key: 'v', label: 'Select', svg: '<path d="m4 3 7 17 2-7 7-2z"/>' },
+  { id: 'lasso', key: 'q', label: 'Lasso', svg: '<path d="M12 4c5 0 8 2.5 8 5.5S16 15 12 15s-8-2.5-8-5.5S7 4 12 4z" stroke-dasharray="3 2"/><path d="M6 13c-1 2 0 4 2 5"/>' },
   { id: 'box', key: 'b', label: 'Box', svg: '<rect x="4" y="6" width="16" height="12" rx="2"/>' },
   { id: 'circle', key: 'c', label: 'Circle', svg: '<circle cx="12" cy="12" r="8"/>' },
   { id: 'router', key: 'r', label: 'Router', svg: '<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8 12h8M14 10l2 2-2 2"/>' },
   { id: 'text', key: 't', label: 'Text', svg: '<path d="M5 5h14M12 5v14"/>' },
   { id: 'note', key: 'n', label: 'Note', svg: '<path d="M4 4h16v12l-4 4H4z"/><path d="M16 20v-4h4"/>' },
+  { id: 'table', key: 'g', label: 'Table', svg: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>' },
   { id: 'line', key: 'l', label: 'Line', svg: '<path d="M3 5h5v5H3zM16 14h5v5h-5z"/><path d="M8 7.5h4v9h4"/>' },
   { id: 'pen', key: 'd', label: 'Pen', svg: '<path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/>' },
   { id: 'hl', key: 'h', label: 'Highlight', svg: '<path d="m9 15 6-6 3 3-6 6H9z"/><path d="M4 21h8"/>' },
   { id: 'arrow', key: 'a', label: 'Arrow pen', svg: '<path d="M5 19 19 5M10 5h9v9"/>' },
   { id: 'erase', key: 'e', label: 'Eraser', svg: '<path d="m7 21-4-4L15 5l4 4L9 19"/><path d="M7 21h13"/>' },
   { id: 'stamp', key: 's', label: 'Stamp', svg: '<circle cx="12" cy="12" r="8"/><path d="M11 9h1.5v7"/>' },
+  { id: 'paint', key: 'f', label: 'Format', svg: '<rect x="4" y="3" width="14" height="6" rx="1.5"/><path d="M18 6h2v5h-8v3"/><rect x="10.5" y="14" width="3" height="7" rx="1"/>' },
 ];
 const COLORS = ['#1F5FD6', '#16181D', '#5B6270', '#E5484D', '#1E8E5A', '#B54708', '#6B47D6'];
 
 const ui = {
   tool: 'select' as Tool, sel: new Set<string>(), color: '#1F5FD6', width: 2, elbow: true,
   showDrawing: true, showNotes: true, mode: 'editable' as 'editable' | 'flatten',
+  fmt: null as Fmt | null, clip: null as Clip | null, clipText: '', pasteN: 0,
 };
 
 let root: HTMLElement;
@@ -59,7 +68,17 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="undo" title="Ctrl+Z">${icons.undo}Undo</button>
       <button class="tool press" data-act="redo" title="Ctrl+Y">${icons.redo}Redo</button>
       <div class="sep"></div>
+      <button class="tool press" data-act="picture" title="Insert a picture or icon (or paste one)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button>
+      <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>Templates</button>
+        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}"><b>${t.label}</b><span>${t.hint}</span></button>`).join('')}</div></div>
+      <div class="sep"></div>
       <button class="tool press" data-act="blank">${icons.plus}Blank page</button>
+      <div class="menuwrap"><button class="tool press" data-act="menu-export" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>Export</button>
+        <div class="menu" role="menu" data-menu="export" hidden>
+          <button role="menuitem" data-export="svg"><b>SVG picture</b><span>Sharp at any size</span></button>
+          <button role="menuitem" data-export="png"><b>PNG picture</b><span>For chat and email</span></button>
+          <button role="menuitem" data-export="drawio"><b>draw.io file</b><span>Opens in diagrams.net and Visio importers</span></button></div></div>
+      <button class="tool press" data-act="present" title="Present this page (Tab hides notes, arrows change page, Esc ends)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>Present</button>
     </div>
     <div class="body">
       <div class="drawnav"><button class="iconbtn press" data-act="prev" aria-label="Previous page">${icons.back}</button><span class="pg"></span><button class="iconbtn press" data-act="next" aria-label="Next page" style="transform:scaleX(-1)">${icons.back}</button></div>
@@ -73,6 +92,12 @@ export function mountDraw(el: HTMLElement) {
     if (!b) return;
     if (b.dataset.tool) { setTool(b.dataset.tool as Tool); return; }
     const a = b.dataset.act;
+    if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
+    if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio'); return; }
+    if (a?.startsWith('menu-')) { toggleMenu(a.slice(5), b); return; }
+    closeMenus();
+    if (a === 'picture') void pickPicture();
+    if (a === 'present') present({ docId: docId(), page: pageIndex(), notes: ui.showNotes });
     if (a === 'undo') drawings.undo(docId());
     if (a === 'redo') drawings.redo(docId());
     if (a === 'blank') void addBlankPage();
@@ -97,12 +122,20 @@ export function mountDraw(el: HTMLElement) {
     refresh('chrome', 'status');
   });
   document.addEventListener('keydown', onKey, true);
+  document.addEventListener('copy', onCopy);
+  document.addEventListener('cut', onCut);
+  document.addEventListener('paste', onPaste);
+  document.addEventListener('pointerdown', outsideMenu, true);
   setTool(ui.tool);
   void loadBackground();
 }
 
 export function unmountDraw() {
   document.removeEventListener('keydown', onKey, true);
+  document.removeEventListener('copy', onCopy);
+  document.removeEventListener('cut', onCut);
+  document.removeEventListener('paste', onPaste);
+  document.removeEventListener('pointerdown', outsideMenu, true);
   unsub?.(); unsub = null;
 }
 
@@ -128,16 +161,34 @@ async function loadBackground() {
 function setTool(t: Tool) {
   ui.tool = t;
   root.querySelectorAll<HTMLElement>('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
-  svg.style.cursor = t === 'select' ? 'default' : t === 'erase' ? 'cell' : 'crosshair';
+  svg.style.cursor = t === 'select' ? 'default' : t === 'erase' ? 'cell' : t === 'paint' ? 'copy' : 'crosshair';
+  if (t === 'paint') {
+    // With something selected, its format is picked up straight away.
+    const one = ui.sel.size === 1 ? formatOf(page(), [...ui.sel][0]) : null;
+    ui.fmt = one;
+    toast(one ? 'Format picked up. Click items to paint it on; Esc stops.' : 'Click an item to pick up its format, then click others to paint it on.');
+  }
+  if (root.querySelector('.drawpanel')) panel();
 }
 
 function paint() {
   const p = page();
   let s = toSvg(toPrims(p, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel);
   // resize handles for one selected box
-  const one = ui.sel.size === 1 ? p.boxes.find(b => ui.sel.has(b.id)) : null;
+  const oneId = ui.sel.size === 1 ? [...ui.sel][0] : '';
+  const ob = p.boxes.find(b => b.id === oneId), op = p.pics.find(i => i.id === oneId);
+  const one = ob && !ob.lock ? bbOf(ob) : op && !op.lock ? { left: op.x, right: op.x + op.w, top: op.y, bottom: op.y + op.h } : null;
+  if (ui.sel.size > 1) {
+    // dashed frame round a group selection, so a lasso pick is visible
+    const ids = [...ui.sel].map(id => anchorOf(p, id)).filter(Boolean);
+    if (ids.length > 1) {
+      const sub: DPage = { ...p, boxes: p.boxes.filter(b => ui.sel.has(b.id)), texts: p.texts.filter(b => ui.sel.has(b.id)), notes: [], links: [], ink: p.ink.filter(b => ui.sel.has(b.id)), tables: p.tables.filter(b => ui.sel.has(b.id)), pics: p.pics.filter(b => ui.sel.has(b.id)) };
+      const g = drawnBounds(sub, { notes: true, drawing: true });
+      if (g) s += `<rect class="marquee" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" pointer-events="none"/>`;
+    }
+  }
   if (one && ui.tool === 'select') {
-    const bb = bbOf(one), r = 4 / state.zoom;
+    const bb = one, r = 4 / state.zoom;
     s += [[bb.left, bb.top], [bb.right, bb.top], [bb.left, bb.bottom], [bb.right, bb.bottom]]
       .map(([x, y], i) => `<rect class="handle" data-handle="${i}" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>`).join('');
   }
@@ -147,7 +198,8 @@ function paint() {
 // ---------------------------------------------------------------- pointer handling
 type Drag =
   | { k: 'move'; start: Pt; orig: DPage; moved: boolean }
-  | { k: 'resize'; id: string; corner: number; orig: DBox }
+  | { k: 'resize'; id: string; corner: number; bb: { left: number; right: number; top: number; bottom: number }; pic: boolean }
+  | { k: 'lasso'; pts: Pt[]; el: SVGPathElement }
   | { k: 'marquee'; start: Pt; el: SVGRectElement }
   | { k: 'ink'; pts: [number, number, number][]; el: SVGPathElement; timer: number; snapped: boolean }
   | { k: 'link'; from: DBox; start: Pt; el: SVGLineElement }
@@ -173,7 +225,11 @@ function wirePointer() {
     const t = ui.tool;
     if (t === 'select') {
       const h = target?.getAttribute('data-handle');
-      if (h != null) { const b = p.boxes.find(x => ui.sel.has(x.id))!; drag = { k: 'resize', id: b.id, corner: Number(h), orig: structuredClone(b) }; return; }
+      if (h != null) {
+        const id = [...ui.sel][0], b = p.boxes.find(x => x.id === id), pic = p.pics.find(x => x.id === id);
+        const bb = b ? bbOf(b) : { left: pic!.x, right: pic!.x + pic!.w, top: pic!.y, bottom: pic!.y + pic!.h };
+        drag = { k: 'resize', id, corner: Number(h), bb, pic: !!pic }; return;
+      }
       const id = target?.getAttribute('data-id');
       if (id) {
         if (e.shiftKey) ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id);
@@ -186,6 +242,30 @@ function wirePointer() {
         drag = { k: 'marquee', start: pt, el };
       }
       paint(); panel(); return;
+    }
+    if (t === 'lasso') {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      el.setAttribute('class', 'marquee'); svg.append(el);
+      ui.sel.clear();
+      drag = { k: 'lasso', pts: [pt], el };
+      return;
+    }
+    if (t === 'paint') {
+      const id = target?.getAttribute('data-id');
+      if (!id) return;
+      if (!ui.fmt) { ui.fmt = formatOf(p, id); toast(ui.fmt ? 'Format picked up. Click items to paint it on; Esc stops.' : 'That item has no format to copy.'); return; }
+      const f = ui.fmt;
+      let ok = false;
+      change(q => { ok = applyFormat(q, id, f); });
+      if (!ok) toast('That item is locked, so its format was left alone.');
+      return;
+    }
+    if (t === 'table') {
+      const tb = makeTable([['Name', 'Value', ''], ['', '', ''], ['', '', '']], pt.x, pt.y);
+      tb.cols = [90, 90, 90];
+      change(q => q.tables.push(tb));
+      setTool('select'); select(tb.id); editCell(tb.id, 0, 0);
+      return;
     }
     if (t === 'box' || t === 'circle' || t === 'router') { placeBox(t === 'router' ? 'router' : t, pt); return; }
     if (t === 'stamp') {
@@ -223,13 +303,26 @@ function wirePointer() {
       drag.moved = true;
       livePreview(movedCopy(drag.orig, dx, dy));
     } else if (drag.k === 'resize') {
-      const o = drag.orig, bb = bbOf(o);
-      const left = drag.corner % 2 === 0 ? Math.min(pt.x, bb.right - 12) : bb.left, right = drag.corner % 2 === 1 ? Math.max(pt.x, bb.left + 12) : bb.right;
-      const top = drag.corner < 2 ? Math.min(pt.y, bb.bottom - 10) : bb.top, bottom = drag.corner >= 2 ? Math.max(pt.y, bb.top + 10) : bb.bottom;
+      const rz = drag, bb = rz.bb;
+      let left = drag.corner % 2 === 0 ? Math.min(pt.x, bb.right - 12) : bb.left, right = drag.corner % 2 === 1 ? Math.max(pt.x, bb.left + 12) : bb.right;
+      let top = drag.corner < 2 ? Math.min(pt.y, bb.bottom - 10) : bb.top, bottom = drag.corner >= 2 ? Math.max(pt.y, bb.top + 10) : bb.bottom;
       const prev = structuredClone(page());
-      const b = prev.boxes.find(x => x.id === o.id)!;
-      Object.assign(b, { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top });
+      if (rz.pic) {
+        // pictures keep their shape unless Shift is held
+        const pic = prev.pics.find(x => x.id === rz.id)!;
+        if (!e.shiftKey) {
+          const ratio = (bb.bottom - bb.top) / (bb.right - bb.left), w = right - left, h = w * ratio;
+          if (rz.corner < 2) top = bottom - h; else bottom = top + h;
+        }
+        Object.assign(pic, { x: left, y: top, w: right - left, h: bottom - top });
+      } else {
+        const b = prev.boxes.find(x => x.id === rz.id)!;
+        Object.assign(b, { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top });
+      }
       livePreview(prev);
+    } else if (drag.k === 'lasso') {
+      drag.pts.push(pt);
+      drag.el.setAttribute('d', 'M' + drag.pts.map(q => `${q.x} ${q.y}`).join(' L') + ' Z');
     } else if (drag.k === 'marquee') {
       const x = Math.min(pt.x, drag.start.x), y = Math.min(pt.y, drag.start.y);
       const m = drag;
@@ -254,7 +347,19 @@ function wirePointer() {
     const d = drag; drag = null;
     const pt = toPage(e);
     if (d.k === 'move') { if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
-    else if (d.k === 'resize') { const live = livePage; livePage = null; if (live) change(q => { const b = q.boxes.find(x => x.id === d.id); const n = live.boxes.find(x => x.id === d.id); if (b && n) Object.assign(b, { x: n.x, y: n.y, w: n.w, h: n.h }); }); }
+    else if (d.k === 'resize') {
+      const live = livePage; livePage = null;
+      if (live) change(q => {
+        const b = q.boxes.find(x => x.id === d.id) ?? q.pics.find(x => x.id === d.id);
+        const n = live.boxes.find(x => x.id === d.id) ?? live.pics.find(x => x.id === d.id);
+        if (b && n) Object.assign(b, { x: n.x, y: n.y, w: n.w, h: n.h });
+      });
+    }
+    else if (d.k === 'lasso') {
+      d.el.remove();
+      if (d.pts.length > 4) ui.sel = lassoPick(page(), d.pts);
+      setTool('select'); paint(); panel();
+    }
     else if (d.k === 'marquee') {
       const x1 = Math.min(pt.x, d.start.x), x2 = Math.max(pt.x, d.start.x), y1 = Math.min(pt.y, d.start.y), y2 = Math.max(pt.y, d.start.y);
       const p = page(), inside = (x: number, y: number) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
@@ -262,6 +367,7 @@ function wirePointer() {
       p.texts.forEach(t => inside(t.x, t.y) && ui.sel.add(t.id));
       p.notes.forEach(n => inside(n.x, n.y) && ui.sel.add(n.id));
       p.ink.forEach(k => k.pts.every(q => inside(q[0], q[1])) && ui.sel.add(k.id));
+      [...p.tables, ...p.pics].forEach(x => { const a = anchorOf(p, x.id); if (a && inside(a.x, a.y)) ui.sel.add(x.id); });
       d.el.remove(); paint(); panel();
     } else if (d.k === 'link') {
       d.el.remove();
@@ -287,7 +393,10 @@ function wirePointer() {
   svg.addEventListener('pointercancel', end);
   svg.addEventListener('dblclick', e => {
     const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
-    if (id) editText(id);
+    if (!id) return;
+    const tb = page().tables.find(t => t.id === id);
+    if (tb) { const pt = toPage(e), c = cellAt(tb, pt); if (c) editCell(id, c.r, c.c); return; }
+    editText(id);
   });
 }
 
@@ -305,7 +414,9 @@ function movedCopy(src: DPage, dx: number, dy: number): DPage {
   for (const b of p.boxes) if (ui.sel.has(b.id) && !b.lock) { b.x += dx; b.y += dy; }
   for (const t of p.texts) if (ui.sel.has(t.id)) { t.x += dx; t.y += dy; }
   for (const n of p.notes) if (ui.sel.has(n.id)) { n.x += dx; n.y += dy; }
-  for (const k of p.ink) if (ui.sel.has(k.id)) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
+  for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
+  for (const t of p.tables) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
+  for (const i of p.pics) if (ui.sel.has(i.id) && !i.lock) { i.x += dx; i.y += dy; }
   return p;
 }
 
@@ -320,9 +431,11 @@ function trySnap(pts: [number, number, number][]): boolean {
 }
 
 function eraseAt(pt: Pt) {
-  const p = page();
-  const hit = p.ink.find(k => distToPolyline(pt, k.pts) < 6);
-  if (hit) change(q => { q.ink = q.ink.filter(k => k.id !== hit.id); });
+  const p = page(), r = 6;
+  const hit = p.ink.find(k => !k.lock && distToPolyline(pt, k.pts) < r + 4);
+  if (!hit) return;
+  const parts = eraseStroke(hit, pt, r);
+  if (parts) change(q => { const i = q.ink.findIndex(k => k.id === hit.id); if (i >= 0) q.ink.splice(i, 1, ...parts); });
 }
 
 function placeBox(shape: Shape, pt: Pt) {
@@ -370,6 +483,208 @@ function editText(id: string) {
   };
 }
 
+function cellAt(t: DTable, pt: Pt) {
+  const r = Math.floor((pt.y - t.y) / ROW_H(t));
+  let x = t.x, c = -1;
+  for (let i = 0; i < t.cols.length; i++) { if (pt.x >= x && pt.x < x + t.cols[i]) { c = i; break; } x += t.cols[i]; }
+  return r >= 0 && r < t.rows.length && c >= 0 ? { r, c } : null;
+}
+
+/** Edits one table cell in place. Tab moves to the next cell, Enter to the cell below. */
+function editCell(id: string, r: number, c: number) {
+  const t = page().tables.find(x => x.id === id);
+  if (!t || t.lock) return;
+  const ta = $<HTMLTextAreaElement>('.inplace', root)!, f = PT * state.zoom, box = cellRect(t, r, c);
+  Object.assign(ta.style, { left: `${box.x * f}px`, top: `${box.y * f}px`, width: `${Math.max(box.w, 60) * f}px` });
+  ta.value = t.rows[r][c]; ta.hidden = false; ta.focus({ preventScroll: true }); ta.select();
+  const done = (save: boolean, next?: { r: number; c: number }) => {
+    ta.hidden = true; ta.onblur = null; ta.onkeydown = null;
+    const v = ta.value.replace(/\n/g, ' ');
+    if (save && v !== t.rows[r][c]) change(q => { const x = q.tables.find(y => y.id === id); if (x) x.rows[r][c] = v; });
+    if (next) editCell(id, next.r, next.c);
+  };
+  ta.onblur = () => done(true);
+  ta.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') done(false);
+    else if (e.key === 'Tab') { e.preventDefault(); const n = c + (e.shiftKey ? -1 : 1); const nr = n >= t.cols.length ? r + 1 : n < 0 ? r - 1 : r, nc = (n + t.cols.length) % t.cols.length; done(true, nr >= 0 && nr < t.rows.length ? { r: nr, c: nc } : undefined); }
+    else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(true, r + 1 < t.rows.length ? { r: r + 1, c } : undefined); }
+  };
+}
+
+// ---------------------------------------------------------------- clipboard: drawn items, Excel tables, CLI text, pictures
+const typingIn = (t: EventTarget | null) => !!(t as HTMLElement | null)?.matches?.('input, textarea, select, [contenteditable]');
+const active = () => state.workspace === 'draw' && !!state.activeDoc && root?.isConnected;
+
+function onCopy(e: ClipboardEvent) {
+  if (!active() || typingIn(e.target) || !ui.sel.size) return;
+  e.preventDefault();
+  ui.clip = copyItems(page(), ui.sel); ui.pasteN = 0;
+  // other apps get the words; orkpdf keeps the items themselves
+  ui.clipText = clipWords(ui.clip);
+  e.clipboardData?.setData('text/plain', ui.clipText);
+}
+function onCut(e: ClipboardEvent) {
+  if (!active() || typingIn(e.target) || !ui.sel.size) return;
+  onCopy(e); deleteSelected();
+}
+const clipWords = (c: Clip) => [...c.page.boxes.map(b => b.text), ...c.page.texts.map(t => t.text), ...c.page.tables.map(t => t.rows.map(r => r.join('\t')).join('\n'))].filter(Boolean).join('\n') || ' ';
+
+async function onPaste(e: ClipboardEvent) {
+  if (!active() || typingIn(e.target)) return;
+  const dt = e.clipboardData;
+  if (!dt) return;
+  e.preventDefault();
+  const at = pasteSpot();
+  const img = [...dt.items].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
+  if (img) { await addPicture(img, at); return; }
+  const text = dt.getData('text/plain');
+  if (ui.clip && text === ui.clipText) {
+    const n = ++ui.pasteN, clip = ui.clip;
+    let ids: string[] = [];
+    change(q => { ids = pasteClip(q, clip, 16 * n, 16 * n); });
+    ui.sel = new Set(ids); paint(); panel();
+    return;
+  }
+  if (!text.trim()) return;
+  pasteText(text, at);
+}
+
+function pasteText(text: string, at: Pt) {
+  const kind = classifyText(text);
+  const selBox = ui.sel.size === 1 ? page().boxes.find(b => ui.sel.has(b.id) && !b.lock) : undefined;
+  if (kind.k === 'table') {
+    const t = makeTable(kind.rows, at.x, at.y, 10, pageW - 40);
+    if (kind.cut) toast(kind.cut);
+    change(q => { const b = selBox && q.boxes.find(x => x.id === selBox.id); if (b) tableIntoBox(t, b); q.tables.push(t); });
+    select(t.id);
+  } else {
+    const id = uid('DT:'), mono = kind.k === 'cli';
+    change(q => q.texts.push({ id, text: kind.text, x: at.x, y: at.y, size: mono ? 8 : 12, mono, color: '#16181D' }));
+    select(id);
+    if (mono) toast('Pasted as command output in a fixed-width font, so the columns stay lined up.');
+  }
+}
+
+/** Pastes land near the middle of the visible part of the page. */
+function pasteSpot(): Pt {
+  const v = $('.drawstage', root)!.getBoundingClientRect(), r = svg.getBoundingClientRect();
+  const cx = Math.max(r.left, Math.min(r.right, v.left + v.width / 3)), cy = Math.max(r.top, Math.min(r.bottom, v.top + v.height / 3));
+  const at = { x: ((cx - r.left) / r.width) * pageW, y: ((cy - r.top) / r.height) * pageH };
+  // step below anything already sitting there, so two pastes never land on top of each other
+  const p = page(), one = (id: string): DPage => ({ ...p, boxes: p.boxes.filter(x => x.id === id), texts: p.texts.filter(x => x.id === id), notes: [], links: [], ink: [], tables: p.tables.filter(x => x.id === id), pics: p.pics.filter(x => x.id === id) });
+  const ids = [...p.boxes, ...p.texts, ...p.tables, ...p.pics].map(x => x.id);
+  for (let guard = 0; guard < 30; guard++) {
+    const hit = ids.map(id => drawnBounds(one(id), { notes: true, drawing: true })).find(g => g && at.x >= g.x - 4 && at.x <= g.x + g.w && at.y >= g.y - 4 && at.y <= g.y + g.h + 4);
+    if (!hit) break;
+    at.y = hit.y + hit.h + 14;
+  }
+  return at;
+}
+
+// ---------------------------------------------------------------- pictures and icons
+const MAX_PIC_BYTES = 8 * 1024 * 1024;
+function pickPicture() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg';
+  input.onchange = () => { const f = input.files?.[0]; if (f) void addPicture(f, pasteSpot()); };
+  input.click();
+}
+
+async function addPicture(file: Blob, at: Pt) {
+  if (file.size > MAX_PIC_BYTES) { toast('That picture is larger than 8 MB. Make it smaller and try again.', 'bad'); return; }
+  let src: string, w: number, h: number;
+  try { ({ src, w, h } = await toEmbeddable(file)); }
+  catch { toast('That picture could not be read.', 'bad'); return; }
+  // fit within a third of the page, keep its shape
+  const max = Math.min(pageW, pageH) / 2.5, k = Math.min(1, max / Math.max(w, h));
+  const id = uid('DP:');
+  change(q => q.pics.push({ id, x: at.x, y: at.y, w: w * k, h: h * k, src }));
+  setTool('select'); select(id);
+}
+
+/** PDFs take PNG and JPEG directly; other formats (SVG icons, WebP, GIF) are drawn to PNG first. */
+async function toEmbeddable(file: Blob): Promise<{ src: string; w: number; h: number }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    let w = img.naturalWidth || 256, h = img.naturalHeight || 256;
+    if (file.type === 'image/png' || file.type === 'image/jpeg') {
+      const src = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); });
+      return { src, w: w * 0.75, h: h * 0.75 };
+    }
+    const scale = Math.min(4, 1024 / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    return { src: c.toDataURL('image/png'), w: w * 0.75, h: h * 0.75 };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------------------------------------------------------------- templates, exports, menus
+function insertTemplate(id: TemplateId) {
+  const clip = template(id, pageW / 2, pageH / 2, ui.color);
+  let ids: string[] = [];
+  change(q => { ids = pasteClip(q, clip, 0, 0); });
+  setTool('select'); ui.sel = new Set(ids); paint(); panel();
+  toast(`${TEMPLATES.find(t => t.id === id)?.label} added. Double-click any box to rename it.`);
+}
+
+async function exportAs(kind: 'svg' | 'png' | 'drawio') {
+  const p = page(), opts = { notes: ui.showNotes, drawing: ui.showDrawing };
+  const base = (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, '') + `-p${pageIndex() + 1}`;
+  const enc = (s: string) => new TextEncoder().encode(s);
+  if (kind === 'drawio') { download(`${base}.drawio`, enc(exportDrawio(p, opts, base)), 'application/xml'); return; }
+  const s = exportSvg(p, opts);
+  if (!s) { toast('Nothing visible to export on this page.'); return; }
+  if (kind === 'svg') { download(`${base}.svg`, enc(s), 'image/svg+xml'); return; }
+  const img = new Image();
+  img.src = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
+  try {
+    await img.decode();
+    const k = 3, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+    if (blob) download(`${base}.png`, new Uint8Array(await blob.arrayBuffer()), 'image/png');
+  } catch { toast('The PNG could not be made. The SVG export still works.', 'bad'); }
+  finally { URL.revokeObjectURL(img.src); }
+}
+
+function toggleMenu(name: string, btn: HTMLElement) {
+  const m = root.querySelector<HTMLElement>(`[data-menu="${name}"]`)!, open = m.hidden;
+  closeMenus();
+  m.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+  if (open) m.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+}
+function closeMenus() {
+  root?.querySelectorAll<HTMLElement>('.menu').forEach(m => (m.hidden = true));
+  root?.querySelectorAll('[aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+const outsideMenu = (e: Event) => { if (!(e.target as Element).closest?.('.menuwrap')) closeMenus(); };
+
+// ---------------------------------------------------------------- handwriting to text (where the system offers it)
+type Recognizer = { startDrawing(h?: object): { addStroke(s: unknown): void; getPrediction(): Promise<{ text: string }[]>; clear(): void }; finish(): void };
+const hwSupported = () => typeof (navigator as unknown as { createHandwritingRecognizer?: unknown }).createHandwritingRecognizer === 'function';
+async function handwritingToText() {
+  const p = page(), strokes = p.ink.filter(k => ui.sel.has(k.id) && k.kind === 'pen');
+  if (!strokes.length) return;
+  try {
+    const nav = navigator as unknown as { createHandwritingRecognizer(c: object): Promise<Recognizer> };
+    const rec = await nav.createHandwritingRecognizer({ languages: ['en'] });
+    const drawing = rec.startDrawing({ recognitionType: 'text' });
+    const W = window as unknown as { HandwritingStroke: new () => { addPoint(p: { x: number; y: number; t: number }): void } };
+    let t = 0;
+    for (const k of strokes) { const s = new W.HandwritingStroke(); for (const q of k.pts) s.addPoint({ x: q[0], y: q[1], t: (t += 8) }); drawing.addStroke(s); }
+    const text = (await drawing.getPrediction())[0]?.text?.trim();
+    rec.finish();
+    if (!text) { toast('The handwriting could not be read. Try writing a little larger.'); return; }
+    const xs = strokes.flatMap(k => k.pts.map(q => q[0])), ys = strokes.flatMap(k => k.pts.map(q => q[1]));
+    const id = uid('DT:'), size = Math.max(9, Math.min(28, (Math.max(...ys) - Math.min(...ys)) * 0.7));
+    const ids = new Set(strokes.map(k => k.id));
+    change(q => { q.ink = q.ink.filter(k => !ids.has(k.id)); q.texts.push({ id, text, x: Math.min(...xs), y: Math.max(...ys), size, color: strokes[0].col }); });
+    select(id);
+  } catch { toast('Handwriting recognition is not available on this computer.', 'bad'); }
+}
+
 // ---------------------------------------------------------------- keyboard (instant, never animated)
 function onKey(e: KeyboardEvent) {
   if (state.workspace !== 'draw' || !state.activeDoc) return;
@@ -382,7 +697,7 @@ function onKey(e: KeyboardEvent) {
   }
   if (typing || mod || e.altKey) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && ui.sel.size) { e.preventDefault(); deleteSelected(); return; }
-  if (e.key === 'Escape') { ui.sel.clear(); setTool('select'); paint(); panel(); return; }
+  if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
   const t = TOOLS.find(x => x.key === e.key.toLowerCase());
   if (t) { e.preventDefault(); setTool(t.id); }
   if (e.key === '[') ui.width = Math.max(1, ui.width - 1);
@@ -397,7 +712,9 @@ function deleteSelected() {
     q.links = q.links.filter(l => !s.has(l.id) && left.has(l.a) && left.has(l.b));
     q.texts = q.texts.filter(t => !s.has(t.id));
     q.notes = q.notes.filter(n => !s.has(n.id));
-    q.ink = q.ink.filter(k => !s.has(k.id));
+    q.ink = q.ink.filter(k => !s.has(k.id) || k.lock);
+    q.tables = q.tables.filter(t => !s.has(t.id) || t.lock);
+    q.pics = q.pics.filter(i => !s.has(i.id) || i.lock);
   });
   ui.sel.clear();
 }
@@ -410,16 +727,31 @@ function panel() {
   const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
   const box = one ? p.boxes.find(b => b.id === one) : undefined;
   const link = one ? p.links.find(l => l.id === one) : undefined;
+  const table = one ? p.tables.find(t => t.id === one) : undefined;
+  const pic = one ? p.pics.find(i => i.id === one) : undefined;
+  const inkSel = p.ink.filter(k => ui.sel.has(k.id) && k.kind === 'pen');
+  const lockRow = (locked: boolean | undefined) => `<label class="layer"><input type="checkbox" data-lock ${locked ? 'checked' : ''}> Lock in place</label>`;
   const sw = (cur: string | undefined) => `<div class="swatches">${COLORS.map(c => `<button class="swatch-sm press" data-color="${c}" aria-label="Colour ${c}" aria-pressed="${(cur || '').toLowerCase() === c.toLowerCase()}" style="background:${c}"></button>`).join('')}</div>`;
   let props = '';
   if (box) {
     const rows = Object.entries(box.props || {});
     props = `<section><h2>${esc(box.text || 'Box')}</h2>
-      <label class="frow">Shape <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch'] as Shape[]).map(s => `<option ${box.shape === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      <label class="frow">Shape <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).map(s => `<option ${box.shape === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <div class="frow">Colour ${sw(box.color)}</div>
       <h3>Fields</h3><p class="hint">Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.</p>
       <div class="fields">${rows.map(([k, v], i) => `<div class="field"><input data-pk="${i}" value="${esc(k)}" aria-label="Field name"><input data-pv="${i}" value="${esc(v)}" aria-label="Field value"><button class="iconbtn" data-pdel="${i}" aria-label="Remove field">${icons.close}</button></div>`).join('')}</div>
-      <button class="secondary press" data-padd>Add field</button></section>`;
+      <button class="secondary press" data-padd>Add field</button>${lockRow(box.lock)}</section>`;
+  } else if (table) {
+    const s = tableSize(table);
+    props = `<section><h2>Table</h2>
+      <div class="frow">Rows <span class="stepper"><button class="iconbtn press" data-trow="-1" aria-label="Remove last row">−</button><b>${table.rows.length}</b><button class="iconbtn press" data-trow="1" aria-label="Add row">+</button></span></div>
+      <div class="frow">Columns <span class="stepper"><button class="iconbtn press" data-tcol="-1" aria-label="Remove last column">−</button><b>${table.cols.length}</b><button class="iconbtn press" data-tcol="1" aria-label="Add column">+</button></span></div>
+      <label class="layer"><input type="checkbox" data-theader ${table.header ? 'checked' : ''}> First row is a header</label>
+      ${lockRow(table.lock)}
+      <p class="hint">Double-click a cell to type; Tab moves to the next one. Paste cells from Excel to make a table (up to 200 rows and 30 columns). ${Math.round(s.w)} × ${Math.round(s.h)} pt.</p></section>`;
+  } else if (pic) {
+    props = `<section><h2>Picture</h2>${lockRow(pic.lock)}
+      <p class="hint">Drag a corner to resize; it keeps its shape unless you hold Shift. Saved into the PDF as a picture.</p></section>`;
   } else if (link) {
     props = `<section><h2>Line</h2>
       <div class="frow">Route <div class="seg" role="radiogroup"><button role="radio" data-route="" aria-checked="${!link.curve}">Straight</button><button role="radio" data-route="elbow" aria-checked="${link.curve === 'elbow'}">Right-angle</button></div></div>
@@ -430,7 +762,9 @@ function panel() {
   } else {
     props = `<section><h2>${TOOLS.find(t => t.id === ui.tool)?.label}</h2><div class="frow">Colour ${sw(ui.color)}</div>
       <div class="frow">New lines <div class="seg" role="radiogroup"><button role="radio" data-newroute="0" aria-checked="${!ui.elbow}">Straight</button><button role="radio" data-newroute="1" aria-checked="${ui.elbow}">Right-angle</button></div></div>
-      <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : 'Tool keys: V select, B box, R router, T text, N note, L line, D pen, H highlight, E eraser, S stamp. Hold the pen still at the end of a stroke to turn a rough shape into a clean one.'}</p></section>`;
+      ${ui.sel.size > 1 ? `<div class="frow">Size <span class="stepper"><button class="secondary press" data-scale="0.9">Smaller</button><button class="secondary press" data-scale="1.1">Larger</button></span></div>` : ''}
+      ${inkSel.length ? `<button class="secondary press" data-hw ${hwSupported() ? '' : 'disabled'}>Turn handwriting into text</button>${hwSupported() ? '' : '<p class="hint">Handwriting recognition is not offered by this computer.</p>'}` : ''}
+      <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : ui.tool === 'paint' ? (ui.fmt ? 'Click items to paint the picked-up format on. Locked items are skipped. Esc stops.' : 'Click an item to pick up its format.') : 'Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.'}</p></section>`;
   }
   const dirty = drawings.isDirty(docId());
   el.innerHTML = `${props}
@@ -467,11 +801,17 @@ function wirePanel() {
     if (ds.padd !== undefined && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.props = { ...(b.props || {}), [`Field ${Object.keys(b.props || {}).length + 1}`]: '' }; });
     if (ds.pdel !== undefined && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b?.props) { const k = Object.keys(b.props)[Number(ds.pdel)]; delete b.props[k]; } });
     if (t.closest('[data-savedraw]')) void saveDrawing();
+    if (ds.hw !== undefined) void handwritingToText();
+    if (ds.scale) { const f = Number(ds.scale), sel = new Set(ui.sel); change(q => { const g = drawnBounds({ ...q, boxes: q.boxes.filter(b => sel.has(b.id)), texts: q.texts.filter(b => sel.has(b.id)), notes: [], links: [], ink: q.ink.filter(b => sel.has(b.id)), tables: q.tables.filter(b => sel.has(b.id)), pics: q.pics.filter(b => sel.has(b.id)) }, { notes: true, drawing: true }); if (g) scaleItems(q, sel, { x: g.x + g.w / 2, y: g.y + g.h / 2 }, f); }); }
+    if (ds.trow && one) change(q => { const x = q.tables.find(y => y.id === one); if (!x) return; if (ds.trow === '1' && x.rows.length < 200) x.rows.push(x.cols.map(() => '')); else if (ds.trow === '-1' && x.rows.length > 1) x.rows.pop(); });
+    if (ds.tcol && one) change(q => { const x = q.tables.find(y => y.id === one); if (!x) return; if (ds.tcol === '1' && x.cols.length < 30) { x.cols.push(80); x.rows.forEach(r => r.push('')); } else if (ds.tcol === '-1' && x.cols.length > 1) { x.cols.pop(); x.rows.forEach(r => r.pop()); } });
   });
   el.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
     if (t.dataset.layer) { if (t.dataset.layer === 'drawing') ui.showDrawing = t.checked; else ui.showNotes = t.checked; paint(); return; }
+    if (t.dataset.lock !== undefined && one) { change(q => { const it = [...q.boxes, ...q.tables, ...q.pics].find(x => x.id === one); if (it) it.lock = t.checked; }); return; }
+    if (t.dataset.theader !== undefined && one) { change(q => { const x = q.tables.find(y => y.id === one); if (x) x.header = t.checked; }); return; }
     if (t.dataset.f === 'shape' && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.shape = t.value as Shape; });
     if ((t.dataset.pk || t.dataset.pv) && one) {
       const rows = [...el.querySelectorAll<HTMLElement>('.field')].map(r => [(r.querySelector('[data-pk]') as HTMLInputElement).value.trim(), (r.querySelector('[data-pv]') as HTMLInputElement).value] as const);

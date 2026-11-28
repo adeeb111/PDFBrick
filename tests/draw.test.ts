@@ -129,3 +129,14 @@ describe('DrawStore', () => {
     expect(s.isDirty('d')).toBe(true);
   });
 });
+
+describe('TopoDraw 2.9.2 routing fix (DR292-015)', () => {
+  it('goes round a box sitting straight between two boxes', () => {
+    const A = box('A', 100, 200), B = box('B', 500, 200), wall = box('W', 300, 200, 80, 200);
+    const r = elbowRoute(A, B, {}, [bbOf(wall)]);
+    const b = bbOf(wall);
+    const hit = r.pts.slice(1).some((q, i) => { const p = r.pts[i];
+      return Math.max(p.x, q.x) > b.left + 2 && Math.min(p.x, q.x) < b.right - 2 && Math.max(p.y, q.y) > b.top + 2 && Math.min(p.y, q.y) < b.bottom - 2; });
+    expect(hit).toBe(false);
+  });
+});

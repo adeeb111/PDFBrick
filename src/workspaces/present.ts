@@ -1,0 +1,76 @@
+// Presenter mode: the page and its drawing full screen, with a laser pointer.
+// Arrow keys / Page keys / click change page, Tab hides notes (clean screen), L toggles the laser,
+// Esc ends. Page changes are instant: they are pressed many times in a talk.
+import { controller, renderer, state, refresh } from '../app/state';
+import { drawings } from '../draw/store';
+import { toPrims, toSvg } from '../draw/display';
+import { withoutArt } from '../draw/pdf';
+
+export function present(o: { docId: string; page: number; notes: boolean }) {
+  let page = o.page, notes = o.notes, laser = true, token = 0;
+  const el = document.createElement('div');
+  el.className = 'present';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Presenting');
+  el.tabIndex = -1;
+  el.innerHTML = `<div class="stage"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div><div class="dot" hidden></div>
+    <div class="hud" role="status"></div>`;
+  document.body.append(el);
+  const img = el.querySelector('img')!, svg = el.querySelector('svg')!, stage = el.querySelector<HTMLElement>('.stage')!;
+  const dot = el.querySelector<HTMLElement>('.dot')!, hud = el.querySelector<HTMLElement>('.hud')!;
+  let hudTimer = 0;
+  const say = (s: string) => { hud.textContent = s; hud.classList.add('on'); clearTimeout(hudTimer); hudTimer = window.setTimeout(() => hud.classList.remove('on'), 1600); };
+
+  async function show() {
+    const my = ++token, rev = controller.current(o.docId), key = `${o.docId}#base`;
+    const doc = await renderer.sync(key, rev.id, await withoutArt(rev.bytes));
+    const pg = doc.doc.pages[page];
+    const W = pg.size.width, H = pg.size.height;
+    const k = Math.min(innerWidth / W, innerHeight / H);
+    Object.assign(stage.style, { width: `${W * k}px`, height: `${H * k}px` });
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = toSvg(toPrims(drawings.page(o.docId, page), { notes, drawing: true }), new Set());
+    const src = await renderer.page(key, page, k * (devicePixelRatio || 1));
+    if (my === token) img.src = src;
+  }
+
+  const go = (d: number) => {
+    const n = controller.current(o.docId).pageCount, next = Math.max(0, Math.min(n - 1, page + d));
+    if (next === page) return;
+    page = next; void show(); say(`Page ${page + 1} of ${n}`);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); end(); return; }
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(1); }
+    if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
+    if (e.key === 'Tab') { e.preventDefault(); notes = !notes; void show(); say(notes ? 'Notes shown' : 'Clean screen: notes hidden'); }
+    if (e.key.toLowerCase() === 'l') { laser = !laser; dot.hidden = !laser; say(laser ? 'Laser on' : 'Laser off'); }
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!laser) return;
+    dot.hidden = false;
+    dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+  };
+  const onClick = (e: MouseEvent) => go(e.clientX > innerWidth / 3 ? 1 : -1);
+  const onResize = () => void show();
+
+  function end() {
+    document.removeEventListener('keydown', onKey, true);
+    removeEventListener('resize', onResize);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    el.remove();
+    state.currentPage = page;
+    refresh('workspace', 'status');
+  }
+  document.addEventListener('keydown', onKey, true);
+  el.addEventListener('pointermove', onMove);
+  el.addEventListener('click', onClick);
+  addEventListener('resize', onResize);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && el.isConnected && fsWasOn) end(); });
+  let fsWasOn = false;
+  el.requestFullscreen?.().then(() => { fsWasOn = true; }).catch(() => {});
+  el.focus({ preventScroll: true });
+  void show();
+  say('Arrows change page · Tab hides notes · L laser · Esc ends');
+}

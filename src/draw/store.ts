@@ -1,6 +1,6 @@
 // Drawing state per document and page, with its own undo history. Each change is one undo step
 // (as in TopoDraw). Drawings reach the PDF only through the Document Controller when saved.
-import { emptyPage, type DPage } from './model';
+import { emptyPage, normalizePage, type DPage } from './model';
 
 interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[]; dirty: boolean }
 
@@ -24,7 +24,8 @@ export class DrawStore {
 
   /** Read-only view of a page (empty if never drawn on). */
   page(docId: string, index: number): DPage {
-    return this.docs.get(docId)?.pages.get(index) ?? emptyPage();
+    const p = this.docs.get(docId)?.pages.get(index);
+    return p ? normalizePage(p) : emptyPage();
   }
 
   allPages(docId: string): Map<number, DPage> { return this.docs.get(docId)?.pages ?? new Map(); }
@@ -42,7 +43,7 @@ export class DrawStore {
     d.undo.push(this.snapshot(d));
     if (d.undo.length > MAX_UNDO) d.undo.shift();
     d.redo = [];
-    const p = structuredClone(d.pages.get(index) ?? emptyPage());
+    const p = normalizePage(structuredClone(d.pages.get(index) ?? emptyPage()));
     fn(p);
     d.pages.set(index, p);
     d.dirty = true;

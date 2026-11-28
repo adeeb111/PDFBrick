@@ -69,3 +69,25 @@
 .layer { display: flex; align-items: center; gap: 8px; }
 .layer.locked { color: var(--muted); }
 .drawpanel .primary[disabled] { opacity: .5; }
+
+/* Draw: menus, steppers */
+.menuwrap { position: relative; }
+.menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 240px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .14), 0 1px 3px rgb(0 0 0 / .08);
+  transform-origin: top left; transition: opacity 150ms var(--ease-out, cubic-bezier(.23,1,.32,1)), transform 150ms var(--ease-out, cubic-bezier(.23,1,.32,1)); }
+@starting-style { .menu:not([hidden]) { opacity: 0; transform: scale(.97); } }
+.menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); outline: none; }
+.menu button b { font-weight: 600; font-size: 13px; }
+.menu button span { font-size: 12px; color: var(--muted); }
+.stepper { display: inline-flex; align-items: center; gap: 8px; }
+.stepper b { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.ink path.marquee { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+/* Presenter */
+.present { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0B0C0F; cursor: none; outline: none; }
+.present .stage { position: relative; background: #FFF; }
+.present .stage img, .present .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.present .dot { position: fixed; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #FF3B30; box-shadow: 0 0 10px 3px rgb(255 59 48 / .55); pointer-events: none; }
+.present .hud { position: fixed; bottom: 24px; left: 50%; translate: -50% 0; padding: 8px 14px; border-radius: 999px; background: rgb(22 24 29 / .86); color: #FFF; font-size: 13px; opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
+.present .hud.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .menu, .present .hud { transition: none; } }

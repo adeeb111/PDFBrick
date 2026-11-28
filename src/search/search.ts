@@ -3,6 +3,8 @@
 import { state, controller, renderer, refresh, type SearchHit } from '../app/state';
 import { switchDoc } from '../app/actions';
 import { scrollToPage, revealActiveHit } from '../workspaces/home';
+import { drawings } from '../draw/store';
+import { drawingTexts } from '../draw/features';
 
 let runId = 0;
 const MAX_HITS = 2000;
@@ -45,6 +47,17 @@ export async function runSearch() {
           });
         }
       }
+      // words in orkpdf drawings (box names, fields, line labels, notes, table cells) are searched too
+      const plain = re ?? new RegExp(s.wholeWord ? `\\b${esc(s.query)}\\b` : esc(s.query), s.matchCase ? 'g' : 'gi');
+      // (once a drawing is in the PDF its words are PDF text, found above, so only unsaved drawings are added)
+      if (drawings.isDirty(d.id)) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {
+        if (hits.length >= MAX_HITS) break;
+        plain.lastIndex = 0;
+        const m = plain.exec(t.text);
+        if (!m || !m[0]) continue;
+        const i = m.index;
+        hits.push({ docId: d.id, page: pg, drawing: true, before: words(t.text.slice(0, i), -5), match: m[0], after: words(t.text.slice(i + m[0].length), 5), rects: [{ x: t.at.x - 4, y: t.at.y - 12, w: Math.max(24, m[0].length * 6.5), h: 16 }] });
+      }
       if (my !== runId) return; // a newer search started
     }
   } catch (e) {
@@ -55,6 +68,8 @@ export async function runSearch() {
   if (hits.length) s.active = 0;
   refresh('search', 'status');
 }
+
+const esc = (q: string) => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function words(t: string, n: number) {
   const w = t.replace(/\s+/g, ' ').trim().split(' ');
