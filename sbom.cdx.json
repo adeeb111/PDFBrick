@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:28fe4226-1dc6-4313-a7d4-48bea65349a4",
+  "serialNumber": "urn:uuid:4ebf3a94-6795-4ec1-b5ad-222f5d4cb5f5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-28T19:22:46.677Z",
+    "timestamp": "2026-11-28T20:23:03.198Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "orkpdf@0.1.0",
+      "bom-ref": "orkpdf@0.3.0",
       "type": "library",
       "name": "orkpdf",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "scope": "required",
       "description": "Offline PDF editing, drawing, automation and inspection workspace",
-      "purl": "pkg:npm/orkpdf@0.1.0",
+      "purl": "pkg:npm/orkpdf@0.3.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -748,6 +748,53 @@
         {
           "license": {
             "id": "OFL-1.1"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@formulajs/formulajs@4.6.1",
+      "type": "library",
+      "name": "@formulajs/formulajs",
+      "version": "4.6.1",
+      "scope": "required",
+      "author": "Formulajs",
+      "description": "JavaScript implementation of most Microsoft Excel formula functions",
+      "purl": "pkg:npm/%40formulajs/formulajs@4.6.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@formulajs/formulajs"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@formulajs/formulajs/-/formulajs-4.6.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/formulajs/formulajs.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/formulajs/formulajs#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/formulajs/formulajs/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4241cf09a1e58c6e12453e5334e201c780a58106322e56e5c2d845e2d24fe46b16109eee0fc7aefb237d4720a5dcd09076958811db496fea67429b9c7b2c2b2c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
           }
         }
       ]
@@ -1736,6 +1783,53 @@
       ]
     },
     {
+      "bom-ref": "bessel@1.0.2",
+      "type": "library",
+      "name": "bessel",
+      "version": "1.0.2",
+      "scope": "required",
+      "author": "SheetJS",
+      "description": "Pure-JS Bessel Functions",
+      "purl": "pkg:npm/bessel@1.0.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/bessel"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/bessel/-/bessel-1.0.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/SheetJS/bessel.git"
+        },
+        {
+          "type": "website",
+          "url": "https://oss.sheetjs.com/bessel/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/SheetJS/bessel/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "025de71c6406a8362aaa29d7850ce6c267114e87bfdd6c81bf837c6997393de7fcc70da7799951f553e2f3849adb726d81672e72ed7c1f1559ae72347e7d9eb7"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "bmp-js@0.1.0",
       "type": "library",
       "name": "bmp-js",
@@ -2338,6 +2432,46 @@
           "license": {
             "id": "MIT"
           }
+        }
+      ]
+    },
+    {
+      "bom-ref": "jstat@1.9.6",
+      "type": "library",
+      "name": "jstat",
+      "version": "1.9.6",
+      "scope": "required",
+      "author": "Trevor Norris",
+      "description": "Statistical Library for JavaScript",
+      "purl": "pkg:npm/jstat@1.9.6",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/jstat"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/jstat/-/jstat-1.9.6.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+ssh://git@github.com/jstat/jstat.git"
+        },
+        {
+          "type": "website",
+          "url": "http://github.com/jstat/jstat"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/jstat/jstat/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "acf06425b2b64e703ca73b3ddd07030cf94a72bb595aeb82a367554744c52ce252c61a9f58e5424a9f1a577fe849b9fee2e638cb0d5446d2e91d079db665dfba"
         }
       ]
     },
@@ -3509,12 +3643,13 @@
   ],
   "dependencies": [
     {
-      "ref": "orkpdf@0.1.0",
+      "ref": "orkpdf@0.3.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",
         "@embedpdf/pdfium@2.15.1",
         "@fontsource-variable/inter@5.3.0",
+        "@formulajs/formulajs@4.6.1",
         "@pdf-lib/fontkit@1.1.1",
         "@tauri-apps/api@2.13.0",
         "@tesseract.js-data/ben@1.0.0",
@@ -3607,6 +3742,13 @@
     {
       "ref": "@fontsource-variable/inter@5.3.0",
       "dependsOn": []
+    },
+    {
+      "ref": "@formulajs/formulajs@4.6.1",
+      "dependsOn": [
+        "bessel@1.0.2",
+        "jstat@1.9.6"
+      ]
     },
     {
       "ref": "@jridgewell/gen-mapping@0.3.13",
@@ -3736,6 +3878,10 @@
       "dependsOn": []
     },
     {
+      "ref": "bessel@1.0.2",
+      "dependsOn": []
+    },
+    {
       "ref": "bmp-js@0.1.0",
       "dependsOn": []
     },
@@ -3785,6 +3931,10 @@
     },
     {
       "ref": "is-url@1.2.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "jstat@1.9.6",
       "dependsOn": []
     },
     {

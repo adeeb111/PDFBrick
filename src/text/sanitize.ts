@@ -7,7 +7,7 @@ const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-d
   'text-align', 'line-height', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
   'border-top', 'border-bottom', 'border-left', 'border-right', 'border-collapse', 'width', 'vertical-align', 'letter-spacing', 'text-indent',
   'list-style-type', 'text-transform', 'white-space'];
-const ATTRS = new Set(['style', 'data-style', 'colspan', 'rowspan', 'src', 'alt', 'width']);
+const ATTRS = new Set(['style', 'data-style', 'data-break', 'data-shade', 'data-header', 'data-banded', 'colspan', 'rowspan', 'src', 'alt', 'width']);
 
 export function sanitizeHtml(html: string): string {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');

@@ -24,7 +24,7 @@ export function mountShell(app: HTMLElement) {
     <header class="titlebar">
       <div class="brand">${icons.logo}orkpdf</div>
       <div class="filetabs" role="tablist" aria-label="Open files"></div>
-      <button class="iconbtn press" data-act="new" aria-label="Open a file" title="Open (Ctrl+O)" style="align-self:center">${icons.plus}</button>
+      <button class="iconbtn press" data-act="newmenu" aria-label="New or open" title="New or open (Ctrl+O opens)" style="align-self:center">${icons.plus}</button>
       <div class="spacer"></div>
       <button class="iconbtn press" data-act="settings" aria-label="Settings" title="Settings" style="align-self:center;margin-right:10px">${icons.settings}</button>
     </header>
@@ -50,6 +50,7 @@ export function mountShell(app: HTMLElement) {
     if (ft) { switchDoc(ft.dataset.doc!); return; }
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'new') void openFiles();
+    if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
     if (act === 'restore') void restoreRecovered();
     if (act === 'discard') void discardRecovered();
@@ -70,7 +71,7 @@ export function mountShell(app: HTMLElement) {
   app.addEventListener('drop', async e => {
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    const pdfs = [...e.dataTransfer.files].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+    const pdfs = [...e.dataTransfer.files].filter(f => /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv)$/i.test(f.name) || f.type === 'application/pdf');
     if (pdfs.length) await openFiles(await readFiles(pdfs));
   });
 
@@ -136,8 +137,14 @@ function mountWorkspace(app: HTMLElement) {
 function mountEmpty(el: HTMLElement) {
   el.innerHTML = `<div class="empty"><div class="drop">
     ${icons.open.replace('class="ico"', 'class="ico" style="width:32px;height:32px;color:var(--accent)"')}
-    <h1>Open a PDF to start</h1><p>Drop files here, or choose them. Nothing leaves this PC.</p>
-    <button class="primary press" data-act="new">Choose files</button></div></div>`;
+    <h1>Open a file to start</h1><p>Drop PDFs, Word, PowerPoint or Excel files here, or start something new. Nothing leaves this PC.</p>
+    <div class="startrow"><button class="primary press" data-act="new">Choose files</button>
+    <button class="secondary press" data-start="doc">Blank document</button><button class="secondary press" data-start="ppt">Blank presentation</button><button class="secondary press" data-start="xls">Blank spreadsheet</button></div></div></div>`;
+  el.querySelector('.startrow')!.addEventListener('click', async e => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-start]')?.dataset.start; if (!k) return;
+    const m = await import('../office/newfile');
+    if (k === 'doc') void m.newDocument(); if (k === 'ppt') void m.newPresentation(); if (k === 'xls') void m.newSpreadsheet();
+  });
   const drop = $('.drop', el)!;
   el.addEventListener('dragenter', () => drop.classList.add('over'));
   el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget as Node)) drop.classList.remove('over'); });

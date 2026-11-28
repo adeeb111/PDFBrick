@@ -1,0 +1,202 @@
+// Spreadsheet formulas: =A1+B2*3, =SUM(A1:A10), =IF(B2>0,"yes","no"), =VLOOKUP(…), =Sheet2!C4 …
+// A small parser and evaluator; the functions themselves come from formula.js (MIT), which
+// follows Excel's behaviour for several hundred functions.
+import * as F from '@formulajs/formulajs';
+
+export type Val = number | string | boolean | null | Err;
+export class Err { constructor(public code: string) {} toString() { return this.code; } }
+export const ERR = { div: new Err('#DIV/0!'), name: new Err('#NAME?'), ref: new Err('#REF!'), val: new Err('#VALUE!'), circ: new Err('#CIRC!'), na: new Err('#N/A') };
+
+export interface Book {
+  /** raw input of a cell (formula text starts with "=") */
+  raw(sheet: string, r: number, c: number): string;
+  sheets(): string[];
+}
+
+// ---------------------------------------------------------------- addresses
+export const colName = (c: number) => { let s = ''; c++; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+export const colIndex = (s: string) => [...s.toUpperCase()].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+export const addr = (r: number, c: number) => `${colName(c)}${r + 1}`;
+export function parseRef(s: string): { r: number; c: number } | null {
+  const m = /^\$?([A-Za-z]{1,3})\$?(\d+)$/.exec(s);
+  return m ? { r: Number(m[2]) - 1, c: colIndex(m[1]) } : null;
+}
+
+// ---------------------------------------------------------------- tokens and parser
+type Tok = { t: 'num'; v: number } | { t: 'str'; v: string } | { t: 'ref'; v: string; sheet?: string } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'bool'; v: boolean } | { t: 'err'; v: string };
+function lex(s: string): Tok[] {
+  const out: Tok[] = []; let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '"') { let j = i + 1, v = ''; while (j < s.length) { if (s[j] === '"' && s[j + 1] === '"') { v += '"'; j += 2; } else if (s[j] === '"') break; else v += s[j++]; } out.push({ t: 'str', v }); i = j + 1; continue; }
+    if (/[0-9.]/.test(c)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i))!; out.push({ t: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
+    if (c === '#') { const m = /^#[A-Z0-9/]+[!?]?/.exec(s.slice(i)); out.push({ t: 'err', v: m?.[0] ?? '#VALUE!' }); i += m?.[0].length ?? 1; continue; }
+    const two = s.slice(i, i + 2);
+    if (two === '<=' || two === '>=' || two === '<>') { out.push({ t: 'op', v: two }); i += 2; continue; }
+    if ('+-*/^&=<>(),:%;'.includes(c)) { out.push({ t: 'op', v: c === ';' ? ',' : c }); i++; continue; }
+    // sheet-qualified reference: 'My sheet'!A1 or Sheet2!A1
+    let m = /^'((?:[^']|'')+)'!(\$?[A-Za-z]{1,3}\$?\d+)/.exec(s.slice(i)) ?? /^([A-Za-z_][\w.]*)!(\$?[A-Za-z]{1,3}\$?\d+)/.exec(s.slice(i));
+    if (m) { out.push({ t: 'ref', v: m[2], sheet: m[1].replace(/''/g, "'") }); i += m[0].length; continue; }
+    m = /^\$?[A-Za-z]{1,3}\$?\d+(?![\w(])/.exec(s.slice(i));
+    if (m) { out.push({ t: 'ref', v: m[0] }); i += m[0].length; continue; }
+    m = /^[A-Za-z_][\w.]*/.exec(s.slice(i));
+    if (m) { const u = m[0].toUpperCase(); out.push(u === 'TRUE' || u === 'FALSE' ? { t: 'bool', v: u === 'TRUE' } : { t: 'name', v: u }); i += m[0].length; continue; }
+    throw ERR.val;
+  }
+  return out;
+}
+
+type Node = { k: 'lit'; v: Val } | { k: 'ref'; r: number; c: number; sheet?: string } | { k: 'range'; a: { r: number; c: number }; b: { r: number; c: number }; sheet?: string } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node } | { k: 'un'; op: string; a: Node };
+
+export function parse(src: string): Node {
+  const t = lex(src); let i = 0;
+  const peek = () => t[i], next = () => t[i++];
+  const isOp = (v: string) => peek()?.t === 'op' && (peek() as { v: string }).v === v;
+  const prec: Record<string, number> = { '=': 1, '<>': 1, '<': 1, '>': 1, '<=': 1, '>=': 1, '&': 2, '+': 3, '-': 3, '*': 4, '/': 4, '^': 5 };
+  const expr = (min = 0): Node => {
+    let a = unary();
+    for (;;) {
+      const tk = peek();
+      if (!tk || tk.t !== 'op' || !(tk.v in prec) || prec[tk.v] < min) return a;
+      next();
+      a = { k: 'bin', op: tk.v, a, b: expr(prec[tk.v] + (tk.v === '^' ? 0 : 1)) };
+    }
+  };
+  const unary = (): Node => {
+    if (isOp('-') || isOp('+')) { const op = (next() as { v: string }).v; return { k: 'un', op, a: unary() }; }
+    let a = primary();
+    while (isOp('%')) { next(); a = { k: 'bin', op: '/', a, b: { k: 'lit', v: 100 } }; }
+    return a;
+  };
+  const primary = (): Node => {
+    const tk = next();
+    if (!tk) throw ERR.val;
+    if (tk.t === 'num' || tk.t === 'str' || tk.t === 'bool') return { k: 'lit', v: tk.v };
+    if (tk.t === 'err') return { k: 'lit', v: new Err(tk.v) };
+    if (tk.t === 'ref') {
+      const a = parseRef(tk.v)!;
+      if (isOp(':')) { next(); const e = next(); if (!e || e.t !== 'ref') throw ERR.ref; return { k: 'range', a, b: parseRef(e.v)!, sheet: tk.sheet }; }
+      return { k: 'ref', ...a, sheet: tk.sheet };
+    }
+    if (tk.t === 'name') {
+      if (!isOp('(')) throw ERR.name;
+      next();
+      const args: Node[] = [];
+      if (!isOp(')')) { do { args.push(isOp(',') || isOp(')') ? { k: 'lit', v: null } : expr()); } while (isOp(',') && next()); }
+      if (!isOp(')')) throw ERR.val;
+      next();
+      return { k: 'fn', name: tk.v, args };
+    }
+    if (tk.t === 'op' && tk.v === '(') { const e = expr(); if (!isOp(')')) throw ERR.val; next(); return e; }
+    throw ERR.val;
+  };
+  const n = expr();
+  if (i < t.length) throw ERR.val;
+  return n;
+}
+
+// ---------------------------------------------------------------- evaluation
+const num = (v: Val): number | Err => (v instanceof Err ? v : v === null || v === '' ? 0 : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'number' ? v : Number.isFinite(Number(v)) ? Number(v) : ERR.val);
+const str = (v: Val) => (v === null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
+
+/** Turns a cell's raw text into a value: numbers, booleans, percentages, otherwise text. */
+export function literal(raw: string): Val {
+  const t = raw.trim();
+  if (t === '') return null;
+  if (/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t) || /^-?\.\d+$/.test(t)) return Number(t.replace(/,/g, ''));
+  if (/^-?\d+(\.\d+)?%$/.test(t)) return Number(t.slice(0, -1)) / 100;
+  if (/^(true|false)$/i.test(t)) return /^true$/i.test(t);
+  return raw;
+}
+
+export class Calc {
+  private cache = new Map<string, Val>();
+  private busy = new Set<string>();
+  private parsed = new Map<string, Node | Err>();
+  constructor(private book: Book) {}
+  reset() { this.cache.clear(); }
+
+  value(sheet: string, r: number, c: number): Val {
+    const key = `${sheet}!${r},${c}`;
+    if (this.cache.has(key)) return this.cache.get(key)!;
+    if (this.busy.has(key)) return ERR.circ;
+    const raw = this.book.raw(sheet, r, c);
+    if (!raw.startsWith('=') || raw.length < 2) { const v = literal(raw); this.cache.set(key, v); return v; }
+    this.busy.add(key);
+    let v: Val;
+    try {
+      let n = this.parsed.get(raw);
+      if (!n) { try { n = parse(raw.slice(1)); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(raw, n); }
+      v = n instanceof Err ? n : this.eval(n, sheet);
+      if (Array.isArray(v)) v = (v as Val[][])[0]?.[0] ?? null;
+    } catch (e) { v = e instanceof Err ? e : ERR.val; }
+    this.busy.delete(key);
+    this.cache.set(key, v);
+    return v;
+  }
+
+  private range(n: Extract<Node, { k: 'range' }>, sheet: string): Val[][] {
+    const s = n.sheet ?? sheet;
+    if (!this.book.sheets().includes(s)) throw ERR.ref;
+    const out: Val[][] = [];
+    for (let r = Math.min(n.a.r, n.b.r); r <= Math.max(n.a.r, n.b.r); r++) { const row: Val[] = []; for (let c = Math.min(n.a.c, n.b.c); c <= Math.max(n.a.c, n.b.c); c++) row.push(this.value(s, r, c)); out.push(row); }
+    return out;
+  }
+
+  private eval(n: Node, sheet: string): Val {
+    switch (n.k) {
+      case 'lit': return n.v;
+      case 'ref': { const s = n.sheet ?? sheet; if (!this.book.sheets().includes(s)) return ERR.ref; return this.value(s, n.r, n.c); }
+      case 'range': return this.range(n, sheet) as unknown as Val;
+      case 'un': { const a = num(this.eval(n.a, sheet)); return a instanceof Err ? a : n.op === '-' ? -a : a; }
+      case 'bin': {
+        const A = this.eval(n.a, sheet), B = this.eval(n.b, sheet);
+        if (A instanceof Err) return A; if (B instanceof Err) return B;
+        if (n.op === '&') return str(A) + str(B);
+        if (['=', '<>', '<', '>', '<=', '>='].includes(n.op)) {
+          const x = typeof A === 'string' && typeof B === 'string' ? A.toLowerCase() : A ?? 0, y = typeof A === 'string' && typeof B === 'string' ? B.toLowerCase() : B ?? 0;
+          return n.op === '=' ? x === y : n.op === '<>' ? x !== y : n.op === '<' ? x < y : n.op === '>' ? x > y : n.op === '<=' ? x <= y : x >= y;
+        }
+        const a = num(A), b = num(B);
+        if (a instanceof Err) return a; if (b instanceof Err) return b;
+        if (n.op === '/' && b === 0) return ERR.div;
+        return n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? a / b : Math.pow(a, b);
+      }
+      case 'fn': {
+        if (n.name === 'IF') { const c = this.eval(n.args[0], sheet); if (c instanceof Err) return c; return this.eval(n.args[(c && c !== 0 && c !== '') ? 1 : 2] ?? { k: 'lit', v: false }, sheet); }
+        if (n.name === 'IFERROR') { const v = this.eval(n.args[0], sheet); return v instanceof Err ? this.eval(n.args[1] ?? { k: 'lit', v: '' }, sheet) : v; }
+        const fn = (F as unknown as Record<string, unknown>)[n.name] ?? (F as unknown as Record<string, Record<string, unknown>>)[n.name.split('.')[0]]?.[n.name.split('.')[1]];
+        if (typeof fn !== 'function') return ERR.name;
+        const args = n.args.map(a => { const v = this.eval(a, sheet); return v instanceof Err ? v : v; });
+        const bad = args.find(a => a instanceof Err);
+        if (bad && !['ISERROR', 'ISERR', 'ISNA', 'IFNA', 'ERROR.TYPE'].includes(n.name)) return bad as Err;
+        try {
+          const r = (fn as (...a: unknown[]) => unknown)(...args.map(a => (a instanceof Err ? new Error(a.code) : a)));
+          if (r instanceof Error) return new Err(r.message?.startsWith('#') ? r.message : '#VALUE!');
+          if (r instanceof Date) return excelDate(r);
+          return (r as Val) ?? null;
+        } catch { return ERR.val; }
+      }
+    }
+  }
+}
+
+/** Dates are numbers of days since 1899-12-30, as in Excel. */
+export const excelDate = (d: Date) => (d.getTime() - Date.UTC(1899, 11, 30)) / 86400000 - d.getTimezoneOffset() / 1440;
+export const fromExcelDate = (n: number) => new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86400000));
+
+export type NumFmt = 'general' | 'number' | 'currency' | 'percent' | 'date' | 'text';
+export function show(v: Val, fmt: NumFmt = 'general'): string {
+  if (v instanceof Err) return v.code;
+  if (v === null) return '';
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  if (typeof v === 'number') {
+    if (fmt === 'number') return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (fmt === 'currency') return v.toLocaleString(undefined, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' });
+    if (fmt === 'percent') return `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+    if (fmt === 'date') return fromExcelDate(v).toISOString().slice(0, 10);
+    return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e10) / 1e10);
+  }
+  return v;
+}

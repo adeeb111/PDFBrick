@@ -1,10 +1,10 @@
-# Testing orkpdf 0.2
+# Testing orkpdf 0.3
 
 ## Get it (no admin rights needed)
 
 1. On GitHub, open **Actions → Windows build → Run workflow**. When it finishes, download the `orkpdf-windows` artifact.
 2. Pick either:
-   - `orkpdf_0.2.0_x64-setup.exe`: installs for your user only.
+   - `orkpdf_0.3.0_x64-setup.exe`: installs for your user only.
    - `orkpdf-portable-win-x64.zip`: unzip and run `orkpdf.exe`.
 3. Windows 10 and 11 already have WebView2. If it is missing, the installer adds it for your user.
 
@@ -14,6 +14,7 @@ To try it in a browser instead: `npm ci`, then `npm run dev`, then open http://l
 
 | Area | Try this |
 | --- | --- |
+| New and Office files | The + button or the start screen: Blank document (type, styles, tables, page numbers, page breaks; Save as Word and PDF), Blank presentation (title slide; add slides with Blank page in Draw; Present; Save as PowerPoint), Blank spreadsheet (type, formulas like =SUM(B2:B4) and =IF(…), AutoSum, bold, fill, number formats, sheets, freeze top row; Save as Excel, CSV, PDF). Open your own .docx, .pptx, .xlsx and .csv files the same way. |
 | Home | Open several PDFs. Use the thumbnails (select, drag to reorder), merge, split, rotate, remove, undo/redo and save. Search across all files with Ctrl+F (match case, whole word, regex). |
 | Edit | Draw a text box. Change the font (installed fonts and the orkpdf fonts), size, bold/italic/underline, colour, highlight, bullets and numbering, alignment, line spacing and styles (Heading 1, Quote…). Type Bengali or Arabic. Insert a table (grid picker), Tab through cells, try table styles, merge cells, add rows and columns. Paste from Word or Excel. Use Edit PDF text to replace a line. Put into PDF, save, and open the file in another reader. |
 | Draw | Shapes, lines (right-angle), pens, tables, pictures, lasso, format painter, templates, export (SVG, PNG, draw.io), Present (Tab, L, arrows). |
@@ -24,6 +25,8 @@ To try it in a browser instead: `npm ci`, then `npm run dev`, then open http://l
 | Recovery | Make a change, kill orkpdf, reopen it. |
 
 ## Known limits
+
+- **Office files:** basic Word, PowerPoint and Excel features only. Tracked changes, comments, charts, SmartArt, animations, pivot tables and macros are not supported; complex files open simplified. Spreadsheets have no charts.
 
 - **Phone link:** if your PC's firewall or your Wi-Fi keeps devices apart (common on office and guest networks), the phone can't connect. Allowing it may need your IT team.
 - **Office to PDF:** uses Microsoft Office or LibreOffice installed on the PC; orkpdf does not include them.

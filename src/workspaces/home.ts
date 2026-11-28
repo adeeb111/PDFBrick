@@ -23,6 +23,7 @@ export function mountHome(el: HTMLElement) {
     <div class="toolbar" role="toolbar" aria-label="Home tools">
       ${toolBtn('open', icons.open, 'Open')}
       ${toolBtn('save', icons.save, 'Save')}
+      ${toolBtn('saveas', icons.save, 'Save as', 'title="Save as PDF, Word, PowerPoint or Excel" aria-haspopup="menu"')}
       ${toolBtn('undo', icons.undo, 'Undo', 'title="Ctrl+Z"')}
       ${toolBtn('redo', icons.redo, 'Redo', 'title="Ctrl+Y"')}
       <div class="sep"></div>
@@ -50,6 +51,7 @@ export function mountHome(el: HTMLElement) {
     if (a.startsWith('tool:')) return void runTool(a.slice(5));
     if (a === 'open') return void openFiles();
     if (a === 'save') return void saveActive();
+    if (a === 'saveas') return void saveAsMenu(b);
     if (a === 'phone') return void import('../phone/link').then(m => m.openPhone());
     if (a === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
     if (a === 'redo' && state.activeDoc) controller.redo(state.activeDoc);
@@ -258,4 +260,18 @@ function renderPanel() {
     <div class="results">${body}</div>
     <footer>Enter next hit · Shift+Enter previous · Esc close</footer>`;
   drawHighlights();
+}
+
+function saveAsMenu(anchor: HTMLElement) {
+  document.querySelector('.newmenu')?.remove();
+  const m = document.createElement('div');
+  m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
+  const r = anchor.getBoundingClientRect();
+  Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
+  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
+  document.body.append(m);
+  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
+  const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+  addEventListener('pointerdown', out, true);
+  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
 }

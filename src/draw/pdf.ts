@@ -85,6 +85,8 @@ export interface TextLayout {
   fonts: Map<string, { bytes: Uint8Array; fakeBold: boolean; fakeItalic: boolean }>;
   /** Draw texts with characters the standard fonts lack → the embedded font key to use */
   textFont: Map<string, string>;
+  /** Extra art per page that is drawn but not stored (a flowing document's later pages). */
+  pageArt?: Map<number, Prim[]>;
 }
 export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Map(), textFont: new Map() });
 
@@ -176,13 +178,15 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
   const reg = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold), mono = await doc.embedFont(StandardFonts.Courier);
   const n = doc.getPageCount();
   const pairs: PDFRef[] = [];
-  for (const [i, dp] of pages) {
-    if (i < 0 || i >= n || isEmpty(dp)) continue;
+  const all = new Map(pages);
+  for (const i of layout.pageArt?.keys() ?? []) if (!all.has(i)) all.set(i, { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
+  for (const [i, dp] of all) {
+    if (i < 0 || i >= n || (isEmpty(dp) && !layout.pageArt?.get(i)?.length)) continue;
     const page = doc.getPage(i);
     const before = new Set(contentRefs(page).map(r => r.toString()));
     const names = { reg: page.node.newFontDictionary('OrkF', reg.ref), bold: page.node.newFontDictionary('OrkFB', bold.ref), mono: page.node.newFontDictionary('OrkFM', mono.ref) };
     const gs = page.node.newExtGState('OrkGS', doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: 0.35, ca: 0.35 })));
-    const prims = toPrims(dp).flatMap(p => (p.t === 'frame' ? layout.frames.get(p.id) ?? [] : [p]));
+    const prims = [...toPrims(dp).flatMap(p => (p.t === 'frame' ? layout.frames.get(p.id) ?? [] : [p])), ...(layout.pageArt?.get(i) ?? [])];
     const pageFonts = new Map<string, PDFName>();
     const ctxFont = (key: string) => {
       const ef = embedded.get(key);

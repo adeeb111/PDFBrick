@@ -19,6 +19,7 @@ orkpdf ships the packages below (production dependencies, exact versions, from `
 | @embedpdf/models | 2.15.1 | MIT |
 | @embedpdf/pdfium | 2.15.1 | MIT |
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
+| @formulajs/formulajs | 4.6.1 | MIT |
 | @jridgewell/gen-mapping | 0.3.13 | MIT |
 | @jridgewell/remapping | 2.3.5 | MIT |
 | @pdf-lib/fontkit | 1.1.1 | MIT |
@@ -40,6 +41,7 @@ orkpdf ships the packages below (production dependencies, exact versions, from `
 | acorn | 8.19.0 | MIT |
 | aria-query | 5.3.1 | Apache-2.0 |
 | axobject-query | 4.1.0 | Apache-2.0 |
+| bessel | 1.0.2 | Apache-2.0 |
 | bmp-js | 0.1.0 | MIT |
 | clsx | 2.1.1 | MIT |
 | csstype | 3.2.4 | MIT |
@@ -53,6 +55,7 @@ orkpdf ships the packages below (production dependencies, exact versions, from `
 | idb-keyval | 6.3.0 | Apache-2.0 |
 | is-reference | 3.0.3 | MIT |
 | is-url | 1.2.4 | MIT |
+| jstat | 1.9.6 | see package |
 | locate-character | 3.0.0 | MIT |
 | magic-string | 0.30.21 | MIT |
 | node-fetch | 2.7.0 | MIT |
