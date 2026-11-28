@@ -30,7 +30,7 @@ export async function openPhone() {
     <p class="hint">Scan with the phone's camera. The phone must be on the same Wi-Fi as this PC.</p>
     <div class="qr">${qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true })}</div>
     <p class="hint">Scan paper pages, sign, turn pages and point while presenting, or draw on the open page. Everything is encrypted with a key that only this QR code carries, and the link closes after 10 quiet minutes.</p>
-    <details><summary class="hint">Phone can't connect?</summary><p class="hint">Check both are on the same Wi-Fi (guest and office networks often keep devices apart). Windows Firewall may also block orkpdf; on a work PC your IT team may need to allow it. Address: ${esc(started.ip)}</p></details>
+    <details><summary class="hint">Phone can't connect?</summary><p class="hint">Check both are on the same Wi-Fi (guest and office networks often keep devices apart). Windows Firewall may also block PDFBrick; on a work PC your IT team may need to allow it. Address: ${esc(started.ip)}</p></details>
     <div class="row"><button class="secondary press" data-stop>Stop phone link</button><button class="primary press" data-x>Keep it on and close</button></div></div>`;
   document.body.append(wrap);
   wrap.querySelector('[data-x]')!.addEventListener('click', () => wrap.remove());

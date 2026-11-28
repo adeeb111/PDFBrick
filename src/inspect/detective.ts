@@ -1,4 +1,5 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
+import { ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
@@ -39,7 +40,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const eofs = [...raw.matchAll(/%%EOF/g)].length;
   const sigs = await r.withDoc(bytes, async (e, d) => e.getSignatures(d).toPromise()).catch(() => []);
   const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Saved ${eofs} times on top of itself` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
-  if (sigs.length) rev.push({ level: eofs > sigs.length ? 'warn' : 'ok', title: `${sigs.length} digital signature${sigs.length === 1 ? '' : 's'}`, detail: eofs > sigs.length ? 'The file was saved again after the last signature. What the signer saw may differ from what you see now. orkpdf does not check certificates; verify the signature in Acrobat Reader.' : 'No saves after the last signature. orkpdf does not check certificates; verify them in Acrobat Reader.' });
+  if (sigs.length) rev.push({ level: eofs > sigs.length ? 'warn' : 'ok', title: `${sigs.length} digital signature${sigs.length === 1 ? '' : 's'}`, detail: eofs > sigs.length ? 'The file was saved again after the last signature. What the signer saw may differ from what you see now. PDFBrick does not check certificates; verify the signature in Acrobat Reader.' : 'No saves after the last signature. PDFBrick does not check certificates; verify them in Acrobat Reader.' });
   out.push({ id: 'revisions', title: 'Versions and signatures', findings: rev });
 
   // ---- active content
@@ -58,7 +59,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
   if (acro instanceof PDFDict && acro.get(PDFName.of('XFA'))) xfa = true;
   const docJs = await r.withDoc(bytes, async (e, d) => e.getDocumentJavaScriptActions(d).toPromise()).catch(() => []);
-  act.push({ level: js || docJs.length ? 'warn' : 'ok', title: js || docJs.length ? `JavaScript: ${Math.max(js, docJs.length)} script${Math.max(js, docJs.length) === 1 ? '' : 's'}` : 'No JavaScript', detail: js || docJs.length ? 'Scripts can run when the file opens or when you click. orkpdf never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
+  act.push({ level: js || docJs.length ? 'warn' : 'ok', title: js || docJs.length ? `JavaScript: ${Math.max(js, docJs.length)} script${Math.max(js, docJs.length) === 1 ? '' : 's'}` : 'No JavaScript', detail: js || docJs.length ? 'Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
   if (openAction || aa) act.push({ level: 'note', title: 'Does something when opened', detail: 'The file asks the reader to jump somewhere or run an action as it opens.' });
   if (launch) act.push({ level: 'warn', title: `${launch} action${launch === 1 ? '' : 's'} that open files or programs`, detail: 'A click could try to start a program. Treat this file with care.' });
   if (submit) act.push({ level: 'note', title: `${submit} form submit action${submit === 1 ? '' : 's'}`, detail: 'Form data can be sent to a web address when you press a button.' });
@@ -87,7 +88,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     const n = off instanceof PDFArray ? off.size() : 0;
     hid.push({ level: n ? 'warn' : 'note', title: n ? `${n} hidden layer${n === 1 ? '' : 's'}` : 'Has layers', detail: n ? 'Some content is switched off and only shows when its layer is turned on.' : 'Content is split into layers; all are on.' });
   }
-  if (doc.catalog.get(PDFName.of('OrkpdfArt'))) hid.push({ level: 'note', title: 'Edited with orkpdf', detail: 'Drawings or replaced text from orkpdf. Replaced PDF text is still in the file under its cover unless it was redacted.' });
+  if (ART_KEYS.some(k => doc.catalog.get(PDFName.of(k)))) hid.push({ level: 'note', title: 'Edited with PDFBrick', detail: 'Drawings or replaced text from PDFBrick. Replaced PDF text is still in the file under its cover unless it was redacted.' });
   if (!hid.length) hid.push({ level: 'ok', title: 'Nothing hidden found', detail: 'No invisible or white text, hidden layers or off-page pictures.' });
   out.push({ id: 'hidden', title: 'Hidden content', findings: hid });
 

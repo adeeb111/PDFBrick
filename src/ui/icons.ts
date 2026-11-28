@@ -2,7 +2,7 @@
 const p = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 
 export const icons = {
-  logo: `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="2" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><circle cx="11" cy="14" r="3"/><path d="M13.2 16.2 16 19"/></svg>`,
+  logo: `<svg class="logo" width="18" height="18" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="200" fill="#A6321F"/><path d="M240 152H600L784 336V872H240Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="72"><path d="M200 400H824M200 640H824M512 400V640"/></g><path d="M600 152V336H784Z" fill="#E8A08A"/></svg>`,
   open: p('<path d="M3 7h6l2 2h10v10H3z"/>'),
   save: p('<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>'),
   merge: p('<path d="M8 3h8v6H8zM8 15h8v6H8z"/><path d="M12 9v6"/>'),

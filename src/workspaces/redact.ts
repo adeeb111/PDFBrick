@@ -104,7 +104,7 @@ function showChecks(rows: string[][], passed: boolean) {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="Redaction check"><h2>${passed ? 'Redacted and checked' : 'Redaction check failed'}</h2>
-    <p class="hint">${passed ? 'orkpdf read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.' : 'Nothing was changed.'}</p>
+    <p class="hint">${passed ? 'PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.' : 'Nothing was changed.'}</p>
     <table><thead><tr><th>Where</th><th>Before</th><th>Result</th></tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="row"><button class="primary press" data-x>Close</button></div></div>`;
   document.body.append(wrap);

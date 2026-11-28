@@ -14,8 +14,8 @@ export function zip(files: Record<string, string | Uint8Array>): Uint8Array {
   return zipSync(out, { level: 6 });
 }
 
-/** The original PDF, kept inside the Office file as a custom part (Office ignores it; orkpdf can read it back). */
-export const ORIGINAL_REL = 'https://orkpdf.org/relationships/original-pdf';
+/** The original PDF, kept inside the Office file as a custom part (Office ignores it; PDFBrick can read it back). */
+export const ORIGINAL_REL = 'urn:pdfbrick:original-pdf';
 
 export function imageSize(b: Uint8Array): { w: number; h: number } {
   if (b[0] === 0x89) { const dv = new DataView(b.buffer, b.byteOffset); return { w: dv.getUint32(16), h: dv.getUint32(20) }; }
@@ -30,4 +30,4 @@ export function imageSize(b: Uint8Array): { w: number; h: number } {
   return { w: 100, h: 100 };
 }
 
-export const coreProps = (title: string) => `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${x(title)}</dc:title><dc:creator>orkpdf</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`;
+export const coreProps = (title: string) => `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${x(title)}</dc:title><dc:creator>PDFBrick</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`;

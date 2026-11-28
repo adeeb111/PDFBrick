@@ -1,4 +1,4 @@
-// Every tool in orkpdf, in toolbox order. To add a tool: add a module under
+// Every tool in PDFBrick, in toolbox order. To add a tool: add a module under
 // src/tools/<group>/ that exports `run`, then one entry here.
 import type { ToolDef } from './types';
 

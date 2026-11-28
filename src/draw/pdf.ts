@@ -13,17 +13,21 @@ import type { Operation } from '../core/controller';
 import { sanitizePage, isEmpty, type DPage } from './model';
 import { toPrims, arrowHead, type Prim } from './display';
 
-const KEY = PDFName.of('OrkpdfDrawing');
-// Pairs of [page ref, content stream ref] for the art orkpdf drew, so a later save can remove it first.
-const ART = PDFName.of('OrkpdfArt');
+const KEY = PDFName.of('PDFBrickDrawing');
+// Pairs of [page ref, content stream ref] for the art PDFBrick drew, so a later save can remove it first.
+const ART = PDFName.of('PDFBrickArt');
+// Names used before the rename (PDFBrick); still read, and replaced on the next save.
+const OLD_KEY = PDFName.of('OrkpdfDrawing'), OLD_ART = PDFName.of('OrkpdfArt');
+/** Catalog keys holding PDFBrick's editable data, current and earlier names. */
+export const DATA_KEYS = ['PDFBrickDrawing', 'OrkpdfDrawing'], ART_KEYS = ['PDFBrickArt', 'OrkpdfArt'];
 void degrees;
 
-/** Reads drawings stored by orkpdf. Returns an empty map if there are none or they are damaged. */
+/** Reads drawings stored by PDFBrick. Returns an empty map if there are none or they are damaged. */
 export async function readDrawings(bytes: Uint8Array): Promise<Map<number, DPage>> {
   const out = new Map<number, DPage>();
   try {
     const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-    const ref = doc.catalog.get(KEY);
+    const ref = doc.catalog.get(KEY) ?? doc.catalog.get(OLD_KEY);
     const obj = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
     if (!(obj instanceof PDFRawStream)) return out;
     const json = JSON.parse(new TextDecoder().decode(decodePDFRawStream(obj).decode()));
@@ -223,9 +227,10 @@ function contentRefs(page: PDFPage): PDFRef[] {
   return [];
 }
 
-/** Removes art an earlier orkpdf save drew, so it is never painted twice or left hidden in the file. */
+/** Removes art an earlier PDFBrick save drew, so it is never painted twice or left hidden in the file. */
 function stripArt(doc: PDFDocument) {
-  const arr = doc.catalog.lookup(ART);
+  for (const key of [ART, OLD_ART]) {
+  const arr = doc.catalog.lookup(key);
   if (arr instanceof PDFArray) {
     const items = arr.asArray();
     for (let k = 0; k + 1 < items.length; k += 2) {
@@ -239,28 +244,31 @@ function stripArt(doc: PDFDocument) {
       doc.context.delete(streamRef);
     }
   }
-  doc.catalog.delete(ART);
+  doc.catalog.delete(key);
+  }
 }
 
-/** A copy of the PDF without orkpdf's drawn art (what the Draw view shows under the editable drawing). */
+/** A copy of the PDF without PDFBrick's drawn art (what the Draw view shows under the editable drawing). */
 export async function withoutArt(bytes: Uint8Array): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  if (!doc.catalog.get(ART)) return bytes;
+  if (!doc.catalog.get(ART) && !doc.catalog.get(OLD_ART)) return bytes;
   stripArt(doc);
   return doc.save();
 }
 
 function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null) {
+  const legacy = doc.catalog.get(OLD_KEY);
+  if (legacy) { if (legacy instanceof PDFRef) doc.context.delete(legacy); doc.catalog.delete(OLD_KEY); }
   const old = doc.catalog.get(KEY);
   if (!pages || ![...pages.values()].some(p => !isEmpty(p))) { if (old instanceof PDFRef) doc.context.delete(old); if (old) doc.catalog.delete(KEY); return; }
-  const json = JSON.stringify({ v: 1, app: 'orkpdf', format: 'topodraw-page', pages: Object.fromEntries([...pages].filter(([, p]) => !isEmpty(p))) });
+  const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', pages: Object.fromEntries([...pages].filter(([, p]) => !isEmpty(p))) });
   const stream = doc.context.flateStream(new TextEncoder().encode(json));
   if (old instanceof PDFRef) doc.context.assign(old, stream); else doc.catalog.set(KEY, doc.context.register(stream));
 }
 
 /**
  * Saves drawings into the document. Both modes draw the art as vector content that every PDF reader
- * shows. "editable" also keeps the drawing data so orkpdf can reopen it; "flatten" makes the art
+ * shows. "editable" also keeps the drawing data so PDFBrick can reopen it; "flatten" makes the art
  * part of the page for good.
  */
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout()): Operation {

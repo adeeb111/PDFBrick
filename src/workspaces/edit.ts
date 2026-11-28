@@ -39,7 +39,7 @@ export function mountEdit(el: HTMLElement) {
     return;
   }
   void defaultFamily().then(f => { baseFamily = f; });
-  try { recentFonts = JSON.parse(localStorage.getItem('orkpdf.recentFonts') || '[]'); } catch { recentFonts = []; }
+  try { recentFonts = JSON.parse(localStorage.getItem('pdfbrick.recentFonts') || '[]'); } catch { recentFonts = []; }
   el.innerHTML = `
     <div class="wribbon" role="toolbar" aria-label="Formatting">
       <div class="rgroup" data-g="font">
@@ -139,7 +139,7 @@ export function mountEdit(el: HTMLElement) {
         <div class="rrow">
           <button class="rb press" data-cmd="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
           <button class="rb press" data-cmd="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
-          <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: orkpdf can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
+          <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: PDFBrick can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
         </div>
         <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button></div>
         <span class="rlabel">Save</span>
@@ -544,7 +544,7 @@ function popHtml(kind: string): string {
       const recent = recentFonts.map(r => fam.find(f => f.family === r)).filter(Boolean) as FontFamily[];
       return `<input class="psearch" placeholder="Find a font" aria-label="Find a font"><div class="plist">
         ${recent.length ? `<h4>Recently used</h4>${recent.map(item).join('')}` : ''}
-        <h4>orkpdf fonts · look the same on every PC</h4>${fam.filter(f => f.source === 'bundled').map(item).join('')}
+        <h4>PDFBrick fonts · look the same on every PC</h4>${fam.filter(f => f.source === 'bundled').map(item).join('')}
         <h4>On this PC</h4>${fam.filter(f => f.source === 'system').map(item).join('') || '<p class="hint">Installed fonts appear here in the desktop app.</p>'}</div>`;
     }
     case 'size': return `<input class="psearch" value="${W.currentFormat()?.size ?? 11}" inputmode="decimal" aria-label="Font size"><div class="plist">${W.SIZES.map(s => `<button class="pitem" data-v="${s}">${s}</button>`).join('')}</div>`;
@@ -594,7 +594,7 @@ function applyPop(kind: string, v: string) {
     return;
   }
   if (!W.restoreSel()) { toast('Click into a text box first.'); return; }
-  if (kind === 'family') { W.fontFamily(v); recentFonts = [v, ...recentFonts.filter(x => x !== v)].slice(0, 5); try { localStorage.setItem('orkpdf.recentFonts', JSON.stringify(recentFonts)); } catch { /* fine */ } }
+  if (kind === 'family') { W.fontFamily(v); recentFonts = [v, ...recentFonts.filter(x => x !== v)].slice(0, 5); try { localStorage.setItem('pdfbrick.recentFonts', JSON.stringify(recentFonts)); } catch { /* fine */ } }
   else if (kind === 'size') W.fontSize(Number(v));
   else if (kind === 'color') { W.color(v); root.style.setProperty('--fc', v); }
   else if (kind === 'hilite') W.highlight(v);

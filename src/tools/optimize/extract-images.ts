@@ -26,7 +26,7 @@ export async function run(ctx: ToolContext) {
       files.push({ name: `${name}.png`, bytes: new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()) });
     } catch { skipped++; }
   }
-  if (!files.length) { ctx.toast(skipped ? `Found ${skipped} picture${skipped === 1 ? '' : 's'} in formats orkpdf can't export yet. PDF to images saves whole pages instead.` : 'No pictures in this file.'); return; }
+  if (!files.length) { ctx.toast(skipped ? `Found ${skipped} picture${skipped === 1 ? '' : 's'} in formats PDFBrick can't export yet. PDF to images saves whole pages instead.` : 'No pictures in this file.'); return; }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);
   ctx.toast(`Saved ${files.length} picture${files.length === 1 ? '' : 's'}${skipped ? `; ${skipped} in unusual formats were skipped` : ''}.`);
 }

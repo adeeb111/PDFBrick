@@ -47,7 +47,7 @@ export async function runSearch() {
           });
         }
       }
-      // words in orkpdf drawings (box names, fields, line labels, notes, table cells) are searched too
+      // words in PDFBrick drawings (box names, fields, line labels, notes, table cells) are searched too
       const plain = re ?? new RegExp(s.wholeWord ? `\\b${esc(s.query)}\\b` : esc(s.query), s.matchCase ? 'g' : 'gi');
       // (once a drawing is in the PDF its words are PDF text, found above, so only unsaved drawings are added)
       if (drawings.isDirty(d.id)) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {

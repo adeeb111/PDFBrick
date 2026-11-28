@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "orkpdf",
+  "productName": "PDFBrick",
   "version": "0.3.0",
-  "identifier": "io.github.adeeb111.orkpdf",
+  "identifier": "io.github.adeeb111.pdfbrick",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "orkpdf",
+        "title": "PDFBrick",
         "width": 1366,
         "height": 768,
         "minWidth": 960,

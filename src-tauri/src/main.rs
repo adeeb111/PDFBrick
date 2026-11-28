@@ -11,5 +11,5 @@ fn main() {
         .manage(phone::Phone::default())
         .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, phone::phone_start, phone::phone_send, phone::phone_stop])
         .run(tauri::generate_context!())
-        .expect("orkpdf failed to start");
+        .expect("PDFBrick failed to start");
 }

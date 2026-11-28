@@ -5,7 +5,7 @@ import { esc, toast, download, readFiles } from '../app/dom';
 import { askForm } from '../app/form';
 import { STEPS, EXAMPLES, type Workflow, type Params } from './steps';
 
-const KEY = 'orkpdf.workflows';
+const KEY = 'pdfbrick.workflows';
 const load = (): Workflow[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return Array.isArray(v) ? v : structuredClone(EXAMPLES); } catch { return structuredClone(EXAMPLES); } };
 const save = (w: Workflow[]) => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { toast('Workflows could not be saved on this computer.', 'bad'); } };
 

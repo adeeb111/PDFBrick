@@ -10,7 +10,7 @@ export function srgbIcc(): Uint8Array {
   const curve = () => { const b = new DataView(new ArrayBuffer(14)); b.setUint32(0, 0x63757276); b.setUint32(8, 1); b.setUint16(12, Math.round(2.2 * 256)); return new Uint8Array(b.buffer); };
   const text = (t: string) => { const b = new Uint8Array(12 + t.length + 1); new DataView(b.buffer).setUint32(0, 0x74657874); for (let i = 0; i < t.length; i++) b[8 + i] = t.charCodeAt(i); return b; };
   const desc = (t: string) => { const b = new Uint8Array(12 + t.length + 1 + 12 + 67 + 3); const v = new DataView(b.buffer); v.setUint32(0, 0x64657363); v.setUint32(8, t.length + 1); for (let i = 0; i < t.length; i++) b[12 + i] = t.charCodeAt(i); return b; };
-  tags.push(['desc', desc('sRGB (orkpdf)')], ['cprt', text('No copyright, use freely')], ['wtpt', xyz(0.9642, 1, 0.8249)],
+  tags.push(['desc', desc('sRGB (PDFBrick)')], ['cprt', text('No copyright, use freely')], ['wtpt', xyz(0.9642, 1, 0.8249)],
     ['rXYZ', xyz(0.4361, 0.2225, 0.0139)], ['gXYZ', xyz(0.3851, 0.7169, 0.0971)], ['bXYZ', xyz(0.1431, 0.0606, 0.7141)],
     ['rTRC', curve()], ['gTRC', curve()], ['bTRC', curve()]);
   const pad = (n: number) => (n + 3) & ~3;
@@ -64,10 +64,10 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   doc.catalog.set(PDFName.of('OutputIntents'), ctxp.obj([ctxp.register(intent)]));
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const esc = (s: string) => s.replace(/[<&>]/g, c => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]!));
-  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(title)}</rdf:li></rdf:Alt></dc:title><xmp:CreateDate>${now}</xmp:CreateDate><xmp:ModifyDate>${now}</xmp:ModifyDate><xmp:CreatorTool>orkpdf</xmp:CreatorTool><pdf:Producer>orkpdf</pdf:Producer></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(title)}</rdf:li></rdf:Alt></dc:title><xmp:CreateDate>${now}</xmp:CreateDate><xmp:ModifyDate>${now}</xmp:ModifyDate><xmp:CreatorTool>PDFBrick</xmp:CreatorTool><pdf:Producer>PDFBrick</pdf:Producer></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
   const meta = ctxp.stream(new TextEncoder().encode(xmp), { Type: 'Metadata', Subtype: 'XML' });
   doc.catalog.set(PDFName.of('Metadata'), ctxp.register(meta));
-  doc.setTitle(title); doc.setProducer('orkpdf'); doc.setCreator('orkpdf'); doc.setModificationDate(new Date());
+  doc.setTitle(title); doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick'); doc.setModificationDate(new Date());
   if (!ctxp.trailerInfo.ID) { const r = crypto.getRandomValues(new Uint8Array(16)); const h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join('')); ctxp.trailerInfo.ID = ctxp.obj([h, h]); }
   const problems = pdfaProblems(doc);
   return { out: await doc.save({ useObjectStreams: false }), problems };

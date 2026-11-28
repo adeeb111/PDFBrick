@@ -54,7 +54,7 @@ async function detective(body: HTMLElement) {
       ${s.rows?.length ? `<details><summary>Show ${s.rows.length} ${s.id === 'fonts' ? 'fonts' : 'pictures'}</summary><table class="dtable"><thead><tr>${s.columns!.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : ''}
     </section>`).join('')}</div>`;
   body.querySelector('[data-save]')!.addEventListener('click', () => {
-    const txt = [`PDF Detective report: ${d.name}`, `Made by orkpdf on ${new Date().toLocaleString()}`, '', ...sections.flatMap(s => [`== ${s.title} ==`, ...s.findings.map(f => `[${f.level.toUpperCase()}] ${f.title}\n    ${f.detail}`), ...(s.rows ?? []).map(r => `    ${r.join(' | ')}`), ''])].join('\n');
+    const txt = [`PDF Detective report: ${d.name}`, `Made by PDFBrick on ${new Date().toLocaleString()}`, '', ...sections.flatMap(s => [`== ${s.title} ==`, ...s.findings.map(f => `[${f.level.toUpperCase()}] ${f.title}\n    ${f.detail}`), ...(s.rows ?? []).map(r => `    ${r.join(' | ')}`), ''])].join('\n');
     download(`${d.name.replace(/\.pdf$/i, '')}-detective.txt`, new TextEncoder().encode(txt), 'text/plain');
   });
 }

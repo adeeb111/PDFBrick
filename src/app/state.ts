@@ -24,7 +24,7 @@ export interface AppState {
 export const controller = new DocumentController();
 export const renderer = new Renderer();
 
-const KEY = 'orkpdf.ui.v1';
+const KEY = 'pdfbrick.ui.v1';
 function loadUi(): Pick<AppState, 'favourites' | 'recentTools' | 'toolView'> {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { favourites: v.favourites ?? ['compress', 'merge'], recentTools: v.recentTools ?? [], toolView: v.toolView ?? 'tiles' }; }
   catch { return { favourites: ['compress', 'merge'], recentTools: [], toolView: 'tiles' }; }

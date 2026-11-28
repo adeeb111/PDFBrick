@@ -22,13 +22,13 @@ export function anchorOf(p: DPage, id: string): Pt | null {
 }
 
 // ---------------------------------------------------------------- clipboard
-export interface Clip { kind: 'orkpdf-drawing'; page: DPage }
+export interface Clip { kind: 'pdfbrick-drawing'; page: DPage }
 
 export function copyItems(p: DPage, sel: Set<string>): Clip {
   const pick = <T extends { id: string }>(a: T[]) => structuredClone(a.filter(x => sel.has(x.id)));
   const boxes = pick(p.boxes), ids = new Set(boxes.map(b => b.id));
   return {
-    kind: 'orkpdf-drawing',
+    kind: 'pdfbrick-drawing',
     page: {
       boxes, texts: pick(p.texts), notes: pick(p.notes), ink: pick(p.ink), tables: pick(p.tables), pics: pick(p.pics), frames: pick(p.frames), covers: [],
       // a line goes with the copy only when both its boxes do
@@ -207,7 +207,7 @@ export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD
     bc.forEach(b => link(gm, b, { curve: 'elbow', arrow: 'to' }));
     [[-230, 0], [-70, 0], [70, 1], [230, 1]].forEach(([x, k], i) => link(bc[k], box(`Slave ${i + 1}`, x, 120, 'box', 80, 34), { curve: 'elbow', arrow: 'to' }));
   }
-  return { kind: 'orkpdf-drawing', page: p };
+  return { kind: 'pdfbrick-drawing', page: p };
 }
 
 // ---------------------------------------------------------------- exports (visible items only)
@@ -238,7 +238,7 @@ export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }):
 const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, '&#xa;');
 
 /** draw.io (diagrams.net) file. Works for pages with only pictures or areas too (DR292). */
-export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean }, name = 'orkpdf drawing'): string {
+export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean }, name = 'PDFBrick drawing'): string {
   const on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing);
   const cells: string[] = [];
   const shapeStyle: Record<string, string> = { box: 'rounded=1;', circle: 'ellipse;', router: 'rounded=1;arcSize=40;', server: 'shape=process;', switch: 'shape=process;', cloud: 'ellipse;shape=cloud;', stamp: 'ellipse;' };
@@ -251,7 +251,7 @@ export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean 
     cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(html)}" style="text;html=1;overflow=fill;" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y}" width="${s.w}" height="${s.h}" as="geometry"/></mxCell>`);
   }
   for (const i of p.pics) if (on(i.layer)) cells.push(`<mxCell id="${xmlEsc(i.id)}" value="" style="shape=image;aspect=fixed;image=${i.src.replace(';base64', '')};" vertex="1" parent="1"><mxGeometry x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" as="geometry"/></mxCell>`);
-  return `<mxfile host="orkpdf"><diagram name="${xmlEsc(name)}"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>`;
+  return `<mxfile host="PDFBrick"><diagram name="${xmlEsc(name)}"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel></diagram></mxfile>`;
 }
 
 // ---------------------------------------------------------------- search

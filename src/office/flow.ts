@@ -1,6 +1,6 @@
-// Word-style documents in orkpdf. The whole body is one flowing text box on page 0; when it is
+// Word-style documents in PDFBrick. The whole body is one flowing text box on page 0; when it is
 // put into the PDF it is laid out once and cut into pages at line boundaries, so text never
-// splits across a page edge. The editable body stays in the PDF, so orkpdf reopens it as a document.
+// splits across a page edge. The editable body stays in the PDF, so PDFBrick reopens it as a document.
 import { PDFDocument } from 'pdf-lib';
 import type { DPage, DFrame } from '../draw/model';
 import type { Prim } from '../draw/display';

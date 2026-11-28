@@ -1,13 +1,14 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
-// hidden layers, hidden text, orkpdf's editable data, earlier versions — then checked again.
+// hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
+import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFHexString, decodePDFRawStream } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
 
 export interface CleanOptions {
   metadata: boolean; scripts: boolean; attachments: boolean; comments: boolean; layers: boolean;
-  hiddenText: boolean; orkpdf: boolean; forms: boolean;
+  hiddenText: boolean; pdfbrick: boolean; forms: boolean;
 }
-export const CLEAN_DEFAULTS: CleanOptions = { metadata: true, scripts: true, attachments: true, comments: false, layers: true, hiddenText: true, orkpdf: true, forms: false };
+export const CLEAN_DEFAULTS: CleanOptions = { metadata: true, scripts: true, attachments: true, comments: false, layers: true, hiddenText: true, pdfbrick: true, forms: false };
 
 const latin = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
@@ -105,11 +106,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(`${offRefs.size} hidden layer${offRefs.size === 1 ? '' : 's'}`); }
     if (changed && o.hiddenText) removed.push(`Invisible text on ${changed} page${changed === 1 ? '' : 's'} (note: this also removes OCR text layers)`);
   }
-  if (o.orkpdf) { drop(cat, 'OrkpdfDrawing', 'orkpdf editable drawing data (the drawings stay on the pages)'); cat.delete(PDFName.of('OrkpdfArt')); }
+  if (o.pdfbrick) { for (const k of DATA_KEYS) drop(cat, k, 'PDFBrick editable drawing data (the drawings stay on the pages)'); for (const k of ART_KEYS) cat.delete(PDFName.of(k)); }
   const gone = collectGarbage(doc);
   if (gone) removed.push(`${gone} unused object${gone === 1 ? '' : 's'}, including earlier versions of changed content`);
   removed.push('Earlier saved versions (the file is written fresh, in one piece)');
-  doc.setProducer('orkpdf'); doc.setCreator('orkpdf');
+  doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick');
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
   return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed };
 }

@@ -3,7 +3,7 @@
 
 export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array }
 
-const DB = 'orkpdf-recovery', STORE = 'docs';
+const DB = 'pdfbrick-recovery', STORE = 'docs';
 
 function db(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

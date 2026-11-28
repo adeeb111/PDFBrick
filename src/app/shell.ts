@@ -22,7 +22,7 @@ let mounted: Workspace | null = null;
 export function mountShell(app: HTMLElement) {
   app.innerHTML = `<div class="app">
     <header class="titlebar">
-      <div class="brand">${icons.logo}orkpdf</div>
+      <div class="brand">${icons.logo}PDFBrick</div>
       <div class="filetabs" role="tablist" aria-label="Open files"></div>
       <button class="iconbtn press" data-act="newmenu" aria-label="New or open" title="New or open (Ctrl+O opens)" style="align-self:center">${icons.plus}</button>
       <div class="spacer"></div>
@@ -43,7 +43,7 @@ export function mountShell(app: HTMLElement) {
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const ws = el.closest<HTMLElement>('[data-ws]');
-    if (ws) { state.workspace = ws.dataset.ws as Workspace; refresh('chrome', 'workspace', 'doc', 'search'); return; }
+    if (ws) { void goTo(ws.dataset.ws as Workspace); return; }
     const close = el.closest<HTMLElement>('[data-close-doc]');
     if (close) { e.stopPropagation(); void closeDoc(close.dataset.closeDoc!); return; }
     const ft = el.closest<HTMLElement>('[data-doc]');
@@ -109,7 +109,7 @@ function renderChrome(app: HTMLElement) {
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const slot = $('.banner-slot', app)!;
   slot.innerHTML = state.recoveryOffer.length
-    ? `<div class="banner" role="alert">orkpdf closed before ${state.recoveryOffer.map(r => esc(r.name)).join(', ')} ${state.recoveryOffer.length === 1 ? 'was' : 'were'} saved.
+    ? `<div class="banner" role="alert">PDFBrick closed before ${state.recoveryOffer.map(r => esc(r.name)).join(', ')} ${state.recoveryOffer.length === 1 ? 'was' : 'were'} saved.
         <div class="spacer"></div><button class="secondary press" data-act="discard">Discard</button><button class="primary press" data-act="restore">Restore</button></div>` : '';
 }
 
@@ -162,4 +162,15 @@ function renderStatus(app: HTMLElement) {
   s.innerHTML = `<span>Page ${state.currentPage + 1} of ${rev.pageCount}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
     <div class="spacer"></div><span>${esc(rev.label)}</span>
     ${dirty ? '<span>Unsaved changes</span>' : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}Saved</span>`}`;
+}
+
+/** Leaving Edit or Draw on a Word-style document lays its text onto the pages first, so Home,
+ *  Tools and Inspect show what was typed instead of a blank page. */
+async function goTo(next: Workspace) {
+  const id = state.activeDoc, from = state.workspace;
+  if (id && next !== from && (from === 'edit' || from === 'draw') && drawings.isDirty(id)) {
+    const [{ flowFrame }, { commitDrawings }] = await Promise.all([import('../office/flow'), import('../draw/commit')]);
+    if (flowFrame(drawings.allPages(id).get(0))) await commitDrawings(id, 'editable', true);
+  }
+  state.workspace = next; refresh('chrome', 'workspace', 'doc', 'search');
 }
