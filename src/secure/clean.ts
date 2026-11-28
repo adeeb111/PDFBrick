@@ -1,0 +1,115 @@
+// Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
+// hidden layers, hidden text, orkpdf's editable data, earlier versions — then checked again.
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFHexString, decodePDFRawStream } from 'pdf-lib';
+import { collectGarbage } from '../core/gc';
+
+export interface CleanOptions {
+  metadata: boolean; scripts: boolean; attachments: boolean; comments: boolean; layers: boolean;
+  hiddenText: boolean; orkpdf: boolean; forms: boolean;
+}
+export const CLEAN_DEFAULTS: CleanOptions = { metadata: true, scripts: true, attachments: true, comments: false, layers: true, hiddenText: true, orkpdf: true, forms: false };
+
+const latin = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
+const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
+
+/** Removes BT…ET blocks drawn invisibly (render mode 3) and marked content of switched-off layers. */
+function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean): string {
+  let s = src;
+  if (offNames.size) {
+    // /OC /Name BDC … EMC (nested marked content is counted)
+    s = s.replace(/\/OC\s*\/([^\s/<>[\]()]+)\s*BDC/g, (m, n) => (offNames.has(n) ? `\u0000CUT${n}\u0000` : m));
+    let out = '', i = 0;
+    while (i < s.length) {
+      const k = s.indexOf('\u0000CUT', i);
+      if (k < 0) { out += s.slice(i); break; }
+      out += s.slice(i, k);
+      let depth = 1, j = s.indexOf('\u0000', k + 4) + 1;
+      const re = /\b(BDC|BMC|EMC)\b/g; re.lastIndex = j;
+      let m: RegExpExecArray | null;
+      while (depth && (m = re.exec(s))) { if (m[1] === 'EMC') depth--; else depth++; j = re.lastIndex; }
+      i = j;
+    }
+    s = out;
+  }
+  if (hiddenText) s = s.replace(/\bBT\b[\s\S]*?\bET\b/g, block => (/(^|\s)[37]\s+Tr\b/.test(block) ? '' : block));
+  return s;
+}
+
+export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[] }> {
+  let input = bytes;
+  const removed: string[] = [];
+  if (o.forms && flattenForms) { input = await flattenForms(bytes); removed.push('Form fields flattened into the pages'); }
+  const doc = await PDFDocument.load(input, { updateMetadata: false });
+  const ctx = doc.context, cat = doc.catalog;
+  const drop = (d: PDFDict, key: string, what: string) => { if (d.get(PDFName.of(key))) { d.delete(PDFName.of(key)); removed.push(what); } };
+
+  if (o.metadata) {
+    if (ctx.trailerInfo.Info) { ctx.trailerInfo.Info = ctx.register(ctx.obj({})); removed.push('Document properties (title, author, programs, dates)'); }
+    drop(cat, 'Metadata', 'XMP metadata (including edit history)');
+    drop(cat, 'PieceInfo', 'Private application data');
+    for (const p of doc.getPages()) { p.node.delete(PDFName.of('PieceInfo')); p.node.delete(PDFName.of('Metadata')); }
+    const r = crypto.getRandomValues(new Uint8Array(16)), h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join(''));
+    ctx.trailerInfo.ID = ctx.obj([h, h]);
+  }
+  if (o.scripts) {
+    let n = 0;
+    drop(cat, 'OpenAction', 'Action that runs on opening'); drop(cat, 'AA', 'Document event actions');
+    const names = cat.lookup(PDFName.of('Names'));
+    if (names instanceof PDFDict && names.get(PDFName.of('JavaScript'))) { names.delete(PDFName.of('JavaScript')); n++; }
+    for (const [, obj] of ctx.enumerateIndirectObjects()) {
+      if (!(obj instanceof PDFDict)) continue;
+      const a = obj.lookup(PDFName.of('A'));
+      if (a instanceof PDFDict && ['/JavaScript', '/Launch', '/SubmitForm', '/ImportData'].includes(a.get(PDFName.of('S'))?.toString() ?? '')) { obj.delete(PDFName.of('A')); n++; }
+      if (obj.get(PDFName.of('AA'))) { obj.delete(PDFName.of('AA')); n++; }
+      if (obj.get(PDFName.of('JS'))) { obj.delete(PDFName.of('JS')); n++; }
+    }
+    if (n) removed.push(`${n} script or launch action${n === 1 ? '' : 's'}`);
+  }
+  if (o.attachments) {
+    const names = cat.lookup(PDFName.of('Names'));
+    if (names instanceof PDFDict) drop(names, 'EmbeddedFiles', 'Attached files');
+    drop(cat, 'AF', 'Associated files');
+  }
+  // annotations: comments go when asked; file attachments always go with attachments
+  let annRemoved = 0;
+  for (const p of doc.getPages()) {
+    const annots = p.node.lookup(PDFName.of('Annots'));
+    if (!(annots instanceof PDFArray)) continue;
+    for (let i = annots.size() - 1; i >= 0; i--) {
+      const a = annots.lookup(i);
+      const st = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() : '';
+      const isComment = st && !['/Link', '/Widget'].includes(st);
+      if ((o.comments && isComment) || (o.attachments && st === '/FileAttachment')) { annots.remove(i); annRemoved++; }
+    }
+  }
+  if (annRemoved) removed.push(`${annRemoved} comment${annRemoved === 1 ? '' : 's'} or attachment icon${annRemoved === 1 ? '' : 's'}`);
+  // hidden layers and hidden text inside the page content
+  const offRefs = new Set<string>();
+  const oc = cat.lookup(PDFName.of('OCProperties'));
+  if (o.layers && oc instanceof PDFDict) {
+    const d = oc.lookup(PDFName.of('D')), off = d instanceof PDFDict ? d.lookup(PDFName.of('OFF')) : undefined;
+    if (off instanceof PDFArray) off.asArray().forEach(r => r instanceof PDFRef && offRefs.add(r.toString()));
+  }
+  if (offRefs.size || o.hiddenText) {
+    let changed = 0;
+    for (const p of doc.getPages()) {
+      const props = p.node.Resources()?.lookup(PDFName.of('Properties'));
+      const offNames = new Set<string>();
+      if (props instanceof PDFDict) for (const [k, v] of props.entries()) if (v instanceof PDFRef && offRefs.has(v.toString())) offNames.add(k.toString().slice(1));
+      const c = p.node.get(PDFName.of('Contents'));
+      const refs = c instanceof PDFArray ? c.asArray() : [c];
+      const src = refs.map(r => { const s = r instanceof PDFRef ? ctx.lookup(r) : r; return s instanceof PDFRawStream ? latin(decodePDFRawStream(s).decode()) : ''; }).join('\n');
+      const cleaned = cleanStream(src, offNames, o.hiddenText);
+      if (cleaned !== src) { p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(enc(cleaned)))); changed++; }
+    }
+    if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(`${offRefs.size} hidden layer${offRefs.size === 1 ? '' : 's'}`); }
+    if (changed && o.hiddenText) removed.push(`Invisible text on ${changed} page${changed === 1 ? '' : 's'} (note: this also removes OCR text layers)`);
+  }
+  if (o.orkpdf) { drop(cat, 'OrkpdfDrawing', 'orkpdf editable drawing data (the drawings stay on the pages)'); cat.delete(PDFName.of('OrkpdfArt')); }
+  const gone = collectGarbage(doc);
+  if (gone) removed.push(`${gone} unused object${gone === 1 ? '' : 's'}, including earlier versions of changed content`);
+  removed.push('Earlier saved versions (the file is written fresh, in one piece)');
+  doc.setProducer('orkpdf'); doc.setCreator('orkpdf');
+  if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
+  return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed };
+}
