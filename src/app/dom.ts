@@ -1,0 +1,82 @@
+/** Escapes text from files, file names or search input before it goes into HTML. */
+export const esc = (s: unknown) =>
+  String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
+
+export function toast(message: string, kind: 'ok' | 'bad' = 'ok') {
+  let box = $('.toasts');
+  if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }
+  const el = document.createElement('div');
+  el.className = `toast ${kind === 'bad' ? 'bad' : ''}`;
+  el.textContent = message;
+  box.append(el);
+  // Timer pauses while the window is hidden, so a message is never missed.
+  let left = kind === 'bad' ? 6000 : 3500;
+  let last = Date.now();
+  const tick = () => {
+    const now = Date.now();
+    if (!document.hidden) left -= now - last;
+    last = now;
+    if (left <= 0) { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); }
+    else setTimeout(tick, 250);
+  };
+  setTimeout(tick, 250);
+}
+
+/** Small in-app dialog for one number. Resolves null on cancel. */
+export function askNumber(question: string, initial: number, min: number, max: number): Promise<number | null> {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'dialog-wrap';
+    wrap.innerHTML = `<form class="dialog" role="dialog" aria-modal="true" aria-label="${esc(question)}">
+      <label class="lbl" for="dlg-n">${esc(question)}</label>
+      <input id="dlg-n" type="number" min="${min}" max="${max}" value="${initial}" required>
+      <p class="hint">Between ${min} and ${max}.</p>
+      <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">OK</button></div>
+    </form>`;
+    document.body.append(wrap);
+    const input = $<HTMLInputElement>('input', wrap)!;
+    input.select();
+    const done = (v: number | null) => { wrap.remove(); resolve(v); };
+    $('form', wrap)!.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = Number(input.value);
+      if (!Number.isInteger(v) || v < min || v > max) { input.setCustomValidity(`Enter a whole number from ${min} to ${max}.`); input.reportValidity(); return; }
+      done(v);
+    });
+    input.addEventListener('input', () => input.setCustomValidity(''));
+    $('[data-x]', wrap)!.addEventListener('click', () => done(null));
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); });
+  });
+}
+
+const MAX_FILE = 500 * 1024 * 1024;
+
+export function pickPdfs(multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf,.pdf';
+    input.multiple = multiple;
+    input.onchange = async () => resolve(await readFiles([...(input.files ?? [])]));
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+}
+
+export async function readFiles(files: File[]) {
+  const out: { name: string; bytes: Uint8Array }[] = [];
+  for (const f of files) {
+    if (f.size > MAX_FILE) { toast(`${f.name} is larger than 500 MB, so it was not opened.`, 'bad'); continue; }
+    out.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+  }
+  return out;
+}
+
+export function download(name: string, bytes: Uint8Array) {
+  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

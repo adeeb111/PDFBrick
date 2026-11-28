@@ -1,0 +1,55 @@
+import { DocumentController } from '../core/controller';
+import { Renderer } from '../engine/pdfium';
+import { loadPrefs, type Prefs } from '../ui/settings';
+
+export type Workspace = 'home' | 'edit' | 'draw' | 'tools' | 'inspect' | 'settings';
+
+export interface SearchHit { docId: string; page: number; before: string; match: string; after: string; rects: { x: number; y: number; w: number; h: number }[] }
+
+export interface AppState {
+  workspace: Workspace;
+  activeDoc: string | null;
+  currentPage: number;
+  selection: number[];
+  zoom: number;
+  search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string };
+  toolQuery: string;
+  toolView: 'tiles' | 'list';
+  favourites: string[];
+  recentTools: string[];
+  prefs: Prefs;
+  recoveryOffer: { key: string; name: string }[];
+}
+
+export const controller = new DocumentController();
+export const renderer = new Renderer();
+
+const KEY = 'orkpdf.ui.v1';
+function loadUi(): Pick<AppState, 'favourites' | 'recentTools' | 'toolView'> {
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { favourites: v.favourites ?? ['compress', 'merge'], recentTools: v.recentTools ?? [], toolView: v.toolView ?? 'tiles' }; }
+  catch { return { favourites: ['compress', 'merge'], recentTools: [], toolView: 'tiles' }; }
+}
+export function saveUi() {
+  try { localStorage.setItem(KEY, JSON.stringify({ favourites: state.favourites, recentTools: state.recentTools, toolView: state.toolView })); } catch { /* not fatal */ }
+}
+
+export const state: AppState = {
+  workspace: 'home', activeDoc: null, currentPage: 0, selection: [], zoom: 1,
+  search: { open: false, query: '', matchCase: false, wholeWord: false, regex: false, hits: [], active: -1, running: false, error: '' },
+  toolQuery: '', prefs: loadPrefs(), recoveryOffer: [],
+  ...loadUi(),
+};
+
+type Part = 'chrome' | 'doc' | 'pages' | 'search' | 'workspace' | 'status';
+const listeners = new Set<(parts: Set<Part>) => void>();
+let queued: Set<Part> | null = null;
+
+/** Batches UI refreshes to one per frame. */
+export function refresh(...parts: Part[]) {
+  if (!queued) {
+    queued = new Set();
+    requestAnimationFrame(() => { const q = queued!; queued = null; listeners.forEach(fn => fn(q)); });
+  }
+  parts.forEach(p => queued!.add(p));
+}
+export const onRefresh = (fn: (parts: Set<Part>) => void) => listeners.add(fn);

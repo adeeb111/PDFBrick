@@ -1,0 +1,53 @@
+export interface Prefs {
+  theme: 'light' | 'dark' | 'system';
+  accent: 'blue' | 'teal' | 'violet' | 'graphite';
+  density: 'comfortable' | 'compact';
+  textSize: 100 | 115 | 130;
+  motion: 'system' | 'reduced' | 'off';
+  pageBackground: 'grey' | 'white' | 'dark';
+}
+
+const KEY = 'orkpdf.prefs.v1';
+export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey' };
+
+export function loadPrefs(): Prefs {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+  } catch { /* storage unavailable: use defaults */ }
+  return { ...DEFAULT_PREFS };
+}
+
+export function savePrefs(p: Prefs) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* not fatal */ }
+}
+
+const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+
+export function applyPrefs(p: Prefs) {
+  const root = document.documentElement;
+  const dark = p.theme === 'dark' || (p.theme === 'system' && !!media?.matches);
+  root.dataset.theme = dark ? 'dark' : 'light';
+  root.dataset.accent = p.accent;
+  root.dataset.density = p.density;
+  root.dataset.motion = p.motion === 'system' ? '' : p.motion;
+  root.style.setProperty('--ui-scale', String(p.textSize / 100));
+  const canvas = { grey: '', white: dark ? '#2F333A' : '#FFFFFF', dark: '#2A2E35' }[p.pageBackground];
+  if (canvas) root.style.setProperty('--canvas', canvas); else root.style.removeProperty('--canvas');
+}
+
+media?.addEventListener?.('change', () => applyPrefs(loadPrefs()));
+
+type Opt<T> = { v: T; label: string };
+export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt<string | number>[] }[] = [
+  { key: 'theme', label: 'Theme', hint: 'Changes apply right away. No restart needed.', opts: [{ v: 'light', label: 'Light' }, { v: 'dark', label: 'Dark' }, { v: 'system', label: 'Match Windows' }] },
+  { key: 'density', label: 'Density', hint: 'Compact fits more tools on small screens.', opts: [{ v: 'comfortable', label: 'Comfortable' }, { v: 'compact', label: 'Compact' }] },
+  { key: 'textSize', label: 'Text size', hint: 'Menus and panels; pages keep their own zoom.', opts: [{ v: 100, label: '100%' }, { v: 115, label: '115%' }, { v: 130, label: '130%' }] },
+  { key: 'motion', label: 'Animations', hint: 'Reduced keeps fades and drops movement.', opts: [{ v: 'system', label: 'Follow Windows' }, { v: 'reduced', label: 'Reduced' }, { v: 'off', label: 'Off' }] },
+  { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },
+];
+
+export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [
+  { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
+  { v: 'violet', label: 'Violet', hex: '#6B47D6' }, { v: 'graphite', label: 'Graphite', hex: '#3F4652' },
+];
