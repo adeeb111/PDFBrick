@@ -76,6 +76,14 @@ export class Renderer {
     return this.engine.extractText(l.doc, [index]).toPromise();
   }
 
+  /** Text runs (words with font, size, colour and box) on one page, in page points. */
+  async textRuns(docId: string, index: number) {
+    const l = this.loaded.get(docId);
+    if (!l) return [];
+    const r = await this.engine.getPageTextRuns(l.doc, l.doc.pages[index]).toPromise();
+    return r.runs;
+  }
+
   private dropUrls(docId: string) {
     for (const [k, u] of this.urls) if (k.startsWith(docId + '@')) { URL.revokeObjectURL(u); this.urls.delete(k); }
   }

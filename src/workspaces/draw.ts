@@ -12,7 +12,8 @@ import {
 } from '../draw/features';
 import { present } from './present';
 import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geometry';
-import { saveDrawingsOp, withoutArt } from '../draw/pdf';
+import { withoutArt } from '../draw/pdf';
+import { commitDrawings } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 
 const PT = 96 / 72;
@@ -417,6 +418,7 @@ function movedCopy(src: DPage, dx: number, dy: number): DPage {
   for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
   for (const t of p.tables) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
   for (const i of p.pics) if (ui.sel.has(i.id) && !i.lock) { i.x += dx; i.y += dy; }
+  for (const f of p.frames) if (ui.sel.has(f.id) && !f.lock) { f.x += dx; f.y += dy; }
   return p;
 }
 
@@ -715,6 +717,7 @@ function deleteSelected() {
     q.ink = q.ink.filter(k => !s.has(k.id) || k.lock);
     q.tables = q.tables.filter(t => !s.has(t.id) || t.lock);
     q.pics = q.pics.filter(i => !s.has(i.id) || i.lock);
+    q.frames = q.frames.filter(i => !s.has(i.id) || i.lock);
   });
   ui.sel.clear();
 }
@@ -822,15 +825,7 @@ function wirePanel() {
 }
 
 async function saveDrawing() {
-  const id = docId();
-  const all = new Map(drawings.allPages(id));
-  if (ui.mode === 'flatten' && !confirm('Flatten the drawing into the pages? It can no longer be edited afterwards (Undo still works until you close the file).')) return;
-  try {
-    await controller.apply(id, saveDrawingsOp(all, ui.mode));
-    if (ui.mode === 'flatten') drawings.load(id, new Map()); else drawings.markSaved(id);
-    toast(ui.mode === 'flatten' ? 'Drawing flattened into the pages. Save the file to keep it.' : 'Drawing is in the PDF. Save the file to keep it.');
-    void loadBackground();
-  } catch (e) { toast(`The drawing was not put into the PDF: ${(e as Error).message}`, 'bad'); }
+  if (await commitDrawings(docId(), ui.mode)) void loadBackground();
 }
 
 async function addBlankPage() {

@@ -5,9 +5,10 @@ import {
   PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, StandardFonts, decodePDFRawStream, degrees,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix, moveTo, lineTo, closePath, stroke, fillAndStroke,
   setLineWidth, setStrokingRgbColor, setFillingRgbColor, appendBezierCurve, beginText, endText, setFontAndSize,
-  setTextMatrix, showText, drawObject, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
+  setTextMatrix, showText, drawObject, fill, setCharacterSpacing, setTextRenderingMode, TextRenderingMode, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
   type PDFOperator, type PDFFont, type PDFPage,
 } from 'pdf-lib';
+import { EmbeddedFont, gidHex } from '../text/embed';
 import type { Operation } from '../core/controller';
 import { sanitizePage, isEmpty, type DPage } from './model';
 import { toPrims, arrowHead, type Prim } from './display';
@@ -78,8 +79,52 @@ function safeText(font: PDFFont, s: string) {
   return out;
 }
 
-function primOps(p: Prim, fonts: { reg: PDFFont; bold: PDFFont; mono: PDFFont; names: { reg: string; bold: string; mono: string } }, gsAlpha: string, images: Map<string, string>): PDFOperator[] {
+/** Rich text laid out by the browser before saving (see text/layout.ts). */
+export interface TextLayout {
+  frames: Map<string, Prim[]>;
+  fonts: Map<string, { bytes: Uint8Array; fakeBold: boolean; fakeItalic: boolean }>;
+  /** Draw texts with characters the standard fonts lack → the embedded font key to use */
+  textFont: Map<string, string>;
+}
+export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Map(), textFont: new Map() });
+
+interface Ctx {
+  std: { reg: PDFFont; bold: PDFFont; mono: PDFFont; names: { reg: PDFName; bold: PDFName; mono: PDFName } };
+  gs: PDFName; images: Map<string, PDFName>;
+  font(key: string): { name: PDFName; ef: EmbeddedFont } | null;
+  layout: TextLayout;
+}
+
+function runOps(s: string, x: number, y: number, size: number, color: string, f: NonNullable<ReturnType<Ctx['font']>>, spacing = 0): PDFOperator[] {
+  const sh = f.ef.shape(s), k = size / f.ef.upem, slant = f.ef.fakeItalic ? 0.21 : 0;
+  const ops: PDFOperator[] = [setFillingRgbColor(...col(hex(color))), beginText(), setFontAndSize(f.name, size)];
+  // fonts without a bold face get a thin outline, as Word does
+  if (f.ef.fakeBold) ops.push(setTextRenderingMode(TextRenderingMode.FillAndOutline), setLineWidth(size * 0.035), setStrokingRgbColor(...col(hex(color))));
+  if (sh.simple) {
+    if (spacing) ops.push(setCharacterSpacing(spacing));
+    ops.push(setTextMatrix(1, 0, slant, -1, x, y), showText(gidHex(sh.gids)));
+  } else {
+    // shaped text (marks, conjuncts, kerning): each glyph goes exactly where HarfBuzz put it
+    let pen = 0;
+    sh.gids.forEach((g, i) => {
+      ops.push(setTextMatrix(1, 0, slant, -1, x + (pen + sh.dx[i]) * k, y - sh.dy[i] * k), showText(gidHex([g])));
+      pen += sh.adv[i] + (spacing && sh.clusterStart[i + 1] ? spacing / k : 0);
+    });
+  }
+  ops.push(endText());
+  return ops;
+}
+
+function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
+  const fonts = ctx.std, gsAlpha = ctx.gs, images = ctx.images;
   const ops: PDFOperator[] = [pushGraphicsState()];
+  if (p.t === 'frame') { ops.push(popGraphicsState()); return ops; } // expanded into runs before drawing
+  if (p.t === 'run') {
+    const f = ctx.font(p.font);
+    if (f) ops.push(...runOps(p.s, p.x, p.y, p.size, p.color, f, p.spacing));
+    ops.push(popGraphicsState());
+    return ops;
+  }
   if (p.t === 'image') {
     const name = images.get(p.src);
     // the page space is flipped (y down), so the image is drawn with its own flip
@@ -87,7 +132,9 @@ function primOps(p: Prim, fonts: { reg: PDFFont; bold: PDFFont; mono: PDFFont; n
     ops.push(popGraphicsState());
     return ops;
   }
-  if (p.t === 'rect' || p.t === 'ellipse') {
+  if (p.t === 'rect' && p.sw === 0 && p.fill) {
+    ops.push(setFillingRgbColor(...col(hex(p.fill))), ...roundRectOps(p.x, p.y, p.w, p.h, p.r), fill());
+  } else if (p.t === 'rect' || p.t === 'ellipse') {
     ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))));
     if (p.fill) ops.push(setFillingRgbColor(...col(hex(p.fill))));
     ops.push(...(p.t === 'rect' ? roundRectOps(p.x, p.y, p.w, p.h, p.r) : ellipseOps(p.cx, p.cy, p.rx, p.ry)));
@@ -103,6 +150,12 @@ function primOps(p: Prim, fonts: { reg: PDFFont; bold: PDFFont; mono: PDFFont; n
     const heads = [p.arrowEnd ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null];
     for (const h of heads) if (h) ops.push(moveTo(h[0].x, h[0].y), lineTo(h[1].x, h[1].y), lineTo(h[2].x, h[2].y), stroke());
   } else {
+    const key = ctx.layout.textFont.get(p.s), emb = key ? ctx.font(key) : null;
+    if (emb) {
+      const w = p.anchor === 'middle' ? (emb.ef.shape(p.s).width * p.size) / emb.ef.upem : 0;
+      ops.push(...runOps(p.s, p.x - w / 2, p.y, p.size, p.color, emb), popGraphicsState());
+      return ops;
+    }
     const font = p.mono ? fonts.mono : p.bold ? fonts.bold : fonts.reg;
     const name = p.mono ? fonts.names.mono : p.bold ? fonts.names.bold : fonts.names.reg;
     const s = safeText(font, p.s);
@@ -115,7 +168,11 @@ function primOps(p: Prim, fonts: { reg: PDFFont; bold: PDFFont; mono: PDFFont; n
   return ops;
 }
 
-async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>): Promise<PDFRef[]> {
+async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: TextLayout): Promise<PDFRef[]> {
+  const embedded = new Map<string, EmbeddedFont>();
+  for (const [key, f] of layout.fonts) {
+    try { embedded.set(key, await EmbeddedFont.create(doc, f.bytes, f.fakeBold, f.fakeItalic)); } catch { /* a font that cannot be read: its text is left out rather than failing the save */ }
+  }
   const reg = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold), mono = await doc.embedFont(StandardFonts.Courier);
   const n = doc.getPageCount();
   const pairs: PDFRef[] = [];
@@ -123,10 +180,17 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>): Promise
     if (i < 0 || i >= n || isEmpty(dp)) continue;
     const page = doc.getPage(i);
     const before = new Set(contentRefs(page).map(r => r.toString()));
-    const names = { reg: page.node.newFontDictionary('OrkF', reg.ref).asString(), bold: page.node.newFontDictionary('OrkFB', bold.ref).asString(), mono: page.node.newFontDictionary('OrkFM', mono.ref).asString() };
-    const gs = page.node.newExtGState('OrkGS', doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: 0.35, ca: 0.35 }))).asString();
-    const prims = toPrims(dp);
-    const images = new Map<string, string>();
+    const names = { reg: page.node.newFontDictionary('OrkF', reg.ref), bold: page.node.newFontDictionary('OrkFB', bold.ref), mono: page.node.newFontDictionary('OrkFM', mono.ref) };
+    const gs = page.node.newExtGState('OrkGS', doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: 0.35, ca: 0.35 })));
+    const prims = toPrims(dp).flatMap(p => (p.t === 'frame' ? layout.frames.get(p.id) ?? [] : [p]));
+    const pageFonts = new Map<string, PDFName>();
+    const ctxFont = (key: string) => {
+      const ef = embedded.get(key);
+      if (!ef) return null;
+      if (!pageFonts.has(key)) pageFonts.set(key, page.node.newFontDictionary(`OrkT${pageFonts.size}`, ef.ref));
+      return { name: pageFonts.get(key)!, ef };
+    };
+    const images = new Map<string, PDFName>();
     let k = 0;
     for (const p of prims) if (p.t === 'image' && !images.has(p.src)) {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(p.src);
@@ -134,15 +198,17 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>): Promise
       const raw = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
       try {
         const img = m[1] === 'png' ? await doc.embedPng(raw) : await doc.embedJpg(raw);
-        images.set(p.src, page.node.newXObject(`OrkImg${k++}`, img.ref).asString());
+        images.set(p.src, page.node.newXObject(`OrkImg${k++}`, img.ref));
       } catch { /* a damaged picture is left out rather than failing the whole save */ }
     }
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page))];
-    for (const p of prims) ops.push(...primOps(p, { reg, bold, mono, names }, gs, images));
+    const ctx: Ctx = { std: { reg, bold, mono, names }, gs, images, font: ctxFont, layout };
+    for (const p of prims) ops.push(...primOps(p, ctx));
     ops.push(popGraphicsState());
     page.pushOperators(...ops);
     for (const r of contentRefs(page)) if (!before.has(r.toString())) pairs.push(page.ref, r);
   }
+  for (const ef of embedded.values()) await ef.finalize();
   return pairs;
 }
 
@@ -193,14 +259,14 @@ function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null) {
  * shows. "editable" also keeps the drawing data so orkpdf can reopen it; "flatten" makes the art
  * part of the page for good.
  */
-export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten'): Operation {
+export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout()): Operation {
   return {
     kind: 'drawing-save',
     label: mode === 'flatten' ? 'Flattened drawing into pages' : 'Saved drawing',
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       stripArt(doc);
-      const pairs = await drawOnPages(doc, pages);
+      const pairs = await drawOnPages(doc, pages, layout);
       if (mode === 'editable') {
         storeJson(doc, pages);
         if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));

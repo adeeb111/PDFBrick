@@ -1,0 +1,169 @@
+// Turns Word-style text boxes into positioned, shaped words for the PDF. The browser lays the
+// text out (wrapping, alignment, tables, lists, bidi); we read where every word landed and write
+// that word with the same font file, so the PDF matches the screen.
+import type { DPage, DFrame } from '../draw/model';
+import type { Prim } from '../draw/display';
+import { toPrims } from '../draw/display';
+import { faceFor, installFontFaces, defaultFamily, cssStack, type LoadedFace } from './fonts';
+import { emptyLayout, type TextLayout } from '../draw/pdf';
+
+const WIN_ANSI = /^[\x20-\x7E\xA0-\xFF–—‘’“”•…€]*$/;
+
+/** Lays out every text box on the given pages, and picks embedded fonts for non-Latin drawing text. */
+export async function layoutPages(pages: Map<number, DPage>): Promise<TextLayout> {
+  installFontFaces();
+  const out = emptyLayout();
+  const addFont = (f: LoadedFace) => { if (!out.fonts.has(f.key)) out.fonts.set(f.key, { bytes: f.bytes, fakeBold: f.fakeBold, fakeItalic: f.fakeItalic }); return f.key; };
+  for (const dp of pages.values()) {
+    for (const f of dp.frames) out.frames.set(f.id, await layoutFrame(f, addFont));
+    // TopoDraw text with characters outside the standard PDF fonts gets an embedded Noto font
+    for (const p of toPrims(dp)) if (p.t === 'text' && !WIN_ANSI.test(p.s) && !out.textFont.has(p.s)) {
+      const face = await faceFor(p.s, p.mono ? 'Noto Sans Mono' : 'Noto Sans', !!p.bold, false);
+      if (face) out.textFont.set(p.s, addFont(face));
+    }
+  }
+  return out;
+}
+
+/** Renders a frame off screen at 1 px = 1 pt and returns its primitives in page points. */
+export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string): Promise<Prim[]> {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none;contain:layout paint';
+  const box = document.createElement('div');
+  box.className = 'ork-frame';
+  box.style.width = `${f.w}px`;
+  box.style.fontFamily = cssStack(await defaultFamily()); // same default as the editor
+  box.innerHTML = f.html;
+  host.append(box); document.body.append(host);
+  try {
+    await document.fonts.ready;
+    const o = box.getBoundingClientRect();
+    const X = (x: number) => f.x + (x - o.left), Y = (y: number) => f.y + (y - o.top);
+    const prims: Prim[] = [];
+    if (f.fill) prims.push({ t: 'rect', id: f.id, x: f.x, y: f.y, w: f.w, h: o.height, r: 0, stroke: f.fill, fill: f.fill, sw: 0 });
+    // 1. backgrounds and borders (cells, shaded paragraphs, highlights)
+    for (const el of box.querySelectorAll<HTMLElement>('*')) {
+      const cs = getComputedStyle(el);
+      const bg = toHex(cs.backgroundColor);
+      if (bg) for (const r of (cs.display === 'inline' ? [...el.getClientRects()] : [el.getBoundingClientRect()]))
+        prims.push({ t: 'rect', id: f.id, x: X(r.left), y: Y(r.top), w: r.width, h: r.height, r: 0, stroke: bg, fill: bg, sw: 0 });
+      if (cs.display !== 'inline') {
+        const r = el.getBoundingClientRect();
+        const side = (w: string, st: string, c: string, x: number, y: number, ww: number, hh: number) => {
+          const px = parseFloat(w), color = toHex(c);
+          if (px > 0 && st !== 'none' && st !== 'hidden' && color) prims.push({ t: 'rect', id: f.id, x, y, w: Math.max(ww, px), h: Math.max(hh, px), r: 0, stroke: color, fill: color, sw: 0 });
+        };
+        side(cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor, X(r.left), Y(r.top), r.width, 0);
+        side(cs.borderBottomWidth, cs.borderBottomStyle, cs.borderBottomColor, X(r.left), Y(r.bottom) - parseFloat(cs.borderBottomWidth), r.width, 0);
+        side(cs.borderLeftWidth, cs.borderLeftStyle, cs.borderLeftColor, X(r.left), Y(r.top), 0, r.height);
+        side(cs.borderRightWidth, cs.borderRightStyle, cs.borderRightColor, X(r.right) - parseFloat(cs.borderRightWidth), Y(r.top), 0, r.height);
+      }
+      if (el.tagName === 'IMG') {
+        const r = el.getBoundingClientRect(), src = (el as HTMLImageElement).getAttribute('src') || '';
+        if (/^data:image\/(png|jpeg);base64,/.test(src)) prims.push({ t: 'image', id: f.id, x: X(r.left), y: Y(r.top), w: r.width, h: r.height, src });
+      }
+    }
+    // 2. list markers (they are not part of the text, so they are drawn here)
+    for (const li of box.querySelectorAll('li')) {
+      const marker = markerFor(li);
+      const first = firstTextRect(li);
+      if (!marker || !first) continue;
+      const cs = getComputedStyle(li), size = parseFloat(cs.fontSize);
+      const face = await faceFor(marker, firstFamily(cs.fontFamily), false, false);
+      if (!face) continue;
+      const w = (face.fk as unknown as { layout(s: string): { advanceWidth: number } }).layout(marker).advanceWidth / face.fk.unitsPerEm * size;
+      const base = baseline(first.rect, face, first.size);
+      prims.push({ t: 'run', id: f.id, x: X(first.lineLeft) - w - size * 0.45, y: Y(base), s: marker, size, color: toHex(cs.color) || '#16181D', font: addFont(face) });
+    }
+    // 3. the words
+    const seg = new Intl.Segmenter(undefined, { granularity: 'word' });
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+      const el = n.parentElement!;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const size = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight) >= 600, italic = cs.fontStyle !== 'normal';
+      const color = toHex(cs.color) || '#16181D', family = firstFamily(cs.fontFamily);
+      const spacing = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) || 0;
+      const deco = cs.textDecorationLine;
+      const upper = cs.textTransform === 'uppercase', lower = cs.textTransform === 'lowercase';
+      const text = n.data;
+      for (const s of seg.segment(text)) {
+        if (!s.segment.trim()) continue;
+        const range = document.createRange();
+        range.setStart(n, s.index); range.setEnd(n, s.index + s.segment.length);
+        const rects = [...range.getClientRects()].filter(r => r.width > 0);
+        // a word split over two lines is written one character group per line
+        const pieces = rects.length <= 1 ? [{ s: s.segment, r: rects[0] ?? range.getBoundingClientRect() }] : splitByLine(n, s.index, s.segment);
+        for (const pc of pieces) {
+          if (!pc.r || !pc.s.trim()) continue;
+          const word = upper ? pc.s.toUpperCase() : lower ? pc.s.toLowerCase() : pc.s;
+          const face = await faceFor(word, family, bold, italic);
+          if (!face) continue;
+          const y = baseline(pc.r, face, size);
+          prims.push({ t: 'run', id: f.id, x: X(pc.r.left), y: Y(y), s: word, size, color, font: addFont(face), spacing });
+          if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
+          if (deco.includes('line-through')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y - size * 0.3), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
+        }
+      }
+    }
+    f.h = o.height;
+    return prims;
+  } finally { host.remove(); }
+}
+
+/** The browser centres the font's ascent+descent box in the text rectangle; the baseline sits at the ascent. */
+function baseline(r: DOMRect, face: LoadedFace, size: number) {
+  const a = face.fk.ascent / face.fk.unitsPerEm, d = -face.fk.descent / face.fk.unitsPerEm;
+  const content = (a + d) * size;
+  return r.top + (r.height - content) / 2 + a * size;
+}
+
+function splitByLine(n: Text, start: number, word: string): { s: string; r: DOMRect }[] {
+  const out: { s: string; r: DOMRect }[] = [];
+  const g = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  for (const c of g.segment(word)) {
+    const range = document.createRange(); range.setStart(n, start + c.index); range.setEnd(n, start + c.index + c.segment.length);
+    const r = range.getBoundingClientRect(), last = out[out.length - 1];
+    if (last && Math.abs(last.r.top - r.top) < 2) { last.s += c.segment; last.r = new DOMRect(last.r.left, last.r.top, r.right - last.r.left, last.r.height); }
+    else out.push({ s: c.segment, r });
+  }
+  return out;
+}
+
+function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: number } | null {
+  const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+    if (!n.data.trim()) continue;
+    // stop at nested lists: their markers are their own
+    if (n.parentElement?.closest('li') !== li) continue;
+    const range = document.createRange(); range.selectNodeContents(n);
+    const r = range.getClientRects()[0];
+    if (r) return { rect: r, size: parseFloat(getComputedStyle(n.parentElement!).fontSize), lineLeft: li.getBoundingClientRect().left };
+  }
+  return null;
+}
+
+const BULLETS = ['•', '◦', '▪'];
+function markerFor(li: HTMLLIElement): string {
+  const list = li.parentElement;
+  if (!list) return '';
+  const type = getComputedStyle(li).listStyleType;
+  if (type === 'none') return '';
+  if (list.tagName === 'UL') { let depth = 0; for (let p = list.parentElement; p; p = p.parentElement) if (p.tagName === 'UL' || p.tagName === 'OL') depth++; return type === 'circle' ? '◦' : type === 'square' ? '▪' : BULLETS[depth % 3]; }
+  const n = [...list.children].filter(c => c.tagName === 'LI').indexOf(li) + (Number(list.getAttribute('start')) || 1);
+  const roman = (k: number) => { const v: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let s = ''; for (const [a, r] of v) while (k >= a) { s += r; k -= a; } return s; };
+  const alpha = (k: number) => { let s = ''; while (k > 0) { k--; s = String.fromCharCode(97 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
+  const body = type === 'lower-alpha' || type === 'lower-latin' ? alpha(n) : type === 'upper-alpha' || type === 'upper-latin' ? alpha(n).toUpperCase()
+    : type === 'lower-roman' ? roman(n) : type === 'upper-roman' ? roman(n).toUpperCase() : String(n);
+  return `${body}.`;
+}
+
+const firstFamily = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');
+
+export function toHex(c: string): string | null {
+  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)/.exec(c);
+  if (!m) return null;
+  if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+  return '#' + [m[1], m[2], m[3]].map(v => Math.round(Number(v)).toString(16).padStart(2, '0')).join('');
+}
