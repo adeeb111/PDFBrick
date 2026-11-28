@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:eb4b5e56-6590-49b0-9265-77f5948146b0",
+  "serialNumber": "urn:uuid:28fe4226-1dc6-4313-a7d4-48bea65349a4",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-28T17:51:16.509Z",
+    "timestamp": "2026-11-28T19:22:46.677Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -847,6 +847,53 @@
       ]
     },
     {
+      "bom-ref": "@pdf-lib/fontkit@1.1.1",
+      "type": "library",
+      "name": "@pdf-lib/fontkit",
+      "version": "1.1.1",
+      "scope": "required",
+      "author": "Andrew Dillon",
+      "description": "An advanced font engine for Node and the browser",
+      "purl": "pkg:npm/%40pdf-lib/fontkit@1.1.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@pdf-lib/fontkit"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@pdf-lib/fontkit/-/fontkit-1.1.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/Hopding/fontkit.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/Hopding/fontkit"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/Hopding/fontkit/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2a331dee0acd6a92164bf0e6d20bdf1c48a54b202678bbeb10655ca8b1a2d1561e6eeaaacd36e0176f5e7c2c7bb6fc7e2046c6df341c8914969771a4512be366"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@pdf-lib/standard-fonts@1.0.0",
       "type": "library",
       "name": "@pdf-lib/standard-fonts",
@@ -1028,6 +1075,100 @@
       "licenses": [
         {
           "expression": "Apache-2.0 OR MIT"
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tesseract.js-data/ben@1.0.0",
+      "type": "library",
+      "name": "@tesseract.js-data/ben",
+      "version": "1.0.0",
+      "scope": "required",
+      "author": "Balearica",
+      "description": "traineddata for tesseract.js",
+      "purl": "pkg:npm/%40tesseract.js-data/ben@1.0.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tesseract.js-data/ben"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tesseract.js-data/ben/-/ben-1.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/naptha/tessdata.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/naptha/tessdata"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/naptha/tessdata/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2856e5f189551999e19499a5338e63d429dd7a4f100863305eef0936d13c738a0380a0b2f1cd4fbe22160b98a1e610468cc3c78bac81691f86af415175afe922"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tesseract.js-data/eng@1.0.0",
+      "type": "library",
+      "name": "@tesseract.js-data/eng",
+      "version": "1.0.0",
+      "scope": "required",
+      "author": "Balearica",
+      "description": "traineddata for tesseract.js",
+      "purl": "pkg:npm/%40tesseract.js-data/eng@1.0.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tesseract.js-data/eng"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tesseract.js-data/eng/-/eng-1.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/naptha/tessdata.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/naptha/tessdata"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/naptha/tessdata/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "99b4ee9a6e8a40f507cb34cf41a17739b5d89f1d12aaa7d5da769ba855500700fa2a5ecf84648b4b33a57c54d6cb43f7063821692280d96f46075f4993e65c4e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
         }
       ]
     },
@@ -1595,6 +1736,53 @@
       ]
     },
     {
+      "bom-ref": "bmp-js@0.1.0",
+      "type": "library",
+      "name": "bmp-js",
+      "version": "0.1.0",
+      "scope": "required",
+      "author": "shaozilee",
+      "description": "A pure javascript BMP encoder and decoder",
+      "purl": "pkg:npm/bmp-js@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/bmp-js"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/bmp-js/-/bmp-js-0.1.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/shaozilee/bmp-js.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/shaozilee/bmp-js#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/shaozilee/bmp-js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bc7752d7d0a763787088d7646aa93ddc3be354b7db11c23c9b2b38523b96ae55f585a0e6ae8a3ca38c42ce1e300fa0c657a1f1442c9abb084746a3137c446d8f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "clsx@2.1.1",
       "type": "library",
       "name": "clsx",
@@ -1921,6 +2109,146 @@
       ]
     },
     {
+      "bom-ref": "fflate@0.8.3",
+      "type": "library",
+      "name": "fflate",
+      "version": "0.8.3",
+      "scope": "required",
+      "author": "Arjun Barrett",
+      "description": "High performance (de)compression in an 8kB package",
+      "purl": "pkg:npm/fflate@0.8.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/fflate"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/101arrowz/fflate.git"
+        },
+        {
+          "type": "website",
+          "url": "https://101arrowz.github.io/fflate"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/101arrowz/fflate/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b5b64db89acbc06529df3b2106d772e16f8e47166e221f1ae629722044030b9ad8d5fdd4db424caf2d0b977581cd4e7c1192ac12e2455e16f9830bfc0ac3ef80"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "harfbuzzjs@1.6.4",
+      "type": "library",
+      "name": "harfbuzzjs",
+      "version": "1.6.4",
+      "scope": "required",
+      "description": "Minimal version of HarfBuzz for JavaScript use",
+      "purl": "pkg:npm/harfbuzzjs@1.6.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/harfbuzzjs"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/harfbuzzjs/-/harfbuzzjs-1.6.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/harfbuzz/harfbuzzjs.git"
+        },
+        {
+          "type": "website",
+          "url": "https://harfbuzz.github.io/harfbuzzjs"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/harfbuzz/harfbuzzjs/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4ff3f27e156dd60191d9391fe4a2548f50d01645415c7c39e76952d622c4103855d4bba46f77aad69936a2ff399206d3d9852266d2414da93dc3e33b620cd411"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "idb-keyval@6.3.0",
+      "type": "library",
+      "name": "idb-keyval",
+      "version": "6.3.0",
+      "scope": "required",
+      "author": "Jake Archibald",
+      "description": "A super-simple-small keyval store built on top of IndexedDB",
+      "purl": "pkg:npm/idb-keyval@6.3.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/idb-keyval"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/idb-keyval/-/idb-keyval-6.3.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/jakearchibald/idb-keyval.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jakearchibald/idb-keyval#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/jakearchibald/idb-keyval/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ba6fb6760016998b2eeb5e445e9595c1299aa4984e3741b8deddca6bf1156a88733d05d232a284a9e0cafe8216dcec3e057685d8fbd273ea014c5a7bf770393b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "is-reference@3.0.3",
       "type": "library",
       "name": "is-reference",
@@ -1957,6 +2285,52 @@
         {
           "alg": "SHA-512",
           "content": "8b1909a2a42f00ff3c13ac0bc9d2c61aa089b2b1549eaa07e879da73307c5e60c7d6869653ec71769b6f8a44e068486d679dcacba617881b942365972cc0b08f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "is-url@1.2.4",
+      "type": "library",
+      "name": "is-url",
+      "version": "1.2.4",
+      "scope": "required",
+      "description": "Check whether a string is a URL.",
+      "purl": "pkg:npm/is-url@1.2.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/is-url"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/is-url/-/is-url-1.2.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/segmentio/is-url.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/segmentio/is-url#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/segmentio/is-url/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "213bc68a6f058518987b8210e6e1d2923ee955a3c3ac24e435ddf2ab7715ee26407097474d430f3041dca923b2f7167da857a7402be2fb6c231fd6b59d7a87c3"
         }
       ],
       "licenses": [
@@ -2051,6 +2425,100 @@
         {
           "alg": "SHA-512",
           "content": "bddd85e1853211728670b1e8abe4c4c828f1b9e49e1e7171cb28cda7cd328345d5e2f5219c37abfe5bef96a33f6ab0796d740de4adbfde88a7c82472c7c4f609"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "node-fetch@2.7.0",
+      "type": "library",
+      "name": "node-fetch",
+      "version": "2.7.0",
+      "scope": "required",
+      "author": "David Frank",
+      "description": "A light-weight module that brings window.fetch to node.js",
+      "purl": "pkg:npm/node-fetch@2.7.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/node-fetch"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/bitinn/node-fetch.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/bitinn/node-fetch"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/bitinn/node-fetch/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7381517d49bf75b71667b53ed56ab40300b214bfb79edd9b130d39c1fc52cfe0d6a56b22b609928189b2d9d41d5b2282d7af7810b3ea32cfd8cd448da332edf0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "opencollective-postinstall@2.0.3",
+      "type": "library",
+      "name": "opencollective-postinstall",
+      "version": "2.0.3",
+      "scope": "required",
+      "author": "Xavier Damman",
+      "description": "Lightweight npm postinstall message to invite people to donate to your collective",
+      "purl": "pkg:npm/opencollective-postinstall@2.0.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/opencollective-postinstall"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/opencollective-postinstall/-/opencollective-postinstall-2.0.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/opencollective/opencollective-postinstall.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/opencollective/opencollective-postinstall#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/opencollective/opencollective-postinstall/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f0057fb02b6ecd4793a3c8102b9a83673011aee941dde82d2f3160b5ea81dad713e0cc3b07c2adec97031e696d8f3e853801ecbd37af93bd206446e1338652f5"
         }
       ],
       "licenses": [
@@ -2199,6 +2667,53 @@
       ]
     },
     {
+      "bom-ref": "qrcode-generator@2.0.4",
+      "type": "library",
+      "name": "qrcode-generator",
+      "version": "2.0.4",
+      "scope": "required",
+      "author": "Kazuhiko Arase",
+      "description": "QR Code Generator implementation in JavaScript.",
+      "purl": "pkg:npm/qrcode-generator@2.0.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/qrcode-generator"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/qrcode-generator/-/qrcode-generator-2.0.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/kazuhikoarase/qrcode-generator.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/kazuhikoarase/qrcode-generator#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/kazuhikoarase/qrcode-generator/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9994a23fa4676c7978c4bd80a791df9232e79b17ca70f5a959efdcfb95f10ae7ad11e9ea98d15fd451ff7ed5cf0ad146e7f4c3a1b8ec8f3eac48d2f44abf19f6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "react@19.3.1",
       "type": "library",
       "name": "react",
@@ -2280,6 +2795,53 @@
         {
           "alg": "SHA-512",
           "content": "6346c0473e77961102d4d302012b34fe3f9f681ff3aaddd1f21a6f8357bcfbad59549e142f451d0b87016d77d931c22e86b7e07882d32def9978109abd03ed29"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "regenerator-runtime@0.14.1",
+      "type": "library",
+      "name": "regenerator-runtime",
+      "version": "0.14.1",
+      "scope": "required",
+      "author": "Ben Newman",
+      "description": "Runtime for Regenerator-compiled generator and async functions.",
+      "purl": "pkg:npm/regenerator-runtime@0.14.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/regenerator-runtime"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/regenerator-runtime/-/regenerator-runtime-0.14.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/facebook/regenerator.git#main"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/facebook/regenerator/tree/main#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/facebook/regenerator/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7589e11e1d2726831f9e466ce869a684592700646b2f39cebb99dcf4c2fe109c46bebc7a1fbb5eb9ebea56a0ae3dc3cafffdde0ebae34217a15d5c7d72790677"
         }
       ],
       "licenses": [
@@ -2383,6 +2945,193 @@
       ]
     },
     {
+      "bom-ref": "tesseract.js@7.0.0",
+      "type": "library",
+      "name": "tesseract.js",
+      "version": "7.0.0",
+      "scope": "required",
+      "description": "Pure Javascript Multilingual OCR",
+      "purl": "pkg:npm/tesseract.js@7.0.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/tesseract.js"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tesseract.js/-/tesseract.js-7.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/naptha/tesseract.js.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/naptha/tesseract.js"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/naptha/tesseract.js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7b13c191dfb3fb033506e324c7f063bf8dce78b07184be64296b33ffd258f835dc5dd8818e201c874578f50477a0026a09a2f9a94444d2fc7d128f86e5813b98"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "tesseract.js-core@7.0.0",
+      "type": "library",
+      "name": "tesseract.js-core",
+      "version": "7.0.0",
+      "scope": "required",
+      "author": "antimatter15",
+      "description": "Tesseract C++ API in Pure Javascript",
+      "purl": "pkg:npm/tesseract.js-core@7.0.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/tesseract.js-core"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-7.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/naptha/tesseract.js-core.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/naptha/tesseract.js-core"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/naptha/tesseract.js-core/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5a7347e75f0dce66d2abdce04cf7a817c73ec668a54bcac5225d5829b93fa6dbae73ba7a70b3442cdb8f033726b18c38e7471ae9b2daf23dedd1502dab8df957"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "regenerator-runtime@0.13.11",
+      "type": "library",
+      "name": "regenerator-runtime",
+      "version": "0.13.11",
+      "scope": "required",
+      "author": "Ben Newman",
+      "description": "Runtime for Regenerator-compiled generator and async functions.",
+      "purl": "pkg:npm/regenerator-runtime@0.13.11",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/tesseract.js/node_modules/regenerator-runtime"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/regenerator-runtime/-/regenerator-runtime-0.13.11.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/facebook/regenerator.git#main"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/facebook/regenerator/tree/main#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/facebook/regenerator/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "918d40655af645afadfa9895689e20c5a15a45e6551f8d0028da3b5025fa5be744c01a3fda8649cea7ee375a8bab5a0be39a39e9c3da4d710bc2b4e1f05a6082"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "tr46@0.0.3",
+      "type": "library",
+      "name": "tr46",
+      "version": "0.0.3",
+      "scope": "required",
+      "author": "Sebastian Mayr",
+      "description": "An implementation of the Unicode TR46 spec",
+      "purl": "pkg:npm/tr46@0.0.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/tr46"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/Sebmaster/tr46.js.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/Sebmaster/tr46.js#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/Sebmaster/tr46.js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "37758cb2ea95eba953df40ab5cd6c48f1e06130968c37bfaaebe2609cbfaa6b9dfc214b4d6b920c857633cd05877d6ebecba57575f849a1d357c79ead86760af"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "tslib@1.14.1",
       "type": "library",
       "name": "tslib",
@@ -2430,6 +3179,53 @@
       ]
     },
     {
+      "bom-ref": "tweetnacl@1.0.3",
+      "type": "library",
+      "name": "tweetnacl",
+      "version": "1.0.3",
+      "scope": "required",
+      "author": "TweetNaCl-js contributors",
+      "description": "Port of TweetNaCl cryptographic library to JavaScript",
+      "purl": "pkg:npm/tweetnacl@1.0.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/tweetnacl"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tweetnacl/-/tweetnacl-1.0.3.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/dchest/tweetnacl-js.git"
+        },
+        {
+          "type": "website",
+          "url": "https://tweetnacl.js.org"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/dchest/tweetnacl-js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "eabb7e44deda3a2d6718cc82e176b90dd622ba497651609b7097eded887145e046403ece00cf0f6f1c3a60ca38af676234403c1449aedf660e9fdae16a2139cb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Unlicense"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "vue@3.5.46",
       "type": "library",
       "name": "vue",
@@ -2466,6 +3262,147 @@
         {
           "alg": "SHA-512",
           "content": "d245b90a07e330f06a987d79f34e3d49a1359aeb9fa7e2bf672af0bd2130af0624cba401ef32f6cbc9177ebba778a6fd3b5d9e874c4024be82552a736fda342a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "wasm-feature-detect@1.10.1",
+      "type": "library",
+      "name": "wasm-feature-detect",
+      "version": "1.10.1",
+      "scope": "required",
+      "author": "Surma",
+      "description": "A small library to detect which features of WebAssembly are supported in your current browser.",
+      "purl": "pkg:npm/wasm-feature-detect@1.10.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/wasm-feature-detect"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/wasm-feature-detect/-/wasm-feature-detect-1.10.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/GoogleChromeLabs/wasm-feature-detect.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/GoogleChromeLabs/wasm-feature-detect#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/GoogleChromeLabs/wasm-feature-detect/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fb0cfdf96a4c2a043b1f5b66e359c96c5c00bf05f80ea6348cd63c065c3941eea11e0d7284227e02a5344789605fba77a72a3c8ab608975fa630da01c128f666"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "webidl-conversions@3.0.1",
+      "type": "library",
+      "name": "webidl-conversions",
+      "version": "3.0.1",
+      "scope": "required",
+      "author": "Domenic Denicola",
+      "description": "Implements the WebIDL algorithms for converting to and from JavaScript values",
+      "purl": "pkg:npm/webidl-conversions@3.0.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/webidl-conversions"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/jsdom/webidl-conversions.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jsdom/webidl-conversions#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/jsdom/webidl-conversions/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "d89027df3f0047aae32bc4a6f28ad10b487f6dc97f0ea2fbb513dd199e08d428dd17e11a30b998c411f25ee28bf38f5eb9c3c586f068c4cb1f95f39bf24c5a79"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "whatwg-url@5.0.0",
+      "type": "library",
+      "name": "whatwg-url",
+      "version": "5.0.0",
+      "scope": "required",
+      "author": "Sebastian Mayr",
+      "description": "An implementation of the WHATWG URL Standard's URL API and parsing machinery",
+      "purl": "pkg:npm/whatwg-url@5.0.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/whatwg-url"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/jsdom/whatwg-url.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jsdom/whatwg-url#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/jsdom/whatwg-url/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b1a139ee7ba9c64eafdc7637e7e8f307061ad2b292cb45d1f094b164fc202ebef2b34201ce11af880d7f4d41892e6495aacf296fd027bc809712e3872e9ad84f"
         }
       ],
       "licenses": [
@@ -2521,6 +3458,53 @@
           }
         }
       ]
+    },
+    {
+      "bom-ref": "zlibjs@0.3.1",
+      "type": "library",
+      "name": "zlibjs",
+      "version": "0.3.1",
+      "scope": "required",
+      "author": "Yuta Imaya",
+      "description": "zlib, gzip and zip implementation in JavaScript",
+      "purl": "pkg:npm/zlibjs@0.3.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/zlibjs"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/zlibjs/-/zlibjs-0.3.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/imaya/zlib.js.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/imaya/zlib.js"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/imaya/zlib.js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f89f51ae04ca3a69711520c7a34a48d7133a04b554bfea34653f4036d0b11a48c8542094771f5a95417c1a6f9d18b29b9249227562071436470cca5f213b78fb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
     }
   ],
   "dependencies": [
@@ -2531,8 +3515,17 @@
         "@embedpdf/models@2.15.1",
         "@embedpdf/pdfium@2.15.1",
         "@fontsource-variable/inter@5.3.0",
+        "@pdf-lib/fontkit@1.1.1",
         "@tauri-apps/api@2.13.0",
-        "pdf-lib@1.17.1"
+        "@tesseract.js-data/ben@1.0.0",
+        "@tesseract.js-data/eng@1.0.0",
+        "fflate@0.8.3",
+        "harfbuzzjs@1.6.4",
+        "pdf-lib@1.17.1",
+        "qrcode-generator@2.0.4",
+        "regenerator-runtime@0.14.1",
+        "tesseract.js@7.0.0",
+        "tweetnacl@1.0.3"
       ]
     },
     {
@@ -2626,6 +3619,12 @@
       ]
     },
     {
+      "ref": "@pdf-lib/fontkit@1.1.1",
+      "dependsOn": [
+        "pako@1.0.11"
+      ]
+    },
+    {
       "ref": "@pdf-lib/standard-fonts@1.0.0",
       "dependsOn": [
         "pako@1.0.11"
@@ -2645,6 +3644,14 @@
     },
     {
       "ref": "@tauri-apps/api@2.13.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@tesseract.js-data/ben@1.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@tesseract.js-data/eng@1.0.0",
       "dependsOn": []
     },
     {
@@ -2729,6 +3736,10 @@
       "dependsOn": []
     },
     {
+      "ref": "bmp-js@0.1.0",
+      "dependsOn": []
+    },
+    {
       "ref": "clsx@2.1.1",
       "dependsOn": []
     },
@@ -2757,7 +3768,23 @@
       "dependsOn": []
     },
     {
+      "ref": "fflate@0.8.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "harfbuzzjs@1.6.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "idb-keyval@6.3.0",
+      "dependsOn": []
+    },
+    {
       "ref": "is-reference@3.0.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "is-url@1.2.4",
       "dependsOn": []
     },
     {
@@ -2766,6 +3793,16 @@
     },
     {
       "ref": "magic-string@0.30.21",
+      "dependsOn": []
+    },
+    {
+      "ref": "node-fetch@2.7.0",
+      "dependsOn": [
+        "whatwg-url@5.0.0"
+      ]
+    },
+    {
+      "ref": "opencollective-postinstall@2.0.3",
       "dependsOn": []
     },
     {
@@ -2786,6 +3823,10 @@
       "dependsOn": []
     },
     {
+      "ref": "qrcode-generator@2.0.4",
+      "dependsOn": []
+    },
+    {
       "ref": "react@19.3.1",
       "dependsOn": []
     },
@@ -2795,6 +3836,10 @@
         "react@19.3.1",
         "scheduler@0.28.0"
       ]
+    },
+    {
+      "ref": "regenerator-runtime@0.14.1",
+      "dependsOn": []
     },
     {
       "ref": "scheduler@0.28.0",
@@ -2819,7 +3864,37 @@
       ]
     },
     {
+      "ref": "tesseract.js@7.0.0",
+      "dependsOn": [
+        "bmp-js@0.1.0",
+        "idb-keyval@6.3.0",
+        "is-url@1.2.4",
+        "node-fetch@2.7.0",
+        "opencollective-postinstall@2.0.3",
+        "regenerator-runtime@0.13.11",
+        "tesseract.js-core@7.0.0",
+        "wasm-feature-detect@1.10.1",
+        "zlibjs@0.3.1"
+      ]
+    },
+    {
+      "ref": "tesseract.js-core@7.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "regenerator-runtime@0.13.11",
+      "dependsOn": []
+    },
+    {
+      "ref": "tr46@0.0.3",
+      "dependsOn": []
+    },
+    {
       "ref": "tslib@1.14.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "tweetnacl@1.0.3",
       "dependsOn": []
     },
     {
@@ -2833,7 +3908,26 @@
       ]
     },
     {
+      "ref": "wasm-feature-detect@1.10.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "webidl-conversions@3.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "whatwg-url@5.0.0",
+      "dependsOn": [
+        "tr46@0.0.3",
+        "webidl-conversions@3.0.1"
+      ]
+    },
+    {
       "ref": "zimmerframe@1.1.5",
+      "dependsOn": []
+    },
+    {
+      "ref": "zlibjs@0.3.1",
       "dependsOn": []
     }
   ]

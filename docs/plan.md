@@ -50,3 +50,15 @@ Requirement from Adeeb: font choices and languages, and fonts that behave like M
 - Fonts embedded as subsets (only the characters used). Replaces the standard-font "?" limitation below.
 
 Limitation: rotate, remove and reorder pages are blocked while a file has editable drawings; flatten first. Text in flattened drawings uses the PDF standard fonts, so characters outside Western European ones are saved as "?" (editable data keeps them).
+
+## Status after 0.2 (all milestones built, ready for testing)
+
+| Milestone | Built |
+| --- | --- |
+| Edit (Word-style) | Text boxes; Font, Paragraph and Styles groups; bullets and numbering; Word tables; pictures; Edit PDF text; installed and bundled fonts; Bengali, Arabic, Devanagari; HarfBuzz shaping and subsetting in the PDF |
+| Toolbox | All PDF24 / iLovePDF tiles, including OCR (offline), compress, repair, PDF/A, protect/unlock, Office/HTML to PDF |
+| Rebuild | PDF to Word, PowerPoint (flow, look-alike, exact), Excel; original PDF can be kept inside |
+| Inspect | PDF Detective, Smart compare (text and visual), Time Machine |
+| Workflow Studio | Chained steps, saved workflows, batch runs, merge step |
+| Secure Export and redaction | Clean copies with a check; verified redaction with read-back test |
+| Phone | Encrypted local link: scan, sign, present remote and laser, draw |

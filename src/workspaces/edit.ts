@@ -125,7 +125,7 @@ export function mountEdit(el: HTMLElement) {
         <div class="rrow">
           <button class="rb press" data-cmd="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
           <button class="rb press" data-cmd="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
-          <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable">Keep editable</button><button role="radio" data-mode="flatten">Flatten</button></div>
+          <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: orkpdf can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
         </div>
         <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button></div>
         <span class="rlabel">PDF</span>
