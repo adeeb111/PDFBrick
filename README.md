@@ -3,7 +3,7 @@
 An offline PDF editing, drawing, automation and inspection workspace for Windows.
 It installs and runs without admin rights, makes no network calls, and keeps your files on your PC.
 
-Website: https://adeeb111.github.io/orkpdf/
+Website: https://adeeb111.github.io/PDFBrick/
 
 Status: milestone 1 (Core) in progress. Plan and decisions: see `docs/plan.md`.
 
