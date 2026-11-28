@@ -1,5 +1,6 @@
 import { state, controller, renderer, refresh, saveUi } from './state';
-import { toast, askNumber, pickPdfs, download } from './dom';
+import { toast, askNumber, pickPdfs, download, readFiles, esc } from './dom';
+import { askForm } from './form';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
 import type { Operation, AtomicWriter } from '../core/controller';
@@ -57,10 +58,53 @@ export async function saveActive() {
   catch (e) { toast(`Not saved: ${(e as Error).message} The original file is unchanged.`, 'bad'); }
 }
 
+function pickFiles(accept: string, multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = accept; input.multiple = multiple;
+    input.onchange = async () => resolve(await readFiles([...(input.files ?? [])]));
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+}
+
+async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string }[], zipName: string) {
+  if (!files.length) return;
+  if (files.length === 1) { download(files[0].name, files[0].bytes, files[0].type ?? mimeOf(files[0].name)); return; }
+  const { zipSync } = await import('fflate');
+  const seen = new Map<string, number>();
+  const entries: Record<string, Uint8Array> = {};
+  for (const f of files) { const n = seen.get(f.name) ?? 0; seen.set(f.name, n + 1); entries[n ? f.name.replace(/(\.[^.]+)?$/, `-${n + 1}$1`) : f.name] = f.bytes; }
+  download(zipName, zipSync(entries, { level: 0 }), 'application/zip');
+}
+const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', json: 'application/json' } as Record<string, string>)[n.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
+
+function report(title: string, columns: string[], rows: string[][], note = ''): Promise<void> {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'dialog-wrap';
+    wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${note ? `<p class="hint">${esc(note)}</p>` : ''}
+      <div style="max-height:55vh;overflow:auto">${rows.length ? `<table><thead><tr>${columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="hint">Nothing found.</p>'}</div>
+      <div class="row">${rows.length ? '<button class="secondary press" data-csv>Save as CSV</button>' : ''}<button class="primary press" data-x>Close</button></div></div>`;
+    document.body.append(wrap);
+    const done = () => { wrap.remove(); resolve(); };
+    wrap.querySelector('[data-x]')!.addEventListener('click', done);
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(); });
+    wrap.querySelector('[data-csv]')?.addEventListener('click', () => {
+      const q = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+      const csv = [columns, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+      download(`${title.replace(/[^\w-]+/g, '-').toLowerCase()}.csv`, new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
+    });
+    (wrap.querySelector('[data-x]') as HTMLElement).focus();
+  });
+}
+
 function context(): ToolContext {
   return {
     controller, docId: state.activeDoc, selection: state.selection, currentPage: state.currentPage,
-    pickPdfs, askNumber, download, toast,
+    pickPdfs, askNumber, download, toast, form: askForm, pickFiles, saveFiles, report, renderer,
+    goto: ws => { state.workspace = ws; refresh('chrome', 'workspace', 'status'); },
+    docName: () => (state.activeDoc ? controller.get(state.activeDoc).name : 'document.pdf'),
     openAsNew: async (name, bytes) => openFiles([{ name, bytes }]).then(() => { const d = controller.list().at(-1); if (d) controller.get(d.id).savedRevisionId = null; }),
   };
 }

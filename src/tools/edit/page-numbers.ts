@@ -1,0 +1,44 @@
+import { PDFDocument } from 'pdf-lib';
+import type { ToolContext } from '../types';
+import { requireDoc } from '../organize/_shared';
+import { parsePages } from '../../app/form';
+import { Stamper } from '../_text';
+
+export const POSITIONS: [string, string][] = [['bc', 'Bottom centre'], ['br', 'Bottom right'], ['bl', 'Bottom left'], ['tc', 'Top centre'], ['tr', 'Top right'], ['tl', 'Top left']];
+
+export function place(pos: string, w: number, h: number, margin: number, size: number) {
+  const x = pos[1] === 'l' ? margin : pos[1] === 'r' ? w - margin : w / 2;
+  const y = pos[0] === 't' ? margin + size / 2 : h - margin - size / 2;
+  return { x, y, anchor: (pos[1] === 'l' ? 'start' : pos[1] === 'r' ? 'end' : 'middle') as 'start' | 'middle' | 'end' };
+}
+
+export async function run(ctx: ToolContext) {
+  const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount;
+  const v = await ctx.form('Add page numbers', [
+    { k: 'select', id: 'fmt', label: 'Format', value: '{n}', options: [['{n}', '1'], ['Page {n}', 'Page 1'], ['Page {n} of {total}', 'Page 1 of 10'], ['{n} / {total}', '1 / 10'], ['- {n} -', '- 1 -']] },
+    { k: 'text', id: 'custom', label: 'Or your own format ({n} = number, {total} = pages)', value: '', placeholder: 'e.g. পৃষ্ঠা {n}' },
+    { k: 'select', id: 'pos', label: 'Position', value: 'bc', options: POSITIONS },
+    { k: 'number', id: 'start', label: 'First number', value: 1, min: 0, step: 1 },
+    { k: 'number', id: 'size', label: 'Text size', value: 10, min: 5, max: 72, unit: 'pt' },
+    { k: 'number', id: 'margin', label: 'Distance from edge', value: 28, min: 0, max: 200, unit: 'pt' },
+    { k: 'color', id: 'color', label: 'Colour', value: '#16181D' },
+    { k: 'pages', id: 'pages', label: 'Pages to number', value: '', total },
+  ], 'Add numbers');
+  if (!v) return;
+  const pages = parsePages(String(v.pages), total), fmt = String(v.custom).trim() || String(v.fmt);
+  await ctx.controller.apply(id, {
+    kind: 'page-numbers', label: 'Added page numbers',
+    async run(bytes) {
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      const st = new Stamper(doc), size = Number(v.size);
+      for (const [k, i] of pages.entries()) {
+        const page = doc.getPage(i), { w, h } = Stamper.size(page);
+        const s = fmt.replace(/\{n\}/g, String(Number(v.start) + k)).replace(/\{total\}/g, String(pages.length + Number(v.start) - 1));
+        await st.draw(page, [{ s, size, color: String(v.color), ...place(String(v.pos), w, h, Number(v.margin), size) }]);
+      }
+      await st.finish();
+      return doc.save();
+    },
+  });
+  ctx.toast('Page numbers added.');
+}

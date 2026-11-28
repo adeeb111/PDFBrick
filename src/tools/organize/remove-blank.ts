@@ -1,0 +1,27 @@
+import { deletePages } from '../../core/ops';
+import type { ToolContext } from '../types';
+import { requireDoc } from './_shared';
+
+export async function run(ctx: ToolContext) {
+  const id = requireDoc(ctx), rev = ctx.controller.current(id);
+  const v = await ctx.form('Remove blank pages', [
+    { k: 'range', id: 'ink', label: 'A page counts as blank when ink covers less than', value: 0.3, min: 0.05, max: 3, step: 0.05, unit: '%' },
+    { k: 'check', id: 'scans', label: 'Ignore light scanner noise and paper shadows', value: true },
+  ], 'Find blank pages');
+  if (!v) return;
+  const limit = Number(v.ink) / 100, thr = v.scans ? 200 : 245;
+  const blank: number[] = [];
+  await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
+    for (let i = 0; i < rev.pageCount; i++) {
+      const px = await ctx.renderer.pixels(e, doc, i, 0.4);
+      let dark = 0; const n = px.width * px.height;
+      for (let k = 0; k < n; k++) { const o = k * 4; if ((px.data[o] + px.data[o + 1] + px.data[o + 2]) / 3 < thr) dark++; }
+      if (dark / n < limit) blank.push(i);
+    }
+  });
+  if (!blank.length) { ctx.toast('No blank pages found.'); return; }
+  if (blank.length === rev.pageCount) { ctx.toast('Every page looks blank, so nothing was removed. Try a lower setting.', 'bad'); return; }
+  if (!confirm(`Remove ${blank.length} blank page${blank.length === 1 ? '' : 's'}: ${blank.map(i => i + 1).join(', ')}?`)) return;
+  await ctx.controller.apply(id, deletePages(blank));
+  ctx.toast(`Removed ${blank.length} blank page${blank.length === 1 ? '' : 's'}. Undo brings them back.`);
+}

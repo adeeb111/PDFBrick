@@ -1,0 +1,161 @@
+// Reads a PDF into a simple document model for Rebuild (Word, PowerPoint, Excel): paragraphs
+// with their formatting, tables found from aligned text, and pictures with their positions.
+import { PDFDocument, PDFRawStream, PDFName } from 'pdf-lib';
+import type { Renderer, Engine } from '../engine/pdfium';
+import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
+import { scanPage, stripText } from '../core/content';
+
+export interface Span { text: string; size: number; bold: boolean; italic: boolean; color: string; font: string }
+export interface Para { kind: 'para'; x: number; y: number; w: number; h: number; spans: Span[]; size: number; align: 'left' | 'center' | 'right'; heading: number; list: boolean }
+export interface Table { kind: 'table'; x: number; y: number; w: number; h: number; cols: number[]; rows: string[][]; size: number }
+export interface Pic { kind: 'pic'; x: number; y: number; w: number; h: number; png?: Uint8Array; jpg?: Uint8Array }
+export type Block = Para | Table | Pic;
+export interface RPage { w: number; h: number; blocks: Block[]; image?: Uint8Array }
+export interface RDoc { pages: RPage[]; bodySize: number }
+
+interface Line { y: number; base: number; x: number; x2: number; h: number; size: number; runs: PdfTextRun[] }
+
+const hex = (c: { red: number; green: number; blue: number }) => [c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+const cleanFont = (n: string) => n.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light|Medium).*$/i, '').replace(/(PSMT|PS|MT)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || 'Calibri';
+
+// Symbol-font bullets live in the private-use area; show them as real bullets
+const PUA = /[\uF0B7\uF0A7\uF0FC\uF076\uF0D8\uF06C\uF0A8\uF0E0]/g;
+
+function toLines(runs: PdfTextRun[]): Line[] {
+  const lines: Line[] = [];
+  runs = runs.map(r => ({ ...r, text: r.text.replace(PUA, '•') }));
+  for (const r of runs.filter(r => r.text.trim()).sort((a, b) => a.rect.origin.y - b.rect.origin.y || a.rect.origin.x - b.rect.origin.x)) {
+    const y = r.rect.origin.y, h = r.rect.size.height, mid = y + h / 2;
+    const l = lines.find(L => Math.abs(L.y + L.h / 2 - mid) < Math.max(L.h, h) * 0.45);
+    if (l) { l.runs.push(r); l.x = Math.min(l.x, r.rect.origin.x); l.x2 = Math.max(l.x2, r.rect.origin.x + r.rect.size.width); l.size = Math.max(l.size, r.fontSize); }
+    else lines.push({ y, base: y + h, x: r.rect.origin.x, x2: r.rect.origin.x + r.rect.size.width, h, size: r.fontSize, runs: [r] });
+  }
+  for (const l of lines) l.runs.sort((a, b) => a.rect.origin.x - b.rect.origin.x);
+  return lines.sort((a, b) => a.y - b.y);
+}
+
+/** Splits a line where the gap between runs is wide: those are table cells. */
+function cells(l: Line): { x: number; x2: number; text: string }[] {
+  const out: { x: number; x2: number; text: string }[] = [];
+  for (const r of l.runs) {
+    const last = out[out.length - 1], x = r.rect.origin.x;
+    if (last && x - last.x2 < r.fontSize * 1.6) { last.text += (x - last.x2 > r.fontSize * 0.15 && !last.text.endsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; }
+    else out.push({ x, x2: x + r.rect.size.width, text: r.text });
+  }
+  return out.map(c => ({ ...c, text: c.text.trim() }));
+}
+
+function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
+  const used = new Set<Line>(), tables: Table[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const group: Line[] = [];
+    let j = i;
+    while (j < lines.length && cells(lines[j]).length >= 2 && (!group.length || lines[j].y - (group[group.length - 1].y + group[group.length - 1].h) < group[group.length - 1].h * 2.2)) { group.push(lines[j]); j++; }
+    if (group.length >= 2) {
+      // column starts that repeat in many rows
+      const xs: number[] = [];
+      for (const l of group) for (const c of cells(l)) { if (!xs.some(x => Math.abs(x - c.x) < 8)) xs.push(c.x); }
+      const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.4)).sort((a, b) => a - b);
+      if (cols.length >= 2) {
+        const rows = group.map(l => { const r = cols.map(() => ''); for (const c of cells(l)) { let k = 0; for (let q = 0; q < cols.length; q++) if (c.x >= cols[q] - 8) k = q; r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } return r; });
+        const x = Math.min(...group.map(l => l.x)), x2 = Math.max(...group.map(l => l.x2));
+        const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
+        tables.push({ kind: 'table', x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
+        group.forEach(l => used.add(l));
+        i = j; continue;
+      }
+    }
+    i++;
+  }
+  return { tables, used };
+}
+
+function toParas(lines: Line[], pageW: number, body: number): Para[] {
+  const paras: Para[] = [];
+  let cur: { lines: Line[] } | null = null;
+  const flush = () => {
+    if (!cur) return;
+    const ls = cur.lines, spans: Span[] = [];
+    ls.forEach((l, li) => l.runs.forEach((r, ri) => {
+      const sp: Span = { text: r.text, size: r.fontSize, bold: r.font.weight >= 600 || /bold|black|heavy/i.test(r.font.name), italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: hex(r.color), font: cleanFont(r.font.familyName || r.font.name) };
+      const prev = spans[spans.length - 1];
+      const join = ri === 0 ? (li ? (prev?.text.endsWith('-') ? '' : ' ') : '') : (r.rect.origin.x - (l.runs[ri - 1].rect.origin.x + l.runs[ri - 1].rect.size.width) > r.fontSize * 0.15 ? ' ' : '');
+      if (prev && prev.bold === sp.bold && prev.italic === sp.italic && prev.color === sp.color && Math.abs(prev.size - sp.size) < 0.3 && prev.font === sp.font) prev.text += join + sp.text;
+      else { if (prev && join) prev.text += join; spans.push(sp); }
+    }));
+    const x = Math.min(...ls.map(l => l.x)), x2 = Math.max(...ls.map(l => l.x2)), size = ls[0].size;
+    const mids = ls.map(l => (l.x + l.x2) / 2), centred = ls.every(l => Math.abs((l.x + l.x2) / 2 - pageW / 2) < pageW * 0.04) && x > pageW * 0.15;
+    const right = !centred && ls.length > 1 && ls.every(l => Math.abs(l.x2 - x2) < 3) && ls.some(l => Math.abs(l.x - x) > 10);
+    const text = spans.map(s => s.text).join('');
+    paras.push({ kind: 'para', x, y: ls[0].y, w: x2 - x, h: ls[ls.length - 1].y + ls[ls.length - 1].h - ls[0].y, spans, size, align: centred ? 'center' : right ? 'right' : 'left',
+      heading: size >= body * 1.7 ? 1 : size >= body * 1.3 ? 2 : size >= body * 1.12 && spans.every(s => s.bold) && text.length < 120 ? 3 : 0, list: /^\s*([•◦▪●○■\-–*]|\d+[.)]|[a-z][.)])\s/.test(text) });
+    void mids;
+    cur = null;
+  };
+  for (const l of lines) {
+    const prev = cur?.lines[cur.lines.length - 1];
+    const sameSize = prev && Math.abs(prev.size - l.size) < 0.6;
+    const gap = prev ? l.y - (prev.y + prev.h) : 0;
+    const startsList = /^\s*([•◦▪●○■\-–*]|\d+[.)])\s/.test(l.runs[0]?.text ?? '');
+    if (prev && sameSize && gap < l.h * 0.9 && Math.abs(l.x - Math.min(...cur!.lines.map(q => q.x))) < l.size * 3 && !startsList) cur!.lines.push(l);
+    else { flush(); cur = { lines: [l] }; }
+  }
+  flush();
+  return paras;
+}
+
+export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number }, progress?: (i: number, n: number) => void): Promise<RDoc> {
+  const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
+  // pictures are cut from a rendering of the page without its text, so words over a picture aren't doubled
+  const art = opts.pictures ? await stripText(bytes) : bytes;
+  return r.withDoc(art, async (e2: Engine, artDoc: PdfDocumentObject) => r.withDoc(bytes, async (e: Engine, doc: PdfDocumentObject) => {
+    const pages: RPage[] = [];
+    const allSizes: number[] = [];
+    const perPage: { lines: Line[]; w: number; h: number }[] = [];
+    for (let i = 0; i < doc.pages.length; i++) {
+      const pg = doc.pages[i];
+      const runs = (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      runs.forEach(q => q.text.trim() && allSizes.push(...Array(Math.min(50, q.text.length)).fill(Math.round(q.fontSize * 2) / 2)));
+      perPage.push({ lines: toLines(runs), w: pg.size.width, h: pg.size.height });
+    }
+    // body text size = the most common size in the whole document
+    const freq = new Map<number, number>(); allSizes.forEach(s => freq.set(s, (freq.get(s) ?? 0) + 1));
+    const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
+    for (let i = 0; i < perPage.length; i++) {
+      progress?.(i, perPage.length);
+      const { lines, w, h } = perPage[i];
+      const { tables, used } = findTables(lines);
+      const blocks: Block[] = [...tables, ...toParas(lines.filter(l => !used.has(l)), w, body)];
+      const scale = (opts.dpi ?? 150) / 72;
+      const render = opts.pictures ? await r.pixels(e2, artDoc, i, scale) : null;
+      if (opts.pictures && render) {
+        const scan = scanPage(pdf, pdf.getPage(i));
+        for (const im of scan.images) {
+          if (im.w < 12 || im.h < 12 || (im.w > w * 0.95 && im.h > h * 0.95 && opts.pageImages)) continue;
+          let jpg: Uint8Array | undefined, png: Uint8Array | undefined;
+          const obj = im.ref ? pdf.context.lookup(im.ref) : null;
+          // a JPEG with a transparency mask would come out with a black box: use the rendered look instead
+          if (im.filter === 'DCTDecode' && obj instanceof PDFRawStream && !obj.dict.get(PDFName.of('SMask'))) jpg = obj.contents;
+          else png = await crop(render, im.x * scale, im.y * scale, im.w * scale, im.h * scale);
+          blocks.push({ kind: 'pic', x: im.x, y: im.y, w: im.w, h: im.h, jpg, png });
+        }
+      }
+      const page: RPage = { w, h, blocks: blocks.sort((a, b) => a.y - b.y || a.x - b.x) };
+      if (opts.pageImages) page.image = await toJpeg(await r.pixels(e, doc, i, scale));
+      pages.push(page);
+    }
+    return { pages, bodySize: body };
+  }));
+}
+
+async function crop(px: { data: Uint8ClampedArray; width: number; height: number }, x: number, y: number, w: number, h: number): Promise<Uint8Array> {
+  const c = new OffscreenCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+  const full = new OffscreenCanvas(px.width, px.height); full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+  c.getContext('2d')!.drawImage(full, Math.round(x), Math.round(y), c.width, c.height, 0, 0, c.width, c.height);
+  return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+}
+async function toJpeg(px: { data: Uint8ClampedArray; width: number; height: number }): Promise<Uint8Array> {
+  const c = new OffscreenCanvas(px.width, px.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+  return new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.88 })).arrayBuffer());
+}

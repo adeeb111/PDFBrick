@@ -5,7 +5,7 @@ import { createPdfiumEngine } from '@embedpdf/engines/pdfium-worker-engine';
 import { MatchFlag, type PdfDocumentObject, type SearchResult } from '@embedpdf/models';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 
-type Engine = ReturnType<typeof createPdfiumEngine>;
+export type Engine = ReturnType<typeof createPdfiumEngine>;
 
 export interface Loaded { revId: number; doc: PdfDocumentObject }
 
@@ -46,6 +46,23 @@ export class Renderer {
   }
 
   get(docId: string) { return this.loaded.get(docId); }
+
+  /**
+   * Opens bytes in a private PDFium document, runs `fn`, and always closes it. Tools use this for
+   * work pdf-lib can't do: encryption, true redaction, bookmarks, attachments, rendering pixels.
+   */
+  async withDoc<T>(bytes: Uint8Array, fn: (e: Engine, doc: PdfDocumentObject) => Promise<T>, password?: string): Promise<T> {
+    const id = `tmp-${Math.random().toString(36).slice(2)}`;
+    const doc = await this.engine.openDocumentBuffer({ id, content: bytes.slice().buffer as ArrayBuffer }, password ? { password } : undefined).toPromise();
+    try { return await fn(this.engine, doc); }
+    finally { await this.engine.closeDocument(doc).toPromise().catch(() => {}); }
+  }
+
+  /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). */
+  async pixels(e: Engine, doc: PdfDocumentObject, index: number, scale: number) {
+    const img = await e.renderPageRaw(doc, doc.pages[index], { scaleFactor: scale, withAnnotations: true }).toPromise();
+    return img as unknown as { data: Uint8ClampedArray; width: number; height: number };
+  }
 
   /** Renders one page to an object URL, cached per revision, page and scale. */
   async page(docId: string, index: number, scale: number): Promise<string> {

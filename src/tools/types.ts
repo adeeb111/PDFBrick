@@ -1,4 +1,6 @@
 import type { DocumentController } from '../core/controller';
+import type { Renderer } from '../engine/pdfium';
+import type { Field, FormValues } from '../app/form';
 
 export type ToolGroup = 'organize' | 'edit' | 'convert' | 'optimize' | 'protect';
 
@@ -22,8 +24,21 @@ export interface ToolContext {
   pickPdfs(multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]>;
   askNumber(question: string, initial: number, min: number, max: number): Promise<number | null>;
   openAsNew(name: string, bytes: Uint8Array): Promise<void>;
-  download(name: string, bytes: Uint8Array): void;
+  download(name: string, bytes: Uint8Array, type?: string): void;
   toast(message: string, kind?: 'ok' | 'bad'): void;
+  /** Asks for a tool's options; null when cancelled. */
+  form(title: string, fields: Field[], ok?: string, intro?: string): Promise<FormValues | null>;
+  /** Any files (images, Office documents…). */
+  pickFiles(accept: string, multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]>;
+  /** Hands results to the user: one file downloads as is, several go into one zip. */
+  saveFiles(files: { name: string; bytes: Uint8Array; type?: string }[], zipName: string): Promise<void>;
+  /** Shows a read-only report (lists, findings) with an optional CSV export. */
+  report(title: string, columns: string[], rows: string[][], note?: string): Promise<void>;
+  renderer: Renderer;
+  /** Switches to a workspace (for tools that are really a view, like Organize). */
+  goto(ws: 'home' | 'edit' | 'draw' | 'inspect'): void;
+  /** Name of the active document. */
+  docName(): string;
 }
 
 export interface ToolModule {

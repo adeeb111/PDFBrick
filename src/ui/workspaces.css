@@ -177,3 +177,19 @@
 .ork-frame img { max-width: 100%; vertical-align: bottom; }
 .ork-frame b, .ork-frame strong { font-weight: 700; }
 .ork-frame ::selection { background: #B4D5FE; }
+
+/* tool option dialogs */
+.dialog.wide { width: 420px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.dialog select { height: 36px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+.dialog .lbl { margin-top: 6px; font-size: 13px; font-weight: 500; }
+.dialog .chk { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.dialog .chk input { height: auto; }
+.dialog .withunit { display: flex; align-items: center; gap: 8px; }
+.dialog .withunit input { flex: 1; }
+.dialog .withunit em, .dialog output { font-style: normal; font-size: 12px; color: var(--muted); min-width: 36px; font-variant-numeric: tabular-nums; }
+.dialog input[type="color"] { width: 64px; padding: 2px; }
+.report { width: 640px; }
+.report table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.report td, .report th { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; word-break: break-word; }
+.report th { color: var(--muted); font-weight: 600; }
