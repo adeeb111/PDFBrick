@@ -1,0 +1,244 @@
+// Word-like formatting commands for the focused text box: fonts, paragraphs, styles, tables.
+// Uses the browser's editing commands where they match Word, and direct DOM edits where not.
+import { cssStack } from './fonts';
+
+export const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+
+// ---------------------------------------------------------------- selection
+let saved: Range | null = null;
+export const activeFrame = (): HTMLElement | null => (document.activeElement as HTMLElement | null)?.closest?.('.ork-frame[contenteditable]') ?? null;
+export function saveSel() { const s = getSelection(); if (s?.rangeCount && activeFrame()) saved = s.getRangeAt(0).cloneRange(); }
+export function restoreSel(): HTMLElement | null {
+  if (!saved) return activeFrame();
+  const frame = (saved.startContainer.parentElement ?? (saved.startContainer as HTMLElement)).closest?.('.ork-frame[contenteditable]') as HTMLElement | null;
+  if (!frame) return null;
+  frame.focus({ preventScroll: true });
+  const s = getSelection()!; s.removeAllRanges(); s.addRange(saved);
+  return frame;
+}
+const sel = () => { const s = getSelection(); return s && s.rangeCount ? s.getRangeAt(0) : null; };
+const exec = (cmd: string, val?: string) => { document.execCommand('styleWithCSS', false, 'true'); document.execCommand(cmd, false, val); };
+
+// ---------------------------------------------------------------- Font group
+export const bold = () => exec('bold');
+export const italic = () => exec('italic');
+export const underline = () => exec('underline');
+export const strike = () => exec('strikeThrough');
+export const sub = () => exec('subscript');
+export const sup = () => exec('superscript');
+export const color = (c: string) => exec('foreColor', c);
+export const highlight = (c: string) => exec('hiliteColor', c || 'transparent');
+export const clearFormatting = () => { exec('removeFormat'); blocks().forEach(b => applyStyle(b, 'normal')); };
+
+/** Wraps the selection in a span with the given style (font size, spacing, family…). */
+export function wrapStyle(prop: string, value: string) {
+  const r = sel();
+  if (!r || !activeFrame()) return;
+  if (r.collapsed) {
+    // nothing selected: style the word at the caret, like Word
+    const s = getSelection() as Selection & { modify?: (a: string, d: string, g: string) => void };
+    s.modify?.('move', 'backward', 'word'); s.modify?.('extend', 'forward', 'word');
+  }
+  // the browser marks the selection with a sentinel size, then we turn it into the real value
+  exec('fontSize', '7');
+  const f = activeFrame()!;
+  f.querySelectorAll<HTMLElement>('font[size="7"], span[style*="xxx-large"]').forEach(el => {
+    const span = el.tagName === 'FONT' ? document.createElement('span') : el;
+    if (el.tagName === 'FONT') { span.append(...el.childNodes); el.replaceWith(span); }
+    span.style.removeProperty('font-size');
+    span.style.setProperty(prop, value);
+    // inner spans that set the same property would win; drop them
+    span.querySelectorAll<HTMLElement>('span').forEach(i => i.style.removeProperty(prop));
+  });
+}
+export const fontSize = (pt: number) => wrapStyle('font-size', `${pt}px`);
+export const fontFamily = (family: string) => wrapStyle('font-family', cssStack(family));
+export const charSpacing = (pt: number) => wrapStyle('letter-spacing', pt ? `${pt}px` : 'normal');
+export const caps = (on: boolean) => wrapStyle('text-transform', on ? 'uppercase' : 'none');
+
+export function currentFormat() {
+  const r = sel(), f = activeFrame();
+  if (!r || !f) return null;
+  const node = r.startContainer.nodeType === 3 ? r.startContainer.parentElement! : (r.startContainer as HTMLElement);
+  const cs = getComputedStyle(node);
+  return {
+    family: cs.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, ''), size: Math.round(parseFloat(cs.fontSize) * 2) / 2,
+    bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), underline: document.queryCommandState('underline'),
+    strike: document.queryCommandState('strikeThrough'), sub: document.queryCommandState('subscript'), sup: document.queryCommandState('superscript'),
+    align: (blocks()[0] && getComputedStyle(blocks()[0]).textAlign) || 'left', style: blocks()[0]?.dataset.style || 'normal',
+    ul: !!node.closest('ul'), ol: !!node.closest('ol'), inTable: !!node.closest('td, th'),
+  };
+}
+
+export function grow(dir: 1 | -1) {
+  const cur = currentFormat()?.size ?? 11;
+  const next = dir > 0 ? SIZES.find(s => s > cur) ?? cur + 10 : [...SIZES].reverse().find(s => s < cur) ?? Math.max(1, cur - 1);
+  fontSize(next);
+}
+
+// ---------------------------------------------------------------- Paragraph group
+export const align = (a: 'left' | 'center' | 'right' | 'justify') => exec(a === 'left' ? 'justifyLeft' : a === 'center' ? 'justifyCenter' : a === 'right' ? 'justifyRight' : 'justifyFull');
+export const bullets = () => exec('insertUnorderedList');
+export const numbering = () => exec('insertOrderedList');
+export const indent = () => { if (activeFrame()?.contains(sel()?.startContainer ?? null) && closestLi()) exec('indent'); else blocks().forEach(b => { b.style.marginLeft = `${(parseFloat(b.style.marginLeft) || 0) + 36}px`; }); };
+export const outdent = () => { if (closestLi()) exec('outdent'); else blocks().forEach(b => { b.style.marginLeft = `${Math.max(0, (parseFloat(b.style.marginLeft) || 0) - 36)}px`; }); };
+export const lineSpacing = (v: number) => blocks().forEach(b => (b.style.lineHeight = String(v)));
+export const spaceBefore = (pt: number) => blocks().forEach(b => (b.style.marginTop = `${pt}px`));
+export const spaceAfter = (pt: number) => blocks().forEach(b => (b.style.marginBottom = `${pt}px`));
+export function numberFormat(type: string) { const l = closestLi()?.parentElement; if (l) l.style.listStyleType = type; }
+const closestLi = () => { const r = sel(); const n = r?.startContainer; return (n?.nodeType === 3 ? n.parentElement : (n as HTMLElement | null))?.closest('li') ?? null; };
+
+/** Paragraph-level elements touched by the selection. */
+export function blocks(): HTMLElement[] {
+  const r = sel(), f = activeFrame();
+  if (!r || !f) return [];
+  const isBlock = (e: Element) => /^(P|H1|H2|H3|DIV|LI|BLOCKQUOTE|PRE|TD|TH)$/.test(e.tagName) && e !== f;
+  const out = new Set<HTMLElement>();
+  const add = (n: Node | null) => { let e = n?.nodeType === 3 ? n.parentElement : (n as HTMLElement | null); while (e && e !== f && !isBlock(e)) e = e.parentElement; if (e && e !== f) out.add(e); };
+  add(r.startContainer);
+  f.querySelectorAll('p, h1, h2, h3, div, li, blockquote, pre').forEach(e => { if (r.intersectsNode(e) && ![...e.children].some(c => isBlock(c))) out.add(e as HTMLElement); });
+  add(r.endContainer);
+  // loose text directly in the frame becomes a paragraph first
+  if (!out.size) { exec('formatBlock', 'p'); add(sel()?.startContainer ?? null); }
+  return [...out];
+}
+
+// ---------------------------------------------------------------- Styles (Word's Quick Styles)
+export interface StyleDef { id: string; label: string; tag: 'p' | 'h1' | 'h2' | 'h3'; css: string; preview: string }
+const H = '#2F5496';
+export const STYLES: StyleDef[] = [
+  { id: 'normal', label: 'Normal', tag: 'p', css: 'font-size:11px;line-height:1.15;margin:0 0 8px;color:#16181D', preview: 'font-size:13px' },
+  { id: 'nospacing', label: 'No Spacing', tag: 'p', css: 'font-size:11px;line-height:1;margin:0;color:#16181D', preview: 'font-size:13px' },
+  { id: 'title', label: 'Title', tag: 'h1', css: 'font-size:28px;line-height:1;margin:0 0 6px;font-weight:400;letter-spacing:-0.5px;color:#16181D', preview: 'font-size:20px' },
+  { id: 'subtitle', label: 'Subtitle', tag: 'p', css: 'font-size:15px;line-height:1.15;margin:0 0 8px;color:#5B6270;letter-spacing:0.5px', preview: 'font-size:14px;color:#5B6270' },
+  { id: 'h1', label: 'Heading 1', tag: 'h1', css: `font-size:16px;line-height:1.15;margin:12px 0 4px;font-weight:400;color:${H}`, preview: `font-size:15px;color:${H}` },
+  { id: 'h2', label: 'Heading 2', tag: 'h2', css: `font-size:13px;line-height:1.15;margin:8px 0 4px;font-weight:400;color:${H}`, preview: `font-size:14px;color:${H}` },
+  { id: 'h3', label: 'Heading 3', tag: 'h3', css: 'font-size:12px;line-height:1.15;margin:8px 0 4px;font-weight:400;color:#1F3763', preview: 'font-size:13px;color:#1F3763' },
+  { id: 'quote', label: 'Quote', tag: 'p', css: 'font-size:11px;line-height:1.15;margin:10px 43px;font-style:italic;text-align:center;color:#404040', preview: 'font-size:13px;font-style:italic;color:#404040' },
+  { id: 'intense', label: 'Intense Quote', tag: 'p', css: `font-size:11px;line-height:1.15;margin:18px 43px;padding:10px 0;font-style:italic;text-align:center;color:${H};border-top:1px solid ${H};border-bottom:1px solid ${H}`, preview: `font-size:13px;font-style:italic;color:${H}` },
+  { id: 'code', label: 'Code', tag: 'p', css: `font-size:10px;line-height:1.3;margin:0 0 8px;padding:4px 6px;background-color:#F3F4F6;white-space:pre-wrap;font-family:${cssStack('Noto Sans Mono')}`, preview: 'font-size:12px;font-family:"Noto Sans Mono",monospace' },
+];
+
+export function applyStyle(b: HTMLElement, id: string) {
+  const def = STYLES.find(s => s.id === id) ?? STYLES[0];
+  let el = b;
+  if (b.tagName !== 'LI' && b.tagName !== 'TD' && b.tagName !== 'TH' && b.tagName.toLowerCase() !== def.tag) {
+    el = document.createElement(def.tag);
+    el.append(...b.childNodes); b.replaceWith(el);
+  }
+  const keepAlign = el.style.textAlign;
+  el.setAttribute('style', def.css);
+  if (keepAlign && !/text-align/.test(def.css)) el.style.textAlign = keepAlign;
+  el.dataset.style = def.id;
+  return el;
+}
+export function setStyle(id: string) {
+  const bs = blocks();
+  const out = bs.map(b => applyStyle(b, id));
+  // keep the caret inside the restyled paragraph
+  if (out[0]) { const r = document.createRange(); r.selectNodeContents(out[out.length - 1]); r.collapse(false); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
+}
+
+// ---------------------------------------------------------------- Tables (Word's Table Design and Layout)
+export interface TableStyle { id: string; label: string; border: string; header?: { bg: string; fg: string }; band?: string; headerBold?: boolean }
+export const TABLE_STYLES: TableStyle[] = [
+  { id: 'grid', label: 'Table Grid', border: '#000000' },
+  { id: 'plain', label: 'Plain', border: '' },
+  { id: 'light', label: 'Grid Light', border: '#BFBFBF', headerBold: true },
+  { id: 'blue', label: 'Blue', border: '#8EAADB', header: { bg: '#4472C4', fg: '#FFFFFF' }, band: '#D9E2F3' },
+  { id: 'green', label: 'Green', border: '#A8D08D', header: { bg: '#70AD47', fg: '#FFFFFF' }, band: '#E2EFD9' },
+  { id: 'orange', label: 'Orange', border: '#F4B183', header: { bg: '#ED7D31', fg: '#FFFFFF' }, band: '#FBE4D5' },
+  { id: 'dark', label: 'Dark', border: '#7F7F7F', header: { bg: '#262626', fg: '#FFFFFF' }, band: '#F2F2F2' },
+];
+
+export function tableHtml(rows: number, cols: number, styleId = 'grid') {
+  const cell = (tag: string) => `<${tag}><br></${tag}>`;
+  const html = `<table data-new="1" data-style="${styleId}" data-header="1" data-banded="1" style="border-collapse:collapse;width:100%"><tbody>${Array.from({ length: rows }, () => `<tr>${Array.from({ length: cols }, () => cell('td')).join('')}</tr>`).join('')}</tbody></table><p><br></p>`;
+  const t = document.createElement('template'); t.innerHTML = html;
+  const table = t.content.querySelector('table')!;
+  styleTable(table);
+  return t.innerHTML;
+}
+
+/** (Re)applies a table's style to every cell, as Word does when rows are added or options change. */
+export function styleTable(table: HTMLTableElement, styleId = table.dataset.style || 'grid') {
+  const st = TABLE_STYLES.find(s => s.id === styleId) ?? TABLE_STYLES[0];
+  table.dataset.style = st.id;
+  const header = table.dataset.header !== '0', banded = table.dataset.banded !== '0';
+  [...table.rows].forEach((tr, ri) => [...tr.cells].forEach(td => {
+    const shade = td.dataset.shade; // cell shading the user set wins over the style
+    td.style.border = st.border ? `0.75px solid ${st.border}` : 'none';
+    td.style.padding = '2px 5px'; td.style.verticalAlign = 'top';
+    const isHead = header && ri === 0;
+    td.style.backgroundColor = shade || (isHead && st.header ? st.header.bg : banded && st.band && ri % 2 === (header ? 0 : 1) && !isHead ? st.band : '');
+    td.style.color = isHead && st.header ? st.header.fg : '';
+    td.style.fontWeight = isHead && (st.header || st.headerBold) ? '700' : '';
+  }));
+}
+
+export function currentCell(): HTMLTableCellElement | null {
+  const n = sel()?.startContainer;
+  return ((n?.nodeType === 3 ? n.parentElement : (n as HTMLElement | null))?.closest('td, th') as HTMLTableCellElement | null) ?? null;
+}
+const tableOf = (c: HTMLTableCellElement) => c.closest('table') as HTMLTableElement;
+const blankCell = () => { const td = document.createElement('td'); td.innerHTML = '<br>'; return td; };
+function caretInto(cell: HTMLElement) { const r = document.createRange(); r.selectNodeContents(cell); r.collapse(true); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
+
+export function insertRow(where: 'above' | 'below') {
+  const c = currentCell(); if (!c) return;
+  const tr = c.parentElement as HTMLTableRowElement, n = [...tr.cells].reduce((a, x) => a + x.colSpan, 0);
+  const row = document.createElement('tr'); for (let i = 0; i < n; i++) row.append(blankCell());
+  if (where === 'above') tr.before(row); else tr.after(row);
+  styleTable(tableOf(c)); caretInto(row.cells[0]);
+}
+export function insertCol(where: 'left' | 'right') {
+  const c = currentCell(); if (!c) return;
+  const idx = c.cellIndex + (where === 'right' ? 1 : 0);
+  for (const tr of tableOf(c).rows) { const ref = tr.cells[idx]; const td = blankCell(); if (ref) ref.before(td); else tr.append(td); }
+  styleTable(tableOf(c));
+}
+export function deleteRow() { const c = currentCell(); if (!c) return; const t = tableOf(c); c.parentElement!.remove(); if (!t.rows.length) t.remove(); else styleTable(t); }
+export function deleteCol() { const c = currentCell(); if (!c) return; const t = tableOf(c), idx = c.cellIndex; for (const tr of [...t.rows]) tr.cells[idx]?.remove(); if (!t.rows[0]?.cells.length) t.remove(); else styleTable(t); }
+export function deleteTable() { currentCell()?.closest('table')?.remove(); }
+
+/** Merges the selected cells into the first one (content is kept, like Word). */
+export function mergeCells() {
+  const r = sel(), c = currentCell(); if (!r || !c) return;
+  const t = tableOf(c);
+  const cells = [...t.querySelectorAll<HTMLTableCellElement>('td, th')].filter(x => r.intersectsNode(x));
+  if (cells.length < 2) return false;
+  const rows = [...new Set(cells.map(x => x.parentElement as HTMLTableRowElement))];
+  const first = cells[0];
+  const colsIn = (tr: HTMLTableRowElement) => cells.filter(x => x.parentElement === tr).reduce((a, x) => a + x.colSpan, 0);
+  first.colSpan = colsIn(rows[0]);
+  first.rowSpan = rows.length;
+  for (const x of cells.slice(1)) { if (x.textContent?.trim()) { first.append(document.createElement('br'), ...x.childNodes); } x.remove(); }
+  styleTable(t); return true;
+}
+export function shadeCells(c: string) {
+  const r = sel(), cur = currentCell(); if (!cur) return;
+  const t = tableOf(cur);
+  const cells = r && !r.collapsed ? [...t.querySelectorAll<HTMLTableCellElement>('td, th')].filter(x => r.intersectsNode(x)) : [cur];
+  cells.forEach(x => { if (c) x.dataset.shade = c; else delete x.dataset.shade; });
+  styleTable(t);
+}
+export function distributeCols() {
+  const c = currentCell(); if (!c) return;
+  const t = tableOf(c), n = Math.max(...[...t.rows].map(r => [...r.cells].reduce((a, x) => a + x.colSpan, 0)));
+  for (const tr of t.rows) for (const td of tr.cells) td.style.width = `${(100 / n) * td.colSpan}%`;
+}
+export function tableOption(k: 'header' | 'banded', on: boolean) { const c = currentCell(); if (!c) return; const t = tableOf(c); t.dataset[k] = on ? '1' : '0'; styleTable(t); }
+export function setTableStyle(id: string) { const c = currentCell(); if (c) styleTable(tableOf(c), id); }
+
+/** Tab moves to the next cell; Tab in the last cell adds a row (Word's behaviour). */
+export function tabInTable(back: boolean): boolean {
+  const c = currentCell(); if (!c) return false;
+  const all = [...tableOf(c).querySelectorAll<HTMLTableCellElement>('td, th')];
+  const i = all.indexOf(c) + (back ? -1 : 1);
+  if (i < 0) return true;
+  if (i >= all.length) { insertRow('below'); return true; }
+  const r = document.createRange(); r.selectNodeContents(all[i]); const s = getSelection()!; s.removeAllRanges(); s.addRange(r);
+  return true;
+}
+
+export const insertHtml = (html: string) => exec('insertHTML', html);

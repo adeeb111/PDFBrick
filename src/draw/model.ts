@@ -30,18 +30,22 @@ export interface DInk {
 export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; layer?: 'drawing' | 'notes' }
 /** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
 export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes' }
-export interface DPage { boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[] }
+/** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
+export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes' }
+/** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
+export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
+export interface DPage { boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
 
-export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [] });
+export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 
 let seq = 0;
-export const uid = (prefix: 'DB:' | 'DT:' | 'DN:' | 'DL:' | 'K:' | 'TB:' | 'DP:') => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
+export const uid = (prefix: 'DB:' | 'DT:' | 'DN:' | 'DL:' | 'K:' | 'TB:' | 'DP:' | 'TF:' | 'CV:') => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export interface BB { left: number; right: number; top: number; bottom: number }
 export const bbOf = (b: DBox): BB => ({ left: b.x - b.w / 2, right: b.x + b.w / 2, top: b.y - b.h / 2, bottom: b.y + b.h / 2 });
 
 export function isEmpty(p: DPage) {
-  return !p.boxes.length && !p.texts.length && !p.notes.length && !p.links.length && !p.ink.length && !p.tables?.length && !p.pics?.length;
+  return !p.boxes.length && !p.texts.length && !p.notes.length && !p.links.length && !p.ink.length && !p.tables?.length && !p.pics?.length && !p.frames?.length && !p.covers?.length;
 }
 
 /** Light validation of JSON read from a file, so a damaged drawing cannot break the editor. */
@@ -60,6 +64,8 @@ export function sanitizePage(raw: unknown): DPage {
     links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)),
     tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols)).map(t => ({ ...t, rows: t.rows.map(r => (Array.isArray(r) ? r : []).map(c => String(c ?? ''))), cols: t.cols.map(w => (Number.isFinite(w) ? Number(w) : 80)), header: !!t.header })),
     pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)),
+    frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && typeof x.html === 'string').map(f => ({ ...f, h: Number.isFinite(f.h) ? f.h : 20 })),
+    covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h)).map(c => ({ ...c, fill: /^#[0-9a-f]{6}$/i.test(c.fill) ? c.fill : '#FFFFFF' })),
     ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => ({ ...k, pts: k.pts.filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], p[2] ?? 2] as [number, number, number]) })),
   };
 }

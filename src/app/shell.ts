@@ -6,6 +6,7 @@ import { mountHome, updateHome } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
 import { mountSettings } from '../workspaces/settings';
 import { mountPlaceholder } from '../workspaces/placeholder';
+import { mountEdit, unmountEdit } from '../workspaces/edit';
 import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
@@ -91,7 +92,7 @@ export function mountShell(app: HTMLElement) {
     if (parts.has('chrome')) renderChrome(app);
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
     if (state.workspace === 'home') void updateHome(parts);
-    if (state.workspace === 'draw' && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
+    if ((state.workspace === 'draw' || state.workspace === 'edit') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
   });
@@ -116,6 +117,7 @@ function mountWorkspace(app: HTMLElement) {
   el.className = 'ws';
   old.replaceWith(el);
   if (mounted === 'draw') unmountDraw();
+  if (mounted === 'edit') unmountEdit();
   mounted = state.workspace;
   const hasDocs = controller.list().length > 0;
   if (state.workspace === 'home') {
@@ -125,6 +127,7 @@ function mountWorkspace(app: HTMLElement) {
   } else if (state.workspace === 'tools') { mountToolbox(el); updateToolbox(); }
   else if (state.workspace === 'settings') mountSettings(el);
   else if (state.workspace === 'draw') mountDraw(el);
+  else if (state.workspace === 'edit') mountEdit(el);
   else mountPlaceholder(el, state.workspace);
 }
 

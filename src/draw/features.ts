@@ -7,7 +7,7 @@ import { type Pt } from './geometry';
 
 // ---------------------------------------------------------------- selection helpers
 type AnyItem = { id: string; lock?: boolean };
-export const allItems = (p: DPage): AnyItem[] => [...p.boxes, ...p.texts, ...p.notes, ...p.links, ...p.ink, ...p.tables, ...p.pics];
+export const allItems = (p: DPage): AnyItem[] => [...p.boxes, ...p.texts, ...p.notes, ...p.links, ...p.ink, ...p.tables, ...p.pics, ...p.frames];
 export const isLocked = (p: DPage, id: string) => !!allItems(p).find(i => i.id === id)?.lock;
 
 export const tableSize = (t: DTable) => ({ w: t.cols.reduce((a, b) => a + b, 0), h: ROW_H(t) * t.rows.length });
@@ -17,7 +17,7 @@ export function anchorOf(p: DPage, id: string): Pt | null {
   const b = p.boxes.find(x => x.id === id); if (b) return { x: b.x, y: b.y };
   const t = p.texts.find(x => x.id === id) ?? p.notes.find(x => x.id === id); if (t) return { x: t.x, y: t.y };
   const tb = p.tables.find(x => x.id === id); if (tb) { const s = tableSize(tb); return { x: tb.x + s.w / 2, y: tb.y + s.h / 2 }; }
-  const pic = p.pics.find(x => x.id === id); if (pic) return { x: pic.x + pic.w / 2, y: pic.y + pic.h / 2 };
+  const pic = p.pics.find(x => x.id === id) ?? p.frames.find(x => x.id === id); if (pic) return { x: pic.x + pic.w / 2, y: pic.y + pic.h / 2 };
   return null;
 }
 
@@ -30,7 +30,7 @@ export function copyItems(p: DPage, sel: Set<string>): Clip {
   return {
     kind: 'orkpdf-drawing',
     page: {
-      boxes, texts: pick(p.texts), notes: pick(p.notes), ink: pick(p.ink), tables: pick(p.tables), pics: pick(p.pics),
+      boxes, texts: pick(p.texts), notes: pick(p.notes), ink: pick(p.ink), tables: pick(p.tables), pics: pick(p.pics), frames: pick(p.frames), covers: [],
       // a line goes with the copy only when both its boxes do
       links: structuredClone(p.links.filter(l => sel.has(l.id) || (ids.has(l.a) && ids.has(l.b)))).filter(l => ids.has(l.a) && ids.has(l.b)),
     },
@@ -48,6 +48,7 @@ export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number): string[
   for (const k of c.ink) { re(k, 'K:'); k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]); p.ink.push(k); }
   for (const t of c.tables) { re(t, 'TB:'); t.x += dx; t.y += dy; delete t.lock; p.tables.push(t); }
   for (const i of c.pics) { re(i, 'DP:'); i.x += dx; i.y += dy; delete i.lock; p.pics.push(i); }
+  for (const f of c.frames ?? []) { re(f, 'TF:'); f.x += dx; f.y += dy; delete f.lock; p.frames.push(f); }
   for (const l of c.links) { const a = map.get(l.a), b = map.get(l.b); if (!a || !b) continue; re(l, 'DL:'); l.a = a; l.b = b; p.links.push(l); }
   return out;
 }
@@ -181,7 +182,7 @@ export type TemplateId = typeof TEMPLATES[number]['id'];
 
 /** Builds a template centred on cx,cy. Returns a page fragment to merge with pasteClip. */
 export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD6'): Clip {
-  const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [] };
+  const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };
   const box = (text: string, x: number, y: number, shape: Shape = 'router', w = 96, h = 38) => { const b: DBox = { id: uid('DB:'), text, shape, x: cx + x, y: cy + y, w, h, color }; p.boxes.push(b); return b; };
   const link = (a: DBox, b: DBox, extra: Partial<DLink> = {}) => p.links.push({ id: uid('DL:'), a: a.id, b: b.id, color: '#16181D', width: 1.5, curve: '', ...extra });
   if (id === 'ring') {
@@ -215,6 +216,8 @@ export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   const add = (x: number, y: number, pad = 0) => { x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad); x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad); };
   for (const pr of toPrims(p, opts)) {
+    if (pr.t === 'frame') { add(pr.x, pr.y); add(pr.x + pr.w, pr.y + pr.h); continue; }
+    if (pr.t === 'run') { add(pr.x, pr.y - pr.size); add(pr.x + pr.s.length * pr.size * 0.55, pr.y + pr.size * 0.3); continue; }
     if (pr.t === 'rect' || pr.t === 'image') { const sw = pr.t === 'rect' ? pr.sw : 0; add(pr.x, pr.y, sw); add(pr.x + pr.w, pr.y + pr.h, sw); }
     else if (pr.t === 'ellipse') { add(pr.cx - pr.rx, pr.cy - pr.ry, pr.sw); add(pr.cx + pr.rx, pr.cy + pr.ry, pr.sw); }
     else if (pr.t === 'poly') pr.pts.forEach(q => add(q.x, q.y, pr.sw / 2 + (pr.arrowEnd || pr.arrowStart ? 8 : 0)));
@@ -259,6 +262,7 @@ export function drawingTexts(p: DPage): { id: string; text: string; at: Pt }[] {
   for (const t of p.texts) out.push({ id: t.id, text: t.text, at: { x: t.x, y: t.y } });
   for (const n of p.notes) out.push({ id: n.id, text: n.text, at: { x: n.x, y: n.y } });
   for (const l of p.links) if (l.label) { const a = p.boxes.find(b => b.id === l.a), b = p.boxes.find(x => x.id === l.b); if (a && b) out.push({ id: l.id, text: l.label, at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }); }
+  for (const f of p.frames) { const d = typeof DOMParser !== 'undefined' ? new DOMParser().parseFromString(f.html, 'text/html').body.textContent ?? '' : f.html.replace(/<[^>]+>/g, ' '); out.push({ id: f.id, text: d.replace(/\s+/g, ' ').trim(), at: { x: f.x, y: f.y + 10 } }); }
   for (const t of p.tables) t.rows.forEach((r, ri) => r.forEach((c, ci) => { if (c) out.push({ id: t.id, text: c, at: { x: t.x + t.cols.slice(0, ci).reduce((a, b) => a + b, 0) + 4, y: t.y + ri * ROW_H(t) } }); }));
   return out.filter(x => x.text.trim());
 }

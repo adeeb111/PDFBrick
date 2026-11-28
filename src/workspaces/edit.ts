@@ -1,0 +1,604 @@
+// Edit workspace: Word-style text on PDF pages. Text boxes with Word's Font, Paragraph and
+// Styles groups, Word tables, pictures, and replacing the PDF's own text. Text boxes are stored
+// with the drawing layer, so "Keep editable" reopens them and "Flatten" makes them page content.
+import { state, controller, renderer, refresh } from '../app/state';
+import { esc, $, toast } from '../app/dom';
+import { drawings } from '../draw/store';
+import { toPrims, toSvg } from '../draw/display';
+import { uid, type DPage } from '../draw/model';
+import { withoutArt } from '../draw/pdf';
+import { commitDrawings } from '../draw/commit';
+import { sanitizeHtml } from '../text/sanitize';
+import { listFamilies, defaultFamily, cssStack, installFontFaces, type FontFamily } from '../text/fonts';
+import * as W from '../text/word';
+
+const PT = 96 / 72;
+let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
+let pageW = 595, pageH = 842, baseFamily = 'Noto Sans', mode: 'editable' | 'flatten' = 'editable';
+let pickText = false, selBox: string | null = null, recentFonts: string[] = [];
+const commitTimers = new Map<string, number>();
+
+const docId = () => state.activeDoc!;
+const page = (): DPage => drawings.page(docId(), state.currentPage);
+const change = (fn: (p: DPage) => void) => drawings.change(docId(), state.currentPage, fn);
+const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const glyph = (s: string, st = '') => `<span class="glyph" style="${st}">${s}</span>`;
+
+const WORD_COLORS = ['#000000', '#FFFFFF', '#E7E6E6', '#44546A', '#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47',
+  '#C00000', '#FF0000', '#FFC000', '#FFFF00', '#92D050', '#00B050', '#00B0F0', '#0070C0', '#002060', '#7030A0'];
+const HIGHLIGHTS = ['#FFFF00', '#00FF00', '#00FFFF', '#FF00FF', '#0000FF', '#FF0000', '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0', '#000000'];
+
+export function mountEdit(el: HTMLElement) {
+  root = el;
+  installFontFaces();
+  if (!state.activeDoc) {
+    el.innerHTML = `<div class="empty"><div class="drop"><h1>Edit</h1><p>Open a PDF to add and format text, tables and pictures, or to change the PDF's own text.</p></div></div>`;
+    return;
+  }
+  void defaultFamily().then(f => { baseFamily = f; });
+  try { recentFonts = JSON.parse(localStorage.getItem('orkpdf.recentFonts') || '[]'); } catch { recentFonts = []; }
+  el.innerHTML = `
+    <div class="wribbon" role="toolbar" aria-label="Formatting">
+      <div class="rgroup" data-g="font">
+        <div class="rrow">
+          <button class="combo press" data-pop="family" aria-haspopup="listbox" title="Font"><span data-v="family">Font</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
+          <button class="combo sm press" data-pop="size" aria-haspopup="listbox" title="Font size"><span data-v="size">11</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
+          <button class="rb press" data-cmd="grow" title="Increase font size (Ctrl+])">${glyph('A<sup>+</sup>')}</button>
+          <button class="rb press" data-cmd="shrink" title="Decrease font size (Ctrl+[)">${glyph('A<sup>−</sup>', 'font-size:12px')}</button>
+        </div>
+        <div class="rrow">
+          <button class="rb press" data-cmd="bold" data-state="bold" title="Bold (Ctrl+B)">${glyph('B', 'font-weight:700')}</button>
+          <button class="rb press" data-cmd="italic" data-state="italic" title="Italic (Ctrl+I)">${glyph('I', 'font-style:italic;font-family:serif')}</button>
+          <button class="rb press" data-cmd="underline" data-state="underline" title="Underline (Ctrl+U)">${glyph('U', 'text-decoration:underline')}</button>
+          <button class="rb press" data-cmd="strike" data-state="strike" title="Strikethrough">${glyph('ab', 'text-decoration:line-through')}</button>
+          <button class="rb press" data-cmd="sub" data-state="sub" title="Subscript (Ctrl+=)">${glyph('x<sub>2</sub>')}</button>
+          <button class="rb press" data-cmd="sup" data-state="sup" title="Superscript (Ctrl+Shift+=)">${glyph('x<sup>2</sup>')}</button>
+          <button class="rb press" data-pop="color" title="Font colour">${glyph('A', 'border-bottom:3px solid var(--fc,#E5484D);line-height:1')}</button>
+          <button class="rb press" data-pop="hilite" title="Text highlight colour">${ic('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="M4 21h16" stroke="#E5C000" stroke-width="3"/>')}</button>
+          <button class="rb press" data-cmd="clear" title="Clear all formatting">${ic('<path d="M6 5h12M12 5l-3 14M15 13l5 5M20 13l-5 5"/>')}</button>
+          <button class="rb press" data-pop="fontmore" title="More font options: character spacing, all caps">${ic('<path d="M14 4h6v6M20 4l-8 8"/>')}</button>
+        </div>
+        <span class="rlabel">Font</span>
+      </div>
+      <div class="rgroup" data-g="para">
+        <div class="rrow">
+          <button class="rb press" data-cmd="bullets" data-state="ul" title="Bullets">${ic('<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9 7h11M9 12h11M9 17h11"/>')}</button>
+          <button class="rb press" data-cmd="numbering" data-state="ol" title="Numbering">${ic('<path d="M4 5h1.5v4M4 9h3M9 7h11M9 12h11M9 17h11M4 14h3l-3 4h3"/>')}</button>
+          <button class="rb press" data-pop="numfmt" title="Numbering format">${ic('<path d="m8 10 4 4 4-4"/>')}</button>
+          <button class="rb press" data-cmd="outdent" title="Decrease indent">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M7 9l-3 3 3 3"/>')}</button>
+          <button class="rb press" data-cmd="indent" title="Increase indent">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M4 9l3 3-3 3"/>')}</button>
+        </div>
+        <div class="rrow">
+          <button class="rb press" data-cmd="left" data-align="left" title="Align left (Ctrl+L)">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button>
+          <button class="rb press" data-cmd="center" data-align="center" title="Center (Ctrl+E)">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
+          <button class="rb press" data-cmd="right" data-align="right" title="Align right (Ctrl+R)">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button>
+          <button class="rb press" data-cmd="justify" data-align="justify" title="Justify (Ctrl+J)">${ic('<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>')}</button>
+          <button class="rb press" data-pop="spacing" title="Line and paragraph spacing">${ic('<path d="M10 6h10M10 12h10M10 18h10M5 4v16M3 6l2-2 2 2M3 18l2 2 2-2"/>')}</button>
+        </div>
+        <span class="rlabel">Paragraph</span>
+      </div>
+      <div class="rgroup" data-g="styles">
+        <div class="gallery">${W.STYLES.slice(0, 5).map(s => `<button class="sty press" data-style="${s.id}" title="${s.label}"><span style="${s.preview}">AaBbCc</span><small>${s.label}</small></button>`).join('')}
+          <button class="rb press more" data-pop="styles" title="All styles">${ic('<path d="m7 10 5 5 5-5"/>')}</button></div>
+        <span class="rlabel">Styles</span>
+      </div>
+      <div class="rgroup" data-g="insert">
+        <div class="rrow big">
+          <button class="tool press" data-cmd="textbox" title="Draw a text box">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 9h8M12 9v7"/>')}Text box</button>
+          <button class="tool press" data-pop="table" title="Insert a table">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}Table</button>
+          <button class="tool press" data-cmd="picture" title="Insert a picture">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button>
+          <button class="tool press" data-cmd="pdftext" data-state="pick" title="Click text on the page to change it">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}Edit PDF text</button>
+        </div>
+        <span class="rlabel">Insert</span>
+      </div>
+      <div class="rgroup ctx" data-g="table" hidden>
+        <div class="rrow">
+          <button class="rb wide press" data-pop="tstyles" title="Table styles">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18" stroke-width="3"/>')}Styles</button>
+          <label class="chk"><input type="checkbox" data-topt="header"> Header row</label>
+          <label class="chk"><input type="checkbox" data-topt="banded"> Banded rows</label>
+          <button class="rb press" data-pop="shade" title="Shading">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}</button>
+        </div>
+        <div class="rrow">
+          <button class="rb press" data-cmd="rowAbove" title="Insert row above">${ic('<rect x="4" y="11" width="16" height="9" rx="1"/><path d="M12 3v6M9 6h6"/>')}</button>
+          <button class="rb press" data-cmd="rowBelow" title="Insert row below">${ic('<rect x="4" y="4" width="16" height="9" rx="1"/><path d="M12 15v6M9 18h6"/>')}</button>
+          <button class="rb press" data-cmd="colLeft" title="Insert column left">${ic('<rect x="11" y="4" width="9" height="16" rx="1"/><path d="M3 12h6M6 9v6"/>')}</button>
+          <button class="rb press" data-cmd="colRight" title="Insert column right">${ic('<rect x="4" y="4" width="9" height="16" rx="1"/><path d="M15 12h6M18 9v6"/>')}</button>
+          <button class="rb press" data-cmd="merge" title="Merge cells">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/>')}</button>
+          <button class="rb press" data-cmd="distribute" title="Distribute columns">${ic('<path d="M4 5v14M20 5v14M12 5v14M7 12h2M15 12h2"/>')}</button>
+          <button class="rb press" data-pop="tdelete" title="Delete">${ic('<path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
+        </div>
+        <span class="rlabel">Table</span>
+      </div>
+      <div class="rgroup ctx" data-g="box" hidden>
+        <div class="rrow">
+          <button class="rb press" data-pop="boxfill" title="Box fill">${ic('<path d="m5 13 7-7 6 6-7 7z"/>')}</button>
+          <button class="rb press" data-pop="boxline" title="Box outline">${ic('<rect x="4" y="4" width="16" height="16" rx="1"/>')}</button>
+        </div>
+        <div class="rrow">
+          <button class="rb press" data-cmd="lockbox" data-state="lock" title="Lock in place">${ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')}</button>
+          <button class="rb press" data-cmd="delbox" title="Delete text box">${ic('<path d="M5 7h14M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
+        </div>
+        <span class="rlabel">Text box</span>
+      </div>
+      <div class="spacer"></div>
+      <div class="rgroup" data-g="save">
+        <div class="rrow">
+          <button class="rb press" data-cmd="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+          <button class="rb press" data-cmd="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
+          <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable">Keep editable</button><button role="radio" data-mode="flatten">Flatten</button></div>
+        </div>
+        <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button></div>
+        <span class="rlabel">PDF</span>
+      </div>
+    </div>
+    <div class="body">
+      <div class="drawnav"><button class="iconbtn press" data-nav="-1" aria-label="Previous page">${ic('<path d="m15 18-6-6 6-6"/>')}</button><span class="pg"></span><button class="iconbtn press" data-nav="1" aria-label="Next page">${ic('<path d="m9 18 6-6-6-6"/>')}</button></div>
+      <main class="viewer editstage" tabindex="-1" aria-label="Page"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div></main>
+    </div>
+    <div class="pop" hidden></div>`;
+  layer = $('.frames', root)!;
+  svg = $('svg.ink', root) as unknown as SVGSVGElement;
+  wireRibbon(); wireStage();
+  unsub?.();
+  unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); refresh('chrome', 'status'); } });
+  document.addEventListener('selectionchange', updateRibbon);
+  document.addEventListener('keydown', onKey, true);
+  void loadPage();
+}
+
+export function unmountEdit() {
+  for (const id of [...commitTimers.keys()]) flush(id);
+  document.removeEventListener('selectionchange', updateRibbon);
+  document.removeEventListener('keydown', onKey, true);
+  unsub?.(); unsub = null;
+}
+
+async function loadPage() {
+  const id = docId(), rev = controller.current(id), key = `${id}#base`;
+  const l = await renderer.sync(key, rev.id, await withoutArt(rev.bytes));
+  if (state.activeDoc !== id) return;
+  const pg = l.doc.pages[state.currentPage];
+  pageW = pg.size.width; pageH = pg.size.height;
+  const k = PT * state.zoom;
+  const box = $('.editpage', root)!;
+  Object.assign(box.style, { width: `${pageW * k}px`, height: `${pageH * k}px` });
+  svg.setAttribute('viewBox', `0 0 ${pageW} ${pageH}`);
+  Object.assign(layer.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
+  const pl = $('.picklayer', root)!; Object.assign(pl.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
+  $<HTMLImageElement>('img', box)!.src = await renderer.page(key, state.currentPage, k * (devicePixelRatio || 1));
+  $('.pg', root)!.textContent = `Page ${state.currentPage + 1} of ${rev.pageCount}`;
+  paintArt(); renderFrames(); updateRibbon();
+  if (pickText) void showPickable();
+}
+
+/** Drawing art (and covers) under the text boxes; not interactive here. */
+function paintArt() {
+  const p = page();
+  svg.innerHTML = toSvg(toPrims({ ...p, frames: [] }));
+}
+
+// ---------------------------------------------------------------- text boxes
+function renderFrames() {
+  const p = page(), seen = new Set<string>();
+  for (const f of p.frames) {
+    seen.add(f.id);
+    let box = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f.id)}"]`);
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'ork-box'; box.dataset.id = f.id;
+      box.innerHTML = `<div class="grip" title="Drag to move. Click to select the box."></div><div class="ork-frame" contenteditable="true" spellcheck="true"></div><div class="wgrip" title="Drag to change the width"></div>`;
+      layer.append(box);
+      wireFrame(box, f.id);
+    }
+    Object.assign(box.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px` });
+    box.classList.toggle('locked', !!f.lock);
+    box.classList.toggle('picked', selBox === f.id);
+    const ed = box.querySelector<HTMLElement>('.ork-frame')!;
+    ed.style.fontFamily = cssStack(baseFamily);
+    ed.style.background = f.fill || '';
+    ed.style.outline = f.border ? `0.75px solid ${f.border}` : '';
+    // only replace the content when the stored text changed elsewhere (undo, another view), never
+    // because of our own save, so the caret and any saved selection stay valid
+    if (ed.dataset.src !== f.html && !ed.contains(document.activeElement)) { ed.innerHTML = f.html; ed.dataset.src = f.html; }
+  }
+  layer.querySelectorAll<HTMLElement>('.ork-box').forEach(b => { if (!seen.has(b.dataset.id!)) b.remove(); });
+}
+
+function wireFrame(box: HTMLElement, id: string) {
+  const ed = box.querySelector<HTMLElement>('.ork-frame')!;
+  ed.addEventListener('input', () => schedule(id));
+  ed.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget as Node)) flush(id); });
+  ed.addEventListener('focusin', () => { selBox = id; layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon(); });
+  ed.addEventListener('paste', e => void onPaste(e, id));
+  ed.addEventListener('keydown', e => {
+    if (e.key === 'Tab' && W.tabInTable(e.shiftKey)) { e.preventDefault(); schedule(id); }
+  });
+  // move by the grip, width by the right edge
+  const drag = (el: HTMLElement, kind: 'move' | 'width') => el.addEventListener('pointerdown', e => {
+    const f = page().frames.find(x => x.id === id);
+    if (!f || f.lock) { selBox = id; renderFrames(); updateRibbon(); return; }
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    const k = PT * state.zoom, sx = e.clientX, sy = e.clientY, o = { x: f.x, y: f.y, w: f.w };
+    selBox = id; renderFrames(); updateRibbon();
+    const move = (m: PointerEvent) => {
+      const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
+      if (kind === 'move') Object.assign(box.style, { left: `${o.x + dx}px`, top: `${o.y + dy}px` });
+      else box.style.width = `${Math.max(30, o.w + dx)}px`;
+    };
+    const up = (m: PointerEvent) => {
+      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up);
+      const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
+      if (Math.hypot(dx, dy) < 1) return;
+      change(q => { const x = q.frames.find(y => y.id === id); if (!x) return; if (kind === 'move') { x.x = o.x + dx; x.y = o.y + dy; } else x.w = Math.max(30, o.w + dx); });
+      requestAnimationFrame(() => measure(id));
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+  });
+  drag(box.querySelector('.grip')!, 'move');
+  drag(box.querySelector('.wgrip')!, 'width');
+}
+
+/** Typing is saved to the drawing (one undo step) after a short pause, and when the box loses focus. */
+function schedule(id: string) {
+  clearTimeout(commitTimers.get(id));
+  commitTimers.set(id, window.setTimeout(() => flush(id), 700));
+}
+function flush(id: string) {
+  clearTimeout(commitTimers.get(id)); commitTimers.delete(id);
+  const ed = layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
+  if (!ed) return;
+  const html = sanitizeHtml(ed.innerHTML), h = ed.offsetHeight;
+  ed.dataset.src = html;
+  const f = page().frames.find(x => x.id === id);
+  if (!f || (f.html === html && Math.abs(f.h - h) < 0.5)) return;
+  change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; } });
+}
+function measure(id: string) {
+  const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
+  const f = page().frames.find(x => x.id === id);
+  if (ed && f && Math.abs(f.h - ed.offsetHeight) > 0.5) change(q => { const x = q.frames.find(y => y.id === id); if (x) x.h = ed.offsetHeight; });
+}
+
+function newFrame(x: number, y: number, w: number, html = '<p data-style="normal" style="' + W.STYLES[0].css + '"><br></p>'): string {
+  const id = uid('TF:');
+  change(q => q.frames.push({ id, x, y, w, h: 20, html }));
+  requestAnimationFrame(() => {
+    const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
+    if (ed) { ed.focus({ preventScroll: true }); const r = document.createRange(); r.selectNodeContents(ed.querySelector('p, h1, td') ?? ed); r.collapse(true); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
+  });
+  return id;
+}
+
+// ---------------------------------------------------------------- the stage: drawing new boxes, picking PDF text
+let drawingBox = false;
+function wireStage() {
+  const stage = $('.editpage', root)!;
+  stage.addEventListener('pointerdown', e => {
+    if (!drawingBox || (e.target as Element).closest('.ork-box')) return;
+    e.preventDefault();
+    const k = PT * state.zoom, r = stage.getBoundingClientRect();
+    const x0 = (e.clientX - r.left) / k, y0 = (e.clientY - r.top) / k;
+    const ghost = document.createElement('div'); ghost.className = 'ghostbox'; layer.append(ghost);
+    const move = (m: PointerEvent) => { const x1 = (m.clientX - r.left) / k, y1 = (m.clientY - r.top) / k; Object.assign(ghost.style, { left: `${Math.min(x0, x1)}px`, top: `${Math.min(y0, y1)}px`, width: `${Math.abs(x1 - x0)}px`, height: `${Math.abs(y1 - y0)}px` }); };
+    const up = (m: PointerEvent) => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); ghost.remove();
+      const x1 = (m.clientX - r.left) / k, w = Math.abs(x1 - x0);
+      drawingBox = false; setPressed('textbox', false);
+      newFrame(Math.min(x0, x1), y0, w > 20 ? w : 220);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  });
+  root.querySelector('.drawnav')!.addEventListener('click', e => {
+    const d = Number((e.target as HTMLElement).closest<HTMLElement>('[data-nav]')?.dataset.nav);
+    if (!d) return;
+    const n = controller.current(docId()).pageCount, next = state.currentPage + d;
+    if (next < 0 || next >= n) return;
+    for (const id of [...commitTimers.keys()]) flush(id);
+    state.currentPage = next; selBox = null; void loadPage(); refresh('status');
+  });
+}
+
+interface Line { text: string; x: number; y: number; w: number; h: number; size: number; family: string; bold: boolean; italic: boolean; color: string }
+
+/** Shows the page's own text as clickable lines. */
+async function showPickable() {
+  const pl = $('.picklayer', root)!;
+  const runs = await renderer.textRuns(`${docId()}#base`, state.currentPage);
+  const lines: Line[] = [];
+  for (const r of runs) {
+    if (!r.text.trim()) continue;
+    const fam = mapFont(r.font.familyName || r.font.name, r.font.monospaced), c = r.color;
+    const run: Line = { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold: r.font.weight >= 600 || /bold/i.test(r.font.name), italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
+    const last = lines[lines.length - 1];
+    // runs on the same line with the same size join into one line
+    if (last && Math.abs(last.y + last.h / 2 - (run.y + run.h / 2)) < run.size * 0.3 && Math.abs(last.size - run.size) < 0.6 && run.x - (last.x + last.w) < run.size * 1.5 && run.x >= last.x) {
+      const gap = run.x - (last.x + last.w);
+      last.text += (gap > run.size * 0.15 && !last.text.endsWith(' ') && !run.text.startsWith(' ') ? ' ' : '') + run.text;
+      last.w = run.x + run.w - last.x; last.h = Math.max(last.h, run.h);
+    } else lines.push(run);
+  }
+  pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="Click to change this text"></button>`).join('');
+  pl.hidden = false;
+  pl.onclick = e => {
+    const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
+    if (i == null) return;
+    replaceLine(lines[Number(i)]);
+    pickText = false; setPressed('pdftext', false); pl.hidden = true;
+  };
+}
+
+/** Covers a line of the PDF's text and puts an editable copy on top in the closest font. */
+function replaceLine(l: Line) {
+  const fill = sampleBackground(l);
+  const pad = l.size * 0.12;
+  const coverId = uid('CV:');
+  const style = `margin:0;line-height:1;font-family:${cssStack(l.family)};font-size:${+l.size.toFixed(2)}px;color:${l.color};${l.bold ? 'font-weight:700;' : ''}${l.italic ? 'font-style:italic;' : ''}white-space:pre-wrap`;
+  // with line-height 1 the baseline sits about 0.82 of the size below the top for most fonts
+  const top = l.y + l.h - l.size * 0.22 - l.size * 0.82;
+  change(q => q.covers.push({ id: coverId, x: l.x - pad, y: l.y - pad, w: l.w + 2 * pad, h: l.h + 2 * pad, fill }));
+  const id = newFrame(l.x, top, Math.max(l.w * 1.15 + 6, 40), `<p data-style="pdf" style="${style}">${esc(l.text)}</p>`);
+  toast('The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.');
+  void id;
+}
+
+function sampleBackground(l: Line): string {
+  try {
+    const img = $<HTMLImageElement>('.editpage img', root)!;
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0);
+    const k = img.naturalWidth / pageW;
+    const pts = [[l.x - 2, l.y - 2], [l.x + l.w + 2, l.y - 2], [l.x - 2, l.y + l.h + 2], [l.x + l.w + 2, l.y + l.h + 2]];
+    const cols = pts.map(([x, y]) => [...g.getImageData(Math.max(0, Math.round(x * k)), Math.max(0, Math.round(y * k)), 1, 1).data.slice(0, 3)]);
+    const avg = [0, 1, 2].map(i => Math.round(cols.reduce((a, v) => a + v[i], 0) / cols.length));
+    return '#' + avg.map(v => v.toString(16).padStart(2, '0')).join('');
+  } catch { return '#FFFFFF'; }
+}
+
+const FONT_ALIASES: Record<string, string> = {
+  arialmt: 'Arial', arial: 'Arial', helvetica: 'Arial', helveticaneue: 'Arial', timesnewromanpsmt: 'Times New Roman', timesnewroman: 'Times New Roman', times: 'Times New Roman', 'times-roman': 'Times New Roman',
+  courier: 'Courier New', couriernewpsmt: 'Courier New', calibri: 'Calibri', cambria: 'Cambria', verdana: 'Verdana', tahoma: 'Tahoma', georgia: 'Georgia', segoeui: 'Segoe UI', consolas: 'Consolas',
+};
+let familiesCache: FontFamily[] = [];
+void listFamilies().then(f => { familiesCache = f; });
+function mapFont(name: string, mono: boolean): string {
+  const clean = name.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light).*$/i, '').replace(/(MT|PS|PSMT)$/, '').trim();
+  const key = clean.toLowerCase().replace(/[\s_]/g, '');
+  const want = FONT_ALIASES[key] ?? clean;
+  const hit = familiesCache.find(f => f.family.toLowerCase() === want.toLowerCase()) ?? familiesCache.find(f => f.family.toLowerCase().replace(/\s/g, '') === key);
+  if (hit) return hit.family;
+  return mono ? 'Noto Sans Mono' : /times|serif|roman|garamond|georgia|cambria|minion|book/i.test(clean) ? 'Noto Serif' : 'Noto Sans';
+}
+
+// ---------------------------------------------------------------- ribbon
+function wireRibbon() {
+  const rb = $('.wribbon', root)!;
+  // ribbon buttons must not take focus from the text being formatted
+  rb.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
+  rb.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    if (b.dataset.pop) { openPop(b.dataset.pop, b); return; }
+    if (b.dataset.style) { W.saveSel(); if (W.restoreSel()) { W.setStyle(b.dataset.style); after(); } else toast('Click into a text box first.'); return; }
+    if (b.dataset.mode) { mode = b.dataset.mode as typeof mode; updateRibbon(); return; }
+    run(b.dataset.cmd!);
+  });
+  rb.addEventListener('change', e => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.topt) { W.restoreSel(); W.tableOption(t.dataset.topt as 'header' | 'banded', t.checked); after(); }
+  });
+  rb.addEventListener('pointerdown', () => W.saveSel(), true);
+}
+
+function after() { const f = W.activeFrame(); const id = f?.closest<HTMLElement>('.ork-box')?.dataset.id; if (id) schedule(id); updateRibbon(); }
+
+function run(cmd: string) {
+  const textCmds: Record<string, () => unknown> = {
+    bold: W.bold, italic: W.italic, underline: W.underline, strike: W.strike, sub: W.sub, sup: W.sup, clear: W.clearFormatting,
+    grow: () => W.grow(1), shrink: () => W.grow(-1), bullets: W.bullets, numbering: W.numbering, indent: W.indent, outdent: W.outdent,
+    left: () => W.align('left'), center: () => W.align('center'), right: () => W.align('right'), justify: () => W.align('justify'),
+    rowAbove: () => W.insertRow('above'), rowBelow: () => W.insertRow('below'), colLeft: () => W.insertCol('left'), colRight: () => W.insertCol('right'),
+    merge: () => { if (W.mergeCells() === false) toast('Select two or more cells to merge.'); }, distribute: W.distributeCols,
+  };
+  if (textCmds[cmd]) {
+    if (!W.restoreSel() && !W.activeFrame()) { toast('Click into a text box first, or draw one with Text box.'); return; }
+    textCmds[cmd](); after(); return;
+  }
+  if (cmd === 'textbox') { drawingBox = !drawingBox; setPressed('textbox', drawingBox); if (drawingBox) toast('Drag on the page to draw a text box, or click for a standard width.'); return; }
+  if (cmd === 'picture') { void pickPicture(); return; }
+  if (cmd === 'pdftext') { pickText = !pickText; setPressed('pdftext', pickText); if (pickText) void showPickable(); else $('.picklayer', root)!.hidden = true; return; }
+  if (cmd === 'undo' || cmd === 'redo') {
+    if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
+    return;
+  }
+  if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
+  if (cmd === 'delbox' && selBox) { const id = selBox; selBox = null; change(q => { q.frames = q.frames.filter(f => f.id !== id || f.lock); }); return; }
+  if (cmd === 'commit') {
+    for (const id of [...commitTimers.keys()]) flush(id);
+    void commitDrawings(docId(), mode).then(ok => { if (ok) void loadPage(); });
+  }
+}
+
+function setPressed(cmd: string, on: boolean) { root.querySelector(`[data-cmd="${cmd}"]`)?.setAttribute('aria-pressed', String(on)); }
+
+function updateRibbon() {
+  if (!root?.isConnected) return;
+  const f = W.currentFormat();
+  const set = (k: string, v: boolean) => root.querySelectorAll(`[data-state="${k}"]`).forEach(b => b.setAttribute('aria-pressed', String(v)));
+  if (f) {
+    (['bold', 'italic', 'underline', 'strike', 'sub', 'sup', 'ul', 'ol'] as const).forEach(k => set(k, !!f[k]));
+    root.querySelector('[data-v="family"]')!.textContent = f.family;
+    root.querySelector('[data-v="size"]')!.textContent = String(f.size);
+    root.querySelectorAll<HTMLElement>('[data-align]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.align === (f.align === 'start' ? 'left' : f.align))));
+    root.querySelectorAll<HTMLElement>('.sty').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.style === f.style)));
+  }
+  const inTable = !!f?.inTable;
+  $('[data-g="table"]', root)!.hidden = !inTable;
+  if (inTable) {
+    const t = W.currentCell()?.closest('table') as HTMLTableElement | null;
+    root.querySelectorAll<HTMLInputElement>('[data-topt]').forEach(c => (c.checked = t?.dataset[c.dataset.topt as 'header' | 'banded'] !== '0'));
+  }
+  const box = selBox ? page().frames.find(x => x.id === selBox) : null;
+  $('[data-g="box"]', root)!.hidden = !box;
+  set('lock', !!box?.lock);
+  root.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+}
+
+// ---------------------------------------------------------------- popovers (font list, colours, tables…)
+function openPop(kind: string, anchor: HTMLElement) {
+  W.saveSel();
+  const pop = $('.pop', root)!;
+  const r = anchor.getBoundingClientRect(), host = root.getBoundingClientRect();
+  Object.assign(pop.style, { left: `${Math.min(r.left - host.left, host.width - 300)}px`, top: `${r.bottom - host.top + 4}px` });
+  pop.dataset.kind = kind;
+  pop.innerHTML = popHtml(kind);
+  pop.hidden = false;
+  const close = (ev: Event) => { if (!pop.contains(ev.target as Node) && ev.target !== anchor) { pop.hidden = true; removeEventListener('pointerdown', close, true); } };
+  addEventListener('pointerdown', close, true);
+  pop.onmousedown = e => { if (!(e.target as HTMLElement).matches('input')) e.preventDefault(); };
+  pop.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
+    if (!b) return;
+    pop.hidden = true; removeEventListener('pointerdown', close, true);
+    applyPop(kind, b.dataset.v!);
+  };
+  if (kind === 'family') {
+    const input = pop.querySelector<HTMLInputElement>('input')!;
+    input.focus();
+    input.oninput = () => { const q = input.value.toLowerCase(); pop.querySelectorAll<HTMLElement>('[data-v]').forEach(i => (i.hidden = !i.dataset.v!.toLowerCase().includes(q))); };
+    input.onkeydown = e => { if (e.key === 'Enter') { const first = [...pop.querySelectorAll<HTMLElement>('[data-v]')].find(i => !i.hidden); if (first) first.click(); } if (e.key === 'Escape') pop.hidden = true; };
+  }
+  if (kind === 'size') {
+    const input = pop.querySelector<HTMLInputElement>('input')!;
+    input.focus(); input.select();
+    input.onkeydown = e => { if (e.key === 'Enter') { const v = parseFloat(input.value); if (v >= 1 && v <= 1638) { pop.hidden = true; applyPop('size', String(v)); } } };
+  }
+  if (kind === 'table') {
+    const cells = pop.querySelectorAll<HTMLElement>('.tg i'), label = pop.querySelector('.tglabel')!;
+    pop.querySelector('.tg')!.addEventListener('pointerover', e => {
+      const c = (e.target as HTMLElement).closest<HTMLElement>('i'); if (!c) return;
+      const rr = Number(c.dataset.r), cc = Number(c.dataset.c);
+      cells.forEach(x => x.classList.toggle('on', Number(x.dataset.r) <= rr && Number(x.dataset.c) <= cc));
+      label.textContent = `${cc + 1} × ${rr + 1} table`;
+    });
+  }
+  if (kind === 'fontmore' || kind === 'color' || kind === 'shade' || kind === 'boxfill' || kind === 'boxline') {
+    pop.querySelector<HTMLInputElement>('input[type="color"]')?.addEventListener('change', e => { pop.hidden = true; applyPop(kind, (e.target as HTMLInputElement).value); });
+    pop.querySelector<HTMLInputElement>('input[type="number"]')?.addEventListener('change', e => { pop.hidden = true; applyPop('spacingpt', (e.target as HTMLInputElement).value); });
+    pop.querySelector<HTMLInputElement>('input[data-caps]')?.addEventListener('change', e => { pop.hidden = true; applyPop('caps', String((e.target as HTMLInputElement).checked)); });
+  }
+}
+
+function popHtml(kind: string): string {
+  const swatches = (list: string[], none?: string) => `${none ? `<button class="pitem" data-v="">${none}</button>` : ''}<div class="swgrid">${list.map(c => `<button class="sw" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>`;
+  switch (kind) {
+    case 'family': {
+      const fam = familiesCache;
+      const item = (f: FontFamily) => `<button class="pitem font" data-v="${esc(f.family)}"><span style="font-family:${esc(cssStack(f.family))}">${esc(f.family)}</span>${f.note ? `<small>${esc(f.note)}</small>` : ''}</button>`;
+      const recent = recentFonts.map(r => fam.find(f => f.family === r)).filter(Boolean) as FontFamily[];
+      return `<input class="psearch" placeholder="Find a font" aria-label="Find a font"><div class="plist">
+        ${recent.length ? `<h4>Recently used</h4>${recent.map(item).join('')}` : ''}
+        <h4>orkpdf fonts · look the same on every PC</h4>${fam.filter(f => f.source === 'bundled').map(item).join('')}
+        <h4>On this PC</h4>${fam.filter(f => f.source === 'system').map(item).join('') || '<p class="hint">Installed fonts appear here in the desktop app.</p>'}</div>`;
+    }
+    case 'size': return `<input class="psearch" value="${W.currentFormat()?.size ?? 11}" inputmode="decimal" aria-label="Font size"><div class="plist">${W.SIZES.map(s => `<button class="pitem" data-v="${s}">${s}</button>`).join('')}</div>`;
+    case 'color': return `<button class="pitem" data-v="#16181D">Automatic</button>${swatches(WORD_COLORS)}<label class="pitem">More colours <input type="color"></label>`;
+    case 'hilite': return swatches(HIGHLIGHTS, 'No colour');
+    case 'shade': return `${swatches(['#FFFFFF', '#F2F2F2', '#D9D9D9', '#DEEAF6', '#E2EFD9', '#FFF2CC', '#FBE4D5', '#EDEDED', '#BDD7EE', '#C5E0B3'], 'No shading')}<label class="pitem">More colours <input type="color"></label>`;
+    case 'boxfill': return `${swatches(['#FFFFFF', '#FFF4C2', '#DEEAF6', '#E2EFD9', '#FBE4D5', '#F2F2F2'], 'No fill')}<label class="pitem">More colours <input type="color"></label>`;
+    case 'boxline': return `${swatches(['#16181D', '#5B6270', '#4472C4', '#E5484D', '#1E8E5A'], 'No outline')}<label class="pitem">More colours <input type="color"></label>`;
+    case 'fontmore': return `<label class="pitem">Character spacing (pt) <input type="number" step="0.5" min="-5" max="20" value="0"></label><label class="pitem"><input type="checkbox" data-caps> All caps</label><p class="hint">Fonts without a bold or italic face are made bold or slanted the way Word does it.</p>`;
+    case 'spacing': return `${['1.0', '1.15', '1.5', '2.0', '2.5', '3.0'].map(v => `<button class="pitem" data-v="ls:${v}">${v}</button>`).join('')}<hr><button class="pitem" data-v="before:12">Add space before paragraph</button><button class="pitem" data-v="before:0">Remove space before paragraph</button><button class="pitem" data-v="after:8">Add space after paragraph</button><button class="pitem" data-v="after:0">Remove space after paragraph</button>`;
+    case 'numfmt': return [['decimal', '1. 2. 3.'], ['lower-alpha', 'a. b. c.'], ['upper-alpha', 'A. B. C.'], ['lower-roman', 'i. ii. iii.'], ['upper-roman', 'I. II. III.'], ['disc', '•  bullets'], ['circle', '◦  hollow bullets'], ['square', '▪  square bullets']].map(([v, l]) => `<button class="pitem" data-v="${v}">${l}</button>`).join('');
+    case 'styles': return W.STYLES.map(s => `<button class="pitem" data-v="${s.id}"><span style="${s.preview}">${s.label}</span></button>`).join('');
+    case 'tstyles': return W.TABLE_STYLES.map(s => `<button class="pitem tsty" data-v="${s.id}"><i style="border-color:${s.border || '#D5DAE1'};${s.header ? `border-top:6px solid ${s.header.bg}` : ''};${s.band ? `background:repeating-linear-gradient(#fff 0 5px, ${s.band} 5px 10px)` : ''}"></i>${s.label}</button>`).join('');
+    case 'tdelete': return `<button class="pitem" data-v="row">Delete row</button><button class="pitem" data-v="col">Delete column</button><button class="pitem" data-v="table">Delete table</button>`;
+    case 'table': return `<div class="tglabel">Insert table</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div>`;
+  }
+  return '';
+}
+
+function applyPop(kind: string, v: string) {
+  if (kind === 'table') {
+    const [r, c] = v.split('x').map(Number);
+    if (!W.restoreSel()) { newFrame(40, 60, Math.min(pageW - 80, 480), W.tableHtml(r, c)); return; }
+    W.insertHtml(W.tableHtml(r, c));
+    // put the caret in the first cell of the new table, as Word does
+    const t = W.activeFrame()?.querySelector<HTMLTableElement>('table[data-new]');
+    if (t) { delete t.dataset.new; const rg = document.createRange(); rg.selectNodeContents(t.rows[0].cells[0]); rg.collapse(true); const s = getSelection()!; s.removeAllRanges(); s.addRange(rg); }
+    after(); return;
+  }
+  if (kind === 'boxfill' || kind === 'boxline') {
+    const id = selBox; if (!id) return;
+    change(q => { const f = q.frames.find(x => x.id === id); if (f) { if (kind === 'boxfill') f.fill = v || undefined; else f.border = v || undefined; } });
+    return;
+  }
+  if (!W.restoreSel()) { toast('Click into a text box first.'); return; }
+  if (kind === 'family') { W.fontFamily(v); recentFonts = [v, ...recentFonts.filter(x => x !== v)].slice(0, 5); try { localStorage.setItem('orkpdf.recentFonts', JSON.stringify(recentFonts)); } catch { /* fine */ } }
+  else if (kind === 'size') W.fontSize(Number(v));
+  else if (kind === 'color') { W.color(v); root.style.setProperty('--fc', v); }
+  else if (kind === 'hilite') W.highlight(v);
+  else if (kind === 'shade') W.shadeCells(v);
+  else if (kind === 'spacingpt') W.charSpacing(Number(v));
+  else if (kind === 'caps') W.caps(v === 'true');
+  else if (kind === 'spacing') { const [k, n] = v.split(':'); if (k === 'ls') W.lineSpacing(Number(n)); else if (k === 'before') W.spaceBefore(Number(n)); else W.spaceAfter(Number(n)); }
+  else if (kind === 'numfmt') { if (!W.currentFormat()?.ul && !W.currentFormat()?.ol) (['disc', 'circle', 'square'].includes(v) ? W.bullets : W.numbering)(); W.numberFormat(v); }
+  else if (kind === 'styles') W.setStyle(v);
+  else if (kind === 'tstyles') W.setTableStyle(v);
+  else if (kind === 'tdelete') (v === 'row' ? W.deleteRow : v === 'col' ? W.deleteCol : W.deleteTable)();
+  after();
+}
+
+// ---------------------------------------------------------------- paste, pictures, keys
+async function onPaste(e: ClipboardEvent, id: string) {
+  const dt = e.clipboardData; if (!dt) return;
+  e.preventDefault();
+  const img = [...dt.items].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
+  if (img) { const src = await toDataUri(img); if (src) W.insertHtml(`<img src="${src}" style="max-width:100%">`); schedule(id); return; }
+  const html = dt.getData('text/html');
+  if (html) W.insertHtml(sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, '')));
+  else document.execCommand('insertText', false, dt.getData('text/plain'));
+  // pasted tables get a Word table style so they look finished
+  W.activeFrame()?.querySelectorAll<HTMLTableElement>('table:not([data-style])').forEach(t => { t.style.borderCollapse = 'collapse'; W.styleTable(t, 'grid'); });
+  schedule(id);
+}
+
+async function toDataUri(file: Blob): Promise<string | null> {
+  if (file.size > 8 * 1024 * 1024) { toast('That picture is larger than 8 MB.', 'bad'); return null; }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = document.createElement('canvas'); const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    return file.type === 'image/jpeg' ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png');
+  } catch { toast('That picture could not be read.', 'bad'); return null; }
+  finally { URL.revokeObjectURL(url); }
+}
+
+function pickPicture() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+  input.onchange = async () => {
+    const f = input.files?.[0]; if (!f) return;
+    const src = await toDataUri(f); if (!src) return;
+    if (W.restoreSel()) { W.insertHtml(`<img src="${src}" style="max-width:100%">`); after(); }
+    else newFrame(60, 80, 240, `<p style="margin:0"><img src="${src}" style="max-width:100%"></p>`);
+  };
+  input.click();
+}
+
+function onKey(e: KeyboardEvent) {
+  if (state.workspace !== 'edit' || !W.activeFrame()) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod) return;
+  const k = e.key.toLowerCase();
+  const map: Record<string, string> = { l: 'left', e: 'center', r: 'right', j: 'justify', ']': 'grow', '[': 'shrink' };
+  let cmd = map[k];
+  if (e.shiftKey && (k === '>' || k === '.')) cmd = 'grow';
+  if (e.shiftKey && (k === '<' || k === ',')) cmd = 'shrink';
+  if (k === '=' || k === '+') cmd = e.shiftKey ? 'sup' : 'sub';
+  if (!e.shiftKey && (k === '1' || k === '2' || k === '5')) { e.preventDefault(); e.stopImmediatePropagation(); W.lineSpacing(k === '1' ? 1 : k === '2' ? 2 : 1.5); after(); return; }
+  if (cmd) { e.preventDefault(); e.stopImmediatePropagation(); run(cmd); return; }
+  // Ctrl+Z / Y stay with the text box's own undo while typing
+  if (k === 'z' || k === 'y') e.stopImmediatePropagation();
+}
