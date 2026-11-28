@@ -45,10 +45,10 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'extract-attachments', label: 'Extract attachments', group: 'optimize', icon: 'clip', load: () => import('./optimize/extract-attachments') }),
   t({ id: 'list-links', label: 'List links', group: 'optimize', icon: 'link', keywords: ['url'], load: () => import('./optimize/list-links') }),
   // Protect and share
-  t({ id: 'redact', label: 'Redact', group: 'protect', icon: 'redact', keywords: ['black out', 'hide'], milestone: 5 }),
+  t({ id: 'redact', label: 'Redact', group: 'protect', icon: 'redact', keywords: ['black out', 'hide', 'remove', 'censor'], load: () => import('./protect/redact') }),
   t({ id: 'protect', label: 'Add password', group: 'protect', icon: 'lock', keywords: ['encrypt'], load: () => import('./protect/protect') }),
   t({ id: 'unlock', label: 'Remove password', group: 'protect', icon: 'unlock', keywords: ['decrypt'], needsDocument: false, load: () => import('./protect/unlock') }),
-  t({ id: 'secure-export', label: 'Secure Export', group: 'protect', icon: 'shield', keywords: ['sanitize', 'clean'], milestone: 5 }),
+  t({ id: 'secure-export', label: 'Secure Export', group: 'protect', icon: 'shield', keywords: ['sanitize', 'clean', 'metadata', 'share safely'], load: () => import('./protect/secure-export') }),
   t({ id: 'compare', label: 'Compare two PDFs', group: 'protect', icon: 'compare', keywords: ['diff', 'difference', 'changes'], needsDocument: false, load: () => import('./protect/compare') }),
 ];
 
