@@ -19,10 +19,14 @@ export async function run(ctx: ToolContext) {
   let pic: Uint8Array | null = null, picName = '';
   if (v.kind === 'image') { const f = (await ctx.pickFiles('image/png,image/jpeg', false))[0]; if (!f) return; pic = f.bytes; picName = f.name; }
   const pages = parsePages(String(v.pages), total);
-  await ctx.controller.apply(id, {
-    kind: 'watermark', label: `Watermark on ${pages.length} page${pages.length === 1 ? '' : 's'}`,
-    async run(bytes) {
+  await ctx.controller.apply(id, { kind: 'watermark', label: `Watermark on ${pages.length} page${pages.length === 1 ? '' : 's'}`, run: bytes => applyWatermark(bytes, v, pages, pic, picName) });
+  ctx.toast('Watermark added. Undo takes it away.');
+}
+
+/** Used by the tool and by Workflow Studio. */
+export async function applyWatermark(bytes: Uint8Array, v: Record<string, unknown>, pages: number[] | null, pic: Uint8Array | null = null, picName = '') {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      pages ??= doc.getPageIndices();
       const st = new Stamper(doc), op = Number(v.opacity) / 100, size = Number(v.size);
       const img = pic ? (/\.png$/i.test(picName) || pic[0] === 0x89 ? await doc.embedPng(pic) : await doc.embedJpg(pic)) : null;
       for (const i of pages) {
@@ -46,7 +50,4 @@ export async function run(ctx: ToolContext) {
       }
       await st.finish();
       return doc.save();
-    },
-  });
-  ctx.toast('Watermark added. Undo takes it away.');
 }

@@ -26,10 +26,14 @@ export async function run(ctx: ToolContext) {
   ], 'Add numbers');
   if (!v) return;
   const pages = parsePages(String(v.pages), total), fmt = String(v.custom).trim() || String(v.fmt);
-  await ctx.controller.apply(id, {
-    kind: 'page-numbers', label: 'Added page numbers',
-    async run(bytes) {
+  await ctx.controller.apply(id, { kind: 'page-numbers', label: 'Added page numbers', run: bytes => applyPageNumbers(bytes, v, pages, fmt) });
+  ctx.toast('Page numbers added.');
+}
+
+/** Used by the tool and by Workflow Studio. */
+export async function applyPageNumbers(bytes: Uint8Array, v: Record<string, unknown>, pages: number[] | null, fmt: string) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      pages ??= doc.getPageIndices();
       const st = new Stamper(doc), size = Number(v.size);
       for (const [k, i] of pages.entries()) {
         const page = doc.getPage(i), { w, h } = Stamper.size(page);
@@ -38,7 +42,4 @@ export async function run(ctx: ToolContext) {
       }
       await st.finish();
       return doc.save();
-    },
-  });
-  ctx.toast('Page numbers added.');
 }

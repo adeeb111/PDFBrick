@@ -46,8 +46,18 @@ export function pdfaProblems(doc: PDFDocument): string[] {
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
-  const doc = await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false });
-  const title = doc.getTitle() || baseName(ctx.docName());
+  const { out, problems } = await makePdfa(ctx.controller.current(id).bytes, baseName(ctx.docName()));
+  ctx.download(`${baseName(ctx.docName())}-PDFA.pdf`, out);
+  await ctx.report('PDF/A-2b copy', ['Check', 'Result'], [
+    ['Colour profile (sRGB output intent)', 'Added'], ['PDF/A identification metadata', 'Added'], ['File ID', 'Present'],
+    ...problems.map(p => ['Needs attention', p]),
+  ], problems.length ? 'The copy is saved, but these points stop it passing a strict PDF/A validator.' : 'The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.');
+}
+
+/** Used by the tool and by Workflow Studio. */
+export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promise<{ out: Uint8Array; problems: string[] }> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const title = doc.getTitle() || fallbackTitle;
   const ctxp = doc.context;
   const icc = ctxp.flateStream(srgbIcc(), { N: 3 });
   const intent = ctxp.obj({ Type: 'OutputIntent', S: 'GTS_PDFA1', OutputConditionIdentifier: PDFString.of('sRGB'), Info: PDFString.of('sRGB IEC61966-2.1'), DestOutputProfile: ctxp.register(icc) });
@@ -60,9 +70,5 @@ export async function run(ctx: ToolContext) {
   doc.setTitle(title); doc.setProducer('orkpdf'); doc.setCreator('orkpdf'); doc.setModificationDate(new Date());
   if (!ctxp.trailerInfo.ID) { const r = crypto.getRandomValues(new Uint8Array(16)); const h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join('')); ctxp.trailerInfo.ID = ctxp.obj([h, h]); }
   const problems = pdfaProblems(doc);
-  ctx.download(`${baseName(ctx.docName())}-PDFA.pdf`, await doc.save({ useObjectStreams: false }));
-  await ctx.report('PDF/A-2b copy', ['Check', 'Result'], [
-    ['Colour profile (sRGB output intent)', 'Added'], ['PDF/A identification metadata', 'Added'], ['File ID', 'Present'],
-    ...problems.map(p => ['Needs attention', p]),
-  ], problems.length ? 'The copy is saved, but these points stop it passing a strict PDF/A validator.' : 'The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.');
+  return { out: await doc.save({ useObjectStreams: false }), problems };
 }

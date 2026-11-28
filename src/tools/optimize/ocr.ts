@@ -3,6 +3,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
+import type { Renderer } from '../../engine/pdfium';
 
 /** Makes scanned pages searchable: Tesseract reads each page offline, and the words go in as an invisible layer. */
 export async function run(ctx: ToolContext) {
@@ -15,17 +16,38 @@ export async function run(ctx: ToolContext) {
   ], 'Read pages');
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount);
+  const found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, !!v.skip, (i, k, n) => ctx.toast(`Reading page ${i + 1} (${k + 1} of ${n})…`));
+  const n = [...found.values()].reduce((a, w) => a + w.length, 0);
+  if (!n) { ctx.toast('No text was found on those pages.'); return; }
+  await ctx.controller.apply(id, { kind: 'ocr', label: `OCR on ${found.size} page${found.size === 1 ? '' : 's'}`, run: bytes => addTextLayer(bytes, found) });
+  ctx.toast(`Found ${n} words on ${found.size} page${found.size === 1 ? '' : 's'}. You can now search and copy them.`);
+}
+
+type Words = Map<number, { s: string; x: number; y: number; w: number; h: number }[]>;
+
+export async function addTextLayer(bytes: Uint8Array, found: Words) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const st = new Stamper(doc);
+  for (const [i, words] of found) await st.invisible(doc.getPage(i), words);
+  await st.finish();
+  return doc.save();
+}
+
+/** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
+export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker(String(v.lang).split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
-  const found = new Map<number, { s: string; x: number; y: number; w: number; h: number }[]>();
+  const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
+  const found: Words = new Map();
+  const key = `ocr-${Math.random().toString(36).slice(2)}`;
   try {
-    await ctx.renderer.sync(`${id}#ocr`, rev.id, rev.bytes);
-    await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
-      for (const [k, i] of pages.entries()) {
-        if (v.skip && (await ctx.renderer.pageText(`${id}#ocr`, i)).trim().length > 20) continue;
-        ctx.toast(`Reading page ${i + 1} (${k + 1} of ${pages.length})…`);
-        const scale = 300 / 72, px = await ctx.renderer.pixels(e, doc, i, scale);
+    await renderer.sync(key, 0, bytes);
+    await renderer.withDoc(bytes, async (e, doc) => {
+      const list = pages ?? doc.pages.map((_, i) => i);
+      for (const [k, i] of list.entries()) {
+        if (skip && (await renderer.pageText(key, i)).trim().length > 20) continue;
+        progress?.(i, k, list.length);
+        const scale = 300 / 72, px = await renderer.pixels(e, doc, i, scale);
         const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
         c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
         const r = await worker.recognize(c, {}, { blocks: true } as never);
@@ -37,18 +59,6 @@ export async function run(ctx: ToolContext) {
         found.set(i, words);
       }
     });
-  } finally { await worker.terminate(); await ctx.renderer.close(`${id}#ocr`); }
-  const n = [...found.values()].reduce((a, w) => a + w.length, 0);
-  if (!n) { ctx.toast('No text was found on those pages.'); return; }
-  await ctx.controller.apply(id, {
-    kind: 'ocr', label: `OCR on ${found.size} page${found.size === 1 ? '' : 's'}`,
-    async run(bytes) {
-      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      const st = new Stamper(doc);
-      for (const [i, words] of found) await st.invisible(doc.getPage(i), words);
-      await st.finish();
-      return doc.save();
-    },
-  });
-  ctx.toast(`Found ${n} words on ${found.size} page${found.size === 1 ? '' : 's'}. You can now search and copy them.`);
+  } finally { await worker.terminate(); await renderer.close(key); }
+  return found;
 }
