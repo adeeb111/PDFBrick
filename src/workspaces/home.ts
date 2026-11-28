@@ -1,0 +1,261 @@
+// Home workspace: toolbar, page thumbnails, page viewer and the search results panel.
+import { state, controller, renderer, refresh } from '../app/state';
+import { esc, $ } from '../app/dom';
+import { icons } from '../ui/icons';
+import { runTool, openFiles, saveActive } from '../app/actions';
+import { reorder } from '../core/ops';
+import { runSearch, gotoHit } from '../search/search';
+
+const PT = 96 / 72; // CSS px per PDF point at 100%
+
+let root: HTMLElement;
+let observer: IntersectionObserver | null = null;
+let thumbObserver: IntersectionObserver | null = null;
+let shownKey = '';
+let dragFrom = -1;
+
+const toolBtn = (id: string, icon: string, label: string, extra = '') =>
+  `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
+
+export function mountHome(el: HTMLElement) {
+  root = el;
+  root.innerHTML = `
+    <div class="toolbar" role="toolbar" aria-label="Home tools">
+      ${toolBtn('open', icons.open, 'Open')}
+      ${toolBtn('save', icons.save, 'Save')}
+      ${toolBtn('undo', icons.undo, 'Undo', 'title="Ctrl+Z"')}
+      ${toolBtn('redo', icons.redo, 'Redo', 'title="Ctrl+Y"')}
+      <div class="sep"></div>
+      ${toolBtn('tool:merge', icons.merge, 'Merge')}
+      ${toolBtn('tool:split', icons.split, 'Split')}
+      ${toolBtn('tool:rotate', icons.rotate, 'Rotate')}
+      ${toolBtn('tool:remove-pages', icons.trash, 'Remove')}
+      ${toolBtn('tool:reverse', icons.reverse, 'Reverse')}
+      <div class="sep"></div>
+      ${toolBtn('zoom-out', icons.zoomOut, 'Zoom out', 'title="Ctrl+−"')}
+      ${toolBtn('zoom-in', icons.zoomIn, 'Zoom in', 'title="Ctrl+="')}
+      <div class="sep"></div>
+      ${toolBtn('phone', icons.phone, 'Open on phone', 'disabled title="Coming in milestone 6"')}
+      ${toolBtn('scan', icons.scan, 'Scan with phone', 'disabled title="Coming in milestone 6"')}
+    </div>
+    <div class="body">
+      <nav class="thumbs" aria-label="Pages" tabindex="0"></nav>
+      <main class="viewer" tabindex="0" aria-label="Document"></main>
+      <aside class="panel" aria-label="Search results" hidden></aside>
+    </div>`;
+
+  root.querySelector('.toolbar')!.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+    if (!b || b.disabled) return;
+    const a = b.dataset.act!;
+    if (a.startsWith('tool:')) return void runTool(a.slice(5));
+    if (a === 'open') return void openFiles();
+    if (a === 'save') return void saveActive();
+    if (a === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
+    if (a === 'redo' && state.activeDoc) controller.redo(state.activeDoc);
+    if (a === 'zoom-in') setZoom(state.zoom * 1.25);
+    if (a === 'zoom-out') setZoom(state.zoom / 1.25);
+  });
+
+  const thumbs = $('.thumbs', root)!;
+  thumbs.addEventListener('click', e => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb');
+    if (!t) return;
+    const i = Number(t.dataset.i);
+    const me = e as MouseEvent;
+    if (me.ctrlKey || me.metaKey) state.selection = state.selection.includes(i) ? state.selection.filter(x => x !== i) : [...state.selection, i];
+    else if (me.shiftKey && state.selection.length) { const a = state.selection.at(-1)!; state.selection = range(Math.min(a, i), Math.max(a, i)); }
+    else state.selection = [i];
+    scrollToPage(i);
+    refresh('pages', 'status');
+  });
+  thumbs.addEventListener('dragstart', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb'); if (t) dragFrom = Number(t.dataset.i); });
+  thumbs.addEventListener('dragover', e => {
+    e.preventDefault();
+    thumbs.querySelectorAll('.drop-before').forEach(x => x.classList.remove('drop-before'));
+    (e.target as HTMLElement).closest('.thumb')?.classList.add('drop-before');
+  });
+  thumbs.addEventListener('drop', e => {
+    e.preventDefault();
+    const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb');
+    thumbs.querySelectorAll('.drop-before').forEach(x => x.classList.remove('drop-before'));
+    if (!t || dragFrom < 0 || !state.activeDoc) return;
+    const to = Number(t.dataset.i);
+    const n = controller.current(state.activeDoc).pageCount;
+    const order = range(0, n - 1).filter(x => x !== dragFrom);
+    order.splice(order.indexOf(to), 0, dragFrom);
+    const moved = dragFrom; dragFrom = -1;
+    if (order.every((v, k) => v === k)) return;
+    void runTool('', reorder(order, `Moved page ${moved + 1}`));
+  });
+  thumbs.addEventListener('keydown', e => {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && state.selection.length) void runTool('remove-pages');
+  });
+
+  const viewer = $('.viewer', root)!;
+  viewer.addEventListener('scroll', () => trackPage(viewer), { passive: true });
+  viewer.addEventListener('wheel', e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+  }, { passive: false });
+
+  $('.panel', root)!.addEventListener('click', e => {
+    const el = e.target as HTMLElement;
+    const hit = el.closest<HTMLElement>('.hit');
+    if (hit) return void gotoHit(Number(hit.dataset.k));
+    const chip = el.closest<HTMLElement>('[data-opt]');
+    if (chip) {
+      const k = chip.dataset.opt as 'matchCase' | 'wholeWord' | 'regex';
+      state.search[k] = !state.search[k];
+      void runSearch();
+      return;
+    }
+    if (el.closest('[data-close]')) { state.search.open = false; state.search.hits = []; refresh('search', 'pages'); }
+  });
+}
+
+const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+
+function setZoom(z: number) {
+  state.zoom = Math.min(4, Math.max(0.25, Math.round(z * 100) / 100));
+  shownKey = '';
+  refresh('pages', 'status');
+}
+
+export function scrollToPage(i: number) {
+  const el = root?.querySelector<HTMLElement>(`.page[data-i="${i}"]`);
+  const viewer = root?.querySelector<HTMLElement>('.viewer');
+  // Instant jump (never animated), and only the viewer scrolls, never the window.
+  if (el && viewer) viewer.scrollTop = el.offsetTop - 20;
+}
+
+function trackPage(viewer: HTMLElement) {
+  // The current page is the one crossing the upper third of the view.
+  const box = viewer.getBoundingClientRect();
+  const top = box.top + box.height / 3;
+  let cur = state.currentPage;
+  for (const p of viewer.querySelectorAll<HTMLElement>('.page')) {
+    if (p.getBoundingClientRect().bottom > top) { cur = Number(p.dataset.i); break; }
+  }
+  if (cur !== state.currentPage) { state.currentPage = cur; refresh('status'); markCurrentThumb(); }
+}
+
+function markCurrentThumb() {
+  root.querySelectorAll('.thumb').forEach(t => t.setAttribute('aria-current', String(Number((t as HTMLElement).dataset.i) === state.currentPage)));
+}
+
+/** Rebuilds page lists when the document, revision or zoom changes; otherwise updates marks only. */
+export async function updateHome(parts: Set<string>) {
+  if (parts.has('search')) renderPanel();
+  if (!parts.has('doc') && !parts.has('pages') && !parts.has('search')) return;
+  const docId = state.activeDoc;
+  const thumbs = $('.thumbs', root)!, viewer = $('.viewer', root)!;
+  if (!docId) { thumbs.innerHTML = ''; viewer.innerHTML = ''; shownKey = ''; return; }
+  const rev = controller.current(docId);
+  const loaded = await renderer.sync(docId, rev.id, rev.bytes);
+  if (state.activeDoc !== docId) return; // user switched while loading
+  const key = `${docId}@${rev.id}x${state.zoom}`;
+  if (key !== shownKey) {
+    shownKey = key;
+    state.selection = state.selection.filter(i => i < rev.pageCount);
+    if (state.currentPage >= rev.pageCount) state.currentPage = rev.pageCount - 1;
+    const pages = loaded.doc.pages;
+    // PDFium reports the page size with /Rotate already applied.
+    const dims = pages.map(p => ({ w: p.size.width, h: p.size.height }));
+    thumbs.innerHTML = pages.map((_, i) => {
+      const r = dims[i].h / dims[i].w;
+      return `<button class="thumb" draggable="true" data-i="${i}" aria-label="Page ${i + 1}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
+    }).join('');
+    viewer.innerHTML = pages.map((_, i) =>
+      `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="Page ${i + 1}" hidden></div>`).join('');
+    observeLazy(docId, rev.id);
+    scrollToPage(state.currentPage);
+  }
+  thumbs.querySelectorAll<HTMLElement>('.thumb').forEach(t => {
+    const i = Number(t.dataset.i);
+    t.setAttribute('aria-selected', String(state.selection.includes(i)));
+    t.setAttribute('aria-current', String(i === state.currentPage));
+  });
+  drawHighlights();
+}
+
+function observeLazy(docId: string, revId: number) {
+  observer?.disconnect(); thumbObserver?.disconnect();
+  const dpr = window.devicePixelRatio || 1;
+  const load = async (img: HTMLImageElement, i: number, scale: number) => {
+    try {
+      const url = await renderer.page(docId, i, scale);
+      if (controller.current(docId).id !== revId) return;
+      img.src = url; img.hidden = false;
+    } catch { /* page skipped; it shows blank rather than breaking the view */ }
+  };
+  observer = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    const pg = e.target as HTMLElement; observer!.unobserve(pg);
+    void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr);
+  }), { root: $('.viewer', root), rootMargin: '600px 0px' });
+  root.querySelectorAll('.page').forEach(p => observer!.observe(p));
+  thumbObserver = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    const t = e.target as HTMLElement; thumbObserver!.unobserve(t);
+    const pic = t.querySelector('.pic')!;
+    const img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img);
+    void load(img, Number(t.dataset.i), 0.2 * dpr);
+  }), { root: $('.thumbs', root), rootMargin: '400px 0px' });
+  root.querySelectorAll('.thumb').forEach(t => thumbObserver!.observe(t));
+}
+
+
+/** Scrolls the viewer so the active search hit is in view, horizontally too. */
+export function revealActiveHit() {
+  const viewer = root?.querySelector<HTMLElement>('.viewer');
+  const hl = viewer?.querySelector<HTMLElement>('.hl.active');
+  if (!viewer || !hl) return;
+  const page = hl.parentElement as HTMLElement;
+  viewer.scrollTop = page.offsetTop + hl.offsetTop - viewer.clientHeight / 3;
+  viewer.scrollLeft = page.offsetLeft + hl.offsetLeft - viewer.clientWidth / 2;
+}
+
+function drawHighlights() {
+  root.querySelectorAll('.page .hl').forEach(h => h.remove());
+  const s = state.search;
+  if (!s.open) return;
+  s.hits.forEach((h, k) => {
+    if (h.docId !== state.activeDoc) return;
+    const page = root.querySelector<HTMLElement>(`.page[data-i="${h.page}"]`);
+    if (!page) return;
+    const f = PT * state.zoom;
+    // PDFium gives search boxes in displayed (already rotated) page space.
+    for (const r of h.rects) {
+      const d = document.createElement('div');
+      d.className = `hl${k === s.active ? ' active' : ''}`;
+      Object.assign(d.style, { left: `${r.x * f}px`, top: `${r.y * f}px`, width: `${r.w * f}px`, height: `${r.h * f}px` });
+      page.append(d);
+    }
+  });
+}
+
+function renderPanel() {
+  const panel = $('.panel', root)!;
+  const s = state.search;
+  panel.hidden = !s.open;
+  if (!s.open) { drawHighlights(); return; }
+  const chip = (k: string, label: string, on: boolean) => `<button class="chip press" data-opt="${k}" aria-pressed="${on}">${label}</button>`;
+  const groups = new Map<string, number[]>();
+  s.hits.forEach((h, k) => { const g = groups.get(h.docId) ?? []; g.push(k); groups.set(h.docId, g); });
+  const body = s.running ? `<p class="hint" style="padding:8px">Searching…</p>`
+    : s.error ? `<p class="hint" style="padding:8px;color:var(--bad)">${esc(s.error)}</p>`
+    : !s.query ? `<p class="hint" style="padding:8px">Type in the search box and press Enter. All open files are searched.</p>`
+    : !s.hits.length ? `<p class="hint" style="padding:8px">No matches in ${controller.list().length} open file${controller.list().length === 1 ? '' : 's'}.</p>`
+    : [...groups].map(([docId, ks]) => {
+        const d = controller.list().find(x => x.id === docId);
+        return `<div class="group">${esc(d?.name ?? '')} <span>· ${ks.length} hit${ks.length === 1 ? '' : 's'}</span></div>` +
+          ks.map(k => { const h = s.hits[k]; return `<button class="hit" data-k="${k}" aria-current="${k === s.active}"><span class="where">p. ${h.page + 1} ·</span> …${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}…</button>`; }).join('');
+      }).join('');
+  panel.innerHTML = `<header><h2>Search results</h2><button class="iconbtn" data-close aria-label="Close search results">${icons.close}</button></header>
+    <div class="chips">${chip('matchCase', 'Match case', s.matchCase)}${chip('wholeWord', 'Whole word', s.wholeWord)}${chip('regex', 'Regex', s.regex)}</div>
+    <div class="results">${body}</div>
+    <footer>Enter next hit · Shift+Enter previous · Esc close</footer>`;
+  drawHighlights();
+}

@@ -1,0 +1,37 @@
+.ws { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* Toolbox (PDF24-style grid) */
+.toolbox { flex: 1; overflow: auto; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 26px; }
+.tb-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.tb-head h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.tb-find { width: 320px; height: 34px; }
+.tb-flow { display: flex; align-items: center; gap: 8px; }
+.tb-head .seg button { height: 28px; display: flex; align-items: center; justify-content: center; }
+.tb-sections { display: flex; flex-direction: column; gap: 26px; }
+.sec { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.grid.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.grid.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 16px; }
+.tile-wrap { position: relative; }
+.tile { width: 100%; display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 36px 0 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); text-align: left; font-weight: 500; font-size: calc(13.5px * var(--ui-scale)); }
+.tile .ico { width: 22px; height: 22px; color: var(--accent); }
+.tile small { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.tile.soon .ico { color: var(--muted); }
+.grid.list .tile { height: 36px; border-color: transparent; background: none; gap: 10px; }
+.grid.list .tile .ico { width: 18px; height: 18px; }
+.grid.list .tile small { display: inline; margin-left: 6px; }
+.fav { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border: 0; background: none; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.grid.list .fav { top: 6px; }
+.fav .star { width: 15px; height: 15px; stroke-width: 1.5; }
+.fav[aria-pressed="true"] .star { fill: var(--hit-ring); stroke: var(--hit-ring); }
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover { border-color: var(--accent); background: var(--accent-tint); }
+  .grid.list .tile:hover { border-color: transparent; }
+  .fav:hover { background: var(--hover); }
+}
+
+/* Dialog: centred, fades in (not anchored to a trigger) */
+.dialog-wrap { position: fixed; inset: 0; background: rgba(16,18,22,.35); display: flex; align-items: center; justify-content: center; z-index: 60; transition: opacity 200ms var(--ease-out); }
+@starting-style { .dialog-wrap { opacity: 0; } }
+.dialog { width: 340px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px rgba(16,24,40,.25); display: flex; flex-direction: column; gap: 6px; }
+.dialog input { height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+.dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

@@ -1,0 +1,78 @@
+// Notepad++-style search across every open PDF. Plain and whole-word searches use
+// PDFium (with highlight boxes); regex searches scan each page's text.
+import { state, controller, renderer, refresh, type SearchHit } from '../app/state';
+import { switchDoc } from '../app/actions';
+import { scrollToPage, revealActiveHit } from '../workspaces/home';
+
+let runId = 0;
+const MAX_HITS = 2000;
+const MAX_REGEX_MS = 4000;
+
+export async function runSearch() {
+  const s = state.search;
+  const my = ++runId;
+  s.open = true; s.error = ''; s.hits = []; s.active = -1;
+  if (!s.query.trim()) { s.running = false; refresh('search'); return; }
+  s.running = true; refresh('search');
+  const hits: SearchHit[] = [];
+  try {
+    let re: RegExp | null = null;
+    if (s.regex) {
+      try { re = new RegExp(s.wholeWord ? `\\b(?:${s.query})\\b` : s.query, s.matchCase ? 'g' : 'gi'); }
+      catch { throw new Error('That regular expression is not valid.'); }
+    }
+    const started = Date.now();
+    for (const d of controller.list()) {
+      const rev = controller.current(d.id);
+      await renderer.sync(d.id, rev.id, rev.bytes);
+      if (re) {
+        for (let p = 0; p < rev.pageCount && hits.length < MAX_HITS; p++) {
+          if (Date.now() - started > MAX_REGEX_MS) throw new Error('The regex search took too long and was stopped. Try a narrower pattern.');
+          const text = await renderer.pageText(d.id, p);
+          for (const m of text.matchAll(re)) {
+            if (!m[0]) break;
+            const i = m.index ?? 0;
+            hits.push({ docId: d.id, page: p, before: words(text.slice(Math.max(0, i - 60), i), -5), match: m[0], after: words(text.slice(i + m[0].length, i + m[0].length + 60), 5), rects: [] });
+            if (hits.length >= MAX_HITS) break;
+          }
+        }
+      } else {
+        const res = await renderer.search(d.id, s.query, { matchCase: s.matchCase, wholeWord: s.wholeWord });
+        for (const r of res.slice(0, MAX_HITS - hits.length)) {
+          hits.push({
+            docId: d.id, page: r.pageIndex, before: r.context.before, match: r.context.match, after: r.context.after,
+            rects: r.rects.map(x => ({ x: x.origin.x, y: x.origin.y, w: x.size.width, h: x.size.height })),
+          });
+        }
+      }
+      if (my !== runId) return; // a newer search started
+    }
+  } catch (e) {
+    if (my === runId) s.error = (e as Error).message;
+  }
+  if (my !== runId) return;
+  s.hits = hits; s.running = false;
+  if (hits.length) s.active = 0;
+  refresh('search', 'status');
+}
+
+function words(t: string, n: number) {
+  const w = t.replace(/\s+/g, ' ').trim().split(' ');
+  return (n < 0 ? w.slice(n) : w.slice(0, n)).join(' ');
+}
+
+export function gotoHit(k: number) {
+  const h = state.search.hits[k];
+  if (!h) return;
+  state.search.active = k;
+  if (state.activeDoc !== h.docId) switchDoc(h.docId);
+  state.currentPage = h.page;
+  refresh('search', 'status', 'pages');
+  requestAnimationFrame(() => requestAnimationFrame(() => { scrollToPage(h.page); setTimeout(revealActiveHit, 0); }));
+}
+
+export function stepHit(dir: 1 | -1) {
+  const n = state.search.hits.length;
+  if (!n) return;
+  gotoHit((state.search.active + dir + n) % n);
+}

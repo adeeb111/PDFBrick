@@ -1,0 +1,79 @@
+// Tools workspace: PDF24-style grouped toolbox built from the tool registry.
+import { state, refresh, saveUi } from '../app/state';
+import { esc, $ } from '../app/dom';
+import { TOOLS, findTools, toolById } from '../tools/registry';
+import { GROUPS, type ToolDef } from '../tools/types';
+import { toolIcon } from '../ui/tool-icons';
+import { runTool } from '../app/actions';
+
+let root: HTMLElement;
+
+export function mountToolbox(el: HTMLElement) {
+  root = el;
+  root.innerHTML = `<main class="toolbox">
+    <div class="tb-head">
+      <h1>What do you want to do?</h1>
+      <label class="search tb-find"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input placeholder="Find a tool, e.g. compress" aria-label="Find a tool" value="${esc(state.toolQuery)}"></label>
+      <div class="spacer"></div>
+      <button class="primary press tb-flow" disabled title="Coming in milestone 4">${toolIcon('workflow', 'ico sm')}Workflow Studio</button>
+      <div class="seg" role="radiogroup" aria-label="View" style="width:80px">
+        <button role="radio" data-view="tiles" aria-label="Large tiles">${toolIcon('grid', 'ico sm')}</button>
+        <button role="radio" data-view="list" aria-label="Compact list">${toolIcon('list', 'ico sm')}</button>
+      </div>
+    </div>
+    <div class="tb-sections"></div>
+  </main>`;
+  const input = $<HTMLInputElement>('.tb-find input', root)!;
+  input.addEventListener('input', () => { state.toolQuery = input.value; renderSections(); });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const first = findTools(state.toolQuery).find(t => t.load); if (first) void runTool(first.id); }
+  });
+  root.addEventListener('click', e => {
+    const el = e.target as HTMLElement;
+    const v = el.closest<HTMLElement>('[data-view]');
+    if (v) { state.toolView = v.dataset.view as 'tiles' | 'list'; saveUi(); renderSections(); return; }
+    const fav = el.closest<HTMLElement>('[data-fav]');
+    if (fav) {
+      const id = fav.dataset.fav!;
+      state.favourites = state.favourites.includes(id) ? state.favourites.filter(x => x !== id) : [...state.favourites, id];
+      saveUi(); renderSections(); return;
+    }
+    const tile = el.closest<HTMLElement>('[data-tool]');
+    if (tile) void runTool(tile.dataset.tool!).then(() => refresh('workspace'));
+  });
+}
+
+function tile(t: ToolDef, prefix: string) {
+  const fav = state.favourites.includes(t.id);
+  const soon = !t.load;
+  return `<div class="tile-wrap">
+    <button class="tile press${soon ? ' soon' : ''}" data-tool="${t.id}" id="${prefix}-${t.id}" ${soon ? `aria-describedby="${prefix}-${t.id}-m"` : ''}>
+      ${toolIcon(t.icon)}<span>${esc(t.label)}${soon ? `<small id="${prefix}-${t.id}-m">Milestone ${t.milestone}</small>` : ''}</span></button>
+    <button class="fav" data-fav="${t.id}" aria-pressed="${fav}" aria-label="${fav ? 'Remove from' : 'Add to'} favourites: ${esc(t.label)}">${toolIcon('star', 'ico star')}</button>
+  </div>`;
+}
+
+function section(id: string, label: string, tools: ToolDef[]) {
+  if (!tools.length) return '';
+  return `<section><h2 class="sec">${label}</h2><div class="grid ${state.toolView}">${tools.map(t => tile(t, id)).join('')}</div></section>`;
+}
+
+export function renderSections() {
+  const box = $('.tb-sections', root);
+  if (!box) return;
+  root.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.view === state.toolView)));
+  const q = state.toolQuery.trim();
+  if (q) {
+    const found = findTools(q);
+    box.innerHTML = found.length ? section('found', `Matching “${esc(q)}”`, found) : `<p class="hint">No tool matches “${esc(q)}”. Try another word, like merge or password.</p>`;
+    return;
+  }
+  const pick = (ids: string[]) => ids.map(toolById).filter((t): t is ToolDef => !!t);
+  box.innerHTML =
+    section('fav', 'Favourites', pick(state.favourites)) +
+    section('recent', 'Last used', pick(state.recentTools)) +
+    GROUPS.map(g => section(g.id, g.label, TOOLS.filter(t => t.group === g.id))).join('');
+}
+
+export const updateToolbox = () => renderSections();
