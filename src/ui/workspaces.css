@@ -116,7 +116,7 @@
 .combo .ico { width: 14px; height: 14px; }
 .chk { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 .gallery { display: flex; align-items: stretch; gap: 3px; height: 59px; }
-.sty { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; width: 66px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: #FFF; color: #16181D; cursor: pointer; overflow: hidden; transition: border-color 120ms ease, transform 160ms cubic-bezier(.23,1,.32,1); }
+.sty { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; width: 62px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: #FFF; color: #16181D; cursor: pointer; overflow: hidden; transition: border-color 120ms ease, transform 160ms cubic-bezier(.23,1,.32,1); }
 .sty span { white-space: nowrap; line-height: 1.1; font-family: "Calibri", "Noto Sans", sans-serif; }
 .sty small { font-size: 10px; color: #5B6270; }
 .sty:hover { border-color: var(--line-strong); }

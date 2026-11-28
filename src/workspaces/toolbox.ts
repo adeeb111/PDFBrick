@@ -16,7 +16,7 @@ export function mountToolbox(el: HTMLElement) {
       <label class="search tb-find"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input placeholder="Find a tool, e.g. compress" aria-label="Find a tool" value="${esc(state.toolQuery)}"></label>
       <div class="spacer"></div>
-      <button class="primary press tb-flow" disabled title="Coming in milestone 4">${toolIcon('workflow', 'ico sm')}Workflow Studio</button>
+      <button class="primary press tb-flow" title="Chain tools and run them on many files" data-studio>${toolIcon('workflow', 'ico sm')}Workflow Studio</button>
       <div class="seg" role="radiogroup" aria-label="View" style="width:80px">
         <button role="radio" data-view="tiles" aria-label="Large tiles">${toolIcon('grid', 'ico sm')}</button>
         <button role="radio" data-view="list" aria-label="Compact list">${toolIcon('list', 'ico sm')}</button>
@@ -31,6 +31,7 @@ export function mountToolbox(el: HTMLElement) {
   });
   root.addEventListener('click', e => {
     const el = e.target as HTMLElement;
+    if (el.closest('[data-studio]')) { void import('../workflow/studio').then(m => m.openStudio()); return; }
     const v = el.closest<HTMLElement>('[data-view]');
     if (v) { state.toolView = v.dataset.view as 'tiles' | 'list'; saveUi(); renderSections(); return; }
     const fav = el.closest<HTMLElement>('[data-fav]');

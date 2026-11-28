@@ -21,10 +21,13 @@ orkpdf ships the packages below (production dependencies, exact versions, from `
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
 | @jridgewell/gen-mapping | 0.3.13 | MIT |
 | @jridgewell/remapping | 2.3.5 | MIT |
+| @pdf-lib/fontkit | 1.1.1 | MIT |
 | @pdf-lib/standard-fonts | 1.0.0 | MIT |
 | @pdf-lib/upng | 1.0.1 | MIT |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT |
 | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT |
+| @tesseract.js-data/ben | 1.0.0 | MIT |
+| @tesseract.js-data/eng | 1.0.0 | MIT |
 | @vue/compiler-core | 3.5.46 | MIT |
 | @vue/compiler-dom | 3.5.46 | MIT |
 | @vue/compiler-sfc | 3.5.46 | MIT |
@@ -37,6 +40,7 @@ orkpdf ships the packages below (production dependencies, exact versions, from `
 | acorn | 8.19.0 | MIT |
 | aria-query | 5.3.1 | Apache-2.0 |
 | axobject-query | 4.1.0 | Apache-2.0 |
+| bmp-js | 0.1.0 | MIT |
 | clsx | 2.1.1 | MIT |
 | csstype | 3.2.4 | MIT |
 | devalue | 6.0.4 | MIT |
@@ -44,20 +48,45 @@ orkpdf ships the packages below (production dependencies, exact versions, from `
 | esm-env | 1.2.2 | MIT |
 | esrap | 2.4.2 | MIT |
 | estree-walker | 2.0.2 | MIT |
+| fflate | 0.8.3 | MIT |
+| harfbuzzjs | 1.6.4 | MIT |
+| idb-keyval | 6.3.0 | Apache-2.0 |
 | is-reference | 3.0.3 | MIT |
+| is-url | 1.2.4 | MIT |
 | locate-character | 3.0.0 | MIT |
 | magic-string | 0.30.21 | MIT |
+| node-fetch | 2.7.0 | MIT |
+| opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
 | pdf-lib | 1.17.1 | MIT |
 | preact | 10.29.8 | MIT |
+| qrcode-generator | 2.0.4 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
+| regenerator-runtime | 0.13.11 | MIT |
+| regenerator-runtime | 0.14.1 | MIT |
 | scheduler | 0.28.0 | MIT |
 | svelte | 5.59.2 | MIT |
+| tesseract.js | 7.0.0 | Apache-2.0 |
+| tesseract.js-core | 7.0.0 | Apache-2.0 |
+| tr46 | 0.0.3 | MIT |
 | tslib | 1.14.1 | 0BSD |
+| tweetnacl | 1.0.3 | Unlicense |
 | vue | 3.5.46 | MIT |
+| wasm-feature-detect | 1.10.1 | Apache-2.0 |
+| webidl-conversions | 3.0.1 | BSD-2-Clause |
+| whatwg-url | 5.0.0 | MIT |
 | zimmerframe | 1.1.5 | MIT |
+| zlibjs | 0.3.1 | MIT |
 
-PDFium (bundled inside `@embedpdf/pdfium` as WebAssembly) is Apache-2.0 with BSD-3-Clause parts, originally from Foxit and Google.
+## Bundled files that are not npm packages
 
-Inter (`@fontsource-variable/inter`) is under the SIL Open Font License 1.1.
+| What | Where | Licence |
+| --- | --- | --- |
+| Noto Sans, Serif, Sans Mono, Sans Bengali, Sans Arabic, Sans Devanagari (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
+| Tesseract OCR engine (tesseract.js-core) and English/Bengali trained data (tessdata best_int) | `public/ocr/` | Apache-2.0 |
+| TweetNaCl (phone page copy) | `src-tauri/phone/nacl.min.js` | Unlicense (public domain) |
+
+## Rust crates in the desktop shell
+
+tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), ttf-parser (MIT OR Apache-2.0), tiny_http (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.
