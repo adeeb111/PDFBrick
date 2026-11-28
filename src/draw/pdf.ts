@@ -5,7 +5,7 @@ import {
   PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, StandardFonts, decodePDFRawStream, degrees,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix, moveTo, lineTo, closePath, stroke, fillAndStroke,
   setLineWidth, setStrokingRgbColor, setFillingRgbColor, appendBezierCurve, beginText, endText, setFontAndSize,
-  setTextMatrix, showText, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
+  setTextMatrix, showText, drawObject, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
   type PDFOperator, type PDFFont, type PDFPage,
 } from 'pdf-lib';
 import type { Operation } from '../core/controller';
@@ -78,8 +78,15 @@ function safeText(font: PDFFont, s: string) {
   return out;
 }
 
-function primOps(p: Prim, fonts: { reg: PDFFont; bold: PDFFont; mono: PDFFont; names: { reg: string; bold: string; mono: string } }, gsAlpha: string): PDFOperator[] {
+function primOps(p: Prim, fonts: { reg: PDFFont; bold: PDFFont; mono: PDFFont; names: { reg: string; bold: string; mono: string } }, gsAlpha: string, images: Map<string, string>): PDFOperator[] {
   const ops: PDFOperator[] = [pushGraphicsState()];
+  if (p.t === 'image') {
+    const name = images.get(p.src);
+    // the page space is flipped (y down), so the image is drawn with its own flip
+    if (name) ops.push(concatTransformationMatrix(p.w, 0, 0, -p.h, p.x, p.y + p.h), drawObject(name));
+    ops.push(popGraphicsState());
+    return ops;
+  }
   if (p.t === 'rect' || p.t === 'ellipse') {
     ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))));
     if (p.fill) ops.push(setFillingRgbColor(...col(hex(p.fill))));
@@ -118,8 +125,20 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>): Promise
     const before = new Set(contentRefs(page).map(r => r.toString()));
     const names = { reg: page.node.newFontDictionary('OrkF', reg.ref).asString(), bold: page.node.newFontDictionary('OrkFB', bold.ref).asString(), mono: page.node.newFontDictionary('OrkFM', mono.ref).asString() };
     const gs = page.node.newExtGState('OrkGS', doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: 0.35, ca: 0.35 }))).asString();
+    const prims = toPrims(dp);
+    const images = new Map<string, string>();
+    let k = 0;
+    for (const p of prims) if (p.t === 'image' && !images.has(p.src)) {
+      const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(p.src);
+      if (!m) continue;
+      const raw = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
+      try {
+        const img = m[1] === 'png' ? await doc.embedPng(raw) : await doc.embedJpg(raw);
+        images.set(p.src, page.node.newXObject(`OrkImg${k++}`, img.ref).asString());
+      } catch { /* a damaged picture is left out rather than failing the whole save */ }
+    }
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page))];
-    for (const p of toPrims(dp)) ops.push(...primOps(p, { reg, bold, mono, names }, gs));
+    for (const p of prims) ops.push(...primOps(p, { reg, bold, mono, names }, gs, images));
     ops.push(popGraphicsState());
     page.pushOperators(...ops);
     for (const r of contentRefs(page)) if (!before.has(r.toString())) pairs.push(page.ref, r);

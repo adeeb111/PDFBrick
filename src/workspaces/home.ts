@@ -251,7 +251,7 @@ function renderPanel() {
     : [...groups].map(([docId, ks]) => {
         const d = controller.list().find(x => x.id === docId);
         return `<div class="group">${esc(d?.name ?? '')} <span>· ${ks.length} hit${ks.length === 1 ? '' : 's'}</span></div>` +
-          ks.map(k => { const h = s.hits[k]; return `<button class="hit" data-k="${k}" aria-current="${k === s.active}"><span class="where">p. ${h.page + 1} ·</span> …${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}…</button>`; }).join('');
+          ks.map(k => { const h = s.hits[k]; return `<button class="hit" data-k="${k}" aria-current="${k === s.active}"><span class="where">p. ${h.page + 1}${h.drawing ? ' · drawing' : ''} ·</span> …${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}…</button>`; }).join('');
       }).join('');
   panel.innerHTML = `<header><h2>Search results</h2><button class="iconbtn" data-close aria-label="Close search results">${icons.close}</button></header>
     <div class="chips">${chip('matchCase', 'Match case', s.matchCase)}${chip('wholeWord', 'Whole word', s.wholeWord)}${chip('regex', 'Regex', s.regex)}</div>

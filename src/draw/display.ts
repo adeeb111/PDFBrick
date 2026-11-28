@@ -1,13 +1,14 @@
 // A drawing page turned into simple primitives. The editor draws them as SVG and the PDF
 // flattener writes the same primitives as vector PDF, so what you see is what gets saved.
-import { bbOf, type DPage, type DBox, type DLink } from './model';
+import { bbOf, type DPage, type DBox, type DLink, type DTable } from './model';
 import { elbowRoute, straightRoute, type Pt, type Route } from './geometry';
 
 export type Prim =
   | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
   | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number }
   | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; fill?: string }
-  | { t: 'text'; id: string; x: number; y: number; s: string; size: number; color: string; bold?: boolean; anchor: 'start' | 'middle'; mono?: boolean };
+  | { t: 'text'; id: string; x: number; y: number; s: string; size: number; color: string; bold?: boolean; anchor: 'start' | 'middle'; mono?: boolean }
+  | { t: 'image'; id: string; x: number; y: number; w: number; h: number; src: string };
 
 export const INK = '#16181D';
 export const NOTE_FILL = '#FFF4C2', NOTE_INK = '#3D3517';
@@ -41,6 +42,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   const showNotes = opts.notes !== false, showDrawing = opts.drawing !== false;
   const out: Prim[] = [];
   const on = (layer?: string) => (layer === 'notes' ? showNotes : showDrawing);
+  for (const pic of p.pics || []) if (on(pic.layer)) out.push({ t: 'image', id: pic.id, x: pic.x, y: pic.y, w: pic.w, h: pic.h, src: pic.src });
   // highlighter strokes sit under everything else
   for (const k of p.ink) if (k.kind === 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: k.pts[0]?.[2] ?? 12, alpha: 0.35, smooth: true });
   if (showDrawing) for (const l of p.links) {
@@ -50,6 +52,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
     if (l.label) out.push({ t: 'text', id: l.id, x: r.mid.x + (r.axis === 'x' ? 6 : 0), y: r.mid.y - 5, s: l.label, size: 10, color: '#3F4652', anchor: r.axis === 'x' ? 'start' : 'middle' });
   }
   for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b));
+  for (const tb of p.tables || []) if (on(tb.layer)) out.push(...tablePrims(tb));
   for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || INK, bold: t.b, anchor: 'start', mono: t.mono }));
   for (const k of p.ink) if (k.kind !== 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: true, arrowEnd: k.kind === 'arrow' });
   if (showNotes) for (const n of p.notes) {
@@ -58,6 +61,29 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
     out.push({ t: 'rect', id: n.id, x: n.x, y: n.y, w: 170, h, r: 4, stroke: '#E8D9A0', fill: NOTE_FILL, sw: 0.75 });
     lines.forEach((s, i) => out.push({ t: 'text', id: n.id, x: n.x + 10, y: n.y + 19 + i * 14, s, size: 10.5, color: NOTE_INK, anchor: 'start' }));
   }
+  return out;
+}
+
+export const ROW_H = (t: DTable) => Math.round((t.fs || 10) * 2.1);
+
+/** Cell box of a table in page points. */
+export function cellRect(t: DTable, r: number, c: number) {
+  const x = t.x + t.cols.slice(0, c).reduce((a, b) => a + b, 0);
+  return { x, y: t.y + r * ROW_H(t), w: t.cols[c], h: ROW_H(t) };
+}
+
+function tablePrims(t: DTable): Prim[] {
+  const out: Prim[] = [], rh = ROW_H(t), W = t.cols.reduce((a, b) => a + b, 0), H = rh * t.rows.length, fs = t.fs || 10;
+  out.push({ t: 'rect', id: t.id, x: t.x, y: t.y, w: W, h: H, r: 0, stroke: '#9AA3AF', fill: '#FFFFFF', sw: 0.75 });
+  if (t.header && t.rows.length) out.push({ t: 'rect', id: t.id, x: t.x, y: t.y, w: W, h: rh, r: 0, stroke: '#9AA3AF', fill: '#EEF1F5', sw: 0.75 });
+  for (let r = 1; r < t.rows.length; r++) out.push({ t: 'poly', id: t.id, pts: [{ x: t.x, y: t.y + r * rh }, { x: t.x + W, y: t.y + r * rh }], stroke: '#C5CCD6', sw: 0.5 });
+  let x = t.x;
+  for (let c = 0; c < t.cols.length - 1; c++) { x += t.cols[c]; out.push({ t: 'poly', id: t.id, pts: [{ x, y: t.y }, { x, y: t.y + H }], stroke: '#C5CCD6', sw: 0.5 }); }
+  t.rows.forEach((row, r) => row.forEach((cell, c) => {
+    if (!cell) return;
+    const box = cellRect(t, r, c), max = Math.max(1, Math.floor((box.w - 8) / (fs * 0.55)));
+    out.push({ t: 'text', id: t.id, x: box.x + 4, y: box.y + rh / 2 + fs * 0.35, s: cell.length > max ? cell.slice(0, max - 1) + '…' : cell, size: fs, color: INK, bold: t.header && r === 0, anchor: 'start' });
+  }));
   return out;
 }
 
@@ -104,6 +130,7 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
       return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${sel ? ' class="sel"' : ''}/>${inner}`;
     }
     if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${sel ? ' class="sel"' : ''}/>`;
+    if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace" xml:space="preserve"' : ''}>${esc(p.s)}</text>`;
     const dash = p.dash === 'dash' ? ' stroke-dasharray="6 4"' : p.dash === 'dot' ? ' stroke-dasharray="1.5 3"' : '';
     const heads = [p.arrowEnd && p.pts.length > 1 ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart && p.pts.length > 1 ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null]

@@ -44,45 +44,63 @@ function sides(bb: BB): Record<Side, SidePt> {
 export interface Route { pts: Pt[]; mid: Pt; axis: 'x' | 'y' | null }
 
 /**
- * Right-angle route between two boxes: tries the side pairs facing each other and keeps the
- * one that crosses the fewest other boxes, then the shortest. `obstacles` excludes the two ends.
+ * Right-angle route between two boxes (TopoDraw 2.9.2, review DR292-015): every side of each box
+ * (a port keeps its own side), routes through the middle and routes round everything in between.
+ * A route leaving or entering a box the wrong way, or crossing a box, scores worse.
  */
 export function elbowRoute(A: DBox, B: DBox, link: Pick<DLink, 'em' | 'ja' | 'jb'>, obstacles: BB[]): Route {
-  const a = bbOf(A), b = bbOf(B), ca = mid(a), cb = mid(b), SA = sides(a), SB = sides(b), em = link.em || 0;
-  const hA: Side = cb.x >= ca.x ? 'r' : 'l', vA: Side = cb.y >= ca.y ? 'b' : 't';
-  const hB: Side = hA === 'r' ? 'l' : 'r', vB: Side = vA === 'b' ? 't' : 'b';
-  const pin = (j: Port | undefined, box: DBox, S: Record<Side, SidePt>): SidePt | null =>
-    j ? { ...portPoint(box, j), d: S[sideOf(j)].d, k: sideOf(j) } : null;
-  const fa = pin(link.ja, A, SA), fb = pin(link.jb, B, SB);
-  const starts = fa ? [fa] : [SA[hA], SA[vA]], ends = fb ? [fb] : [SB[hB], SB[vB]];
+  const a = bbOf(A), b = bbOf(B), SA = sides(a), SB = sides(b), em = link.em || 0, g = 24;
+  const pick = (j: Port | undefined, box: DBox, S: Record<Side, SidePt>): SidePt[] =>
+    j ? [{ ...S[sideOf(j)], ...portPoint(box, j) }] : (['r', 'l', 't', 'b'] as Side[]).map(k => S[k]);
+  const starts = pick(link.ja, A, SA), ends = pick(link.jb, B, SB);
   const hits = (pts: Pt[]) => {
     let n = 0;
     for (let i = 1; i < pts.length; i++) {
       const p = pts[i - 1], q = pts[i];
       const x1 = Math.min(p.x, q.x), x2 = Math.max(p.x, q.x), y1 = Math.min(p.y, q.y), y2 = Math.max(p.y, q.y);
-      for (const o of obstacles) if (x2 > o.left + 2 && x1 < o.right - 2 && y2 > o.top + 2 && y1 < o.bottom - 2) n++;
+      const crosses = (o: BB) => x2 > o.left + 2 && x1 < o.right - 2 && y2 > o.top + 2 && y1 < o.bottom - 2;
+      for (const o of obstacles) if (crosses(o)) n++;
+      // inner segments must not run back through the line's own boxes either
+      if (i > 1 && i < pts.length - 1) for (const o of [a, b]) if (crosses(o)) n++;
     }
     return n;
   };
   const len = (pts: Pt[]) => pts.reduce((s, p, i) => (i ? s + Math.abs(p.x - pts[i - 1].x) + Math.abs(p.y - pts[i - 1].y) : 0), 0);
-  let best: (Route & { score: number }) | null = null;
+  const span = (lo: number, hi: number, ax: 'x' | 'y') =>
+    obstacles.concat([a, b]).filter(o => (ax === 'x' ? o.right > lo - g && o.left < hi + g : o.bottom > lo - g && o.top < hi + g));
+  let best: { pts: Pt[]; axis: 'x' | 'y' | null; score: number } | null = null;
+  const take = (pts: Pt[], axis: 'x' | 'y' | null, s: SidePt, e: SidePt) => {
+    const a1 = pts[1], z1 = pts[pts.length - 2];
+    const outOk = (a1.x - s.x) * s.d[0] + (a1.y - s.y) * s.d[1] > 0.5, inOk = (e.x - z1.x) * e.d[0] + (e.y - z1.y) * e.d[1] < -0.5;
+    const score = hits(pts) * 1000 + (outOk ? 0 : 400) + (inOk ? 0 : 400) + len(pts) / 100 + (pts.length - 2) * 3;
+    if (!best || score < best.score) best = { pts, axis, score };
+  };
   for (const s of starts) for (const e of ends) {
     const sH = s.d[0] !== 0, eH = e.d[0] !== 0;
-    let pts: Pt[], axis: 'x' | 'y' | null = null;
-    if (sH && eH) { const mx = (s.x + e.x) / 2 + em; pts = [s, { x: mx, y: s.y }, { x: mx, y: e.y }, e]; axis = 'x'; }
-    else if (!sH && !eH) { const my = (s.y + e.y) / 2 + em; pts = [s, { x: s.x, y: my }, { x: e.x, y: my }, e]; axis = 'y'; }
-    else if (sH) pts = [s, { x: e.x, y: s.y }, e]; else pts = [s, { x: s.x, y: e.y }, e];
-    // a bend that would run back into its own box is not taken
-    const bad = pts.length === 3 && (
-      (s.d[0] && Math.sign(pts[1].x - s.x) !== s.d[0]) || (s.d[1] && Math.sign(pts[1].y - s.y) !== s.d[1]) ||
-      (e.d[0] && Math.sign(pts[1].x - e.x) !== e.d[0]) || (e.d[1] && Math.sign(pts[1].y - e.y) !== e.d[1]));
-    const score = hits(pts) * 1000 + (bad ? 500 : 0) + len(pts) / 100 + (pts.length - 2) * 3;
-    if (!best || score < best.score) best = { pts, mid: { x: 0, y: 0 }, axis, score };
+    if (sH && eH) {
+      if (s.d[0] === -e.d[0]) { const mx = (s.x + e.x) / 2 + em; take([s, { x: mx, y: s.y }, { x: mx, y: e.y }, e], 'x', s, e); }
+      const B2 = span(Math.min(s.y, e.y), Math.max(s.y, e.y), 'y');
+      const mx = s.d[0] > 0 ? Math.max(s.x, e.x, ...B2.map(o => o.right)) + g + em : Math.min(s.x, e.x, ...B2.map(o => o.left)) - g + em;
+      if (s.d[0] === e.d[0]) take([s, { x: mx, y: s.y }, { x: mx, y: e.y }, e], 'x', s, e);
+      const X = span(Math.min(s.x, e.x), Math.max(s.x, e.x), 'x');
+      for (const y of [Math.min(...X.map(o => o.top)) - g, Math.max(...X.map(o => o.bottom)) + g])
+        take([s, { x: s.x + s.d[0] * g, y: s.y }, { x: s.x + s.d[0] * g, y }, { x: e.x + e.d[0] * g, y }, { x: e.x + e.d[0] * g, y: e.y }, e], null, s, e);
+    } else if (!sH && !eH) {
+      if (s.d[1] === -e.d[1]) { const my = (s.y + e.y) / 2 + em; take([s, { x: s.x, y: my }, { x: e.x, y: my }, e], 'y', s, e); }
+      const B2 = span(Math.min(s.x, e.x), Math.max(s.x, e.x), 'x');
+      const my = s.d[1] > 0 ? Math.max(s.y, e.y, ...B2.map(o => o.bottom)) + g + em : Math.min(s.y, e.y, ...B2.map(o => o.top)) - g + em;
+      if (s.d[1] === e.d[1]) take([s, { x: s.x, y: my }, { x: e.x, y: my }, e], 'y', s, e);
+      const Y = span(Math.min(s.y, e.y), Math.max(s.y, e.y), 'y');
+      for (const x of [Math.min(...Y.map(o => o.left)) - g, Math.max(...Y.map(o => o.right)) + g])
+        take([s, { x: s.x, y: s.y + s.d[1] * g }, { x, y: s.y + s.d[1] * g }, { x, y: e.y + e.d[1] * g }, { x: e.x, y: e.y + e.d[1] * g }, e], null, s, e);
+    } else if (sH) take([s, { x: e.x, y: s.y }, e], null, s, e);
+    else take([s, { x: s.x, y: e.y }, e], null, s, e);
   }
-  const P = best!.pts.map(p => ({ x: p.x, y: p.y })).filter((p, i, L) => i === 0 || Math.abs(p.x - L[i - 1].x) + Math.abs(p.y - L[i - 1].y) > 0.5);
+  const chosen = best as unknown as { pts: Pt[]; axis: 'x' | 'y' | null };
+  const P = chosen.pts.map(p => ({ x: p.x, y: p.y })).filter((p, i, L) => i === 0 || Math.abs(p.x - L[i - 1].x) + Math.abs(p.y - L[i - 1].y) > 0.5);
   const segs = P.slice(1).map((p, i) => [P[i], p] as const);
-  const longest = segs.length === 3 ? segs[1] : segs.reduce((m, s) => (Math.abs(s[1].x - s[0].x) + Math.abs(s[1].y - s[0].y) > Math.abs(m[1].x - m[0].x) + Math.abs(m[1].y - m[0].y) ? s : m), segs[0]);
-  return { pts: P, mid: { x: (longest[0].x + longest[1].x) / 2, y: (longest[0].y + longest[1].y) / 2 }, axis: segs.length === 3 ? best!.axis : null };
+  const longest = segs.length === 3 ? segs[1] : segs.reduce((m, q) => (Math.abs(q[1].x - q[0].x) + Math.abs(q[1].y - q[0].y) > Math.abs(m[1].x - m[0].x) + Math.abs(m[1].y - m[0].y) ? q : m), segs[0]);
+  return { pts: P, mid: { x: (longest[0].x + longest[1].x) / 2, y: (longest[0].y + longest[1].y) / 2 }, axis: segs.length === 3 ? chosen.axis : null };
 }
 
 /** Straight line between two boxes, ending on their edges (or their ports). */

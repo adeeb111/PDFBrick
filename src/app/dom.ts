@@ -74,8 +74,8 @@ export async function readFiles(files: File[]) {
   return out;
 }
 
-export function download(name: string, bytes: Uint8Array) {
-  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }));
+export function download(name: string, bytes: Uint8Array, type = 'application/pdf') {
+  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type }));
   const a = document.createElement('a');
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);

@@ -24,20 +24,24 @@ export interface DLink {
 export interface DInk {
   id: string; col: string; kind: 'pen' | 'marker' | 'hl' | 'arrow';
   pts: [number, number, number][];                         // x, y, width
-  layer?: 'drawing' | 'notes';
+  lock?: boolean; layer?: 'drawing' | 'notes';
 }
-export interface DPage { boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[] }
+/** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
+export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; layer?: 'drawing' | 'notes' }
+/** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
+export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes' }
+export interface DPage { boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[] }
 
-export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [] });
+export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [] });
 
 let seq = 0;
-export const uid = (prefix: 'DB:' | 'DT:' | 'DN:' | 'DL:' | 'K:') => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
+export const uid = (prefix: 'DB:' | 'DT:' | 'DN:' | 'DL:' | 'K:' | 'TB:' | 'DP:') => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export interface BB { left: number; right: number; top: number; bottom: number }
 export const bbOf = (b: DBox): BB => ({ left: b.x - b.w / 2, right: b.x + b.w / 2, top: b.y - b.h / 2, bottom: b.y + b.h / 2 });
 
 export function isEmpty(p: DPage) {
-  return !p.boxes.length && !p.texts.length && !p.notes.length && !p.links.length && !p.ink.length;
+  return !p.boxes.length && !p.texts.length && !p.notes.length && !p.links.length && !p.ink.length && !p.tables?.length && !p.pics?.length;
 }
 
 /** Light validation of JSON read from a file, so a damaged drawing cannot break the editor. */
@@ -54,6 +58,35 @@ export function sanitizePage(raw: unknown): DPage {
     texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => ({ ...t, text: String(t.text ?? '') })),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
     links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)),
+    tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols)).map(t => ({ ...t, rows: t.rows.map(r => (Array.isArray(r) ? r : []).map(c => String(c ?? ''))), cols: t.cols.map(w => (Number.isFinite(w) ? Number(w) : 80)), header: !!t.header })),
+    pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)),
     ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => ({ ...k, pts: k.pts.filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], p[2] ?? 2] as [number, number, number]) })),
   };
+}
+
+/** Every page read from older files gets the newer lists too. */
+export const normalizePage = (p: Partial<DPage>): DPage => ({ ...emptyPage(), ...p });
+
+/** Table grid limits (TopoDraw 2.9.2 DR292: 200 rows x 30 columns, with a message for what is cut). */
+export const TABLE_MAX_ROWS = 200, TABLE_MAX_COLS = 30;
+
+/** Quote-aware TSV parse (Excel copies cells with tabs; a cell with a tab or newline is quoted). */
+export function parseTsv(text: string): { rows: string[][]; cut: string } {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = '', q = false;
+  const t = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
+    if (c === '"' && cell === '') q = true;
+    else if (c === '\t') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  row.push(cell); rows.push(row);
+  const width = Math.max(...rows.map(r => r.length));
+  let cut = '';
+  if (rows.length > TABLE_MAX_ROWS || width > TABLE_MAX_COLS) cut = `Only the first ${Math.min(rows.length, TABLE_MAX_ROWS)} rows and ${Math.min(width, TABLE_MAX_COLS)} columns were kept (the paste had ${rows.length} x ${width}).`;
+  const W = Math.min(width, TABLE_MAX_COLS);
+  return { rows: rows.slice(0, TABLE_MAX_ROWS).map(r => [...r.slice(0, W), ...Array(Math.max(0, W - r.length)).fill('')]), cut };
 }
