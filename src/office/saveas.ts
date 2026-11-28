@@ -1,5 +1,5 @@
 // Save as: PDF, Word, PowerPoint or Excel from whatever is open. Documents and presentations
-// made in orkpdf export natively (fully editable); other PDFs go through Rebuild.
+// made in PDFBrick export natively (fully editable); other PDFs go through Rebuild.
 import { state, controller, renderer } from '../app/state';
 import { toast, download } from '../app/dom';
 import { drawings } from '../draw/store';

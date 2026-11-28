@@ -1,5 +1,5 @@
 // Word, Excel, PowerPoint and HTML to PDF, using what is already on the PC: Microsoft Office
-// (through its own automation, no admin) or LibreOffice. orkpdf ships neither.
+// (through its own automation, no admin) or LibreOffice. PDFBrick ships neither.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -65,7 +65,7 @@ pub async fn office_to_pdf(name: String, bytes: Vec<u8>) -> Result<tauri::ipc::R
         let ok = ["doc", "docx", "rtf", "odt", "txt", "html", "htm", "ppt", "pptx", "pps", "ppsx", "odp", "xls", "xlsx", "xlsm", "ods", "csv"];
         if !ok.contains(&ext.as_str()) { return Err(format!(".{ext} files can't be converted")); }
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("orkpdf-{}-{stamp}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pdfbrick-{}-{stamp}", std::process::id()));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let input = dir.join(format!("input.{ext}"));
         let output = dir.join("input.pdf");

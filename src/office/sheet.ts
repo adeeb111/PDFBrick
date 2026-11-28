@@ -253,7 +253,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
     const m = document.createElement('div'); m.className = 'menu newmenu';
     const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
     Object.assign(m.style, { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
-    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>.xlsx with formulas</span></button><button data-k="csv"><b>CSV</b><span>this sheet's values</span></button><button data-k="pdf"><b>PDF</b><span>all sheets, ready to print or share</span></button><button data-k="open"><b>PDF, opened in orkpdf</b><span>to sign, stamp or merge it</span></button>`;
+    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>.xlsx with formulas</span></button><button data-k="csv"><b>CSV</b><span>this sheet's values</span></button><button data-k="pdf"><b>PDF</b><span>all sheets, ready to print or share</span></button><button data-k="open"><b>PDF, opened in PDFBrick</b><span>to sign, stamp or merge it</span></button>`;
     document.body.append(m);
     const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
     const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };

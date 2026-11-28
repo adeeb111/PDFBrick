@@ -1,5 +1,5 @@
 {
-  "name": "orkpdf",
+  "name": "pdfbrick",
   "version": "0.3.0",
   "description": "Offline PDF editing, drawing, automation and inspection workspace",
   "scripts": {

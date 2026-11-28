@@ -7,7 +7,7 @@ export interface Prefs {
   pageBackground: 'grey' | 'white' | 'dark';
 }
 
-const KEY = 'orkpdf.prefs.v1';
+const KEY = 'pdfbrick.prefs.v1';
 export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey' };
 
 export function loadPrefs(): Prefs {

@@ -14,7 +14,7 @@ export async function run(ctx: ToolContext) {
     { k: 'check', id: 'hiddenText', label: 'Remove invisible text (also removes OCR text from scans)', value: d.hiddenText },
     { k: 'check', id: 'comments', label: 'Remove comments and markups', value: d.comments },
     { k: 'check', id: 'forms', label: 'Flatten form fields (answers become fixed text)', value: d.forms },
-    { k: 'check', id: 'orkpdf', label: 'Remove orkpdf editing data (drawings stay, but can no longer be edited)', value: d.orkpdf },
+    { k: 'check', id: 'pdfbrick', label: 'Remove PDFBrick editing data (drawings stay, but can no longer be edited)', value: d.pdfbrick },
     { k: 'note', text: 'Earlier versions saved inside the file and unused objects are always removed.' },
   ], 'Make clean copy');
   if (!v) return;

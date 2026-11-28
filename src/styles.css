@@ -1,4 +1,4 @@
-/* orkpdf design tokens and components. Motion rules: docs/design.md */
+/* PDFBrick design tokens and components. Motion rules: docs/design.md */
 :root {
   --bg: #F6F7F9; --surface: #FFFFFF; --line: #E3E6EB; --line-strong: #D5DAE1;
   --text: #16181D; --text-2: #3F4652; --muted: #5B6270; --track: #EEF1F5; --hover: #EEF1F5;
@@ -53,6 +53,7 @@ button:disabled { cursor: default; opacity: .45; }
 .titlebar { height: 40px; display: flex; align-items: flex-end; gap: 12px; padding-left: 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
 .brand { align-self: center; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 .brand svg { stroke: var(--accent); }
+.brand svg.logo { stroke: none; border-radius: 4px; }
 .filetabs { display: flex; gap: 2px; margin-left: 12px; min-width: 0; overflow: hidden; }
 .filetab { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; border: 0; border-radius: 8px 8px 0 0; background: none; color: var(--muted); max-width: 240px; white-space: nowrap; }
 .filetab span { overflow: hidden; text-overflow: ellipsis; }

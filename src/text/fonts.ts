@@ -1,4 +1,4 @@
-// Font registry: fonts bundled with orkpdf (Noto, OFL) plus the fonts installed on the PC.
+// Font registry: fonts bundled with PDFBrick (Noto, OFL) plus the fonts installed on the PC.
 // The browser shows text with the same font files that get embedded in the PDF, so what you
 // see is what is saved. Only the characters used are embedded (subsets).
 import 'regenerator-runtime/runtime.js'; // fontkit's Indic shaper needs it

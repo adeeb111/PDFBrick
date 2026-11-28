@@ -12,7 +12,7 @@ export async function run(ctx: ToolContext) {
     { k: 'check', id: 'print', label: 'Allow printing', value: true },
     { k: 'check', id: 'copy', label: 'Allow copying text and pictures', value: true },
     { k: 'check', id: 'edit', label: 'Allow changes (editing, comments, forms, pages)', value: false },
-    { k: 'note', text: 'Write the password down. Nobody, including orkpdf, can open the file without it.' },
+    { k: 'note', text: 'Write the password down. Nobody, including PDFBrick, can open the file without it.' },
   ], 'Save protected copy');
   if (!v) return;
   if (v.user !== v.again) { ctx.toast('The two passwords are different. Nothing was saved.', 'bad'); return; }

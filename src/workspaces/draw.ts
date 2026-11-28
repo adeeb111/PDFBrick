@@ -143,7 +143,7 @@ export function unmountDraw() {
 async function loadBackground() {
   const id = docId(), rev = controller.current(id);
   const key = `${id}#base`;
-  // Show the page without orkpdf's earlier drawn art; the editable drawing sits on top.
+  // Show the page without PDFBrick's earlier drawn art; the editable drawing sits on top.
   const base = await withoutArt(rev.bytes);
   const l = await renderer.sync(key, rev.id, base);
   if (state.activeDoc !== id) return;
@@ -522,7 +522,7 @@ function onCopy(e: ClipboardEvent) {
   if (!active() || typingIn(e.target) || !ui.sel.size) return;
   e.preventDefault();
   ui.clip = copyItems(page(), ui.sel); ui.pasteN = 0;
-  // other apps get the words; orkpdf keeps the items themselves
+  // other apps get the words; PDFBrick keeps the items themselves
   ui.clipText = clipWords(ui.clip);
   e.clipboardData?.setData('text/plain', ui.clipText);
 }
@@ -777,7 +777,7 @@ function panel() {
       <div class="layer locked">${icons.save.replace('class="ico"', 'class="ico sm"')} PDF page · locked</div></section>
     <section><h2>When saving</h2>
       <div class="seg" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" aria-checked="${ui.mode === 'editable'}">Keep editable</button><button role="radio" data-mode="flatten" aria-checked="${ui.mode === 'flatten'}">Flatten into page</button></div>
-      <p class="hint">${ui.mode === 'editable' ? 'Other PDF readers show the drawing as normal vector art; orkpdf can reopen and change it.' : 'The drawing becomes part of the page for good and can no longer be edited.'}</p>
+      <p class="hint">${ui.mode === 'editable' ? 'Other PDF readers show the drawing as normal vector art; PDFBrick can reopen and change it.' : 'The drawing becomes part of the page for good and can no longer be edited.'}</p>
       <button class="primary press" data-savedraw ${dirty || ui.mode === 'flatten' ? '' : 'disabled'}>${dirty ? 'Put drawing into the PDF' : 'Drawing is in the PDF'}</button></section>`;
 }
 

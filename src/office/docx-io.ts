@@ -1,4 +1,4 @@
-// Word files ↔ orkpdf documents. The document body is HTML (the same rich text the editor uses);
+// Word files ↔ PDFBrick documents. The document body is HTML (the same rich text the editor uses);
 // this turns it into WordprocessingML and back. Covers what everyday documents use: headings and
 // styles, fonts and sizes, bold/italic/underline/strike, colour and highlight, alignment, spacing,
 // bullets and numbering, tables with shading, pictures and page breaks.

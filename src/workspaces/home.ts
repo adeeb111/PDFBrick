@@ -19,6 +19,7 @@ const toolBtn = (id: string, icon: string, label: string, extra = '') =>
 
 export function mountHome(el: HTMLElement) {
   root = el;
+  shownKey = ''; // a fresh view has no pages drawn yet
   root.innerHTML = `
     <div class="toolbar" role="toolbar" aria-label="Home tools">
       ${toolBtn('open', icons.open, 'Open')}

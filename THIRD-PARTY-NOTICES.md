@@ -1,6 +1,6 @@
 # Third-party notices
 
-orkpdf ships the packages below (production dependencies, exact versions, from `npm sbom`). Each keeps its own licence. Full licence texts are in each package under `node_modules/` and will be bundled with release builds.
+PDFBrick ships the packages below (production dependencies, exact versions, from `npm sbom`). Each keeps its own licence. Full licence texts are in each package under `node_modules/` and will be bundled with release builds.
 
 | Package | Version | Licence |
 | --- | --- | --- |

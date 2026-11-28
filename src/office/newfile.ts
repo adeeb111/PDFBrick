@@ -1,5 +1,5 @@
 // New blank files and opening Office files: documents, presentations and spreadsheets all become
-// things orkpdf can edit and save as PDF or as their Office format.
+// things PDFBrick can edit and save as PDF or as their Office format.
 import { PDFDocument } from 'pdf-lib';
 import { state, controller, refresh } from '../app/state';
 import { toast } from '../app/dom';
@@ -48,7 +48,7 @@ export async function newSpreadsheet(file?: { name: string; bytes: Uint8Array })
   (await import('./sheet')).openSheet(file);
 }
 
-/** Opens .docx / .pptx / .xlsx / .csv files in the matching orkpdf editor. */
+/** Opens .docx / .pptx / .xlsx / .csv files in the matching PDFBrick editor. */
 export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   const base = f.name.replace(/\.[^.]+$/, '');
   try {

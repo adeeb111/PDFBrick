@@ -14,7 +14,7 @@ const page = (): DPage => ({
   ink: [{ id: 'H', col: '#ff0', kind: 'hl', pts: [[10, 10, 12], [50, 10, 12]] }],
 });
 
-describe('TopoDraw 2.9.2 fixes in orkpdf', () => {
+describe('TopoDraw 2.9.2 fixes in PDFBrick', () => {
   it('TSV is quote-aware, padded and bounded with a message', () => {
     const r = parseTsv('a\t"b\tc"\td\n1\t2\n"x\ny"\t3\t4');
     expect(r.rows).toEqual([['a', 'b\tc', 'd'], ['1', '2', ''], ['x\ny', '3', '4']]);

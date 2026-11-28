@@ -39,7 +39,7 @@ export const STEPS: StepDef[] = [
     fields: p => [{ k: 'select', id: 'level', label: 'How much', value: String(p.level), options: [['low', 'Light'], ['medium', 'Recommended'], ['high', 'Strong']] }],
     run: async (b, p) => { const r = await compress(b, String(p.level)); return r.out.length < b.length ? r.out : b; } },
   { id: 'secure', label: 'Secure Export clean-up', defaults: { ...CLEAN_DEFAULTS }, summary: p => `Clean for sharing (${Object.entries(p).filter(([, v]) => v === true).length} kinds removed)`,
-    fields: p => Object.entries({ metadata: 'Properties and metadata', scripts: 'Scripts and actions', attachments: 'Attached files', layers: 'Hidden layers', hiddenText: 'Invisible text', comments: 'Comments', orkpdf: 'orkpdf editing data' }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
+    fields: p => Object.entries({ metadata: 'Properties and metadata', scripts: 'Scripts and actions', attachments: 'Attached files', layers: 'Hidden layers', hiddenText: 'Invisible text', comments: 'Comments', pdfbrick: 'PDFBrick editing data' }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
     run: async (b, p) => (await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never)).out },
   { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => 'Make a PDF/A-2b copy', fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
     run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(`${c.name}: PDF/A note: ${x}`)); return r.out; } },

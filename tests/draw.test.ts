@@ -91,7 +91,23 @@ describe('drawings in PDFs', () => {
     expect(await contents(thrice)).toBe(await contents(twice));
     expect(thrice.byteLength).toBeLessThan(twice.byteLength + 200);
     const base = await withoutArt(twice);
-    expect((await PDFDocument.load(base)).catalog.get(PDFName.of('OrkpdfArt'))).toBeUndefined();
+    expect((await PDFDocument.load(base)).catalog.get(PDFName.of('PDFBrickArt'))).toBeUndefined();
+  });
+
+  it('reopens files saved under the old orkpdf names and moves them to the new ones', async () => {
+    const pages = new Map([[0, sample()]]);
+    const saved = await saveDrawingsOp(pages, 'editable').run(await pdf());
+    const d = await PDFDocument.load(saved);
+    for (const [now, was] of [['PDFBrickDrawing', 'OrkpdfDrawing'], ['PDFBrickArt', 'OrkpdfArt']]) {
+      d.catalog.set(PDFName.of(was), d.catalog.get(PDFName.of(now))!); d.catalog.delete(PDFName.of(now));
+    }
+    const old = await d.save();
+    expect((await readDrawings(old)).get(0)?.boxes.map(b => b.id)).toEqual(['DB:a', 'DB:b']);
+    const again = await PDFDocument.load(await saveDrawingsOp(pages, 'editable').run(old));
+    expect(again.catalog.get(PDFName.of('OrkpdfDrawing'))).toBeUndefined();
+    expect(again.catalog.get(PDFName.of('OrkpdfArt'))).toBeUndefined();
+    expect(again.catalog.get(PDFName.of('PDFBrickDrawing'))).toBeDefined();
+    expect((await withoutArt(old)).byteLength).toBeLessThan(old.byteLength);
   });
 
   it('flattening leaves art but no drawing data', async () => {
