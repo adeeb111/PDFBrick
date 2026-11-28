@@ -1,0 +1,348 @@
+// The Story editor: a list of scenes on the left, the selected scene and its settings on the
+// right, and one choice at the top of what to make: a video, a scrolling story or a photo book.
+// Works with mouse, touch, pen and keyboard alone (arrows pick, Alt+arrows move, Delete removes).
+import { esc, toast, download, pickPdfs } from '../app/dom';
+import { askForm, parsePages } from '../app/form';
+import { state, controller, renderer } from '../app/state';
+import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds } from './model';
+import { drawScene, bitmap, forgetBitmaps } from './render';
+
+const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  close: ic('<path d="M6 6l12 12M18 6 6 18"/>'), play: ic('<path d="M7 5v14l11-7z"/>'), stop: ic('<rect x="6" y="6" width="12" height="12" rx="1.5"/>'),
+  pic: ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>'),
+  text: ic('<path d="M5 6h14M12 6v13M9 19h6"/>'), page: ic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+  up: ic('<path d="m6 15 6-6 6 6"/>'), down: ic('<path d="m6 9 6 6 6-6"/>'), trash: ic('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
+  grip: ic('<circle cx="9" cy="7" r="1"/><circle cx="15" cy="7" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="17" r="1"/><circle cx="15" cy="17" r="1"/>'),
+};
+const OUT: { v: Output; label: string; make: string }[] = [
+  { v: 'video', label: 'Video', make: 'Make video' }, { v: 'scroll', label: 'Scrolling story', make: 'Make story page' }, { v: 'photo', label: 'Photo book', make: 'Make photo book' },
+];
+
+let story: Story, sel = 0, removed: { scene: Scene; at: number } | null = null, el: HTMLElement | null = null;
+let playing: { stop: boolean } | null = null, saveTimer = 0;
+
+const keep = () => { clearTimeout(saveTimer); saveTimer = window.setTimeout(() => void keepStory(story), 400); };
+const cur = () => story.scenes[sel];
+const $ = <T extends HTMLElement>(q: string) => el!.querySelector<T>(q)!;
+
+export async function openStory() {
+  if (el) { el.querySelector<HTMLElement>('.st-list')?.focus(); return; }
+  story = (await loadStory()) ?? newStory(); sel = 0;
+  el = document.createElement('div');
+  el.className = 'storyapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Story');
+  el.innerHTML = `<header class="sbar">
+      <button class="iconbtn press" data-a="close" aria-label="Close Story" title="Close (Esc)">${I.close}</button>
+      <input class="sname" data-f="title" aria-label="Story name" maxlength="200">
+      <div class="seg" role="radiogroup" aria-label="Make it as">${OUT.map(o => `<button role="radio" data-out="${o.v}">${o.label}</button>`).join('')}</div>
+      <div class="st-global"></div>
+      <div class="spacer"></div>
+      <span class="st-len" aria-live="polite"></span>
+      <button class="secondary press" data-a="preview" title="Play the video here (Space)">${I.play}<span>Preview</span></button>
+      <button class="primary press" data-a="make"></button>
+    </header>
+    <div class="st-body">
+      <aside class="st-side">
+        <div class="st-list" role="listbox" tabindex="0" aria-label="Scenes. Arrows pick a scene, Alt+arrows move it, Delete removes it."></div>
+        <div class="st-add" role="group" aria-label="Add">
+          <button class="secondary press" data-a="pics">${I.pic}Pictures</button>
+          <button class="secondary press" data-a="text">${I.text}Text</button>
+          <button class="secondary press" data-a="page" title="Pages from a PDF">${I.page}Pages</button>
+        </div>
+      </aside>
+      <main class="st-main">
+        <div class="st-stage"><canvas class="st-canvas" width="1280" height="720" aria-label="Scene preview"></canvas></div>
+        <div class="st-opts"></div>
+      </main>
+    </div>
+    <div class="st-busy" hidden><div class="dialog"><p class="st-msg">Making the video…</p><div class="bar"><i></i></div><button class="secondary press" data-a="cancel">Cancel</button></div></div>`;
+  document.body.append(el);
+  wire();
+  render();
+  el.querySelector<HTMLElement>('.st-list')!.focus();
+}
+
+function close() {
+  if (playing) playing.stop = true;
+  void keepStory(story);
+  el?.remove(); el = null; forgetBitmaps();
+}
+
+// ---------------------------------------------------------------- drawing the editor
+function render() {
+  if (!el) return;
+  $<HTMLInputElement>('.sname').value = story.title;
+  el.querySelectorAll<HTMLElement>('[data-out]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.out === story.output)));
+  $('[data-a="make"]').textContent = OUT.find(o => o.v === story.output)!.make;
+  $('[data-a="preview"]').hidden = story.output !== 'video';
+  const g = $('.st-global');
+  const seg = (key: string, opts: [string, string][], v: string, label: string) => `<div class="seg mini" role="radiogroup" aria-label="${label}" title="${label}">${opts.map(([k, l]) => `<button role="radio" data-g="${key}" data-v="${k}" aria-checked="${k === v}">${l}</button>`).join('')}</div>`;
+  g.innerHTML = seg('theme', [['light', 'Light'], ['dark', 'Dark']], story.theme, 'Story background')
+    + (story.output === 'video' ? seg('video', [['1080p', '1080p'], ['720p', '720p']], story.video, 'Video size') : '')
+    + (story.output === 'photo' ? seg('paper', [['a4', 'A4'], ['letter', 'Letter']], story.paper, 'Paper') : '');
+  $('.st-len').textContent = story.output === 'video' ? `${story.scenes.length} scene${story.scenes.length === 1 ? '' : 's'} · ${fmtTime(totalSeconds(story))}` : `${story.scenes.length} scene${story.scenes.length === 1 ? '' : 's'}`;
+  renderList(); renderOpts(); void paintStage();
+}
+
+const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const meta = (s: Scene) => {
+  const kind = s.kind === 'text' ? 'Text' : s.kind === 'page' ? 'PDF page' : 'Picture';
+  if (story.output === 'video') return `${kind} · ${s.seconds} s${s.kind !== 'text' && s.zoom ? ', slow zoom' : ''}`;
+  if (story.output === 'photo') return `${kind} · ${s.kind === 'text' ? 'text page' : s.layout === 'half' ? 'half page' : 'full page'}`;
+  return kind;
+};
+
+function renderList() {
+  const list = $('.st-list');
+  list.setAttribute('aria-activedescendant', cur() ? `sc-${cur().id}` : '');
+  list.innerHTML = story.scenes.map((s, i) => `<div class="st-item" role="option" id="sc-${s.id}" data-i="${i}" aria-selected="${i === sel}">
+      <span class="grip" data-grip="${i}" aria-hidden="true">${I.grip}</span>
+      <canvas class="st-thumb" width="128" height="72" data-thumb="${i}" aria-hidden="true"></canvas>
+      <span class="st-cap"><b>${esc(s.caption || (s.kind === 'text' ? 'Untitled text' : 'No caption'))}</b><small>${meta(s)}</small></span>
+    </div>`).join('') || '<p class="hint st-emptyhint">Add pictures, text or pages from a PDF below.</p>';
+  list.querySelectorAll<HTMLCanvasElement>('[data-thumb]').forEach(c => void paintThumb(c, story.scenes[Number(c.dataset.thumb)]));
+  list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+
+async function paintThumb(c: HTMLCanvasElement, s: Scene) {
+  const img = s.src ? await bitmap(s.src).catch(() => undefined) : undefined;
+  drawScene(c.getContext('2d')!, { ...s, caption: s.kind === 'text' ? s.caption : '' }, c.width, c.height, story.theme, 0, img);
+}
+
+async function paintStage(t = 0, s = cur()) {
+  if (!el) return;
+  const c = $<HTMLCanvasElement>('.st-canvas'), g = c.getContext('2d')!;
+  if (!s) { g.fillStyle = story.theme === 'dark' ? '#15171B' : '#FAF8F5'; g.fillRect(0, 0, c.width, c.height); return; }
+  const img = s.src ? await bitmap(s.src).catch(() => undefined) : undefined;
+  drawScene(g, s, c.width, c.height, story.theme, t, img);
+}
+
+function renderOpts() {
+  const o = $('.st-opts'), s = cur();
+  if (!s) { o.innerHTML = ''; return; }
+  const video = story.output === 'video', photo = story.output === 'photo';
+  o.innerHTML = `<div class="st-fields">
+    <label class="fld wide"><span>${s.kind === 'text' ? 'Heading' : 'Caption'}</span><input data-f="caption" maxlength="400" value="${esc(s.caption)}" placeholder="${s.kind === 'text' ? 'Spring at the garden' : 'Beds ready for planting'}"></label>
+    ${s.kind === 'text' ? `<label class="fld wide"><span>Text under it</span><textarea data-f="text" rows="3" maxlength="4000" placeholder="A line or two (optional)">${esc(s.text)}</textarea></label>` : ''}
+    ${video ? `<label class="fld"><span>Seconds</span><input data-f="seconds" type="number" min="1" max="30" step="1" value="${s.seconds}"></label>` : ''}
+    ${video && s.kind !== 'text' ? `<label class="chk"><input type="checkbox" data-f="zoom" ${s.zoom ? 'checked' : ''}> Slow zoom</label>` : ''}
+    ${photo && s.kind !== 'text' ? `<div class="fld"><span>On the page</span><div class="seg mini" role="radiogroup" aria-label="On the page"><button role="radio" data-lay="full" aria-checked="${s.layout === 'full'}">Full page</button><button role="radio" data-lay="half" aria-checked="${s.layout === 'half'}">Half page</button></div></div>` : ''}
+    <div class="st-move"><button class="iconbtn press" data-a="up" aria-label="Move scene up (Alt+Up)" title="Move up (Alt+Up)">${I.up}</button><button class="iconbtn press" data-a="down" aria-label="Move scene down (Alt+Down)" title="Move down (Alt+Down)">${I.down}</button><button class="iconbtn press" data-a="remove" aria-label="Remove scene (Delete)" title="Remove (Delete)">${I.trash}</button></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- changing the story
+function update(f: () => void, opts: { list?: boolean; all?: boolean } = {}) {
+  f(); keep();
+  if (opts.all) render(); else { if (opts.list !== false) renderList(); void paintStage(); $('.st-len').textContent = story.output === 'video' ? `${story.scenes.length} scenes · ${fmtTime(totalSeconds(story))}` : `${story.scenes.length} scenes`; }
+}
+function move(by: number) {
+  const j = sel + by; if (!cur() || j < 0 || j >= story.scenes.length) return;
+  update(() => { const [s] = story.scenes.splice(sel, 1); story.scenes.splice(j, 0, s); sel = j; }, { all: true });
+}
+function remove() {
+  if (!cur()) return;
+  removed = { scene: cur(), at: sel };
+  update(() => { story.scenes.splice(sel, 1); sel = Math.max(0, Math.min(sel, story.scenes.length - 1)); }, { all: true });
+  toast('Scene removed. Ctrl+Z brings it back.');
+}
+function undoRemove() {
+  if (!removed) return;
+  const r = removed; removed = null;
+  update(() => { story.scenes.splice(Math.min(r.at, story.scenes.length), 0, r.scene); sel = r.at; }, { all: true });
+}
+function insert(scenes: Scene[]) {
+  if (!scenes.length) return;
+  update(() => { const at = story.scenes.length ? sel + 1 : 0; story.scenes.splice(at, 0, ...scenes); sel = at; }, { all: true });
+}
+
+/** A picture as a JPEG data URL, at most 2400 px on its long side. */
+async function toJpeg(blob: Blob): Promise<string> {
+  const b = await createImageBitmap(blob);
+  const k = Math.min(1, 2400 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); b.close();
+  return c.toDataURL('image/jpeg', 0.88);
+}
+
+async function addPictures() {
+  const files = await new Promise<File[]>(res => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+    i.onchange = () => res([...(i.files ?? [])]); i.oncancel = () => res([]); i.click();
+  });
+  const out: Scene[] = [];
+  for (const f of files) {
+    try { out.push(newScene('picture', { src: await toJpeg(f), caption: '' })); }
+    catch { toast(`${f.name} could not be read as a picture.`, 'bad'); }
+  }
+  insert(out);
+}
+
+async function addPages() {
+  const docs = controller.list();
+  const v = await askForm('Add pages from a PDF', [
+    { k: 'select', id: 'doc', label: 'From', value: state.activeDoc ?? (docs[0]?.id ?? 'file'), options: [...docs.map(d => [d.id, d.name] as [string, string]), ['file', 'Another PDF…']] },
+    { k: 'text', id: 'pages', label: 'Pages', value: '1', placeholder: '1-3, 5' },
+  ], 'Add');
+  if (!v) return;
+  let id = String(v.doc), temp = false, count: number;
+  if (id === 'file') {
+    const [f] = await pickPdfs(false); if (!f) return;
+    id = `story-${Date.now()}`; temp = true;
+    try { count = (await renderer.sync(id, 1, f.bytes)).doc.pages.length; } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); return; }
+  } else {
+    // drawings and documents typed in PDFBrick are laid onto the pages first, so they show
+    const { drawings } = await import('../draw/store');
+    if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true); }
+    const rev = controller.current(id); await renderer.sync(id, rev.id, rev.bytes); count = rev.pageCount;
+  }
+  try {
+    let pages: number[];
+    try { pages = parsePages(String(v.pages), count); } catch (e) { toast((e as Error).message, 'bad'); return; }
+    const out: Scene[] = [];
+    for (const p of pages.slice(0, 60)) {
+      const url = await renderer.page(id, p, 2);
+      out.push(newScene('page', { src: await toJpeg(await (await fetch(url)).blob()), caption: '', zoom: false }));
+    }
+    insert(out);
+  } finally { if (temp) await renderer.close(id); }
+}
+
+// ---------------------------------------------------------------- making it
+async function make() {
+  if (!story.scenes.length) { toast('Add a scene first.', 'bad'); return; }
+  const name = (story.title.trim() || 'Story').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+  if (story.output === 'scroll') {
+    const { storyHtml } = await import('./html');
+    download(`${name}.html`, new TextEncoder().encode(storyHtml(story)), 'text/html');
+    toast('Story page saved. It opens in any browser, even offline.');
+    return;
+  }
+  if (story.output === 'photo') {
+    busy(true, 'Making the photo book…', 0.3);
+    try {
+      const { photoBook } = await import('./book');
+      const bytes = await photoBook(story);
+      const { openFiles } = await import('../app/actions');
+      await openFiles([{ name: `${name}.pdf`, bytes }]);
+      const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
+      toast('Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.');
+    } catch (e) { toast(`The photo book could not be made: ${(e as Error).message}`, 'bad'); }
+    finally { busy(false); }
+    return;
+  }
+  let stop = false;
+  busy(true, 'Making the video…', 0, () => { stop = true; });
+  try {
+    const { makeVideo } = await import('./video');
+    const r = await makeVideo(story, f => busy(true, `Making the video… ${Math.round(f * 100)}%`, f), () => stop);
+    download(`${name}.${r.ext}`, r.bytes, r.type);
+    toast(`Video saved (${(r.bytes.length / 1048576).toFixed(1)} MB${r.ext === 'webm' ? ', WebM: this PC has no MP4 encoder' : ''}).`);
+  } catch (e) { if ((e as Error).message !== 'cancelled') toast(`The video could not be made: ${(e as Error).message}`, 'bad'); }
+  finally { busy(false); }
+}
+
+let onCancel: (() => void) | null = null;
+function busy(on: boolean, msg = '', f = 0, cancel?: () => void) {
+  if (!el) return;
+  const b = $('.st-busy'); b.hidden = !on;
+  if (!on) { onCancel = null; return; }
+  if (cancel) onCancel = cancel;
+  $('.st-msg').textContent = msg;
+  $<HTMLElement>('.st-busy .bar i').style.transform = `scaleX(${f.toFixed(3)})`;
+  const c = $('[data-a="cancel"]'); c.hidden = !onCancel;
+  if (onCancel && !b.contains(document.activeElement)) c.focus();
+}
+
+/** Plays the video in the preview, in real time, from the selected scene. */
+function preview() {
+  if (playing) { playing.stop = true; return; }
+  const p = { stop: false }; playing = p;
+  const btn = $('[data-a="preview"]'); btn.innerHTML = `${I.stop}<span>Stop</span>`;
+  const scenes = story.scenes.slice(sel), t0 = performance.now();
+  const starts: number[] = []; let acc = 0; for (const s of scenes) { starts.push(acc); acc += s.seconds; }
+  const tick = async () => {
+    const time = (performance.now() - t0) / 1000;
+    if (p.stop || time >= acc || !el) { playing = null; if (el) { btn.innerHTML = `${I.play}<span>Preview</span>`; void paintStage(); } return; }
+    const i = Math.max(0, starts.findIndex((st, k) => time >= st && time < st + scenes[k].seconds));
+    await paintStage((time - starts[i]) / scenes[i].seconds, scenes[i]);
+    requestAnimationFrame(() => void tick());
+  };
+  void tick();
+}
+
+// ---------------------------------------------------------------- input: mouse, touch, pen, keys
+function wire() {
+  const root = el!;
+  root.addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
+    const out = t.closest<HTMLElement>('[data-out]')?.dataset.out as Output | undefined;
+    const gl = t.closest<HTMLElement>('[data-g]');
+    const lay = t.closest<HTMLElement>('[data-lay]')?.dataset.lay as 'full' | 'half' | undefined;
+    const item = t.closest<HTMLElement>('.st-item');
+    if (out) { story.output = out; keep(); render(); return; }
+    if (gl) { (story as unknown as Record<string, string>)[gl.dataset.g!] = gl.dataset.v!; keep(); render(); return; }
+    if (lay && cur()) { update(() => { cur().layout = lay; }); renderOpts(); return; }
+    if (item && !t.closest('[data-grip]')) { sel = Number(item.dataset.i); renderList(); renderOpts(); void paintStage(); return; }
+    if (a === 'close') close();
+    if (a === 'pics') void addPictures();
+    if (a === 'text') insert([newScene('text', { caption: 'Heading' })]);
+    if (a === 'page') void addPages();
+    if (a === 'up') move(-1);
+    if (a === 'down') move(1);
+    if (a === 'remove') remove();
+    if (a === 'make') void make();
+    if (a === 'preview') preview();
+    if (a === 'cancel') onCancel?.();
+  });
+  root.addEventListener('input', e => {
+    const t = e.target as HTMLInputElement, f = t.dataset.f; if (!f) return;
+    if (f === 'title') { story.title = t.value; keep(); return; }
+    const s = cur(); if (!s) return;
+    if (f === 'caption') update(() => { s.caption = t.value; });
+    if (f === 'text') update(() => { s.text = t.value; });
+    if (f === 'seconds') { const n = Math.round(Number(t.value)); if (n >= 1 && n <= 30) update(() => { s.seconds = n; }); }
+    if (f === 'zoom') update(() => { s.zoom = t.checked; });
+  });
+  // Keyboard: the scene list works like a list box.
+  $('.st-list').addEventListener('keydown', e => {
+    const k = e.key;
+    if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); move(k === 'ArrowUp' ? -1 : 1); $('.st-list').focus(); return; }
+    if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'Home' || k === 'End') {
+      e.preventDefault();
+      sel = k === 'Home' ? 0 : k === 'End' ? story.scenes.length - 1 : Math.max(0, Math.min(story.scenes.length - 1, sel + (k === 'ArrowUp' ? -1 : 1)));
+      renderList(); renderOpts(); void paintStage(); return;
+    }
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); remove(); }
+    if (k === 'Enter') { e.preventDefault(); root.querySelector<HTMLInputElement>('[data-f="caption"]')?.focus(); }
+    if (k === ' ' && story.output === 'video') { e.preventDefault(); preview(); }
+  });
+  root.addEventListener('keydown', e => {
+    const typing = (e.target as HTMLElement).matches('input, textarea');
+    if (e.key === 'Escape' && !typing) { e.stopPropagation(); if (playing) playing.stop = true; else close(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.stopPropagation(); undoRemove(); }
+  });
+  // Drag a scene by its grip to reorder (mouse, finger or pen).
+  $('.st-list').addEventListener('pointerdown', e => {
+    const grip = (e.target as HTMLElement).closest<HTMLElement>('[data-grip]'); if (!grip) return;
+    e.preventDefault();
+    const list = $('.st-list'), from = Number(grip.dataset.grip);
+    const item = grip.closest<HTMLElement>('.st-item')!; item.classList.add('dragging');
+    list.setPointerCapture(e.pointerId);
+    let to = from;
+    const onMove = (ev: PointerEvent) => {
+      const items = [...list.querySelectorAll<HTMLElement>('.st-item')];
+      to = items.findIndex(it => { const r = it.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+      if (to < 0) to = items.length - 1; else if (to > from) to--;
+      items.forEach((it, i) => it.classList.toggle('drop-before', i === (to >= from ? to + 1 : to) && i !== from));
+    };
+    const onUp = () => {
+      list.removeEventListener('pointermove', onMove); list.removeEventListener('pointerup', onUp); list.removeEventListener('pointercancel', onUp);
+      item.classList.remove('dragging');
+      if (to !== from) update(() => { const [s] = story.scenes.splice(from, 1); story.scenes.splice(to, 0, s); sel = to; }, { all: true });
+      else renderList();
+    };
+    list.addEventListener('pointermove', onMove); list.addEventListener('pointerup', onUp); list.addEventListener('pointercancel', onUp);
+  });
+}

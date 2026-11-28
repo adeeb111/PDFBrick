@@ -1,16 +1,21 @@
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
+import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
 import { Calc, show, addr, colName, parseRef, ERR, Err, type Val } from './formula';
-import { newSheet, key, unkey, used, parseDelimited, toDelimited, readXlsx, writeXlsx, type Sheet, type Style } from './sheet-io';
+import { newSheet, key, unkey, used, parseDelimited, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, type Sheet, type Style } from './sheet-io';
+import { currentProject, keepWorkbook, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96, ROWS = 1000, COLS = 52;
 
-export function openSheet(file?: { name: string; bytes: Uint8Array }) {
-  let name = file ? file.name.replace(/\.[^.]+$/, '') : 'Spreadsheet';
-  let book: Sheet[] = [newSheet('Sheet1')];
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook) {
+  let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? 'Spreadsheet';
+  let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet('Sheet1')];
+  if (!book.length) book = [newSheet('Sheet1')];
+  const wbId = wb?.id ?? `W${Date.now().toString(36)}`;
+  const inProject = () => !!currentProject()?.books.some(b => b.id === wbId);
   if (file) {
     try {
       if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
@@ -47,7 +52,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
         <button class="rb press" data-c="center" title="Centre">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
         <button class="rb press" data-c="right" title="Align right">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
       <div class="sgroup"><select data-c="fmt" aria-label="Number format"><option value="general">General</option><option value="number">Number 1,234.56</option><option value="currency">Currency $</option><option value="percent">Percent %</option><option value="date">Date</option><option value="text">Text</option></select>
-        <button class="rb wide press" data-c="sum" title="AutoSum">Σ Sum</button></div>
+        <button class="rb wide press" data-c="sum" title="AutoSum">Σ Sum</button>
+        <button class="rb wide press" data-c="live" title="A live value: put this cell on any page; it updates when the workbook changes (projects)">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}Live</button>
+        <button class="rb wide press" data-c="chart" title="Chart the selected cells">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button></div>
       <div class="sgroup">
         <button class="rb wide press" data-c="rowins" title="Insert row above">+ Row</button><button class="rb wide press" data-c="colins" title="Insert column left">+ Column</button>
         <button class="rb wide press" data-c="rowdel" title="Delete row">− Row</button><button class="rb wide press" data-c="coldel" title="Delete column">− Column</button>
@@ -56,7 +63,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
       <div class="sgroup"><button class="primary press" data-c="saveas">Save as…</button><button class="secondary press" data-c="close">Close</button></div>
     </header>
     <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" aria-label="Cell contents" spellcheck="false"></div>
-    <div class="grid" tabindex="0" aria-label="Cells"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div></div>
+    <div class="grid" tabindex="0" aria-label="Cells"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="Add sheet" aria-label="Add sheet">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
   const grid = el.querySelector<HTMLElement>('.grid')!, cellsEl = el.querySelector<HTMLElement>('.gcells')!, colsEl = el.querySelector<HTMLElement>('.gcols')!, rowsEl = el.querySelector<HTMLElement>('.grows')!, selEl = el.querySelector<HTMLElement>('.gsel')!;
@@ -102,6 +109,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
     (el.querySelector('[data-c="fmt"]') as HTMLSelectElement).value = st0?.fmt ?? 'general';
     el.querySelector('[data-c="b"]')!.setAttribute('aria-pressed', String(!!st0?.b));
     el.querySelector('[data-c="i"]')!.setAttribute('aria-pressed', String(!!st0?.i));
+    drawCharts();
     el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(s.freeze));
     el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab" data-sheet="${i}" aria-current="${i === cur}">${esc(b.name)}</button>`).join('');
     // status: sum / average / count of the selection, like Excel's status bar
@@ -173,6 +181,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
     const mod = e.ctrlKey || e.metaKey, k = e.key;
     const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (arrows[k]) { e.preventDefault(); move(...arrows[k], e.shiftKey); return; }
+    if (mod && (k === 'Home' || k === 'End')) {
+      e.preventDefault();
+      const u = used(sheet()), r = k === 'Home' ? 0 : Math.max(0, u.rows - 1), c = k === 'Home' ? 0 : Math.max(0, u.cols - 1);
+      sel = e.shiftKey ? { ...sel, r2: r, c2: c } : { r, c, r2: r, c2: c }; draw(); return;
+    }
     if (k === 'Enter') { e.preventDefault(); move(e.shiftKey ? -1 : 1, 0); return; }
     if (k === 'Tab') { e.preventDefault(); move(0, e.shiftKey ? -1 : 1); return; }
     if (k === 'F2') { e.preventDefault(); startEdit(); return; }
@@ -193,6 +206,52 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
     commit(); parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v))); draw();
   });
   finput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); setCell(sel.r, sel.c, finput.value); grid.focus(); move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
+
+  // ---- charts: drawn from their cells every time the cells change
+  const chartsEl = el.querySelector<HTMLElement>('.gcharts')!;
+  let chartSig = '';
+  const numOf = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+  const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) ? show(calc.value(sheet().name, r, c)) : ''); out.push(row); } return out; };
+  const svgOf = (ch: Chart) => chartSvg(ch.type, chartData(chartCells(ch), numOf), ch.title, ch.w, ch.h);
+  function drawCharts() {
+    const list = sheet().charts ?? [];
+    const svgs = list.map(svgOf), sig = JSON.stringify([list, svgs.map(x => x.length)]) + svgs.join('');
+    if (sig === chartSig) return;
+    chartSig = sig;
+    chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${ch.id}" style="left:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
+      <div class="chartbar" role="toolbar" aria-label="Chart">${(['bar', 'line', 'pie'] as const).map(t => `<button class="rb press" data-ct="${t}" aria-pressed="${ch.type === t}">${t === 'bar' ? 'Bar' : t === 'line' ? 'Line' : 'Pie'}</button>`).join('')}
+        <button class="rb press" data-ct="title" title="Chart title">Title</button><button class="rb press" data-ct="brick" title="Save as a brick to use in documents and slides">Brick</button><button class="rb press" data-ct="del" title="Delete chart" aria-label="Delete chart">×</button></div></div>`).join('');
+  }
+  chartsEl.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ct]'), box = (e.target as HTMLElement).closest<HTMLElement>('[data-chart]');
+    if (!b || !box) return;
+    const ch = sheet().charts!.find(x => x.id === box.dataset.chart)!, k = b.dataset.ct!;
+    if (k === 'brick') {
+      const png = await chartPng(svgOf(ch));
+      const { saveBrick } = await import('../draw/bricks');
+      const pic = { id: `DI:${Date.now().toString(36)}`, x: 40, y: 40, w: ch.w * 0.75, h: ch.h * 0.75, src: png.src,
+        ...(inProject() ? { live: { book: wbId, sheet: sheet().name, range: { ...ch.range }, chart: { type: ch.type, title: ch.title, w: ch.w, h: ch.h } } } : {}) };
+      await saveBrick(ch.title || `Chart from ${name}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [pic], frames: [], covers: [] } });
+      toast(inProject() ? 'Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.' : 'Saved as a brick. In Draw, add it from Bricks to any document or slide.');
+      return;
+    }
+    commit();
+    if (k === 'del') sheet().charts = sheet().charts!.filter(x => x !== ch);
+    else if (k === 'title') { const t = prompt('Chart title', ch.title); if (t === null) return; ch.title = t.slice(0, 120); }
+    else ch.type = k as ChartType;
+    draw();
+  });
+  // drag a chart by its body to move it
+  chartsEl.addEventListener('pointerdown', e => {
+    const box = (e.target as HTMLElement).closest<HTMLElement>('[data-chart]');
+    if (!box || (e.target as HTMLElement).closest('button')) return;
+    e.preventDefault();
+    const ch = sheet().charts!.find(x => x.id === box.dataset.chart)!, x0 = e.clientX, y0 = e.clientY, cx = ch.x, cy = ch.y;
+    let moved = false;
+    box.setPointerCapture(e.pointerId);
+    box.onpointermove = ev => { if (!moved) { commit(); moved = true; } ch.x = Math.max(0, cx + ev.clientX - x0); ch.y = Math.max(0, cy + ev.clientY - y0); box.style.left = `${HEAD_W + ch.x}px`; box.style.top = `${ROW_H + ch.y}px`; };
+    box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; if (moved) { chartSig = ''; draw(); } };
+  });
 
   // ---- toolbar
   function act(c: string, v?: string) {
@@ -219,6 +278,20 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
     }
     else if (c === 'rowins' || c === 'rowdel' || c === 'colins' || c === 'coldel') { commit(); shift(c); }
     else if (c === 'addsheet') { commit(); let n = book.length + 1; while (book.some(b => b.name === `Sheet${n}`)) n++; book.push(newSheet(`Sheet${n}`)); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
+    else if (c === 'chart') {
+      const g = range();
+      if (g.r1 === g.r2 && g.c1 === g.c2) { toast('Select the cells to chart first, with their headings.'); return; }
+      commit();
+      (sheet().charts ??= []).push({ id: `C${Date.now().toString(36)}`, type: 'bar', title: '', range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 }, x: colX(g.c2 + 1) + 16, y: g.r1 * ROW_H, w: 440, h: 260 });
+    }
+    else if (c === 'live') {
+      if (!inProject()) { toast('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.'); return; }
+      const ref = { book: wbId, sheet: sheet().name, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
+      const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), sheet().styles.get(key(sel.r, sel.c))?.fmt) : '';
+      void import('../draw/bricks').then(m => m.saveBrick(`${name} ${addr(sel.r, sel.c)}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [{ id: `DT:${Date.now().toString(36)}`, text, x: 40, y: 40, size: 14, live: ref }], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } }))
+        .then(() => toast(`Live value ${addr(sel.r, sel.c)} saved as a brick. Add it in Draw from Bricks.`));
+      return;
+    }
     else if (c === 'saveas') return void saveMenu();
     else if (c === 'close') { if (dirty && !confirm(`Close ${name} without saving? Use Save as to keep it.`)) return; el.remove(); removeEventListener('resize', draw); return; }
     draw();
@@ -253,7 +326,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
     const m = document.createElement('div'); m.className = 'menu newmenu';
     const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
     Object.assign(m.style, { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
-    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>.xlsx with formulas</span></button><button data-k="csv"><b>CSV</b><span>this sheet's values</span></button><button data-k="pdf"><b>PDF</b><span>all sheets, ready to print or share</span></button><button data-k="open"><b>PDF, opened in PDFBrick</b><span>to sign, stamp or merge it</span></button>`;
+    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>.xlsx with formulas</span></button><button data-k="csv"><b>CSV</b><span>this sheet's values</span></button><button data-k="pdf"><b>PDF</b><span>all sheets, ready to print or share</span></button><button data-k="open"><b>PDF, opened in PDFBrick</b><span>to sign, stamp or merge it</span></button><button data-k="project"><b>Keep in project</b><span>${currentProject() ? `in ${esc(currentProject()!.name)}; live values and charts update` : 'starts a project; live values and charts can then update'}</span></button>`;
     document.body.append(m);
     const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
     const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
@@ -261,6 +334,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
     m.addEventListener('click', async e => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
+      if (k === 'xlsx' && file && !(await import('./losses')).okToSave(`${file.name.replace(/\.[^.]+$/, '')}.pdf`)) return;
+      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` Updated ${n} live item${n === 1 ? '' : 's'}.` : ''} Save the project from its menu at the top.`); return; }
+      if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt)); out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
       if (k === 'pdf' || k === 'open') {
@@ -275,6 +351,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }) {
 }
 
 /** Prints the used part of every sheet: rows split over pages, wide sheets turned landscape and scaled to fit. */
+/** A spreadsheet file (.xlsx, .csv, .tsv) as a PDF, for "Convert to PDF". */
+export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }): Promise<Uint8Array> {
+  let book: Sheet[];
+  if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
+  else { const text = new TextDecoder().decode(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, /\.tsv$/i.test(file.name) || (text.split('\t').length > text.split(',').length) ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+  const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
+  return sheetsToPdf(book, calc);
+}
+
 async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
   const doc = await PDFDocument.create(), st = new Stamper(doc);
   for (const s of book) {
@@ -307,6 +392,15 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
       }
       await st.draw(page, stamps);
     }
+  }
+  // charts: one landscape page each, after the tables
+  const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+  for (const s of book) for (const ch of s.charts ?? []) {
+    const cells: string[][] = [];
+    for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) ? show(calc.value(s.name, r, c)) : ''); cells.push(row); }
+    const png = await chartPng(chartSvg(ch.type, chartData(cells, num), ch.title, ch.w, ch.h), 3);
+    const img = await doc.embedPng(png.src), [PW, PH] = [841.89, 595.28], k = Math.min((PW - 72) / ch.w, (PH - 72) / ch.h);
+    doc.addPage([PW, PH]).drawImage(img, { x: (PW - ch.w * k) / 2, y: (PH - ch.h * k) / 2, width: ch.w * k, height: ch.h * k });
   }
   if (!doc.getPageCount()) doc.addPage([595.28, 841.89]);
   await st.finish();

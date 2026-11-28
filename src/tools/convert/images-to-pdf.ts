@@ -4,7 +4,7 @@ import type { ToolContext } from '../types';
 const PAPER: Record<string, [number, number] | null> = { fit: null, a4: [595.28, 841.89], letter: [612, 792] };
 
 /** PNG and JPEG go in as they are; other formats (HEIC excepted) are converted in the browser first. */
-async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array }> {
+export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array }> {
   if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes };
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return { kind: 'png', bytes };
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer]));

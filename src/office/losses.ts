@@ -1,0 +1,46 @@
+// What an Office file holds that PDFBrick's basic editors do not keep. Shown when the file
+// opens and again before it is saved back, so nothing is lost silently.
+import { unzipSync, strFromU8 } from 'fflate';
+
+const byDoc = new Map<string, string[]>();
+
+export function officeLosses(name: string, bytes: Uint8Array): string[] {
+  const names: string[] = [], peek = /^(word\/document\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml)$/;
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(bytes, { filter: f => { names.push(f.name); return peek.test(f.name); } }); } catch { return []; }
+  const has = (re: RegExp) => names.some(n => re.test(n));
+  const inside = (re: RegExp, tag: RegExp) => Object.entries(files).some(([n, b]) => re.test(n) && tag.test(strFromU8(b)));
+  const out: string[] = [];
+  if (has(/vbaProject\.bin$/)) out.push('macros');
+  if (has(/\/charts\//)) out.push('charts');
+  if (has(/\/diagrams\//)) out.push('SmartArt');
+  if (has(/comments\d*\.xml$|\/comments\//)) out.push('comments');
+  if (has(/\/embeddings\//)) out.push('embedded files');
+  if (/\.docx$/i.test(name)) {
+    if (inside(/^word\/document\.xml$/, /<w:(ins|del)\b/)) out.push('tracked changes');
+    if (has(/^word\/(header|footer)\d*\.xml$/)) out.push('headers and footers');
+    if (has(/^word\/(footnotes|endnotes)\.xml$/) && inside(/^word\/document\.xml$/, /<w:(footnote|endnote)Reference\b/)) out.push('footnotes');
+  }
+  if (/\.pptx$/i.test(name)) {
+    if (inside(/^ppt\/slides\//, /<p:timing\b/)) out.push('animations');
+    if (inside(/^ppt\/slides\//, /<p:transition\b/)) out.push('slide transitions');
+    if (has(/^ppt\/notesSlides\//)) out.push('speaker notes');
+    if (has(/^ppt\/media\/.*\.(mp4|mov|wmv|avi|m4v|mp3|wav|m4a)$/i)) out.push('video and sound');
+  }
+  if (/\.xlsx|\.xlsm$/i.test(name)) {
+    if (has(/^xl\/pivotTables\//)) out.push('pivot tables');
+    if (inside(/^xl\/worksheets\//, /<conditionalFormatting\b/)) out.push('conditional formatting');
+    if (inside(/^xl\/worksheets\//, /<dataValidations\b/)) out.push('data validation');
+  }
+  return out;
+}
+
+const list = (l: string[]) => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
+export const lossNote = (name: string, l: string[]) => `${name} has ${list(l)}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.`;
+
+export function rememberLosses(docName: string, l: string[]) { if (l.length) byDoc.set(docName, l); }
+/** Before saving back to an Office format: true to go ahead. */
+export function okToSave(docName: string): boolean {
+  const l = byDoc.get(docName);
+  return !l || confirm(`${lossNote(docName, l)}\n\nSave anyway?`);
+}

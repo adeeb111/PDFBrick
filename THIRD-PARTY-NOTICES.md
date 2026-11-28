@@ -27,8 +27,11 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | @pdf-lib/upng | 1.0.1 | MIT |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT |
 | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT |
+| @tauri-apps/plugin-dialog | 2.8.4 | MIT OR Apache-2.0 |
 | @tesseract.js-data/ben | 1.0.0 | MIT |
 | @tesseract.js-data/eng | 1.0.0 | MIT |
+| @types/dom-webcodecs | 0.1.19 | MIT |
+| @types/wicg-file-system-access | 2020.9.8 | MIT |
 | @vue/compiler-core | 3.5.46 | MIT |
 | @vue/compiler-dom | 3.5.46 | MIT |
 | @vue/compiler-sfc | 3.5.46 | MIT |
@@ -46,7 +49,6 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | clsx | 2.1.1 | MIT |
 | csstype | 3.2.4 | MIT |
 | devalue | 6.0.4 | MIT |
-| entities | 7.0.1 | BSD-2-Clause |
 | esm-env | 1.2.2 | MIT |
 | esrap | 2.4.2 | MIT |
 | estree-walker | 2.0.2 | MIT |
@@ -58,6 +60,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | jstat | 1.9.6 | see package |
 | locate-character | 3.0.0 | MIT |
 | magic-string | 0.30.21 | MIT |
+| mp4-muxer | 5.2.2 | MIT |
 | node-fetch | 2.7.0 | MIT |
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
@@ -78,6 +81,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | vue | 3.5.46 | MIT |
 | wasm-feature-detect | 1.10.1 | Apache-2.0 |
 | webidl-conversions | 3.0.1 | BSD-2-Clause |
+| webm-muxer | 5.1.4 | MIT |
 | whatwg-url | 5.0.0 | MIT |
 | zimmerframe | 1.1.5 | MIT |
 | zlibjs | 0.3.1 | MIT |

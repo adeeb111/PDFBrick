@@ -28,6 +28,7 @@ export async function openPhone() {
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog wide phone" role="dialog" aria-modal="true" aria-label="Connect your phone"><h2>Use your phone</h2>
     <p class="hint">Scan with the phone's camera. The phone must be on the same Wi-Fi as this PC.</p>
+    <p class="hint">The first time, Windows asks whether PDFBrick may use the network: tick <b>Private networks</b> only (your home or office Wi-Fi), untick Public networks, then Allow.</p>
     <div class="qr">${qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true })}</div>
     <p class="hint">Scan paper pages, sign, turn pages and point while presenting, or draw on the open page. Everything is encrypted with a key that only this QR code carries, and the link closes after 10 quiet minutes.</p>
     <details><summary class="hint">Phone can't connect?</summary><p class="hint">Check both are on the same Wi-Fi (guest and office networks often keep devices apart). Windows Firewall may also block PDFBrick; on a work PC your IT team may need to allow it. Address: ${esc(started.ip)}</p></details>

@@ -3,8 +3,10 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
 import { colName, parseRef, type NumFmt } from './formula';
 
+import type { Chart } from './chart';
+
 export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt }
-export interface Sheet { name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean }
+export interface Sheet { name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[] }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
 export const newSheet = (name: string): Sheet => ({ name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
@@ -109,4 +111,34 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
   files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
   return zip(files);
+}
+
+/** A workbook as plain data (for projects), and back. Reading checks every field. */
+export function bookToJson(book: Sheet[]) {
+  return book.map(s => ({ name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [] }));
+}
+export function bookFromJson(raw: unknown): Sheet[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const int = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : 0);
+  return raw.slice(0, 50).map((x: Record<string, unknown>) => {
+    const s = newSheet(str(x?.name, 31) || 'Sheet1');
+    if (Array.isArray(x?.cells)) for (const c of x.cells.slice(0, 200_000)) if (Array.isArray(c) && /^\d+,\d+$/.test(c[0]) && typeof c[1] === 'string') s.cells.set(c[0], c[1].slice(0, 32_767));
+    if (Array.isArray(x?.styles)) for (const c of x.styles.slice(0, 200_000)) if (Array.isArray(c) && /^\d+,\d+$/.test(c[0]) && c[1] && typeof c[1] === 'object') {
+      const st = c[1] as Style, ok: Style = {};
+      if (st.b) ok.b = true; if (st.i) ok.i = true;
+      if (/^#[0-9a-f]{6}$/i.test(String(st.color))) ok.color = st.color; if (/^#[0-9a-f]{6}$/i.test(String(st.fill))) ok.fill = st.fill;
+      if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
+      if (typeof st.fmt === 'string' && /^[a-z]{1,12}$/.test(st.fmt)) ok.fmt = st.fmt;
+      s.styles.set(c[0], ok);
+    }
+    if (Array.isArray(x?.colW)) for (const c of x.colW.slice(0, 200)) if (Array.isArray(c)) s.colW.set(int(c[0], 51), Math.min(800, Math.max(20, Number(c[1]) || 96)));
+    s.freeze = !!x?.freeze;
+    if (Array.isArray(x?.charts)) s.charts = x.charts.slice(0, 50).map((c: Record<string, unknown>) => ({
+      id: str(c?.id, 40) || `C${Math.random().toString(36).slice(2, 8)}`, type: c?.type === 'line' || c?.type === 'pie' ? c.type : 'bar', title: str(c?.title, 120),
+      range: { r: int((c?.range as Record<string, unknown>)?.r, 999), c: int((c?.range as Record<string, unknown>)?.c, 51), r2: int((c?.range as Record<string, unknown>)?.r2, 999), c2: int((c?.range as Record<string, unknown>)?.c2, 51) },
+      x: Math.min(20_000, Math.max(0, Number(c?.x) || 0)), y: Math.min(40_000, Math.max(0, Number(c?.y) || 0)), w: Math.min(1600, Math.max(160, Number(c?.w) || 440)), h: Math.min(1200, Math.max(120, Number(c?.h) || 260)),
+    }));
+    return s;
+  });
 }

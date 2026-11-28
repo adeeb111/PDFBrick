@@ -5,10 +5,12 @@ export interface Prefs {
   textSize: 100 | 115 | 130;
   motion: 'system' | 'reduced' | 'off';
   pageBackground: 'grey' | 'white' | 'dark';
+  touch: 'auto' | 'on' | 'off';
+  explorerMenu: 'on' | 'off';
 }
 
 const KEY = 'pdfbrick.prefs.v1';
-export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey' };
+export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on' };
 
 export function loadPrefs(): Prefs {
   try {
@@ -23,6 +25,7 @@ export function savePrefs(p: Prefs) {
 }
 
 const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+const coarse = window.matchMedia?.('(pointer: coarse)');
 
 export function applyPrefs(p: Prefs) {
   const root = document.documentElement;
@@ -32,11 +35,14 @@ export function applyPrefs(p: Prefs) {
   root.dataset.density = p.density;
   root.dataset.motion = p.motion === 'system' ? '' : p.motion;
   root.style.setProperty('--ui-scale', String(p.textSize / 100));
+  // Touch mode: bigger buttons for fingers. "auto" turns it on when the main pointer is a finger.
+  root.dataset.touch = String(p.touch === 'on' || (p.touch === 'auto' && !!coarse?.matches));
   const canvas = { grey: '', white: dark ? '#2F333A' : '#FFFFFF', dark: '#2A2E35' }[p.pageBackground];
   if (canvas) root.style.setProperty('--canvas', canvas); else root.style.removeProperty('--canvas');
 }
 
 media?.addEventListener?.('change', () => applyPrefs(loadPrefs()));
+coarse?.addEventListener?.('change', () => applyPrefs(loadPrefs()));
 
 type Opt<T> = { v: T; label: string };
 export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt<string | number>[] }[] = [
@@ -44,6 +50,8 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
   { key: 'density', label: 'Density', hint: 'Compact fits more tools on small screens.', opts: [{ v: 'comfortable', label: 'Comfortable' }, { v: 'compact', label: 'Compact' }] },
   { key: 'textSize', label: 'Text size', hint: 'Menus and panels; pages keep their own zoom.', opts: [{ v: 100, label: '100%' }, { v: 115, label: '115%' }, { v: 130, label: '130%' }] },
   { key: 'motion', label: 'Animations', hint: 'Reduced keeps fades and drops movement.', opts: [{ v: 'system', label: 'Follow Windows' }, { v: 'reduced', label: 'Reduced' }, { v: 'off', label: 'Off' }] },
+  { key: 'touch', label: 'Touch mode', hint: 'Bigger buttons for fingers. Auto turns it on on a touch screen.', opts: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'On' }, { v: 'off', label: 'Off' }] },
+  { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },
 ];
 
@@ -51,3 +59,6 @@ export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [
   { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
   { v: 'violet', label: 'Violet', hex: '#6B47D6' }, { v: 'graphite', label: 'Graphite', hex: '#3F4652' },
 ];
+
+/** True when the app is showing its dark (night) colours right now. */
+export const isDark = () => document.documentElement.dataset.theme === 'dark';

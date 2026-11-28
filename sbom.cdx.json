@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:4ebf3a94-6795-4ec1-b5ad-222f5d4cb5f5",
+  "serialNumber": "urn:uuid:9168420d-759c-4b5f-9b32-3eb824068d07",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-28T20:23:03.198Z",
+    "timestamp": "2026-11-28T23:26:00.346Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "orkpdf@0.3.0",
+      "bom-ref": "pdfbrick@0.4.0",
       "type": "library",
       "name": "orkpdf",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "scope": "required",
       "description": "Offline PDF editing, drawing, automation and inspection workspace",
-      "purl": "pkg:npm/orkpdf@0.3.0",
+      "purl": "pkg:npm/pdfbrick@0.4.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1126,6 +1126,49 @@
       ]
     },
     {
+      "bom-ref": "@tauri-apps/plugin-dialog@2.8.4",
+      "type": "library",
+      "name": "@tauri-apps/plugin-dialog",
+      "version": "2.8.4",
+      "scope": "required",
+      "purl": "pkg:npm/%40tauri-apps/plugin-dialog@2.8.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tauri-apps/plugin-dialog"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.8.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/tauri-apps/plugins-workspace.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/tauri-apps/plugins-workspace#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/tauri-apps/plugins-workspace/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fba64e8977a739ac57c1bf2a09b04f753da35f67053da5551c622c92ba6624ba665a3faa2914c3e97ff3f71ee14dd4909fb35e75ca170a45867a3e1aedd0b897"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ]
+    },
+    {
       "bom-ref": "@tesseract.js-data/ben@1.0.0",
       "type": "library",
       "name": "@tesseract.js-data/ben",
@@ -1209,6 +1252,98 @@
         {
           "alg": "SHA-512",
           "content": "99b4ee9a6e8a40f507cb34cf41a17739b5d89f1d12aaa7d5da769ba855500700fa2a5ecf84648b4b33a57c54d6cb43f7063821692280d96f46075f4993e65c4e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@types/dom-webcodecs@0.1.19",
+      "type": "library",
+      "name": "@types/dom-webcodecs",
+      "version": "0.1.19",
+      "scope": "required",
+      "description": "TypeScript definitions for dom-webcodecs",
+      "purl": "pkg:npm/%40types/dom-webcodecs@0.1.19",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@types/dom-webcodecs"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/dom-webcodecs/-/dom-webcodecs-0.1.19.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/dom-webcodecs"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fb215420351a012173d2f42958112b3f1ba7fcb6fe1744ddae54ec8f9d209bb2bbf7b633131d93995e9f122c1c887c853608656583e04171f9a9173030770915"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@types/wicg-file-system-access@2020.9.8",
+      "type": "library",
+      "name": "@types/wicg-file-system-access",
+      "version": "2020.9.8",
+      "scope": "required",
+      "description": "TypeScript definitions for File System Access API",
+      "purl": "pkg:npm/%40types/wicg-file-system-access@2020.9.8",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@types/wicg-file-system-access"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/wicg-file-system-access/-/wicg-file-system-access-2020.9.8.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/wicg-file-system-access"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "820333f273b2806eddfecb691f8d1655a36f070bb260b9eb83931bc9fe9b9ac8fff3e81be848b8659f7fe0f36970f3534fcb61f50f2c33cc189961a33162d7fc"
         }
       ],
       "licenses": [
@@ -2017,53 +2152,6 @@
       ]
     },
     {
-      "bom-ref": "entities@7.0.1",
-      "type": "library",
-      "name": "entities",
-      "version": "7.0.1",
-      "scope": "required",
-      "author": "Felix Boehm",
-      "description": "Encode & decode XML and HTML entities with ease & speed",
-      "purl": "pkg:npm/entities@7.0.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/entities"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/entities/-/entities-7.0.1.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/fb55/entities.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/fb55/entities#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/fb55/entities/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "4d6ae02ce1544131fdf78614ca5d724f8bb26af6399cd0799ae7dff91b566aa3550802b8d3c6f96679db34050458b4c2a6e9bdc3a6ab4fbd22d57750e1478e3c"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "BSD-2-Clause"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "esm-env@1.2.2",
       "type": "library",
       "name": "esm-env",
@@ -2559,6 +2647,53 @@
         {
           "alg": "SHA-512",
           "content": "bddd85e1853211728670b1e8abe4c4c828f1b9e49e1e7171cb28cda7cd328345d5e2f5219c37abfe5bef96a33f6ab0796d740de4adbfde88a7c82472c7c4f609"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "mp4-muxer@5.2.2",
+      "type": "library",
+      "name": "mp4-muxer",
+      "version": "5.2.2",
+      "scope": "required",
+      "author": "Vanilagy",
+      "description": "MP4 multiplexer in pure TypeScript with support for WebCodecs API, video & audio.",
+      "purl": "pkg:npm/mp4-muxer@5.2.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/mp4-muxer"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/mp4-muxer/-/mp4-muxer-5.2.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/Vanilagy/mp4-muxer.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/Vanilagy/mp4-muxer#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/Vanilagy/mp4-muxer/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "761a338d3cb0234876a85cde4a16a0b7c618c3cd757e1d57970883084d9fe807aa7fac46d82cae4a1a126b91340190cef293c5d09399df03a6581356206752a5"
         }
       ],
       "licenses": [
@@ -3501,6 +3636,53 @@
       ]
     },
     {
+      "bom-ref": "webm-muxer@5.1.4",
+      "type": "library",
+      "name": "webm-muxer",
+      "version": "5.1.4",
+      "scope": "required",
+      "author": "Vanilagy",
+      "description": "WebM multiplexer in pure TypeScript with support for WebCodecs API, video & audio.",
+      "purl": "pkg:npm/webm-muxer@5.1.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/webm-muxer"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/webm-muxer/-/webm-muxer-5.1.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/Vanilagy/webm-muxer.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/Vanilagy/webm-muxer#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/Vanilagy/webm-muxer/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "762b738055456dfa8f6ae82422be261a101da1be4af4763a473961ed346c037ebcc80d6ca7f9b93bb9d009c30b76014378d1ad14f83c07e31e5cbb69cca597e9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "whatwg-url@5.0.0",
       "type": "library",
       "name": "whatwg-url",
@@ -3643,7 +3825,7 @@
   ],
   "dependencies": [
     {
-      "ref": "orkpdf@0.3.0",
+      "ref": "pdfbrick@0.4.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",
@@ -3652,15 +3834,18 @@
         "@formulajs/formulajs@4.6.1",
         "@pdf-lib/fontkit@1.1.1",
         "@tauri-apps/api@2.13.0",
+        "@tauri-apps/plugin-dialog@2.8.4",
         "@tesseract.js-data/ben@1.0.0",
         "@tesseract.js-data/eng@1.0.0",
         "fflate@0.8.3",
         "harfbuzzjs@1.6.4",
+        "mp4-muxer@5.2.2",
         "pdf-lib@1.17.1",
         "qrcode-generator@2.0.4",
         "regenerator-runtime@0.14.1",
         "tesseract.js@7.0.0",
-        "tweetnacl@1.0.3"
+        "tweetnacl@1.0.3",
+        "webm-muxer@5.1.4"
       ]
     },
     {
@@ -3789,6 +3974,12 @@
       "dependsOn": []
     },
     {
+      "ref": "@tauri-apps/plugin-dialog@2.8.4",
+      "dependsOn": [
+        "@tauri-apps/api@2.13.0"
+      ]
+    },
+    {
       "ref": "@tesseract.js-data/ben@1.0.0",
       "dependsOn": []
     },
@@ -3797,11 +3988,18 @@
       "dependsOn": []
     },
     {
+      "ref": "@types/dom-webcodecs@0.1.19",
+      "dependsOn": []
+    },
+    {
+      "ref": "@types/wicg-file-system-access@2020.9.8",
+      "dependsOn": []
+    },
+    {
       "ref": "@vue/compiler-core@3.5.46",
       "dependsOn": [
         "@babel/parser@7.29.15",
         "@vue/shared@3.5.46",
-        "entities@7.0.1",
         "estree-walker@2.0.2"
       ]
     },
@@ -3898,10 +4096,6 @@
       "dependsOn": []
     },
     {
-      "ref": "entities@7.0.1",
-      "dependsOn": []
-    },
-    {
       "ref": "esm-env@1.2.2",
       "dependsOn": []
     },
@@ -3944,6 +4138,13 @@
     {
       "ref": "magic-string@0.30.21",
       "dependsOn": []
+    },
+    {
+      "ref": "mp4-muxer@5.2.2",
+      "dependsOn": [
+        "@types/dom-webcodecs@0.1.19",
+        "@types/wicg-file-system-access@2020.9.8"
+      ]
     },
     {
       "ref": "node-fetch@2.7.0",
@@ -4064,6 +4265,13 @@
     {
       "ref": "webidl-conversions@3.0.1",
       "dependsOn": []
+    },
+    {
+      "ref": "webm-muxer@5.1.4",
+      "dependsOn": [
+        "@types/dom-webcodecs@0.1.19",
+        "@types/wicg-file-system-access@2020.9.8"
+      ]
     },
     {
       "ref": "whatwg-url@5.0.0",

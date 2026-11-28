@@ -12,6 +12,7 @@ import { flowFrame, PAPER } from '../office/flow';
 import { sanitizeHtml } from '../text/sanitize';
 import { listFamilies, defaultFamily, cssStack, installFontFaces, type FontFamily } from '../text/fonts';
 import * as W from '../text/word';
+import { replaceInPage, literal } from '../text/replace';
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
@@ -139,6 +140,7 @@ export function mountEdit(el: HTMLElement) {
         <div class="rrow">
           <button class="rb press" data-cmd="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
           <button class="rb press" data-cmd="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
+          <button class="rb press" data-pop="replace" title="Find and replace (Ctrl+H)">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/><path d="M7.5 10h5"/>')}</button>
           <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: PDFBrick can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
         </div>
         <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button></div>
@@ -519,6 +521,11 @@ function openPop(kind: string, anchor: HTMLElement) {
     input.focus(); input.select();
     input.onkeydown = e => { if (e.key === 'Enter') { const v = parseFloat(input.value); if (v >= 1 && v <= 1638) { pop.hidden = true; applyPop('size', String(v)); } } };
   }
+  if (kind === 'replace') {
+    const find = pop.querySelector<HTMLInputElement>('[data-r="find"]')!;
+    find.value = getSelection()?.toString().slice(0, 200) ?? ''; find.focus(); find.select();
+    pop.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); pop.querySelector<HTMLElement>('[data-v="all"]')!.click(); } if (e.key === 'Escape') pop.hidden = true; };
+  }
   if (kind === 'table') {
     const cells = pop.querySelectorAll<HTMLElement>('.tg i'), label = pop.querySelector('.tglabel')!;
     pop.querySelector('.tg')!.addEventListener('pointerover', e => {
@@ -560,6 +567,7 @@ function popHtml(kind: string): string {
     case 'tstyles': return W.TABLE_STYLES.map(s => `<button class="pitem tsty" data-v="${s.id}"><i style="border-color:${s.border || '#D5DAE1'};${s.header ? `border-top:6px solid ${s.header.bg}` : ''};${s.band ? `background:repeating-linear-gradient(#fff 0 5px, ${s.band} 5px 10px)` : ''}"></i>${s.label}</button>`).join('');
     case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">Letter (8.5 × 11 in)</button>`;
     case 'margins': return `<button class="pitem" data-v="72">Normal (2.5 cm)</button><button class="pitem" data-v="36">Narrow (1.27 cm)</button><button class="pitem" data-v="54">Moderate (1.9 cm)</button><button class="pitem" data-v="108">Wide (3.8 cm)</button>`;
+    case 'replace': return `<div class="tglabel">Find and replace</div><div class="repl"><input data-r="find" placeholder="Find" aria-label="Find"><input data-r="with" placeholder="Replace with" aria-label="Replace with"><label class="chk"><input type="checkbox" data-r="case"> Match case</label><button class="primary press" data-v="all">Replace all</button></div>`;
     case 'saveas': return `<button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>Excel (tables)</b><small>.xlsx</small></button>`;
     case 'tdelete': return `<button class="pitem" data-v="row">Delete row</button><button class="pitem" data-v="col">Delete column</button><button class="pitem" data-v="table">Delete table</button>`;
     case 'table': return `<div class="tglabel">Insert table</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div>`;
@@ -577,6 +585,7 @@ function applyPop(kind: string, v: string) {
     if (t) { delete t.dataset.new; const rg = document.createRange(); rg.selectNodeContents(t.rows[0].cells[0]); rg.collapse(true); const s = getSelection()!; s.removeAllRanges(); s.addRange(rg); }
     after(); return;
   }
+  if (kind === 'replace') { replaceAll(); return; }
   if (kind === 'saveas') { for (const id of [...commitTimers.keys()]) flush(id); void import('../office/saveas').then(m => m.saveAs(v as 'pdf' | 'word' | 'ppt' | 'excel')); return; }
   if (kind === 'paper' || kind === 'margins') {
     change(q => {
@@ -648,7 +657,26 @@ function pickPicture() {
   input.click();
 }
 
+/** Find and replace across the whole document: its body, text boxes and tables. */
+function replaceAll() {
+  const pop = $('.pop', root)!;
+  const text = pop.querySelector<HTMLInputElement>('[data-r="find"]')!.value, rep = pop.querySelector<HTMLInputElement>('[data-r="with"]')!.value;
+  if (!text) { toast('Type what to find first.'); return; }
+  for (const id of [...commitTimers.keys()]) flush(id);
+  const re = literal(text, pop.querySelector<HTMLInputElement>('[data-r="case"]')!.checked);
+  let n = 0;
+  for (const [i, p] of drawings.allPages(docId())) {
+    const next = structuredClone(p), k = replaceInPage(next, re, rep);
+    if (k) { n += k; drawings.change(docId(), i, q => Object.assign(q, next)); }
+  }
+  toast(n ? `Replaced ${n} time${n === 1 ? '' : 's'}. Ctrl+Z undoes it.` : `"${text}" was not found in the text made here. To change the PDF's own text, click a line and type.`);
+  if (n) refresh('doc');
+}
+
 function onKey(e: KeyboardEvent) {
+  if (state.workspace === 'edit' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
+    const b = $('[data-pop="replace"]', root); if (b) { e.preventDefault(); e.stopImmediatePropagation(); openPop('replace', b); } return;
+  }
   if (state.workspace !== 'edit' || !W.activeFrame()) return;
   const mod = e.ctrlKey || e.metaKey;
   if (!mod) return;

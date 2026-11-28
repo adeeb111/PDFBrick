@@ -1,0 +1,42 @@
+// The brick library: anything drawn once (a logo, a signature block, a price table, a network
+// diagram) saved by name on this PC and dropped into any page of any file.
+import type { Clip } from './features';
+
+export interface Brick { id: string; name: string; clip: Clip; at: number }
+
+const DB = 'pdfbrick-bricks', STORE = 'bricks';
+function db(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const d = await db();
+  return new Promise((res, rej) => { const q = fn(d.transaction(STORE, mode).objectStore(STORE)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+
+export async function listBricks(): Promise<Brick[]> {
+  try { return ((await tx('readonly', s => s.getAll())) as Brick[]).sort((a, b) => b.at - a.at); } catch { return []; }
+}
+export async function saveBrick(name: string, clip: Clip): Promise<Brick> {
+  const b: Brick = { id: `B${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name.trim().slice(0, 80) || 'Brick', clip, at: Date.now() };
+  await tx('readwrite', s => s.put(b));
+  return b;
+}
+export async function deleteBrick(id: string) { await tx('readwrite', s => s.delete(id)); }
+
+/** The brick's size, so it can be dropped in the middle of the visible page. */
+export function brickBounds(c: Clip) {
+  const xs: number[] = [], ys: number[] = [];
+  const add = (x: number, y: number) => { xs.push(x); ys.push(y); };
+  c.page.boxes.forEach(b => { add(b.x - b.w / 2, b.y - b.h / 2); add(b.x + b.w / 2, b.y + b.h / 2); });
+  [...c.page.texts, ...c.page.notes].forEach(t => add(t.x, t.y));
+  [...c.page.pics, ...c.page.frames].forEach(p => { add(p.x, p.y); add(p.x + p.w, p.y + p.h); });
+  c.page.tables.forEach(t => { add(t.x, t.y); add(t.x + t.cols.reduce((a, w) => a + w, 0), t.y + t.rows.length * 20); });
+  c.page.ink.forEach(k => k.pts.forEach(q => add(q[0], q[1])));
+  if (!xs.length) return { x: 0, y: 0, w: 0, h: 0 };
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}

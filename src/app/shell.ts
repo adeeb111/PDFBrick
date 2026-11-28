@@ -11,6 +11,10 @@ import { mountInspect } from '../workspaces/inspect';
 import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
+import { mountStart } from './start';
+import { applyPrefs, savePrefs, isDark } from '../ui/settings';
+import { listenForFiles } from './native';
+import { fromExplorer } from './actions';
 
 const TABS: { id: Workspace; label: string }[] = [
   { id: 'home', label: 'Home' }, { id: 'edit', label: 'Edit' }, { id: 'draw', label: 'Draw' },
@@ -26,6 +30,8 @@ export function mountShell(app: HTMLElement) {
       <div class="filetabs" role="tablist" aria-label="Open files"></div>
       <button class="iconbtn press" data-act="newmenu" aria-label="New or open" title="New or open (Ctrl+O opens)" style="align-self:center">${icons.plus}</button>
       <div class="spacer"></div>
+      <div class="menuwrap projwrap" hidden><button class="projchip press" data-act="projmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu projmenu" role="menu" hidden></div></div>
+      <button class="iconbtn press daynight" data-act="daynight" style="align-self:center"><span class="dn-moon">${icons.moon}</span><span class="dn-sun">${icons.sun}</span></button>
       <button class="iconbtn press" data-act="settings" aria-label="Settings" title="Settings" style="align-self:center;margin-right:10px">${icons.settings}</button>
     </header>
     <div class="banner-slot"></div>
@@ -35,6 +41,8 @@ export function mountShell(app: HTMLElement) {
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
         <input id="q" placeholder="Search all open files" aria-label="Search all open files" autocomplete="off" spellcheck="false">
         <span class="count">Ctrl+F</span></label>
+      <button class="iconbtn press" data-act="folders" aria-label="Search folders on this PC (Ctrl+Shift+F)" title="Search folders on this PC (Ctrl+Shift+F)" style="align-self:center"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v10a2 2 0 0 0 2 2h6"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.8-1.8"/></svg></button>
+      <button class="iconbtn press" data-act="terminal" aria-pressed="false" aria-label="Terminal (Ctrl+\`)" title="Terminal (Ctrl+\`)" style="align-self:center">${icons.terminal}</button>
     </div>
     <div class="ws"></div>
     <footer class="status" aria-live="polite"></footer>
@@ -52,6 +60,10 @@ export function mountShell(app: HTMLElement) {
     if (act === 'new') void openFiles();
     if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
+    if (act === 'daynight') toggleDayNight(app);
+    if (act === 'projmenu') void toggleProjectMenu(app);
+    if (act === 'folders') void import('../search/folders').then(m => m.openFolderSearch());
+    if (act === 'terminal') void import('../terminal/terminal').then(m => m.toggleTerminal());
     if (act === 'restore') void restoreRecovered();
     if (act === 'discard') void discardRecovered();
   });
@@ -71,7 +83,7 @@ export function mountShell(app: HTMLElement) {
   app.addEventListener('drop', async e => {
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    const pdfs = [...e.dataTransfer.files].filter(f => /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv)$/i.test(f.name) || f.type === 'application/pdf');
+    const pdfs = [...e.dataTransfer.files].filter(f => /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|brick|png|jpe?g)$/i.test(f.name) || f.type === 'application/pdf');
     if (pdfs.length) await openFiles(await readFiles(pdfs));
   });
 
@@ -79,11 +91,13 @@ export function mountShell(app: HTMLElement) {
   window.addEventListener('keydown', e => {
     const mod = e.ctrlKey || e.metaKey;
     const typing = (e.target as HTMLElement).matches('input, textarea, select');
-    if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); q.focus(); q.select(); }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void import('../search/folders').then(m => m.openFolderSearch()); }
+    else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); q.focus(); q.select(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); void openFiles(); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(); }
     else if (mod && !typing && e.key.toLowerCase() === 'z' && state.activeDoc) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc) : controller.undo(state.activeDoc); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && state.activeDoc) { e.preventDefault(); controller.redo(state.activeDoc); }
+    else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
   });
 
   window.addEventListener('beforeunload', e => {
@@ -99,6 +113,53 @@ export function mountShell(app: HTMLElement) {
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
   });
   refresh('chrome', 'workspace', 'status');
+  syncDayNight(app);
+  document.addEventListener('pdfbrick-project', () => void syncProject(app));
+  void listenForFiles((mode, paths) => void fromExplorer(mode, paths));
+  void import('../ui/settings').then(m => { if (m.loadPrefs().explorerMenu !== 'off') void import('./native').then(n => n.setContextMenu(true)); });
+}
+
+/** The project menu in the title bar (shown while a project is open). */
+async function syncProject(app: HTMLElement) {
+  const { currentProject } = await import('../project/project');
+  const p = currentProject(), wrap = $('.projwrap', app)!;
+  wrap.hidden = !p;
+  if (p) $('.projchip', app)!.innerHTML = `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>${esc(p.name)}`;
+}
+async function toggleProjectMenu(app: HTMLElement) {
+  const m = $('.projmenu', app)!, btn = $('.projchip', app)!;
+  if (!m.hidden) { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+  const pr = await import('../project/project'), p = pr.currentProject(); if (!p) return;
+  m.innerHTML = `${p.books.map(b => `<button role="menuitem" data-book="${esc(b.id)}"><b>${esc(b.name)}</b><span>Workbook: open it; Save as › Keep in project updates live items</span></button>`).join('')}
+    <button role="menuitem" data-p="story"><b>Story</b><span>The project's story</span></button>
+    <button role="menuitem" data-p="save"><b>Save project</b><span>.brick: every open file, the workbooks and the story</span></button>
+    <button role="menuitem" data-p="close"><b>Close project</b><span>Open files stay open</span></button>`;
+  m.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  (m.querySelector('button') as HTMLElement).focus();
+  const done = () => { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); };
+  const out = (e: Event) => { if (!m.parentElement!.contains(e.target as Node)) done(); };
+  addEventListener('pointerdown', out, true);
+  m.onkeydown = e => { if (e.key === 'Escape') { done(); btn.focus(); } };
+  m.onclick = async e => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!t) return;
+    done();
+    if (t.dataset.book) { const wb = pr.currentProject()?.books.find(b => b.id === t.dataset.book); if (wb) (await import('../office/sheet')).openSheet(undefined, wb); }
+    if (t.dataset.p === 'story') (await import('../story/editor')).openStory();
+    if (t.dataset.p === 'save') await pr.saveProject();
+    if (t.dataset.p === 'close') pr.closeProject();
+  };
+}
+
+/** The day/night button: swaps light and dark at once. Only the sun and moon cross-fade;
+ *  colours change instantly, because fading every colour on screen reads as flicker. */
+function toggleDayNight(app: HTMLElement) {
+  state.prefs = { ...state.prefs, theme: isDark() ? 'light' : 'dark' };
+  applyPrefs(state.prefs); savePrefs(state.prefs); syncDayNight(app);
+}
+function syncDayNight(app: HTMLElement) {
+  const b = $('.daynight', app); if (!b) return;
+  const dark = isDark(), label = dark ? 'Switch to day' : 'Switch to night';
+  b.classList.toggle('night', dark); b.setAttribute('aria-label', label); b.title = label;
 }
 
 function renderChrome(app: HTMLElement) {
@@ -123,7 +184,7 @@ function mountWorkspace(app: HTMLElement) {
   mounted = state.workspace;
   const hasDocs = controller.list().length > 0;
   if (state.workspace === 'home') {
-    if (!hasDocs) return mountEmpty(el);
+    if (!hasDocs) return mountStart(el);
     mountHome(el);
     void updateHome(new Set(['doc', 'search']));
   } else if (state.workspace === 'tools') { mountToolbox(el); updateToolbox(); }
@@ -132,23 +193,6 @@ function mountWorkspace(app: HTMLElement) {
   else if (state.workspace === 'edit') mountEdit(el);
   else if (state.workspace === 'inspect') mountInspect(el);
   else mountPlaceholder(el, state.workspace);
-}
-
-function mountEmpty(el: HTMLElement) {
-  el.innerHTML = `<div class="empty"><div class="drop">
-    ${icons.open.replace('class="ico"', 'class="ico" style="width:32px;height:32px;color:var(--accent)"')}
-    <h1>Open a file to start</h1><p>Drop PDFs, Word, PowerPoint or Excel files here, or start something new. Nothing leaves this PC.</p>
-    <div class="startrow"><button class="primary press" data-act="new">Choose files</button>
-    <button class="secondary press" data-start="doc">Blank document</button><button class="secondary press" data-start="ppt">Blank presentation</button><button class="secondary press" data-start="xls">Blank spreadsheet</button></div></div></div>`;
-  el.querySelector('.startrow')!.addEventListener('click', async e => {
-    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-start]')?.dataset.start; if (!k) return;
-    const m = await import('../office/newfile');
-    if (k === 'doc') void m.newDocument(); if (k === 'ppt') void m.newPresentation(); if (k === 'xls') void m.newSpreadsheet();
-  });
-  const drop = $('.drop', el)!;
-  el.addEventListener('dragenter', () => drop.classList.add('over'));
-  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget as Node)) drop.classList.remove('over'); });
-  el.addEventListener('drop', () => drop.classList.remove('over'));
 }
 
 function renderStatus(app: HTMLElement) {
@@ -164,13 +208,13 @@ function renderStatus(app: HTMLElement) {
     ${dirty ? '<span>Unsaved changes</span>' : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}Saved</span>`}`;
 }
 
-/** Leaving Edit or Draw on a Word-style document lays its text onto the pages first, so Home,
- *  Tools and Inspect show what was typed instead of a blank page. */
+/** Leaving Edit or Draw puts what was typed and drawn onto the pages (kept editable), so Home,
+ *  Tools and Inspect show it instead of blank pages. */
 async function goTo(next: Workspace) {
   const id = state.activeDoc, from = state.workspace;
   if (id && next !== from && (from === 'edit' || from === 'draw') && drawings.isDirty(id)) {
-    const [{ flowFrame }, { commitDrawings }] = await Promise.all([import('../office/flow'), import('../draw/commit')]);
-    if (flowFrame(drawings.allPages(id).get(0))) await commitDrawings(id, 'editable', true);
+    const { commitDrawings } = await import('../draw/commit');
+    await commitDrawings(id, 'editable', true);
   }
   state.workspace = next; refresh('chrome', 'workspace', 'doc', 'search');
 }

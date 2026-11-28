@@ -9,16 +9,22 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
+import { pickNative, readPaths, rememberRecent } from './native';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
 const rkey = (docId: string) => `${SESSION}:${docId}`;
 
-export async function openFiles(files?: { name: string; bytes: Uint8Array }[]) {
-  const list = files ?? await pickPdfs(true);
+const PICTURE = /\.(png|jpe?g)$/i;
+
+export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string }[]) {
+  const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
+  rememberRecent(list);
   for (const f of list) {
     const { isOfficeName, openOffice } = await import('../office/newfile');
     if (isOfficeName(f.name)) { await openOffice(f); continue; }
+    if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
+    if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
     try {
       const id = await controller.open(f.name, f.bytes);
       drawings.load(id, await readDrawings(f.bytes));
@@ -183,4 +189,55 @@ export async function discardRecovered() {
   await recovery.clear();
   state.recoveryOffer = [];
   refresh('chrome');
+}
+
+
+const markUnsaved = () => { const d = controller.list().at(-1); if (d) controller.get(d.id).savedRevisionId = null; };
+
+/** Pictures as one PDF, one picture per page at its own size. */
+async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
+  const { PDFDocument } = await import('pdf-lib');
+  const { toEmbeddable } = await import('../tools/convert/images-to-pdf');
+  const doc = await PDFDocument.create();
+  for (const f of files) {
+    const e = await toEmbeddable(f.name, f.bytes);
+    const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
+    const w = img.width * 0.75, h = img.height * 0.75;
+    doc.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+  }
+  return doc.save();
+}
+
+/** What Explorer's right-click menu asked for: open the files, combine them, or convert them. */
+export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: string[]) {
+  const files = await readPaths(paths);
+  if (!files.length) return;
+  rememberRecent(files);
+  if (mode === 'open') { await openFiles(files); return; }
+  if (mode === 'combine') {
+    const { PDFDocument } = await import('pdf-lib');
+    const out = await PDFDocument.create();
+    let skipped = 0;
+    for (const f of files) {
+      try {
+        const src = PICTURE.test(f.name) ? await PDFDocument.load(await picturesToPdf([f])) : await PDFDocument.load(f.bytes, { updateMetadata: false });
+        (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+      } catch { skipped++; }
+    }
+    if (!out.getPageCount()) { toast('None of the files could be combined. Password-protected PDFs need their password removed first.', 'bad'); return; }
+    await openFiles([{ name: 'Combined.pdf', bytes: await out.save() }]); markUnsaved();
+    toast(`Combined ${files.length - skipped} file${files.length - skipped === 1 ? '' : 's'} into one PDF. Save it with Ctrl+S.${skipped ? ` ${skipped} could not be read.` : ''}`);
+    return;
+  }
+  // convert: each file becomes its own PDF tab, ready to save
+  for (const f of files) {
+    const pdfName = f.name.replace(/\.[^.]+$/, '.pdf');
+    try {
+      if (/\.(docx|pptx)$/i.test(f.name)) { const { openOffice } = await import('../office/newfile'); await openOffice(f); }
+      else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); await openFiles([{ name: pdfName, bytes: await spreadsheetToPdf(f) }]); markUnsaved(); }
+      else if (PICTURE.test(f.name)) { await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }]); markUnsaved(); }
+      else await openFiles([f]);
+    } catch (e) { toast(`${f.name} could not be converted: ${(e as Error).message}`, 'bad'); }
+  }
+  toast(`Converted ${files.length} file${files.length === 1 ? '' : 's'}. Each opened as a PDF; save with Ctrl+S.`);
 }

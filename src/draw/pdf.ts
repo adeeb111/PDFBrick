@@ -2,6 +2,7 @@
 // catalog points to) AND draws it on the page, so other readers show it as normal vector art.
 // "Flatten" only draws it. Both are Operations, so they go through the Document Controller.
 import {
+  PDFDict,
   PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, StandardFonts, decodePDFRawStream, degrees,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix, moveTo, lineTo, closePath, stroke, fillAndStroke,
   setLineWidth, setStrokingRgbColor, setFillingRgbColor, appendBezierCurve, beginText, endText, setFontAndSize,
@@ -266,6 +267,27 @@ function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null) {
   if (old instanceof PDFRef) doc.context.assign(old, stream); else doc.catalog.set(KEY, doc.context.register(stream));
 }
 
+/** Boxes that go to a page become clickable links in every PDF reader. Links from an earlier
+ *  save are replaced, so moving or removing a box never leaves a stale link behind. */
+function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
+  const all = doc.getPages();
+  for (const [i, p] of pages) {
+    const page = all[i];
+    if (!page) continue;
+    const old = page.node.lookup(PDFName.of('Annots'));
+    const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = doc.context.lookup(r); return !(a instanceof PDFDict && a.get(PDFName.of('PDFBrickLink'))); }) : [];
+    const links = page.getRotation().angle % 360 === 0 ? p.boxes.filter(b => b.go && b.go >= 1 && b.go <= all.length) : [];
+    const H = page.getHeight();
+    const made = links.map(b => doc.context.register(doc.context.obj({
+      Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickLink: true,
+      Rect: [b.x - b.w / 2, H - (b.y + b.h / 2), b.x + b.w / 2, H - (b.y - b.h / 2)],
+      Dest: [all[b.go! - 1].ref, PDFName.of('Fit')],
+    })));
+    if (!made.length && !(old instanceof PDFArray && keep.length !== old.size())) continue;
+    if (keep.length || made.length) page.node.set(PDFName.of('Annots'), doc.context.obj([...keep, ...made])); else page.node.delete(PDFName.of('Annots'));
+  }
+}
+
 /**
  * Saves drawings into the document. Both modes draw the art as vector content that every PDF reader
  * shows. "editable" also keeps the drawing data so PDFBrick can reopen it; "flatten" makes the art
@@ -279,6 +301,7 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       stripArt(doc);
       const pairs = await drawOnPages(doc, pages, layout);
+      addPageLinks(doc, pages);
       if (mode === 'editable') {
         storeJson(doc, pages);
         if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));

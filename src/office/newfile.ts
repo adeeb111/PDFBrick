@@ -51,6 +51,10 @@ export async function newSpreadsheet(file?: { name: string; bytes: Uint8Array })
 /** Opens .docx / .pptx / .xlsx / .csv files in the matching PDFBrick editor. */
 export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   const base = f.name.replace(/\.[^.]+$/, '');
+  const { officeLosses, lossNote, rememberLosses } = await import('./losses');
+  const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
+  rememberLosses(`${base}.pdf`, lost);
+  if (lost.length) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');
@@ -77,7 +81,8 @@ export function newMenu(anchor: HTMLElement) {
     <button role="menuitem" data-n="doc"><b>Blank document</b><span>Write like in Word; save as PDF or Word</span></button>
     <button role="menuitem" data-n="ppt"><b>Blank presentation</b><span>Slides; save as PDF or PowerPoint</span></button>
     <button role="menuitem" data-n="xls"><b>Blank spreadsheet</b><span>Rows, columns and formulas; save as Excel, CSV or PDF</span></button>
-    <button role="menuitem" data-n="draw"><b>Blank drawing</b><span>A diagram canvas (TopoDraw)</span></button>`;
+    <button role="menuitem" data-n="draw"><b>Blank drawing</b><span>A diagram canvas (TopoDraw)</span></button>
+    <button role="menuitem" data-n="tpl"><b>From a template…</b><span>Report, guide, infographic, dashboard, clickable slides</span></button>`;
   document.body.append(m);
   (m.querySelector('button') as HTMLElement).focus();
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
@@ -91,6 +96,7 @@ export function newMenu(anchor: HTMLElement) {
     if (n === 'doc') void newDocument();
     if (n === 'ppt') void newPresentation();
     if (n === 'xls') void newSpreadsheet();
+    if (n === 'tpl') { (await import('./templates')).pickTemplate(); return; }
     if (n === 'draw') { state.workspace = 'draw'; refresh('chrome', 'workspace'); const b = document.querySelector<HTMLElement>('[data-blank]'); b?.click(); }
   });
 }

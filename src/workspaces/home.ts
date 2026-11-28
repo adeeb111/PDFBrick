@@ -103,6 +103,29 @@ export function mountHome(el: HTMLElement) {
     setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
   }, { passive: false });
 
+  // Touch: pinch with two fingers to zoom; a quick sideways swipe turns the page.
+  const span = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  let pinch: { d: number; r: number } | null = null, swipe: { x: number; y: number; t: number } | null = null;
+  viewer.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) { pinch = { d: span(e.touches), r: 1 }; swipe = null; }
+    else if (e.touches.length === 1) swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp };
+  }, { passive: true });
+  viewer.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    pinch.r = Math.min(4 / state.zoom, Math.max(0.25 / state.zoom, span(e.touches) / pinch.d));
+    viewer.style.scale = String(pinch.r);
+  }, { passive: true });
+  viewer.addEventListener('touchend', e => {
+    if (pinch && e.touches.length < 2) { const r = pinch.r; pinch = null; viewer.style.scale = ''; if (Math.abs(r - 1) > 0.02) setZoom(state.zoom * r); return; }
+    if (!swipe || e.touches.length) return;
+    const t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y, quick = e.timeStamp - swipe.t < 400;
+    swipe = null;
+    if (quick && Math.abs(dx) > 80 && Math.abs(dy) < 50 && state.activeDoc) {
+      const n = controller.current(state.activeDoc).pageCount;
+      scrollToPage(Math.max(0, Math.min(n - 1, state.currentPage + (dx < 0 ? 1 : -1))));
+    }
+  });
+
   $('.panel', root)!.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const hit = el.closest<HTMLElement>('.hit');
@@ -269,10 +292,10 @@ function saveAsMenu(anchor: HTMLElement) {
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
+  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx'], ['project', 'PDFBrick project', '.brick: every open file, workbook and the story']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   addEventListener('pointerdown', out, true);
-  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
+  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
 }

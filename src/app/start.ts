@@ -1,0 +1,95 @@
+// The start screen: what PDFBrick shows when no file is open. One quiet grid of everything the
+// app makes, recent files, and a drop zone. It is seen many times a day, so nothing on it
+// animates except the press feedback on a tile.
+import { esc, $ } from './dom';
+import { icons } from '../ui/icons';
+import { isTauri, recentFiles, readPaths, clearRecent, type RecentFile } from './native';
+
+const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
+
+export const TILES: { id: string; label: string; hint: string; icon: string }[] = [
+  { id: 'pdf', label: 'PDF', hint: 'Open a PDF, Word, PowerPoint or Excel file', icon: svg(`${DOC}<path d="M9 13h6M9 17h4"/>`) },
+  { id: 'write', label: 'Write', hint: 'A blank document, like Word', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
+  { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
+  { id: 'slides', label: 'Slides', hint: 'A blank presentation', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
+  { id: 'draw', label: 'Draw', hint: 'A blank drawing for diagrams and sketches', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
+  { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
+  { id: 'scan', label: 'Scan', hint: 'Scan paper with your phone (same Wi-Fi)', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
+  { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files (Workflow Studio)', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
+  { id: 'inspect', label: 'Inspect', hint: 'See what a PDF hides: scripts, hidden text, signatures', icon: svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/>') },
+];
+
+export async function runTile(id: string) {
+  const a = await import('./actions');
+  const nf = await import('../office/newfile');
+  const { state, refresh } = await import('./state');
+  if (id === 'pdf') return a.openFiles();
+  if (id === 'write') return nf.newDocument();
+  if (id === 'sheets') return nf.newSpreadsheet();
+  if (id === 'slides') return nf.newPresentation();
+  if (id === 'draw') return (await import('../workspaces/draw')).newBlankDrawing();
+  if (id === 'story') return (await import('../story/editor')).openStory();
+  if (id === 'scan') return (await import('../phone/link')).openPhone();
+  if (id === 'flow') return (await import('../workflow/studio')).openStudio();
+  if (id === 'inspect') {
+    const before = (await import('./state')).controller.list().length;
+    await a.openFiles();
+    if ((await import('./state')).controller.list().length > before) { state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+  }
+}
+
+const ago = (t: number) => {
+  const d = Math.floor((Date.now() - t) / 86400000);
+  return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d < 7 ? `${d} days ago` : new Date(t).toLocaleDateString();
+};
+const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;
+
+export function mountStart(el: HTMLElement) {
+  const recent = isTauri() ? recentFiles().slice(0, 5) : [];
+  el.innerHTML = `<div class="start"><div class="startin">
+    <div class="brandblock">
+      <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M272 184H600L752 336V840H272Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="30"><path d="M240 348H784M240 512H784M240 676H784"/><path d="M488 160V348M392 348V512M632 348V512M512 512V676M392 676V864M632 676V864"/></g><path d="M600 184V336H784Z" fill="#E8A08A"/></svg>
+      <h1>PDFBrick</h1>
+      <p class="tag">Build anything.</p>
+      <p class="sub">Your documents. Your workspace. Your control.</p>
+    </div>
+    <div class="tiles" role="group" aria-label="Start something">
+      ${TILES.map(t => `<button class="stile" data-tile="${t.id}" title="${esc(t.hint)}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>`).join('')}
+    </div>
+    <button class="lnk tpl-link" data-tpl-open>Or start from a template</button>
+    ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>
+      ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
+    <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>Drop files here to open them. Nothing leaves this PC.</span></div>
+  </div></div>`;
+
+  el.querySelector('[data-tpl-open]')!.addEventListener('click', () => void import('../office/templates').then(m => m.pickTemplate()));
+  const tiles = [...el.querySelectorAll<HTMLElement>('.stile')];
+  el.querySelector('.tiles')!.addEventListener('click', e => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-tile]')?.dataset.tile;
+    if (id) void runTile(id);
+  });
+  // Arrow keys move between tiles, like a grid of icons on the desktop.
+  el.querySelector('.tiles')!.addEventListener('keydown', e => {
+    const k = (e as KeyboardEvent).key, i = tiles.indexOf(document.activeElement as HTMLElement);
+    if (i < 0) return;
+    const perRow = Math.max(1, Math.round(el.querySelector('.tiles')!.clientWidth / (tiles[0].offsetWidth + 8)));
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + perRow, ArrowUp: i - perRow, Home: 0, End: tiles.length - 1 }[k];
+    if (next == null) return;
+    e.preventDefault();
+    tiles[Math.max(0, Math.min(tiles.length - 1, next))].focus();
+  });
+  el.querySelector('.recent')?.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-clear]')) { clearRecent(); mountStart(el); return; }
+    const path = t.closest<HTMLElement>('[data-path]')?.dataset.path;
+    if (!path) return;
+    const files = await readPaths([path]);
+    if (files.length) (await import('./actions')).openFiles(files);
+    else mountStart(el);
+  });
+  const drop = $('.dropzone', el)!;
+  el.addEventListener('dragenter', () => drop.classList.add('over'));
+  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget as Node)) drop.classList.remove('over'); });
+  el.addEventListener('drop', () => drop.classList.remove('over'));
+}

@@ -1,0 +1,86 @@
+// The desktop app's file plumbing: the native open dialog (it gives paths, so Recent can reopen
+// files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
+// preview none of this exists and the app falls back to the browser's file picker.
+import { toast } from './dom';
+
+export const isTauri = () => '__TAURI_INTERNALS__' in window;
+
+export type Picked = { name: string; bytes: Uint8Array; path?: string };
+
+const OPENS = ['pdf', 'docx', 'pptx', 'xlsx', 'xlsm', 'csv', 'tsv', 'png', 'jpg', 'jpeg', 'brick'];
+const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+/** Reads files by path. Files that are missing or unreadable are reported and skipped. */
+export async function readPaths(paths: string[]): Promise<Picked[]> {
+  const out: Picked[] = [];
+  for (const path of paths) {
+    try {
+      const buf = await invoke<ArrayBuffer>('read_file', { path });
+      out.push({ name: baseName(path), bytes: new Uint8Array(buf), path });
+    } catch (e) { toast(`${baseName(path)}: ${String(e)}`, 'bad'); forgetRecent(path); }
+  }
+  return out;
+}
+
+/** The native open dialog. Returns null outside the desktop app (use the browser picker). */
+export async function pickNative(multiple: boolean): Promise<Picked[] | null> {
+  if (!isTauri()) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const chosen = await open({ multiple, filters: [{ name: 'Files PDFBrick opens', extensions: OPENS }] });
+  if (!chosen) return [];
+  return readPaths(Array.isArray(chosen) ? chosen : [chosen]);
+}
+
+// ---------------------------------------------------------------- Recent
+export interface RecentFile { name: string; path: string; at: number }
+const RKEY = 'pdfbrick.recent.v1';
+
+export function recentFiles(): RecentFile[] {
+  try { return (JSON.parse(localStorage.getItem(RKEY) || '[]') as RecentFile[]).filter(r => r && r.path && r.name); }
+  catch { return []; }
+}
+function storeRecent(list: RecentFile[]) { try { localStorage.setItem(RKEY, JSON.stringify(list.slice(0, 8))); } catch { /* not fatal */ } }
+export function rememberRecent(files: Picked[]) {
+  const withPath = files.filter(f => f.path);
+  if (!withPath.length) return;
+  const paths = new Set(withPath.map(f => f.path));
+  storeRecent([...withPath.map(f => ({ name: f.name, path: f.path!, at: Date.now() })).reverse(), ...recentFiles().filter(r => !paths.has(r.path))]);
+}
+export function forgetRecent(path: string) { storeRecent(recentFiles().filter(r => r.path !== path)); }
+export function clearRecent() { storeRecent([]); }
+
+// ---------------------------------------------------------------- right-click menu
+type Mode = 'open' | 'combine' | 'convert';
+let batch: { mode: Mode; paths: string[]; timer: number } | null = null;
+
+/** Explorer starts one PDFBrick per selected file; each hands its file to the open window. Files
+ *  arriving within a moment of each other are treated as one selection. */
+function gather(args: string[], handle: (mode: Mode, paths: string[]) => void) {
+  const mode: Mode = args.includes('--combine') ? 'combine' : args.includes('--convert') ? 'convert' : 'open';
+  const paths = args.filter(a => !a.startsWith('--'));
+  if (!paths.length) return;
+  if (batch && batch.mode !== mode) { clearTimeout(batch.timer); const b = batch; batch = null; handle(b.mode, b.paths); }
+  if (!batch) batch = { mode, paths: [], timer: 0 };
+  batch.paths.push(...paths.filter(p => !batch!.paths.includes(p)));
+  clearTimeout(batch.timer);
+  batch.timer = window.setTimeout(() => { const b = batch!; batch = null; handle(b.mode, b.paths); }, 700);
+}
+
+export async function listenForFiles(handle: (mode: Mode, paths: string[]) => void) {
+  if (!isTauri()) return;
+  const { listen } = await import('@tauri-apps/api/event');
+  await listen<string[]>('open-args', e => gather(e.payload, handle));
+  gather(await invoke<string[]>('startup_paths'), handle);
+}
+
+/** Adds or removes "Open with PDFBrick" and friends in Explorer. False when there is no Explorer. */
+export async function setContextMenu(enable: boolean): Promise<boolean> {
+  if (!isTauri()) return false;
+  try { return await invoke<boolean>('context_menu', { enable }); }
+  catch (e) { toast(`The right-click menu could not be changed: ${String(e)}`, 'bad'); return false; }
+}
