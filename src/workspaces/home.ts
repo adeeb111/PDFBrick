@@ -35,8 +35,7 @@ export function mountHome(el: HTMLElement) {
       ${toolBtn('zoom-out', icons.zoomOut, 'Zoom out', 'title="Ctrl+−"')}
       ${toolBtn('zoom-in', icons.zoomIn, 'Zoom in', 'title="Ctrl+="')}
       <div class="sep"></div>
-      ${toolBtn('phone', icons.phone, 'Open on phone', 'disabled title="Coming in milestone 6"')}
-      ${toolBtn('scan', icons.scan, 'Scan with phone', 'disabled title="Coming in milestone 6"')}
+      ${toolBtn('phone', icons.phone, 'Use phone', 'title="Scan, sign, present and draw from your phone (same Wi-Fi)"')}
     </div>
     <div class="body">
       <nav class="thumbs" aria-label="Pages" tabindex="0"></nav>
@@ -51,6 +50,7 @@ export function mountHome(el: HTMLElement) {
     if (a.startsWith('tool:')) return void runTool(a.slice(5));
     if (a === 'open') return void openFiles();
     if (a === 'save') return void saveActive();
+    if (a === 'phone') return void import('../phone/link').then(m => m.openPhone());
     if (a === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
     if (a === 'redo' && state.activeDoc) controller.redo(state.activeDoc);
     if (a === 'zoom-in') setZoom(state.zoom * 1.25);

@@ -26,7 +26,8 @@
     "pdf-lib": "^1.17.1",
     "qrcode-generator": "^2.0.4",
     "regenerator-runtime": "^0.14.1",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "tweetnacl": "^1.0.3"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0",
