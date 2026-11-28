@@ -5,6 +5,9 @@ import type { ToolContext } from '../tools/types';
 import type { Operation, AtomicWriter } from '../core/controller';
 import { recovery } from '../core/recovery';
 import { runSearch } from '../search/search';
+import { drawings } from '../draw/store';
+import { readDrawings } from '../draw/pdf';
+import { isEmpty } from '../draw/model';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -15,6 +18,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array }[]) {
   for (const f of list) {
     try {
       const id = await controller.open(f.name, f.bytes);
+      drawings.load(id, await readDrawings(f.bytes));
       state.activeDoc = id; state.currentPage = 0; state.selection = [];
     } catch (e) {
       toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad');
@@ -30,9 +34,11 @@ export function switchDoc(id: string) {
 }
 
 export async function closeDoc(id: string) {
-  if (controller.isDirty(id) && !confirm(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
+  if ((controller.isDirty(id) || drawings.isDirty(id)) && !confirm(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
   controller.close(id);
+  drawings.close(id);
   await renderer.close(id);
+  await renderer.close(`${id}#base`);
   void recovery.remove(rkey(id));
   state.search.hits = state.search.hits.filter(h => h.docId !== id);
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
@@ -60,8 +66,20 @@ function context(): ToolContext {
 }
 
 /** Runs a tool by id (loading its code on first use), or a ready-made operation. */
+// Tools that move, remove or turn pages. Drawings are stored per page, so these wait until
+// drawings are flattened, or they would end up on the wrong page.
+const PAGE_SHAPE_TOOLS = new Set(['rotate', 'remove-pages', 'reverse', 'organize']);
+
+function hasDrawings(docId: string | null) {
+  return !!docId && [...drawings.allPages(docId).values()].some(p => !isEmpty(p));
+}
+
 export async function runTool(id: string, op?: Operation) {
   try {
+    if ((PAGE_SHAPE_TOOLS.has(id) || op?.kind === 'reorder') && hasDrawings(state.activeDoc)) {
+      toast('This file has editable drawings. Flatten them first (Draw, then Flatten into page), so they stay on the right pages.', 'bad');
+      return;
+    }
     if (op) { if (!state.activeDoc) throw new Error('Open a PDF first.'); await controller.apply(state.activeDoc, op); return; }
     const def = toolById(id);
     if (!def) return;

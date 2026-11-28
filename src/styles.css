@@ -29,6 +29,7 @@
 :root[data-density="compact"] { --row: 0.82; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { font: 400 calc(13px * var(--ui-scale)) / 1.45 "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); overflow: hidden; }
 ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
