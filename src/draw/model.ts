@@ -31,7 +31,9 @@ export interface DTable { id: string; x: number; y: number; cols: number[]; rows
 /** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
 export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes' }
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
-export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes' }
+export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
+  /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
+  flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter' } }
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
 export interface DPage { boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }

@@ -8,6 +8,7 @@ import { toPrims, toSvg } from '../draw/display';
 import { uid, type DPage } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
+import { flowFrame, PAPER } from '../office/flow';
 import { sanitizeHtml } from '../text/sanitize';
 import { listFamilies, defaultFamily, cssStack, installFontFaces, type FontFamily } from '../text/fonts';
 import * as W from '../text/word';
@@ -19,6 +20,8 @@ let pickText = false, selBox: string | null = null, recentFonts: string[] = [];
 const commitTimers = new Map<string, number>();
 
 const docId = () => state.activeDoc!;
+/** A Word-style document (one flowing body) rather than a PDF with text boxes. */
+const docMode = () => !!flowFrame(drawings.page(state.activeDoc!, 0));
 const page = (): DPage => drawings.page(docId(), state.currentPage);
 const change = (fn: (p: DPage) => void) => drawings.change(docId(), state.currentPage, fn);
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -120,6 +123,17 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">Text box</span>
       </div>
+      <div class="rgroup ctx" data-g="page" hidden>
+        <div class="rrow">
+          <button class="rb wide press" data-pop="paper" title="Paper size">${ic('<path d="M6 3h9l4 4v14H6z"/>')}Size</button>
+          <button class="rb wide press" data-pop="margins" title="Margins">${ic('<rect x="4" y="3" width="16" height="18" rx="1"/><rect x="8" y="7" width="8" height="10" stroke-dasharray="2 2"/>')}Margins</button>
+        </div>
+        <div class="rrow">
+          <button class="rb wide press" data-cmd="pnum" data-state="pnum" title="Page numbers at the bottom">${ic('<path d="M6 3h12v18H6z"/><path d="M11 17h2"/>')}Numbers</button>
+          <button class="rb wide press" data-cmd="pbreak" title="Page break (Ctrl+Enter)">${ic('<path d="M5 4v5h14V4M5 20v-5h14v5"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>')}Break</button>
+        </div>
+        <span class="rlabel">Page</span>
+      </div>
       <div class="spacer"></div>
       <div class="rgroup" data-g="save">
         <div class="rrow">
@@ -127,8 +141,8 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb press" data-cmd="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
           <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: orkpdf can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
         </div>
-        <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button></div>
-        <span class="rlabel">PDF</span>
+        <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button></div>
+        <span class="rlabel">Save</span>
       </div>
     </div>
     <div class="body">
@@ -140,7 +154,7 @@ export function mountEdit(el: HTMLElement) {
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
   wireRibbon(); wireStage();
   unsub?.();
-  unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); refresh('chrome', 'status'); } });
+  unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
   document.addEventListener('keydown', onKey, true);
   void loadPage();
@@ -157,18 +171,45 @@ async function loadPage() {
   const id = docId(), rev = controller.current(id), key = `${id}#base`;
   const l = await renderer.sync(key, rev.id, await withoutArt(rev.bytes));
   if (state.activeDoc !== id) return;
+  if (docMode()) state.currentPage = 0;
   const pg = l.doc.pages[state.currentPage];
   pageW = pg.size.width; pageH = pg.size.height;
   const k = PT * state.zoom;
   const box = $('.editpage', root)!;
+  box.classList.toggle('docpage', docMode());
+  $('.drawnav', root)!.toggleAttribute('hidden', docMode());
+  root.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden = docMode();
+  root.querySelector<HTMLElement>('[data-cmd="commit"]')!.textContent = docMode() ? 'Update pages' : 'Put into PDF';
+  // documents always stay editable; the choice only matters for text boxes on PDFs
+  root.querySelector<HTMLElement>('.seg.mini')!.hidden = docMode();
+  root.querySelector<HTMLElement>('[data-cmd="textbox"]')!.hidden = docMode();
   Object.assign(box.style, { width: `${pageW * k}px`, height: `${pageH * k}px` });
   svg.setAttribute('viewBox', `0 0 ${pageW} ${pageH}`);
   Object.assign(layer.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
   const pl = $('.picklayer', root)!; Object.assign(pl.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
   $<HTMLImageElement>('img', box)!.src = await renderer.page(key, state.currentPage, k * (devicePixelRatio || 1));
   $('.pg', root)!.textContent = `Page ${state.currentPage + 1} of ${rev.pageCount}`;
-  paintArt(); renderFrames(); updateRibbon();
+  paintArt(); renderFrames(); updateRibbon(); sizeDocument();
   if (pickText) void showPickable();
+  if (docMode()) requestAnimationFrame(() => { const ed = layer.querySelector<HTMLElement>('.ork-box .ork-frame'); if (ed && !W.activeFrame()) { ed.focus({ preventScroll: true }); } });
+}
+
+/** In a document the sheet grows with the text; dashed lines show where pages will break. */
+function sizeDocument() {
+  const f = flowFrame(page());
+  const box = $('.editpage', root)!;
+  box.querySelector('.pagelines')?.remove();
+  if (!f) return;
+  const k = PT * state.zoom, m = f.flow!.margin, content = pageH - 2 * m;
+  const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f.id)}"] .ork-frame`);
+  const h = Math.max(f.h, ed?.offsetHeight ?? 0), n = Math.max(1, Math.ceil((h + 1) / content));
+  box.style.height = `${(2 * m + n * content) * k}px`;
+  layer.style.height = `${2 * m + n * content}px`;
+  const lines = document.createElement('div');
+  lines.className = 'pagelines';
+  lines.innerHTML = Array.from({ length: n - 1 }, (_, i) => `<div style="top:${(m + (i + 1) * content) * k}px"><span>Page ${i + 2}</span></div>`).join('');
+  box.append(lines);
+  $('.pg', root)!.textContent = `About ${n} page${n === 1 ? '' : 's'}`;
 }
 
 /** Drawing art (and covers) under the text boxes; not interactive here. */
@@ -192,6 +233,7 @@ function renderFrames() {
     }
     Object.assign(box.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px` });
     box.classList.toggle('locked', !!f.lock);
+    box.classList.toggle('flowbox', !!f.flow);
     box.classList.toggle('picked', selBox === f.id);
     const ed = box.querySelector<HTMLElement>('.ork-frame')!;
     ed.style.fontFamily = cssStack(baseFamily);
@@ -206,7 +248,7 @@ function renderFrames() {
 
 function wireFrame(box: HTMLElement, id: string) {
   const ed = box.querySelector<HTMLElement>('.ork-frame')!;
-  ed.addEventListener('input', () => schedule(id));
+  ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); });
   ed.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget as Node)) flush(id); });
   ed.addEventListener('focusin', () => { selBox = id; layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon(); });
   ed.addEventListener('paste', e => void onPaste(e, id));
@@ -410,6 +452,8 @@ function run(cmd: string) {
     if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
     return;
   }
+  if (cmd === 'pnum') { change(q => { const f = flowFrame(q); if (f) f.flow!.numbers = !f.flow!.numbers; }); return; }
+  if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
   if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
   if (cmd === 'delbox' && selBox) { const id = selBox; selBox = null; change(q => { q.frames = q.frames.filter(f => f.id !== id || f.lock); }); return; }
   if (cmd === 'commit') {
@@ -437,8 +481,11 @@ function updateRibbon() {
     const t = W.currentCell()?.closest('table') as HTMLTableElement | null;
     root.querySelectorAll<HTMLInputElement>('[data-topt]').forEach(c => (c.checked = t?.dataset[c.dataset.topt as 'header' | 'banded'] !== '0'));
   }
-  const box = selBox ? page().frames.find(x => x.id === selBox) : null;
+  const box = selBox ? page().frames.find(x => x.id === selBox && !x.flow) : null;
   $('[data-g="box"]', root)!.hidden = !box;
+  const fl = docMode() ? flowFrame(page()) : undefined;
+  $('[data-g="page"]', root)!.hidden = !fl;
+  set('pnum', !!fl?.flow?.numbers);
   set('lock', !!box?.lock);
   root.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
 }
@@ -511,6 +558,9 @@ function popHtml(kind: string): string {
     case 'numfmt': return [['decimal', '1. 2. 3.'], ['lower-alpha', 'a. b. c.'], ['upper-alpha', 'A. B. C.'], ['lower-roman', 'i. ii. iii.'], ['upper-roman', 'I. II. III.'], ['disc', '•  bullets'], ['circle', '◦  hollow bullets'], ['square', '▪  square bullets']].map(([v, l]) => `<button class="pitem" data-v="${v}">${l}</button>`).join('');
     case 'styles': return W.STYLES.map(s => `<button class="pitem" data-v="${s.id}"><span style="${s.preview}">${s.label}</span></button>`).join('');
     case 'tstyles': return W.TABLE_STYLES.map(s => `<button class="pitem tsty" data-v="${s.id}"><i style="border-color:${s.border || '#D5DAE1'};${s.header ? `border-top:6px solid ${s.header.bg}` : ''};${s.band ? `background:repeating-linear-gradient(#fff 0 5px, ${s.band} 5px 10px)` : ''}"></i>${s.label}</button>`).join('');
+    case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">Letter (8.5 × 11 in)</button>`;
+    case 'margins': return `<button class="pitem" data-v="72">Normal (2.5 cm)</button><button class="pitem" data-v="36">Narrow (1.27 cm)</button><button class="pitem" data-v="54">Moderate (1.9 cm)</button><button class="pitem" data-v="108">Wide (3.8 cm)</button>`;
+    case 'saveas': return `<button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>Excel (tables)</b><small>.xlsx</small></button>`;
     case 'tdelete': return `<button class="pitem" data-v="row">Delete row</button><button class="pitem" data-v="col">Delete column</button><button class="pitem" data-v="table">Delete table</button>`;
     case 'table': return `<div class="tglabel">Insert table</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div>`;
   }
@@ -526,6 +576,17 @@ function applyPop(kind: string, v: string) {
     const t = W.activeFrame()?.querySelector<HTMLTableElement>('table[data-new]');
     if (t) { delete t.dataset.new; const rg = document.createRange(); rg.selectNodeContents(t.rows[0].cells[0]); rg.collapse(true); const s = getSelection()!; s.removeAllRanges(); s.addRange(rg); }
     after(); return;
+  }
+  if (kind === 'saveas') { for (const id of [...commitTimers.keys()]) flush(id); void import('../office/saveas').then(m => m.saveAs(v as 'pdf' | 'word' | 'ppt' | 'excel')); return; }
+  if (kind === 'paper' || kind === 'margins') {
+    change(q => {
+      const f = flowFrame(q); if (!f) return;
+      if (kind === 'paper') f.flow!.paper = v as 'a4' | 'letter'; else f.flow!.margin = Number(v);
+      const [w] = PAPER[f.flow!.paper ?? 'a4'], m = f.flow!.margin;
+      f.x = m; f.y = m; f.w = w - 2 * m;
+    });
+    if (kind === 'paper') void commitDrawings(docId(), 'editable', true).then(() => loadPage()); else void loadPage();
+    return;
   }
   if (kind === 'boxfill' || kind === 'boxline') {
     const id = selBox; if (!id) return;

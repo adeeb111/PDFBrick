@@ -17,6 +17,8 @@ const rkey = (docId: string) => `${SESSION}:${docId}`;
 export async function openFiles(files?: { name: string; bytes: Uint8Array }[]) {
   const list = files ?? await pickPdfs(true);
   for (const f of list) {
+    const { isOfficeName, openOffice } = await import('../office/newfile');
+    if (isOfficeName(f.name)) { await openOffice(f); continue; }
     try {
       const id = await controller.open(f.name, f.bytes);
       drawings.load(id, await readDrawings(f.bytes));
@@ -54,6 +56,8 @@ const downloadWriter: AtomicWriter = {
 export async function saveActive() {
   const id = state.activeDoc;
   if (!id) return;
+  // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
+  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
   try { await controller.save(id, downloadWriter); void recovery.remove(rkey(id)); toast('Saved.'); }
   catch (e) { toast(`Not saved: ${(e as Error).message} The original file is unchanged.`, 'bad'); }
 }

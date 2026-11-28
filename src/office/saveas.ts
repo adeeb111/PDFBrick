@@ -1,0 +1,62 @@
+// Save as: PDF, Word, PowerPoint or Excel from whatever is open. Documents and presentations
+// made in orkpdf export natively (fully editable); other PDFs go through Rebuild.
+import { state, controller, renderer } from '../app/state';
+import { toast, download } from '../app/dom';
+import { drawings } from '../draw/store';
+import { withoutArt } from '../draw/pdf';
+import { flowFrame, PAPER } from './flow';
+import { isEmpty } from '../draw/model';
+
+const base = () => controller.get(state.activeDoc!).name.replace(/\.[^.]+$/, '');
+
+export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
+  const id = state.activeDoc;
+  if (!id) { toast('Open or make something first.'); return; }
+  const { saveActive, runTool } = await import('../app/actions');
+  const pages = drawings.allPages(id), flow = flowFrame(pages.get(0));
+  if (kind === 'pdf') return void saveActive();
+  if (kind === 'word') {
+    if (!flow) return void runTool('pdf-to-word');
+    const { htmlToDocx } = await import('./docx-io');
+    const [w, h] = PAPER[flow.flow!.paper ?? 'a4'];
+    download(`${base()}.docx`, htmlToDocx(flow.html, { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    toast('Word file saved to your downloads.');
+    return;
+  }
+  if (kind === 'ppt') {
+    const hasArt = [...pages.values()].some(p => !isEmpty(p));
+    if (!hasArt || flow) return void runTool('pdf-to-ppt');
+    const { slidesToPptx } = await import('./pptx-io');
+    const rev = controller.current(id), n = rev.pageCount;
+    // the PDF page itself (when it has content) becomes the slide's background picture
+    const bytes = await withoutArt(rev.bytes);
+    const out = await renderer.withDoc(bytes, async (e, doc) => {
+      const bgs: (Uint8Array | null)[] = [];
+      for (let i = 0; i < n; i++) {
+        const px = await renderer.pixels(e, doc, i, 0.25);
+        let ink = 0; for (let k = 0; k < px.data.length; k += 4) if (px.data[k] < 250 || px.data[k + 1] < 250 || px.data[k + 2] < 250) ink++;
+        if (ink < 4) { bgs.push(null); continue; }
+        const big = await renderer.pixels(e, doc, i, 2);
+        const c = new OffscreenCanvas(big.width, big.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(big.data), big.width, big.height), 0, 0);
+        bgs.push(new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.88 })).arrayBuffer()));
+      }
+      return bgs;
+    });
+    const sz = renderer.get(id)?.doc.pages[0]?.size ?? { width: 960, height: 540 };
+    const slides = Array.from({ length: n }, (_, i) => drawings.page(id, i));
+    download(`${base()}.pptx`, slidesToPptx(slides, { w: sz.width, h: sz.height }, base(), out), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    toast('PowerPoint file saved to your downloads.');
+    return;
+  }
+  if (flow) {
+    // tables in the document → one sheet each
+    const d = new DOMParser().parseFromString(`<body>${flow.html}</body>`, 'text/html');
+    const sheets = [...d.querySelectorAll('table')].map((t, i) => ({ name: `Table ${i + 1}`, rows: [...t.rows].map(r => [...r.cells].map(c => c.textContent?.trim() ?? '')) }));
+    if (!sheets.length) { toast('This document has no tables to put in Excel.'); return; }
+    const { buildXlsx } = await import('../rebuild/xlsx');
+    download(`${base()}.xlsx`, buildXlsx(sheets, base()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    toast(`Excel file saved with ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}.`);
+    return;
+  }
+  void runTool('pdf-to-excel');
+}

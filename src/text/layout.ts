@@ -63,6 +63,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
         if (/^data:image\/(png|jpeg);base64,/.test(src)) prims.push({ t: 'image', id: f.id, x: X(r.left), y: Y(r.top), w: r.width, h: r.height, src });
       }
     }
+    // forced page breaks (Word's Ctrl+Enter) are passed to pagination as zero-size markers
+    for (const el of box.querySelectorAll<HTMLElement>('[data-break]')) { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: '__break', x: X(r.left), y: Y(r.top), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
     // 2. list markers (they are not part of the text, so they are drawn here)
     for (const li of box.querySelectorAll('li')) {
       const marker = markerFor(li);

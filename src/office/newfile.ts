@@ -1,0 +1,96 @@
+// New blank files and opening Office files: documents, presentations and spreadsheets all become
+// things orkpdf can edit and save as PDF or as their Office format.
+import { PDFDocument } from 'pdf-lib';
+import { state, controller, refresh } from '../app/state';
+import { toast } from '../app/dom';
+import { drawings } from '../draw/store';
+import { blankDocument, PAPER } from './flow';
+import type { DPage } from '../draw/model';
+
+const OFFICE = /\.(docx|pptx|xlsx|xlsm|csv|tsv|ods)$/i;
+export const isOfficeName = (n: string) => OFFICE.test(n);
+
+async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw') {
+  const { openFiles } = await import('../app/actions');
+  await openFiles([{ name, bytes: pdf }]);
+  const d = controller.list().at(-1);
+  if (!d) return;
+  d.savedRevisionId = null;
+  drawings.load(d.id, pages);
+  for (const i of pages.keys()) drawings.change(d.id, i, () => {}); // marks them unsaved, so Save writes them
+  state.activeDoc = d.id; state.currentPage = 0; state.workspace = ws;
+  refresh('chrome', 'doc', 'workspace', 'status');
+}
+
+export async function newDocument(paper: 'a4' | 'letter' = navigator.language === 'en-US' ? 'letter' : 'a4', html?: string, name = 'Document.pdf', margin?: number) {
+  const b = blankDocument(paper, html);
+  if (margin) { const f = b.page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = PAPER[paper][0] - 2 * margin; }
+  await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit');
+}
+
+export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 }, name = 'Presentation.pdf') {
+  const doc = await PDFDocument.create();
+  const list = slides?.length ? slides : [titleSlide(size)];
+  list.forEach(() => doc.addPage([size.w, size.h]));
+  await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), slides ? 'edit' : 'edit');
+  toast(slides ? 'Presentation opened. Edit text here, shapes in Draw; Present is in Draw.' : 'New presentation. Add slides with Blank page in Draw; Present shows it full screen.');
+}
+
+function titleSlide(size: { w: number; h: number }): DPage {
+  const id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [], frames: [
+    { id: id('TF:'), x: 80, y: size.h * 0.32, w: size.w - 160, h: 60, html: '<p data-style="title" style="font-size:44px;line-height:1;margin:0;text-align:center;color:#16181D">Click to add a title</p>' },
+    { id: id('TF:'), x: 120, y: size.h * 0.55, w: size.w - 240, h: 30, html: '<p style="font-size:22px;line-height:1.2;margin:0;text-align:center;color:#5B6270">Subtitle</p>' },
+  ] };
+}
+
+export async function newSpreadsheet(file?: { name: string; bytes: Uint8Array }) {
+  (await import('./sheet')).openSheet(file);
+}
+
+/** Opens .docx / .pptx / .xlsx / .csv files in the matching orkpdf editor. */
+export async function openOffice(f: { name: string; bytes: Uint8Array }) {
+  const base = f.name.replace(/\.[^.]+$/, '');
+  try {
+    if (/\.docx$/i.test(f.name)) {
+      const { docxToHtml } = await import('./docx-io');
+      const d = docxToHtml(f.bytes);
+      const paper = Math.abs(d.page.w - 612) < 6 ? 'letter' : 'a4';
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin);
+      toast(`${f.name} opened as a document. Save as Word or PDF when you are done.`);
+    } else if (/\.pptx$/i.test(f.name)) {
+      const { pptxToSlides } = await import('./pptx-io');
+      const p = pptxToSlides(f.bytes);
+      await newPresentation(p.slides, p.size, `${base}.pdf`);
+    } else await newSpreadsheet(f);
+  } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
+}
+
+/** The New menu (title bar + and the start screen). */
+export function newMenu(anchor: HTMLElement) {
+  document.querySelector('.newmenu')?.remove();
+  const m = document.createElement('div');
+  m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
+  const r = anchor.getBoundingClientRect();
+  Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
+  m.innerHTML = `<button role="menuitem" data-n="open"><b>Open a file…</b><span>PDF, Word, PowerPoint, Excel, CSV</span></button>
+    <button role="menuitem" data-n="doc"><b>Blank document</b><span>Write like in Word; save as PDF or Word</span></button>
+    <button role="menuitem" data-n="ppt"><b>Blank presentation</b><span>Slides; save as PDF or PowerPoint</span></button>
+    <button role="menuitem" data-n="xls"><b>Blank spreadsheet</b><span>Rows, columns and formulas; save as Excel, CSV or PDF</span></button>
+    <button role="menuitem" data-n="draw"><b>Blank drawing</b><span>A diagram canvas (TopoDraw)</span></button>`;
+  document.body.append(m);
+  (m.querySelector('button') as HTMLElement).focus();
+  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
+  const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+  addEventListener('pointerdown', out, true);
+  m.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  m.addEventListener('click', async e => {
+    const n = (e.target as HTMLElement).closest<HTMLElement>('[data-n]')?.dataset.n; if (!n) return;
+    close();
+    if (n === 'open') { const { openFiles } = await import('../app/actions'); void openFiles(); }
+    if (n === 'doc') void newDocument();
+    if (n === 'ppt') void newPresentation();
+    if (n === 'xls') void newSpreadsheet();
+    if (n === 'draw') { state.workspace = 'draw'; refresh('chrome', 'workspace'); const b = document.querySelector<HTMLElement>('[data-blank]'); b?.click(); }
+  });
+}

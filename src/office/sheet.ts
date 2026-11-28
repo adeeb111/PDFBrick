@@ -1,0 +1,314 @@
+// Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
+// CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
+import { PDFDocument, rgb } from 'pdf-lib';
+import { esc, toast, download } from '../app/dom';
+import { Calc, show, addr, colName, parseRef, ERR, Err, type Val } from './formula';
+import { newSheet, key, unkey, used, parseDelimited, toDelimited, readXlsx, writeXlsx, type Sheet, type Style } from './sheet-io';
+import { Stamper } from '../tools/_text';
+
+const ROW_H = 24, HEAD_W = 46, DEF_W = 96, ROWS = 1000, COLS = 52;
+
+export function openSheet(file?: { name: string; bytes: Uint8Array }) {
+  let name = file ? file.name.replace(/\.[^.]+$/, '') : 'Spreadsheet';
+  let book: Sheet[] = [newSheet('Sheet1')];
+  if (file) {
+    try {
+      if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
+      else { const text = new TextDecoder().decode(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); parseDelimited(text, /\.tsv$/i.test(file.name) || (text.split('\t').length > text.split(',').length) ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+      if (!book.length) book = [newSheet('Sheet1')];
+    } catch (e) { toast(`${file.name} could not be read: ${(e as Error).message}`, 'bad'); return; }
+  }
+  let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
+  const undo: string[] = [], redo: string[] = [];
+  const sheet = () => book[cur];
+  const calc = new Calc({ raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
+  const snap = () => JSON.stringify(book.map(s => ({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] })));
+  const restore = (j: string) => { book = (JSON.parse(j) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }[]).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
+  const commit = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true; };
+  const width = (c: number) => sheet().colW.get(c) ?? DEF_W;
+  const colX = (c: number) => { let x = 0; for (let i = 0; i < c; i++) x += width(i); return x; };
+
+  const el = document.createElement('div');
+  el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Spreadsheet');
+  const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  el.innerHTML = `<header class="sbar">
+      <input class="sname" value="${esc(name)}" aria-label="File name">
+      <div class="sgroup">
+        <button class="rb press" data-c="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+        <button class="rb press" data-c="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
+      <div class="sgroup">
+        <button class="rb press" data-c="b" title="Bold (Ctrl+B)"><span class="glyph" style="font-weight:700">B</span></button>
+        <button class="rb press" data-c="i" title="Italic (Ctrl+I)"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button>
+        <label class="rb colorpick" title="Text colour"><span class="glyph" style="border-bottom:3px solid #E5484D">A</span><input type="color" data-c="color" value="#E5484D"></label>
+        <label class="rb colorpick" title="Fill colour">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}<input type="color" data-c="fill" value="#FFF2CC"></label>
+        <button class="rb press" data-c="nofill" title="No fill">${ic('<path d="M4 4l16 16"/><rect x="5" y="5" width="14" height="14" rx="1"/>')}</button></div>
+      <div class="sgroup">
+        <button class="rb press" data-c="left" title="Align left">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button>
+        <button class="rb press" data-c="center" title="Centre">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
+        <button class="rb press" data-c="right" title="Align right">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
+      <div class="sgroup"><select data-c="fmt" aria-label="Number format"><option value="general">General</option><option value="number">Number 1,234.56</option><option value="currency">Currency $</option><option value="percent">Percent %</option><option value="date">Date</option><option value="text">Text</option></select>
+        <button class="rb wide press" data-c="sum" title="AutoSum">Σ Sum</button></div>
+      <div class="sgroup">
+        <button class="rb wide press" data-c="rowins" title="Insert row above">+ Row</button><button class="rb wide press" data-c="colins" title="Insert column left">+ Column</button>
+        <button class="rb wide press" data-c="rowdel" title="Delete row">− Row</button><button class="rb wide press" data-c="coldel" title="Delete column">− Column</button>
+        <button class="rb wide press" data-c="freeze" title="Freeze the top row">Freeze top row</button></div>
+      <div class="spacer"></div>
+      <div class="sgroup"><button class="primary press" data-c="saveas">Save as…</button><button class="secondary press" data-c="close">Close</button></div>
+    </header>
+    <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" aria-label="Cell contents" spellcheck="false"></div>
+    <div class="grid" tabindex="0" aria-label="Cells"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div></div>
+    <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="Add sheet" aria-label="Add sheet">+</button><span class="sstat"></span></footer>`;
+  document.body.append(el);
+  const grid = el.querySelector<HTMLElement>('.grid')!, cellsEl = el.querySelector<HTMLElement>('.gcells')!, colsEl = el.querySelector<HTMLElement>('.gcols')!, rowsEl = el.querySelector<HTMLElement>('.grows')!, selEl = el.querySelector<HTMLElement>('.gsel')!;
+  const finput = el.querySelector<HTMLInputElement>('.finput')!, fref = el.querySelector<HTMLElement>('.fref')!;
+
+  const range = () => ({ r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2), c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) });
+  const forRange = (fn: (r: number, c: number) => void) => { const g = range(); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c); };
+  const setStyle = (patch: Partial<Style> | null) => { commit(); forRange((r, c) => { const k = key(r, c), s = { ...(sheet().styles.get(k) ?? {}), ...patch }; for (const p of Object.keys(s) as (keyof Style)[]) if (s[p] === undefined || s[p] === false) delete s[p]; if (patch === null || !Object.keys(s).length) sheet().styles.delete(k); else sheet().styles.set(k, s); }); draw(); };
+  const setCell = (r: number, c: number, v: string) => { if (v === '') sheet().cells.delete(key(r, c)); else sheet().cells.set(key(r, c), v); };
+
+  function draw() {
+    calc.reset();
+    const s = sheet(), W = colX(COLS), H = ROWS * ROW_H;
+    (el.querySelector('.gsize') as HTMLElement).style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
+    const top = grid.scrollTop, left = grid.scrollLeft, vh = grid.clientHeight, vw = grid.clientWidth;
+    const r0 = Math.max(0, Math.floor(top / ROW_H) - 2), r1 = Math.min(ROWS - 1, Math.ceil((top + vh) / ROW_H) + 2);
+    let c0 = 0; while (c0 < COLS - 1 && colX(c0 + 1) < left) c0++;
+    let c1 = c0; while (c1 < COLS - 1 && colX(c1) < left + vw) c1++;
+    const g = range();
+    colsEl.style.cssText = `top:${top}px`;
+    colsEl.innerHTML = Array.from({ length: c1 - c0 + 1 }, (_, k) => { const c = c0 + k; return `<div class="ch${c >= g.c1 && c <= g.c2 ? ' on' : ''}" style="left:${HEAD_W + colX(c)}px;width:${width(c)}px" data-col="${c}">${colName(c)}<i data-resize="${c}"></i></div>`; }).join('');
+    rowsEl.style.cssText = `left:${left}px`;
+    rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}" style="top:${ROW_H + r * ROW_H}px" data-row="${r}">${r + 1}</div>`; }).join('');
+    let html = '';
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k);
+      if (!raw && !st) continue;
+      const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, st?.fmt);
+      const align = st?.align ?? (typeof v === 'number' ? 'right' : v instanceof Err || typeof v === 'boolean' ? 'center' : 'left');
+      html += `<div class="cell${v instanceof Err ? ' err' : ''}" style="left:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
+    }
+    cellsEl.innerHTML = html;
+    if (s.freeze) {
+      // frozen first row follows the scroll
+      let fr = '';
+      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" style="left:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? 'left'}">${esc(show(v, st?.fmt))}</div>`; }
+      cellsEl.insertAdjacentHTML('beforeend', fr);
+    }
+    Object.assign(selEl.style, { left: `${HEAD_W + colX(g.c1)}px`, top: `${ROW_H + g.r1 * ROW_H}px`, width: `${colX(g.c2 + 1) - colX(g.c1)}px`, height: `${(g.r2 - g.r1 + 1) * ROW_H}px` });
+    fref.textContent = g.r1 === g.r2 && g.c1 === g.c2 ? addr(sel.r, sel.c) : `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
+    if (document.activeElement !== finput) finput.value = s.cells.get(key(sel.r, sel.c)) ?? '';
+    const st0 = s.styles.get(key(sel.r, sel.c));
+    (el.querySelector('[data-c="fmt"]') as HTMLSelectElement).value = st0?.fmt ?? 'general';
+    el.querySelector('[data-c="b"]')!.setAttribute('aria-pressed', String(!!st0?.b));
+    el.querySelector('[data-c="i"]')!.setAttribute('aria-pressed', String(!!st0?.i));
+    el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(s.freeze));
+    el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab" data-sheet="${i}" aria-current="${i === cur}">${esc(b.name)}</button>`).join('');
+    // status: sum / average / count of the selection, like Excel's status bar
+    const nums: number[] = []; let count = 0;
+    if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 1 && (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) < 50000) forRange((r, c) => { if (!s.cells.get(key(r, c))) return; count++; const v = calc.value(s.name, r, c); if (typeof v === 'number') nums.push(v); });
+    el.querySelector('.sstat')!.textContent = count > 1 ? `Count ${count}${nums.length ? ` · Sum ${show(nums.reduce((a, b) => a + b, 0))} · Average ${show(nums.reduce((a, b) => a + b, 0) / nums.length)}` : ''}` : '';
+  }
+  grid.addEventListener('scroll', () => requestAnimationFrame(draw));
+  addEventListener('resize', draw);
+
+  // ---- selecting and editing
+  const cellAt = (e: MouseEvent) => {
+    const rc = grid.getBoundingClientRect(), x = e.clientX - rc.left + grid.scrollLeft - HEAD_W, y = e.clientY - rc.top + grid.scrollTop - ROW_H;
+    let c = 0; while (c < COLS - 1 && colX(c + 1) <= x) c++;
+    return { r: Math.max(0, Math.min(ROWS - 1, Math.floor(y / ROW_H))), c };
+  };
+  grid.addEventListener('pointerdown', e => {
+    const t = e.target as HTMLElement;
+    if (t.dataset.resize) { // drag a column edge
+      e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c);
+      const mv = (m: PointerEvent) => { sheet().colW.set(c, Math.max(24, w0 + m.clientX - x0)); draw(); };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
+    }
+    if (editing) finishEdit(true);
+    if (t.dataset.col) { const c = Number(t.dataset.col); sel = { r: 0, c, r2: ROWS - 1, c2: c }; draw(); return; }
+    if (t.dataset.row) { const r = Number(t.dataset.row); sel = { r, c: 0, r2: r, c2: COLS - 1 }; draw(); return; }
+    const p = cellAt(e);
+    if (e.shiftKey) { sel.r2 = p.r; sel.c2 = p.c; } else sel = { r: p.r, c: p.c, r2: p.r, c2: p.c };
+    draw(); grid.focus({ preventScroll: true });
+    const mv = (m: PointerEvent) => { const q = cellAt(m); if (q.r !== sel.r2 || q.c !== sel.c2) { sel.r2 = q.r; sel.c2 = q.c; draw(); } };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  });
+  grid.addEventListener('dblclick', e => { if ((e.target as HTMLElement).closest('.ch,.rh')) return; startEdit(); });
+  function startEdit(initial?: string) {
+    const inp = document.createElement('input');
+    inp.className = 'cedit'; inp.spellcheck = false;
+    Object.assign(inp.style, { left: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px`, width: `${Math.max(width(sel.c), 120)}px` });
+    inp.value = initial ?? sheet().cells.get(key(sel.r, sel.c)) ?? '';
+    grid.append(inp); inp.focus({ preventScroll: true });
+    if (initial !== undefined) inp.setSelectionRange(inp.value.length, inp.value.length);
+    editing = inp;
+    inp.addEventListener('input', () => (finput.value = inp.value));
+    inp.addEventListener('keydown', ev => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); move(ev.shiftKey ? -1 : 1, 0); }
+      else if (ev.key === 'Tab') { ev.preventDefault(); finishEdit(true); move(0, ev.shiftKey ? -1 : 1); }
+      else if (ev.key === 'Escape') { finishEdit(false); }
+    });
+  }
+  function finishEdit(save: boolean) {
+    if (!editing) return;
+    const v = editing.value; editing.remove(); editing = null;
+    if (save && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { commit(); setCell(sel.r, sel.c, v); }
+    grid.focus({ preventScroll: true }); draw();
+  }
+  function move(dr: number, dc: number, extend = false) {
+    if (extend) { sel.r2 = Math.max(0, Math.min(ROWS - 1, sel.r2 + dr)); sel.c2 = Math.max(0, Math.min(COLS - 1, sel.c2 + dc)); }
+    else { const r = Math.max(0, Math.min(ROWS - 1, sel.r + dr)), c = Math.max(0, Math.min(COLS - 1, sel.c + dc)); sel = { r, c, r2: r, c2: c }; }
+    // keep the active cell in view
+    const y = ROW_H + sel.r2 * ROW_H, x = HEAD_W + colX(sel.c2);
+    if (y < grid.scrollTop + ROW_H * (sheet().freeze ? 2 : 1)) grid.scrollTop = y - ROW_H * (sheet().freeze ? 2 : 1); else if (y + ROW_H > grid.scrollTop + grid.clientHeight) grid.scrollTop = y + ROW_H - grid.clientHeight;
+    if (x < grid.scrollLeft + HEAD_W) grid.scrollLeft = x - HEAD_W; else if (x + width(sel.c2) > grid.scrollLeft + grid.clientWidth) grid.scrollLeft = x + width(sel.c2) - grid.clientWidth;
+    draw();
+  }
+  grid.addEventListener('keydown', e => {
+    if (editing) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key;
+    const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    if (arrows[k]) { e.preventDefault(); move(...arrows[k], e.shiftKey); return; }
+    if (k === 'Enter') { e.preventDefault(); move(e.shiftKey ? -1 : 1, 0); return; }
+    if (k === 'Tab') { e.preventDefault(); move(0, e.shiftKey ? -1 : 1); return; }
+    if (k === 'F2') { e.preventDefault(); startEdit(); return; }
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); commit(); forRange((r, c) => setCell(r, c, '')); draw(); return; }
+    if (mod && k.toLowerCase() === 'z') { e.preventDefault(); act(e.shiftKey ? 'redo' : 'undo'); return; }
+    if (mod && k.toLowerCase() === 'y') { e.preventDefault(); act('redo'); return; }
+    if (mod && k.toLowerCase() === 'b') { e.preventDefault(); act('b'); return; }
+    if (mod && k.toLowerCase() === 'i') { e.preventDefault(); act('i'); return; }
+    if (mod && k.toLowerCase() === 'a') { e.preventDefault(); sel = { r: 0, c: 0, r2: ROWS - 1, c2: COLS - 1 }; draw(); return; }
+    if (!mod && !e.altKey && k.length === 1) { e.preventDefault(); startEdit(k); }
+  });
+  // copy and paste as tab-separated text (works with Excel, Sheets, Word tables)
+  grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = range(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt)); rows.push(row); } e.clipboardData?.setData('text/plain', toDelimited(rows, '\t')); });
+  grid.addEventListener('cut', e => { if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault(); commit(); forRange((r, c) => setCell(r, c, '')); draw(); });
+  grid.addEventListener('paste', e => {
+    if (editing) return; e.preventDefault();
+    const text = e.clipboardData?.getData('text/plain') ?? ''; if (!text) return;
+    commit(); parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v))); draw();
+  });
+  finput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); setCell(sel.r, sel.c, finput.value); grid.focus(); move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
+
+  // ---- toolbar
+  function act(c: string, v?: string) {
+    const st0 = sheet().styles.get(key(sel.r, sel.c)) ?? {};
+    if (c === 'undo' && undo.length) { redo.push(snap()); restore(undo.pop()!); }
+    else if (c === 'redo' && redo.length) { undo.push(snap()); restore(redo.pop()!); }
+    else if (c === 'b') return setStyle({ b: !st0.b });
+    else if (c === 'i') return setStyle({ i: !st0.i });
+    else if (c === 'color') return setStyle({ color: v });
+    else if (c === 'fill') return setStyle({ fill: v });
+    else if (c === 'nofill') return setStyle({ fill: undefined });
+    else if (c === 'left' || c === 'center' || c === 'right') return setStyle({ align: c });
+    else if (c === 'fmt') return setStyle({ fmt: v === 'general' ? undefined : v as Style['fmt'] });
+    else if (c === 'freeze') { commit(); sheet().freeze = !sheet().freeze; }
+    else if (c === 'sum') {
+      // sums the numbers directly above (or to the left of) the cell, like Excel's AutoSum
+      const s = sheet(), isNum = (r: number, col: number) => typeof calc.value(s.name, r, col) === 'number';
+      let r = sel.r - 1; while (r >= 0 && isNum(r, sel.c)) r--;
+      let f = '';
+      if (r < sel.r - 1) f = `=SUM(${addr(r + 1, sel.c)}:${addr(sel.r - 1, sel.c)})`;
+      else { let col = sel.c - 1; while (col >= 0 && isNum(sel.r, col)) col--; if (col < sel.c - 1) f = `=SUM(${addr(sel.r, col + 1)}:${addr(sel.r, sel.c - 1)})`; }
+      if (!f) { toast('No numbers right above or to the left to add up.'); return; }
+      commit(); setCell(sel.r, sel.c, f);
+    }
+    else if (c === 'rowins' || c === 'rowdel' || c === 'colins' || c === 'coldel') { commit(); shift(c); }
+    else if (c === 'addsheet') { commit(); let n = book.length + 1; while (book.some(b => b.name === `Sheet${n}`)) n++; book.push(newSheet(`Sheet${n}`)); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
+    else if (c === 'saveas') return void saveMenu();
+    else if (c === 'close') { if (dirty && !confirm(`Close ${name} without saving? Use Save as to keep it.`)) return; el.remove(); removeEventListener('resize', draw); return; }
+    draw();
+  }
+  /** Inserts or removes a row/column and moves cells, styles and formula references with them. */
+  function shift(c: string) {
+    const s = sheet(), isRow = c.startsWith('row'), at = isRow ? sel.r : sel.c, d = c.endsWith('ins') ? 1 : -1;
+    const moveKey = (k: string) => { const [r, col] = unkey(k), n = isRow ? r : col; if (d < 0 && n === at) return null; return n >= at + (d < 0 ? 1 : 0) ? key(isRow ? r + d : r, isRow ? col : col + d) : k; };
+    const fix = (f: string) => f.replace(/(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\w(])/g, (m, a, col: string, b, row: string) => {
+      const ref = parseRef(`${col}${row}`); if (!ref) return m;
+      const n = isRow ? ref.r : ref.c;
+      if (d < 0 && n === at) return ERR.ref.code;
+      if (n < at + (d < 0 ? 1 : 0)) return m;
+      return isRow ? `${a}${col}${b}${ref.r + 1 + d}` : `${a}${colName(ref.c + d)}${b}${row}`;
+    });
+    for (const map of [s.cells, s.styles] as Map<string, unknown>[]) {
+      const next = new Map<string, unknown>();
+      for (const [k, v] of map) { const nk = moveKey(k); if (nk) next.set(nk, typeof v === 'string' && v.startsWith('=') ? fix(v) : v); }
+      map.clear(); for (const [k, v] of next) map.set(k, v);
+    }
+    if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }
+  }
+  el.querySelector('header')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-c]'); if (b) act(b.dataset.c!); });
+  el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });
+  el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
+  el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || 'Spreadsheet'; });
+  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); } if (b.dataset.c) act(b.dataset.c); });
+  el.querySelector('footer')!.addEventListener('dblclick', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return; const n = prompt('Sheet name', book[Number(b.dataset.sheet)].name)?.trim(); if (n && !book.some(x => x.name === n)) { commit(); book[Number(b.dataset.sheet)].name = n; draw(); } });
+
+  function saveMenu() {
+    document.querySelector('.newmenu')?.remove();
+    const m = document.createElement('div'); m.className = 'menu newmenu';
+    const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
+    Object.assign(m.style, { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
+    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>.xlsx with formulas</span></button><button data-k="csv"><b>CSV</b><span>this sheet's values</span></button><button data-k="pdf"><b>PDF</b><span>all sheets, ready to print or share</span></button><button data-k="open"><b>PDF, opened in orkpdf</b><span>to sign, stamp or merge it</span></button>`;
+    document.body.append(m);
+    const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
+    const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+    addEventListener('pointerdown', out, true);
+    m.addEventListener('click', async e => {
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
+      calc.reset();
+      if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt)); out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
+      if (k === 'pdf' || k === 'open') {
+        const pdf = await sheetsToPdf(book, calc);
+        if (k === 'pdf') download(`${name}.pdf`, pdf);
+        else { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: pdf }]); }
+      }
+      if (k !== 'open') { dirty = false; toast('Saved to your downloads.'); }
+    });
+  }
+  draw(); grid.focus();
+}
+
+/** Prints the used part of every sheet: rows split over pages, wide sheets turned landscape and scaled to fit. */
+async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
+  const doc = await PDFDocument.create(), st = new Stamper(doc);
+  for (const s of book) {
+    const { rows, cols } = used(s); if (!rows) continue;
+    const widths = Array.from({ length: cols }, (_, c) => (s.colW.get(c) ?? DEF_W) * 0.75), total = widths.reduce((a, b) => a + b, 0);
+    const land = total > 595 - 72;
+    const [PW, PH] = land ? [841.89, 595.28] : [595.28, 841.89], m = 36;
+    const k = Math.min(1, (PW - 2 * m) / total), rh = 18 * k, size = 9 * k;
+    const perPage = Math.floor((PH - 2 * m - 20) / rh);
+    const head = s.freeze ? 1 : 0;
+    for (let start = 0; start < rows; start += head && start ? perPage - head : perPage) {
+      const page = doc.addPage([PW, PH]);
+      page.drawText(s.name, { x: m, y: PH - m + 8, size: 9, color: rgb(0.36, 0.38, 0.44) });
+      const list = [...(head && start ? [0] : []), ...Array.from({ length: Math.min(perPage - (head && start ? 1 : 0), rows - start) }, (_, i) => start + i)];
+      const stamps = [];
+      for (const [i, r] of list.entries()) {
+        let x = m; const yTop = m + 20 + i * rh;
+        for (let c = 0; c < cols; c++) {
+          const w = widths[c] * k, kk = key(r, c), sty = s.styles.get(kk), raw = s.cells.get(kk);
+          if (sty?.fill) { const n = parseInt(sty.fill.slice(1), 16); page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); }
+          page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
+          if (raw) {
+            const v: Val = calc.value(s.name, r, c); let txt = show(v, sty?.fmt);
+            const max = Math.floor((w - 4) / (size * 0.55)); if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
+            const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
+            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'start', bold: !!sty?.b });
+          }
+          x += w;
+        }
+      }
+      await st.draw(page, stamps);
+    }
+  }
+  if (!doc.getPageCount()) doc.addPage([595.28, 841.89]);
+  await st.finish();
+  return doc.save();
+}
