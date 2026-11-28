@@ -1,0 +1,149 @@
+// Search across folders: an index on this PC of the folders you add (PDF, Word, PowerPoint,
+// Excel and text files), searched by words or a pattern, opening the file at the right page.
+import { esc, toast } from '../app/dom';
+import { isTauri, readPaths } from '../app/native';
+import { state, renderer, refresh, controller } from '../app/state';
+import { textUnits, type Unit } from './extract';
+
+interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[] }
+interface Found { path: string; size: number; modified: number }
+
+const DB = 'pdfbrick-index', STORE = 'files', META = 'pdfbrick.index.updated';
+function db(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'path' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function all(): Promise<Entry[]> { const d = await db(); return new Promise(res => { const q = d.transaction(STORE).objectStore(STORE).getAll(); q.onsuccess = () => res(q.result as Entry[]); q.onerror = () => res([]); }); }
+async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); }
+async function drop(path: string) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).delete(path); }
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
+const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
+
+async function pdfUnits(path: string, bytes: Uint8Array): Promise<Unit[]> {
+  const id = `index:${path}`;
+  try {
+    const l = await renderer.sync(id, 1, bytes), out: Unit[] = [];
+    for (let i = 0; i < Math.min(l.doc.pages.length, 1000); i++) { const t = await renderer.pageText(id, i); if (t.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: t.replace(/\s+/g, ' ').slice(0, 20_000) }); }
+    return out;
+  } finally { await renderer.close(id); }
+}
+
+/** Brings the index up to date. Unchanged files are skipped, so later updates are quick. */
+async function update(status: (s: string) => void, stop: () => boolean) {
+  const folders = await invoke<string[]>('search_folders');
+  const have = new Map((await all()).map(e => [e.path, e]));
+  let done = 0, read = 0;
+  for (const folder of folders) {
+    const files = await invoke<Found[]>('list_search_files', { folder }).catch(() => [] as Found[]);
+    const seen = new Set(files.map(f => f.path));
+    for (const e of have.values()) if (e.folder === folder && !seen.has(e.path)) await drop(e.path);
+    for (const f of files) {
+      if (stop()) return;
+      done++;
+      const old = have.get(f.path);
+      if (old && old.modified === f.modified && old.size === f.size) continue;
+      try {
+        const buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
+        const units = /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf) : textUnits(f.path, buf);
+        await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units });
+        read++;
+      } catch { /* damaged or locked file: skipped, tried again next time */ }
+      if (done % 5 === 0) status(`Reading files… ${done} of ${files.length} in ${baseName(folder)}`);
+    }
+  }
+  for (const e of have.values()) if (!folders.includes(e.folder)) await drop(e.path);
+  try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
+  status(`${read ? `${read} new or changed file${read === 1 ? '' : 's'} read. ` : ''}Index up to date.`);
+}
+
+async function find(q: string, regex: boolean, matchCase: boolean) {
+  let re: RegExp;
+  try { re = regex ? new RegExp(q, matchCase ? 'g' : 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi'); }
+  catch { throw new Error('That pattern is not valid.'); }
+  const out: { e: Entry; hits: { u: Unit; at: number; len: number }[] }[] = [];
+  let total = 0;
+  for (const e of await all()) {
+    const hits: { u: Unit; at: number; len: number }[] = [];
+    for (const u of e.units) { re.lastIndex = 0; const m = re.exec(u.text); if (m) { hits.push({ u, at: m.index, len: m[0].length }); if (hits.length >= 5) break; } }
+    re.lastIndex = 0;
+    if (re.test(e.name)) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: 0, len: 0 });
+    if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) break; }
+  }
+  return out;
+}
+
+const snippet = (t: string, at: number, len: number) => {
+  const s = Math.max(0, at - 50), e = Math.min(t.length, at + len + 70);
+  return `${s ? '…' : ''}${esc(t.slice(s, at))}<mark>${esc(t.slice(at, at + len))}</mark>${esc(t.slice(at + len, e))}${e < t.length ? '…' : ''}`;
+};
+
+async function openHit(path: string, page?: number) {
+  if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv)$/i.test(path)) {
+    try { await navigator.clipboard.writeText(path); toast(`PDFBrick does not open ${baseName(path)}. Its location is copied, to paste in File Explorer.`); } catch { toast(path); }
+    return;
+  }
+  const files = await readPaths([path]); if (!files.length) return;
+  const { openFiles } = await import('../app/actions'); await openFiles(files);
+  if (page && /\.pdf$/i.test(path) && state.activeDoc) {
+    state.currentPage = Math.min(page - 1, controller.current(state.activeDoc).pageCount - 1); state.workspace = 'home';
+    refresh('chrome', 'workspace', 'doc', 'status');
+    setTimeout(() => void import('../workspaces/home').then(m => m.scrollToPage(state.currentPage)), 300);
+  }
+}
+
+let panel: HTMLElement | null = null;
+export async function openFolderSearch() {
+  if (panel) { panel.querySelector('input')!.focus(); return; }
+  panel = document.createElement('div');
+  panel.className = 'dialog-wrap'; panel.innerHTML = `<div class="dialog wide fsearch" role="dialog" aria-modal="true" aria-label="Search folders">
+    <div class="fs-head"><h2>Search folders</h2><div class="spacer"></div><button class="iconbtn press" data-x aria-label="Close (Esc)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="fs-row"><input class="fs-q" placeholder="192.168.1.1" aria-label="Find"><label class="chk"><input type="checkbox" data-o="regex"> Pattern</label><label class="chk"><input type="checkbox" data-o="case"> Match case</label></div>
+    <div class="fs-folders"></div>
+    <p class="hint fs-status" aria-live="polite"></p>
+    <div class="fs-results" role="list"></div></div>`;
+  document.body.append(panel);
+  const p = panel, q = p.querySelector<HTMLInputElement>('.fs-q')!, status = (s: string) => { p.querySelector('.fs-status')!.textContent = s; };
+  let stop = false, busy = false;
+  const close = () => { stop = true; p.remove(); panel = null; };
+  p.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  p.querySelector('[data-x]')!.addEventListener('click', close);
+  if (!isTauri()) { p.querySelector('.fs-folders')!.innerHTML = '<p class="hint">Folder search works in the desktop app: it reads the folders you choose on your PC.</p>'; q.disabled = true; return; }
+
+  const folders = async () => {
+    const list = await invoke<string[]>('search_folders'), when = Number(localStorage.getItem(META) || 0);
+    p.querySelector('.fs-folders')!.innerHTML = `${list.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(baseName(f))}<button class="iconbtn" data-rm="${esc(f)}" aria-label="Stop searching ${esc(baseName(f))}">×</button></span>`).join('')}
+      <button class="secondary press" data-add>Add folder</button>${list.length ? '<button class="secondary press" data-up>Update index</button>' : ''}`;
+    if (!list.length) status('Add a folder to search the files in it. Its text is kept on this PC only.');
+    else if (!busy) status(when ? `Indexed ${new Date(when).toLocaleString()}.` : 'Not indexed yet.');
+    return list;
+  };
+  const reindex = async () => { if (busy) return; busy = true; try { await update(status, () => stop); } finally { busy = false; } };
+  p.querySelector('.fs-folders')!.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { await folders(); await reindex(); } }
+    if (t.closest('[data-up]')) await reindex();
+    const rm = t.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await folders(); await reindex(); }
+  });
+  const run = async () => {
+    const box = p.querySelector('.fs-results')!;
+    if (!q.value.trim()) { box.innerHTML = ''; return; }
+    try {
+      const res = await find(q.value, p.querySelector<HTMLInputElement>('[data-o="regex"]')!.checked, p.querySelector<HTMLInputElement>('[data-o="case"]')!.checked);
+      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}` : 'Not found in the indexed folders.');
+      box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(e.path)}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(h.u.where)}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
+    } catch (err) { status((err as Error).message); }
+  };
+  let timer = 0;
+  q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => void run(), 200); });
+  p.querySelectorAll('[data-o]').forEach(c => c.addEventListener('change', () => void run()));
+  p.querySelector('.fs-results')!.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-path]'); if (!b) return;
+    close(); void openHit(b.dataset.path!, Number(b.dataset.page) || undefined);
+  });
+  q.focus();
+  if ((await folders()).length) void reindex();
+}

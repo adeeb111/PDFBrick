@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window. No network, shell or file-system permissions yet; files come in through the open dialog and drag and drop.",
+  "description": "Main window. No network or shell permissions. Files come in through the open dialog, drag and drop, and the right-click menu.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:event:default", "dialog:allow-open"]
 }

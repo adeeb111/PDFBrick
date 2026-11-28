@@ -1,0 +1,97 @@
+// Charts for Sheets: bar, line and pie, drawn as SVG from a range of cells. The same picture
+// shows on the sheet, goes into the PDF and becomes a brick for documents and slides.
+export type ChartType = 'bar' | 'line' | 'pie';
+export interface ChartData { labels: string[]; series: { name: string; values: number[] }[] }
+export interface Chart { id: string; type: ChartType; title: string; range: { r: number; c: number; r2: number; c2: number }; x: number; y: number; w: number; h: number }
+
+export const PALETTE = ['#A6321F', '#3F6E95', '#3B7A57', '#B7791F', '#6B5CA5', '#5B6270'];
+
+/**
+ * Reads a block of cells: when the first row is text it names the series, when the first
+ * column is text it labels the points. Everything else is read as numbers (blank = 0).
+ */
+export function chartData(cells: string[][], num: (s: string) => number | null): ChartData {
+  if (!cells.length || !cells[0].length) return { labels: [], series: [] };
+  const isText = (s: string) => s.trim() !== '' && num(s) === null;
+  const headRow = cells[0].slice(1).some(isText) || (cells[0].length === 1 && isText(cells[0][0]));
+  const labelCol = cells.slice(headRow ? 1 : 0).some(r => isText(r[0] ?? ''));
+  const body = cells.slice(headRow ? 1 : 0), c0 = labelCol ? 1 : 0;
+  const labels = body.map((r, i) => (labelCol ? r[0] : String(i + 1)));
+  // nothing to draw when no cell holds a number
+  if (!body.some(r => r.slice(c0).some(v => num(v) !== null))) return { labels: [], series: [] };
+  const series = [];
+  for (let c = c0; c < cells[0].length; c++) series.push({ name: headRow ? cells[0][c] : `Series ${c - c0 + 1}`, values: body.map(r => num(r[c] ?? '') ?? 0) });
+  return { labels, series };
+}
+
+/** A tidy step for an axis: 1, 2 or 5 times a power of ten. */
+export function niceStep(max: number, ticks = 5): number {
+  if (max <= 0) return 1;
+  const raw = max / ticks, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
+const fmt = (n: number) => Math.abs(n) >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : `${+n.toFixed(2)}`;
+const FONT = 'font-family="Inter, Segoe UI, Noto Sans, sans-serif"';
+
+export function chartSvg(type: ChartType, d: ChartData, title: string, W: number, H: number): string {
+  const top = title ? 34 : 14, legendH = d.series.length > 1 || type === 'pie' ? 22 : 0;
+  const head = title ? `<text x="${W / 2}" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1C1E22">${esc(title)}</text>` : '';
+  let body = '';
+  if (!d.series.length || !d.labels.length) body = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#5B6270">Select numbers to chart</text>`;
+  else if (type === 'pie') {
+    const vals = d.series[0].values.map(v => Math.max(0, v)), total = vals.reduce((a, b) => a + b, 0) || 1;
+    const cx = W / 2, cy = top + (H - top - legendH) / 2, r = Math.max(10, Math.min(W, H - top - legendH) / 2 - 8);
+    let a = -Math.PI / 2;
+    body = vals.map((v, i) => {
+      const da = (v / total) * Math.PI * 2, a2 = a + da;
+      const p = (t: number) => `${(cx + r * Math.cos(t)).toFixed(1)} ${(cy + r * Math.sin(t)).toFixed(1)}`;
+      const path = da >= Math.PI * 2 - 1e-6 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PALETTE[i % PALETTE.length]}"/>`
+        : `<path d="M${cx} ${cy} L${p(a)} A${r} ${r} 0 ${da > Math.PI ? 1 : 0} 1 ${p(a2)} Z" fill="${PALETTE[i % PALETTE.length]}" stroke="#fff" stroke-width="1.5"/>`;
+      const mid = a + da / 2, pct = Math.round((v / total) * 100);
+      const lab = pct >= 6 ? `<text x="${(cx + r * 0.62 * Math.cos(mid)).toFixed(1)}" y="${(cy + r * 0.62 * Math.sin(mid) + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${pct}%</text>` : '';
+      a = a2; return path + lab;
+    }).join('');
+    body += legend(d.labels, W, H);
+  } else {
+    const L = 44, R = 12, B = 26 + legendH, T = top + 6, pw = W - L - R, ph = H - T - B;
+    const all = d.series.flatMap(s => s.values), max = Math.max(0, ...all), min = Math.min(0, ...all);
+    const step = niceStep(max - min || 1), lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step || step;
+    const y = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
+    for (let v = lo; v <= hi + step / 2; v += step) body += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${fmt(v)}</text>`;
+    const n = d.labels.length, slot = pw / n, every = Math.ceil(n / Math.max(1, Math.floor(pw / 56)));
+    d.labels.forEach((l, i) => { if (i % every === 0) body += `<text x="${(L + slot * (i + 0.5)).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${esc(l.length > 12 ? `${l.slice(0, 11)}…` : l)}</text>`; });
+    if (type === 'bar') {
+      const k = d.series.length, bw = Math.max(2, (slot * 0.72) / k);
+      d.series.forEach((s, si) => s.values.forEach((v, i) => {
+        const x = L + slot * i + slot * 0.14 + bw * si, y0 = y(Math.max(0, v)), y1 = y(Math.min(0, v));
+        body += `<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${Math.max(0.5, y1 - y0).toFixed(1)}" rx="1.5" fill="${PALETTE[si % PALETTE.length]}"/>`;
+      }));
+    } else {
+      d.series.forEach((s, si) => {
+        const pts = s.values.map((v, i) => `${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`);
+        body += `<polyline points="${pts.join(' ')}" fill="none" stroke="${PALETTE[si % PALETTE.length]}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        if (n <= 40) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${PALETTE[si % PALETTE.length]}"/>`).join('');
+      });
+    }
+    body += `<line x1="${L}" x2="${W - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#9AA1AD"/>`;
+    if (legendH) body += legend(d.series.map(s => s.name), W, H);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT}><rect width="${W}" height="${H}" fill="#fff"/>${head}${body}</svg>`;
+}
+
+function legend(names: string[], W: number, H: number): string {
+  const items = names.slice(0, 6), w = Math.min(120, (W - 20) / items.length);
+  const x0 = (W - w * items.length) / 2;
+  return items.map((n, i) => `<rect x="${(x0 + i * w).toFixed(1)}" y="${H - 15}" width="9" height="9" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${(x0 + i * w + 13).toFixed(1)}" y="${H - 7}" font-size="10" fill="#3F4652">${esc(n.length > 14 ? `${n.slice(0, 13)}…` : n)}</text>`).join('');
+}
+
+/** The chart as a PNG data URL (for PDFs and bricks). */
+export async function chartPng(svg: string, scale = 2): Promise<{ src: string; w: number; h: number }> {
+  const m = /width="(\d+(?:\.\d+)?)" height="(\d+(?:\.\d+)?)"/.exec(svg)!, w = Number(m[1]), h = Number(m[2]);
+  const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; await img.decode();
+  const c = document.createElement('canvas'); c.width = w * scale; c.height = h * scale;
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  return { src: c.toDataURL('image/png'), w, h };
+}

@@ -12,8 +12,12 @@ export interface DBox {
   b?: boolean; i?: boolean;
   props?: Record<string, string>;                          // object fields: interfaces, addresses, part numbers…
   lock?: boolean; layer?: 'drawing' | 'notes';
+  /** Clicking the box goes to this page (1-based): in Present, and as a link in the saved PDF. */
+  go?: number;
 }
-export interface DText { id: string; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes' }
+/** A Live Brick: this item shows a project workbook's cell or chart and updates with it. */
+export interface LiveRef { book: string; sheet: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: 'bar' | 'line' | 'pie'; title: string; w: number; h: number } }
+export interface DText { id: string; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef }
 export interface DNote { id: string; text: string; x: number; y: number }
 export interface DLink {
   id: string; a: string; b: string; label?: string; color?: string; width?: number;
@@ -29,7 +33,7 @@ export interface DInk {
 /** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
 export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; layer?: 'drawing' | 'notes' }
 /** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
-export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes' }
+export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef }
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
 export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */

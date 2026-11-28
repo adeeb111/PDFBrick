@@ -7,6 +7,7 @@ const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef
 
 export const TOOLS: ToolDef[] = [
   // Automate
+  t({ id: 'factory', label: 'Document Factory', group: 'automate', icon: 'organize', keywords: ['mail merge', 'letters', 'invoices', 'certificates', 'labels', 'spreadsheet', 'placeholders', 'fill'], load: () => import('./automate/factory') }),
   t({ id: 'workflow', label: 'Workflow Studio', group: 'automate', icon: 'organize', keywords: ['batch', 'automate', 'chain', 'many files', 'action'], needsDocument: false, load: () => import('./automate/workflow') }),
   // Organize
   t({ id: 'merge', label: 'Merge PDF', group: 'organize', icon: 'merge', keywords: ['combine', 'join', 'append'], load: () => import('./organize/merge') }),

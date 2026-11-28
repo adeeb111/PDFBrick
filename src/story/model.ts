@@ -1,0 +1,92 @@
+// A story is an ordered list of scenes (a picture, a page from a PDF, or a text card), each
+// with a caption. The same story comes out as a video, a scrolling story page or a photo book.
+export type Output = 'video' | 'scroll' | 'photo';
+export type SceneKind = 'text' | 'picture' | 'page';
+
+export interface Scene {
+  id: string;
+  kind: SceneKind;
+  /** The caption under a picture, or the heading of a text card. */
+  caption: string;
+  /** Text cards only: the lines under the heading. */
+  text: string;
+  /** Pictures and pages: a JPEG data URL, at most 2400 px on the long side. */
+  src: string;
+  /** Video: how long the scene shows. */
+  seconds: number;
+  /** Video: a slow zoom while the scene shows. */
+  zoom: boolean;
+  /** Photo book: a whole page, or half a page (two halves share a page). */
+  layout: 'full' | 'half';
+}
+
+export interface Story {
+  title: string;
+  output: Output;
+  theme: 'light' | 'dark';
+  video: '1080p' | '720p';
+  paper: 'a4' | 'letter';
+  scenes: Scene[];
+}
+
+export const uid = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export function newScene(kind: SceneKind, over: Partial<Scene> = {}): Scene {
+  return { id: uid(), kind, caption: '', text: '', src: '', seconds: kind === 'text' ? 4 : 5, zoom: kind !== 'text', layout: 'full', ...over };
+}
+
+export function newStory(): Story {
+  return {
+    title: 'My story', output: 'video', theme: 'light', video: '1080p',
+    paper: typeof navigator !== 'undefined' && navigator.language === 'en-US' ? 'letter' : 'a4',
+    scenes: [newScene('text', { caption: 'My story', text: '' })],
+  };
+}
+
+/** Removes anything the editor should not trust (a story file someone else made). */
+export function cleanStory(raw: unknown): Story {
+  const s = (raw ?? {}) as Partial<Story>;
+  const base = newStory();
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v : '').slice(0, max);
+  const scenes = Array.isArray(s.scenes) ? s.scenes.slice(0, 300).map(x => {
+    const kind: SceneKind = x?.kind === 'text' || x?.kind === 'page' ? x.kind : 'picture';
+    const src = str(x?.src, 20_000_000);
+    return newScene(kind, {
+      caption: str(x?.caption, 400), text: str(x?.text, 4000),
+      src: /^data:image\/(jpeg|png);base64,/.test(src) ? src : '',
+      seconds: Math.min(30, Math.max(1, Number(x?.seconds) || 5)), zoom: !!x?.zoom, layout: x?.layout === 'half' ? 'half' : 'full',
+    });
+  }).filter(x => x.kind === 'text' || x.src) : base.scenes;
+  return {
+    title: str(s.title, 200) || base.title,
+    output: s.output === 'scroll' || s.output === 'photo' ? s.output : 'video',
+    theme: s.theme === 'dark' ? 'dark' : 'light',
+    video: s.video === '720p' ? '720p' : '1080p',
+    paper: s.paper === 'letter' ? 'letter' : s.paper === 'a4' ? 'a4' : base.paper,
+    scenes,
+  };
+}
+
+export const totalSeconds = (s: Story) => s.scenes.reduce((a, x) => a + x.seconds, 0);
+
+// ---------------------------------------------------------------- kept on this PC between sessions
+const DB = 'pdfbrick-story', STORE = 'stories';
+function db(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+export async function loadStory(): Promise<Story | null> {
+  try {
+    const d = await db();
+    return await new Promise(res => {
+      const q = d.transaction(STORE).objectStore(STORE).get('current');
+      q.onsuccess = () => res(q.result ? cleanStory(q.result) : null); q.onerror = () => res(null);
+    });
+  } catch { return null; }
+}
+export async function keepStory(s: Story) {
+  try { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(s, 'current'); } catch { /* not fatal */ }
+}

@@ -3,6 +3,7 @@
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { icons } from '../ui/icons';
+import { listBricks, saveBrick, deleteBrick, brickBounds } from '../draw/bricks';
 import { drawings } from '../draw/store';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H } from '../draw/display';
 import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
@@ -72,6 +73,8 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="picture" title="Insert a picture or icon (or paste one)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>Templates</button>
         <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}"><b>${t.label}</b><span>${t.hint}</span></button>`).join('')}</div></div>
+      <div class="menuwrap"><button class="tool press" data-act="menu-bricks" aria-haspopup="menu" aria-expanded="false" title="Your saved bricks: draw once, use on any page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>Bricks</button>
+        <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
       <div class="sep"></div>
       <button class="tool press" data-act="blank">${icons.plus}Blank page</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-export" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>Export</button>
@@ -95,6 +98,10 @@ export function mountDraw(el: HTMLElement) {
     const a = b.dataset.act;
     if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
     if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio'); return; }
+    if (b.dataset.brick) { closeMenus(); void insertBrick(b.dataset.brick); return; }
+    if (b.dataset.brickDel) { void removeBrick(b.dataset.brickDel); return; }
+    if (b.dataset.act === 'brick-save') { closeMenus(); void saveSelectionAsBrick(); return; }
+    if (a === 'menu-bricks') void fillBricksMenu();
     if (a?.startsWith('menu-')) { toggleMenu(a.slice(5), b); return; }
     closeMenus();
     if (a === 'picture') void pickPicture();
@@ -206,6 +213,7 @@ type Drag =
   | { k: 'link'; from: DBox; start: Pt; el: SVGLineElement }
   | { k: 'erase' };
 let drag: Drag | null = null;
+let penAt = -1e9;
 
 function toPage(e: PointerEvent | MouseEvent): Pt {
   const r = svg.getBoundingClientRect();
@@ -219,7 +227,14 @@ function hitBox(p: DPage, pt: Pt): DBox | undefined {
 function wirePointer() {
   // Keep focus where the tool put it (the text being typed), not on the canvas behind it.
   svg.addEventListener('mousedown', e => e.preventDefault());
+  // A pen near the screen hovers before it touches; remember when, for palm rejection.
+  svg.addEventListener('pointermove', e => { if (e.pointerType === 'pen') penAt = e.timeStamp; }, { passive: true });
   svg.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'pen') penAt = e.timeStamp;
+    // Palm rejection: while a pen is in use, a resting hand or finger does not draw.
+    if (e.pointerType === 'touch' && e.timeStamp - penAt < 1500) return;
+    // The pen's eraser end, or its barrel button, erases.
+    if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) { svg.setPointerCapture(e.pointerId); drag = { k: 'erase' }; eraseAt(toPage(e)); return; }
     if (e.button !== 0) return;
     const pt = toPage(e), p = page(), target = (e.target as Element).closest('[data-id], [data-handle]') as SVGElement | null;
     svg.setPointerCapture(e.pointerId);
@@ -622,6 +637,34 @@ async function toEmbeddable(file: Blob): Promise<{ src: string; w: number; h: nu
   } finally { URL.revokeObjectURL(url); }
 }
 
+// ---------------------------------------------------------------- bricks (saved, reusable items)
+async function fillBricksMenu() {
+  const m = root.querySelector<HTMLElement>('[data-menu="bricks"]')!;
+  const list = await listBricks();
+  m.innerHTML = `<button role="menuitem" data-act="brick-save" ${ui.sel.size ? '' : 'disabled title="Select something on the page first"'}><b>Save selection as a brick</b><span>${ui.sel.size ? `${ui.sel.size} item${ui.sel.size === 1 ? '' : 's'} selected` : 'Select items on the page first'}</span></button>`
+    + (list.length ? list.map(k => `<div class="brow"><button role="menuitem" data-brick="${k.id}"><b>${esc(k.name)}</b><span>Add to this page</span></button><button class="iconbtn" data-brick-del="${k.id}" aria-label="Delete ${esc(k.name)}" title="Delete brick">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('')
+      : '<p class="hint" style="padding:6px 10px;margin:0">No bricks yet. Select a logo, a table or a diagram and save it here.</p>');
+}
+async function saveSelectionAsBrick() {
+  if (!ui.sel.size) return;
+  const { askForm } = await import('../app/form');
+  const v = await askForm('Save as a brick', [{ k: 'text', id: 'name', label: 'Name', value: '', placeholder: 'Company logo', required: true }], 'Save');
+  if (!v) return;
+  const b = await saveBrick(String(v.name), copyItems(page(), ui.sel));
+  toast(`Saved "${b.name}". Add it to any page from Bricks.`);
+}
+async function insertBrick(id: string) {
+  const b = (await listBricks()).find(x => x.id === id); if (!b) return;
+  const bb = brickBounds(b.clip);
+  let ids: string[] = [];
+  change(q => { ids = pasteClip(q, b.clip, pageW / 2 - (bb.x + bb.w / 2), pageH / 2 - (bb.y + bb.h / 2)); });
+  setTool('select'); ui.sel = new Set(ids); paint(); panel();
+}
+async function removeBrick(id: string) {
+  const b = (await listBricks()).find(x => x.id === id); if (!b || !confirm(`Delete the brick "${b.name}"? Pages that already use it keep their copy.`)) return;
+  await deleteBrick(id); await fillBricksMenu();
+}
+
 // ---------------------------------------------------------------- templates, exports, menus
 function insertTemplate(id: TemplateId) {
   const clip = template(id, pageW / 2, pageH / 2, ui.color);
@@ -699,6 +742,22 @@ function onKey(e: KeyboardEvent) {
   }
   if (typing || mod || e.altKey) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && ui.sel.size) { e.preventDefault(); deleteSelected(); return; }
+  // Keyboard only: Tab picks the next item on the canvas, arrows move it (Shift: 10 at a time).
+  const onCanvas = !!$('.drawstage', root)?.contains(document.activeElement);
+  if (e.key === 'Tab' && onCanvas) {
+    const p = page(), ids = [...p.boxes, ...p.texts, ...p.notes, ...p.tables, ...p.pics, ...p.ink].map(x => x.id);
+    if (!ids.length) return;
+    e.preventDefault();
+    const at = ids.indexOf([...ui.sel][0] ?? ''), next = ids[(at + (e.shiftKey ? -1 : 1) + ids.length) % ids.length];
+    select(next); return;
+  }
+  const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (arrows[e.key] && ui.sel.size && onCanvas) {
+    e.preventDefault();
+    const [dx, dy] = arrows[e.key], k = e.shiftKey ? 10 : 1;
+    change(q => Object.assign(q, movedCopy(q, dx * k, dy * k)));
+    return;
+  }
   if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
   const t = TOOLS.find(x => x.key === e.key.toLowerCase());
   if (t) { e.preventDefault(); setTool(t.id); }
@@ -741,6 +800,7 @@ function panel() {
     props = `<section><h2>${esc(box.text || 'Box')}</h2>
       <label class="frow">Shape <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).map(s => `<option ${box.shape === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <div class="frow">Colour ${sw(box.color)}</div>
+      <label class="frow" title="Clicking this box goes to that page: when presenting, and in the saved PDF">Goes to page <input data-f="go" type="number" min="1" max="${controller.current(docId()).pageCount}" step="1" value="${box.go ?? ''}" placeholder="none" style="width:72px"></label>
       <h3>Fields</h3><p class="hint">Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.</p>
       <div class="fields">${rows.map(([k, v], i) => `<div class="field"><input data-pk="${i}" value="${esc(k)}" aria-label="Field name"><input data-pv="${i}" value="${esc(v)}" aria-label="Field value"><button class="iconbtn" data-pdel="${i}" aria-label="Remove field">${icons.close}</button></div>`).join('')}</div>
       <button class="secondary press" data-padd>Add field</button>${lockRow(box.lock)}</section>`;
@@ -816,6 +876,7 @@ function wirePanel() {
     if (t.dataset.lock !== undefined && one) { change(q => { const it = [...q.boxes, ...q.tables, ...q.pics].find(x => x.id === one); if (it) it.lock = t.checked; }); return; }
     if (t.dataset.theader !== undefined && one) { change(q => { const x = q.tables.find(y => y.id === one); if (x) x.header = t.checked; }); return; }
     if (t.dataset.f === 'shape' && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.shape = t.value as Shape; });
+    if (t.dataset.f === 'go' && one) { const n = Math.round(Number(t.value)); change(q => { const b = q.boxes.find(x => x.id === one); if (b) { if (n >= 1) b.go = n; else delete b.go; } }); }
     if ((t.dataset.pk || t.dataset.pv) && one) {
       const rows = [...el.querySelectorAll<HTMLElement>('.field')].map(r => [(r.querySelector('[data-pk]') as HTMLInputElement).value.trim(), (r.querySelector('[data-pv]') as HTMLInputElement).value] as const);
       keepPanel = true;
@@ -848,7 +909,7 @@ async function addBlankPage() {
   void loadBackground();
 }
 
-async function newBlankDrawing() {
+export async function newBlankDrawing() {
   const doc = await PDFDocument.create();
   doc.addPage([842, 595]); // A4 landscape suits diagrams
   const { openFiles } = await import('../app/actions');

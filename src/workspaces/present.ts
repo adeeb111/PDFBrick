@@ -52,7 +52,14 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
     dot.hidden = false;
     dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
   };
-  const onClick = (e: MouseEvent) => go(e.clientX > innerWidth / 3 ? 1 : -1);
+  const onClick = (e: MouseEvent) => {
+    // a box that links to a page goes there; anywhere else turns the page
+    const r = stage.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+    const x = ((e.clientX - r.left) / r.width) * vb.width, y = ((e.clientY - r.top) / r.height) * vb.height;
+    const link = drawings.page(o.docId, page).boxes.find(b => b.go && Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
+    if (link) { go(link.go! - 1 - page); return; }
+    go(e.clientX > innerWidth / 3 ? 1 : -1);
+  };
   const onResize = () => void show();
 
   function end() {

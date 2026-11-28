@@ -68,6 +68,7 @@ section.block { padding: 96px 0; border-top: 1px solid var(--line); }
 .note { color: var(--ink-2); font-size: 1rem; }
 .stack { display: grid; gap: 24px; }
 .stack .shot { margin: 0; }
+.shot.wide { margin: 40px 0 0; }
 .formats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; padding: 0; list-style: none; }
 .formats li { padding: 6px 12px; border-radius: 6px; background: var(--mortar); font-size: 0.95rem; font-weight: 600; }
 
@@ -118,7 +119,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
     <nav class="links" aria-label="Page">
-      <a href="#office">Office files</a><a href="#tools">Tools</a><a href="#privacy">Privacy</a><a href="#install">Install</a>
+      <a href="#office">Office files</a><a href="#story">Story</a><a href="#tools">Tools</a><a href="#privacy">Privacy</a><a href="#install">Install</a>
       <a href="https://github.com/adeeb111/PDFBrick">GitHub</a>
     </nav>
   </div>
@@ -128,12 +129,12 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
 <section class="hero">
   <div class="wrap">
     <h1>Every PDF job, done on your own PC.</h1>
-    <p class="lede">Edit, merge, convert, redact and check PDFs. Start a blank document, presentation or spreadsheet and save it as PDF, Word, PowerPoint or Excel. Free, open source, and it installs without admin rights.</p>
+    <p class="lede">Edit, merge, convert, redact and check PDFs. Write documents, sheets and slides and save them as PDF or Office files. Turn pictures and pages into a video, a story page or a photo book. Free, open source, and it installs without admin rights.</p>
     <div class="btns">
       <a class="btn primary" href="https://github.com/adeeb111/PDFBrick"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.9 10.9 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>Get PDFBrick on GitHub</a>
       <a class="btn plain" href="#install">How to install</a>
     </div>
-    <figure class="shot"><img src="assets/home.webp" width="1800" height="1085" alt="PDFBrick showing a one-page community garden plan, with page thumbnails on the left and tools for merging, splitting and rotating pages above."></figure>
+    <figure class="shot"><img src="assets/start.webp" width="1800" height="1054" alt="The PDFBrick start screen: the brick logo, Build anything, and nine tiles: PDF, Write, Sheets, Slides, Draw, Story, Scan, Flow and Inspect."></figure>
   </div>
 </section>
 
@@ -159,14 +160,53 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
   </div>
 </section>
 
+<section class="block" id="story">
+  <div class="wrap split">
+    <div class="text">
+      <h2>Tell it as a story.</h2>
+      <p>Line up pictures, pages from any PDF and short text cards, give each a caption, then choose what to make: a video, a story page that opens in any browser, or a photo book ready to print.</p>
+      <p>The video is made on your PC. Nothing is uploaded, and there is no watermark.</p>
+      <ul class="formats" aria-label="What Story makes"><li>Video .mp4</li><li>Story page .html</li><li>Photo book .pdf</li></ul>
+    </div>
+    <figure class="shot"><img src="assets/story.webp" width="1800" height="1054" alt="The Story editor: a list of scenes on the left and a garden picture with its caption in the preview." loading="lazy"></figure>
+  </div>
+</section>
+
+<section class="block" id="ways">
+  <div class="wrap">
+    <h2>Work the way you like.</h2>
+    <figure class="shot wide"><img src="assets/terminal.webp" width="2732" height="480" alt="The Terminal panel finding garden in a PDF, replacing 2025 with 2026 and merging two files." loading="lazy"></figure>
+    <div class="trust">
+      <div><h3>Type it</h3><p>The Terminal at the bottom of the window takes commands like grep, sed, merge and rotate. It only runs PDFBrick's own tools, never Windows commands.</p></div>
+      <div><h3>Right-click it</h3><p>Open with PDFBrick, Combine into one PDF and Convert to PDF, straight from File Explorer. On Windows 11 they are under Show more options.</p></div>
+      <div><h3>Touch it or draw on it</h3><p>Touch mode makes every button finger-sized. Pinch to zoom, swipe to turn pages, and write with a pen while your hand rests on the screen.</p></div>
+      <div><h3>No mouse needed</h3><p>Press Alt to see a letter on every button, F6 to jump between areas, and arrow keys to move through tiles, pages and shapes.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="bricks">
+  <div class="wrap">
+    <h2>Build it once. Use it everywhere.</h2>
+    <div class="trust">
+      <div><h3>Bricks</h3><p>Save a logo, a signature block, a price table or a diagram once, then drop it onto any page of any file.</p></div>
+      <div><h3>Live Bricks</h3><p>Put a chart or a number from a spreadsheet into a report and a slide. Change the spreadsheet and both update.</p></div>
+      <div><h3>Document Factory</h3><p>Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.</p></div>
+      <div><h3>Projects</h3><p>Keep every file, spreadsheet and story of a piece of work together in one .brick file you can save and reopen.</p></div>
+      <div><h3>Search your folders</h3><p>Find a word or an IP address across the PDFs, Word, PowerPoint, Excel and text files in folders you choose, and open the right page.</p></div>
+      <div><h3>Templates</h3><p>Start from a report, a step-by-step guide, an infographic, a dashboard or a presentation with clickable menus.</p></div>
+    </div>
+  </div>
+</section>
+
 <section class="wall-sec" id="tools">
   <div class="wrap">
-    <h2>40 tools, laid brick by brick.</h2>
+    <h2>41 tools, laid brick by brick.</h2>
     <p>Everything you would normally upload to a website for, done here instead. Choose a group to see only its tools.</p>
     <div class="groups" role="group" aria-label="Tool groups"></div>
     <div class="wall" id="wall">
       <ul class="plain">
-        <li class="brick" data-g="automate">Workflow Studio</li>
+        <li class="brick" data-g="automate">Document Factory</li><li class="brick" data-g="automate">Workflow Studio</li>
         <li class="brick" data-g="organize">Merge PDF</li><li class="brick" data-g="organize">Split PDF</li><li class="brick" data-g="organize">Rotate pages</li><li class="brick" data-g="organize">Remove pages</li><li class="brick" data-g="organize">Extract pages</li><li class="brick" data-g="organize">Reverse page order</li><li class="brick" data-g="organize">Organize pages</li><li class="brick" data-g="organize">Remove blank pages</li><li class="brick" data-g="organize">Pages per sheet</li><li class="brick" data-g="organize">Split by bookmarks</li>
         <li class="brick" data-g="edit">Annotate PDF</li><li class="brick" data-g="edit">Add watermark</li><li class="brick" data-g="edit">Add page numbers</li><li class="brick" data-g="edit">Crop PDF</li><li class="brick" data-g="edit">Edit bookmarks</li><li class="brick" data-g="edit">Edit metadata</li><li class="brick" data-g="edit">Bates numbering</li><li class="brick" data-g="edit">Add QR code</li>
         <li class="brick" data-g="convert">Word or PowerPoint to PDF</li><li class="brick" data-g="convert">PDF to Word</li><li class="brick" data-g="convert">PDF to PowerPoint</li><li class="brick" data-g="convert">PDF to Excel</li><li class="brick" data-g="convert">Images to PDF</li><li class="brick" data-g="convert">PDF to images</li><li class="brick" data-g="convert">HTML to PDF</li><li class="brick" data-g="convert">PDF/A for archiving</li>

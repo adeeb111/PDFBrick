@@ -1,0 +1,79 @@
+// Draws one scene onto a canvas. The editor preview and the video use the same drawing, so
+// what you see while editing is what the video shows.
+import type { Scene } from './model';
+
+export const FONT = '"Inter Variable", Inter, "Segoe UI", "Noto Sans", system-ui, sans-serif';
+export const COLORS = {
+  light: { bg: '#FAF8F5', fg: '#1C1E22', muted: '#5B6270' },
+  dark: { bg: '#15171B', fg: '#F1F2F4', muted: '#A3AAB6' },
+};
+
+const images = new Map<string, Promise<ImageBitmap>>();
+/** Decoded pictures, kept while the editor is open. */
+export function bitmap(src: string): Promise<ImageBitmap> {
+  let p = images.get(src);
+  if (!p) { p = fetch(src).then(r => r.blob()).then(b => createImageBitmap(b)); images.set(src, p); }
+  return p;
+}
+export function forgetBitmaps() { images.forEach(p => void p.then(b => b.close()).catch(() => {})); images.clear(); }
+
+/** Splits text into lines that fit a width. */
+export function wrap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, text: string, width: number, maxLines = 6): string[] {
+  const out: string[] = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const t = line ? `${line} ${word}` : word;
+      if (g.measureText(t).width <= width || !line) line = t;
+      else { out.push(line); line = word; }
+    }
+    out.push(line);
+  }
+  if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] += '…'; }
+  return out;
+}
+
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/**
+ * Paints a scene. `t` runs 0→1 through the scene's time (for the slow zoom). `img` is the
+ * decoded picture for picture and page scenes.
+ */
+export function drawScene(g: Ctx, s: Scene, W: number, H: number, theme: 'light' | 'dark', t = 0, img?: ImageBitmap) {
+  const c = COLORS[theme];
+  g.save();
+  g.fillStyle = c.bg; g.fillRect(0, 0, W, H);
+  if (s.kind === 'text') {
+    const ts = Math.round(H * 0.075), bs = Math.round(H * 0.034);
+    g.font = `600 ${ts}px ${FONT}`;
+    const title = wrap(g, s.caption || ' ', W * 0.78, 3);
+    g.font = `400 ${bs}px ${FONT}`;
+    const body = s.text.trim() ? wrap(g, s.text, W * 0.66, 6) : [];
+    const blockH = title.length * ts * 1.15 + (body.length ? ts * 0.5 + body.length * bs * 1.45 : 0);
+    let y = (H - blockH) / 2 + ts * 0.9;
+    g.textAlign = 'center'; g.fillStyle = c.fg;
+    g.font = `600 ${ts}px ${FONT}`;
+    for (const l of title) { g.fillText(l, W / 2, y); y += ts * 1.15; }
+    if (body.length) {
+      y += ts * 0.5 - ts * 0.15; g.fillStyle = c.muted; g.font = `400 ${bs}px ${FONT}`;
+      for (const l of body) { g.fillText(l, W / 2, y); y += bs * 1.45; }
+    }
+  } else if (img) {
+    const z = s.zoom ? 1 + 0.07 * t : 1;
+    const k = Math.min(W / img.width, H / img.height) * z, w = img.width * k, h = img.height * k;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    if (s.caption.trim()) {
+      const cs = Math.round(H * 0.034);
+      g.font = `500 ${cs}px ${FONT}`;
+      const lines = wrap(g, s.caption, W * 0.7, 2);
+      const lw = Math.max(...lines.map(l => g.measureText(l).width)) + cs * 1.6, lh = lines.length * cs * 1.35 + cs * 0.9;
+      const x = (W - lw) / 2, y = H - lh - H * 0.05;
+      g.fillStyle = 'rgba(16,18,22,0.72)';
+      g.beginPath(); g.roundRect(x, y, lw, lh, cs * 0.45); g.fill();
+      g.fillStyle = '#FFFFFF'; g.textAlign = 'center';
+      lines.forEach((l, i) => g.fillText(l, W / 2, y + cs * 0.45 + cs * 1.02 + i * cs * 1.35));
+    }
+  }
+  g.restore();
+}

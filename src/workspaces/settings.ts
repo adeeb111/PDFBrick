@@ -16,6 +16,7 @@ export function mountSettings(el: HTMLElement) {
     const raw = opt.dataset.v!;
     (state.prefs as unknown as Record<string, unknown>)[key] = key === 'textSize' ? Number(raw) : raw;
     applyPrefs(state.prefs); savePrefs(state.prefs); renderSettings();
+    if (key === 'explorerMenu') void import('../app/native').then(n => n.setContextMenu(raw === 'on'));
   });
   renderSettings();
 }

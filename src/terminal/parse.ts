@@ -1,0 +1,56 @@
+// Plain parsing for the Terminal, kept apart from the app so it can be tested on its own.
+
+/** Splits a command line like a shell: spaces separate words, quotes keep spaces. */
+export function tokenize(line: string): string[] {
+  const out: string[] = [];
+  let cur = '', quote = '', any = false;
+  for (const ch of line.trim()) {
+    if (quote) { if (ch === quote) quote = ''; else cur += ch; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; any = true; continue; }
+    if (/\s/.test(ch)) { if (cur || any) out.push(cur); cur = ''; any = false; continue; }
+    cur += ch; any = true;
+  }
+  if (quote) throw new Error('A quote is not closed.');
+  if (cur || any) out.push(cur);
+  return out;
+}
+
+/** True when a name matches a pattern with * and ? (case ignored, like Windows). */
+export function globMatch(pattern: string, name: string): boolean {
+  const re = new RegExp('^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+  return re.test(name);
+}
+
+/** Reads s/find/replace/ with an optional g (all) and i (ignore case). Any delimiter works. */
+export function parseSed(expr: string): { find: RegExp; replace: string } {
+  if (expr.length < 4 || expr[0] !== 's') throw new Error('Write it as s/old/new/ (add g for every match on a line).');
+  const d = expr[1], parts: string[] = [];
+  let cur = '';
+  for (let i = 2; i < expr.length; i++) {
+    const ch = expr[i];
+    if (ch === '\\' && expr[i + 1] === d) { cur += d; i++; continue; }
+    if (ch === d) { parts.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  parts.push(cur);
+  if (parts.length !== 3) throw new Error('Write it as s/old/new/ (add g for every match on a line).');
+  const [find, replace, flags] = parts;
+  if (!find) throw new Error('Say what to replace: s/old/new/.');
+  if (/[^gi]/.test(flags)) throw new Error('Only the g and i flags are supported.');
+  try { return { find: new RegExp(find, flags.includes('i') ? `${flags.includes('g') ? 'g' : ''}i` : flags), replace }; }
+  catch { throw new Error(`"${find}" is not a valid pattern.`); }
+}
+
+/** A search pattern: a regular expression when it is one, otherwise the plain text. */
+export function pattern(text: string, ignoreCase: boolean): RegExp {
+  try { return new RegExp(text, ignoreCase ? 'i' : ''); }
+  catch { return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), ignoreCase ? 'i' : ''); }
+}
+
+/** The longest start shared by all words, for Tab completion. */
+export function commonStart(words: string[]): string {
+  if (!words.length) return '';
+  let p = words[0];
+  for (const w of words) while (!w.toLowerCase().startsWith(p.toLowerCase())) p = p.slice(0, -1);
+  return p;
+}
