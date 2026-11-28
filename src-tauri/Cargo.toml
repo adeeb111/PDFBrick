@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 ttf-parser = "0.25"
+tiny_http = "0.12"
 
 [profile.release]
 lto = true
