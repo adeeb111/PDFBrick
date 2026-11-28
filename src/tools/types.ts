@@ -2,9 +2,10 @@ import type { DocumentController } from '../core/controller';
 import type { Renderer } from '../engine/pdfium';
 import type { Field, FormValues } from '../app/form';
 
-export type ToolGroup = 'organize' | 'edit' | 'convert' | 'optimize' | 'protect';
+export type ToolGroup = 'automate' | 'organize' | 'edit' | 'convert' | 'optimize' | 'protect';
 
 export const GROUPS: { id: ToolGroup; label: string }[] = [
+  { id: 'automate', label: 'Automate' },
   { id: 'organize', label: 'Organize' },
   { id: 'edit', label: 'Edit' },
   { id: 'convert', label: 'Convert' },
