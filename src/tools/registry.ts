@@ -49,7 +49,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'protect', label: 'Add password', group: 'protect', icon: 'lock', keywords: ['encrypt'], load: () => import('./protect/protect') }),
   t({ id: 'unlock', label: 'Remove password', group: 'protect', icon: 'unlock', keywords: ['decrypt'], needsDocument: false, load: () => import('./protect/unlock') }),
   t({ id: 'secure-export', label: 'Secure Export', group: 'protect', icon: 'shield', keywords: ['sanitize', 'clean'], milestone: 5 }),
-  t({ id: 'compare', label: 'Compare two PDFs', group: 'protect', icon: 'compare', keywords: ['diff', 'difference'], milestone: 4 }),
+  t({ id: 'compare', label: 'Compare two PDFs', group: 'protect', icon: 'compare', keywords: ['diff', 'difference', 'changes'], needsDocument: false, load: () => import('./protect/compare') }),
 ];
 
 export const toolById = (id: string) => TOOLS.find(x => x.id === id);

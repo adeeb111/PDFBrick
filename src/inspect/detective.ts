@@ -1,0 +1,124 @@
+// PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef } from 'pdf-lib';
+import type { Renderer } from '../engine/pdfium';
+import { scanPage } from '../core/content';
+
+export type Level = 'ok' | 'note' | 'warn';
+export interface Finding { level: Level; title: string; detail: string }
+export interface Section { id: string; title: string; findings: Finding[]; rows?: string[][]; columns?: string[] }
+
+const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
+const fmtDate = (d?: Date) => (d ? d.toLocaleString() : 'not recorded');
+const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Section[]> {
+  const raw = latin1(bytes);
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  const ctx = doc.context, out: Section[] = [];
+
+  // ---- overview
+  const version = /%PDF-(\d\.\d)/.exec(raw.slice(0, 1024))?.[1] ?? '?';
+  const created = doc.getCreationDate(), modified = doc.getModificationDate();
+  const ov: Finding[] = [
+    { level: 'ok', title: `${doc.getPageCount()} pages · ${kb(bytes.length)} · PDF ${version}`, detail: [doc.getTitle() && `Title: ${doc.getTitle()}`, doc.getAuthor() && `Author: ${doc.getAuthor()}`].filter(Boolean).join(' · ') || 'No title or author recorded.' },
+    { level: 'ok', title: 'Made with', detail: [doc.getCreator() && `Creator: ${doc.getCreator()}`, doc.getProducer() && `Producer: ${doc.getProducer()}`].filter(Boolean).join(' · ') || 'Not recorded.' },
+    { level: created && modified && modified.getTime() - created.getTime() > 86400000 ? 'note' : 'ok', title: 'Dates', detail: `Created ${fmtDate(created)} · Last changed ${fmtDate(modified)}${created && modified && modified < created ? ' · The change date is before the creation date, which tools normally never write.' : ''}` },
+  ];
+  const xmp = doc.catalog.lookup(PDFName.of('Metadata'));
+  if (xmp instanceof PDFRawStream) {
+    const x = latin1(xmp.contents);
+    const xmpProducer = /<pdf:Producer>([^<]*)</.exec(x)?.[1], xmpTool = /<xmp:CreatorTool>([^<]*)</.exec(x)?.[1];
+    if (xmpProducer && doc.getProducer() && xmpProducer.trim() !== doc.getProducer()?.trim()) ov.push({ level: 'note', title: 'Two different producers recorded', detail: `Document info says "${doc.getProducer()}", the XMP metadata says "${xmpProducer}". The file was probably changed by another program after it was made.` });
+    if (xmpTool) ov.push({ level: 'ok', title: 'XMP creator tool', detail: xmpTool });
+    const hist = [...x.matchAll(/<stEvt:softwareAgent>([^<]*)</g)].map(m => m[1]);
+    if (hist.length) ov.push({ level: 'note', title: `Edit history in metadata (${hist.length} steps)`, detail: [...new Set(hist)].join(' → ') });
+  }
+  out.push({ id: 'overview', title: 'Overview', findings: ov });
+
+  // ---- revisions (incremental saves)
+  const eofs = [...raw.matchAll(/%%EOF/g)].length;
+  const sigs = await r.withDoc(bytes, async (e, d) => e.getSignatures(d).toPromise()).catch(() => []);
+  const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Saved ${eofs} times on top of itself` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
+  if (sigs.length) rev.push({ level: eofs > sigs.length ? 'warn' : 'ok', title: `${sigs.length} digital signature${sigs.length === 1 ? '' : 's'}`, detail: eofs > sigs.length ? 'The file was saved again after the last signature. What the signer saw may differ from what you see now. orkpdf does not check certificates; verify the signature in Acrobat Reader.' : 'No saves after the last signature. orkpdf does not check certificates; verify them in Acrobat Reader.' });
+  out.push({ id: 'revisions', title: 'Versions and signatures', findings: rev });
+
+  // ---- active content
+  const act: Finding[] = [];
+  let js = 0, launch = 0, uri = 0, submit = 0, openAction = !!doc.catalog.get(PDFName.of('OpenAction')), aa = !!doc.catalog.get(PDFName.of('AA'));
+  let fields = 0, xfa = false;
+  for (const [, o] of ctx.enumerateIndirectObjects()) {
+    if (!(o instanceof PDFDict)) continue;
+    const s = o.get(PDFName.of('S'))?.toString();
+    if (s === '/JavaScript' || o.get(PDFName.of('JS'))) js++;
+    if (s === '/Launch') launch++;
+    if (s === '/URI') uri++;
+    if (s === '/SubmitForm') submit++;
+    if (o.get(PDFName.of('FT'))) fields++;
+  }
+  const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
+  if (acro instanceof PDFDict && acro.get(PDFName.of('XFA'))) xfa = true;
+  const docJs = await r.withDoc(bytes, async (e, d) => e.getDocumentJavaScriptActions(d).toPromise()).catch(() => []);
+  act.push({ level: js || docJs.length ? 'warn' : 'ok', title: js || docJs.length ? `JavaScript: ${Math.max(js, docJs.length)} script${Math.max(js, docJs.length) === 1 ? '' : 's'}` : 'No JavaScript', detail: js || docJs.length ? 'Scripts can run when the file opens or when you click. orkpdf never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
+  if (openAction || aa) act.push({ level: 'note', title: 'Does something when opened', detail: 'The file asks the reader to jump somewhere or run an action as it opens.' });
+  if (launch) act.push({ level: 'warn', title: `${launch} action${launch === 1 ? '' : 's'} that open files or programs`, detail: 'A click could try to start a program. Treat this file with care.' });
+  if (submit) act.push({ level: 'note', title: `${submit} form submit action${submit === 1 ? '' : 's'}`, detail: 'Form data can be sent to a web address when you press a button.' });
+  act.push({ level: 'ok', title: `${uri} web link${uri === 1 ? '' : 's'}`, detail: 'List links shows where each one goes.' });
+  if (fields) act.push({ level: 'ok', title: `${fields} form field${fields === 1 ? '' : 's'}${xfa ? ' (XFA form)' : ''}`, detail: xfa ? 'XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.' : 'Fillable form.' });
+  const attachments = await r.withDoc(bytes, async (e, d) => e.getAttachments(d).toPromise()).catch(() => []);
+  if (attachments.length) act.push({ level: 'note', title: `${attachments.length} attached file${attachments.length === 1 ? '' : 's'}`, detail: attachments.map(a => `${a.name}${a.size ? ` (${kb(a.size)})` : ''}`).join(', ') });
+  out.push({ id: 'active', title: 'Active content', findings: act });
+
+  // ---- hidden content
+  const hid: Finding[] = [];
+  let invisible = 0, white = 0, offPage = 0, ocrPages = 0;
+  const imgRows: string[][] = [];
+  doc.getPages().forEach((p, i) => {
+    const s = scanPage(doc, p);
+    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > p.getWidth() * 0.8)) ocrPages++; }
+    white += s.whiteText; offPage += s.offPage;
+    for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
+  });
+  if (invisible) hid.push({ level: ocrPages ? 'ok' : 'warn', title: `${invisible} invisible text block${invisible === 1 ? '' : 's'}`, detail: ocrPages ? 'Most likely an OCR text layer over scanned pages (normal for searchable scans).' : 'Text that is in the file but not drawn. Search finds it and copying picks it up, but you cannot see it.' });
+  if (white) hid.push({ level: 'note', title: `${white} text block${white === 1 ? '' : 's'} in white`, detail: 'White text is invisible on a white page. It may be harmless (text on dark boxes) or hidden on purpose.' });
+  if (offPage) hid.push({ level: 'note', title: `${offPage} picture${offPage === 1 ? '' : 's'} outside the page`, detail: 'Drawn where no reader shows them.' });
+  const oc = doc.catalog.lookup(PDFName.of('OCProperties'));
+  if (oc instanceof PDFDict) {
+    const d = oc.lookup(PDFName.of('D')), off = d instanceof PDFDict ? d.lookup(PDFName.of('OFF')) : undefined;
+    const n = off instanceof PDFArray ? off.size() : 0;
+    hid.push({ level: n ? 'warn' : 'note', title: n ? `${n} hidden layer${n === 1 ? '' : 's'}` : 'Has layers', detail: n ? 'Some content is switched off and only shows when its layer is turned on.' : 'Content is split into layers; all are on.' });
+  }
+  if (doc.catalog.get(PDFName.of('OrkpdfArt'))) hid.push({ level: 'note', title: 'Edited with orkpdf', detail: 'Drawings or replaced text from orkpdf. Replaced PDF text is still in the file under its cover unless it was redacted.' });
+  if (!hid.length) hid.push({ level: 'ok', title: 'Nothing hidden found', detail: 'No invisible or white text, hidden layers or off-page pictures.' });
+  out.push({ id: 'hidden', title: 'Hidden content', findings: hid });
+
+  // ---- fonts
+  const fontRows: string[][] = [];
+  for (const [, o] of ctx.enumerateIndirectObjects()) {
+    if (!(o instanceof PDFDict) || o.get(PDFName.of('Type'))?.toString() !== '/Font') continue;
+    const sub = o.get(PDFName.of('Subtype'))?.toString().slice(1) ?? '';
+    if (sub === 'CIDFontType0' || sub === 'CIDFontType2') continue; // shown through their Type0 parent
+    let fd = o.lookup(PDFName.of('FontDescriptor'));
+    const desc = o.lookup(PDFName.of('DescendantFonts'));
+    if (!fd && desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) fd = c.lookup(PDFName.of('FontDescriptor')); }
+    const emb = fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3')));
+    const name = o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? '(unnamed)';
+    fontRows.push([name.replace(/^[A-Z]{6}\+/, ''), sub, emb ? (/^[A-Z]{6}\+/.test(name) ? 'Embedded (subset)' : 'Embedded') : sub === 'Type3' ? 'Drawn shapes' : 'Not embedded']);
+  }
+  const notEmb = fontRows.filter(f => f[2] === 'Not embedded').length;
+  out.push({ id: 'fonts', title: 'Fonts', columns: ['Font', 'Type', 'In the file'], rows: fontRows, findings: [{ level: notEmb ? 'note' : 'ok', title: `${fontRows.length} font${fontRows.length === 1 ? '' : 's'}`, detail: notEmb ? `${notEmb} not embedded: other computers will show a substitute font.` : 'All fonts travel with the file.' }] });
+
+  // ---- pictures
+  const lowRes = imgRows.filter(r => r[4] && parseInt(r[4]) < 120).length;
+  out.push({ id: 'images', title: 'Pictures', columns: ['Page', 'Pixels', 'Format', 'Shown at', 'Resolution'], rows: imgRows, findings: [{ level: lowRes ? 'note' : 'ok', title: `${imgRows.length} picture${imgRows.length === 1 ? '' : 's'} drawn`, detail: lowRes ? `${lowRes} below 120 dpi will look soft when printed.` : 'Resolution is fine for printing.' }] });
+
+  // ---- security
+  const enc = ctx.trailerInfo.Encrypt;
+  const sec: Finding[] = [];
+  if (enc) {
+    const ed = enc instanceof PDFRef ? ctx.lookup(enc) : enc;
+    const V = ed instanceof PDFDict ? (ed.get(PDFName.of('V')) as PDFNumber | undefined)?.asNumber() : undefined;
+    sec.push({ level: V && V >= 4 ? 'ok' : 'warn', title: `Encrypted (${V === 5 ? 'AES-256' : V === 4 ? 'AES-128 or RC4-128' : 'old RC4'})`, detail: V && V < 4 ? 'This old encryption is weak and easy to break.' : 'Readers need the password, or respect the permission limits.' });
+  } else sec.push({ level: 'ok', title: 'Not encrypted', detail: 'Anyone with the file can open it.' });
+  out.push({ id: 'security', title: 'Security', findings: sec });
+  return out;
+}

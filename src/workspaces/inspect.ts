@@ -1,0 +1,167 @@
+// Inspect: PDF Detective (what is inside a file), Smart compare (what changed between two
+// files or two versions) and Time Machine (every version of the open file, restorable).
+import { state, controller, renderer, refresh } from '../app/state';
+import { esc, $, toast, download } from '../app/dom';
+import { investigate, type Section } from '../inspect/detective';
+import { words, diffWords, alignPages, type Part } from '../inspect/diff';
+
+type Tab = 'detective' | 'compare' | 'history';
+let tab: Tab = 'detective';
+let root: HTMLElement;
+let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
+
+const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/>', warn: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>' };
+
+export function mountInspect(el: HTMLElement) {
+  root = el;
+  el.innerHTML = `<div class="tabs" role="tablist" aria-label="Inspect">
+      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="history">Time Machine</button></div>
+    <div class="inspect"></div>`;
+  el.querySelector('.tabs')!.addEventListener('click', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (t) { tab = t; draw(); } });
+  draw();
+}
+
+/** Opens Smart compare with two sources already chosen (Time Machine uses this). */
+export function compareWith(a: { name: string; bytes: Uint8Array }, b: { name: string; bytes: Uint8Array }) {
+  compareSrc = { a, b }; tab = 'compare';
+  state.workspace = 'inspect'; refresh('chrome', 'workspace');
+}
+
+function draw() {
+  root.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  const body = $('.inspect', root)!;
+  if (tab === 'detective') void detective(body);
+  else if (tab === 'compare') compare(body);
+  else history(body);
+}
+
+// ---------------------------------------------------------------- PDF Detective
+async function detective(body: HTMLElement) {
+  if (!state.activeDoc) { body.innerHTML = '<div class="empty"><div class="drop"><h1>PDF Detective</h1><p>Open a PDF to see what is inside it: scripts, hidden text, layers, attachments, signatures, edits, fonts and pictures.</p></div></div>'; return; }
+  const d = controller.get(state.activeDoc), rev = controller.current(d.id);
+  body.innerHTML = '<p class="hint" style="padding:24px">Looking through the file…</p>';
+  let sections: Section[];
+  try { sections = await investigate(rev.bytes, renderer); }
+  catch (e) { body.innerHTML = `<p class="hint" style="padding:24px">The file could not be examined: ${esc((e as Error).message)}</p>`; return; }
+  if (tab !== 'detective') return;
+  const worst = sections.flatMap(s => s.findings).some(f => f.level === 'warn') ? 'warn' : sections.flatMap(s => s.findings).some(f => f.level === 'note') ? 'note' : 'ok';
+  body.innerHTML = `<div class="dreport">
+    <header class="verdict ${worst}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[worst]}</svg><div><h1>${esc(d.name)}</h1>
+      <p>${worst === 'warn' ? 'Some things here need a careful look before you trust or share this file.' : worst === 'note' ? 'Nothing alarming. A few things are worth knowing.' : 'Nothing unusual found.'}</p></div>
+      <button class="secondary press" data-save>Save report</button></header>
+    ${sections.map(s => `<section class="dsec"><h2>${esc(s.title)}</h2>
+      ${s.findings.map(f => `<div class="finding ${f.level}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[f.level]}</svg><div><b>${esc(f.title)}</b><p>${esc(f.detail)}</p></div></div>`).join('')}
+      ${s.rows?.length ? `<details><summary>Show ${s.rows.length} ${s.id === 'fonts' ? 'fonts' : 'pictures'}</summary><table class="dtable"><thead><tr>${s.columns!.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : ''}
+    </section>`).join('')}</div>`;
+  body.querySelector('[data-save]')!.addEventListener('click', () => {
+    const txt = [`PDF Detective report: ${d.name}`, `Made by orkpdf on ${new Date().toLocaleString()}`, '', ...sections.flatMap(s => [`== ${s.title} ==`, ...s.findings.map(f => `[${f.level.toUpperCase()}] ${f.title}\n    ${f.detail}`), ...(s.rows ?? []).map(r => `    ${r.join(' | ')}`), ''])].join('\n');
+    download(`${d.name.replace(/\.pdf$/i, '')}-detective.txt`, new TextEncoder().encode(txt), 'text/plain');
+  });
+}
+
+// ---------------------------------------------------------------- Smart compare
+function compare(body: HTMLElement) {
+  const docs = controller.list();
+  const opt = (sel?: string) => docs.map(d => `<option value="${d.id}" ${d.id === sel ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
+  const other = docs.find(d => d.id !== state.activeDoc)?.id;
+  body.innerHTML = `<div class="cmpbar">
+      ${compareSrc.a && compareSrc.b ? `<span class="pill">${esc(compareSrc.a.name)}</span> compared with <span class="pill">${esc(compareSrc.b.name)}</span> <button class="secondary press" data-reset>Choose other files</button>`
+      : docs.length < 2 ? '<p class="hint">Open two PDFs (or use Time Machine to compare with an earlier version of this one).</p>'
+      : `<label>Original <select data-a>${opt(state.activeDoc ?? undefined)}</select></label><label>Changed <select data-b>${opt(other)}</select></label><button class="primary press" data-go>Compare</button>`}
+    </div><div class="cmpout"></div>`;
+  body.querySelector('[data-reset]')?.addEventListener('click', () => { compareSrc = { a: null, b: null }; compare(body); });
+  body.querySelector('[data-go]')?.addEventListener('click', () => {
+    const a = controller.get((body.querySelector('[data-a]') as HTMLSelectElement).value), b = controller.get((body.querySelector('[data-b]') as HTMLSelectElement).value);
+    if (a.id === b.id) { toast('Pick two different files.'); return; }
+    void runCompare(body, { name: a.name, bytes: controller.current(a.id).bytes }, { name: b.name, bytes: controller.current(b.id).bytes });
+  });
+  if (compareSrc.a && compareSrc.b) void runCompare(body, compareSrc.a, compareSrc.b);
+}
+
+interface PagePair { a: number; b: number; parts: Part[]; changes: number; visual: number }
+
+async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Array }, B: { name: string; bytes: Uint8Array }) {
+  const out = $('.cmpout', body)!;
+  out.innerHTML = '<p class="hint" style="padding:16px">Comparing…</p>';
+  const texts = async (bytes: Uint8Array) => renderer.withDoc(bytes, async (e, doc) => {
+    const t: string[] = [];
+    for (let i = 0; i < doc.pages.length; i++) t.push(await e.extractText(doc, [i]).toPromise());
+    return t;
+  });
+  const [ta, tb] = [await texts(A.bytes), await texts(B.bytes)];
+  const wa = ta.map(words), wb = tb.map(words);
+  const pairs: PagePair[] = alignPages(wa, wb).map(([a, b]) => {
+    const parts = diffWords(a >= 0 ? wa[a] : [], b >= 0 ? wb[b] : []);
+    return { a, b, parts, changes: parts.filter(p => p.k !== 'same').length, visual: 0 };
+  });
+  // visual check: pixels that differ on matched pages (catches changes in pictures and drawings)
+  await renderer.withDoc(A.bytes, (ea, da) => renderer.withDoc(B.bytes, async (eb, db) => {
+    for (const p of pairs) {
+      if (p.a < 0 || p.b < 0) continue;
+      const [x, y] = [await renderer.pixels(ea, da, p.a, 0.5), await renderer.pixels(eb, db, p.b, 0.5)];
+      if (x.width !== y.width || x.height !== y.height) { p.visual = 1; continue; }
+      let diff = 0; for (let k = 0; k < x.data.length; k += 16) if (Math.abs(x.data[k] - y.data[k]) + Math.abs(x.data[k + 1] - y.data[k + 1]) + Math.abs(x.data[k + 2] - y.data[k + 2]) > 60) diff++;
+      p.visual = diff / (x.data.length / 16);
+    }
+  }));
+  const changed = pairs.filter(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
+  out.innerHTML = `<div class="cmpgrid"><nav class="cmplist" aria-label="Pages">${pairs.map((p, i) => `<button data-i="${i}" class="${p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0 ? 'chg' : ''}">${p.a < 0 ? `<b>Added</b> page ${p.b + 1}` : p.b < 0 ? `<b>Removed</b> page ${p.a + 1}` : `Page ${p.a + 1}${p.a !== p.b ? ` → ${p.b + 1}` : ''}`}<small>${p.a < 0 || p.b < 0 ? '' : p.changes ? `${p.changes} text change${p.changes === 1 ? '' : 's'}` : p.visual > 0.0005 ? 'Looks different' : 'Same'}</small></button>`).join('')}</nav>
+    <div class="cmpview"><p class="hint">${changed.length ? `${changed.length} of ${pairs.length} pages differ. Pick a page.` : 'No differences found in text or appearance.'}</p></div></div>`;
+  const view = $('.cmpview', out)!;
+  const show = async (i: number) => {
+    const p = pairs[i];
+    out.querySelectorAll('.cmplist button').forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
+    const img = async (bytes: Uint8Array, page: number, other?: { bytes: Uint8Array; page: number }) => renderer.withDoc(bytes, async (e, doc) => {
+      const px = await renderer.pixels(e, doc, page, 1);
+      const c = new OffscreenCanvas(px.width, px.height), g = c.getContext('2d')!;
+      const data = new Uint8ClampedArray(px.data);
+      if (other) await renderer.withDoc(other.bytes, async (e2, d2) => {
+        const q = await renderer.pixels(e2, d2, other.page, 1);
+        if (q.width !== px.width || q.height !== px.height) return;
+        // tint changed pixels so the eye finds them
+        for (let k = 0; k < data.length; k += 4) if (Math.abs(data[k] - q.data[k]) + Math.abs(data[k + 1] - q.data[k + 1]) + Math.abs(data[k + 2] - q.data[k + 2]) > 60) { data[k] = 255; data[k + 1] = Math.round(data[k + 1] * 0.35); data[k + 2] = Math.round(data[k + 2] * 0.35); }
+      });
+      g.putImageData(new ImageData(data, px.width, px.height), 0, 0);
+      return URL.createObjectURL(await c.convertToBlob({ type: 'image/png' }));
+    });
+    const ua = p.a >= 0 ? await img(A.bytes, p.a) : '', ub = p.b >= 0 ? await img(B.bytes, p.b, p.a >= 0 ? { bytes: A.bytes, page: p.a } : undefined) : '';
+    view.innerHTML = `<div class="sides"><figure><figcaption>${esc(A.name)}${p.a >= 0 ? ` · page ${p.a + 1}` : ' · (no page)'}</figcaption>${ua ? `<img src="${ua}" alt="">` : '<div class="nopage">Not in this file</div>'}</figure>
+      <figure><figcaption>${esc(B.name)}${p.b >= 0 ? ` · page ${p.b + 1}` : ' · (no page)'} <span class="hint">changes in red</span></figcaption>${ub ? `<img src="${ub}" alt="">` : '<div class="nopage">Not in this file</div>'}</figure></div>
+      <div class="textdiff" aria-label="Text changes">${p.parts.length ? p.parts.map(x => x.k === 'same' ? `<span>${esc(x.s.length > 300 ? x.s.slice(0, 120) + ' … ' + x.s.slice(-120) : x.s)}</span>` : `<${x.k === 'add' ? 'ins' : 'del'}>${esc(x.s)}</${x.k === 'add' ? 'ins' : 'del'}>`).join(' ') : '<span class="hint">No text on this page.</span>'}</div>`;
+  };
+  out.querySelector('.cmplist')!.addEventListener('click', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i; if (i != null) void show(Number(i)); });
+  const first = pairs.findIndex(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
+  if (first >= 0) void show(first);
+}
+
+// ---------------------------------------------------------------- Time Machine
+function history(body: HTMLElement) {
+  if (!state.activeDoc) { body.innerHTML = '<div class="empty"><div class="drop"><h1>Time Machine</h1><p>Open a PDF. Every change you make is kept as a version you can look at, compare or go back to.</p></div></div>'; return; }
+  const d = controller.get(state.activeDoc), cur = controller.current(d.id);
+  const revs = [...d.revisions].reverse();
+  body.innerHTML = `<div class="timeline"><p class="hint">Versions are kept while the file is open (up to 30). Going back keeps the newer versions, so you can change your mind.</p>
+    <ol>${revs.map(r => `<li class="${r.id === cur.id ? 'now' : ''}"><img data-thumb="${r.id}" alt=""><div><b>${esc(r.label)}</b><small>${new Date(r.at).toLocaleTimeString()} · ${r.pageCount} page${r.pageCount === 1 ? '' : 's'} · ${Math.max(1, Math.round(r.bytes.length / 1024))} KB${r.id === d.savedRevisionId ? ' · saved' : ''}</small></div>
+      ${r.id === cur.id ? '<span class="pill">Now</span>' : `<button class="secondary press" data-cmp="${r.id}">Compare with now</button><button class="primary press" data-restore="${r.id}">Go back to this</button>`}</li>`).join('')}</ol></div>`;
+  body.onclick = e => {
+    const t = e.target as HTMLElement;
+    const restore = t.closest<HTMLElement>('[data-restore]')?.dataset.restore, cmp = t.closest<HTMLElement>('[data-cmp]')?.dataset.cmp;
+    if (restore) { controller.restore(d.id, Number(restore)); toast('Went back to that version. Newer versions are still in the list.'); history(body); }
+    if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${new Date(r.at).toLocaleTimeString()})`, bytes: r.bytes }, { name: 'Now', bytes: controller.current(d.id).bytes }); }
+  };
+  // small first-page pictures for each version
+  void (async () => {
+    for (const r of revs) {
+      const el = body.querySelector<HTMLImageElement>(`[data-thumb="${r.id}"]`);
+      if (!el) return;
+      const url = await renderer.withDoc(r.bytes, async (e, doc) => {
+        const px = await renderer.pixels(e, doc, 0, 0.18);
+        const c = new OffscreenCanvas(px.width, px.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+        return URL.createObjectURL(await c.convertToBlob({ type: 'image/png' }));
+      }).catch(() => '');
+      if (url) el.src = url;
+    }
+  })();
+}
+
+/** The toolbox's "Compare two PDFs" opens this tab. */
+export function openTab(t: Tab) { tab = t; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }

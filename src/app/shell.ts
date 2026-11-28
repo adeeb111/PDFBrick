@@ -7,6 +7,7 @@ import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
 import { mountSettings } from '../workspaces/settings';
 import { mountPlaceholder } from '../workspaces/placeholder';
 import { mountEdit, unmountEdit } from '../workspaces/edit';
+import { mountInspect } from '../workspaces/inspect';
 import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
@@ -92,7 +93,7 @@ export function mountShell(app: HTMLElement) {
     if (parts.has('chrome')) renderChrome(app);
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
     if (state.workspace === 'home') void updateHome(parts);
-    if ((state.workspace === 'draw' || state.workspace === 'edit') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
+    if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
   });
@@ -128,6 +129,7 @@ function mountWorkspace(app: HTMLElement) {
   else if (state.workspace === 'settings') mountSettings(el);
   else if (state.workspace === 'draw') mountDraw(el);
   else if (state.workspace === 'edit') mountEdit(el);
+  else if (state.workspace === 'inspect') mountInspect(el);
   else mountPlaceholder(el, state.workspace);
 }
 
