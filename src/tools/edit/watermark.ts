@@ -1,0 +1,52 @@
+import { PDFDocument, degrees } from 'pdf-lib';
+import type { ToolContext } from '../types';
+import { requireDoc } from '../organize/_shared';
+import { parsePages } from '../../app/form';
+import { Stamper } from '../_text';
+
+export async function run(ctx: ToolContext) {
+  const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount;
+  const v = await ctx.form('Add watermark', [
+    { k: 'select', id: 'kind', label: 'Watermark', value: 'text', options: [['text', 'Text'], ['image', 'Picture (logo or stamp)']] },
+    { k: 'text', id: 'text', label: 'Text', value: 'CONFIDENTIAL', placeholder: 'Any language works' },
+    { k: 'number', id: 'size', label: 'Text size', value: 60, min: 6, max: 300, unit: 'pt' },
+    { k: 'color', id: 'color', label: 'Colour', value: '#E5484D' },
+    { k: 'range', id: 'opacity', label: 'Opacity', value: 25, min: 5, max: 100, unit: '%' },
+    { k: 'select', id: 'layout', label: 'Placement', value: 'diagonal', options: [['diagonal', 'Diagonal, centre'], ['center', 'Centre'], ['tile', 'Tiled across the page'], ['top', 'Top'], ['bottom', 'Bottom']] },
+    { k: 'pages', id: 'pages', label: 'Pages', value: '', total },
+  ], 'Add watermark');
+  if (!v) return;
+  let pic: Uint8Array | null = null, picName = '';
+  if (v.kind === 'image') { const f = (await ctx.pickFiles('image/png,image/jpeg', false))[0]; if (!f) return; pic = f.bytes; picName = f.name; }
+  const pages = parsePages(String(v.pages), total);
+  await ctx.controller.apply(id, {
+    kind: 'watermark', label: `Watermark on ${pages.length} page${pages.length === 1 ? '' : 's'}`,
+    async run(bytes) {
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      const st = new Stamper(doc), op = Number(v.opacity) / 100, size = Number(v.size);
+      const img = pic ? (/\.png$/i.test(picName) || pic[0] === 0x89 ? await doc.embedPng(pic) : await doc.embedJpg(pic)) : null;
+      for (const i of pages) {
+        const page = doc.getPage(i), { w, h } = Stamper.size(page);
+        if (img) {
+          const k = Math.min((w * 0.5) / img.width, (h * 0.5) / img.height), iw = img.width * k, ih = img.height * k;
+          const at = v.layout === 'top' ? { x: (w - iw) / 2, y: h - ih - 30 } : v.layout === 'bottom' ? { x: (w - iw) / 2, y: 30 } : { x: (w - iw) / 2, y: (h - ih) / 2 };
+          // image positions are in PDF space; for rotated pages the page's own rotation is applied by readers
+          page.drawImage(img, { x: at.x, y: at.y, width: iw, height: ih, opacity: op, rotate: degrees(v.layout === 'diagonal' ? 0 : 0) });
+          continue;
+        }
+        const base = { s: String(v.text), size, color: String(v.color), opacity: op, anchor: 'middle' as const, bold: true };
+        if (v.layout === 'tile') {
+          const stamps = [];
+          for (let y = size * 1.5; y < h; y += size * 4) for (let x = (y / (size * 4)) % 2 ? w / 4 : w / 2; x < w + w / 4; x += w / 2) stamps.push({ ...base, x, y, rotate: -30, size: size * 0.6 });
+          await st.draw(page, stamps);
+        } else {
+          const y = v.layout === 'top' ? size : v.layout === 'bottom' ? h - size * 0.6 : h / 2;
+          await st.draw(page, [{ ...base, x: w / 2, y, rotate: v.layout === 'diagonal' ? -Math.atan2(h, w) * 180 / Math.PI : 0 }]);
+        }
+      }
+      await st.finish();
+      return doc.save();
+    },
+  });
+  ctx.toast('Watermark added. Undo takes it away.');
+}

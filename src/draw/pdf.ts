@@ -45,7 +45,7 @@ const hex = (c: string) => {
 const col = (c: ReturnType<typeof rgb>) => [c.red, c.green, c.blue] as const;
 
 /** Matrix from displayed page space (top-left origin, y down) to the page's PDF user space. */
-function displayMatrix(page: PDFPage): [number, number, number, number, number, number] {
+export function displayMatrix(page: PDFPage): [number, number, number, number, number, number] {
   const box = page.getMediaBox();
   const W0 = box.width, H0 = box.height, x0 = box.x, y0 = box.y;
   const r = ((page.getRotation().angle % 360) + 360) % 360;

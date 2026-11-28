@@ -1,0 +1,31 @@
+import { PdfPermissionFlag as P } from '@embedpdf/models';
+import type { ToolContext } from '../types';
+import { requireDoc, baseName } from '../organize/_shared';
+
+/** Saves an encrypted copy (AES, by PDFium). The open file stays unlocked so you can keep working. */
+export async function run(ctx: ToolContext) {
+  const id = requireDoc(ctx);
+  const v = await ctx.form('Add password', [
+    { k: 'text', id: 'user', label: 'Password to open the file', value: '', password: true, required: true },
+    { k: 'text', id: 'again', label: 'Type it again', value: '', password: true, required: true },
+    { k: 'text', id: 'owner', label: 'Separate password to change permissions (optional)', value: '', password: true },
+    { k: 'check', id: 'print', label: 'Allow printing', value: true },
+    { k: 'check', id: 'copy', label: 'Allow copying text and pictures', value: true },
+    { k: 'check', id: 'edit', label: 'Allow changes (editing, comments, forms, pages)', value: false },
+    { k: 'note', text: 'Write the password down. Nobody, including orkpdf, can open the file without it.' },
+  ], 'Save protected copy');
+  if (!v) return;
+  if (v.user !== v.again) { ctx.toast('The two passwords are different. Nothing was saved.', 'bad'); return; }
+  let flags = P.ExtractForAccessibility;
+  if (v.print) flags |= P.Print | P.PrintHighQuality;
+  if (v.copy) flags |= P.CopyContents;
+  if (v.edit) flags |= P.ModifyContents | P.ModifyAnnotations | P.FillForms | P.AssembleDocument;
+  const owner = String(v.owner) || crypto.randomUUID();
+  const out = await ctx.renderer.withDoc(ctx.controller.current(id).bytes, async (e, doc) => {
+    const ok = await e.setDocumentEncryption(doc, String(v.user), owner, flags).toPromise();
+    if (!ok) throw new Error('Encryption failed.');
+    return new Uint8Array(await e.saveAsCopy(doc).toPromise());
+  });
+  ctx.download(`${baseName(ctx.docName())}-protected.pdf`, out);
+  ctx.toast('Protected copy saved to your downloads. The file open here is unchanged.');
+}

@@ -1,0 +1,75 @@
+// A small form dialog the tools use for their options (watermark text, page numbers, DPI…).
+import { esc, $ } from './dom';
+
+export type Field =
+  | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean }
+  | { k: 'number'; id: string; label: string; value: number; min?: number; max?: number; step?: number; unit?: string }
+  | { k: 'select'; id: string; label: string; value: string; options: [string, string][] }
+  | { k: 'check'; id: string; label: string; value: boolean }
+  | { k: 'color'; id: string; label: string; value: string }
+  | { k: 'range'; id: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
+  | { k: 'pages'; id: string; label: string; value: string; total: number }
+  | { k: 'note'; text: string };
+
+export type FormValues = Record<string, string | number | boolean>;
+
+/** Shows a form; resolves to the values, or null when cancelled. */
+export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''): Promise<FormValues | null> {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'dialog-wrap';
+    const row = (f: Field) => {
+      if (f.k === 'note') return `<p class="hint">${esc(f.text)}</p>`;
+      const id = `fld-${f.id}`;
+      if (f.k === 'check') return `<label class="frow chk"><input type="checkbox" id="${id}" name="${f.id}" ${f.value ? 'checked' : ''}> ${esc(f.label)}</label>`;
+      const input = f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+        : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? 'any'}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
+        : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`
+        : f.k === 'color' ? `<input type="color" id="${id}" name="${f.id}" value="${f.value}">`
+        : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="All pages, or e.g. 1-3, 5, 8-" data-total="${f.total}">`
+        : `<input id="${id}" name="${f.id}" type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder ?? '')}" ${f.required ? 'required' : ''} autocomplete="off">`;
+      return `<label class="lbl" for="${id}">${esc(f.label)}</label>${input}`;
+    };
+    wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}
+      ${fields.map(row).join('')}
+      <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">${esc(ok)}</button></div></form>`;
+    document.body.append(wrap);
+    const form = $<HTMLFormElement>('form', wrap)!;
+    form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
+    (form.querySelector('input, select') as HTMLElement | null)?.focus();
+    const done = (v: FormValues | null) => { wrap.remove(); resolve(v); };
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const out: FormValues = {};
+      for (const f of fields) {
+        if (f.k === 'note') continue;
+        const el = form.elements.namedItem(f.id) as HTMLInputElement;
+        if (f.k === 'check') out[f.id] = el.checked;
+        else if (f.k === 'number' || f.k === 'range') out[f.id] = Number(el.value);
+        else if (f.k === 'pages') {
+          try { parsePages(el.value, f.total); } catch (err) { el.setCustomValidity((err as Error).message); el.reportValidity(); return; }
+          out[f.id] = el.value;
+        } else out[f.id] = el.value;
+      }
+      done(out);
+    });
+    form.addEventListener('input', e => (e.target as HTMLInputElement).setCustomValidity?.(''));
+    $('[data-x]', wrap)!.addEventListener('click', () => done(null));
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); });
+  });
+}
+
+/** "1-3, 5, 8-" → [0,1,2,4,7,…]; empty = all pages. 1-based in, 0-based out. */
+export function parsePages(s: string, total: number): number[] {
+  const t = s.trim();
+  if (!t) return Array.from({ length: total }, (_, i) => i);
+  const out = new Set<number>();
+  for (const part of t.split(/[,;\s]+/).filter(Boolean)) {
+    const m = /^(\d*)\s*-\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
+    if (!m) throw new Error(`"${part}" is not a page or range.`);
+    const a = Number(m[1] || 1), b = m[2] === undefined ? a : Number(m[2] || total);
+    if (a < 1 || b > total || a > b) throw new Error(`Pages go from 1 to ${total}.`);
+    for (let i = a; i <= b; i++) out.add(i - 1);
+  }
+  return [...out].sort((x, y) => x - y);
+}

@@ -1,0 +1,127 @@
+// A small PDF content-stream reader: finds where pictures are drawn (and counts what else is
+// there) by following the graphics state. Used by Rebuild (pictures in Word/PowerPoint) and
+// PDF Detective (hidden or off-page content).
+import { PDFDocument, PDFName, PDFDict, PDFRef, PDFArray, PDFRawStream, PDFStream, PDFNumber, decodePDFRawStream, type PDFPage } from 'pdf-lib';
+import { displayMatrix } from '../draw/pdf';
+
+export type M = [number, number, number, number, number, number];
+const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+const inv = (m: M): M => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; };
+const apply = (m: M, x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] });
+
+export interface PlacedImage { name: string; ref: PDFRef | null; x: number; y: number; w: number; h: number; filter: string; pxW: number; pxH: number }
+export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number }
+
+type Tok = ({ t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'other' }) & { at?: number; end?: number };
+
+function* tokens(s: string): Generator<Tok> {
+  let i = 0;
+  const n = s.length;
+  while (i < n) {
+    const c = s[i];
+    if (c === '%') { while (i < n && s[i] !== '\n' && s[i] !== '\r') i++; continue; }
+    if (c <= ' ') { i++; continue; }
+    if (c === '(') { let depth = 1; i++; while (i < n && depth) { if (s[i] === '\\') i += 2; else { if (s[i] === '(') depth++; else if (s[i] === ')') depth--; i++; } } yield { t: 'other' }; continue; }
+    if (c === '<' && s[i + 1] === '<') { i += 2; yield { t: 'other' }; continue; }
+    if (c === '>' && s[i + 1] === '>') { i += 2; yield { t: 'other' }; continue; }
+    if (c === '<') { while (i < n && s[i] !== '>') i++; i++; yield { t: 'other' }; continue; }
+    if (c === '[' || c === ']' || c === '{' || c === '}') { i++; yield { t: 'other' }; continue; }
+    if (c === '/') { let j = i + 1; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++; yield { t: 'name', v: s.slice(i + 1, j) }; i = j; continue; }
+    let j = i; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++;
+    const w = s.slice(i, j); i = j;
+    if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { yield { t: 'num', v: parseFloat(w) }; continue; }
+    if (w === 'BI') { const end = s.indexOf('EI', i); i = end < 0 ? n : end + 2; yield { t: 'op', v: 'BI', at: j - 2, end: i }; continue; }
+    yield { t: 'op', v: w, at: j - w.length, end: j };
+  }
+}
+
+function streamText(doc: PDFDocument, obj: unknown): string {
+  const o = obj instanceof PDFRef ? doc.context.lookup(obj) : obj;
+  if (o instanceof PDFArray) return o.asArray().map(x => streamText(doc, x)).join('\n');
+  if (o instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()); } catch { return ''; } }
+  if (o instanceof PDFStream) { try { return new TextDecoder('latin1').decode((o as unknown as { getContents(): Uint8Array }).getContents()); } catch { return ''; } }
+  return '';
+}
+
+const lookupDict = (doc: PDFDocument, o: unknown): PDFDict | undefined => { const v = o instanceof PDFRef ? doc.context.lookup(o) : o; return v instanceof PDFDict ? v : undefined; };
+
+/** Reads one page. Image boxes come back in displayed page space (top-left origin, y down, points). */
+export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
+  const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0 };
+  const toDisplay = inv(displayMatrix(page));
+  const { width: W, height: H } = page.getSize(), rot = page.getRotation().angle % 180 !== 0;
+  const DW = rot ? H : W, DH = rot ? W : H;
+  const resources = page.node.Resources();
+  const run = (src: string, res: PDFDict | undefined, ctm0: M, depth: number) => {
+    let ctm = ctm0;
+    const stack: { ctm: M; tr: number; white: boolean }[] = [];
+    let tr = 0, white = false;
+    const nums: number[] = [];
+    let lastName = '';
+    for (const tk of tokens(src)) {
+      if (tk.t === 'num') { nums.push(tk.v); continue; }
+      if (tk.t === 'name') { lastName = tk.v; continue; }
+      if (tk.t === 'other') { continue; }
+      out.ops++;
+      const op = tk.v, a = nums.splice(0);
+      if (op === 'q') stack.push({ ctm, tr, white });
+      else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, tr, white } = s); }
+      else if (op === 'cm' && a.length >= 6) ctm = mul(a.slice(-6) as M, ctm);
+      else if (op === 'Tr' && a.length) tr = a[a.length - 1];
+      else if (op === 'g' || op === 'rg' || op === 'k') white = op === 'k' ? a.every(v => v === 0) : a.length > 0 && a.every(v => v >= 0.97);
+      else if (op === 'Tj' || op === 'TJ' || op === "'" || op === '"') { out.textOps++; if (tr === 3 || tr === 7) out.invisibleText++; else if (white) out.whiteText++; }
+      else if (op === 'Do' && lastName) {
+        const xo = lookupDict(doc, lookupDict(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(lastName)));
+        const ref = lookupDict(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(lastName));
+        const stream = ref instanceof PDFRef ? doc.context.lookup(ref) : null;
+        const dict = stream instanceof PDFStream ? stream.dict : xo;
+        const sub = dict?.get(PDFName.of('Subtype'))?.toString();
+        if (sub === '/Image') {
+          const full = mul(ctm, toDisplay);
+          const pts = [apply(full, 0, 0), apply(full, 1, 0), apply(full, 0, 1), apply(full, 1, 1)];
+          const x1 = Math.min(...pts.map(p => p.x)), x2 = Math.max(...pts.map(p => p.x)), y1 = Math.min(...pts.map(p => p.y)), y2 = Math.max(...pts.map(p => p.y));
+          const f = dict!.get(PDFName.of('Filter'));
+          const box = { name: lastName, ref: ref instanceof PDFRef ? ref : null, x: x1, y: y1, w: x2 - x1, h: y2 - y1, filter: (f instanceof PDFArray ? f.get(f.size() - 1) : f)?.toString().slice(1) ?? '', pxW: (dict!.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber() ?? 0, pxH: (dict!.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber() ?? 0 };
+          if (x2 < 0 || y2 < 0 || x1 > DW || y1 > DH) out.offPage++; else out.images.push(box);
+        } else if (sub === '/Form' && depth < 4 && stream) {
+          out.forms++;
+          const mtx = (dict!.get(PDFName.of('Matrix')) as PDFArray | undefined)?.asArray().map(x => (x as PDFNumber).asNumber()) as M | undefined;
+          run(streamText(doc, stream), lookupDict(doc, dict!.get(PDFName.of('Resources'))) ?? res, mtx ? mul(mtx, ctm) : ctm, depth + 1);
+        }
+      }
+    }
+  };
+  run(streamText(doc, page.node.get(PDFName.of('Contents'))), resources, [1, 0, 0, 1, 0, 0], 0);
+  return out;
+}
+
+/** The content stream with every text object (BT … ET) taken out: the page's art without its words. */
+export function withoutTextBlocks(src: string): string {
+  let out = '', from = 0, bt = -1;
+  for (const tk of tokens(src)) {
+    if (tk.t !== 'op') continue;
+    if (tk.v === 'BT' && bt < 0) bt = tk.at!;
+    else if (tk.v === 'ET' && bt >= 0) { out += src.slice(from, bt); from = tk.end!; bt = -1; }
+  }
+  return out + src.slice(from);
+}
+
+/** A copy of the PDF where pages (and their form XObjects) draw no text. Used for look-alike backgrounds. */
+export async function stripText(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
+  for (const page of doc.getPages()) {
+    const src = streamText(doc, page.node.get(PDFName.of('Contents')));
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(enc(withoutTextBlocks(src)))));
+  }
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype'))?.toString() === '/Form') {
+      const nd = obj.dict.clone(doc.context);
+      nd.delete(PDFName.of('Filter')); nd.delete(PDFName.of('DecodeParms')); nd.delete(PDFName.of('Length'));
+      const fs = doc.context.flateStream(enc(withoutTextBlocks(streamText(doc, obj))), {});
+      for (const [k, v] of nd.entries()) fs.dict.set(k, v);
+      doc.context.assign(ref, fs);
+    }
+  }
+  return doc.save();
+}
