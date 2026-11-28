@@ -6,6 +6,8 @@ import { mountHome, updateHome } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
 import { mountSettings } from '../workspaces/settings';
 import { mountPlaceholder } from '../workspaces/placeholder';
+import { mountDraw, unmountDraw } from '../workspaces/draw';
+import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
 
 const TABS: { id: Workspace; label: string }[] = [
@@ -82,13 +84,14 @@ export function mountShell(app: HTMLElement) {
   });
 
   window.addEventListener('beforeunload', e => {
-    if (controller.list().some(d => controller.isDirty(d.id))) e.preventDefault();
+    if (controller.list().some(d => controller.isDirty(d.id) || drawings.isDirty(d.id))) e.preventDefault();
   });
 
   onRefresh(parts => {
     if (parts.has('chrome')) renderChrome(app);
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
     if (state.workspace === 'home') void updateHome(parts);
+    if (state.workspace === 'draw' && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
   });
@@ -98,7 +101,7 @@ export function mountShell(app: HTMLElement) {
 function renderChrome(app: HTMLElement) {
   $('.filetabs', app)!.innerHTML = controller.list().map(d =>
     `<div class="filetab" role="tab" data-doc="${d.id}" aria-selected="${d.id === state.activeDoc}" title="${esc(d.name)}">
-      ${controller.isDirty(d.id) ? '<span class="dot" aria-label="Unsaved changes"></span>' : ''}<span>${esc(d.name)}</span>
+      ${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '<span class="dot" aria-label="Unsaved changes"></span>' : ''}<span>${esc(d.name)}</span>
       <button class="iconbtn" data-close-doc="${d.id}" aria-label="Close ${esc(d.name)}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const slot = $('.banner-slot', app)!;
@@ -112,6 +115,7 @@ function mountWorkspace(app: HTMLElement) {
   const el = document.createElement('div');
   el.className = 'ws';
   old.replaceWith(el);
+  if (mounted === 'draw') unmountDraw();
   mounted = state.workspace;
   const hasDocs = controller.list().length > 0;
   if (state.workspace === 'home') {
@@ -120,6 +124,7 @@ function mountWorkspace(app: HTMLElement) {
     void updateHome(new Set(['doc', 'search']));
   } else if (state.workspace === 'tools') { mountToolbox(el); updateToolbox(); }
   else if (state.workspace === 'settings') mountSettings(el);
+  else if (state.workspace === 'draw') mountDraw(el);
   else mountPlaceholder(el, state.workspace);
 }
 
