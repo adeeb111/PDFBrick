@@ -12,6 +12,7 @@ export function mountSettings(el: HTMLElement) {
     const el = e.target as HTMLElement;
     if (el.closest('[data-back]')) { state.workspace = 'home'; refresh('chrome', 'workspace', 'doc'); return; }
     if (el.closest('[data-report]')) { void import('../onboard/report').then(m => m.reportProblem()); return; }
+    if (el.closest('[data-limits]')) { void import('../onboard/limits').then(m => m.openLimits()); return; }
     if (el.closest('[data-news]')) { void import('../onboard/whatsnew').then(m => m.openNews()); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/lessons').then(m => m.openLessons()); return; }
     const vw = el.closest<HTMLElement>('[data-setview]')?.dataset.setview;
@@ -53,6 +54,6 @@ export function renderSettings() {
         <div class="seg" role="radiogroup" aria-label="${k.label} pack"><button role="radio" data-key="${k.key}" data-v="on" aria-checked="${p[k.key] === 'on'}">On</button><button role="radio" data-key="${k.key}" data-v="off" aria-checked="${p[k.key] !== 'on'}">Off</button></div></div>`).join('')}</div>
       <h1 class="packs-h">More</h1>
       <div class="grid2">${OPTIONS.slice(1).filter(o => o.key !== 'explorerMenu' || '__TAURI_INTERNALS__' in window).map(seg).join('')}</div>
-      <div class="about-line"><span class="hint">PDFBrick ${__APP_VERSION__}</span><button class="lnk" data-news>What's new</button><button class="lnk" data-report>Report a problem</button><button class="lnk" data-learn>Learn PDFBrick</button></div>
+      <div class="about-line"><span class="hint">PDFBrick ${__APP_VERSION__}</span><button class="lnk" data-news>What's new</button><button class="lnk" data-limits>Known limits</button><button class="lnk" data-report>Report a problem</button><button class="lnk" data-learn>Learn PDFBrick</button></div>
     </div></main></div>`;
 }

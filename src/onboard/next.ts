@@ -83,3 +83,22 @@ export async function renderNext(slot: HTMLElement) {
   };
 }
 
+
+/** The same strip for a workbook (Sheets is its own window): Live, Chart and Used in are what join it to the pages. */
+export function mountWorkbookNext(slot: HTMLElement, bookId: string, name: string, act: (c: 'live' | 'chart' | 'usedin') => void) {
+  if (isOff() || closed.has(bookId)) { slot.innerHTML = ''; return; }
+  const steps: { c: 'live' | 'chart' | 'usedin'; label: string; hint: string }[] = [
+    { c: 'live', label: 'Put a value on a page', hint: 'Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes' },
+    { c: 'chart', label: 'Chart the selection', hint: 'Select cells with their headings first' },
+    { c: 'usedin', label: 'Where it is used', hint: 'Every page that shows a value or chart from this workbook' },
+  ];
+  slot.innerHTML = `<div class="nextbar" role="region" aria-label="Next steps"><span class="nb-lead">Next with <b>${esc(name)}</b></span>
+    ${steps.map(s => `<button class="nb-step press" data-wstep="${s.c}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
+    <div class="spacer"></div><button class="iconbtn nb-x" data-x aria-label="Close these suggestions"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
+  slot.onclick = e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-x]')) { closed.add(bookId); slot.innerHTML = ''; return; }
+    const c = t.closest<HTMLElement>('[data-wstep]')?.dataset.wstep as 'live' | 'chart' | 'usedin' | undefined;
+    if (c) act(c);
+  };
+}

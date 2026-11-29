@@ -4,7 +4,7 @@
 import { esc } from '../app/dom';
 import { state, controller } from '../app/state';
 
-interface Hit { kind: 'Tool' | 'Open file' | 'Recent' | 'Lesson'; label: string; sub: string; run: () => unknown }
+interface Hit { kind: 'Tool' | 'Open file' | 'Recent' | 'Workbook' | 'Lesson'; label: string; sub: string; run: () => unknown }
 const MAX = 5;
 
 async function hits(q: string): Promise<Hit[]> {
@@ -14,8 +14,15 @@ async function hits(q: string): Promise<Hit[]> {
   const tools = findTools(s).slice(0, MAX).map<Hit>(t => ({ kind: 'Tool', label: t.label, sub: t.keywords.slice(0, 3).join(', '), run: () => A.runTool(t.id) }));
   const open = controller.list().filter(d => d.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(d => ({ kind: 'Open file', label: d.name, sub: d.id === state.activeDoc ? 'open now' : 'switch to it', run: () => A.switchDoc(d.id) }));
   const recent = N.isTauri() ? N.recentFiles().filter(r => r.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(r => ({ kind: 'Recent', label: r.name, sub: r.path, run: async () => { const f = await N.readPaths([r.path]); if (f.length) await A.openFiles(f); } })) : [];
+  // Brick Graph: a project workbook by name, or "used" / "where", answers where its values are shown
+  const P = await import('../project/project'), books = P.currentProject()?.books ?? [];
+  const asksWhere = /\b(used|uses|where|live|linked)\b/.test(s);
+  const workbooks = books.filter(b => asksWhere || b.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(b => {
+    const uses = P.usesOf(b.id), docs = [...new Set(uses.map(u => u.doc))];
+    return { kind: 'Workbook', label: `Where ${b.name} is used`, sub: uses.length ? `${uses.length} on ${docs.slice(0, 2).join(', ')}${docs.length > 2 ? ` and ${docs.length - 2} more` : ''}` : 'not on any page yet', run: async () => (await import('../office/sheet')).openSheet(undefined, b, { usedIn: true }) };
+  });
   const lessons = L.LESSONS.filter(l => `${l.title} ${l.text}`.toLowerCase().includes(s)).slice(0, 2).map<Hit>(l => ({ kind: 'Lesson', label: l.title, sub: l.try, run: l.run }));
-  return [...open, ...tools, ...recent, ...lessons];
+  return [...open, ...workbooks, ...tools, ...recent, ...lessons];
 }
 
 /** Makes the header search box the place to find anything. `textSearch` is what Enter did before: search the text. */

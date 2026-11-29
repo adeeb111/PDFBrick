@@ -8,20 +8,29 @@ export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode
 /** The last few problems PDFBrick showed, for Report a problem (only if the person ticks to include them). */
 export const recentProblems: string[] = [];
 
-export function toast(message: string, kind: 'ok' | 'bad' = 'ok') {
+export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { label: string; run: () => void }) {
   if (kind === 'bad') { recentProblems.push(`${new Date().toISOString().slice(11, 19)} ${message}`); if (recentProblems.length > 8) recentProblems.shift(); }
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }
   const el = document.createElement('div');
   el.className = `toast ${kind === 'bad' ? 'bad' : ''}`;
   el.textContent = message;
+  // a toast with a next step stays a little longer, and holds still while the pointer is on it
+  let hold = false;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-act press'; b.textContent = action.label;
+    b.onclick = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); action.run(); };
+    el.append(b);
+    el.onpointerenter = () => { hold = true; }; el.onpointerleave = () => { hold = false; };
+  }
   box.append(el);
   // Timer pauses while the window is hidden, so a message is never missed.
-  let left = kind === 'bad' ? 6000 : 3500;
+  let left = (kind === 'bad' ? 6000 : 3500) + (action ? 3000 : 0);
   let last = Date.now();
   const tick = () => {
     const now = Date.now();
-    if (!document.hidden) left -= now - last;
+    if (!document.hidden && !hold) left -= now - last;
     last = now;
     if (left <= 0) { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); }
     else setTimeout(tick, 250);

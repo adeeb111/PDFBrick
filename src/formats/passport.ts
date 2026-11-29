@@ -27,6 +27,14 @@ export function keepPassport(p: Passport) {
   list.slice(8).forEach(x => { delete x.bytes; });
   list.splice(MAX);
   document.dispatchEvent(new CustomEvent('pdfbrick-passport'));
+  if (!p.failed && p.into) void note(p);
+}
+
+/** After an import, one short line saying what the file became, with a way to its passport. */
+async function note(p: Passport) {
+  const [{ toast }, { showImports }] = await Promise.all([import('../app/dom'), import('../workspaces/inspect')]);
+  const left = p.left.length ? ` Some parts were left out (${p.left.length}).` : '';
+  toast(`${p.file} opened as ${p.into.replace(/^(A|The) /, w => w.toLowerCase())}.${left}`, 'ok', { label: 'See what came in', run: () => showImports(p.id) });
 }
 
 export const passports = () => list as readonly Passport[];
@@ -34,7 +42,7 @@ export const passports = () => list as readonly Passport[];
 const kb = (n: number) => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 /** The passport as plain text, for a ticket or a mail. */
-export function passportText(p: Passport, sha?: string): string {
+export function passportText(p: Passport, sha?: string, limits: string[] = []): string {
   const lines = [`${p.file}`, `Kind: ${p.kind}`, `Size: ${kb(p.size)}`, ...(sha ? [`SHA-256: ${sha}`] : []), `Opened: ${new Date(p.at).toLocaleString()}`];
   if (p.failed) lines.push(`Could not be opened: ${p.failed}`);
   else lines.push(`Opened as: ${p.into}`, 'Original: not changed (what you save is a new file)');
@@ -42,6 +50,7 @@ export function passportText(p: Passport, sha?: string): string {
   if (p.imported.length) lines.push('', 'Came in:', ...p.imported.map(x => `- ${x}`));
   if (p.left.length) lines.push('', 'Left out or cut short:', ...p.left.map(x => `- ${x}`));
   if (p.notes.length) lines.push('', 'Notes:', ...p.notes.map(x => `- ${x}`));
+  if (limits.length) lines.push('', 'Known limits for this kind of file:', ...limits.map(x => `- ${x}`));
   return lines.join('\n');
 }
 
