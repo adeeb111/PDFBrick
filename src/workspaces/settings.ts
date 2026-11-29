@@ -54,6 +54,6 @@ export function renderSettings() {
         <div class="seg" role="radiogroup" aria-label="${k.label} pack"><button role="radio" data-key="${k.key}" data-v="on" aria-checked="${p[k.key] === 'on'}">On</button><button role="radio" data-key="${k.key}" data-v="off" aria-checked="${p[k.key] !== 'on'}">Off</button></div></div>`).join('')}</div>
       <h1 class="packs-h">More</h1>
       <div class="grid2">${OPTIONS.slice(1).filter(o => o.key !== 'explorerMenu' || '__TAURI_INTERNALS__' in window).map(seg).join('')}</div>
-      <div class="about-line"><span class="hint">PDFBrick ${__APP_VERSION__}</span><button class="lnk" data-news>What's new</button><button class="lnk" data-limits>Known limits</button><button class="lnk" data-report>Report a problem</button><button class="lnk" data-learn>Learn PDFBrick</button></div>
+      <div class="about-line"><span class="hint" title="The build this is: say it when reporting a problem">PDFBrick ${__APP_VERSION__} (${__APP_BUILD__})</span><button class="lnk" data-news>What's new</button><button class="lnk" data-limits>Known limits</button><button class="lnk" data-report>Report a problem</button><button class="lnk" data-learn>Learn PDFBrick</button></div>
     </div></main></div>`;
 }
