@@ -3,6 +3,8 @@
 // npm run formats   (node strips the types; the registry has no imports)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FORMATS, ALL_EXTS, BY_CONTENT } from '../src/formats/registry.ts';
+import { ABOUT } from '../src/tools/about.ts';
+import { toolIcons } from '../src/ui/tool-icons.ts';
 
 export function rustList(): string {
   return `pub const OPENS: &[&str] = &[${ALL_EXTS.map(e => `"${e}"`).join(', ')}];\n/// Opened only when the contents say what they are (never in Explorer's menu).\npub const BY_CONTENT: &[&str] = &[${BY_CONTENT.map(e => `"${e}"`).join(', ')}];`;
@@ -19,11 +21,26 @@ export function siteTable(): string {
       <!-- formats:end -->`;
 }
 
+/** The website's tool wall, from the tool registry (read as text: it imports app state), with each tool's icon and
+ *  its one-line description for the ?. */
+export function siteTools(): string {
+  const src = readFileSync('src/tools/registry.ts', 'utf8');
+  const tools = [...src.matchAll(/t\(\{ id: '([^']+)', label: '([^']+)', group: '([^']+)', icon: '([^']+)'/g)].map(m => ({ id: m[1], label: m[2], group: m[3], icon: m[4] }));
+  const attr = (x: string) => esc(x).replace(/"/g, '&quot;');
+  const li = tools.map(t => `<li class="brick" data-g="${t.group}" data-d="${attr(ABOUT[t.id] ?? '')}"><svg viewBox="0 0 24 24" aria-hidden="true">${toolIcons[t.icon] ?? ''}</svg><span>${esc(t.label)}</span></li>`);
+  return `<!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
+      <ul class="plain">
+        ${li.join('\n        ')}
+      </ul>
+      <!-- tools:end -->`;
+}
+
 if (process.argv[1]?.endsWith('formats.ts')) {
   const rs = 'src-tauri/src/files.rs', site = 'site/index.html';
   writeFileSync(rs, readFileSync(rs, 'utf8').replace(/pub const OPENS: &\[&str\] = &\[[^\]]*\];(\n\/\/\/ Opened only[^\n]*\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rustList()));
   const html = readFileSync(site, 'utf8');
   if (!/<!-- formats:start[\s\S]*?<!-- formats:end -->/.test(html)) throw new Error('site/index.html has no formats markers');
-  writeFileSync(site, html.replace(/<!-- formats:start[\s\S]*?<!-- formats:end -->/, siteTable()));
+  if (!/<!-- tools:start[\s\S]*?<!-- tools:end -->/.test(html)) throw new Error('site/index.html has no tools markers');
+  writeFileSync(site, html.replace(/<!-- formats:start[\s\S]*?<!-- formats:end -->/, siteTable()).replace(/<!-- tools:start[\s\S]*?<!-- tools:end -->/, siteTools()));
   console.log(`${FORMATS.length} formats, ${ALL_EXTS.length} extensions written`);
 }

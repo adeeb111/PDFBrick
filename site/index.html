@@ -40,7 +40,10 @@ p { margin: 0; max-width: 62ch; }
 .lede { font-size: clamp(1.15rem, 1.6vw, 1.35rem); color: var(--ink-2); max-width: 56ch; }
 
 header.top { padding: 22px 0; }
-header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header.top .wrap { display: flex; align-items: center; gap: 16px; }
+header.top nav.links { margin-left: auto; }
+.btn.small { padding: 9px 14px; font-size: 0.95rem; }
+header.top .btn.small { margin-left: 8px; }
 .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 800; font-stretch: 115%; font-size: 1.25rem; letter-spacing: -0.01em; }
 .mark img { width: 32px; height: 32px; }
 .mark:hover { color: var(--ink); }
@@ -55,7 +58,8 @@ nav.links a:hover { color: var(--brick); }
 .btn.primary:hover { background: var(--brick-dark); color: #fff; }
 .btn.plain { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .btn.plain:hover { background: var(--mortar); color: var(--ink); }
-.btn svg { width: 20px; height: 20px; }
+.btn svg { width: 20px; height: 20px; flex: none; }
+.aside { margin-top: 18px; font-size: 1rem; color: var(--ink-2); }
 
 .hero { padding: 56px 0 0; }
 .hero p.lede { margin-top: 28px; }
@@ -85,7 +89,17 @@ section.block { padding: 96px 0; border-top: 1px solid var(--line); }
 .groups button span { font-weight: 400; opacity: 0.7; margin-left: 4px; }
 .wall { display: grid; gap: 6px; }
 .course { display: flex; gap: 6px; }
-.brick { min-height: 60px; padding: 10px 14px; border-radius: 3px; background: var(--brick); color: #fff; font-size: 0.98rem; font-weight: 600; font-stretch: 104%; line-height: 1.25; display: flex; align-items: center; transition: opacity 220ms ease; }
+.brick { position: relative; min-height: 64px; padding: 10px 34px 10px 12px; border-radius: 3px; background: var(--brick); color: #fff; font-size: 0.98rem; font-weight: 600; font-stretch: 104%; line-height: 1.25; display: flex; align-items: center; gap: 10px; transition: opacity 220ms ease; }
+.brick > svg { flex: none; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; opacity: 0.92; }
+.brick .q { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: rgba(255,255,255,0.78); cursor: help; transition: color 150ms ease, transform 160ms var(--ease-out); }
+.brick .q svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.brick .q:active { transform: scale(0.92); }
+.brick .q:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .brick .q:hover { color: #fff; } }
+.tip { position: fixed; z-index: 10; max-width: 280px; padding: 9px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 0.92rem; line-height: 1.45; box-shadow: 0 8px 20px -6px rgba(35,38,43,0.4); pointer-events: none; opacity: 0; transform: scale(0.97); transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out); }
+.tip.on { opacity: 1; transform: none; }
+.tip.instant { transition: none; }
+@media (prefers-reduced-motion: reduce) { .tip { transform: none; } }
 .brick.half, .brick.fill { background: #B5503C; }
 .wall ul.plain { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -114,6 +128,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
   .facts { grid-template-columns: 1fr; gap: 28px; padding: 56px 0 72px; }
   section.block, .wall-sec { padding: 72px 0; }
   nav.links { display: none; }
+  header.top .btn.small { margin-left: auto; }
   .shot { margin-top: 44px; }
 }
 .fmtwrap { overflow-x: auto; margin-top: 32px; }
@@ -147,6 +162,7 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
       <a href="#office">Office files</a><a href="#story">Story</a><a href="#tools">Tools</a><a href="#privacy">Privacy</a><a href="#install">Install</a>
       <a href="https://github.com/adeeb111/PDFBrick">GitHub</a>
     </nav>
+    <a class="btn small plain" href="app/">Try it in your browser</a>
   </div>
 </header>
 
@@ -157,9 +173,10 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
     <p class="lede">Edit, merge, convert, redact and check PDFs. Write documents, sheets and slides and save them as PDF or Office files. Turn pictures and pages into a video, a story page or a photo book. Free, open source, and it installs without admin rights.</p>
     <div class="btns">
       <a class="btn primary" href="https://github.com/adeeb111/PDFBrick"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.9 10.9 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>Get PDFBrick on GitHub</a>
-      <a class="btn plain" href="#install">How to install</a>
+      <a class="btn plain" href="app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>Try it in your browser</a>
     </div>
-    <figure class="shot"><img src="assets/start.webp" width="1800" height="1054" alt="The PDFBrick start screen: the brick logo, Build anything, and nine tiles: PDF, Write, Sheets, Slides, Draw, Story, Scan, Flow and Inspect."></figure>
+    <p class="aside">Nothing to install to try it: PDFBrick Web runs in the browser, and your files stay on your device. For Windows, <a href="#install">see how to install</a>.</p>
+    <figure class="shot"><img src="assets/tools.webp" width="1800" height="1055" alt="The PDFBrick Tools screen: tools such as Compress PDF, Merge PDF, Document Factory and Rotate pages, each with its icon, a star for favourites and a ? that explains it."></figure>
   </div>
 </section>
 
@@ -295,14 +312,53 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
     <p>Everything you would normally upload to a website for, done here instead. Choose a group to see only its tools.</p>
     <div class="groups" role="group" aria-label="Tool groups"></div>
     <div class="wall" id="wall">
+      <!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
       <ul class="plain">
-        <li class="brick" data-g="automate">Document Factory</li><li class="brick" data-g="automate">Workflow Studio</li>
-        <li class="brick" data-g="organize">Merge PDF</li><li class="brick" data-g="organize">Split PDF</li><li class="brick" data-g="organize">Rotate pages</li><li class="brick" data-g="organize">Remove pages</li><li class="brick" data-g="organize">Extract pages</li><li class="brick" data-g="organize">Reverse page order</li><li class="brick" data-g="organize">Organize pages</li><li class="brick" data-g="organize">Remove blank pages</li><li class="brick" data-g="organize">Pages per sheet</li><li class="brick" data-g="organize">Split by bookmarks</li>
-        <li class="brick" data-g="edit">Annotate PDF</li><li class="brick" data-g="edit">Add watermark</li><li class="brick" data-g="edit">Add page numbers</li><li class="brick" data-g="edit">Crop PDF</li><li class="brick" data-g="edit">Edit bookmarks</li><li class="brick" data-g="edit">Edit metadata</li><li class="brick" data-g="edit">Bates numbering</li><li class="brick" data-g="edit">Add QR code</li>
-        <li class="brick" data-g="convert">Word or PowerPoint to PDF</li><li class="brick" data-g="convert">PDF to Word</li><li class="brick" data-g="convert">PDF to PowerPoint</li><li class="brick" data-g="convert">PDF to Excel</li><li class="brick" data-g="convert">Paper to Data</li><li class="brick" data-g="convert">Images to PDF</li><li class="brick" data-g="convert">PDF to images</li><li class="brick" data-g="convert">HTML to PDF</li><li class="brick" data-g="convert">PDF/A for archiving</li><li class="brick" data-g="convert">Photo details</li>
-        <li class="brick" data-g="optimize">Compress PDF</li><li class="brick" data-g="optimize">Repair PDF</li><li class="brick" data-g="optimize">Make searchable (OCR)</li><li class="brick" data-g="optimize">Clean up scans</li><li class="brick" data-g="optimize">Tables to Excel</li><li class="brick" data-g="optimize">Extract images</li><li class="brick" data-g="optimize">Extract attachments</li><li class="brick" data-g="optimize">List links</li>
-        <li class="brick" data-g="protect">Redact</li><li class="brick" data-g="protect">Add password</li><li class="brick" data-g="protect">Remove password</li><li class="brick" data-g="protect">Secure Export</li><li class="brick" data-g="protect">Compare two PDFs</li>
+        <li class="brick" data-g="automate" data-d="Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h9l3 3v12H8z"/><path d="M4 7v14h11"/><path d="M11 10h6M11 14h4"/></svg><span>Document Factory</span></li>
+        <li class="brick" data-g="automate" data-d="Chain tools into steps, such as merge then compress then add a password, and run them on many files at once."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v5H4zM14 15h6v5h-6zM7 9v4h10v2"/></svg><span>Workflow Studio</span></li>
+        <li class="brick" data-g="convert" data-d="Camera, lens, exposure, and when and where each photo was taken, as rows in a sheet. Photos are only read."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Photo details</span></li>
+        <li class="brick" data-g="organize" data-d="Join several PDFs into one, in the order you choose."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6H8zM8 15h8v6H8z"/><path d="M12 9v6"/></svg><span>Merge PDF</span></li>
+        <li class="brick" data-g="organize" data-d="Cut one PDF into several smaller files."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4z"/></svg><span>Split PDF</span></li>
+        <li class="brick" data-g="organize" data-d="Turn pages a quarter or half turn so they read the right way up."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg><span>Rotate pages</span></li>
+        <li class="brick" data-g="organize" data-d="Delete the pages you pick."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Remove pages</span></li>
+        <li class="brick" data-g="organize" data-d="Copy the pages you pick into a new PDF. The original keeps them."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M9 14l3 3 3-3"/></svg><span>Extract pages</span></li>
+        <li class="brick" data-g="organize" data-d="Put the pages in the opposite order, last page first."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></svg><span>Reverse page order</span></li>
+        <li class="brick" data-g="organize" data-d="See every page as a thumbnail and drag them into a new order."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Organize pages</span></li>
+        <li class="brick" data-g="organize" data-d="Find pages with almost no ink, such as empty scanned backs, and remove them."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6" stroke-dasharray="2 2"/></svg><span>Remove blank pages</span></li>
+        <li class="brick" data-g="organize" data-d="Print two, four or more pages on each sheet of paper."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM12 3v18M4 12h16"/></svg><span>Pages per sheet</span></li>
+        <li class="brick" data-g="organize" data-d="One file per chapter: the PDF is cut where its bookmarks start."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.5 4v5l1-1 1 1V4M15.5 4v5l1-1 1 1V4"/></svg><span>Split by bookmarks</span></li>
+        <li class="brick" data-g="edit" data-d="Highlight, comment, draw and add text boxes on the pages."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/></svg><span>Annotate PDF</span></li>
+        <li class="brick" data-g="edit" data-d="Stamp text such as DRAFT or CONFIDENTIAL on the pages: diagonal, centred, tiled, top or bottom."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg><span>Add watermark</span></li>
+        <li class="brick" data-g="edit" data-d="Add page numbers in the position and format you choose, such as Page 3 of 10."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 7l3-3M14 8h6M14 12h6M14 16h4"/></svg><span>Add page numbers</span></li>
+        <li class="brick" data-g="edit" data-d="Trim the edges of pages to hide margins or keep one area."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg><span>Crop PDF</span></li>
+        <li class="brick" data-g="edit" data-d="Add, rename and reorder the bookmarks that make a contents list."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Edit bookmarks</span></li>
+        <li class="brick" data-g="edit" data-d="Change the title, author, subject and keywords stored in the file."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span>Edit metadata</span></li>
+        <li class="brick" data-g="edit" data-d="Number every page of one or many files in sequence, with a prefix, for legal and audit work."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 15h8M8 11h3"/></svg><span>Bates numbering</span></li>
+        <li class="brick" data-g="edit" data-d="Put a QR code with a link or text on a page, with an optional caption."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M14 14h3v3M21 14v7h-4"/></svg><span>Add QR code</span></li>
+        <li class="brick" data-g="convert" data-d="Turn Word and PowerPoint files into PDFs. Uses Microsoft Office or LibreOffice on this PC."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14h6M12 11v6"/></svg><span>Word or PowerPoint to PDF</span></li>
+        <li class="brick" data-g="convert" data-d="Make an editable Word file from a PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m8.5 11 1.5 6 2-4 2 4 1.5-6"/></svg><span>PDF to Word</span></li>
+        <li class="brick" data-g="convert" data-d="Make a PowerPoint file from a PDF, one slide per page."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M10 17v-6h2.5a2 2 0 0 1 0 4H10"/></svg><span>PDF to PowerPoint</span></li>
+        <li class="brick" data-g="convert" data-d="A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Paper to Data</span></li>
+        <li class="brick" data-g="convert" data-d="Make an Excel workbook from the tables in a PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m9.5 11 5 6M14.5 11l-5 6"/></svg><span>PDF to Excel</span></li>
+        <li class="brick" data-g="convert" data-d="Put JPG and PNG pictures into one PDF, one picture per page."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10v9H3z"/><path d="m3 12 3-3 4 4"/><path d="M16 8h2l3 3v10H11v-4"/></svg><span>Images to PDF</span></li>
+        <li class="brick" data-g="convert" data-d="Save each page as a JPG or PNG picture."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15V3h7l3 3v4"/><path d="M10 13h11v8H10z"/><path d="m10 19 3-3 3 3 2-2 3 3"/></svg><span>PDF to images</span></li>
+        <li class="brick" data-g="convert" data-d="Turn a saved web page (.html) into a PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/></svg><span>HTML to PDF</span></li>
+        <li class="brick" data-g="convert" data-d="Make a PDF/A copy, the version archives and courts ask for."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM6 8v12h12V8M10 12h4"/></svg><span>PDF/A for archiving</span></li>
+        <li class="brick" data-g="optimize" data-d="Make the file smaller, to fit an email or an upload limit."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg><span>Compress PDF</span></li>
+        <li class="brick" data-g="optimize" data-d="Rebuild a damaged PDF that will not open properly, as a new copy."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 0-2-2z"/></svg><span>Repair PDF</span></li>
+        <li class="brick" data-g="optimize" data-d="Read the text in scanned pages so you can search, select and copy it."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8M8 12h8M8 15h5"/></svg><span>Make searchable (OCR)</span></li>
+        <li class="brick" data-g="optimize" data-d="Straighten crooked pages, whiten the paper and remove shadows."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/></svg><span>Clean up scans</span></li>
+        <li class="brick" data-g="optimize" data-d="Find the tables on the pages and save them in an Excel workbook, one sheet per table."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 10h18M3 15h18M10 4v16"/></svg><span>Tables to Excel</span></li>
+        <li class="brick" data-g="optimize" data-d="Save every picture inside the PDF as its own file."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v12H3z"/><path d="m3 16 4-4 4 4"/><path d="M19 11V3M16 6l3-3 3 3"/></svg><span>Extract images</span></li>
+        <li class="brick" data-g="optimize" data-d="Save the files attached inside the PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg><span>Extract attachments</span></li>
+        <li class="brick" data-g="optimize" data-d="List every web link in the PDF, with the page it is on."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><span>List links</span></li>
+        <li class="brick" data-g="protect" data-d="Black out text for real. The text under the marks is removed, then the file is checked."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h7M4 18h16"/><path d="M13 9h7v6h-7z" fill="currentColor"/></svg><span>Redact</span></li>
+        <li class="brick" data-g="protect" data-d="Lock the PDF with a password, so only people who know it can open it."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 12 0v3"/><path d="M5 11h14v10H5z"/></svg><span>Add password</span></li>
+        <li class="brick" data-g="protect" data-d="Open a password-protected PDF (you need its password) and save an unlocked copy."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 11-3"/><path d="M5 11h14v10H5z"/></svg><span>Remove password</span></li>
+        <li class="brick" data-g="protect" data-d="Remove metadata, scripts, attached files, hidden layers and old versions before you send a file."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Secure Export</span></li>
+        <li class="brick" data-g="protect" data-d="Put two versions side by side and mark what changed."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg><span>Compare two PDFs</span></li>
       </ul>
+      <!-- tools:end -->
     </div>
   </div>
 </section>
@@ -349,7 +405,9 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
 <script>
 (() => {
   const wall = document.getElementById('wall');
-  const tools = [...wall.querySelectorAll('li.brick')].map(li => ({ name: li.textContent, g: li.dataset.g }));
+  const tools = [...wall.querySelectorAll('li.brick')].map(li => ({ name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, g: li.dataset.g }));
+  const Q = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/></svg>';
+  const attr = x => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const names = { organize: 'Organize', edit: 'Edit', convert: 'Convert', optimize: 'Optimize', protect: 'Protect', automate: 'Automate' };
   const groups = document.querySelector('.groups');
   const count = g => tools.filter(t => t.g === g).length;
@@ -373,7 +431,7 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
     let k = 0;
     wall.innerHTML = rows.map(({ odd, row }) => {
       const half = `<div class="brick half" aria-hidden="true" style="flex:0 0 ${b / 2 - GAP / 2}px"></div>`;
-      const cells = row.map(t => t ? `<div class="brick" role="listitem" data-g="${t.g}" style="flex:0 0 ${b}px;background:${tone(k++)}">${t.name}</div>`
+      const cells = row.map(t => t ? `<div class="brick" role="listitem" data-g="${t.g}" style="flex:0 0 ${b}px;background:${tone(k++)}">${t.icon}<span>${t.name}</span>${t.d ? `<button type="button" class="q" data-tip="${attr(t.d)}" aria-label="About ${attr(t.name)}">${Q}</button>` : ''}</div>`
         : `<div class="brick fill" aria-hidden="true" style="flex:0 0 ${b}px"></div>`).join('');
       return `<div class="course">${odd ? half : ''}${cells}${odd ? half : ''}</div>`;
     }).join('');
@@ -402,6 +460,31 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
     }, { threshold: 0, rootMargin: '0px 0px -15% 0px' });
     io.observe(wall);
   }
+
+  // the ? on each brick: hover (after a short wait, then straight away along the row), focus or tap
+  let tip = null, owner = null, timer = 0, warm = 0;
+  const show = q => {
+    clearTimeout(timer);
+    if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; tip.id = 'tip'; tip.setAttribute('role', 'tooltip'); document.body.append(tip); }
+    if (owner) owner.removeAttribute('aria-describedby');
+    owner = q; q.setAttribute('aria-describedby', 'tip');
+    tip.textContent = q.dataset.tip;
+    tip.classList.toggle('instant', Date.now() < warm); tip.classList.remove('on');
+    const r = q.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const below = r.top - h - 8 < 8, left = Math.min(innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+    tip.style.left = left + 'px'; tip.style.top = (below ? r.bottom + 8 : r.top - h - 8) + 'px';
+    tip.style.transformOrigin = `${r.left + r.width / 2 - left}px ${below ? '0' : '100%'}`;
+    requestAnimationFrame(() => tip.classList.add('on'));
+  };
+  const hide = () => { clearTimeout(timer); if (!owner) return; if (tip.classList.contains('on')) warm = Date.now() + 500; tip.classList.remove('on'); owner.removeAttribute('aria-describedby'); owner = null; };
+  const qOf = e => e.target.closest && e.target.closest('.q');
+  wall.addEventListener('pointerover', e => { const q = qOf(e); if (!q || e.pointerType !== 'mouse' || q === owner) return; clearTimeout(timer); timer = setTimeout(() => show(q), Date.now() < warm ? 0 : 280); });
+  wall.addEventListener('pointerout', e => { const q = qOf(e); if (q && !q.contains(e.relatedTarget)) hide(); });
+  wall.addEventListener('focusin', e => { const q = qOf(e); if (q && q.matches(':focus-visible')) show(q); });
+  wall.addEventListener('focusout', e => { if (qOf(e)) hide(); });
+  document.addEventListener('click', e => { const q = qOf(e); if (!q) return hide(); owner === q ? hide() : show(q); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  addEventListener('scroll', hide, { passive: true });
 })();
 </script>
 </body>

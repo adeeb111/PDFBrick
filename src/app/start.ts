@@ -7,16 +7,17 @@ import { isTauri, recentFiles, readPaths, clearRecent, type RecentFile } from '.
 import { state } from './state';
 import { viewOf, ordered } from '../ui/views';
 import { welcomeHtml, wireWelcome } from '../onboard/welcome';
+import { hintBtn } from '../ui/hint';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
 
 export const TILES: { id: string; label: string; hint: string; icon: string }[] = [
-  { id: 'pdf', label: 'PDF', hint: 'Open a PDF, Word, PowerPoint or Excel file', icon: svg(`${DOC}<path d="M9 13h6M9 17h4"/>`) },
-  { id: 'write', label: 'Write', hint: 'A blank document, like Word', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
-  { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
-  { id: 'slides', label: 'Slides', hint: 'A blank presentation', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
-  { id: 'draw', label: 'Draw', hint: 'A blank drawing for diagrams and sketches', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
+  { id: 'pdf', label: 'PDF', hint: 'Open a PDF, or a Word, PowerPoint, Excel or other file, to read, edit, sign and convert it.', icon: svg(`${DOC}<path d="M9 13h6M9 17h4"/>`) },
+  { id: 'write', label: 'Write', hint: 'A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
+  { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas and charts. Saves as Excel, CSV or PDF.', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
+  { id: 'slides', label: 'Slides', hint: 'A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
+  { id: 'draw', label: 'Draw', hint: 'A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
   { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
   { id: 'scan', label: 'Scan', hint: 'Scan paper: with the camera on a phone, from pictures on a computer', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
   { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files (Workflow Studio)', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
@@ -61,7 +62,7 @@ export function mountStart(el: HTMLElement) {
     </div>
     ${welcomeHtml()}
     <div class="tiles" role="group" aria-label="Start something">
-      ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<button class="stile" data-tile="${t.id}" title="${esc(t.hint)}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>`).join('')}
+      ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<div class="stwrap"><button class="stile" data-tile="${t.id}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>${hintBtn(t.hint, t.label)}</div>`).join('')}
     </div>
     <div class="start-links"><button class="lnk tpl-link" data-tpl-open>Or start from a template</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button></div>
     ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>
