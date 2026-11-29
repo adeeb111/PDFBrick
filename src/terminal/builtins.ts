@@ -30,6 +30,8 @@ function opts(args: string[], withValue = '', long: Record<string, string> = {})
   return { f, rest };
 }
 /** The text of the named files, or what was piped in (or an error per missing file). */
+/** Files a command could not read in this call (the command then ends with 1, even if it read the others). */
+let unread = 0;
 async function inputs(sh: Shell, files: string[], io: Io): Promise<{ name: string; text: string }[] | null> {
   if (!files.length || (files.length === 1 && files[0] === '-')) {
     if (io.stdin === null) return null;
@@ -39,9 +41,9 @@ async function inputs(sh: Shell, files: string[], io: Io): Promise<{ name: strin
   for (const f of files) {
     if (f === '-') { out.push({ name: '(standard input)', text: io.stdin ?? '' }); continue; }
     const p = sh.path(f);
-    if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); continue; }
+    if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); unread++; continue; }
     const t = await sh.fs.read(p);
-    if (t === null) { io.err(`${f}: no such file\n`); continue; }
+    if (t === null) { io.err(`${f}: no such file\n`); unread++; continue; }
     out.push({ name: f, text: t });
   }
   return out;
@@ -303,7 +305,7 @@ builtin(['grep', 'egrep', 'fgrep'], 'grep [-i -v -n -c -l -o -w -x -E -F -r -h -
   if (!rest.length && io.stdin === null && sh.app['grepdocs']) return sh.app['grepdocs'].cmd([...(f.has('i') ? ['-i'] : []), pat!], io, sh);
   let src = f.has('F') ? pat!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : pat!.replace(/\\([|(){}?+])/g, f.has('E') ? '\\$1' : '$1');
   if (f.has('w')) src = `\\b(?:${src})\\b`; if (f.has('x')) src = `^(?:${src})$`;
-  let re: RegExp; try { re = new RegExp(src, f.has('i') ? 'i' : ''); } catch { re = new RegExp(pat!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), f.has('i') ? 'i' : ''); }
+  let re: RegExp; try { re = new RegExp(src, f.has('i') ? 'i' : ''); } catch { io.err(`${pat} is not a pattern grep reads; grep -F looks for it as plain text\n`); return 2; }
   // -r: every file under the folders named
   let files = rest;
   if (f.has('r') || f.has('R')) {
@@ -424,7 +426,9 @@ builtin(['awk', 'gawk'], 'awk [-F sep] [-v name=value] \'program\' [files]', 'Th
 });
 builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts lines: -n by number, -r the other way, -u once each, -k by a column.', async (a, io, sh) => {
   const { f, rest } = opts(a, 'kto');
-  const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
+  const before = unread, ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
+  // an input that could not be read: nothing is sorted and -o's file is left as it was
+  if (unread > before) return 2;
   let ls = ins.flatMap(x => lines(x.text));
   const sep = f.get('t'), k = f.has('k') ? f.get('k')!.split(',')[0] : undefined, kn = k ? Number(k.replace(/\D.*/, '')) : 0;
   const keyOf = (l: string) => { if (!kn) return l; const parts = sep ? l.split(sep) : l.trim().split(/\s+/); return parts.slice(kn - 1).join(sep ?? ' '); };
@@ -432,9 +436,11 @@ builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts 
   const numeric = f.has('n') || (k ?? '').includes('n'), rev = f.has('r') || (k ?? '').includes('r');
   const cmp = (x: string, y: string) => { const a1 = keyOf(x), b1 = keyOf(y); if (f.has('h')) return human(a1) - human(b1); if (numeric) return (parseFloat(a1) || 0) - (parseFloat(b1) || 0) || a1.localeCompare(b1); if (f.has('V')) return a1.localeCompare(b1, undefined, { numeric: true }); return f.has('f') ? a1.toLowerCase().localeCompare(b1.toLowerCase()) : a1 < b1 ? -1 : a1 > b1 ? 1 : 0; };
   ls.sort((x, y) => (rev ? -cmp(x, y) : cmp(x, y)));
-  if (f.has('u')) ls = ls.filter((l, i) => i === 0 || cmp(l, ls[i - 1]) !== 0);
+  // -u keeps one line per key: with -n, 01 and 1 are the same number (no text tie-break here)
+  const same = (x: string, y: string) => { const a1 = keyOf(x), b1 = keyOf(y); if (f.has('h')) return human(a1) === human(b1); if (numeric) return (parseFloat(a1) || 0) === (parseFloat(b1) || 0); return f.has('f') ? a1.toLowerCase() === b1.toLowerCase() : a1 === b1; };
+  if (f.has('u')) ls = ls.filter((l, i) => i === 0 || !same(l, ls[i - 1]));
   const text = join(ls);
-  if (f.has('o')) { await sh.fs.write(sh.path(f.get('o')!), text); return 0; }
+  if (f.has('o')) { if (!(await sh.fs.write(sh.path(f.get('o')!), text))) { io.err(`${f.get('o')}: read-only here (your own folder is ~)\n`); return 2; } return 0; }
   io.out(text); return 0;
 });
 builtin('uniq', 'uniq [-c] [-d] [-u] [-i] file', 'Folds repeated lines next to each other: -c counts them, -d only repeated, -u only single.', async (a, io, sh) => {
@@ -452,6 +458,8 @@ builtin('uniq', 'uniq [-c] [-d] [-u] [-i] file', 'Folds repeated lines next to e
 builtin('cut', 'cut -d sep -f 1,3-5 | -c 1-10 file', 'Keeps some columns (-f, split by -d) or characters (-c).', async (a, io, sh) => {
   const { f, rest } = opts(a, 'dfc', { delimiter: 'd', fields: 'f', characters: 'c' });
   const spec = f.get('f') ?? f.get('c'); need(spec, 'say which: -f 1,3 (columns) or -c 1-5 (characters)');
+  if (!spec!.split(',').every(r => /^(\d+|\d+-\d*|-\d+)$/.test(r) && !/(^|-)0+(-|$)/.test(r) && !(/^\d+-\d+$/.test(r) && Number(r.split('-')[0]) > Number(r.split('-')[1]))))
+    throw new ShError(`${spec} is not a list of ${f.has('c') ? 'characters' : 'fields'} (numbers from 1, like 1,3 or 2-4)`);
   const pick = (n: number) => spec!.split(',').some(r => { const [x, y] = r.split('-'); const lo = x ? Number(x) : 1, hi = r.includes('-') ? (y ? Number(y) : Infinity) : lo; return n >= lo && n <= hi; });
   const d = f.get('d') ?? '\t';
   const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
@@ -575,6 +583,15 @@ builtin(['help', 'man'], 'help [command]', 'Lists the commands, or explains one.
   io.out('Join commands with | (pipe), ; && ||; keep output with > file or >> file. /files holds the open files (read-only), ~ is your own folder.\nVariables: x=5; echo $x · loops: for f in *.txt; do wc -l "$f"; done · if [ -f a.txt ]; then …; fi · $(command) · $((1+2))\n');
   return 0;
 });
+
+// a command that could not read one of its files ends with 1 (2 if it says so itself), like GNU tools
+for (const [name, fn] of Object.entries(BUILTINS)) {
+  BUILTINS[name] = async (a, io, sh) => {
+    const before = unread;
+    const r = await fn(a, io, sh);
+    return r === 0 && unread > before ? 1 : r;
+  };
+}
 
 const quote = (s: string) => (/^[\w./:@%+-]*$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 export { parseSedScript, sedRun };

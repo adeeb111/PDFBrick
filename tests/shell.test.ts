@@ -58,4 +58,23 @@ describe('shell', () => {
     const { run } = make();
     const r = await run('while true; do :; done'); expect(r.err).toMatch(/too many steps/);
   });
+
+  it('review fixes: sort -o, sort -nu, cut lists, grep patterns, unread files', async () => {
+    const { run } = make();
+    await run('echo original > result.txt');
+    const r = await run('sort -o result.txt missing.txt');
+    expect(r.code).not.toBe(0); expect(r.err).toMatch(/missing.txt: no such file/);
+    expect((await run('cat result.txt')).out).toBe('original\n');              // left as it was
+    expect((await run('printf "01\\n1\\n2\\n" | sort -nu')).out).toBe('01\n2\n');
+    expect((await run('printf "b\\nB\\na\\n" | sort -fu')).out).toBe('a\nb\n');
+    const c = await run('printf "a,b\\nc,d\\n" | cut -d, -f typo');
+    expect(c.code).not.toBe(0); expect(c.err).toMatch(/not a list of fields/);
+    expect((await run('printf "a,b\\n" | cut -d, -f 0')).code).not.toBe(0);
+    expect((await run('printf "a,b,c\\n" | cut -d, -f 2-')).out).toBe('b,c\n');
+    const g = await run('echo "x[y" | grep "["');
+    expect(g.code).toBe(2); expect(g.err).toMatch(/grep -F/);
+    expect((await run('echo "x[y" | grep -F "["')).out).toBe('x[y\n');
+    expect((await run('cat result.txt nothere.txt')).code).toBe(1);             // read one, not the other
+    expect((await run('cat result.txt nothere.txt')).out).toBe('original\n');
+  });
 });
