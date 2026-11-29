@@ -45,7 +45,7 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show } = await import('../office/formula');
-  const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => wb.book.map(b => b.name) });
+  const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), sheet.styles.get(key(r, c))?.fmt, sheet.styles.get(key(r, c))?.cur) : '');
   if (!ref.chart) return { text: cell(ref.range.r, ref.range.c) };
   const { chartSvg, chartData, chartPng } = await import('../office/chart');
@@ -193,7 +193,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
     const bytes = z[b.file];
     if (!bytes) { problems.push(`${b.name} (missing)`); continue; }
     try { books.push({ id: b.id, name: b.name, book: bookFromJson(JSON.parse(strFromU8(bytes))) }); }
-    catch { problems.push(`${b.name} (damaged)`); }
+    catch (e) { problems.push(`${b.name} (${e instanceof SyntaxError ? 'damaged' : (e as Error).message})`); }
   }
   // a document must at least be a PDF: the bytes start %PDF (a part renamed docs/1.pdf is not trusted on its name)
   const isPdf = (b: Uint8Array) => b.length > 8 && new TextDecoder('latin1').decode(b.subarray(0, 1024)).includes('%PDF-');

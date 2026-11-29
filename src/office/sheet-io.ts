@@ -1,7 +1,7 @@
 // Spreadsheet files: .xlsx (values, formulas, basic formatting, column widths) and CSV/TSV.
 import { unzipSync, strFromU8 } from 'fflate';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
-import { colName, parseRef, type NumFmt } from './formula';
+import { colName, colIndex, parseRef, literal, type NumFmt } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 
 import type { Chart } from './chart';
@@ -12,6 +12,10 @@ export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
 export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 export const newSheet = (name: string): Sheet => ({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
+/** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
+export const MAX_SHEETS = 255, MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
+/** What the last read could not carry over exactly (shown to the person after opening). */
+export const readNotes: string[] = [];
 
 export function used(s: Sheet) {
   let rows = 0, cols = 0;
@@ -20,15 +24,22 @@ export function used(s: Sheet) {
 }
 
 // ---------------------------------------------------------------- CSV / TSV
-export function parseDelimited(text: string, sep: string): string[][] {
-  const rows: string[][] = []; let row: string[] = [], cell = '', q = false;
-  const t = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+/** Line breaks inside quotes are kept exactly as written (CRLF stays CRLF). Damage — a quote never closed, or text
+ *  after a closing quote — is still read as best it can be, and described in `problems` when that list is given. */
+export function parseDelimited(text: string, sep: string, problems?: string[]): string[][] {
+  const rows: string[][] = []; let row: string[] = [], cell = '', q = false, quoted = false, after = false, line = 1, opened = 0;
+  const t = text.replace(/^﻿/, '');
+  const end = () => { row.push(cell); cell = ''; quoted = false; after = false; };
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
-    if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
-    if (c === '"' && cell === '') q = true; else if (c === sep) { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c;
+    if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') { q = false; after = true; } else { if (c === '\n') line++; cell += c; } continue; }
+    if (c === '"' && cell === '' && !quoted) { q = true; quoted = true; opened = line; }
+    else if (c === sep) end();
+    else if (c === '\n' || c === '\r') { end(); rows.push(row); row = []; if (c === '\r' && t[i + 1] === '\n') i++; line++; }
+    else { if (after) { problems?.push(`Line ${line}: text after a closing quote was joined to the field.`); after = false; } cell += c; }
   }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
+  if (q) problems?.push(`Line ${opened}: a quoted field is never closed, so the rest of the file was read into it.`);
+  if (cell || quoted || row.length) { end(); rows.push(row); }
   return rows;
 }
 export function toDelimited(rows: string[][], sep = ','): string {
@@ -37,7 +48,28 @@ export function toDelimited(rows: string[][], sep = ','): string {
 }
 
 // ---------------------------------------------------------------- .xlsx in
+/** Moves the relative references in a formula by a number of rows and columns ($-fixed parts stay put), for
+ *  shared formulas: Excel writes the formula once and the cells below just say "same as B1". */
+export function shiftFormula(f: string, dr: number, dc: number): string {
+  return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\w(!])/g, (all, str, sh, cAbs, col, rAbs, row, at, src: string) => {
+    if (str) return str;
+    if (/[\w.]/.test(src[at - 1] ?? '')) return all; // part of a longer name such as LOG10
+    const c = cAbs ? colIndex(col) : colIndex(col) + dc, r = rAbs ? Number(row) : Number(row) + dr;
+    return c < 0 || r < 1 ? '#REF!' : `${sh ?? ''}${cAbs}${colName(c)}${rAbs}${r}`;
+  });
+}
+
+/** Currency number formats: PDFBrick writes "#,##0.00 [$EUR]"; Excel's own forms carry a symbol. */
+const CUR_SYMBOL: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', '৳': 'BDT', '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', 'CHF': 'CHF' };
+function currencyOf(code: string): string | undefined {
+  const iso = /\[\$([A-Z]{3})(?:[-\]])/.exec(code)?.[1]; if (iso) return iso;
+  const sym = /\[\$([^\]-]+)[-\]]/.exec(code)?.[1]; if (sym && CUR_SYMBOL[sym]) return CUR_SYMBOL[sym];
+  if (/"€"|€/.test(code)) return 'EUR'; if (/"£"|£/.test(code)) return 'GBP';
+  return undefined;
+}
+
 export function readXlsx(bytes: Uint8Array): Sheet[] {
+  readNotes.length = 0;
   const z = unzipSync(bytes);
   // read with the small XML reader rather than a full DOM: a 100,000-cell sheet is a flat list of <c> elements, and
   // a DOM for it costs many times the memory (and every lookup through it walks the whole tree)
@@ -52,17 +84,22 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   const fonts = each(st, 'font').map(f => ({ b: kids(f, 'b').length > 0, i: kids(f, 'i').length > 0, color: kids(f, 'color')[0]?.attrs.rgb?.slice(-6) }));
   const fills = each(st, 'fill').map(f => each(f, 'fgColor')[0]?.attrs.rgb?.slice(-6));
   const numFmts = new Map(each(st, 'numFmt').map(n => [n.attrs.numFmtId, n.attrs.formatCode ?? '']));
+  // the 1904 date system (old Mac workbooks) counts days from 1904-01-01: serial 0 there is serial 1462 here
+  const wbPr = each(wb, 'workbookPr')[0]?.attrs.date1904;
+  const shift1904 = wbPr === '1' || wbPr === 'true' ? 1462 : 0;
   const xfsEl = each(st, 'cellXfs')[0];
   const xfs: Style[] = (xfsEl ? kids(xfsEl, 'xf') : []).map(xf => {
     const f = fonts[Number(xf.attrs.fontId ?? 0)], fill = fills[Number(xf.attrs.fillId ?? 0)], n = Number(xf.attrs.numFmtId ?? 0);
     const al = kids(xf, 'alignment')[0]?.attrs.horizontal;
-    const fmt: NumFmt | undefined = [9, 10].includes(n) ? 'percent' : [14, 15, 16, 17, 22].includes(n) || n >= 164 && /[dmy]/i.test(numFmts.get(String(n)) ?? '') ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 ? 'text' : undefined;
+    const code = numFmts.get(String(n)) ?? '', cur = n >= 164 ? currencyOf(code) : undefined;
+    const fmt: NumFmt | undefined = [9, 10].includes(n) ? 'percent' : cur ? 'currency' : [14, 15, 16, 17, 22].includes(n) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
     const s: Style = {};
     if (f?.b) s.b = true; if (f?.i) s.i = true;
     if (f?.color && f.color !== '000000') s.color = `#${f.color}`;
     if (fill && fill !== 'FFFFFF') s.fill = `#${fill}`;
     if (al === 'center' || al === 'right' || al === 'left') s.align = al;
     if (fmt) s.fmt = fmt;
+    if (cur) s.cur = cur;
     return s;
   });
   return each(wb, 'sheet').map(sh => {
@@ -71,18 +108,33 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const d = xml(`xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`);
     const s = newSheet(sh.attrs.name ?? 'Sheet');
     const data = each(d, 'sheetData')[0];
+    // shared formulas: the first cell holds the text, the others only its number (si)
+    const masters = new Map<string, { f: string; r: number; c: number }>();
+    let lostShared = 0;
     for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
       const ref = parseRef(c.attrs.r ?? ''); if (!ref) continue;
-      const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], f = fEl?.text, v = kids(c, 'v')[0]?.text ?? '';
-      const val = f ? `=${f}` : t === 's' ? shared[Number(v)] ?? '' : t === 'inlineStr' ? textOf(c) : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
+      const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], v = kids(c, 'v')[0]?.text ?? '';
+      let f = fEl?.text;
+      if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined) {
+        if (f) masters.set(fEl.attrs.si, { f, r: ref.r, c: ref.c });
+        else { const m = masters.get(fEl.attrs.si); if (m) f = shiftFormula(m.f, ref.r - m.r, ref.c - m.c); else lostShared++; }
+      }
+      const xs = xfs[Number(c.attrs.s ?? 0)], st: Style = xs ? { ...xs } : {};
+      let val = f ? `=${f}` : t === 's' ? shared[Number(v)] ?? '' : t === 'inlineStr' || t === 'str' ? textOf(c) || v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
+      // text that looks like a number (00123, 1e3) stays text: it is marked Text, as Excel shows it
+      if (!f && (t === 's' || t === 'inlineStr' || t === 'str') && typeof literal(val) !== 'string') st.fmt = 'text';
+      if (!f && shift1904 && st.fmt === 'date' && typeof literal(val) === 'number') val = String(Number(val) + shift1904);
       if (val !== '') s.cells.set(k, val);
-      const xs = xfs[Number(c.attrs.s ?? 0)]; if (xs && Object.keys(xs).length) s.styles.set(k, { ...xs });
+      if (Object.keys(st).length) s.styles.set(k, st);
     }
-    for (const col of each(d, 'col')) { const w = Number(col.attrs.width); for (let i = Number(col.attrs.min); i <= Math.min(Number(col.attrs.max), 200); i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
+    if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
+    for (const col of each(d, 'col')) { const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS); if (!Number.isFinite(w) || !(lo >= 1)) continue; for (let i = lo; i <= hi && i - lo < 1000; i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
     s.freeze = each(d, 'pane').some(p => p.attrs.state === 'frozen');
     return s;
   });
 }
+
+const curFmt = (cur: string) => `#,##0.00 [$${cur}]`;
 
 // ---------------------------------------------------------------- .xlsx out
 export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown): Uint8Array {
@@ -90,9 +142,10 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const styleId = (s?: Style) => { if (!s) return 0; const k = JSON.stringify(s); let i = styleKeys.indexOf(k); if (i < 0) { styleKeys.push(k); i = styleKeys.length - 1; } return i; };
   const files: Record<string, string> = {};
   sheets.forEach((s, i) => {
-    const { rows, cols } = used(s);
     const byRow = new Map<number, string[]>();
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    // only the cells that exist, in order: a lone cell far down the sheet costs one cell, not the whole rectangle
+    const keys = [...new Set([...s.cells.keys(), ...s.styles.keys()])].map(unkey).filter(([r, c]) => r < MAX_ROWS && c < MAX_COLS).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [r, c] of keys) {
       const k = key(r, c), raw = s.cells.get(k) ?? '', st = s.styles.get(k), sid = styleId(st);
       if (!raw && !sid) continue;
       const ref = `${colName(c)}${r + 1}`, sa = sid ? ` s="${sid}"` : '';
@@ -108,11 +161,14 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   });
   // styles: one font, fill and format entry per used style
   const st = styleKeys.map(k => (k ? JSON.parse(k) as Style : {}));
-  const fmtId = (f?: NumFmt) => (f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 14 : f === 'text' ? 49 : 0);
+  // a currency keeps its code (EUR stays EUR) through its own number format
+  const curs = [...new Set(st.filter(s => s.fmt === 'currency' && s.cur).map(s => s.cur!))];
+  const fmtId = (f?: NumFmt, cur?: string) => (f === 'currency' && cur && curs.includes(cur) ? 164 + curs.indexOf(cur) : f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 14 : f === 'text' ? 49 : 0);
+  const numFmtsXml = curs.length ? `<numFmts count="${curs.length}">${curs.map((c, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(curFmt(c))}"/>`).join('')}</numFmts>` : '';
   const fontsXml = st.map(s => `<font>${s.b ? '<b/>' : ''}${s.i ? '<i/>' : ''}<sz val="11"/>${s.color ? `<color rgb="FF${s.color.slice(1).toUpperCase()}"/>` : ''}<name val="Calibri"/></font>`).join('');
   const fillsXml = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + st.map(s => s.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill>` : '<fill><patternFill patternType="none"/></fill>').join('');
-  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtId(s.fmt)}" fontId="${i}" fillId="${i + 2}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
-  files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtId(s.fmt, s.cur)}" fontId="${i}" fillId="${i + 2}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
+  files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(s.name.slice(0, 31))}" sheetId="${i + 1}" r:id="rIdS${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   files['docProps/core.xml'] = coreProps(title);
@@ -129,11 +185,15 @@ export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
   const int = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : 0);
-  return raw.slice(0, 50).map((x: Record<string, unknown>) => {
+  const okKey = (k: unknown) => typeof k === 'string' && /^\d{1,7},\d{1,5}$/.test(k) && unkey(k)[0] < MAX_ROWS && unkey(k)[1] < MAX_COLS;
+  // more sheets than the limit is refused whole: dropping the last ones without a word would lose their data
+  if (raw.length > MAX_SHEETS) throw new Error(`This workbook has ${raw.length} sheets; PDFBrick opens up to ${MAX_SHEETS}.`);
+  return raw.map((x: Record<string, unknown>) => {
     const s = newSheet(str(x?.name, 31) || 'Sheet1');
     if (typeof x?.id === 'string' && /^[\w-]{1,40}$/.test(x.id)) s.id = x.id;
-    if (Array.isArray(x?.cells)) for (const c of x.cells.slice(0, 200_000)) if (Array.isArray(c) && /^\d+,\d+$/.test(c[0]) && typeof c[1] === 'string') s.cells.set(c[0], c[1].slice(0, 32_767));
-    if (Array.isArray(x?.styles)) for (const c of x.styles.slice(0, 200_000)) if (Array.isArray(c) && /^\d+,\d+$/.test(c[0]) && c[1] && typeof c[1] === 'object') {
+    if (Array.isArray(x?.cells)) { if (x.cells.length > 2_000_000) throw new Error(`Sheet ${s.name} has too many cells to open.`); for (const c of x.cells) if (Array.isArray(c) && okKey(c[0]) && typeof c[1] === 'string') s.cells.set(c[0], c[1].slice(0, 32_767)); }
+    if (Array.isArray(x?.styles) && x.styles.length > 2_000_000) throw new Error(`Sheet ${s.name} has too many cells to open.`);
+    if (Array.isArray(x?.styles)) for (const c of x.styles) if (Array.isArray(c) && okKey(c[0]) && c[1] && typeof c[1] === 'object') {
       const st = c[1] as Style, ok: Style = {};
       if (st.b) ok.b = true; if (st.i) ok.i = true;
       if (/^#[0-9a-f]{6}$/i.test(String(st.color))) ok.color = st.color; if (/^#[0-9a-f]{6}$/i.test(String(st.fill))) ok.fill = st.fill;
@@ -142,7 +202,8 @@ export function bookFromJson(raw: unknown): Sheet[] {
       if (typeof st.cur === 'string' && /^[A-Z]{3}$/.test(st.cur)) ok.cur = st.cur;
       s.styles.set(c[0], ok);
     }
-    if (Array.isArray(x?.colW)) for (const c of x.colW.slice(0, 200)) if (Array.isArray(c)) s.colW.set(int(c[0], 51), Math.min(800, Math.max(20, Number(c[1]) || 96)));
+    // a width for a column that cannot exist is left out, never moved onto column A
+    if (Array.isArray(x?.colW)) for (const c of x.colW.slice(0, MAX_COLS)) if (Array.isArray(c) && Number.isInteger(c[0]) && c[0] >= 0 && c[0] < MAX_COLS) s.colW.set(c[0], Math.min(800, Math.max(20, Number(c[1]) || 96)));
     s.freeze = !!x?.freeze;
     if (Array.isArray(x?.charts)) s.charts = x.charts.slice(0, 50).map((c: Record<string, unknown>) => ({
       id: str(c?.id, 40) || `C${Math.random().toString(36).slice(2, 8)}`, type: c?.type === 'line' || c?.type === 'pie' ? c.type : 'bar', title: str(c?.title, 120),

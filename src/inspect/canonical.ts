@@ -21,13 +21,17 @@ async function token(v: string) {
 /** A drawing page as lines: boxes by name, links by the names they join, free text and tables, sorted. Positions are
  *  left out unless asked for (moving a box is not a change in what the drawing says, but sometimes it matters). */
 export function drawingLines(p: DPage, label = '', positions = false): string[] {
-  const name = new Map(p.boxes.map(b => [b.id, (b.text || b.icon || b.shape).split('\n')[0]]));
+  // a box by its whole text: two ports both starting "Port" are told apart by the lines under it
+  const name = new Map(p.boxes.map(b => [b.id, (b.text || b.icon || b.shape).replace(/\n/g, ' / ')]));
   const at = (b: { x: number; y: number; w: number; h: number }) => (positions ? ` at ${Math.round(b.x)},${Math.round(b.y)} size ${Math.round(b.w)}×${Math.round(b.h)}` : '');
   const out = [
     ...p.boxes.map(b => `${label}box ${JSON.stringify(b.text.replace(/\n/g, ' / '))}${b.icon ? ` (${b.icon})` : b.shape !== 'box' ? ` (${b.shape})` : ''}${Object.entries(b.props ?? {}).filter(([, v]) => v).map(([k, v]) => ` ${k}=${v}`).join('')}${at(b)}`),
-    ...p.links.map(l => `${label}link ${JSON.stringify(name.get(l.a) ?? '?')} – ${JSON.stringify(name.get(l.b) ?? '?')}${l.lt ? ` [${l.lt}]` : ''}${l.label ? ` "${l.label}"` : ''}`),
+    // the arrowheads say which way it points: reversing them is a change
+    ...p.links.map(l => `${label}link ${JSON.stringify(name.get(l.a) ?? '?')} ${l.arrow === 'to' ? '→' : l.arrow === 'from' ? '←' : l.arrow === 'both' ? '↔' : '–'} ${JSON.stringify(name.get(l.b) ?? '?')}${l.lt ? ` [${l.lt}]` : ''}${l.label ? ` "${l.label}"` : ''}`),
     ...p.texts.map(t => `${label}text ${JSON.stringify(t.text.replace(/\n/g, ' / '))}`),
-    ...p.tables.flatMap(t => t.rows.map((r, i) => `${label}table row ${i + 1}: ${r.join(' | ')}`)),
+    // each table by its number, each cell quoted: a row moved to another table, or "A | B" in one cell against A and
+    // B in two, reads differently
+    ...p.tables.flatMap((t, ti) => t.rows.map((r, i) => `${label}table ${ti + 1} row ${i + 1}: ${r.map(c => JSON.stringify(c)).join(' | ')}`)),
     ...p.notes.map(n => `${label}note ${JSON.stringify(n.text)}`),
   ];
   return out.sort();

@@ -15,28 +15,37 @@ export interface PaperTable {
   money: boolean;
   /** the currency the paper is in, when its symbol or code says (EUR for €); none for a plain $ or no sign */
   cur?: string;
+  /** per cell: the currency written beside that amount itself (a page can mix EUR and USD) */
+  curs?: (string | undefined)[][];
+  /** per column: whether it holds money (a quantity column beside a price column does not) */
+  moneyCols?: boolean[];
   flags: Flag[];
   /** where each cell was on the page (PDF points), so a value to check can be shown beside what the paper says */
   boxes: (Box | null)[][];
   kind: 'table' | 'receipt';
   /** receipts: the amount column, which rows are items, and the printed total row */
-  receipt?: { amountCol: number; items: number[]; totalRow: number; against: number; sum: number; printed: number | null };
+  receipt?: { amountCol: number; items: number[]; /** tax and tip lines counted when there is no subtotal */ extras?: number[]; totalRow: number; against: number; sum: number; printed: number | null };
 }
 
 const LOW = 80;
 
 /** Reads "1,234.50", "$12", "(4.00)", "4.00-", "1.234,56", "৳ 250", and digits read as letters ("1O.5O"). */
-const CUR: [RegExp, string][] = [[/€|\bEUR\b/i, 'EUR'], [/£|\bGBP\b/i, 'GBP'], [/¥|\bJPY\b/i, 'JPY'], [/৳|\bBDT\b|\bTk\b/i, 'BDT'], [/₹|\bINR\b/i, 'INR'], [/\bUSD\b|US\$/i, 'USD'], [/\bCAD\b|C\$/i, 'CAD']];
+const CUR: [RegExp, string][] = [[/€|\bEUR\b/i, 'EUR'], [/£|\bGBP\b/i, 'GBP'], [/¥|\bJPY\b/i, 'JPY'], [/৳|\bBDT\b|\bTk\b/i, 'BDT'], [/₹|\bINR\b|\bRs\.?(?=\s*\d)/i, 'INR'], [/\bUSD\b|US\$/i, 'USD'], [/\bCAD\b|C\$/i, 'CAD'], [/\bAUD\b|A\$/i, 'AUD'], [/\bCHF\b/i, 'CHF'], [/\bCNY\b|\bRMB\b/i, 'CNY'], [/\bMXN\b/i, 'MXN'], [/\bNZD\b|NZ\$/i, 'NZD'], [/\bHKD\b|HK\$/i, 'HKD'], [/\bSGD\b|S\$/i, 'SGD'], [/\bPKR\b/i, 'PKR'], [/\bAED\b/i, 'AED'], [/\bSAR\b/i, 'SAR'], [/\bKWD\b/i, 'KWD']];
+// codes and symbols to take off before reading the digits: US$ and C$ as a whole, not just the $
+const MONEY_MARK = /\b(?:US|C|A|NZ|HK|S)\$|[$€£¥৳₹]|\b(?:USD|CAD|EUR|GBP|BDT|INR|JPY|AUD|CHF|CNY|RMB|MXN|NZD|HKD|SGD|PKR|AED|SAR|KWD|Tk)\b|\bRs\.?(?=\s*\d)/gi;
+// digits of other scripts read as 0–9: Bengali ০–৯, Devanagari ०–९, Arabic-Indic ٠–٩ and ۰–۹
+const toAscii = (s: string) => s.replace(/[০-৯]/g, d => String(d.charCodeAt(0) - 0x09e6)).replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x0966)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0));
 export function readNumber(raw: string): { v: number; fixed: boolean; money: boolean; cur?: string } | null {
-  let s = raw.trim();
+  let s = toAscii(raw.trim());
   if (!s) return null;
-  const money = /[$€£¥৳₹]|\b(?:USD|CAD|EUR|GBP|BDT|INR|Tk)\b/i.test(s);
+  const money = new RegExp(MONEY_MARK.source, 'i').test(s);
   const cur = CUR.find(([re]) => re.test(s))?.[1];
-  s = s.replace(/[$€£¥৳₹]|\b(?:USD|CAD|EUR|GBP|BDT|INR|Tk)\b/gi, '').replace(/\s+/g, '');
+  s = s.replace(MONEY_MARK, '').replace(/\s+/g, '');
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
   if (/^[-−–]/.test(s)) { neg = true; s = s.slice(1); }
+  else if (/^\+/.test(s)) s = s.slice(1);
   if (!s) return null;
   // letters that OCR mixes up with digits, only when the token is mostly digits already
   const digits = (s.match(/\d/g) ?? []).length, letters = (s.match(/[OoIl|SB]/g) ?? []).length;
@@ -49,7 +58,9 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   if (/^0\d+$/.test(s)) return null;
   // 1.234,56 (decimal comma) against 1,234.56
   if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s) || /^\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
-  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) || /^\d+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  // 1,234.56, and the Indian lakh grouping 1,23,456.78
+  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(s) || /^\d+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^\.\d+$/.test(s)) { /* .50 */ }
   else return null;
   const v = Number(s);
   return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur } : null;
@@ -98,10 +109,11 @@ export function readPaper(words: OcrWord[]): PaperTable {
     cols.forEach((c, i) => { const ov = Math.min(c.x1, s.x1) - Math.max(c.x0, s.x0); if (ov > bestOv) { bestOv = ov; best = i; } });
     return best;
   };
-  const rows: string[][] = [], nums: (number | null)[][] = [], flags: Flag[] = [], boxes: (Box | null)[][] = [];
+  const rows: string[][] = [], nums: (number | null)[][] = [], flags: Flag[] = [], boxes: (Box | null)[][] = [], curs: (string | undefined)[][] = [];
+  const marked = Array<boolean>(cols.length).fill(false);
   let money = false, cur: string | undefined;
   for (const l of segLines) {
-    const r = rows.length, row = Array<string>(cols.length).fill(''), nrow = Array<number | null>(cols.length).fill(null), brow = Array<Box | null>(cols.length).fill(null);
+    const r = rows.length, row = Array<string>(cols.length).fill(''), nrow = Array<number | null>(cols.length).fill(null), brow = Array<Box | null>(cols.length).fill(null), crow = Array<string | undefined>(cols.length).fill(undefined);
     for (const s of l) {
       const c = pick(s);
       const bx = brow[c];
@@ -109,39 +121,52 @@ export function readPaper(words: OcrWord[]): PaperTable {
       if (row[c]) { row[c] += ` ${s.text}`; continue; }
       row[c] = s.text;
       const n = readNumber(s.text);
-      if (n) { nrow[c] = n.v; money ||= n.money; cur ??= n.cur; if (n.fixed) flags.push({ r, c, why: `read "${s.text}" as ${n.v}: letters looked like digits` }); }
+      if (n) { nrow[c] = n.v; money ||= n.money; cur ??= n.cur; crow[c] = n.cur; if (n.money) marked[c] = true; if (n.fixed) flags.push({ r, c, why: `read "${s.text}" as ${n.v}: letters looked like digits` }); }
       if (s.conf < LOW) flags.push({ r, c, why: `the reader was ${Math.round(s.conf)}% sure` });
     }
-    rows.push(row); nums.push(nrow); boxes.push(brow);
+    rows.push(row); nums.push(nrow); boxes.push(brow); curs.push(crow);
   }
   // a code on the paper's own lines (a header saying EUR, a total "Tk 250") counts even beside plain numbers
   cur ??= CUR.find(([re]) => segLines.flat().some(s => re.test(s.text)))?.[1];
   if (cur) money = true;
-  const out: PaperTable = { rows, nums, money, cur, flags, boxes, kind: 'table' };
+  // which columns are money: those with a sign or code in them; with none marked, those with cents (12.50), so a
+  // quantity column (2, 3) beside the prices stays a plain number
+  const has = (c: number, f: (v: number) => boolean) => nums.some(r => r[c] !== null && f(r[c]!));
+  const moneyCols = marked.some(Boolean) ? marked : cols.map((_, c) => money && has(c, v => !Number.isInteger(v)));
+  const out: PaperTable = { rows, nums, money, cur, curs, moneyCols, flags, boxes, kind: 'table' };
   receipt(out);
   return out;
 }
 
-// tax and tip lines are not items; discounts and fees before the subtotal are, since the subtotal includes them
-const TOTAL = /\b(grand\s*total|total|amount\s*due|balance\s*due|to\s*pay)\b/i, SUB = /\bsub\s*-?\s*total\b/i, EXTRA = /\b(tax|hst|gst|pst|qst|vat|tip|gratuity)\b/i;
+// tax and tip lines are not items; discounts and fees before the subtotal are, since the subtotal includes them.
+// A total line says only that it is the total ("Total", "TOTAL DUE:", "Total (incl. tax) EUR"): an item called
+// "Total cereal" is an item.
+const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|balance\s*due|to\s*pay)\b[\s:.-]*(\(.*\)|incl\.?\b.*|including\b.*|[A-Z]{3}|[$€£¥৳₹])?[\s:]*$/i;
+const SUB = /^sub\s*-?\s*total\b/i, EXTRA = /\b(tax|hst|gst|pst|qst|vat|tip|gratuity)\b/i;
 
 /** A receipt: the right-most column is mostly amounts and a line says total. The items are added up and checked. */
 function receipt(t: PaperTable) {
+  // decided again from scratch each time: a "Total" corrected away makes it a plain table again
+  t.kind = 'table'; delete t.receipt;
   const width = t.rows[0]?.length ?? 0; if (width < 2) return;
   const amountCol = width - 1;
   const amounts = t.nums.filter(r => r[amountCol] !== null).length;
-  const label = (r: number) => t.rows[r].slice(0, amountCol).join(' ');
-  const totalRow = t.rows.findIndex((_, r) => TOTAL.test(label(r)) && !SUB.test(label(r)) && t.nums[r][amountCol] !== null);
+  const label = (r: number) => t.rows[r].slice(0, amountCol).join(' ').replace(/\s+/g, ' ').trim();
+  // the last total line on the paper is the total (a "Total" higher up may be a running one)
+  let totalRow = -1;
+  t.rows.forEach((_, r) => { if (TOTAL.test(label(r)) && t.nums[r][amountCol] !== null) totalRow = r; });
   if (amounts < 2 || totalRow < 0) return;
   t.kind = 'receipt';
   const subRow = t.rows.findIndex((_, r) => r < totalRow && SUB.test(label(r)) && t.nums[r][amountCol] !== null);
   const end = subRow >= 0 ? subRow : totalRow;
-  const items: number[] = [];
-  for (let r = 0; r < end; r++) if (t.nums[r][amountCol] !== null && !EXTRA.test(label(r)) && !TOTAL.test(label(r))) items.push(r);
-  const sum = round(items.reduce((a, r) => a + t.nums[r][amountCol]!, 0));
+  const items: number[] = [], extras: number[] = [];
+  for (let r = 0; r < end; r++) if (t.nums[r][amountCol] !== null && !TOTAL.test(label(r))) (EXTRA.test(label(r)) ? extras : items).push(r);
+  // with no subtotal, the total includes the tax and tip printed above it
+  const counted = subRow >= 0 ? items : [...items, ...extras].sort((a, b) => a - b);
+  const sum = round(counted.reduce((a, r) => a + t.nums[r][amountCol]!, 0));
   const target = subRow >= 0 ? subRow : totalRow;
   const printed = t.nums[target][amountCol];
-  t.receipt = { amountCol, items, totalRow, against: target, sum, printed };
+  t.receipt = { amountCol, items, ...(subRow < 0 && extras.length ? { extras } : {}), totalRow, against: target, sum, printed };
   if (printed !== null && Math.abs(sum - printed) > 0.005) t.flags.push({ r: target, c: amountCol, why: `the items add up to ${sum.toFixed(2)}, not ${printed.toFixed(2)}: a line or a digit was misread` });
   if (subRow >= 0) {
     let s = t.nums[subRow][amountCol]!;
@@ -169,7 +194,9 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       if (!v) return;
       const n = t.nums[r][c];
       s.cells.set(key(r, c), n !== null ? String(n) : v);
-      if (n !== null) s.styles.set(key(r, c), { align: 'right', fmt: t.money ? 'currency' : 'number', ...(t.cur ? { cur: t.cur } : {}) });
+      // a cell's own currency first (EUR 10 then USD 10 on one page), then the paper's
+      const isMoney = t.moneyCols ? t.moneyCols[c] || !!t.curs?.[r]?.[c] : t.money, cc = t.curs?.[r]?.[c] ?? t.cur;
+      if (n !== null) s.styles.set(key(r, c), { align: 'right', fmt: isMoney ? 'currency' : 'number', ...(isMoney && cc ? { cur: cc } : {}) });
     }));
     for (const f of t.flags) {
       s.styles.set(key(f.r, f.c), { ...s.styles.get(key(f.r, f.c)), fill: AMBER });
@@ -177,10 +204,11 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       check.cells.set(key(cr, 2), s.cells.get(key(f.r, f.c)) ?? ''); check.cells.set(key(cr, 3), f.why); cr++;
     }
     if (t.receipt && t.receipt.items.length) {
-      const { amountCol: c, items, against: printedRow } = t.receipt, r0 = t.rows.length + 1;
+      const { amountCol: c, items, extras = [], against: printedRow } = t.receipt, r0 = t.rows.length + 1;
+      const counted = [...items, ...extras].sort((a, b) => a - b);
       const fmt = { align: 'right' as const, fmt: (t.money ? 'currency' : 'number') as 'currency' | 'number', ...(t.cur ? { cur: t.cur } : {}) };
-      s.cells.set(key(r0, 0), 'Items add up to'); s.styles.set(key(r0, 0), { b: true });
-      s.cells.set(key(r0, c), `=${items.map(r => addr(r, c)).join('+')}`); s.styles.set(key(r0, c), fmt);
+      s.cells.set(key(r0, 0), extras.length ? 'Items, tax and tip add up to' : 'Items add up to'); s.styles.set(key(r0, 0), { b: true });
+      s.cells.set(key(r0, c), `=${counted.map(r => addr(r, c)).join('+')}`); s.styles.set(key(r0, c), fmt);
       s.cells.set(key(r0 + 1, 0), `Difference from ${t.rows[printedRow].slice(0, c).join(' ').trim() || 'total'}`);
       s.cells.set(key(r0 + 1, c), `=${addr(printedRow, c)}-${addr(r0, c)}`); s.styles.set(key(r0 + 1, c), fmt);
     }
@@ -198,6 +226,7 @@ export function settle(t: PaperTable, r: number, c: number, value: string) {
   t.rows[r][c] = value;
   const n = readNumber(value);
   t.nums[r][c] = n ? n.v : null;
+  if (t.curs?.[r]) t.curs[r][c] = n?.cur;
   t.flags = t.flags.filter(f => !(f.r === r && f.c === c) && !f.why.includes('add up') && !f.why.includes('subtotal and the lines'));
   receipt(t);
 }

@@ -4,7 +4,7 @@ import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './cha
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
 import { Calc, show, addr, colName, parseRef, ERR, Err, type Val } from './formula';
-import { newSheet, key, unkey, used, parseDelimited, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, type Sheet, type Style } from './sheet-io';
+import { newSheet, key, unkey, used, parseDelimited, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 
@@ -18,15 +18,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const inProject = () => !!currentProject()?.books.some(b => b.id === wbId);
   if (file) {
     try {
-      if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
-      else { const text = new TextDecoder().decode(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); parseDelimited(text, /\.tsv$/i.test(file.name) || (text.split('\t').length > text.split(',').length) ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+      const notes: string[] = [];
+      if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
+      else { const text = new TextDecoder().decode(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); parseDelimited(text, /\.tsv$/i.test(file.name) || (text.split('\t').length > text.split(',').length) ? '\t' : ',', notes).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
       if (!book.length) book = [newSheet('Sheet1')];
+      if (notes.length) toast(`${file.name} opened, but check it: ${notes.slice(0, 3).join(' ')}${notes.length > 3 ? ` (and ${notes.length - 3} more)` : ''}`, 'bad');
     } catch (e) { toast(`${file.name} could not be read: ${(e as Error).message}`, 'bad'); return; }
   }
   let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
   const undo: string[] = [], redo: string[] = [];
   const sheet = () => book[cur];
-  const calc = new Calc({ raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
+  const calc = new Calc({ raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text' });
   const snap = () => JSON.stringify(book.map(s => ({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] })));
   const restore = (j: string) => { book = (JSON.parse(j) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }[]).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
   const commit = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true; };
@@ -281,7 +283,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       commit(); setCell(sel.r, sel.c, f);
     }
     else if (c === 'rowins' || c === 'rowdel' || c === 'colins' || c === 'coldel') { commit(); shift(c); }
-    else if (c === 'addsheet') { commit(); let n = book.length + 1; while (book.some(b => b.name === `Sheet${n}`)) n++; book.push(newSheet(`Sheet${n}`)); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
+    else if (c === 'addsheet') { if (book.length >= MAX_SHEETS) { toast(`A workbook can have up to ${MAX_SHEETS} sheets.`, 'bad'); return; } commit(); let n = book.length + 1; while (book.some(b => b.name === `Sheet${n}`)) n++; book.push(newSheet(`Sheet${n}`)); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
     else if (c === 'chart') {
       const g = range();
       if (g.r1 === g.r2 && g.c1 === g.c2) { toast('Select the cells to chart first, with their headings.'); return; }
@@ -391,7 +393,7 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
   else { const text = new TextDecoder().decode(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, /\.tsv$/i.test(file.name) || (text.split('\t').length > text.split(',').length) ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
-  const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
+  const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   return sheetsToPdf(book, calc);
 }
 

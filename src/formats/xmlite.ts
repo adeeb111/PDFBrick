@@ -2,7 +2,7 @@
 // DOCTYPE, no entity expansion beyond the five XML ones and character numbers, a depth and size limit. Names are kept
 // without their prefix ("camt:Ntry" is "Ntry"), which is what readers of these formats want.
 
-export interface El { name: string; attrs: Record<string, string>; kids: El[]; text: string }
+export interface El { name: string; attrs: Record<string, string>; kids: El[]; text: string; /** on the root: elements the file never closed (it was cut short) */ unclosed?: string[] }
 
 const MAX_NODES = 2_000_000, MAX_DEPTH = 200;
 const unent = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_m, e: string) => {
@@ -63,6 +63,7 @@ export function parseXml(src: string): El {
     stack[stack.length - 1].kids.push(el);
     if (!self) { if (stack.length > MAX_DEPTH) throw new Error('it is nested too deeply'); stack.push(el); }
   }
+  if (stack.length > 1) root.unclosed = stack.slice(1).map(e => e.name);
   return root;
 }
 

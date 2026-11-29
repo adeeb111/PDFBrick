@@ -1,6 +1,7 @@
 // Comic book archives (CBZ): a zip of page pictures, in name order. Sizes are checked before anything is unpacked, so
 // a zip bomb is refused rather than filling memory.
 import { unzipSync, strFromU8 } from 'fflate';
+import { decodeEntities } from './parse';
 
 const PAGE = /\.(jpe?g|png|webp|gif|bmp)$/i, MAX_PAGES = 2000, MAX_TOTAL = 1024 * 1024 * 1024, MAX_ONE = 150 * 1024 * 1024;
 
@@ -11,7 +12,7 @@ export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint
   const files = unzipSync(bytes, {
     filter: f => {
       const junk = /(^|\/)(__MACOSX|\.)/.test(f.name), page = PAGE.test(f.name) && !junk;
-      if (!page && !/comicinfo\.xml$/i.test(f.name)) { if (!f.name.endsWith('/') && !junk) skipped.add(f.name.split('.').pop()!.toLowerCase()); return false; }
+      if (!page && !/(^|\/)comicinfo\.xml$/i.test(f.name)) { if (!f.name.endsWith('/') && !junk) skipped.add(f.name.split('.').pop()!.toLowerCase()); return false; }
       if (f.originalSize > MAX_ONE) throw new Error(`${f.name} would unpack to more than 150 MB`);
       total += f.originalSize; count++;
       if (total > MAX_TOTAL) throw new Error('it would unpack to more than 1 GB');
@@ -19,9 +20,11 @@ export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint
       return true;
     },
   });
-  const info = Object.entries(files).find(([n]) => /comicinfo\.xml$/i.test(n));
-  const title = info ? (/<Title>([^<]{1,200})<\/Title>/i.exec(strFromU8(info[1]))?.[1] ?? '').trim() : '';
+  // the file named exactly ComicInfo.xml (OldComicInfo.xml is something else), the one nearest the top first
+  const info = Object.entries(files).filter(([n]) => /(^|\/)comicinfo\.xml$/i.test(n)).sort(([a], [b]) => a.split('/').length - b.split('/').length)[0];
+  const title = info ? decodeEntities((/<Title>([^<]{1,200})<\/Title>/i.exec(strFromU8(info[1]))?.[1] ?? '').trim()) : '';
   const pages = Object.entries(files).filter(([n]) => PAGE.test(n)).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, b]) => ({ name, bytes: b }));
   if (!pages.length) throw new Error('no page pictures in it');
+  if (pages.length > MAX_PAGES) throw new Error(`it has more than ${MAX_PAGES} pages`);
   return { pages, title, skipped: [...skipped].filter(Boolean) };
 }
