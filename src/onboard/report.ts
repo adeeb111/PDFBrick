@@ -31,7 +31,7 @@ export function reportProblem() {
   document.querySelector('.report-wrap')?.remove();
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap report-wrap';
-  wrap.innerHTML = `<form class="dialog report" role="dialog" aria-modal="true" aria-labelledby="rp-h">
+  wrap.innerHTML = `<form class="dialog probrep" role="dialog" aria-modal="true" aria-labelledby="rp-h">
     <h2 id="rp-h">Report a problem</h2>
     <p class="hint">PDFBrick fills in a report on GitHub and opens it in your browser. Nothing is sent until you press Submit there.</p>
     <label class="lbl" for="rp-t">In a few words, what went wrong?</label>

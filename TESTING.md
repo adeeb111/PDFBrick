@@ -42,6 +42,10 @@ http://localhost:1420. In a browser, installed fonts, Office to PDF and the phon
   Studio needs them too for Word and PowerPoint files.
 - **SBI:** only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the
   capture shows "headers not readable" until new headers arrive.
+- **Certificate signing:** RSA certificates (.p12/.pfx) only for signing; elliptic-curve signatures can be checked. No
+  trusted timestamp, and no list of trusted authorities (a check names the issuer).
+- **Watched folders:** run only while PDFBrick is open, in the desktop app.
+- **Accessibility:** the check finds problems; it cannot add tags.
 - **MOBI ebooks:** DRM-locked books cannot be opened.
 - **Mail:** messages open without scripts, links or remote pictures.
 - **Medical images (DICOM):** for looking at, not for diagnosis.

@@ -1,0 +1,190 @@
+// Certificates and CMS for PDF signatures, read with node-forge's ASN.1 parser and checked with the browser's own
+// cryptography (WebCrypto), so RSA and elliptic-curve signatures can both be checked. Everything runs offline.
+import forge from 'node-forge';
+
+const { asn1 } = forge;
+type Asn1 = forge.asn1.Asn1;
+
+export const OID = {
+  sha1: '1.3.14.3.2.26', sha256: '2.16.840.1.101.3.4.2.1', sha384: '2.16.840.1.101.3.4.2.2', sha512: '2.16.840.1.101.3.4.2.3',
+  rsa: '1.2.840.113549.1.1.1', rsaPss: '1.2.840.113549.1.1.10', ec: '1.2.840.10045.2.1',
+  sha256Rsa: '1.2.840.113549.1.1.11', sha384Rsa: '1.2.840.113549.1.1.12', sha512Rsa: '1.2.840.113549.1.1.13', sha1Rsa: '1.2.840.113549.1.1.5',
+  ecdsaSha256: '1.2.840.10045.4.3.2', ecdsaSha384: '1.2.840.10045.4.3.3', ecdsaSha512: '1.2.840.10045.4.3.4',
+  p256: '1.2.840.10045.3.1.7', p384: '1.3.132.0.34', p521: '1.3.132.0.35',
+  signedData: '1.2.840.113549.1.7.2', contentType: '1.2.840.113549.1.9.3', messageDigest: '1.2.840.113549.1.9.4', signingTime: '1.2.840.113549.1.9.5',
+  cn: '2.5.4.3', o: '2.5.4.10', email: '1.2.840.113549.1.9.1',
+};
+const HASH: Record<string, string> = { [OID.sha1]: 'SHA-1', [OID.sha256]: 'SHA-256', [OID.sha384]: 'SHA-384', [OID.sha512]: 'SHA-512' };
+const SIG_HASH: Record<string, string> = { [OID.sha256Rsa]: 'SHA-256', [OID.sha384Rsa]: 'SHA-384', [OID.sha512Rsa]: 'SHA-512', [OID.sha1Rsa]: 'SHA-1', [OID.ecdsaSha256]: 'SHA-256', [OID.ecdsaSha384]: 'SHA-384', [OID.ecdsaSha512]: 'SHA-512' };
+
+export const bin = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return s; };
+export const bytes = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+const oidOf = (a: Asn1) => asn1.derToOid(a.value as string);
+/** DER to ASN.1, keeping BIT STRINGs as raw bytes (signatures and keys must not be guessed into structures) and
+ *  allowing the zero padding that follows a signature in a PDF. */
+const parse = (u: Uint8Array) => (asn1.fromDer as unknown as (b: string, o: object) => Asn1)(bin(u), { strict: false, parseAllBytes: false, decodeBitStrings: false });
+const kids = (a: Asn1) => a.value as Asn1[];
+
+/** A certificate's parts that matter here, for any key type. */
+export interface Cert {
+  der: Uint8Array; subject: string; issuer: string; org: string; email: string;
+  notBefore: Date; notAfter: Date; serial: string;
+  spki: Uint8Array; keyAlg: string; curve: string;
+  tbs: Uint8Array; sigAlg: string; sig: Uint8Array;
+  subjectDer: string; issuerDer: string;
+}
+
+function nameOf(n: Asn1) {
+  const out: Record<string, string> = {};
+  for (const rdn of kids(n)) for (const atv of kids(rdn)) { const [t, v] = kids(atv); out[oidOf(t)] = String(v.value); }
+  return out;
+}
+const time = (t: Asn1) => (t.type === asn1.Type.UTCTIME ? asn1.utcTimeToDate(t.value as string) : asn1.generalizedTimeToDate(t.value as string));
+
+export function readCert(der: Uint8Array): Cert {
+  const c = parse(der), [tbs, alg, sig] = kids(c);
+  let i = 0;
+  const t = kids(tbs);
+  if (t[0].tagClass === asn1.Class.CONTEXT_SPECIFIC) i++; // version
+  const serial = forge.util.bytesToHex(t[i].value as string), issuer = t[i + 2], validity = t[i + 3], subject = t[i + 4], spki = t[i + 5];
+  const sn = nameOf(subject), isn = nameOf(issuer);
+  const [kalg] = kids(spki), kparts = kids(kalg);
+  return {
+    der, serial,
+    subject: sn[OID.cn] ?? sn[OID.o] ?? '(no name)', issuer: isn[OID.cn] ?? isn[OID.o] ?? '(no name)', org: sn[OID.o] ?? '', email: sn[OID.email] ?? '',
+    notBefore: time(kids(validity)[0]), notAfter: time(kids(validity)[1]),
+    spki: bytes(asn1.toDer(spki).getBytes()), keyAlg: oidOf(kparts[0]), curve: kparts[1]?.type === asn1.Type.OID ? oidOf(kparts[1]) : '',
+    tbs: bytes(asn1.toDer(tbs).getBytes()), sigAlg: oidOf(kids(alg)[0]), sig: bytes((sig.value as string).slice(1)),
+    subjectDer: asn1.toDer(subject).getBytes(), issuerDer: asn1.toDer(issuer).getBytes(),
+  };
+}
+
+/** Checks a signature with WebCrypto. Returns null when the kind of key or signature is not one it can check. */
+export async function verifyWith(cert: Cert, hash: string, sig: Uint8Array, data: Uint8Array, sigAlg = ''): Promise<boolean | null> {
+  const b = (u: Uint8Array) => u.slice().buffer as ArrayBuffer;
+  try {
+    if (cert.keyAlg === OID.rsa && sigAlg !== OID.rsaPss) {
+      const k = await crypto.subtle.importKey('spki', b(cert.spki), { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
+      return crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, b(sig), b(data));
+    }
+    if (cert.keyAlg === OID.ec) {
+      const named = { [OID.p256]: ['P-256', 32], [OID.p384]: ['P-384', 48], [OID.p521]: ['P-521', 66] }[cert.curve] as [string, number] | undefined;
+      if (!named) return null;
+      const k = await crypto.subtle.importKey('spki', b(cert.spki), { name: 'ECDSA', namedCurve: named[0] }, false, ['verify']);
+      return crypto.subtle.verify({ name: 'ECDSA', hash }, k, b(ecdsaRaw(sig, named[1])), b(data));
+    }
+  } catch { return false; }
+  return null;
+}
+
+/** ECDSA signatures in CMS are DER (r, s); WebCrypto wants r and s side by side, each padded to the curve size. */
+function ecdsaRaw(der: Uint8Array, n: number) {
+  const [r, s] = kids(parse(der)).map(x => bytes(x.value as string));
+  const fit = (v: Uint8Array) => { const t = v.subarray(Math.max(0, v.length - n)); const o = new Uint8Array(n); o.set(t, n - t.length); return o; };
+  const out = new Uint8Array(2 * n); out.set(fit(r)); out.set(fit(s), n);
+  return out;
+}
+
+export const digest = async (hash: string, parts: Uint8Array[]) => {
+  const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  return new Uint8Array(await crypto.subtle.digest(hash, all));
+};
+
+/** What one CMS signature says, checked against the signed bytes. */
+export interface CmsCheck {
+  hash: string; signer: Cert | null; chain: Cert[];
+  digestOk: boolean; signatureOk: boolean | null; signingTime: Date | null;
+  issuedByIncluded: boolean | null; selfSigned: boolean; problem?: string;
+}
+
+export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<CmsCheck> {
+  const ci = parse(cms);
+  const [type, wrapped] = kids(ci);
+  if (oidOf(type) !== OID.signedData) throw new Error('This is not a CMS signature');
+  const sd = kids(kids(wrapped)[0]);
+  const certsTagged = sd.find(x => x.tagClass === asn1.Class.CONTEXT_SPECIFIC && x.type === 0);
+  const chain = certsTagged ? kids(certsTagged).filter(x => x.type === asn1.Type.SEQUENCE).map(x => readCert(bytes(asn1.toDer(x).getBytes()))) : [];
+  const si = kids(sd[sd.length - 1])[0], f = kids(si);
+  // SignerInfo: version, sid, digestAlgorithm, [0] signedAttrs?, signatureAlgorithm, signature, [1]?
+  let i = 2;
+  const hashOid = oidOf(kids(f[i++])[0]), hash = HASH[hashOid] ?? '';
+  const attrs = f[i].tagClass === asn1.Class.CONTEXT_SPECIFIC && f[i].type === 0 ? f[i++] : null;
+  const sigAlg = oidOf(kids(f[i++])[0]), sig = bytes(f[i].value as string);
+  const sid = f[1];
+  // the signer's certificate: by issuer and serial number (or the only one there)
+  let signer: Cert | null = chain.length === 1 ? chain[0] : null;
+  if (sid.type === asn1.Type.SEQUENCE) {
+    const [iss, ser] = kids(sid), want = forge.util.bytesToHex(ser.value as string), issDer = asn1.toDer(iss).getBytes();
+    signer = chain.find(c => c.serial === want && c.issuerDer === issDer) ?? signer;
+  }
+  const out: CmsCheck = { hash, signer, chain, digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false };
+  if (!hash) { out.problem = 'It uses a digest PDFBrick does not know'; return out; }
+  const md = await digest(hash, signed);
+  let toVerify: Uint8Array;
+  if (attrs) {
+    const list = kids(attrs).map(a => ({ oid: oidOf(kids(a)[0]), v: kids(kids(a)[1])[0] }));
+    const m = list.find(a => a.oid === OID.messageDigest);
+    out.digestOk = !!m && bin(md) === m.v.value;
+    const st = list.find(a => a.oid === OID.signingTime);
+    if (st) out.signingTime = time(st.v);
+    // the signature covers the attributes as a SET (the [0] tag swapped for SET OF)
+    const set = asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SET, true, kids(attrs));
+    toVerify = bytes(asn1.toDer(set).getBytes());
+  } else {
+    out.digestOk = true; // checked by the signature itself
+    toVerify = new Uint8Array(signed.reduce((n, p) => n + p.length, 0));
+    let o = 0; for (const p of signed) { toVerify.set(p, o); o += p.length; }
+  }
+  if (!signer) { out.problem = 'The signer’s certificate is not in the file'; return out; }
+  out.signatureOk = await verifyWith(signer, SIG_HASH[sigAlg] ?? hash, sig, toVerify, sigAlg);
+  if (!attrs && out.signatureOk === false) out.digestOk = false;
+  out.selfSigned = signer.subjectDer === signer.issuerDer;
+  const parent = chain.find(c => c !== signer && c.subjectDer === signer!.issuerDer);
+  if (parent) out.issuedByIncluded = await verifyWith(parent, SIG_HASH[signer.sigAlg] ?? 'SHA-256', signer.sig, signer.tbs, signer.sigAlg);
+  return out;
+}
+
+/** A signing identity from a .p12 or .pfx file. */
+export interface Identity { key: forge.pki.rsa.PrivateKey; cert: forge.pki.Certificate; chain: forge.pki.Certificate[]; info: Cert }
+
+export function readIdentity(p12: Uint8Array, password: string): Identity {
+  let parsed: forge.pkcs12.Pkcs12Pfx;
+  try { parsed = forge.pkcs12.pkcs12FromAsn1(asn1.fromDer(bin(p12)), false, password); }
+  catch (e) {
+    const m = String((e as Error).message);
+    if (/mac|password|decrypt|Invalid/i.test(m)) throw new Error('The password is wrong, or this is not a certificate file');
+    throw new Error(`The certificate file could not be read (${m})`);
+  }
+  const keyBags = [...(parsed.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag] ?? []), ...(parsed.getBags({ bagType: forge.pki.oids.keyBag })[forge.pki.oids.keyBag] ?? [])];
+  const certBags = parsed.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] ?? [];
+  const key = keyBags.find(b => b.key)?.key as forge.pki.rsa.PrivateKey | undefined;
+  if (!key) {
+    // forge reads RSA keys only: an elliptic-curve key comes back without one
+    if (keyBags.length || certBags.some(b => !b.cert)) throw new Error('This certificate uses an elliptic-curve key. PDFBrick can sign with RSA certificates for now (it can check both kinds)');
+    throw new Error('There is no private key in this file, so it cannot sign');
+  }
+  const certs = certBags.map(b => b.cert).filter((c): c is forge.pki.Certificate => !!c);
+  const pub = forge.pki.setRsaPublicKey(key.n, key.e);
+  const cert = certs.find(c => (c.publicKey as forge.pki.rsa.PublicKey).n?.equals(pub.n)) ?? certs[0];
+  if (!cert) throw new Error('There is no certificate in this file');
+  return { key, cert, chain: certs.filter(c => c !== cert), info: readCert(bytes(asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes())) };
+}
+
+/** A detached CMS signature (adbe.pkcs7.detached) over the given bytes, with the signer's chain included. */
+export function signCms(id: Identity, data: Uint8Array, when: Date): Uint8Array {
+  const p7 = forge.pkcs7.createSignedData();
+  p7.content = forge.util.createBuffer(bin(data));
+  p7.addCertificate(id.cert);
+  for (const c of id.chain) p7.addCertificate(c);
+  p7.addSigner({
+    key: id.key, certificate: id.cert, digestAlgorithm: forge.pki.oids.sha256,
+    authenticatedAttributes: [
+      { type: forge.pki.oids.contentType, value: forge.pki.oids.data },
+      { type: forge.pki.oids.messageDigest },
+      { type: forge.pki.oids.signingTime, value: when as unknown as string },
+    ],
+  });
+  p7.sign({ detached: true });
+  return bytes(asn1.toDer(p7.toAsn1()).getBytes());
+}

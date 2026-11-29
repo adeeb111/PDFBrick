@@ -16,6 +16,8 @@ mountShell(document.getElementById('app')!);
 wireKeys();
 wireContextMenu();
 wireHints();
+// watched folders keep running in the desktop app whenever PDFBrick is open
+if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
 void checkRecovery();
 
 // PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).

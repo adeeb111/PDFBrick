@@ -7,6 +7,9 @@ export interface Limit { title: string; text: string; kinds?: RegExp }
 export const LIMITS: Limit[] = [
   { title: 'Office files', kinds: /^(Word|PowerPoint|Excel)/, text: 'Basic Word, PowerPoint and Excel features. Tracked changes, comments, SmartArt, animations, pivot tables and macros are not supported; complex files open simplified.' },
   { title: 'Office to PDF', kinds: /^(Word|PowerPoint)/, text: 'Uses Microsoft Office or LibreOffice installed on this PC; PDFBrick does not include them. Workflow Studio needs them too for Word and PowerPoint files.' },
+  { title: 'Certificate signing', text: 'Signs with RSA certificates in .p12 or .pfx files (elliptic-curve ones can be checked, not used to sign). No trusted timestamp is added, and no list of trusted authorities is kept: a check says who issued a certificate, and you judge whether to trust it.' },
+  { title: 'Watched folders', text: 'Run only while PDFBrick is open, in the desktop app.' },
+  { title: 'Accessibility', text: 'Check accessibility finds problems; it cannot add tags. Fix those where the file was made.' },
   { title: 'Edit PDF text', text: 'Changed text covers the old line with an editable copy. The old text stays in the file until you use Redact.' },
   { title: 'Page tools and drawings', text: 'Rotating, removing or reordering pages first flattens editable drawings and text boxes into the pages (PDFBrick asks). Undo brings them back until you close the file.' },
   { title: '5G core captures (SBI)', text: 'Only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the capture shows "headers not readable" until new headers arrive.' },

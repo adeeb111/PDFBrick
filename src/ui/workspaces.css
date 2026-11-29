@@ -37,7 +37,7 @@
 }
 
 /* Dialog: centred, fades in (not anchored to a trigger) */
-.dialog-wrap { position: fixed; inset: 0; background: rgba(16,18,22,.35); display: flex; align-items: center; justify-content: center; z-index: 60; transition: opacity 200ms var(--ease-out); }
+.dialog-wrap { position: fixed; inset: 0; background: rgba(16,18,22,.35); display: flex; align-items: center; justify-content: center; z-index: 90; transition: opacity 200ms var(--ease-out); }
 @starting-style { .dialog-wrap { opacity: 0; } }
 .dialog { width: 340px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px rgba(16,24,40,.25); display: flex; flex-direction: column; gap: 6px; }
 .dialog input { height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
@@ -193,15 +193,16 @@
 .dialog textarea { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; font: inherit; }
 .dialog textarea.mono { font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; }
 .dialog .lbl { margin-top: 6px; font-size: 13px; font-weight: 500; }
-.dialog .chk { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.dialog .chk { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; justify-content: flex-start; color: var(--text); }
 .dialog .chk input { height: auto; }
 .dialog .withunit { display: flex; align-items: center; gap: 8px; }
 .dialog .withunit input { flex: 1; }
 .dialog .withunit em, .dialog output { font-style: normal; font-size: 12px; color: var(--muted); min-width: 36px; font-variant-numeric: tabular-nums; }
 .dialog input[type="color"] { width: 64px; padding: 2px; }
-.report { width: 640px; }
+.report { width: min(820px, calc(100vw - 32px)); }
 .report table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.report td, .report th { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; word-break: break-word; }
+.report td, .report th { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.report td:first-child, .report th { overflow-wrap: normal; }
 .report th { color: var(--muted); font-weight: 600; }
 
 /* ---------- Inspect ---------- */
@@ -322,6 +323,18 @@
 .steps li > div { flex: 1; display: flex; flex-direction: column; } .steps small { color: var(--muted); font-size: 12px; }
 .steps .num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--hover); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .addstep select { height: 34px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+.watchrow { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--muted); }
+.watchrow span { flex: 1; }
+.watchrow.on { color: var(--text); background: var(--accent-tint); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.dialog.runlog { width: min(920px, 94vw); }
+.rl-scroll { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.runlog table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.runlog th, .runlog td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.runlog th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+.runlog tr.bad td { color: var(--bad); }
+.runlog td small { color: var(--muted); }
+.rl-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.rl-actions .spacer { flex: 1; }
 .runbar { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .log { margin-top: 14px; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; white-space: pre-wrap; }
 .log:empty { display: none; }
@@ -815,11 +828,11 @@ body { touch-action: pan-x pan-y; }
 :root[data-motion="off"] .pg-bar.indef i { animation: none; width: 100%; opacity: .5; }
 
 .news-foot { display: flex; justify-content: flex-end; gap: 14px; padding: 8px 0 6px; border-top: 1px solid var(--line); }
-.news-foot .lnk, .report .lnk { width: auto; height: auto; padding: 4px 8px; border-radius: 6px; color: var(--accent-text); }
-.report { width: min(460px, 100vw - 32px); gap: 8px; }
-.report h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.report .hint { margin: 0; }
-.report input:not([type]) { height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
+.news-foot .lnk, .probrep .lnk { width: auto; height: auto; padding: 4px 8px; border-radius: 6px; color: var(--accent-text); }
+.probrep { width: min(460px, 100vw - 32px); gap: 8px; }
+.probrep h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.probrep .hint { margin: 0; }
+.probrep input:not([type]) { height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
 .rp-sys { font-variant-numeric: tabular-nums; }
 .about-line { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
 .about-line .hint { margin: 0; }

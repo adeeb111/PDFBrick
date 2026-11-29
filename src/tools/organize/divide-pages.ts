@@ -1,0 +1,15 @@
+import type { ToolContext } from '../types';
+import { requireDoc } from './_shared';
+
+/** Each page cut into parts, such as a scanned two-page spread into two pages. */
+export async function run(ctx: ToolContext) {
+  const id = requireDoc(ctx);
+  const v = await ctx.form('Divide pages', [
+    { k: 'select', id: 'how', label: 'Cut each page into', value: '2x1', options: [['2x1', 'Left and right halves (book spreads)'], ['1x2', 'Top and bottom halves'], ['2x2', 'Four quarters']] },
+  ], 'Divide');
+  if (!v) return;
+  const [c, r] = String(v.how).split('x').map(Number);
+  const { divide } = await import('../../core/pages-more');
+  await ctx.controller.apply(id, { kind: 'divide', label: 'Divided pages', run: b => divide(b, c, r) });
+  ctx.toast('Pages divided. Undo puts them back together.');
+}

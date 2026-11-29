@@ -38,9 +38,14 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
 
   // ---- revisions (incremental saves)
   const eofs = [...raw.matchAll(/%%EOF/g)].length;
-  const sigs = await r.withDoc(bytes, async (e, d) => e.getSignatures(d).toPromise()).catch(() => []);
   const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Saved ${eofs} times on top of itself` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
-  if (sigs.length) rev.push({ level: eofs > sigs.length ? 'warn' : 'ok', title: `${sigs.length} digital signature${sigs.length === 1 ? '' : 's'}`, detail: eofs > sigs.length ? 'The file was saved again after the last signature. What the signer saw may differ from what you see now. PDFBrick does not check certificates; verify the signature in Acrobat Reader.' : 'No saves after the last signature. PDFBrick does not check certificates; verify them in Acrobat Reader.' });
+  // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
+  const { checkSignatures } = await import('../secure/sign-pdf');
+  const { judge } = await import('../secure/sig-words');
+  for (const [i, s] of (await checkSignatures(bytes).catch(() => [])).entries()) {
+    const j = judge(s);
+    rev.push({ level: j.verdict === 'ok' ? 'ok' : 'warn', title: `Signature ${i + 1}: ${j.result}${s.signer ? `, signed by ${s.signer.subject}` : ''}`, detail: `${j.meaning} PDFBrick has no list of trusted authorities, so make sure you know who issued it.` });
+  }
   out.push({ id: 'revisions', title: 'Versions and signatures', findings: rev });
 
   // ---- active content

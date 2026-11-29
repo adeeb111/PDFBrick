@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDFBrick: PDF tools and office basics that run on your PC</title>
-<meta name="description" content="Free, open-source PDF editor for Windows. 43 PDF tools plus blank documents, presentations and spreadsheets. Works offline and installs without admin rights.">
+<meta name="description" content="Free, open-source PDF editor for Windows. 63 PDF tools plus blank documents, presentations and spreadsheets. Works offline and installs without admin rights.">
 <link rel="canonical" href="https://pdfbrick.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pdfbrick.com/">
@@ -138,6 +138,24 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
 .fmt td:nth-child(2) { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--ink-2); }
 .fmt th { white-space: nowrap; }
 .fmt td:first-child { font-weight: 600; }
+.cmp { margin-top: 32px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.cmp table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 1rem; }
+.cmp th, .cmp td { text-align: left; padding: 14px 18px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cmp tbody tr:last-child > * { border-bottom: 0; }
+.cmp thead th { font-weight: 700; background: var(--mortar); }
+.cmp tbody th { font-weight: 600; color: var(--ink); width: 26%; }
+.cmp td { color: var(--ink-2); }
+.cmp td:nth-child(2) { color: var(--ink); }
+.cmp:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
+.faq { margin-top: 28px; border-top: 1px solid var(--line); max-width: 78ch; }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; list-style: none; padding: 18px 36px 18px 0; position: relative; font-weight: 600; font-size: 1.1rem; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-70%) rotate(45deg); transition: transform 200ms var(--ease-out); }
+.faq details[open] summary::after { transform: translateY(-30%) rotate(-135deg); }
+.faq summary:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
+.faq details p { padding: 0 0 20px; color: var(--ink-2); max-width: 70ch; }
+@media (prefers-reduced-motion: reduce) { .faq summary::after { transition: none; } }
 section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--ink-2); }
 /* on a phone each format is a small block instead of a table to scroll sideways */
 @media (max-width: 640px) {
@@ -159,7 +177,8 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
     <nav class="links" aria-label="Page">
-      <a href="#office">Office files</a><a href="#story">Story</a><a href="#tools">Tools</a><a href="#privacy">Privacy</a><a href="#install">Install</a>
+      <a href="#office">Office files</a><a href="#story">Story</a><a href="#tools">Tools</a><a href="#privacy">Privacy</a><a href="#faq">Questions</a>
+      <a href="#install">Install</a>
       <a href="https://github.com/adeeb111/PDFBrick">GitHub</a>
     </nav>
     <a class="btn small plain" href="app/">Try it in your browser</a>
@@ -308,8 +327,8 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
 
 <section class="wall-sec" id="tools">
   <div class="wrap">
-    <h2>43 tools, laid brick by brick.</h2>
-    <p>Everything you would normally upload to a website for, done here instead. Choose a group to see only its tools.</p>
+    <h2>63 tools, laid brick by brick.</h2>
+    <p>Every tool works on your device. Choose a group to see only its tools.</p>
     <div class="groups" role="group" aria-label="Tool groups"></div>
     <div class="wall" id="wall">
       <!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
@@ -327,33 +346,53 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
         <li class="brick" data-g="organize" data-d="Find pages with almost no ink, such as empty scanned backs, and remove them."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6" stroke-dasharray="2 2"/></svg><span>Remove blank pages</span></li>
         <li class="brick" data-g="organize" data-d="Print two, four or more pages on each sheet of paper."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM12 3v18M4 12h16"/></svg><span>Pages per sheet</span></li>
         <li class="brick" data-g="organize" data-d="One file per chapter: the PDF is cut where its bookmarks start."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.5 4v5l1-1 1 1V4M15.5 4v5l1-1 1 1V4"/></svg><span>Split by bookmarks</span></li>
+        <li class="brick" data-g="organize" data-d="Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span>Booklet</span></li>
+        <li class="brick" data-g="organize" data-d="Make every page one paper size, such as A4 or Letter, keeping proportions. Handy for printing a mix of sizes."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 16l8-8M12 8h4v4M8 12v4h4"/></svg><span>Fit pages to paper</span></li>
+        <li class="brick" data-g="organize" data-d="Insert a blank page at the start, the end, or after every page."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10v7M9 13.5h7"/></svg><span>Add blank pages</span></li>
+        <li class="brick" data-g="organize" data-d="Scanned all the fronts, then all the backs? Mix the two files into one, in page order."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v9H4zM13 11h7v9h-7z"/><path d="M7.5 16v4h3M16.5 8V4h-3"/></svg><span>Mix fronts and backs</span></li>
+        <li class="brick" data-g="organize" data-d="Cut each page into halves or quarters, such as a scanned two-page book spread into two pages."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z"/><path d="M12 3v18" stroke-dasharray="2 2"/></svg><span>Divide pages</span></li>
+        <li class="brick" data-g="organize" data-d="Put every page one under the other on a single long page."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v20H7z"/><path d="M7 9h10M7 15h10"/></svg><span>All pages on one page</span></li>
+        <li class="brick" data-g="organize" data-d="Print one page large across several sheets, overlapping a little to tape together."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z"/><path d="M12 4v16M3 12h18"/></svg><span>Poster</span></li>
         <li class="brick" data-g="edit" data-d="Highlight, comment, draw and add text boxes on the pages."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/></svg><span>Annotate PDF</span></li>
         <li class="brick" data-g="edit" data-d="Stamp text such as DRAFT or CONFIDENTIAL on the pages: diagonal, centred, tiled, top or bottom."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg><span>Add watermark</span></li>
         <li class="brick" data-g="edit" data-d="Add page numbers in the position and format you choose, such as Page 3 of 10."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 7l3-3M14 8h6M14 12h6M14 16h4"/></svg><span>Add page numbers</span></li>
+        <li class="brick" data-g="edit" data-d="Add text at the top and bottom of pages: left, centre and right, with page numbers, date and file name filled in."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 6h8M8 18h8"/><path d="M8 10.5h8M8 13.5h5" stroke-opacity=".45"/></svg><span>Header and footer</span></li>
+        <li class="brick" data-g="edit" data-d="Set what viewers show as page numbers, such as i, ii, iii for the front pages, then 1, 2, 3."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h9l7 7-9 9-7-7z"/><circle cx="8.5" cy="8.5" r="1.3"/></svg><span>Page labels</span></li>
         <li class="brick" data-g="edit" data-d="Trim the edges of pages to hide margins or keep one area."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg><span>Crop PDF</span></li>
         <li class="brick" data-g="edit" data-d="Add, rename and reorder the bookmarks that make a contents list."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Edit bookmarks</span></li>
         <li class="brick" data-g="edit" data-d="Change the title, author, subject and keywords stored in the file."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span>Edit metadata</span></li>
         <li class="brick" data-g="edit" data-d="Number every page of one or many files in sequence, with a prefix, for legal and audit work."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 15h8M8 11h3"/></svg><span>Bates numbering</span></li>
         <li class="brick" data-g="edit" data-d="Put a QR code with a link or text on a page, with an optional caption."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M14 14h3v3M21 14v7h-4"/></svg><span>Add QR code</span></li>
+        <li class="brick" data-g="edit" data-d="Put a logo, stamp or scanned signature (PNG or JPEG) on the pages you pick, in a corner or the centre."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v10H3z"/><path d="m3 13 3-3 4 4"/><circle cx="11.5" cy="8" r="1.2"/><path d="M19 13v8M15 17h8"/></svg><span>Add picture</span></li>
+        <li class="brick" data-g="edit" data-d="Put another PDF behind the pages (letterhead, form background) or on top of them (a stamp)."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11v12H4z"/><path d="M9 4h11v12h-3"/></svg><span>Overlay PDF</span></li>
+        <li class="brick" data-g="edit" data-d="Turn form fields into ordinary page content: the answers stay and can no longer be changed."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM4 13h16v4H4z"/><path d="M7 7h4M7 15h7"/><path d="M3 21h18"/></svg><span>Flatten forms</span></li>
+        <li class="brick" data-g="edit" data-d="Remove comments, highlights, stamps and drawn marks. Form fields stay, and links can stay."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="m9 8 6 5M15 8l-6 5"/></svg><span>Remove comments</span></li>
         <li class="brick" data-g="convert" data-d="Turn Word and PowerPoint files into PDFs. Uses Microsoft Office or LibreOffice on this PC."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14h6M12 11v6"/></svg><span>Word or PowerPoint to PDF</span></li>
         <li class="brick" data-g="convert" data-d="Make an editable Word file from a PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m8.5 11 1.5 6 2-4 2 4 1.5-6"/></svg><span>PDF to Word</span></li>
         <li class="brick" data-g="convert" data-d="Make a PowerPoint file from a PDF, one slide per page."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M10 17v-6h2.5a2 2 0 0 1 0 4H10"/></svg><span>PDF to PowerPoint</span></li>
         <li class="brick" data-g="convert" data-d="A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Paper to Data</span></li>
         <li class="brick" data-g="convert" data-d="Make an Excel workbook from the tables in a PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m9.5 11 5 6M14.5 11l-5 6"/></svg><span>PDF to Excel</span></li>
         <li class="brick" data-g="convert" data-d="Put JPG and PNG pictures into one PDF, one picture per page."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10v9H3z"/><path d="m3 12 3-3 4 4"/><path d="M16 8h2l3 3v10H11v-4"/></svg><span>Images to PDF</span></li>
-        <li class="brick" data-g="convert" data-d="Save each page as a JPG or PNG picture."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15V3h7l3 3v4"/><path d="M10 13h11v8H10z"/><path d="m10 19 3-3 3 3 2-2 3 3"/></svg><span>PDF to images</span></li>
+        <li class="brick" data-g="convert" data-d="Save each page as a PNG, JPG or WebP picture."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15V3h7l3 3v4"/><path d="M10 13h11v8H10z"/><path d="m10 19 3-3 3 3 2-2 3 3"/></svg><span>PDF to images</span></li>
+        <li class="brick" data-g="convert" data-d="Save the text as Markdown, keeping headings, lists and tables, or as plain text."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/></svg><span>PDF to Markdown or text</span></li>
         <li class="brick" data-g="convert" data-d="Turn a saved web page (.html) into a PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/></svg><span>HTML to PDF</span></li>
         <li class="brick" data-g="convert" data-d="Make a PDF/A copy, the version archives and courts ask for."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM6 8v12h12V8M10 12h4"/></svg><span>PDF/A for archiving</span></li>
         <li class="brick" data-g="optimize" data-d="Make the file smaller, to fit an email or an upload limit."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg><span>Compress PDF</span></li>
+        <li class="brick" data-g="optimize" data-d="Make a black-and-white copy for printing, or flatten everything into pictures. The copy has no selectable text; the original keeps it."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:currentColor;stroke:none"/></svg><span>Grayscale or picture copy</span></li>
         <li class="brick" data-g="optimize" data-d="Rebuild a damaged PDF that will not open properly, as a new copy."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 0-2-2z"/></svg><span>Repair PDF</span></li>
         <li class="brick" data-g="optimize" data-d="Read the text in scanned pages so you can search, select and copy it."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8M8 12h8M8 15h5"/></svg><span>Make searchable (OCR)</span></li>
         <li class="brick" data-g="optimize" data-d="Straighten crooked pages, whiten the paper and remove shadows."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/></svg><span>Clean up scans</span></li>
-        <li class="brick" data-g="optimize" data-d="Find the tables on the pages and save them in an Excel workbook, one sheet per table."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 10h18M3 15h18M10 4v16"/></svg><span>Tables to Excel</span></li>
+        <li class="brick" data-g="optimize" data-d="Find the tables on the pages and save them in an Excel workbook (one sheet per table) or as CSV files."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 10h18M3 15h18M10 4v16"/></svg><span>Tables to Excel</span></li>
         <li class="brick" data-g="optimize" data-d="Save every picture inside the PDF as its own file."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v12H3z"/><path d="m3 16 4-4 4 4"/><path d="M19 11V3M16 6l3-3 3 3"/></svg><span>Extract images</span></li>
         <li class="brick" data-g="optimize" data-d="Save the files attached inside the PDF."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg><span>Extract attachments</span></li>
+        <li class="brick" data-g="optimize" data-d="Carry other files inside the PDF, such as the spreadsheet behind a report."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3"/></svg><span>Add attachments</span></li>
+        <li class="brick" data-g="optimize" data-d="List each page's size in millimetres and inches, and its paper name."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21z"/><path d="m7 11 2 2M10 8l2 2M13 5l2 2"/></svg><span>Page sizes</span></li>
         <li class="brick" data-g="optimize" data-d="List every web link in the PDF, with the page it is on."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><span>List links</span></li>
         <li class="brick" data-g="protect" data-d="Black out text for real. The text under the marks is removed, then the file is checked."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h7M4 18h16"/><path d="M13 9h7v6h-7z" fill="currentColor"/></svg><span>Redact</span></li>
         <li class="brick" data-g="protect" data-d="Lock the PDF with a password, so only people who know it can open it."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 12 0v3"/><path d="M5 11h14v10H5z"/></svg><span>Add password</span></li>
+        <li class="brick" data-g="protect" data-d="Sign with your certificate file (.p12 or .pfx). Earlier signatures stay valid. The password is used once and not kept."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v6"/><path d="M6 3v18h6"/><circle cx="17" cy="17" r="3"/><path d="m15.5 19.5-.5 2.5 2-1 2 1-.5-2.5"/></svg><span>Sign with certificate</span></li>
+        <li class="brick" data-g="protect" data-d="Check each digital signature: whether the file changed after signing, and who signed and issued it."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v5"/><path d="M6 3v18h7"/><path d="m15 18 2 2 4-4"/></svg><span>Check signatures</span></li>
+        <li class="brick" data-g="protect" data-d="Check what screen readers need: tags, language, title, real text, alt text, form labels, tab order and fonts."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="1.8"/><path d="M5 8.5c4.5 1.5 9.5 1.5 14 0M12 10v4l-3 7M12 14l3 7"/></svg><span>Check accessibility</span></li>
         <li class="brick" data-g="protect" data-d="Open a password-protected PDF (you need its password) and save an unlocked copy."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 11-3"/><path d="M5 11h14v10H5z"/></svg><span>Remove password</span></li>
         <li class="brick" data-g="protect" data-d="Remove metadata, scripts, attached files, hidden layers and old versions before you send a file."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Secure Export</span></li>
         <li class="brick" data-g="protect" data-d="Put two versions side by side and mark what changed."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg><span>Compare two PDFs</span></li>
@@ -369,9 +408,48 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
     <div class="trust">
       <div><h3>Redaction that is checked</h3><p>Blacked-out text is removed from the file, not just covered. PDFBrick then reopens the result the way the recipient would and confirms it is gone.</p></div>
       <div><h3>Secure Export</h3><p>Removes metadata, scripts, attached files, hidden layers, invisible text and earlier saved versions before you send a file.</p></div>
+      <div><h3>Certificate signatures</h3><p>Sign with your certificate file (.p12 or .pfx) and check the signatures in any PDF: whether it changed after signing, who signed and who issued the certificate. Earlier signatures stay valid when you add yours.</p></div>
+      <div><h3>Accessibility check</h3><p>Finds what screen readers need and a file is missing: tags, language, title, real text instead of scanned pictures, alt text, form labels and tab order, with what to do about each.</p></div>
       <div><h3>PDF Detective</h3><p>Shows what a file contains that you cannot see on the page: scripts, hidden text and layers, signatures and signs of editing.</p></div>
       <div><h3>PDFBrick on your phone</h3><p>Open <a href="app/">PDFBrick Web</a> on your phone to scan pages with corner straightening, sign, and share. It runs in the browser and keeps working offline; your files stay on the phone. The Scan tile on the PC shows a QR code to it.</p></div>
     </div>
+  </div>
+</section>
+
+<section class="block" id="compare">
+  <div class="wrap">
+    <h2>On your PC or in your browser.</h2>
+    <p>The same tools two ways. Either way, your files stay on your device.</p>
+    <div class="cmp" role="region" aria-label="Windows app and PDFBrick Web" tabindex="0">
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">PDFBrick for Windows</th><th scope="col">PDFBrick Web</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Where files are worked on</th><td>On your PC</td><td>In your browser, on your device</td></tr>
+          <tr><th scope="row">Works without internet</th><td>Yes</td><td>Yes, once opened</td></tr>
+          <tr><th scope="row">Installing</th><td>For your user, no admin password</td><td>Nothing to install</td></tr>
+          <tr><th scope="row">Write, Sheets, Slides and Draw</th><td>Yes</td><td>Yes</td></tr>
+          <tr><th scope="row">Save over the file you opened</th><td>Yes, checked before it replaces it</td><td>Downloads a copy</td></tr>
+          <tr><th scope="row">Watched folders</th><td>Yes</td><td>No</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>Is it really free?</summary><p>Yes. PDFBrick is open source under the Apache 2.0 licence, with no account, no watermark and no limits.</p></details>
+      <details><summary>Are my files uploaded anywhere?</summary><p>No. The Windows app and PDFBrick Web both work on your device. Nothing is sent to a server, and both keep working without internet.</p></details>
+      <details><summary>Can I install it on a work PC without admin rights?</summary><p>Yes. The installer puts it in your user folder and never asks for an admin password. There is also a portable zip.</p></details>
+      <details><summary>Does it work on a Mac, Linux or a phone?</summary><p>The app is for Windows. On a Mac, Linux, a tablet or a phone, use <a href="app/">PDFBrick Web</a> in the browser.</p></details>
+      <details><summary>Can it sign with my digital certificate?</summary><p>Yes, with a certificate file (.p12 or .pfx) that uses an RSA key. It can check signatures made with RSA or elliptic-curve keys. Checking happens offline, so PDFBrick tells you who issued a certificate but does not keep a list of trusted authorities.</p></details>
+      <details><summary>Can it run on its own?</summary><p>Workflow Studio chains tools into one workflow. In the Windows app it can watch a folder and run every file put there while PDFBrick is open, with a log of each run.</p></details>
+      <details><summary>Do I need Microsoft Office?</summary><p>Only to turn Word and PowerPoint files into PDFs exactly as Office lays them out (LibreOffice works too). Opening, editing and saving Word, Excel and PowerPoint files works without it.</p></details>
+      <details><summary>Something did not work. Where do I say?</summary><p><a href="https://github.com/adeeb111/PDFBrick/issues">Open an issue on GitHub</a>, or use Settings, Report a problem, in the app. PDFBrick is in early testing, so every report helps.</p></details>
+    </div>
+    <p class="aside">What changed in each version is in the <a href="https://github.com/adeeb111/PDFBrick/blob/main/CHANGELOG.md">changelog</a>.</p>
   </div>
 </section>
 

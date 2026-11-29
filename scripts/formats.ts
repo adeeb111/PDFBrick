@@ -41,6 +41,9 @@ if (process.argv[1]?.endsWith('formats.ts')) {
   const html = readFileSync(site, 'utf8');
   if (!/<!-- formats:start[\s\S]*?<!-- formats:end -->/.test(html)) throw new Error('site/index.html has no formats markers');
   if (!/<!-- tools:start[\s\S]*?<!-- tools:end -->/.test(html)) throw new Error('site/index.html has no tools markers');
-  writeFileSync(site, html.replace(/<!-- formats:start[\s\S]*?<!-- formats:end -->/, siteTable()).replace(/<!-- tools:start[\s\S]*?<!-- tools:end -->/, siteTools()));
+  writeFileSync(site, html.replace(/<!-- formats:start[\s\S]*?<!-- formats:end -->/, siteTable()).replace(/<!-- tools:start[\s\S]*?<!-- tools:end -->/, siteTools())
+    // the tool count in the heading and the page description follows the list
+    .replace(/\d+ tools, laid brick by brick/, `${(siteTools().match(/<li /g) ?? []).length} tools, laid brick by brick`)
+    .replace(/\d+ PDF tools plus/, `${(siteTools().match(/<li /g) ?? []).length} PDF tools plus`));
   console.log(`${FORMATS.length} formats, ${ALL_EXTS.length} extensions written`);
 }
