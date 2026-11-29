@@ -37,6 +37,22 @@ export async function pickNative(multiple: boolean): Promise<Picked[] | null> {
   return readPaths(Array.isArray(chosen) ? chosen : [chosen]);
 }
 
+// ---------------------------------------------------------------- saving
+const enc = (s: string) => encodeURIComponent(s);
+
+/** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. */
+export async function saveToPath(path: string, bytes: Uint8Array): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('save_to', bytes, { headers: { 'x-path': enc(path) } });
+}
+
+/** The native Save as dialog. Returns the chosen path, or null when the person cancelled. */
+export async function saveAsPath(name: string, bytes: Uint8Array): Promise<string | null> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name) } });
+}
+export { baseName };
+
 // ---------------------------------------------------------------- Recent
 export interface RecentFile { name: string; path: string; at: number }
 const RKEY = 'pdfbrick.recent.v1';

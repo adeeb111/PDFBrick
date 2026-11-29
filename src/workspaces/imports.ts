@@ -2,6 +2,7 @@
 // PDFBrick made of it, what came in, and what was left out or cut short: the import report that toasts cannot be.
 import { esc, toast, download } from '../app/dom';
 import { passports, passportText, sizeText, type Passport } from '../formats/passport';
+import { limitsFor } from '../onboard/limits';
 
 let host: HTMLElement | null = null;
 const shas = new Map<string, string>();
@@ -12,8 +13,8 @@ export function mountImports(el: HTMLElement) {
   el.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     const p = passports().find(x => x.id === b.closest<HTMLElement>('[data-pid]')?.dataset.pid); if (!p) return;
-    if (b.dataset.a === 'copy') { try { await navigator.clipboard.writeText(passportText(p, shas.get(p.id))); toast('Report copied. Paste it into a ticket or a mail.'); } catch { toast('Copying is not allowed here. Use Save report.', 'bad'); } }
-    if (b.dataset.a === 'save') download(`${p.file} - import report.txt`, new TextEncoder().encode(passportText(p, shas.get(p.id))), 'text/plain');
+    if (b.dataset.a === 'copy') { try { await navigator.clipboard.writeText(passportText(p, shas.get(p.id), limitsFor(p.kind).map(l => `${l.title}: ${l.text}`))); toast('Report copied. Paste it into a ticket or a mail.'); } catch { toast('Copying is not allowed here. Use Save report.', 'bad'); } }
+    if (b.dataset.a === 'save') download(`${p.file} - import report.txt`, new TextEncoder().encode(passportText(p, shas.get(p.id), limitsFor(p.kind).map(l => `${l.title}: ${l.text}`))), 'text/plain');
     if (b.dataset.a === 'sha' && p.bytes) { const { sha } = await import('../inspect/hash'); shas.set(p.id, await sha('SHA-256', p.bytes)); draw(); }
   };
   document.addEventListener('pdfbrick-passport', onNew);
@@ -31,7 +32,7 @@ function card(p: Passport) {
       ${p.facts.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}
       ${sha ? `<tr><th>SHA-256</th><td class="mono">${sha}</td></tr>` : ''}
     </table>
-    ${list('Came in', p.imported)}${list('Left out or cut short', p.left, 'warn')}${list('Notes', p.notes)}
+    ${list('Came in', p.imported)}${list('Left out or cut short', p.left, 'warn')}${list('Notes', p.notes)}${list('Known limits for this kind of file', limitsFor(p.kind).map(l => `${l.title}: ${l.text}`))}
     <div class="row pp-act">${p.bytes && !sha ? '<button class="secondary press" data-a="sha">Fingerprint</button>' : ''}<button class="secondary press" data-a="save">Save report</button><button class="primary press" data-a="copy">Copy report</button></div>
   </article>`;
 }

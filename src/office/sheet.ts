@@ -10,7 +10,7 @@ import { Stamper } from '../tools/_text';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96, ROWS = 1000, COLS = 52;
 
-export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook) {
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean } = {}) {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? 'Spreadsheet';
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet('Sheet1')];
   if (!book.length) book = [newSheet('Sheet1')];
@@ -63,6 +63,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <div class="spacer"></div>
       <div class="sgroup"><button class="primary press" data-c="saveas">Save as…</button><button class="secondary press" data-c="close">Close</button></div>
     </header>
+    <div class="snext"></div>
     <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" aria-label="Cell contents" spellcheck="false"></div>
     <div class="grid" tabindex="0" aria-label="Cells"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="Add sheet" aria-label="Add sheet">+</button><span class="sstat"></span></footer>`;
@@ -318,6 +319,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }
   }
+  void import('../onboard/next').then(m => m.mountWorkbookNext(el.querySelector<HTMLElement>('.snext')!, wbId, name, c => act(c)));
+  if (opts.usedIn) requestAnimationFrame(() => void usedInMenu());
   el.querySelector('header')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-c]'); if (b) act(b.dataset.c!); });
   el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });

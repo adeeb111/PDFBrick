@@ -67,7 +67,6 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   const rep = P.newPassport(f, /\.docx$/i.test(f.name) ? 'Word document' : /\.pptx$/i.test(f.name) ? 'PowerPoint presentation' : /\.(xlsx|xlsm)$/i.test(f.name) ? 'Excel workbook' : /\.(md|markdown)$/i.test(f.name) ? 'Markdown text' : /\.json$/i.test(f.name) ? 'JSON data' : 'Table (CSV or TSV)');
   rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? 'A Write document' : /\.pptx$/i.test(f.name) ? 'Slides' : 'Sheets';
   if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? x : `${x} (kept in the original file only)`)));
-  P.keepPassport(rep);
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
   const keep = () => { const d = controller.list().at(-1); if (d) rememberLosses(d.id, lost); };
@@ -77,11 +76,9 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       const d = docxToHtml(f.bytes);
       const paper = Math.abs(d.page.w - 612) < 6 ? 'letter' : 'a4';
       await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin); keep();
-      toast(`${f.name} opened as a document. Save as Word or PDF when you are done.`);
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml(new TextDecoder().decode(f.bytes)), `${base}.pdf`);
-      toast(`${f.name} opened as a document. Save as Word or PDF when you are done.`);
     } else if (/\.json$/i.test(f.name)) {
       const { jsonRows } = await import('./json-table');
       const { toDelimited } = await import('./sheet-io');
@@ -92,6 +89,8 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
     } else { (await import('./losses')).rememberSheetLosses(f.bytes, lost); await newSpreadsheet(f); }
   } catch (e) { rep.failed = (await import('../formats/open')).friendly(e); toast(`${f.name} could not be opened: ${rep.failed}.`, 'bad'); }
+  // kept once the outcome is known, so the "opened as" note never shows for a file that failed
+  P.keepPassport(rep);
 }
 
 /** The New menu (title bar + and the start screen). */

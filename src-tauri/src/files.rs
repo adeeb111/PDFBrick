@@ -3,8 +3,22 @@
 // Also adds or removes PDFBrick's entries in Explorer's right-click menu, for this user only
 // (HKEY_CURRENT_USER), so no admin rights are needed.
 
-use std::path::Path;
-use tauri::ipc::Response;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::ipc::{InvokeBody, Request, Response};
+
+/// PDFs the person opened (or saved with Save as) in this session: the only files Save may write back to.
+static SAVABLE: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+fn allow_save(p: &Path) {
+    if let Ok(c) = std::fs::canonicalize(p) {
+        SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(c);
+    }
+}
+fn may_save(p: &Path) -> Option<PathBuf> {
+    let c = std::fs::canonicalize(p).ok()?;
+    SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.contains(&c).then_some(c)
+}
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "har", "graphml", "gexf"];
@@ -52,6 +66,9 @@ pub fn read_file(path: String) -> Result<Response, String> {
     }
     if meta.len() > MAX_BYTES {
         return Err("The file is larger than 512 MB.".into());
+    }
+    if ext_of(&path) == "pdf" {
+        allow_save(Path::new(&path));
     }
     std::fs::read(&path).map(Response::new).map_err(|e| format!("The file could not be read: {e}"))
 }
@@ -143,4 +160,133 @@ pub fn open_link(url: String) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
     opened.map(|_| ()).map_err(|e| format!("The browser could not be opened: {e}"))
+}
+
+/// The PDF bytes and the target path of a save, sent as a raw body with the path in a header (no number arrays).
+fn pdf_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let InvokeBody::Raw(bytes) = request.body() else { return Err("No file was sent.".into()) };
+    // a PDF starts %PDF- and ends with %%EOF (allowing trailing whitespace); anything else is never written
+    let tail = &bytes[bytes.len().saturating_sub(1024)..];
+    if !bytes.starts_with(b"%PDF-") || !tail.windows(5).any(|w| w == b"%%EOF") {
+        return Err("What would be written is not a complete PDF, so nothing was saved.".into());
+    }
+    Ok(bytes.clone())
+}
+
+fn header_path(request: &Request<'_>) -> Result<PathBuf, String> {
+    let raw = request.headers().get("x-path").and_then(|v| v.to_str().ok()).ok_or("No file name was given.")?;
+    Ok(PathBuf::from(percent_decode(raw)?))
+}
+
+fn percent_decode(s: &str) -> Result<String, String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let h = std::str::from_utf8(&b[i + 1..i + 3]).map_err(|_| "Bad file name.")?;
+            out.push(u8::from_str_radix(h, 16).map_err(|_| "Bad file name.")?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "Bad file name.".to_string())
+}
+
+/// Writes beside the target, reads it back and compares, then swaps it in. On any failure the target is untouched
+/// and the temporary file is removed.
+fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let dir = target.parent().ok_or("The folder was not found.")?;
+    let name = target.file_name().ok_or("No file name.")?.to_string_lossy().to_string();
+    let temp = dir.join(format!(".{name}.pdfbrick-saving"));
+    let result = (|| -> Result<(), String> {
+        let mut f = std::fs::File::create(&temp).map_err(|e| format!("The folder could not be written to: {e}"))?;
+        f.write_all(bytes).map_err(|e| format!("Writing failed (is the disk full?): {e}"))?;
+        f.sync_all().map_err(|e| format!("Writing failed: {e}"))?;
+        drop(f);
+        let back = std::fs::read(&temp).map_err(|e| format!("The saved copy could not be read back: {e}"))?;
+        if back != bytes {
+            return Err("The saved copy did not read back the same, so the original was kept.".into());
+        }
+        // replaces the original in one step (on Windows, MoveFileEx with replace)
+        std::fs::rename(&temp, target).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                "The file is open in another program or is read-only. Close it there, or use Save as.".to_string()
+            } else {
+                format!("The file could not be replaced: {e}")
+            }
+        })
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result
+}
+
+/// Save: back to a PDF the person opened in this session, safely.
+#[tauri::command]
+pub fn save_to(request: Request<'_>) -> Result<(), String> {
+    let path = header_path(&request)?;
+    let target = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
+    if ext_of(&target.to_string_lossy()) != "pdf" {
+        return Err("Only PDF files are saved in place.".into());
+    }
+    write_atomic(&target, &pdf_body(&request)?)
+}
+
+/// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
+#[tauri::command]
+pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let bytes = pdf_body(&request)?;
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.unwrap_or_else(|| "Document.pdf".into());
+    let Some(chosen) = app.dialog().file().set_file_name(&name).add_filter("PDF", &["pdf"]).blocking_save_file() else { return Ok(None) };
+    let mut path = chosen.into_path().map_err(|e| e.to_string())?;
+    if ext_of(&path.to_string_lossy()) != "pdf" {
+        path.set_extension("pdf");
+    }
+    write_atomic(&path, &bytes)?;
+    allow_save(&path);
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_percent_paths() {
+        assert_eq!(percent_decode("C%3A%5CUsers%5Cme%5CR%C3%A9sum%C3%A9.pdf").unwrap(), "C:\\Users\\me\\Résumé.pdf");
+        assert!(percent_decode("%ZZ").is_err());
+    }
+
+    #[test]
+    fn writes_then_swaps_and_leaves_no_temp() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("a.pdf");
+        std::fs::write(&target, b"%PDF-1.7 old %%EOF").unwrap();
+        write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 new %%EOF");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "the temporary file is gone");
+        // a folder that cannot be written keeps the original untouched
+        assert!(write_atomic(&dir.join("missing").join("b.pdf"), b"%PDF-").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_opened_pdfs_may_be_saved() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-allow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.pdf"), dir.join("b.pdf"));
+        std::fs::write(&a, b"x").unwrap();
+        std::fs::write(&b, b"x").unwrap();
+        allow_save(&a);
+        assert!(may_save(&a).is_some());
+        assert!(may_save(&b).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

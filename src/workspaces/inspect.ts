@@ -190,7 +190,11 @@ export function openTab(t: Tab) { tab = t; state.workspace = 'inspect'; refresh(
 
 /** Opens Inspect ▸ Imports (from a toast or the status line). */
 export function showSources() { tab = 'sources'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
-export function showImports() { tab = 'imports'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+export function showImports(pid?: string) {
+  tab = 'imports'; state.workspace = 'inspect'; refresh('chrome', 'workspace');
+  // the passport asked for is brought into view and marked for a moment
+  if (pid) requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`.pp[data-pid="${pid}"]`); if (!el) return; el.scrollIntoView({ block: 'nearest' }); el.classList.add('pp-hit'); setTimeout(() => el.classList.remove('pp-hit'), 1600); });
+}
 
 // page pictures are blob URLs: each set is let go when it is replaced, so comparing many pages does not pile them up
 const urls = { cmp: [] as string[], thumb: [] as string[] };

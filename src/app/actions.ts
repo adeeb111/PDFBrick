@@ -10,7 +10,7 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent } from './native';
+import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName } from './native';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -35,7 +35,6 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         rep.into = 'A drawing'; rep.imported.push(`${pages.length} page${pages.length === 1 ? '' : 's'}: ${pages.map(p => p.name).slice(0, 10).join(', ')}`, `${pages.reduce((n, p) => n + p.page.boxes.length, 0)} shapes and ${pages.reduce((n, p) => n + p.page.links.length, 0)} connectors`);
         if (skipped) rep.left.push(`${skipped} pictures in EMF or TIFF`);
         P.keepPassport(rep);
-        toast(`${f.name}: ${pages.length} page${pages.length === 1 ? '' : 's'} opened in Draw. Shapes, connectors and text are yours to edit${skipped ? `; ${skipped} item${skipped === 1 ? '' : 's'} could not be read (EMF or TIFF pictures)` : ''}.`);
       } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
       continue;
     }
@@ -46,6 +45,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
     try {
       const id = await controller.open(f.name, f.bytes);
+      // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
+      const from = (given as { path?: string }).path;
+      if (from && f === given && /\.pdf$/i.test(from)) savedAt.set(id, from);
       drawings.load(id, await readDrawings(f.bytes));
       drawings.loadStates(id, await readStates(f.bytes));
       state.activeDoc = id; state.currentPage = 0; state.selection = [];
@@ -88,6 +90,7 @@ export async function closeDoc(id: string) {
   if ((controller.isDirty(id) || drawings.isDirty(id)) && !confirm(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
   controller.close(id);
   drawings.close(id);
+  savedAt.delete(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   void recovery.remove(rkey(id));
@@ -96,18 +99,51 @@ export async function closeDoc(id: string) {
   refresh('chrome', 'doc', 'search', 'status');
 }
 
+/** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
+const savedAt = new Map<string, string>();
+export const savePathOf = (docId: string) => savedAt.get(docId);
+
+class SaveCancelled extends Error {}
+
 /** Browser preview writer: validates, then hands the file to the browser's download. */
 const downloadWriter: AtomicWriter = {
   async writeAtomic(name, bytes, check) { const copy = bytes.slice(); await check(copy); download(name, copy); },
 };
 
-export async function saveActive() {
+/** Desktop writer: back to the file it came from, or Save as when there is none (or when asked). */
+function desktopWriter(docId: string, ask: boolean): AtomicWriter {
+  return {
+    async writeAtomic(name, bytes, check) {
+      const copy = bytes.slice();
+      await check(copy);
+      const path = ask ? undefined : savedAt.get(docId);
+      if (path) return saveToPath(path, copy);
+      const chosen = await saveAsPath(name, copy);
+      if (!chosen) throw new SaveCancelled();
+      savedAt.set(docId, chosen);
+      controller.get(docId).name = baseName(chosen);
+      rememberRecent([{ name: baseName(chosen), bytes: new Uint8Array(), path: chosen }]);
+    },
+  };
+}
+
+/** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
+export async function saveActive(as = false) {
   const id = state.activeDoc;
   if (!id) return;
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
-  try { await controller.save(id, downloadWriter); void recovery.remove(rkey(id)); toast('Saved.'); }
-  catch (e) { toast(`Not saved: ${(e as Error).message} The original file is unchanged.`, 'bad'); }
+  const writer = isTauri() ? desktopWriter(id, as) : downloadWriter;
+  try {
+    await controller.save(id, writer);
+    void recovery.remove(rkey(id));
+    const at = savedAt.get(id);
+    toast(at ? `Saved to ${at}.` : 'Saved.');
+    refresh('chrome', 'status');
+  } catch (e) {
+    if (e instanceof SaveCancelled) return;
+    toast(`Not saved: ${String((e as Error).message ?? e)} The original file is unchanged.`, 'bad');
+  }
 }
 
 function pickFiles(accept: string, multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
@@ -173,8 +209,13 @@ function hasDrawings(docId: string | null) {
 export async function runTool(id: string, op?: Operation) {
   try {
     if ((PAGE_SHAPE_TOOLS.has(id) || op?.kind === 'reorder') && hasDrawings(state.activeDoc)) {
-      toast('This file has editable drawings. Flatten them first (Draw, then Flatten into page), so they stay on the right pages.', 'bad');
-      return;
+      // drawings are kept per page, so they are flattened first or they would end up on the wrong pages
+      const label = toolById(id)?.label ?? 'This tool';
+      const go = await askForm(`${label} needs the drawings flattened`, [], 'Flatten and continue',
+        `This file has drawings or text boxes you can still edit. ${label} moves pages around, so they are first flattened into the pages, where they can no longer be edited. Undo still brings them back until you close the file.`);
+      if (!go || !state.activeDoc) return;
+      const { commitDrawings } = await import('../draw/commit');
+      if (!(await commitDrawings(state.activeDoc, 'flatten', true, true))) return;
     }
     if (op) { if (!state.activeDoc) throw new Error('Open a PDF first.'); await controller.apply(state.activeDoc, op); return; }
     const def = toolById(id);

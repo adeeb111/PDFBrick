@@ -23,7 +23,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, files::open_link, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file])
+        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, files::open_link, files::save_to, files::save_as, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file])
         .run(tauri::generate_context!())
         .expect("PDFBrick failed to start");
 }
