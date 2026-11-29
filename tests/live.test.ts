@@ -33,3 +33,38 @@ describe('Live items', () => {
     expect(drawings.page(docId, 0).texts[0].text).toBe('400');
   });
 });
+
+describe('Live items find their sheet by its lasting id', () => {
+  it('does not follow a deleted sheet to a new one with the same name', async () => {
+    const { findSheet } = await import('../src/project/project');
+    const a = newSheet('Data'), b = newSheet('Data');
+    const ref = { book: 'W', sheet: 'Data', sheetId: a.id, range: { r: 0, c: 0, r2: 0, c2: 0 } };
+    expect(findSheet({ id: 'W', name: 'B', book: [a] }, ref)).toBe(a);
+    // Data deleted, a new Data made: a different sheet, so the link is broken
+    expect(findSheet({ id: 'W', name: 'B', book: [b] }, ref)).toBeUndefined();
+    // items from before ids, and workbooks without ids, still go by name
+    expect(findSheet({ id: 'W', name: 'B', book: [b] }, { ...ref, sheetId: undefined })).toBe(b);
+    const old = { ...newSheet('Data'), id: undefined };
+    expect(findSheet({ id: 'W', name: 'B', book: [old] }, ref)).toBe(old);
+  });
+});
+
+describe('Opening a damaged project', () => {
+  it('changes nothing when the person cancels, and opens the readable rest when they agree', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const { openProject, currentProject, keepWorkbook: keep, closeProject: close } = await import('../src/project/project');
+    const { bookToJson } = await import('../src/office/sheet-io');
+    close(); await keep({ id: 'CUR', name: 'Current', book: [newSheet('A')] });
+    const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: 'Lab', docs: [{ file: 'docs/1.pdf', name: 'fake.pdf' }], books: [{ id: 'W2', name: 'Costs', file: 'books/W2.json' }], story: '' };
+    const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'docs/1.pdf': strToU8('not a pdf at all'), 'books/W2.json': strToU8(JSON.stringify(bookToJson([newSheet('Costs')]))) });
+    const asked: string[] = [];
+    globalThis.confirm = (q?: string) => { asked.push(String(q)); return false; };
+    await openProject({ name: 'Lab.brick', bytes: brick });
+    expect(asked[0]).toMatch(/fake\.pdf \(damaged\)/);
+    expect(currentProject()?.name).toBe('Current');
+    globalThis.confirm = () => true;
+    await openProject({ name: 'Lab.brick', bytes: brick });
+    expect(currentProject()?.name).toBe('Lab');
+    expect(currentProject()?.books.map(b => b.name)).toEqual(['Costs']);
+  });
+});
