@@ -6,9 +6,17 @@ import { applyPrefs } from './ui/settings';
 import { mountShell } from './app/shell';
 import { wireController, checkRecovery } from './app/actions';
 import { wireKeys } from './app/keys';
+import { wireContextMenu } from './app/contextmenu';
 
+document.documentElement.dataset.web = String(!('__TAURI_INTERNALS__' in window));
 applyPrefs(state.prefs);
 wireController();
 mountShell(document.getElementById('app')!);
 wireKeys();
+wireContextMenu();
 void checkRecovery();
+
+// PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).
+if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

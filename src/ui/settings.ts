@@ -7,10 +7,18 @@ export interface Prefs {
   pageBackground: 'grey' | 'white' | 'dark';
   touch: 'auto' | 'on' | 'off';
   explorerMenu: 'on' | 'off';
+  /** Packs: tools for one kind of work, shown only to people who turn them on. The core is the same for everyone. */
+  packNetwork: 'on' | 'off';
+  packDev: 'on' | 'off';
+  packOffice: 'on' | 'off';
+  packFinance: 'on' | 'off';
+  packMaps: 'on' | 'off';
+  packResearch: 'on' | 'off';
+  packMedia: 'on' | 'off';
 }
 
 const KEY = 'pdfbrick.prefs.v1';
-export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on' };
+export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off' };
 
 export function loadPrefs(): Prefs {
   try {
@@ -37,6 +45,7 @@ export function applyPrefs(p: Prefs) {
   root.style.setProperty('--ui-scale', String(p.textSize / 100));
   // Touch mode: bigger buttons for fingers. "auto" turns it on when the main pointer is a finger.
   root.dataset.touch = String(p.touch === 'on' || (p.touch === 'auto' && !!coarse?.matches));
+  for (const k of PACKS) root.dataset[k.key] = p[k.key];
   const canvas = { grey: '', white: dark ? '#2F333A' : '#FFFFFF', dark: '#2A2E35' }[p.pageBackground];
   if (canvas) root.style.setProperty('--canvas', canvas); else root.style.removeProperty('--canvas');
 }
@@ -53,6 +62,17 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
   { key: 'touch', label: 'Touch mode', hint: 'Bigger buttons for fingers. Auto turns it on on a touch screen.', opts: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'On' }, { v: 'off', label: 'Off' }] },
   { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },
+];
+
+/** The packs, for Settings. */
+export const PACKS: { key: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia'; label: string; hint: string }[] = [
+  { key: 'packNetwork', label: 'Network engineering', hint: 'Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets.' },
+  { key: 'packDev', label: 'Developer', hint: 'Code blocks with colours and Format in Write, Mermaid flowcharts in Draw, and hash, base64 and regex in the Terminal.' },
+  { key: 'packOffice', label: 'Office and everyday', hint: 'Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB books open as documents.' },
+  { key: 'packFinance', label: 'Finance', hint: 'Bank exports (.ofx, .qfx, .qif) open in Sheets with money in, out and the total.' },
+  { key: 'packMaps', label: 'Maps', hint: 'Routes, places and areas (.gpx, .kml, .geojson) open as drawings, with distance and climb.' },
+  { key: 'packResearch', label: 'Research and science', hint: 'References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %.' },
+  { key: 'packMedia', label: 'Media', hint: 'Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos.' },
 ];
 
 export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [

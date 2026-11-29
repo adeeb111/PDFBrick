@@ -18,7 +18,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
   if (mode === 'flatten' && !confirm('Flatten the drawings and text boxes into the pages? They can no longer be edited afterwards (Undo still works until you close the file).')) return false;
   try {
     const layout = await layoutPages(all);
-    await controller.apply(docId, saveDrawingsOp(all, mode, layout));
+    await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : []));
     if (mode === 'flatten') drawings.load(docId, new Map()); else drawings.markSaved(docId);
     if (!quiet) toast(mode === 'flatten' ? 'Flattened into the pages. Save the file to keep it.' : 'Put into the PDF. Save the file to keep it.');
     return true;

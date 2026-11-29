@@ -1,6 +1,7 @@
 // Every tool in PDFBrick, in toolbox order. To add a tool: add a module under
 // src/tools/<group>/ that exports `run`, then one entry here.
 import type { ToolDef } from './types';
+import { state } from '../app/state';
 
 const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef, 'keywords' | 'needsDocument'>>): ToolDef =>
   ({ keywords: [], needsDocument: true, ...d });
@@ -9,6 +10,7 @@ export const TOOLS: ToolDef[] = [
   // Automate
   t({ id: 'factory', label: 'Document Factory', group: 'automate', icon: 'organize', keywords: ['mail merge', 'letters', 'invoices', 'certificates', 'labels', 'spreadsheet', 'placeholders', 'fill'], load: () => import('./automate/factory') }),
   t({ id: 'workflow', label: 'Workflow Studio', group: 'automate', icon: 'organize', keywords: ['batch', 'automate', 'chain', 'many files', 'action'], needsDocument: false, load: () => import('./automate/workflow') }),
+  t({ id: 'photo-details', label: 'Photo details', group: 'convert', icon: 'images', pack: 'packMedia', keywords: ['exif', 'camera', 'gps', 'metadata', 'when taken', 'lens'], needsDocument: false, load: () => import('./convert/photo-details') }),
   // Organize
   t({ id: 'merge', label: 'Merge PDF', group: 'organize', icon: 'merge', keywords: ['combine', 'join', 'append'], load: () => import('./organize/merge') }),
   t({ id: 'split', label: 'Split PDF', group: 'organize', icon: 'split', keywords: ['separate', 'cut'], load: () => import('./organize/split') }),
@@ -57,8 +59,11 @@ export const TOOLS: ToolDef[] = [
 
 export const toolById = (id: string) => TOOLS.find(x => x.id === id);
 
+/** Tools of packs that are off are left out everywhere. */
+export const visible = (t: ToolDef) => !t.pack || (state.prefs as unknown as Record<string, string>)[t.pack] === 'on';
+
 export function findTools(query: string): ToolDef[] {
   const q = query.trim().toLowerCase();
-  if (!q) return TOOLS;
-  return TOOLS.filter(x => [x.label, ...x.keywords].some(s => s.toLowerCase().includes(q)));
+  if (!q) return TOOLS.filter(visible);
+  return TOOLS.filter(visible).filter(x => [x.label, ...x.keywords].some(s => s.toLowerCase().includes(q)));
 }

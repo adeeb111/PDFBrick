@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFName, degrees } from 'pdf-lib';
 import { elbowRoute, straightRoute, portAt, portPoint, smooth, snapShape, distToPolyline } from '../src/draw/geometry';
 import { bbOf, emptyPage, sanitizePage, type DBox, type DPage } from '../src/draw/model';
-import { readDrawings, saveDrawingsOp, withoutArt } from '../src/draw/pdf';
+import { readDrawings, readStates, saveDrawingsOp, withoutArt } from '../src/draw/pdf';
 import { DrawStore } from '../src/draw/store';
 import { toPrims } from '../src/draw/display';
 
@@ -94,6 +94,25 @@ describe('drawings in PDFs', () => {
     expect((await PDFDocument.load(base)).catalog.get(PDFName.of('PDFBrickArt'))).toBeUndefined();
   });
 
+  it('keeps device icons, sheet names and captured states in the saved file', async () => {
+    const p = sample(); p.title = 'Core'; p.boxes[0].icon = 'pbx';
+    const store = new DrawStore(); store.load('d', new Map([[0, p]]));
+    store.capture('d', 'Before the change');
+    store.change('d', 0, q => { q.boxes.pop(); });
+    const saved = await saveDrawingsOp(new Map([[0, store.page('d', 0)]]), 'editable', undefined, store.states('d')).run(await pdf());
+    const back = await readDrawings(saved), states = await readStates(saved);
+    expect(back.get(0)?.title).toBe('Core');
+    expect(back.get(0)?.boxes[0].icon).toBe('pbx');
+    expect(states.map(s => s.label)).toEqual(['Before the change']);
+    const two = new DrawStore(); two.load('d', back); two.loadStates('d', states);
+    expect(two.restoreState('d', states[0].id)).toBe(true);
+    expect(two.page('d', 0).boxes.length).toBe(2);
+    two.undo('d');
+    expect(two.page('d', 0).boxes.length).toBe(1);
+    // the icon is drawn as vector art in the flattened page too
+    expect(toPrims(back.get(0)!).some(x => x.t === 'glyph')).toBe(true);
+  });
+
   it('reopens files saved under the old orkpdf names and moves them to the new ones', async () => {
     const pages = new Map([[0, sample()]]);
     const saved = await saveDrawingsOp(pages, 'editable').run(await pdf());
@@ -154,5 +173,23 @@ describe('TopoDraw 2.9.2 routing fix (DR292-015)', () => {
     const hit = r.pts.slice(1).some((q, i) => { const p = r.pts[i];
       return Math.max(p.x, q.x) > b.left + 2 && Math.min(p.x, q.x) < b.right - 2 && Math.max(p.y, q.y) > b.top + 2 && Math.min(p.y, q.y) < b.bottom - 2; });
     expect(hit).toBe(false);
+  });
+});
+
+describe('TopoDraw links', () => {
+  it('draws a wireless link as a wave with broadcast arcs, and a typed link in its type\'s look', async () => {
+    const { NET_KIT, kitClip } = await import('../src/draw/netkit');
+    const epc = NET_KIT.find(k => k.id === '4G core')!;
+    const page = (kitClip(epc, 300, 400, 560, 600) as { page: DPage }).page;
+    const uu = page.links.find(l => l.label === 'LTE-Uu')!;
+    expect(uu.radio).toBe(true);
+    const prims = toPrims(page).filter(p => p.id === uu.id);
+    expect(prims.filter(p => p.t === 'poly').length).toBe(7);        // one wave, three arcs at each end
+    const e1 = kitClip(NET_KIT.find(k => k.id === 'E1/T1 over MPLS')!, 300, 400, 560, 600) as { page: DPage };
+    const pw = e1.page.links.find(l => l.lt === 'pw')!, lines = toPrims(e1.page).filter(p => p.id === pw.id && p.t === 'poly');
+    expect(lines[0]).toMatchObject({ stroke: '#534AB7', dash: 'dash' });
+    expect((lines[0] as { pts: unknown[] }).pts.length).toBe(17);    // curved over the links under it
+    expect(toPrims({ ...e1.page, legend: { x: 20, y: 700 } }).filter(p => p.id === 'legend' && p.t === 'text').map(p => (p as { s: string }).s))
+      .toEqual(['Physical', 'E1 / T1', 'Pseudowire (Cpipe)', 'Clock / timing']);
   });
 });

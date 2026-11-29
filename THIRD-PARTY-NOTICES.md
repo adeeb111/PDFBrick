@@ -54,18 +54,21 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | estree-walker | 2.0.2 | MIT |
 | fflate | 0.8.3 | MIT |
 | harfbuzzjs | 1.6.4 | MIT |
+| highlight.js | 11.12.0 | BSD-3-Clause |
 | idb-keyval | 6.3.0 | Apache-2.0 |
 | is-reference | 3.0.3 | MIT |
 | is-url | 1.2.4 | MIT |
 | jstat | 1.9.6 | see package |
 | locate-character | 3.0.0 | MIT |
 | magic-string | 0.30.21 | MIT |
+| marked | 15.0.12 | MIT |
 | mp4-muxer | 5.2.2 | MIT |
 | node-fetch | 2.7.0 | MIT |
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
 | pdf-lib | 1.17.1 | MIT |
 | preact | 10.29.8 | MIT |
+| prettier | 3.10.1 | MIT |
 | qrcode-generator | 2.0.4 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
@@ -77,7 +80,6 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | tesseract.js-core | 7.0.0 | Apache-2.0 |
 | tr46 | 0.0.3 | MIT |
 | tslib | 1.14.1 | 0BSD |
-| tweetnacl | 1.0.3 | Unlicense |
 | vue | 3.5.46 | MIT |
 | wasm-feature-detect | 1.10.1 | Apache-2.0 |
 | webidl-conversions | 3.0.1 | BSD-2-Clause |
@@ -92,8 +94,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | --- | --- | --- |
 | Noto Sans, Serif, Sans Mono, Sans Bengali, Sans Arabic, Sans Devanagari (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
 | Tesseract OCR engine (tesseract.js-core) and English/Bengali trained data (tessdata best_int) | `public/ocr/` | Apache-2.0 |
-| TweetNaCl (phone page copy) | `src-tauri/phone/nacl.min.js` | Unlicense (public domain) |
 
 ## Rust crates in the desktop shell
 
-tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), ttf-parser (MIT OR Apache-2.0), tiny_http (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.
+tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), ttf-parser (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.

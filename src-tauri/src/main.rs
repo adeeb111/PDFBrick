@@ -5,7 +5,6 @@ mod files;
 mod index;
 mod fonts;
 mod office;
-mod phone;
 
 fn main() {
     // No tray, no background service, no auto-start: closing the window ends the app.
@@ -24,8 +23,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(phone::Phone::default())
-        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, phone::phone_start, phone::phone_send, phone::phone_stop, files::startup_paths, files::read_file, files::context_menu, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file])
+        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file])
         .run(tauri::generate_context!())
         .expect("PDFBrick failed to start");
 }

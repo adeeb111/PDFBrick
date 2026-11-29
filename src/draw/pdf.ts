@@ -6,12 +6,14 @@ import {
   PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, StandardFonts, decodePDFRawStream, degrees,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix, moveTo, lineTo, closePath, stroke, fillAndStroke,
   setLineWidth, setStrokingRgbColor, setFillingRgbColor, appendBezierCurve, beginText, endText, setFontAndSize,
-  setTextMatrix, showText, drawObject, fill, setCharacterSpacing, setTextRenderingMode, TextRenderingMode, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
-  type PDFOperator, type PDFFont, type PDFPage,
+  setTextMatrix, showText, drawObject, fill, PDFOperator, PDFOperatorNames, setCharacterSpacing, setTextRenderingMode, TextRenderingMode, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
+  type PDFFont, type PDFPage,
 } from 'pdf-lib';
+import { pathOps } from './svgpath';
 import { EmbeddedFont, gidHex } from '../text/embed';
 import type { Operation } from '../core/controller';
 import { sanitizePage, isEmpty, type DPage } from './model';
+import type { DrawState } from './store';
 import { toPrims, arrowHead, type Prim } from './display';
 
 const KEY = PDFName.of('PDFBrickDrawing');
@@ -24,6 +26,19 @@ export const DATA_KEYS = ['PDFBrickDrawing', 'OrkpdfDrawing'], ART_KEYS = ['PDFB
 void degrees;
 
 /** Reads drawings stored by PDFBrick. Returns an empty map if there are none or they are damaged. */
+/** The captured states kept in a drawing's file. */
+export async function readStates(bytes: Uint8Array): Promise<DrawState[]> {
+  try {
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const ref = doc.catalog.get(KEY), obj = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
+    if (!(obj instanceof PDFRawStream)) return [];
+    const json = JSON.parse(new TextDecoder().decode(decodePDFRawStream(obj).decode()));
+    if (!Array.isArray(json?.states)) return [];
+    return (json.states as DrawState[]).filter(x => x && typeof x.id === 'string' && Array.isArray(x.pages))
+      .map(x => ({ id: x.id, at: Number(x.at) || 0, label: String(x.label ?? ''), pages: x.pages.filter(e => Array.isArray(e) && Number.isInteger(e[0])).map(([i, pg]) => [i, sanitizePage(pg)] as [number, DPage]) }));
+  } catch { return []; }
+}
+
 export async function readDrawings(bytes: Uint8Array): Promise<Map<number, DPage>> {
   const out = new Map<number, DPage>();
   try {
@@ -139,6 +154,16 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     ops.push(popGraphicsState());
     return ops;
   }
+  if (p.t === 'glyph') {
+    // the icon's own path, scaled from its 24 x 24 grid (the page space is already y-down, like SVG)
+    const k = p.size / 24;
+    ops.push(concatTransformationMatrix(k, 0, 0, k, p.x, p.y));
+    if (p.filled) ops.push(setFillingRgbColor(...col(hex(p.color))), ...pathOps(`${p.d} ${p.hole ?? ''}`), PDFOperator.of(PDFOperatorNames.FillEvenOdd), ...(p.top ? [...pathOps(p.top), PDFOperator.of(PDFOperatorNames.FillEvenOdd)] : []));
+    else ops.push(setLineWidth(1.6), setStrokingRgbColor(...col(hex(p.color))), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round), ...pathOps(p.d), stroke());
+    ops.push(popGraphicsState());
+    return ops;
+  }
+  if (p.t === 'rect' && p.sw === 0 && !p.fill) { ops.push(popGraphicsState()); return ops; }
   if (p.t === 'rect' && p.sw === 0 && p.fill) {
     ops.push(setFillingRgbColor(...col(hex(p.fill))), ...roundRectOps(p.x, p.y, p.w, p.h, p.r), fill());
   } else if (p.t === 'rect' || p.t === 'ellipse') {
@@ -257,12 +282,12 @@ export async function withoutArt(bytes: Uint8Array): Promise<Uint8Array> {
   return doc.save();
 }
 
-function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null) {
+function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null, states: DrawState[] = []) {
   const legacy = doc.catalog.get(OLD_KEY);
   if (legacy) { if (legacy instanceof PDFRef) doc.context.delete(legacy); doc.catalog.delete(OLD_KEY); }
   const old = doc.catalog.get(KEY);
-  if (!pages || ![...pages.values()].some(p => !isEmpty(p))) { if (old instanceof PDFRef) doc.context.delete(old); if (old) doc.catalog.delete(KEY); return; }
-  const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', pages: Object.fromEntries([...pages].filter(([, p]) => !isEmpty(p))) });
+  if ((!pages || ![...pages.values()].some(p => !isEmpty(p) || p.title)) && !states.length) { if (old instanceof PDFRef) doc.context.delete(old); if (old) doc.catalog.delete(KEY); return; }
+  const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', pages: Object.fromEntries([...(pages ?? [])].filter(([, p]) => !isEmpty(p) || p.title)), ...(states.length ? { states } : {}) });
   const stream = doc.context.flateStream(new TextEncoder().encode(json));
   if (old instanceof PDFRef) doc.context.assign(old, stream); else doc.catalog.set(KEY, doc.context.register(stream));
 }
@@ -293,7 +318,7 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
  * shows. "editable" also keeps the drawing data so PDFBrick can reopen it; "flatten" makes the art
  * part of the page for good.
  */
-export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout()): Operation {
+export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = []): Operation {
   return {
     kind: 'drawing-save',
     label: mode === 'flatten' ? 'Flattened drawing into pages' : 'Saved drawing',
@@ -303,7 +328,7 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
       const pairs = await drawOnPages(doc, pages, layout);
       addPageLinks(doc, pages);
       if (mode === 'editable') {
-        storeJson(doc, pages);
+        storeJson(doc, pages, states);
         if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));
       } else storeJson(doc, null);
       return doc.save();

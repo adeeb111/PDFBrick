@@ -1,10 +1,14 @@
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
 // an SVG layer in page points. Tool keys work like TopoDraw's and never animate.
+import { hooks } from '../app/hooks';
+import { GLYPH, DEVICE_GROUPS } from '../draw/glyphs';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { icons } from '../ui/icons';
 import { listBricks, saveBrick, deleteBrick, brickBounds } from '../draw/bricks';
 import { drawings } from '../draw/store';
+import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
+import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, type LinkType } from '../draw/linktypes';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H } from '../draw/display';
 import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
@@ -18,7 +22,7 @@ import { commitDrawings } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 
 const PT = 96 / 72;
-type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'text' | 'note' | 'table' | 'line' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint';
+type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'device' | 'text' | 'note' | 'table' | 'line' | 'wireless' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint';
 const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'select', key: 'v', label: 'Select', svg: '<path d="m4 3 7 17 2-7 7-2z"/>' },
   { id: 'lasso', key: 'q', label: 'Lasso', svg: '<path d="M12 4c5 0 8 2.5 8 5.5S16 15 12 15s-8-2.5-8-5.5S7 4 12 4z" stroke-dasharray="3 2"/><path d="M6 13c-1 2 0 4 2 5"/>' },
@@ -29,6 +33,7 @@ const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'note', key: 'n', label: 'Note', svg: '<path d="M4 4h16v12l-4 4H4z"/><path d="M16 20v-4h4"/>' },
   { id: 'table', key: 'g', label: 'Table', svg: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>' },
   { id: 'line', key: 'l', label: 'Line', svg: '<path d="M3 5h5v5H3zM16 14h5v5h-5z"/><path d="M8 7.5h4v9h4"/>' },
+  { id: 'wireless', key: 'k', label: 'Wireless', svg: '<circle cx="4.5" cy="19.5" r="2"/><circle cx="19.5" cy="4.5" r="2"/><path d="M6.5 17.5c1-2.5 3.5-1 4.5-3.5s3.5-1 4.5-3.5"/>' },
   { id: 'pen', key: 'd', label: 'Pen', svg: '<path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/>' },
   { id: 'hl', key: 'h', label: 'Highlight', svg: '<path d="m9 15 6-6 3 3-6 6H9z"/><path d="M4 21h8"/>' },
   { id: 'arrow', key: 'a', label: 'Arrow pen', svg: '<path d="M5 19 19 5M10 5h9v9"/>' },
@@ -41,7 +46,7 @@ const COLORS = ['#1F5FD6', '#16181D', '#5B6270', '#E5484D', '#1E8E5A', '#B54708'
 const ui = {
   tool: 'select' as Tool, sel: new Set<string>(), color: '#1F5FD6', width: 2, elbow: true,
   showDrawing: true, showNotes: true, mode: 'editable' as 'editable' | 'flatten',
-  fmt: null as Fmt | null, clip: null as Clip | null, clipText: '', pasteN: 0,
+  fmt: null as Fmt | null, clip: null as Clip | null, clipText: '', pasteN: 0, lastMermaid: '', device: 'pc', lt: '',
 };
 
 let root: HTMLElement;
@@ -64,15 +69,16 @@ export function mountDraw(el: HTMLElement) {
     return;
   }
   el.innerHTML = `
-    <div class="toolbar" role="toolbar" aria-label="Drawing tools">
-      ${TOOLS.map(t => `<button class="tool press" data-tool="${t.id}" title="${t.label} (${t.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg>${t.label}</button>`).join('')}
+    <div class="toolbar drawtools" role="toolbar" aria-label="Drawing tools">
+      ${TOOLS.map(t => `<button class="tool press" data-tool="${t.id}" title="${t.label} (${t.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg>${t.label}</button>${t.id === 'router' ? deviceButton() : ''}`).join('')}
       <div class="sep"></div>
       <button class="tool press" data-act="undo" title="Ctrl+Z">${icons.undo}Undo</button>
       <button class="tool press" data-act="redo" title="Ctrl+Y">${icons.redo}Redo</button>
       <div class="sep"></div>
       <button class="tool press" data-act="picture" title="Insert a picture or icon (or paste one)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button>
+      <button class="tool press" data-act="chart" title="Chart from Excel: pick a spreadsheet, the cells and the kind of chart"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>Chart</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>Templates</button>
-        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}"><b>${t.label}</b><span>${t.hint}</span></button>`).join('')}</div></div>
+        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}"><b>${t.label}</b><span>${t.hint}</span></button>`).join('')}<button role="menuitem" data-pack="dev" data-mermaid><b>From Mermaid text…</b><span>A flowchart (graph TD) becomes boxes and links</span></button>${kitMenu()}</div></div>
       <div class="menuwrap"><button class="tool press" data-act="menu-bricks" aria-haspopup="menu" aria-expanded="false" title="Your saved bricks: draw once, use on any page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>Bricks</button>
         <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
       <div class="sep"></div>
@@ -85,7 +91,9 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="present" title="Present this page (Tab hides notes, arrows change page, Esc ends)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>Present</button>
     </div>
     <div class="body">
-      <div class="drawnav"><button class="iconbtn press" data-act="prev" aria-label="Previous page">${icons.back}</button><span class="pg"></span><button class="iconbtn press" data-act="next" aria-label="Next page" style="transform:scaleX(-1)">${icons.back}</button></div>
+      <div class="drawnav"><div class="dn-head"><button class="iconbtn press" data-act="prev" aria-label="Previous page">${icons.back}</button><span class="pg"></span><button class="iconbtn press" data-act="next" aria-label="Next page" style="transform:scaleX(-1)">${icons.back}</button></div>
+        <section class="dn-sec" aria-label="Sheets"><h3>Sheets</h3><ol class="sheets" data-sheets></ol><button class="lnk dn-add" data-act="blank">+ Add sheet</button></section>
+        <section class="dn-sec" aria-label="States"><h3>States</h3><button class="secondary press dn-cap" data-act="capture" title="Keeps every sheet as it is now, in the file; go back to it any time">Capture this state</button><ol class="states" data-states></ol></section></div>
       <main class="viewer drawstage" tabindex="0" aria-label="Drawing canvas"><div class="page drawpage"><img alt="" hidden><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><textarea class="inplace" hidden aria-label="Edit text"></textarea></div></main>
       <aside class="panel drawpanel" aria-label="Properties and layers"></aside>
     </div>`;
@@ -96,7 +104,10 @@ export function mountDraw(el: HTMLElement) {
     if (!b) return;
     if (b.dataset.tool) { setTool(b.dataset.tool as Tool); return; }
     const a = b.dataset.act;
+    if (b.dataset.device) { closeMenus(); ui.device = b.dataset.device; refreshDeviceButton(); setTool('device'); return; }
     if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
+    if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
+    if (b.hasAttribute('data-mermaid')) { closeMenus(); void askMermaid(); return; }
     if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio'); return; }
     if (b.dataset.brick) { closeMenus(); void insertBrick(b.dataset.brick); return; }
     if (b.dataset.brickDel) { void removeBrick(b.dataset.brickDel); return; }
@@ -105,6 +116,7 @@ export function mountDraw(el: HTMLElement) {
     if (a?.startsWith('menu-')) { toggleMenu(a.slice(5), b); return; }
     closeMenus();
     if (a === 'picture') void pickPicture();
+    if (a === 'chart') void insertChart();
     if (a === 'present') present({ docId: docId(), page: pageIndex(), notes: ui.showNotes });
     if (a === 'undo') drawings.undo(docId());
     if (a === 'redo') drawings.redo(docId());
@@ -115,7 +127,18 @@ export function mountDraw(el: HTMLElement) {
     const n = controller.current(docId()).pageCount;
     if (a === 'prev' && state.currentPage > 0) { state.currentPage--; ui.sel.clear(); void loadBackground(); }
     if (a === 'next' && state.currentPage < n - 1) { state.currentPage++; ui.sel.clear(); void loadBackground(); }
+    if (a === 'blank') void addBlankPage();
+    if (a === 'capture') void captureState();
+    const go = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]')?.dataset.sheet;
+    if (go != null && Number(go) !== state.currentPage) { state.currentPage = Number(go); ui.sel.clear(); void loadBackground(); }
+    const use = (e.target as HTMLElement).closest<HTMLElement>('[data-use]')?.dataset.use, del = (e.target as HTMLElement).closest<HTMLElement>('[data-sdel]')?.dataset.sdel;
+    if (use && confirm('Make this state the drawing again? Ctrl+Z goes back.')) { drawings.restoreState(docId(), use); toast('The drawing is back as it was in that state. Ctrl+Z undoes it.'); }
+    if (del && confirm('Delete this captured state?')) drawings.deleteState(docId(), del);
     refresh('status');
+  });
+  root.querySelector('.drawnav')!.addEventListener('dblclick', e => {
+    const i = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]')?.dataset.sheet;
+    if (i != null) void renameSheet(Number(i));
   });
   wirePointer();
   wirePanel();
@@ -127,9 +150,11 @@ export function mountDraw(el: HTMLElement) {
     const a = document.activeElement;
     if (!keepPanel && !(a?.matches('input, textarea, select') && root.querySelector('.drawpanel')?.contains(a))) panel();
     keepPanel = false;
+    navLists();
     refresh('chrome', 'status');
   });
   document.addEventListener('keydown', onKey, true);
+  hooks.drawSelection = () => ui.sel.size;
   document.addEventListener('copy', onCopy);
   document.addEventListener('cut', onCut);
   document.addEventListener('paste', onPaste);
@@ -162,13 +187,15 @@ async function loadBackground() {
   const img = $<HTMLImageElement>('img', box)!;
   img.src = await renderer.page(key, pageIndex(), state.zoom * PT * (window.devicePixelRatio || 1));
   img.hidden = false;
-  $('.pg', root)!.textContent = `Page ${pageIndex() + 1} of ${rev.pageCount}`;
-  paint(); panel();
+  $('.pg', root)!.textContent = `${pageIndex() + 1} of ${rev.pageCount}`;
+  paint(); panel(); navLists();
 }
 
 function setTool(t: Tool) {
   ui.tool = t;
+  if (t !== 'line') ui.lt = '';
   root.querySelectorAll<HTMLElement>('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  root.querySelector('[data-tool-like="device"]')?.setAttribute('aria-pressed', String(t === 'device'));
   svg.style.cursor = t === 'select' ? 'default' : t === 'erase' ? 'cell' : t === 'paint' ? 'copy' : 'crosshair';
   if (t === 'paint') {
     // With something selected, its format is picked up straight away.
@@ -284,6 +311,7 @@ function wirePointer() {
       return;
     }
     if (t === 'box' || t === 'circle' || t === 'router') { placeBox(t === 'router' ? 'router' : t, pt); return; }
+    if (t === 'device') { placeDevice(pt); return; }
     if (t === 'stamp') {
       const n = p.boxes.filter(b => b.shape === 'stamp').length + 1;
       const id = uid('DB:');
@@ -292,9 +320,9 @@ function wirePointer() {
     }
     if (t === 'text') { const id = uid('DT:'); change(q => q.texts.push({ id, text: '', x: pt.x, y: pt.y, size: 12, color: ui.color === '#1F5FD6' ? '#16181D' : ui.color })); select(id); editText(id); return; }
     if (t === 'note') { const id = uid('DN:'); change(q => q.notes.push({ id, text: '', x: pt.x, y: pt.y })); select(id); editText(id); return; }
-    if (t === 'line') {
+    if (t === 'line' || t === 'wireless') {
       const from = hitBox(p, pt);
-      if (!from) { toast('Start the line on a box.'); return; }
+      if (!from) { toast(t === 'wireless' ? 'Start the wireless link on a box (a tower, a phone, a router).' : 'Start the line on a box.'); return; }
       const el = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       el.setAttribute('class', 'rubber'); svg.append(el);
       drag = { k: 'link', from, start: pt, el };
@@ -391,7 +419,9 @@ function wirePointer() {
       if (!to || to.id === d.from.id) { paint(); return; }
       const near = (b: DBox, q: Pt) => { const bb = bbOf(b); return Math.min(Math.abs(q.x - bb.left), Math.abs(q.x - bb.right), Math.abs(q.y - bb.top), Math.abs(q.y - bb.bottom)) < 6; };
       const id = uid('DL:');
-      const link: DLink = { id, a: d.from.id, b: to.id, curve: ui.elbow ? 'elbow' : '', color: ui.color === '#1F5FD6' ? '#16181D' : ui.color, width: 1.5 };
+      const link: DLink = ui.tool === 'wireless' ? { id, a: d.from.id, b: to.id, radio: true, color: ui.color }
+        : ui.lt ? { id, a: d.from.id, b: to.id, curve: ui.elbow && !linkType(ui.lt)?.curved ? 'elbow' : '', lt: ui.lt }
+        : { id, a: d.from.id, b: to.id, curve: ui.elbow ? 'elbow' : '', color: ui.color === '#1F5FD6' ? '#16181D' : ui.color, width: 1.5 };
       if (near(d.from, d.start)) link.ja = portAt(d.from, d.start);
       if (near(to, pt)) link.jb = portAt(to, pt);
       change(q => q.links.push(link));
@@ -453,6 +483,36 @@ function eraseAt(pt: Pt) {
   if (!hit) return;
   const parts = eraseStroke(hit, pt, r);
   if (parts) change(q => { const i = q.ink.findIndex(k => k.id === hit.id); if (i >= 0) q.ink.splice(i, 1, ...parts); });
+}
+
+// ---------------------------------------------------------------- devices (TopoDraw's icons)
+const glyph = (g: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH[g]}"/></svg>`;
+const deviceName = (g: string) => DEVICE_GROUPS.flatMap(x => x[1]).find(d => d[0] === g)?.[1] ?? g;
+function deviceButton() {
+  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="Add a device, site, vehicle, marker or flow icon (P)">${glyph(ui.device)}<span data-devname>Device</span></button>
+    <div class="menu devmenu" role="menu" data-menu="devices" hidden>${DEVICE_GROUPS.map(([g, list]) => `<p class="devgrp">${g.replace('&', 'and')}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('')}</div></div>`;
+}
+function refreshDeviceButton() {
+  const b = root.querySelector<HTMLElement>('[data-act="menu-devices"]');
+  if (b) { b.querySelector('svg')!.outerHTML = glyph(ui.device); b.title = `${deviceName(ui.device)}: click the page to add one (P). Open the list for others.`; }
+}
+function placeDevice(pt: Pt) {
+  const id = uid('DB:'), name = deviceName(ui.device).split(' /')[0];
+  change(q => q.boxes.push({ id, text: /^(Arrow|Two-way|Loop|Split|Merge|Packet|Dropped|Opposite)/.test(name) ? '' : name, shape: 'box', icon: ui.device, x: pt.x, y: pt.y, w: 40, h: 40, color: ui.color }));
+  select(id);
+}
+
+async function buildFromPicture(id: string, btn: HTMLButtonElement) {
+  const pic = page().pics.find(x => x.id === id);
+  if (!pic) return;
+  btn.disabled = true; btn.textContent = 'Reading the picture…';
+  const { computePicture } = await import('../draw/compute');
+  const r = await computePicture(pic);
+  if ('error' in r) { toast(r.error, 'bad'); panel(); return; }
+  let ids: string[] = [];
+  change(q => { ids = pasteClip(q, r.clip, 0, 0); });
+  setTool('select'); ui.sel = new Set(ids); paint(); panel();
+  toast(r.note);
 }
 
 function placeBox(shape: Shape, pt: Pt) {
@@ -564,6 +624,8 @@ async function onPaste(e: ClipboardEvent) {
     return;
   }
   if (!text.trim()) return;
+  const { looksLikeMermaid } = await import('../draw/mermaid');
+  if (state.prefs.packDev === 'on' && looksLikeMermaid(text)) { await insertMermaid(text); return; }
   pasteText(text, at);
 }
 
@@ -606,6 +668,17 @@ function pickPicture() {
   input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg';
   input.onchange = () => { const f = input.files?.[0]; if (f) void addPicture(f, pasteSpot()); };
   input.click();
+}
+
+async function insertChart() {
+  const { chartFromFile } = await import('../office/chart-from-file');
+  const c = await chartFromFile();
+  if (!c) return;
+  const k = Math.min(1, (pageW * 0.7) / c.w), w = c.w * k, h = c.h * k, at = pasteSpot();
+  const id = uid('DP:');
+  change(q => q.pics.push({ id, x: Math.max(10, Math.min(pageW - w - 10, at.x)), y: Math.max(10, Math.min(pageH - h - 10, at.y)), w, h, src: c.src }));
+  setTool('select'); select(id);
+  toast('Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.');
 }
 
 async function addPicture(file: Blob, at: Pt) {
@@ -672,6 +745,36 @@ function insertTemplate(id: TemplateId) {
   change(q => { ids = pasteClip(q, clip, 0, 0); });
   setTool('select'); ui.sel = new Set(ids); paint(); panel();
   toast(`${TEMPLATES.find(t => t.id === id)?.label} added. Double-click any box to rename it.`);
+}
+
+// TopoDraw's network kit (Network pack): whole pieces with their devices, link types and interface names
+const kitMenu = () => `<div data-pack="network" class="kitmenu">${LINK_GROUPS.map(g => `<p class="devgrp">Network kit: ${g}</p>${NET_KIT.filter(k => k.group === g).map(k => `<button role="menuitem" data-kit="${esc(k.id)}"><b>${esc(k.name)}</b><span>${esc(k.hint)}</span></button>`).join('')}`).join('')}</div>`;
+function insertKit(id: string) {
+  const piece = kitPiece(id);
+  if (!piece) return;
+  const clip = kitClip(piece, pageW / 2, pageH * 0.42, pageW - 40, pageH * 0.7);
+  let ids: string[] = [];
+  let legend = false;
+  change(q => { ids = pasteClip(q, clip, 0, 0); legend = usedTypes(q).length > 0; if (legend && !q.legend) q.legend = legendSpot(q, 'bl'); });
+  setTool('select'); ui.sel = new Set(ids); paint(); panel();
+  toast(`${piece.name} added${legend ? ', with a legend of its link types' : ''}. Double-click a name or a line to change it; one Undo takes it all back.`);
+}
+
+async function askMermaid() {
+  const { askForm } = await import('../app/form');
+  const v = await askForm('Flowchart from Mermaid', [{ k: 'area', id: 'src', label: 'Mermaid text', rows: 10, mono: true, value: ui.lastMermaid, placeholder: 'graph TD\n  A[Start] --> B{Check}\n  B -->|yes| C[Done]' }], 'Add to page',
+    'Paste a Mermaid flowchart. Each box and link becomes a drawing item you can move and edit. Pasting Mermaid text straight onto the page works too.');
+  if (v) await insertMermaid(String(v.src));
+}
+async function insertMermaid(text: string) {
+  const { parseMermaid, mermaidClip } = await import('../draw/mermaid');
+  ui.lastMermaid = text;
+  let clip: Clip;
+  try { clip = mermaidClip(parseMermaid(text), pageW / 2, pageH / 2, ui.color); } catch (e) { toast((e as Error).message, 'bad'); return; }
+  let ids: string[] = [];
+  change(q => { ids = pasteClip(q, clip, 0, 0); });
+  setTool('select'); ui.sel = new Set(ids); paint(); panel();
+  toast(`Flowchart added: ${clip.page.boxes.length} boxes, ${clip.page.links.length} links. Everything is selected, so you can move it at once.`);
 }
 
 async function exportAs(kind: 'svg' | 'png' | 'drawio') {
@@ -759,6 +862,7 @@ function onKey(e: KeyboardEvent) {
     return;
   }
   if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
+  if (!mod && !typing && e.key.toLowerCase() === 'p') { e.preventDefault(); setTool('device'); return; }
   const t = TOOLS.find(x => x.key === e.key.toLowerCase());
   if (t) { e.preventDefault(); setTool(t.id); }
   if (e.key === '[') ui.width = Math.max(1, ui.width - 1);
@@ -782,6 +886,23 @@ function deleteSelected() {
 }
 
 // ---------------------------------------------------------------- properties, layers, saving
+// TopoDraw link types (Network pack): pick one, then draw lines; or select lines and pick one to change them
+function ltPicker(cur: string | undefined, forNew: boolean) {
+  const swatch = (t: LinkType) => `<i class="ltsw" style="border-bottom:${t.double ? '5px double' : t.dash === 'dot' ? '2px dotted' : t.dash ? '2px dashed' : `${Math.min(3, t.width)}px solid`} ${t.color}"></i>`;
+  const p = page(), used = usedTypes(p).length;
+  return `<div class="ltpick" data-pack="network"><h3>Link type</h3>
+    <p class="hint">${forNew ? 'Pick one, then draw lines between boxes. Pick it again to go back to plain lines.' : 'What this line carries. Its colour, dash and weight follow.'}</p>
+    ${LINK_GROUPS.map(g => `<p class="ltgrp">${g}</p><div class="ltgrid">${LINK_TYPES.filter(t => t.group === g).map(t => `<button class="ltbtn" data-lt="${t.id}" aria-pressed="${cur === t.id}">${swatch(t)}<span>${esc(t.name)}</span></button>`).join('')}</div>`).join('')}
+    ${!forNew && cur ? '<button class="lnk ltclear" data-lt="">Plain line</button>' : ''}
+    ${used ? `<label class="layer"><input type="checkbox" data-legend ${p.legend ? 'checked' : ''}> Legend on the page</label>${p.legend ? `<div class="frow">Legend at <div class="seg" role="radiogroup">${([['bl', 'Bottom left'], ['br', 'Bottom right'], ['tr', 'Top right']] as const).map(([v, l]) => `<button role="radio" data-legat="${v}" aria-checked="${legendCorner(p) === v}">${l}</button>`).join('')}</div></div>` : ''}` : ''}</div>`;
+}
+const LEG_W = 170;
+const legendSpot = (p: DPage, at: 'bl' | 'br' | 'tr') => {
+  const h = 12 + usedTypes(p).length * 18, m = 28;
+  return { x: at === 'bl' ? m : pageW - LEG_W - m, y: at === 'tr' ? m : pageH - h - m };
+};
+const legendCorner = (p: DPage) => !p.legend ? '' : p.legend.y < pageH / 2 ? 'tr' : p.legend.x < pageW / 2 ? 'bl' : 'br';
+
 function panel() {
   const el = $('.drawpanel', root);
   if (!el) return;
@@ -814,20 +935,26 @@ function panel() {
       <p class="hint">Double-click a cell to type; Tab moves to the next one. Paste cells from Excel to make a table (up to 200 rows and 30 columns). ${Math.round(s.w)} × ${Math.round(s.h)} pt.</p></section>`;
   } else if (pic) {
     props = `<section><h2>Picture</h2>${lockRow(pic.lock)}
-      <p class="hint">Drag a corner to resize; it keeps its shape unless you hold Shift. Saved into the PDF as a picture.</p></section>`;
+      <button class="secondary press" data-compute title="Reads the boxes, lines and text in this picture and lays editable ones over it">Build from picture</button>
+      <p class="hint">A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.</p></section>`;
   } else if (link) {
-    props = `<section><h2>Line</h2>
+    const kindRow = `<div class="frow">Kind <div class="seg" role="radiogroup"><button role="radio" data-radio="0" aria-checked="${!link.radio}">Wired</button><button role="radio" data-radio="1" aria-checked="${!!link.radio}">Wireless</button></div></div>`;
+    if (link.radio) props = `<section><h2>Wireless link</h2>${kindRow}
+      <div class="frow">Colour ${sw(link.color)}</div>
+      <p class="hint">A radio hop: drawn as waves with broadcast arcs at each end. Double-click it to give it words (LTE-Uu, Wi-Fi, microwave).</p></section>`;
+    else props = `<section><h2>Line</h2>${kindRow}
       <div class="frow">Route <div class="seg" role="radiogroup"><button role="radio" data-route="" aria-checked="${!link.curve}">Straight</button><button role="radio" data-route="elbow" aria-checked="${link.curve === 'elbow'}">Right-angle</button></div></div>
       <div class="frow">Arrow <div class="seg" role="radiogroup">${([['', 'None'], ['to', 'End'], ['both', 'Both']] as const).map(([v, l]) => `<button role="radio" data-arrow="${v}" aria-checked="${(link.arrow || '') === v}">${l}</button>`).join('')}</div></div>
       <div class="frow">Style <div class="seg" role="radiogroup">${([['', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']] as const).map(([v, l]) => `<button role="radio" data-dash="${v}" aria-checked="${(link.dash || '') === v}">${l}</button>`).join('')}</div></div>
       <div class="frow">Colour ${sw(link.color)}</div>
-      <p class="hint">Double-click the line to give it words.</p></section>`;
+      <p class="hint">Double-click the line to give it words.</p>${ltPicker(link.lt, false)}</section>`;
   } else {
     props = `<section><h2>${TOOLS.find(t => t.id === ui.tool)?.label}</h2><div class="frow">Colour ${sw(ui.color)}</div>
       <div class="frow">New lines <div class="seg" role="radiogroup"><button role="radio" data-newroute="0" aria-checked="${!ui.elbow}">Straight</button><button role="radio" data-newroute="1" aria-checked="${ui.elbow}">Right-angle</button></div></div>
       ${ui.sel.size > 1 ? `<div class="frow">Size <span class="stepper"><button class="secondary press" data-scale="0.9">Smaller</button><button class="secondary press" data-scale="1.1">Larger</button></span></div>` : ''}
       ${inkSel.length ? `<button class="secondary press" data-hw ${hwSupported() ? '' : 'disabled'}>Turn handwriting into text</button>${hwSupported() ? '' : '<p class="hint">Handwriting recognition is not offered by this computer.</p>'}` : ''}
-      <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : ui.tool === 'paint' ? (ui.fmt ? 'Click items to paint the picked-up format on. Locked items are skipped. Esc stops.' : 'Click an item to pick up its format.') : 'Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.'}</p></section>`;
+      ${ui.tool === 'line' ? ltPicker(ui.lt, true) : ui.sel.size > 1 && p.links.some(l => ui.sel.has(l.id)) ? ltPicker(undefined, false) : ''}
+      <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : ui.tool === 'paint' ? (ui.fmt ? 'Click items to paint the picked-up format on. Locked items are skipped. Esc stops.' : 'Click an item to pick up its format.') : 'Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, K wireless, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.'}</p></section>`;
   }
   const dirty = drawings.isDirty(docId());
   el.innerHTML = `${props}
@@ -859,8 +986,17 @@ function wirePanel() {
     if (ds.route !== undefined && one) change(q => { const l = q.links.find(x => x.id === one); if (l) l.curve = ds.route as DLink['curve']; });
     if (ds.arrow !== undefined && one) change(q => { const l = q.links.find(x => x.id === one); if (l) l.arrow = ds.arrow as DLink['arrow']; });
     if (ds.dash !== undefined && one) change(q => { const l = q.links.find(x => x.id === one); if (l) l.dash = ds.dash as DLink['dash']; });
+    if (ds.radio !== undefined && one) { change(q => { const l = q.links.find(x => x.id === one); if (!l) return; if (ds.radio === '1') { l.radio = true; delete l.lt; l.curve = ''; } else delete l.radio; }); return; }
+    if (ds.lt !== undefined) {
+      const links = page().links.filter(l => ui.sel.has(l.id));
+      if (links.length) change(q => q.links.forEach(l => { if (!ui.sel.has(l.id)) return; if (ds.lt) { l.lt = ds.lt; delete l.color; delete l.dash; delete l.width; if (linkType(ds.lt)?.curved && l.curve === 'elbow') l.curve = ''; } else { delete l.lt; l.width = 1.5; } }));
+      else { ui.lt = ui.lt === ds.lt ? '' : ds.lt!; if (ui.lt) toast(`${linkType(ui.lt)!.name}: draw lines between boxes. Esc goes back to Select.`); panel(); }
+      return;
+    }
+    if (ds.legat) { const at = ds.legat as 'bl' | 'br' | 'tr'; change(q => { q.legend = legendSpot(q, at); }); return; }
     if (ds.newroute !== undefined) { ui.elbow = ds.newroute === '1'; panel(); }
     if (ds.mode) { ui.mode = ds.mode as typeof ui.mode; panel(); }
+    if (ds.compute !== undefined && one) { void buildFromPicture(one, t.closest('button') as HTMLButtonElement); return; }
     if (ds.padd !== undefined && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.props = { ...(b.props || {}), [`Field ${Object.keys(b.props || {}).length + 1}`]: '' }; });
     if (ds.pdel !== undefined && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b?.props) { const k = Object.keys(b.props)[Number(ds.pdel)]; delete b.props[k]; } });
     if (t.closest('[data-savedraw]')) void saveDrawing();
@@ -873,6 +1009,7 @@ function wirePanel() {
     const t = e.target as HTMLInputElement;
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
     if (t.dataset.layer) { if (t.dataset.layer === 'drawing') ui.showDrawing = t.checked; else ui.showNotes = t.checked; paint(); return; }
+    if (t.dataset.legend !== undefined) { change(q => { if (t.checked) q.legend = legendSpot(q, 'bl'); else delete q.legend; }); return; }
     if (t.dataset.lock !== undefined && one) { change(q => { const it = [...q.boxes, ...q.tables, ...q.pics].find(x => x.id === one); if (it) it.lock = t.checked; }); return; }
     if (t.dataset.theader !== undefined && one) { change(q => { const x = q.tables.find(y => y.id === one); if (x) x.header = t.checked; }); return; }
     if (t.dataset.f === 'shape' && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.shape = t.value as Shape; });
@@ -887,6 +1024,40 @@ function wirePanel() {
 
 async function saveDrawing() {
   if (await commitDrawings(docId(), ui.mode)) void loadBackground();
+}
+
+// ---------------------------------------------------------------- sheets and captured states (TopoDraw)
+const sheetName = (i: number) => drawings.page(docId(), i).title || `Sheet ${i + 1}`;
+function navLists() {
+  const sh = root?.querySelector<HTMLElement>('[data-sheets]'), st = root?.querySelector<HTMLElement>('[data-states]');
+  if (!sh || !st || !state.activeDoc) return;
+  const n = controller.current(docId()).pageCount;
+  sh.innerHTML = Array.from({ length: Math.min(n, 200) }, (_, i) => `<li><button data-sheet="${i}" aria-current="${i === pageIndex()}" title="Click to open; double-click to rename">${esc(sheetName(i))}</button></li>`).join('');
+  const list = drawings.states(docId());
+  st.innerHTML = list.length ? [...list].reverse().map(x => `<li><div class="st-thumb">${stateThumb(x.pages)}</div><div class="st-meta"><b title="${esc(x.label)}">${esc(x.label)}</b><small>${new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
+      <span><button class="lnk" data-use="${x.id}" title="Make the drawing as it was in this state (Ctrl+Z undoes it)">Use</button><button class="lnk dn-del" data-sdel="${x.id}" aria-label="Delete this state">Delete</button></span></div></li>`).join('')
+    : '<li class="hint">None yet. A captured state travels inside the file.</li>';
+}
+function stateThumb(pages: [number, DPage][]) {
+  const pg = pages.find(([i]) => i === pageIndex())?.[1] ?? pages[0]?.[1];
+  if (!pg) return '';
+  // framed on what is drawn, not the whole page, so a few icons stay readable at this size
+  const bb = drawnBounds(pg, { notes: true, drawing: true }) ?? { x: 0, y: 0, w: pageW, h: pageH };
+  return `<svg viewBox="${bb.x} ${bb.y} ${bb.w} ${bb.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${toSvg(toPrims(pg))}</svg>`;
+}
+async function captureState() {
+  const { askForm } = await import('../app/form');
+  const v = await askForm('Capture this state', [{ k: 'text', id: 'label', label: 'Name', value: `State ${drawings.states(docId()).length + 1}`, required: true }], 'Capture',
+    'Every sheet is kept as it is now, inside the drawing\'s file. You can go back to it later; the drawing itself is not changed.');
+  if (!v) return;
+  drawings.capture(docId(), String(v.label));
+  toast('State captured. It is saved with the file next time you save.');
+}
+async function renameSheet(i: number) {
+  const { askForm } = await import('../app/form');
+  const v = await askForm('Rename sheet', [{ k: 'text', id: 'name', label: 'Name', value: sheetName(i), required: true }], 'Rename');
+  if (!v) return;
+  drawings.change(docId(), i, q => { q.title = String(v.name).trim().slice(0, 60); });
 }
 
 async function addBlankPage() {
@@ -907,6 +1078,19 @@ async function addBlankPage() {
   drawings.remap(id, map);
   state.currentPage = at;
   void loadBackground();
+}
+
+/** Puts ready-made items (a packet drawn as boxes, for one) in the middle of the drawing in view, as one undo step;
+ * a new drawing is made when none is open. */
+export async function placeClip(clip: Clip, message: string) {
+  // a Word-style document is not a canvas: ready-made items go onto a new drawing instead
+  if (!state.activeDoc || drawings.page(state.activeDoc, 0)?.frames.some(f => f.flow)) await newBlankDrawing();
+  else { state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc'); }
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let ids: string[] = [];
+  change(q => { ids = pasteClip(q, clip, pageW / 2, pageH / 2); });
+  setTool('select'); ui.sel = new Set(ids); paint(); panel();
+  toast(message);
 }
 
 export async function newBlankDrawing() {

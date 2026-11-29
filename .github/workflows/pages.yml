@@ -1,10 +1,10 @@
 name: Website
 
-# Copies site/ to the gh-pages branch, which GitHub Pages serves.
+# Builds PDFBrick Web and publishes it with the website: site/ at the top, the app under /app/.
+# Everything is copied to the gh-pages branch, which GitHub Pages serves.
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,9 +17,19 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Publish site/ to gh-pages
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - name: Put the app under site/app (without source maps)
+        run: |
+          rm -rf site/app
+          cp -r dist site/app
+          find site/app -name '*.map' -delete
+      - name: Publish to gh-pages
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -30,5 +40,5 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A
-          git commit -q -m "Website from ${GITHUB_SHA::7}"
+          git commit -q -m "Website and PDFBrick Web from ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" gh-pages

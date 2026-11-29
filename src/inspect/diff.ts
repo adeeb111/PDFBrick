@@ -7,10 +7,18 @@ export function words(t: string): string[] {
 }
 
 export function diffWords(a: string[], b: string[]): Part[] {
+  if (a.length + b.length > 40000) return [{ k: 'del', s: a.join(' ') }, { k: 'add', s: b.join(' ') }]; // too long to compare word by word
+  // merge neighbours of the same kind
+  const merged: Part[] = [];
+  for (const p of myers(a, b)) { const l = merged[merged.length - 1]; if (l && l.k === p.k) l.s += ' ' + p.s; else merged.push({ ...p }); }
+  return merged;
+}
+
+/** The shortest edit between two lists, one part per item (Myers' algorithm). */
+export function myers(a: string[], b: string[]): Part[] {
   const n = a.length, m = b.length, max = n + m;
-  if (!n) return b.length ? [{ k: 'add', s: b.join(' ') }] : [];
-  if (!m) return [{ k: 'del', s: a.join(' ') }];
-  if (max > 40000) return [{ k: 'del', s: a.join(' ') }, { k: 'add', s: b.join(' ') }]; // too long to compare word by word
+  if (!n) return b.map(s => ({ k: 'add', s }));
+  if (!m) return a.map(s => ({ k: 'del', s }));
   const v = new Int32Array(2 * max + 2), trace: Int32Array[] = [];
   outer: for (let d = 0; d <= max; d++) {
     trace.push(v.slice());
@@ -34,11 +42,7 @@ export function diffWords(a: string[], b: string[]): Part[] {
     x = px; y = py;
   }
   while (x > 0 && y > 0) { out.push({ k: 'same', s: a[x - 1] }); x--; y--; }
-  out.reverse();
-  // merge neighbours of the same kind
-  const merged: Part[] = [];
-  for (const p of out) { const l = merged[merged.length - 1]; if (l && l.k === p.k) l.s += ' ' + p.s; else merged.push({ ...p }); }
-  return merged;
+  return out.reverse();
 }
 
 /** How alike two texts are, 0..1 (for matching pages when pages were added or removed). */

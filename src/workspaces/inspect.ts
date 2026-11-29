@@ -1,11 +1,11 @@
 // Inspect: PDF Detective (what is inside a file), Smart compare (what changed between two
-// files or two versions) and Time Machine (every version of the open file, restorable).
+// files or two versions), Compare files (line by line, up to six), Packets (capture headers) and Time Machine (every version of the open file, restorable).
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 
-type Tab = 'detective' | 'compare' | 'history';
+type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history';
 let tab: Tab = 'detective';
 let root: HTMLElement;
 let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
@@ -15,7 +15,7 @@ const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '
 export function mountInspect(el: HTMLElement) {
   root = el;
   el.innerHTML = `<div class="tabs" role="tablist" aria-label="Inspect">
-      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="history">Time Machine</button></div>
+      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="files">Compare files</button><button role="tab" data-tab="packets" data-pack="network">Packets</button><button role="tab" data-tab="history">Time Machine</button></div>
     <div class="inspect"></div>`;
   el.querySelector('.tabs')!.addEventListener('click', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (t) { tab = t; draw(); } });
   draw();
@@ -28,10 +28,13 @@ export function compareWith(a: { name: string; bytes: Uint8Array }, b: { name: s
 }
 
 function draw() {
+  if (tab === 'packets' && state.prefs.packNetwork !== 'on') tab = 'detective';
   root.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   const body = $('.inspect', root)!;
   if (tab === 'detective') void detective(body);
   else if (tab === 'compare') compare(body);
+  else if (tab === 'files') void import('./compare-files').then(m => m.mountFiles(body));
+  else if (tab === 'packets') void import('./packets').then(m => m.mountPackets(body));
   else history(body);
 }
 
@@ -43,18 +46,32 @@ async function detective(body: HTMLElement) {
   let sections: Section[];
   try { sections = await investigate(rev.bytes, renderer); }
   catch (e) { body.innerHTML = `<p class="hint" style="padding:24px">The file could not be examined: ${esc((e as Error).message)}</p>`; return; }
+  const { fingerprints } = await import('../inspect/hash');
+  const prints: Record<string, string> = await fingerprints(rev.bytes);
   if (tab !== 'detective') return;
   const worst = sections.flatMap(s => s.findings).some(f => f.level === 'warn') ? 'warn' : sections.flatMap(s => s.findings).some(f => f.level === 'note') ? 'note' : 'ok';
   body.innerHTML = `<div class="dreport">
     <header class="verdict ${worst}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[worst]}</svg><div><h1>${esc(d.name)}</h1>
       <p>${worst === 'warn' ? 'Some things here need a careful look before you trust or share this file.' : worst === 'note' ? 'Nothing alarming. A few things are worth knowing.' : 'Nothing unusual found.'}</p></div>
       <button class="secondary press" data-save>Save report</button></header>
+    <section class="dsec fprint"><h2>File fingerprint</h2>
+      <p class="hint">Compare these with the ones a download page or a colleague gives you. If one character differs, the file is not the same.</p>
+      <dl>${Object.entries(prints).map(([k, v]) => `<dt>${k}</dt><dd><code>${v}</code><button class="iconbtn press" data-copy="${v}" aria-label="Copy ${k}" title="Copy"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></dd>`).join('')}</dl>
+      <label class="fcheck">Check a fingerprint <input data-check placeholder="Paste a SHA-256, SHA-1 or MD5 value" spellcheck="false" autocomplete="off"></label><p class="fresult" data-result aria-live="polite"></p></section>
     ${sections.map(s => `<section class="dsec"><h2>${esc(s.title)}</h2>
       ${s.findings.map(f => `<div class="finding ${f.level}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[f.level]}</svg><div><b>${esc(f.title)}</b><p>${esc(f.detail)}</p></div></div>`).join('')}
       ${s.rows?.length ? `<details><summary>Show ${s.rows.length} ${s.id === 'fonts' ? 'fonts' : 'pictures'}</summary><table class="dtable"><thead><tr>${s.columns!.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : ''}
     </section>`).join('')}</div>`;
+  body.querySelectorAll<HTMLElement>('[data-copy]').forEach(b => (b.onclick = () => void navigator.clipboard.writeText(b.dataset.copy!).then(() => toast('Copied.'))));
+  const check = body.querySelector<HTMLInputElement>('[data-check]')!, result = body.querySelector<HTMLElement>('[data-result]')!;
+  check.oninput = () => {
+    const v = check.value.trim().toLowerCase().replace(/^(sha-?256|sha-?1|md5)[:=\s]+/, '').replace(/\s+/g, '');
+    const hit = Object.entries(prints).find(([, x]) => x === v);
+    result.className = `fresult ${!v ? '' : hit ? 'ok' : 'warn'}`;
+    result.textContent = !v ? '' : hit ? `Matches the ${hit[0]} fingerprint. This is the same file.` : /^[0-9a-f]{32}$|^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(v) ? 'Does not match. This file is different from the one that fingerprint belongs to.' : 'That does not look like a SHA-256, SHA-1 or MD5 value.';
+  };
   body.querySelector('[data-save]')!.addEventListener('click', () => {
-    const txt = [`PDF Detective report: ${d.name}`, `Made by PDFBrick on ${new Date().toLocaleString()}`, '', ...sections.flatMap(s => [`== ${s.title} ==`, ...s.findings.map(f => `[${f.level.toUpperCase()}] ${f.title}\n    ${f.detail}`), ...(s.rows ?? []).map(r => `    ${r.join(' | ')}`), ''])].join('\n');
+    const txt = [`PDF Detective report: ${d.name}`, `Made by PDFBrick on ${new Date().toLocaleString()}`, '', '== File fingerprint ==', ...Object.entries(prints).map(([k, v]) => `    ${k}: ${v}`), '', ...sections.flatMap(s => [`== ${s.title} ==`, ...s.findings.map(f => `[${f.level.toUpperCase()}] ${f.title}\n    ${f.detail}`), ...(s.rows ?? []).map(r => `    ${r.join(' | ')}`), ''])].join('\n');
     download(`${d.name.replace(/\.pdf$/i, '')}-detective.txt`, new TextEncoder().encode(txt), 'text/plain');
   });
 }

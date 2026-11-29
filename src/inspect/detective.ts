@@ -21,7 +21,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const version = /%PDF-(\d\.\d)/.exec(raw.slice(0, 1024))?.[1] ?? '?';
   const created = doc.getCreationDate(), modified = doc.getModificationDate();
   const ov: Finding[] = [
-    { level: 'ok', title: `${doc.getPageCount()} pages · ${kb(bytes.length)} · PDF ${version}`, detail: [doc.getTitle() && `Title: ${doc.getTitle()}`, doc.getAuthor() && `Author: ${doc.getAuthor()}`].filter(Boolean).join(' · ') || 'No title or author recorded.' },
+    { level: 'ok', title: `${doc.getPageCount()} page${doc.getPageCount() === 1 ? "" : "s"} · ${kb(bytes.length)} · PDF ${version}`, detail: [doc.getTitle() && `Title: ${doc.getTitle()}`, doc.getAuthor() && `Author: ${doc.getAuthor()}`].filter(Boolean).join(' · ') || 'No title or author recorded.' },
     { level: 'ok', title: 'Made with', detail: [doc.getCreator() && `Creator: ${doc.getCreator()}`, doc.getProducer() && `Producer: ${doc.getProducer()}`].filter(Boolean).join(' · ') || 'Not recorded.' },
     { level: created && modified && modified.getTime() - created.getTime() > 86400000 ? 'note' : 'ok', title: 'Dates', detail: `Created ${fmtDate(created)} · Last changed ${fmtDate(modified)}${created && modified && modified < created ? ' · The change date is before the creation date, which tools normally never write.' : ''}` },
   ];

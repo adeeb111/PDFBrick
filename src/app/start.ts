@@ -15,7 +15,7 @@ export const TILES: { id: string; label: string; hint: string; icon: string }[] 
   { id: 'slides', label: 'Slides', hint: 'A blank presentation', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
   { id: 'draw', label: 'Draw', hint: 'A blank drawing for diagrams and sketches', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
   { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
-  { id: 'scan', label: 'Scan', hint: 'Scan paper with your phone (same Wi-Fi)', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
+  { id: 'scan', label: 'Scan', hint: 'Scan paper: with the camera on a phone, from pictures on a computer', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
   { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files (Workflow Studio)', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
   { id: 'inspect', label: 'Inspect', hint: 'See what a PDF hides: scripts, hidden text, signatures', icon: svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/>') },
 ];
@@ -30,7 +30,7 @@ export async function runTile(id: string) {
   if (id === 'slides') return nf.newPresentation();
   if (id === 'draw') return (await import('../workspaces/draw')).newBlankDrawing();
   if (id === 'story') return (await import('../story/editor')).openStory();
-  if (id === 'scan') return (await import('../phone/link')).openPhone();
+  if (id === 'scan') return isTauri() ? (await import('../phone/link')).showWebLink() : (await import('../phone/scan')).openScanner();
   if (id === 'flow') return (await import('../workflow/studio')).openStudio();
   if (id === 'inspect') {
     const before = (await import('./state')).controller.list().length;

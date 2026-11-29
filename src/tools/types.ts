@@ -56,5 +56,7 @@ export interface ToolDef {
   needsDocument: boolean;
   /** Planned tools show in the toolbox but say which milestone brings them. */
   milestone?: number;
+  /** Shown only when this pack is on (Settings ▸ Packs). */
+  pack?: 'packMedia' | 'packNetwork' | 'packDev';
   load?: () => Promise<ToolModule>;
 }

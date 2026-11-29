@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:9168420d-759c-4b5f-9b32-3eb824068d07",
+  "serialNumber": "urn:uuid:61af5897-ab32-4065-85fd-b3244b479292",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-28T23:26:00.346Z",
+    "timestamp": "2026-11-29T00:06:22.309Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@0.4.0",
+      "bom-ref": "pdfbrick@0.5.0",
       "type": "library",
       "name": "orkpdf",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "scope": "required",
       "description": "Offline PDF editing, drawing, automation and inspection workspace",
-      "purl": "pkg:npm/pdfbrick@0.4.0",
+      "purl": "pkg:npm/pdfbrick@0.5.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -2384,6 +2384,53 @@
       ]
     },
     {
+      "bom-ref": "highlight.js@11.12.0",
+      "type": "library",
+      "name": "highlight.js",
+      "version": "11.12.0",
+      "scope": "required",
+      "author": "Josh Goebel",
+      "description": "Syntax highlighting with language autodetection.",
+      "purl": "pkg:npm/highlight.js@11.12.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/highlight.js"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/highlight.js/-/highlight.js-11.12.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/highlightjs/highlight.js.git"
+        },
+        {
+          "type": "website",
+          "url": "https://highlightjs.org/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/highlightjs/highlight.js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9db7d6a7244c70cacf3260f0241f9d857fde89a3cab5cd9107ed1066c92a2775a3440fc50d2d1ef6166bc7c102fe56c4bfc817cbdf057036cd6bf76ca4068932"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "idb-keyval@6.3.0",
       "type": "library",
       "name": "idb-keyval",
@@ -2647,6 +2694,53 @@
         {
           "alg": "SHA-512",
           "content": "bddd85e1853211728670b1e8abe4c4c828f1b9e49e1e7171cb28cda7cd328345d5e2f5219c37abfe5bef96a33f6ab0796d740de4adbfde88a7c82472c7c4f609"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "marked@15.0.12",
+      "type": "library",
+      "name": "marked",
+      "version": "15.0.12",
+      "scope": "required",
+      "author": "Christopher Jeffrey",
+      "description": "A markdown parser built for speed",
+      "purl": "pkg:npm/marked@15.0.12",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/marked"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/marked/-/marked-15.0.12.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/markedjs/marked.git"
+        },
+        {
+          "type": "website",
+          "url": "https://marked.js.org"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/markedjs/marked/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f1d0fa16eb0e412ae9bfd675add34c7654a040e20ff3cd031ea9e88686ce9982c494612a00bfc9bf1beec593b5eabe07b634e57cf4430b585bbf10bd74f3769c"
         }
       ],
       "licenses": [
@@ -2925,6 +3019,53 @@
         {
           "alg": "SHA-512",
           "content": "7a3d9a559faf67c58eeedbe541644cf4deb70342b317dab899625f0d41e061a2287d663d86eef841d9d0ae3a0f326662dbf9d9e603746c9090178f7142ac74f5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "prettier@3.10.1",
+      "type": "library",
+      "name": "prettier",
+      "version": "3.10.1",
+      "scope": "required",
+      "author": "James Long",
+      "description": "Prettier is an opinionated code formatter",
+      "purl": "pkg:npm/prettier@3.10.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/prettier"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/prettier/-/prettier-3.10.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/prettier/prettier.git"
+        },
+        {
+          "type": "website",
+          "url": "https://prettier.io"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/prettier/prettier/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ef4be9dd9518a0f9456c5f6e8937571d4502184229edde3eea9fbc0d86e49b68cfef1ff78bfa5a5d517a768a52237cddfc2122b6b64dd6b7388bce715a699796"
         }
       ],
       "licenses": [
@@ -3448,53 +3589,6 @@
       ]
     },
     {
-      "bom-ref": "tweetnacl@1.0.3",
-      "type": "library",
-      "name": "tweetnacl",
-      "version": "1.0.3",
-      "scope": "required",
-      "author": "TweetNaCl-js contributors",
-      "description": "Port of TweetNaCl cryptographic library to JavaScript",
-      "purl": "pkg:npm/tweetnacl@1.0.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/tweetnacl"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/tweetnacl/-/tweetnacl-1.0.3.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/dchest/tweetnacl-js.git"
-        },
-        {
-          "type": "website",
-          "url": "https://tweetnacl.js.org"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/dchest/tweetnacl-js/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "eabb7e44deda3a2d6718cc82e176b90dd622ba497651609b7097eded887145e046403ece00cf0f6f1c3a60ca38af676234403c1449aedf660e9fdae16a2139cb"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Unlicense"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "vue@3.5.46",
       "type": "library",
       "name": "vue",
@@ -3825,7 +3919,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@0.4.0",
+      "ref": "pdfbrick@0.5.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",
@@ -3839,12 +3933,14 @@
         "@tesseract.js-data/eng@1.0.0",
         "fflate@0.8.3",
         "harfbuzzjs@1.6.4",
+        "highlight.js@11.12.0",
+        "marked@15.0.12",
         "mp4-muxer@5.2.2",
         "pdf-lib@1.17.1",
+        "prettier@3.10.1",
         "qrcode-generator@2.0.4",
         "regenerator-runtime@0.14.1",
         "tesseract.js@7.0.0",
-        "tweetnacl@1.0.3",
         "webm-muxer@5.1.4"
       ]
     },
@@ -4116,6 +4212,10 @@
       "dependsOn": []
     },
     {
+      "ref": "highlight.js@11.12.0",
+      "dependsOn": []
+    },
+    {
       "ref": "idb-keyval@6.3.0",
       "dependsOn": []
     },
@@ -4137,6 +4237,10 @@
     },
     {
       "ref": "magic-string@0.30.21",
+      "dependsOn": []
+    },
+    {
+      "ref": "marked@15.0.12",
       "dependsOn": []
     },
     {
@@ -4171,6 +4275,10 @@
     },
     {
       "ref": "preact@10.29.8",
+      "dependsOn": []
+    },
+    {
+      "ref": "prettier@3.10.1",
       "dependsOn": []
     },
     {
@@ -4242,10 +4350,6 @@
     },
     {
       "ref": "tslib@1.14.1",
-      "dependsOn": []
-    },
-    {
-      "ref": "tweetnacl@1.0.3",
       "dependsOn": []
     },
     {

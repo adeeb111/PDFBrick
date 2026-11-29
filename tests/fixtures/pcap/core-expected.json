@@ -1,0 +1,174 @@
+[
+[
+"Initial UE Message",
+"initiating",
+"Attach request (attach type EPS attach, identity IMSI 001010000000001) > PDN connectivity request (EPS bearer ID 0, PDN type IPv4)"
+],
+[
+"Downlink NAS Transport",
+"initiating",
+"Authentication request (authentication vector present (values not read))",
+"MME-UE-S1AP-ID 300"
+],
+[
+"Uplink NAS Transport",
+"initiating",
+"NAS encrypted, not read (integrity protected and ciphered)",
+"MME-UE-S1AP-ID 300"
+],
+[
+"Downlink NAS Transport",
+"initiating",
+"Security mode command (ciphering EEA0 (null ciphering), integrity EIA2)",
+"MME-UE-S1AP-ID 300"
+],
+[
+"Create Session Request",
+"seq 1",
+"IMSI 001010000000001",
+"APN internet"
+],
+[
+"Create Session Response",
+"seq 1",
+"Cause 16 (Request accepted)"
+],
+[
+"Initial Context Setup",
+"initiating",
+"Attach accept (attach result EPS only, GUTI assigned) > Activate default EPS bearer context request (EPS bearer ID 5, APN internet, PDN type IPv4)",
+"MME-UE-S1AP-ID 300"
+],
+[
+"Initial Context Setup",
+"successful outcome",
+"MME-UE-S1AP-ID 300"
+],
+[
+"Modify Bearer Request",
+"seq 2"
+],
+[
+"Modify Bearer Response",
+"seq 2",
+"Cause 64 (Context Not Found)"
+],
+[
+"UE Context Release",
+"initiating",
+"nas: detach",
+"MME-UE-S1AP-ID 300"
+],
+[
+"UE Context Release",
+"successful outcome",
+"MME-UE-S1AP-ID 300"
+],
+[
+"Initial UE Message",
+"initiating",
+"Service request (security header short service request format)"
+],
+[
+"Downlink NAS Transport",
+"initiating",
+"EMM status (EMM cause #9 (UE identity cannot be derived by the network))",
+"MME-UE-S1AP-ID 301"
+],
+[
+"3GPP-Update-Location Request",
+"3GPP S6a/S6d",
+"Origin-Host mme.example.org",
+"User-Name 001010000000001"
+],
+[
+"3GPP-Update-Location Answer",
+"3GPP S6a/S6d",
+"Origin-Host hss.example.org"
+],
+[
+"3GPP-Authentication-Information Request",
+"3GPP S6a/S6d",
+"Origin-Host mme.example.org",
+"User-Name 001010000000001"
+],
+[
+"3GPP-Authentication-Information Answer",
+"3GPP S6a/S6d",
+"Origin-Host hss.example.org",
+"authentication vector present (values not read)"
+],
+[
+"Credit-Control Request",
+"3GPP Gx",
+"Origin-Host pgw.example.org"
+],
+[
+"Credit-Control Answer",
+"3GPP Gx",
+"Origin-Host pcrf.example.org"
+],
+[],
+[
+"Initial UE Message",
+"initiating",
+"Registration request (registration type initial registration (follow-on request), identity SUCI (null scheme: IMSI 001010000000001))"
+],
+[
+"Downlink NAS Transport",
+"initiating",
+"Security mode command (ciphering 5G-EA0 (null ciphering), integrity 5G-IA2)",
+"AMF-UE-NGAP-ID 4242"
+],
+[
+"Uplink NAS Transport",
+"initiating",
+"NAS encrypted, not read (integrity protected and ciphered)",
+"AMF-UE-NGAP-ID 4242"
+],
+[
+"Downlink NAS Transport",
+"initiating",
+"Registration accept",
+"AMF-UE-NGAP-ID 4242"
+],
+[
+"Initial Context Setup",
+"initiating",
+"DL NAS transport (payload container N1 SM information, PDU session ID 1) > PDU session establishment accept (PDU session ID 1, PDU session type IPv4)",
+"AMF-UE-NGAP-ID 4242"
+],
+[
+"Initial Context Setup",
+"successful outcome",
+"AMF-UE-NGAP-ID 4242"
+],
+[
+"UE Context Release",
+"initiating",
+"nas: normal-release",
+"AMF-UE-NGAP-ID 4242"
+],
+[
+"UE Context Release",
+"successful outcome",
+"AMF-UE-NGAP-ID 4242"
+],
+[
+"ERROR"
+],
+[
+"Downlink NAS Transport",
+"initiating",
+"Registration reject (5GMM cause #11 (PLMN not allowed)) [ciphered header, inner message plain]"
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[]
+]

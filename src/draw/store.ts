@@ -2,7 +2,10 @@
 // (as in TopoDraw). Drawings reach the PDF only through the Document Controller when saved.
 import { emptyPage, normalizePage, type DPage } from './model';
 
-interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[]; dirty: boolean }
+interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[]; dirty: boolean; states: DrawState[] }
+/** A captured state: every page of the drawing as it was, kept in the drawing's own file (TopoDraw's "Capture state"). */
+export interface DrawState { id: string; at: number; label: string; pages: [number, DPage][] }
+const MAX_STATES = 20;
 
 const MAX_UNDO = 100;
 
@@ -15,7 +18,7 @@ export class DrawStore {
 
   private doc(docId: string): DocDrawings {
     let d = this.docs.get(docId);
-    if (!d) { d = { pages: new Map(), undo: [], redo: [], dirty: false }; this.docs.set(docId, d); }
+    if (!d) { d = { pages: new Map(), undo: [], redo: [], dirty: false, states: [] }; this.docs.set(docId, d); }
     return d;
   }
 
@@ -80,6 +83,24 @@ export class DrawStore {
     for (const [i, p] of d.pages) if (map[i] >= 0) next.set(map[i], p);
     d.pages = next; this.emit();
   }
+
+  states(docId: string): DrawState[] { return this.docs.get(docId)?.states ?? []; }
+  loadStates(docId: string, states: DrawState[]) { this.doc(docId).states = states.slice(-MAX_STATES); this.emit(); }
+  /** Keeps the drawing as it is now; the oldest goes when there are more than 20. */
+  capture(docId: string, label: string) {
+    const d = this.doc(docId);
+    d.states = [...d.states, { id: `S${Date.now().toString(36)}`, at: Date.now(), label: label.slice(0, 80), pages: structuredClone([...d.pages]) }].slice(-MAX_STATES);
+    d.dirty = true; this.emit();
+  }
+  /** Makes a captured state the drawing again, as one undo step. */
+  restoreState(docId: string, id: string) {
+    const d = this.doc(docId), st = d.states.find(x => x.id === id);
+    if (!st) return false;
+    d.undo.push(this.snapshot(d)); d.redo = [];
+    d.pages = new Map(structuredClone(st.pages));
+    d.dirty = true; this.emit(); return true;
+  }
+  deleteState(docId: string, id: string) { const d = this.doc(docId); d.states = d.states.filter(x => x.id !== id); d.dirty = true; this.emit(); }
 
   close(docId: string) { this.docs.delete(docId); }
 }

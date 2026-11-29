@@ -65,7 +65,8 @@ export function currentFormat() {
     family: cs.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, ''), size: Math.round(parseFloat(cs.fontSize) * 2) / 2,
     bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), underline: document.queryCommandState('underline'),
     strike: document.queryCommandState('strikeThrough'), sub: document.queryCommandState('subscript'), sup: document.queryCommandState('superscript'),
-    align: (blocks()[0] && getComputedStyle(blocks()[0]).textAlign) || 'left', style: blocks()[0]?.dataset.style || 'normal',
+    // reading the state must not change the text, so loose text is left as it is here
+    align: (blocks(false)[0] && getComputedStyle(blocks(false)[0]).textAlign) || 'left', style: blocks(false)[0]?.dataset.style || 'normal',
     ul: !!node.closest('ul'), ol: !!node.closest('ol'), inTable: !!node.closest('td, th'),
   };
 }
@@ -89,7 +90,7 @@ export function numberFormat(type: string) { const l = closestLi()?.parentElemen
 const closestLi = () => { const r = sel(); const n = r?.startContainer; return (n?.nodeType === 3 ? n.parentElement : (n as HTMLElement | null))?.closest('li') ?? null; };
 
 /** Paragraph-level elements touched by the selection. */
-export function blocks(): HTMLElement[] {
+export function blocks(wrapLoose = true): HTMLElement[] {
   const r = sel(), f = activeFrame();
   if (!r || !f) return [];
   const isBlock = (e: Element) => /^(P|H1|H2|H3|DIV|LI|BLOCKQUOTE|PRE|TD|TH)$/.test(e.tagName) && e !== f;
@@ -99,7 +100,7 @@ export function blocks(): HTMLElement[] {
   f.querySelectorAll('p, h1, h2, h3, div, li, blockquote, pre').forEach(e => { if (r.intersectsNode(e) && ![...e.children].some(c => isBlock(c))) out.add(e as HTMLElement); });
   add(r.endContainer);
   // loose text directly in the frame becomes a paragraph first
-  if (!out.size) { exec('formatBlock', 'p'); add(sel()?.startContainer ?? null); }
+  if (!out.size && wrapLoose) { exec('formatBlock', 'p'); add(sel()?.startContainer ?? null); }
   return [...out];
 }
 

@@ -1,0 +1,78 @@
+// Sign: draw a signature with a finger, pen or mouse (or reuse the saved one) and place it on the
+// page in view. It lands as a picture in Draw, where it can be moved and resized.
+import { toast } from './dom';
+import { state, controller, refresh } from './state';
+import { drawings } from '../draw/store';
+
+const KEY = 'pdfbrick.signature';
+
+/** Crops a drawn signature to its ink and returns it as a PNG with a see-through background. */
+function trimmed(c: HTMLCanvasElement): { src: string; w: number; h: number } | null {
+  const g = c.getContext('2d')!, d = g.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const pad = 6, w = x1 - x0 + 1 + pad * 2, h = y1 - y0 + 1 + pad * 2, out = document.createElement('canvas');
+  out.width = w; out.height = h; out.getContext('2d')!.drawImage(c, x0 - pad, y0 - pad, w, h, 0, 0, w, h);
+  return { src: out.toDataURL('image/png'), w, h };
+}
+
+export function openSign() {
+  const id = state.activeDoc;
+  if (!id) { toast('Open the PDF to sign first.'); return; }
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') as { src: string; w: number; h: number } | null; } catch { return null; } })();
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog wide signpad" role="dialog" aria-modal="true" aria-label="Sign"><h2>Sign</h2>
+    <p class="hint">Sign in the box with your finger, a pen or the mouse.</p>
+    <canvas width="1000" height="360" aria-label="Signature area"></canvas>
+    <label class="chk"><input type="checkbox" data-keep checked> Keep this signature on this device for next time</label>
+    <div class="row">${saved ? '<button class="secondary press" data-saved>Use saved signature</button>' : ''}<button class="secondary press" data-clear>Clear</button><div class="spacer"></div><button class="secondary press" data-x>Cancel</button><button class="primary press" data-place>Place on page</button></div></div>`;
+  document.body.append(wrap);
+  const c = wrap.querySelector('canvas')!, g = c.getContext('2d')!;
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#1B2A6B';
+  let last: { x: number; y: number } | null = null;
+  const at = (e: PointerEvent) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) }; };
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); last = at(e); });
+  c.addEventListener('pointermove', e => {
+    if (!last) return;
+    const p = at(e);
+    g.lineWidth = e.pointerType === 'pen' && e.pressure ? 2 + e.pressure * 5 : 4;
+    g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke(); last = p;
+  });
+  c.addEventListener('pointerup', () => { last = null; });
+  const close = () => wrap.remove();
+  const place = (sig: { src: string; w: number; h: number }) => {
+    const page = state.currentPage, n = controller.current(id).pageCount;
+    if (page >= n) return;
+    const w = 150, h = (sig.h / sig.w) * w;
+    drawings.change(id, page, q => { q.pics.push({ id: `DI:${Date.now().toString(36)}`, x: 300 - w / 2, y: 640, w, h, src: sig.src }); });
+    close();
+    state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc');
+    toast('Signature placed. Drag it where it belongs and pull a corner to size it, then save.');
+  };
+  wrap.addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-x]') || e.target === wrap) close();
+    if (t.closest('[data-clear]')) g.clearRect(0, 0, c.width, c.height);
+    if (t.closest('[data-saved]') && saved) place(saved);
+    if (t.closest('[data-place]')) {
+      const sig = trimmed(c);
+      if (!sig) { toast('Sign in the box first.'); return; }
+      if (wrap.querySelector<HTMLInputElement>('[data-keep]')!.checked) try { localStorage.setItem(KEY, JSON.stringify(sig)); } catch { /* not fatal */ }
+      place(sig);
+    }
+  });
+  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+}
+
+/** The phone's own Share (Quick Share, AirDrop, email…) for the file in view, where it exists. */
+export const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], 'a.pdf', { type: 'application/pdf' })] }); } catch { return false; } };
+
+export async function shareActive() {
+  const id = state.activeDoc; if (!id) return;
+  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true); }
+  const d = controller.get(id), file = new File([controller.current(id).bytes.slice()], /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, { type: 'application/pdf' });
+  try { await navigator.share({ files: [file], title: d.name }); }
+  catch (e) { if ((e as Error).name !== 'AbortError') toast(`Could not share: ${(e as Error).message}`, 'bad'); }
+}

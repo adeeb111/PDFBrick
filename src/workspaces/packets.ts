@@ -1,0 +1,270 @@
+// Packets: a capture's packets as header lines (never payloads), to read, filter and copy into a document. The reading
+// is topogram's capture reader (src/packets/capread.ts).
+import { esc, toast, readFiles } from '../app/dom';
+import { records, headers, LINKS } from '../packets/capread';
+import { packetBoxes, boxName, boxKind } from '../packets/boxes';
+import { signalLines } from '../packets/mobile';
+
+interface Row { n: number; t: number | null; len: number; orig: number; src: string; dst: string; proto: string; layers: string[]; bad: string; dir: string; ifn: number }
+interface Cap { name: string; kind: string; link: string; rows: Row[]; notes: string[]; damaged: string; drops: number; comments: number; ifaces: string[]; capped: boolean }
+
+const MAX_PACKETS = 300_000, ROW_H = 26;
+let cap: Cap | null = null;
+let shown: Row[] = [];
+let picked = new Set<number>();          // packet numbers
+let anchor = -1, focus = -1, query = '';
+let view: 'lines' | 'boxes' = 'lines';
+let body: HTMLElement | null = null;
+
+/** Opens a capture file in Inspect ▸ Packets. */
+export async function openCapture(f: { name: string; bytes: Uint8Array }) {
+  const { state } = await import('../app/state');
+  if (state.prefs.packNetwork !== 'on') {
+    // opening a capture is a clear sign of the work: the pack is turned on, and the toast says how to turn it off
+    const { applyPrefs, savePrefs } = await import('../ui/settings');
+    state.prefs = { ...state.prefs, packNetwork: 'on' };
+    applyPrefs(state.prefs); savePrefs(state.prefs);
+    toast('Turned on the Network engineering pack for packet captures. Settings ▸ Packs turns it off.');
+  }
+  cap = read(f.name, f.bytes);
+  picked = new Set(); anchor = focus = -1; query = '';
+  if (cap.damaged && !cap.rows.length) toast(`${f.name}: ${cap.damaged}`, 'bad');
+  const { openTab } = await import('./inspect');
+  openTab('packets');
+}
+
+function read(name: string, bytes: Uint8Array): Cap {
+  const c: Cap = { name, kind: '', link: '', rows: [], notes: [], damaged: '', drops: 0, comments: 0, ifaces: [], capped: false };
+  const links = new Set<string>();
+  let t0: number | null = null;
+  for (const r of records(bytes)) {
+    if (r.k === 'pkt') {
+      if (c.rows.length >= MAX_PACKETS) { c.capped = true; break; }
+      const p = r.p, h = headers(p.fr, p.link, p.meta.fcs);
+      // 4G / 5G signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter): what each message says, under the header lines
+      let sigProto = '';
+      for (const s of h.sig) { const lines = signalLines(s.kind, s.bytes); if (lines.length && !sigProto) sigProto = ({ s1ap: 'S1AP', ngap: 'NGAP', gtpc: 'GTPv2-C', diameter: 'Diameter' } as const)[s.kind]; h.layers.push(...lines); }
+      if (p.t !== null && t0 === null) t0 = p.t;
+      c.rows.push({ n: c.rows.length + 1, t: p.t !== null && t0 !== null ? p.t - t0 : null, len: p.fr.length, orig: p.orig, src: h.src, dst: h.dst, proto: sigProto || h.proto, layers: h.layers, bad: p.meta.bad, dir: p.meta.dir, ifn: p.meta.ifn });
+    } else if (r.k === 'format') c.kind = r.kind;
+    else if (r.k === 'iface') { links.add(LINKS[r.link] ?? `link type ${r.link}`); c.ifaces.push(r.name || r.desc || `interface ${r.ifn}`); }
+    else if (r.k === 'note') { if (c.notes.length < 50) c.notes.push(r.why); }
+    else if (r.k === 'damaged') c.damaged = r.why;
+    else if (r.k === 'drops') c.drops += Number(r.n);
+    else if (r.k === 'comment') c.comments = r.n;
+  }
+  c.link = [...links].join(', ');
+  return c;
+}
+
+const secs = (t: number | null) => (t === null ? '—' : t.toFixed(6));
+const line = (r: Row) => r.layers.join(' › ');
+// the list leaves out Ethernet addresses so the interesting part of each line is visible; the details keep them
+const brief = (r: Row) => r.layers.map(l => l.replace(/^Eth [0-9a-f:]{17} → [0-9a-f:]{17}$/, 'Eth')).join(' › ');
+
+export function mountPackets(el: HTMLElement) {
+  body = el;
+  if (!cap) {
+    el.innerHTML = `<div class="empty"><div class="drop pdrop"><h1>Packets</h1>
+      <p>Open a packet capture (.pcap or .pcapng) to read each packet's headers: Ethernet, VLAN, MPLS, IP, TCP, UDP, tunnels and the control protocols. Payloads are never shown.</p>
+      <div class="row"><button class="primary press" data-pick>Choose a capture</button></div><p class="hint">Or drop it here.</p></div></div>`;
+    el.querySelector('[data-pick]')!.addEventListener('click', choose);
+    el.ondragover = e => e.preventDefault();
+    el.ondrop = e => { e.preventDefault(); e.stopPropagation(); void readFiles([...(e.dataTransfer?.files ?? [])]).then(([f]) => f && openCapture(f)); };
+    return;
+  }
+  const c = cap;
+  const span = c.rows.reduce((m, r) => (r.t !== null && r.t > m ? r.t : m), 0);
+  el.innerHTML = `<div class="cmpbar pbar">
+      <span class="pill" title="${esc(c.name)}">${esc(c.name)}</span>
+      <span class="hint">${c.rows.length.toLocaleString()} packet${c.rows.length === 1 ? '' : 's'}${c.capped ? ` (first ${MAX_PACKETS.toLocaleString()})` : ''} · ${span.toFixed(3)} s · ${esc(c.link || 'no interfaces')} · ${c.kind}</span>
+      <span class="grow"></span>
+      <label class="pfilter"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input data-q placeholder="Filter: 10.0.0.1 bgp vlan 100" value="${esc(query)}" spellcheck="false" autocomplete="off" aria-label="Filter packets"></label>
+      <button class="secondary press" data-copy disabled>Copy</button>
+      <button class="secondary press" data-flow disabled title="The selected packets as a call flow (ladder) in Draw: one line per address, one arrow per message">Call flow</button>
+      <button class="secondary press" data-draw disabled title="The packet as boxes in Draw, ready to move, rename and save as a brick">Add to drawing</button>
+      <button class="primary press" data-doc disabled>Add to document</button>
+      <button class="iconbtn press" data-pick aria-label="Open another capture" title="Open another capture"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6l2 2h8v10H4z"/></svg></button>
+    </div>
+    ${c.damaged || c.notes.length || c.drops || c.rows.some(r => r.bad) ? `<details class="pnotes"><summary>${[
+      c.damaged && 'The file is damaged',
+      c.notes.length && `${c.notes.length} note${c.notes.length === 1 ? '' : 's'}`,
+      c.drops && `${c.drops.toLocaleString()} packets dropped while capturing`,
+      c.rows.some(r => r.bad) && `${c.rows.filter(r => r.bad).length} packets break their own lengths`,
+    ].filter(Boolean).join(' · ')}</summary><ul>${[c.damaged, ...c.notes].filter(Boolean).map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
+    <div class="ptable" role="grid" aria-label="Packets" aria-multiselectable="true" tabindex="0">
+      <div class="prow phead" role="row"><span>No.</span><span>Time</span><span>Source</span><span>Destination</span><span>Protocol</span><span>Length</span><span>Headers</span></div>
+      <div class="pscroll"><div class="pspace"></div></div>
+    </div>
+    <section class="pdetail" aria-label="Packet headers"><p class="hint">Click a packet to see its headers one layer per line. Shift or Ctrl selects several; Ctrl+C copies them.</p></section>`;
+  const q = el.querySelector<HTMLInputElement>('[data-q]')!;
+  q.oninput = () => { query = q.value; filter(); };
+  el.querySelector('[data-pick]')!.addEventListener('click', choose);
+  el.querySelector('[data-copy]')!.addEventListener('click', () => void copy());
+  el.querySelector('[data-doc]')!.addEventListener('click', () => void toDocument());
+  el.querySelector('[data-draw]')!.addEventListener('click', () => void toDrawing());
+  el.querySelector('[data-flow]')!.addEventListener('click', () => void toCallFlow());
+  const scroll = el.querySelector<HTMLElement>('.pscroll')!;
+  scroll.onscroll = () => paint();
+  scroll.onclick = e => { const r = (e.target as HTMLElement).closest<HTMLElement>('[data-n]'); if (r) pick(Number(r.dataset.n), e); };
+  const grid = el.querySelector<HTMLElement>('.ptable')!;
+  grid.onkeydown = e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); picked = new Set(shown.map(r => r.n)); paint(); detail(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); void copy(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const i = shown.findIndex(r => r.n === focus), j = Math.max(0, Math.min(shown.length - 1, (i < 0 ? -1 : i) + (e.key === 'ArrowDown' ? 1 : -1)));
+      if (shown[j]) { pick(shown[j].n, e); const top = j * ROW_H; if (top < scroll.scrollTop) scroll.scrollTop = top; else if (top + ROW_H > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = top + ROW_H - scroll.clientHeight; }
+    }
+  };
+  filter();
+}
+
+function choose() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.pcap,.pcapng,.cap';
+  input.onchange = async () => { const [f] = await readFiles([...(input.files ?? [])]); if (f) await openCapture(f); };
+  input.click();
+}
+
+function filter() {
+  if (!cap || !body) return;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  shown = words.length ? cap.rows.filter(r => { const hay = `${r.src} ${r.dst} ${r.proto} ${line(r)}`.toLowerCase(); return words.every(w => hay.includes(w)); }) : cap.rows;
+  body.querySelector<HTMLElement>('.pspace')!.style.height = `${shown.length * ROW_H}px`;
+  paint();
+}
+
+function paint() {
+  if (!body) return;
+  const scroll = body.querySelector<HTMLElement>('.pscroll')!, space = body.querySelector<HTMLElement>('.pspace')!;
+  const first = Math.max(0, Math.floor(scroll.scrollTop / ROW_H) - 10), last = Math.min(shown.length, first + Math.ceil(scroll.clientHeight / ROW_H) + 20);
+  space.innerHTML = shown.length ? shown.slice(first, last).map((r, k) => `<div class="prow${picked.has(r.n) ? ' on' : ''}${r.bad || /cut short|not read\)|below/.test(line(r)) ? ' warn' : ''}" role="row" aria-selected="${picked.has(r.n)}" data-n="${r.n}" style="top:${(first + k) * ROW_H}px">
+      <span>${r.n}</span><span>${secs(r.t)}</span><span title="${esc(r.src)}">${esc(r.src)}</span><span title="${esc(r.dst)}">${esc(r.dst)}</span><span>${esc(r.proto)}</span><span>${r.orig}</span><span title="${esc(line(r))}">${esc(brief(r))}</span></div>`).join('')
+    : `<p class="hint pnone">No packets match “${esc(query)}”.</p>`;
+  const n = picked.size;
+  body.querySelector<HTMLButtonElement>('[data-copy]')!.disabled = !n;
+  body.querySelector<HTMLButtonElement>('[data-draw]')!.disabled = !n;
+  body.querySelector<HTMLButtonElement>('[data-flow]')!.disabled = n < 2;
+  const doc = body.querySelector<HTMLButtonElement>('[data-doc]')!;
+  doc.disabled = !n;
+  doc.textContent = n > 1 ? `Add ${n} to document` : 'Add to document';
+}
+
+function pick(n: number, e: MouseEvent | KeyboardEvent) {
+  const order = shown.map(r => r.n);
+  if (e.shiftKey && anchor >= 0) {
+    const a = order.indexOf(anchor), b = order.indexOf(n);
+    if (!(e.ctrlKey || e.metaKey)) picked = new Set();
+    for (let k = Math.min(a, b); k <= Math.max(a, b); k++) if (k >= 0) picked.add(order[k]);
+  } else if (e.ctrlKey || e.metaKey) { picked.has(n) ? picked.delete(n) : picked.add(n); anchor = n; }
+  else { picked = new Set([n]); anchor = n; }
+  focus = n;
+  paint(); detail();
+}
+
+function detail() {
+  if (!cap || !body) return;
+  const d = body.querySelector<HTMLElement>('.pdetail')!;
+  const r = cap.rows[focus - 1];
+  if (!r) return;
+  d.onclick = e => { const v = (e.target as HTMLElement).closest<HTMLElement>('[data-v]')?.dataset.v as typeof view | undefined; if (v && v !== view) { view = v; detail(); } };
+  d.innerHTML = `<header><b>Packet ${r.n}</b><div class="seg pview" role="radiogroup" aria-label="Show as"><button type="button" role="radio" data-v="lines" aria-checked="${view === 'lines'}">Lines</button><button type="button" role="radio" data-v="boxes" aria-checked="${view === 'boxes'}">Boxes</button></div><span class="hint">${secs(r.t)} s · ${r.len} of ${r.orig} bytes captured${r.dir ? ` · ${r.dir === 'in' ? 'received' : 'sent'}` : ''}${cap.ifaces.length > 1 ? ` · ${esc(cap.ifaces[r.ifn] ?? '')}` : ''}${picked.size > 1 ? ` · ${picked.size} selected` : ''}</span></header>
+    ${view === 'boxes' ? `<pre class="pboxes">${esc(packetBoxes(r.layers))}</pre>` : `<ol>${r.layers.map((l, i) => `<li style="--i:${i}">${esc(l)}</li>`).join('')}</ol>`}${r.bad ? `<p class="pbad">This packet ${esc(r.bad)}.</p>` : ''}`;
+}
+
+/** The selected packets as text: boxes, or one line each (the layers when one packet is selected). */
+export function selectedText(): string {
+  if (!cap) return '';
+  const rows = cap.rows.filter(r => picked.has(r.n));
+  if (view === 'boxes') return rows.map(r => `Packet ${r.n}  ${secs(r.t)} s  ${r.orig} bytes\n${packetBoxes(r.layers)}`).join('\n\n');
+  if (rows.length === 1) { const r = rows[0]; return [`Packet ${r.n}  ${secs(r.t)} s  ${r.orig} bytes`, ...r.layers.map((l, i) => `${'  '.repeat(i)}${l}`)].join('\n'); }
+  const w = (s: string, n: number) => (s.length > n ? s : s.padEnd(n));
+  return rows.map(r => `${w(String(r.n), 6)} ${w(secs(r.t), 12)} ${w(r.proto, 10)} ${brief(r)}`).join('\n');
+}
+
+async function copy() {
+  const t = selectedText();
+  if (!t) return;
+  await navigator.clipboard.writeText(t);
+  toast(picked.size > 1 ? `Copied ${picked.size} packets.` : 'Copied the packet headers.');
+}
+
+/** Puts the selected headers into a document as a code block: the one open in Edit, or a new one. */
+async function toDocument() {
+  const t = selectedText();
+  if (!t || !cap) return;
+  const { codeHtml } = await import('../text/code');
+  const html = (await codeHtml(t, 'plaintext')).html;
+  const { appendToDocument } = await import('./edit');
+  if (appendToDocument(`<p>From ${esc(cap.name)}:</p>${html}`)) { toast('Added to the document in Edit.'); return; }
+  const { newDocument } = await import('../office/newfile');
+  await newDocument(undefined, `<p>From ${esc(cap.name)}:</p>${html}<p><br></p>`, `${cap.name.replace(/\.[^.]+$/, '')} packets.pdf`);
+  toast('Opened a new document with the packets. Keep writing around them.');
+}
+
+const KIND_COLOUR = { link: '#5B6270', label: '#6B47D6', ip: '#1F5FD6', transport: '#1E8E5A', tunnel: '#B7791F', other: '#5B6270' } as const;
+
+/** The selected packets (up to 6) as rows of boxes in Draw: a ready-made piece to build a slide or a document on. */
+async function toDrawing() {
+  if (!cap) return;
+  const rows = cap.rows.filter(r => picked.has(r.n)).slice(0, 6);
+  if (!rows.length) return;
+  const { uid } = await import('../draw/model');
+  const p = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } as import('../draw/model').DPage;
+  const H = 34, GAP = 34;
+  rows.forEach((r, k) => {
+    const names = r.layers.map(l => boxName(l.replace(/→/g, '->')));
+    const widths = names.map(n => Math.max(46, n.length * 6.4 + 22));
+    const total = widths.reduce((a, b) => a + b, 0);
+    let x = -total / 2;
+    const y = (k - (rows.length - 1) / 2) * (H + GAP + 16);
+    p.texts.push({ id: uid('DT:'), text: `Packet ${r.n} · ${r.orig} bytes`, x: -total / 2, y: y - H / 2 - 8, size: 10, color: '#5B6270', b: true });
+    names.forEach((n, i) => {
+      p.boxes.push({ id: uid('DB:'), text: n, shape: 'box', x: x + widths[i] / 2, y, w: widths[i], h: H, color: KIND_COLOUR[boxKind(n)], fs: 10 });
+      x += widths[i];
+    });
+  });
+  const { placeClip } = await import('./draw');
+  await placeClip({ kind: 'pdfbrick-drawing', page: p }, rows.length < picked.size
+    ? `The first ${rows.length} packets are drawn as boxes. Save them as a brick to reuse them.`
+    : 'The packet is drawn as boxes, all selected. Move them, rename any box, or save them as a brick from Bricks.');
+}
+
+/** What a packet is, in a few words, for an arrow of a call flow: the signalling message when there is one. */
+function arrowLabel(r: Row): string {
+  const sig = r.layers.find(l => /^(S1AP|NGAP|GTPv2-C|Diameter) /.test(l));
+  const nas = r.layers.find(l => /^(EMM|ESM|5GMM|5GSM|NAS) /.test(l));
+  const head = sig ? sig.split(' · ')[0].replace(/ \((initiating|successful outcome|unsuccessful outcome)\)$/, (_m, k: string) => (k === 'initiating' ? '' : k === 'successful outcome' ? ' ✓' : ' ✗')) : boxName(r.layers[r.layers.length - 1] ?? r.proto);
+  const inner = nas ? nas.split(' > ').map(x => x.replace(/^(EMM|ESM|5GMM|5GSM) /, '').replace(/ \(.*$/, '')).join(' + ') : '';
+  return (inner ? `${head}: ${inner}` : head).slice(0, 90);
+}
+
+/** The selected packets as a ladder: one lifeline per address (in order of first appearance), one arrow per packet. */
+async function toCallFlow() {
+  if (!cap) return;
+  const MAX = 26;
+  const rows = cap.rows.filter(r => picked.has(r.n) && r.src && r.dst).slice(0, MAX);
+  if (rows.length < 2) { toast('Select two or more packets with addresses (Shift+click a range).'); return; }
+  const ends: string[] = [];
+  for (const r of rows) for (const a of [r.src, r.dst]) if (!ends.includes(a)) ends.push(a);
+  if (ends.length > 7) { toast(`These packets involve ${ends.length} addresses; a call flow fits 7. Filter by one address first.`, 'bad'); return; }
+  const { uid } = await import('../draw/model');
+  const p = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } as import('../draw/model').DPage;
+  const W = 620, colW = W / Math.max(1, ends.length - 1 || 1), top = -250, rowH = 18, bottom = top + 40 + rows.length * rowH + 14;
+  const x = (a: string) => -W / 2 + (ends.length === 1 ? W / 2 : ends.indexOf(a) * colW);
+  for (const a of ends) {
+    p.boxes.push({ id: uid('DB:'), text: a, shape: 'box', x: x(a), y: top, w: Math.min(colW - 10, Math.max(90, a.length * 6.2 + 20)), h: 28, color: '#1F5FD6', fs: 9 });
+    p.ink.push({ id: uid('K:'), col: '#9AA1AD', kind: 'pen', pts: [[x(a), top + 14, 1], [x(a), bottom, 1]] });
+  }
+  rows.forEach((r, k) => {
+    const y = top + 40 + k * rowH, a = x(r.src), b = x(r.dst);
+    p.ink.push({ id: uid('K:'), col: '#16181D', kind: 'arrow', pts: [[a, y, 1.2], [b === a ? a + 30 : b, y, 1.2]] });
+    p.texts.push({ id: uid('DT:'), text: `${r.n}  ${arrowLabel(r)}`, x: Math.min(a, b) + 6, y: y - 3, size: 7.5, color: '#16181D' });
+  });
+  p.texts.push({ id: uid('DT:'), text: `${cap.name} · packets ${rows[0].n}–${rows[rows.length - 1].n}`, x: -W / 2, y: top - 30, size: 10, color: '#5B6270', b: true });
+  const { placeClip } = await import('./draw');
+  await placeClip({ kind: 'pdfbrick-drawing', page: p }, picked.size > MAX
+    ? `The first ${MAX} packets are drawn as a call flow (a page holds ${MAX}). Select the rest for a second page.`
+    : 'Call flow drawn, all selected. Move it, edit any label, or save it as a brick.');
+}

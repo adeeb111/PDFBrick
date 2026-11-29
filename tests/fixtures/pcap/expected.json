@@ -1,0 +1,476 @@
+{
+"syn.pcap": [
+{
+"t": 1790000000.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › TCP 51000 → 179 [SYN] seq 1000 win 64240 MSS 1460 WS 7 (BGP by its port)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000001.5,
+"line": "Eth › VLAN 100 › IPv4 10.0.0.2 → 10.0.0.1 › TCP 179 → 51000 [ACK PSH] seq 1000 ack 2000 win 64240 › BGP KEEPALIVE",
+"src": "10.0.0.2",
+"dst": "10.0.0.1",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000002.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.9 › UDP 49152 → 3784 › BFD Up my 7 your 9",
+"src": "10.0.0.1",
+"dst": "10.0.0.9",
+"proto": "BFD",
+"bad": ""
+},
+{
+"t": 1790000003.5,
+"line": "Eth › IPv4 10.0.0.1 → 8.8.8.8 › UDP 53000 → 53 › DNS query id 4660",
+"src": "10.0.0.1",
+"dst": "8.8.8.8",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000004.5,
+"line": "Eth › IPv4 10.0.0.5 → 10.0.0.1 › ICMP unreachable (fragmentation needed) next-hop MTU 1400 about TCP 10.0.0.1:51000 → 10.0.0.9:443",
+"src": "10.0.0.5",
+"dst": "10.0.0.1",
+"proto": "ICMP",
+"bad": ""
+},
+{
+"t": 1790000005.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › ICMP echo request id 77 seq 3",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "ICMP",
+"bad": ""
+},
+{
+"t": 1790000006.5,
+"line": "Eth › ARP request: who has 10.0.0.2? tell 10.0.0.1",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "ARP",
+"bad": ""
+},
+{
+"t": 1790000007.5,
+"line": "Eth › IPv6 2001:db8::1 → 2001:db8::2 › ICMPv6 echo request id 5 seq 1",
+"src": "2001:db8::1",
+"dst": "2001:db8::2",
+"proto": "ICMPv6",
+"bad": ""
+},
+{
+"t": 1790000008.5,
+"line": "Eth › IPv6 fe80::1 → ff02::1 › ICMPv6 neighbor advertisement target :: router solicited override",
+"src": "fe80::1",
+"dst": "ff02::1",
+"proto": "ICMPv6",
+"bad": ""
+},
+{
+"t": 1790000009.5,
+"line": "Eth › MPLS 16001 tc0 ttl255 / 524289 tc0 ttl64 › IPv4 192.168.1.1 → 192.168.2.2 › UDP 5000 → 5001",
+"src": "192.168.1.1",
+"dst": "192.168.2.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000010.5,
+"line": "Eth › MPLS 300 tc0 ttl64 › pseudowire control word (seq 7) - what follows is not decoded",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "MPLS pseudowire",
+"bad": ""
+},
+{
+"t": 1790000011.5,
+"line": "Eth › IPv4 10.1.1.1 → 10.1.1.2 › UDP 2152 → 2152 › GTP-U TEID 0x00000abc G-PDU › IPv4 172.16.0.1 → 172.16.0.2 › UDP 1 → 2",
+"src": "172.16.0.1",
+"dst": "172.16.0.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000012.5,
+"line": "Eth › IPv4 10.2.2.1 → 10.2.2.2 › UDP 40000 → 4789 › VXLAN VNI 5000 › Eth › IPv4 192.0.2.1 → 192.0.2.2 › ICMP echo reply id 1 seq 1",
+"src": "192.0.2.1",
+"dst": "192.0.2.2",
+"proto": "ICMP",
+"bad": ""
+},
+{
+"t": 1790000013.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 frag id 9 offset 0 MF › UDP 1 → 2",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000014.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 frag id 9 offset 24 › later fragment - UDP",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "IPv4 fragment",
+"bad": ""
+},
+{
+"t": 1790000015.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › OSPFv2 Hello area 0.0.0.0",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "OSPF",
+"bad": ""
+},
+{
+"t": 1790000016.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › GRE key 42 › IPv4 1.0.0.1 → 1.0.0.2 › TCP 1 → 2 [RST] seq 1000 win 64240",
+"src": "1.0.0.1",
+"dst": "1.0.0.2",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000017.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › ESP SPI 0x00001001 seq 5 (encrypted - not read)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "ESP",
+"bad": ""
+},
+{
+"t": 1790000018.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › SCTP 36412 → 36412 [DATA] (S1AP by its port)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "SCTP",
+"bad": ""
+},
+{
+"t": 1790000019.5,
+"line": "Eth › LLDP chassis 02:aa:bb:cc:dd:ee port 1/1/1 system PE1",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "LLDP",
+"bad": ""
+},
+{
+"t": 1790000020.5,
+"line": "Eth › STP (802.1D)",
+"src": "02:00:00:00:00:01",
+"dst": "01:80:c2:00:00:00",
+"proto": "STP",
+"bad": ""
+},
+{
+"t": 1790000021.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › (cut short)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000022.5,
+"line": "Eth › (cut short)",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "unknown",
+"bad": ""
+},
+{
+"t": 1790000023.5,
+"line": "Eth › IPv6 by its EtherType, version 4 in the header (not read)",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "IP version mismatch",
+"bad": ""
+},
+{
+"t": 1790000024.5,
+"line": "Eth › (cut short)",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "unknown",
+"bad": ""
+},
+{
+"t": 1790000025.5,
+"line": "no bytes captured",
+"src": "",
+"dst": "",
+"proto": "no bytes",
+"bad": ""
+},
+{
+"t": 1790000026.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › UDP 51000 → 51001",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000027.5,
+"line": "Eth › PTP Sync domain 24 seq 77",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "PTP",
+"bad": ""
+}
+],
+"syn.pcapng": [
+{
+"t": 1790000000.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › TCP 51000 → 179 [SYN] seq 1000 win 64240 MSS 1460 WS 7 (BGP by its port)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000001.00025,
+"line": "Eth › VLAN 100 › IPv4 10.0.0.2 → 10.0.0.1 › TCP 179 → 51000 [ACK PSH] seq 1000 ack 2000 win 64240 › BGP KEEPALIVE",
+"src": "10.0.0.2",
+"dst": "10.0.0.1",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000002.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.9 › UDP 49152 → 3784 › BFD Up my 7 your 9",
+"src": "10.0.0.1",
+"dst": "10.0.0.9",
+"proto": "BFD",
+"bad": ""
+},
+{
+"t": 1790000003.00025,
+"line": "Eth › IPv4 10.0.0.1 → 8.8.8.8 › UDP 53000 → 53 › DNS query id 4660",
+"src": "10.0.0.1",
+"dst": "8.8.8.8",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000004.00025,
+"line": "Eth › IPv4 10.0.0.5 → 10.0.0.1 › ICMP unreachable (fragmentation needed) next-hop MTU 1400 about TCP 10.0.0.1:51000 → 10.0.0.9:443",
+"src": "10.0.0.5",
+"dst": "10.0.0.1",
+"proto": "ICMP",
+"bad": ""
+},
+{
+"t": 1790000005.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › ICMP echo request id 77 seq 3",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "ICMP",
+"bad": ""
+},
+{
+"t": 1790000006.00025,
+"line": "Eth › ARP request: who has 10.0.0.2? tell 10.0.0.1",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "ARP",
+"bad": ""
+},
+{
+"t": 1790000007.00025,
+"line": "Eth › IPv6 2001:db8::1 → 2001:db8::2 › ICMPv6 echo request id 5 seq 1",
+"src": "2001:db8::1",
+"dst": "2001:db8::2",
+"proto": "ICMPv6",
+"bad": ""
+},
+{
+"t": 1790000008.00025,
+"line": "Eth › IPv6 fe80::1 → ff02::1 › ICMPv6 neighbor advertisement target :: router solicited override",
+"src": "fe80::1",
+"dst": "ff02::1",
+"proto": "ICMPv6",
+"bad": ""
+},
+{
+"t": 1790000009.00025,
+"line": "Eth › MPLS 16001 tc0 ttl255 / 524289 tc0 ttl64 › IPv4 192.168.1.1 → 192.168.2.2 › UDP 5000 → 5001",
+"src": "192.168.1.1",
+"dst": "192.168.2.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000010.00025,
+"line": "Eth › MPLS 300 tc0 ttl64 › pseudowire control word (seq 7) - what follows is not decoded",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "MPLS pseudowire",
+"bad": ""
+},
+{
+"t": 1790000011.00025,
+"line": "Eth › IPv4 10.1.1.1 → 10.1.1.2 › UDP 2152 → 2152 › GTP-U TEID 0x00000abc G-PDU › IPv4 172.16.0.1 → 172.16.0.2 › UDP 1 → 2",
+"src": "172.16.0.1",
+"dst": "172.16.0.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000012.00025,
+"line": "Eth › IPv4 10.2.2.1 → 10.2.2.2 › UDP 40000 → 4789 › VXLAN VNI 5000 › Eth › IPv4 192.0.2.1 → 192.0.2.2 › ICMP echo reply id 1 seq 1",
+"src": "192.0.2.1",
+"dst": "192.0.2.2",
+"proto": "ICMP",
+"bad": ""
+},
+{
+"t": 1790000013.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 frag id 9 offset 0 MF › UDP 1 → 2",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000014.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 frag id 9 offset 24 › later fragment - UDP",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "IPv4 fragment",
+"bad": ""
+},
+{
+"t": 1790000015.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › OSPFv2 Hello area 0.0.0.0",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "OSPF",
+"bad": ""
+},
+{
+"t": 1790000016.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › GRE key 42 › IPv4 1.0.0.1 → 1.0.0.2 › TCP 1 → 2 [RST] seq 1000 win 64240",
+"src": "1.0.0.1",
+"dst": "1.0.0.2",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000017.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › ESP SPI 0x00001001 seq 5 (encrypted - not read)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "ESP",
+"bad": ""
+},
+{
+"t": 1790000018.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › SCTP 36412 → 36412 [DATA] (S1AP by its port)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "SCTP",
+"bad": ""
+},
+{
+"t": 1790000019.00025,
+"line": "Eth › LLDP chassis 02:aa:bb:cc:dd:ee port 1/1/1 system PE1",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "LLDP",
+"bad": ""
+},
+{
+"t": 1790000020.00025,
+"line": "Eth › STP (802.1D)",
+"src": "02:00:00:00:00:01",
+"dst": "01:80:c2:00:00:00",
+"proto": "STP",
+"bad": ""
+},
+{
+"t": 1790000021.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › (cut short)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000022.00025,
+"line": "Eth › (cut short)",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "unknown",
+"bad": ""
+},
+{
+"t": 1790000023.00025,
+"line": "Eth › IPv6 by its EtherType, version 4 in the header (not read)",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "IP version mismatch",
+"bad": ""
+},
+{
+"t": 1790000024.00025,
+"line": "Eth › (cut short)",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "unknown",
+"bad": ""
+},
+{
+"t": 1790000025.00025,
+"line": "no bytes captured",
+"src": "",
+"dst": "",
+"proto": "no bytes",
+"bad": ""
+},
+{
+"t": 1790000026.00025,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › UDP 51000 → 51001",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "UDP",
+"bad": ""
+},
+{
+"t": 1790000027.00025,
+"line": "Eth › PTP Sync domain 24 seq 77",
+"src": "02:00:00:00:00:01",
+"dst": "02:00:00:00:00:02",
+"proto": "PTP",
+"bad": ""
+}
+],
+"cut.pcap": [
+{
+"t": 1790000000.5,
+"line": "Eth › IPv4 10.0.0.1 → 10.0.0.2 › TCP 51000 → 179 [SYN] seq 1000 win 64240 MSS 1460 WS 7 (BGP by its port)",
+"src": "10.0.0.1",
+"dst": "10.0.0.2",
+"proto": "TCP",
+"bad": ""
+},
+{
+"t": 1790000001.5,
+"line": "Eth › VLAN 100 › IPv4 10.0.0.2 → 10.0.0.1 › TCP 179 → 51000 [ACK PSH] seq 1000 ack 2000 win 64240 › BGP KEEPALIVE",
+"src": "10.0.0.2",
+"dst": "10.0.0.1",
+"proto": "TCP",
+"bad": ""
+},
+{
+"k": "damaged",
+"why": "the file ends inside packet 3 (59 of 66 bytes)"
+}
+]
+}

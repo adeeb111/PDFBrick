@@ -1,9 +1,9 @@
 import { state, refresh } from '../app/state';
-import { applyPrefs, savePrefs, OPTIONS, ACCENTS, type Prefs } from '../ui/settings';
+import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, type Prefs } from '../ui/settings';
 import { icons } from '../ui/icons';
 
 let root: HTMLElement;
-const SECTIONS = ['Appearance', 'Opening and saving', 'Search', 'Drawing', 'Phone sharing', 'Privacy and security', 'Performance', 'OCR languages', 'Keyboard shortcuts', 'About and licences'];
+const SECTIONS = ['Appearance', 'Opening and saving', 'Search', 'Drawing', 'Privacy and security', 'Performance', 'OCR languages', 'Keyboard shortcuts', 'About and licences'];
 
 export function mountSettings(el: HTMLElement) {
   root = el;
@@ -37,6 +37,11 @@ export function renderSettings() {
       <div><p class="lbl">Accent colour</p><p class="hint">Used for the active tab, selection and the main button.</p>
         <div role="radiogroup" aria-label="Accent colour" style="display:flex;gap:12px">${ACCENTS.map(a =>
           `<button class="swatch press" role="radio" data-key="accent" data-v="${a.v}" aria-checked="${state.prefs.accent === a.v}" aria-label="${a.label}" style="background:${a.hex};color:${a.hex}"></button>`).join('')}</div></div>
-      <div class="grid2">${OPTIONS.slice(1).map(seg).join('')}</div>
+      <h1 class="packs-h">Packs for your work</h1>
+      <p class="hint packs-hint">Everything else in PDFBrick is the same for everyone. Packs add tools for one kind of work; turn on the ones you use.</p>
+      <div class="packs">${PACKS.map(k => `<div class="pack"><div><p class="lbl">${k.label}</p><p class="hint">${k.hint}</p></div>
+        <div class="seg" role="radiogroup" aria-label="${k.label} pack"><button role="radio" data-key="${k.key}" data-v="on" aria-checked="${p[k.key] === 'on'}">On</button><button role="radio" data-key="${k.key}" data-v="off" aria-checked="${p[k.key] !== 'on'}">Off</button></div></div>`).join('')}</div>
+      <h1 class="packs-h">More</h1>
+      <div class="grid2">${OPTIONS.slice(1).filter(o => o.key !== 'explorerMenu' || '__TAURI_INTERNALS__' in window).map(seg).join('')}</div>
     </div></main></div>`;
 }

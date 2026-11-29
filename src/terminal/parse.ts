@@ -54,3 +54,29 @@ export function commonStart(words: string[]): string {
   for (const w of words) while (!w.toLowerCase().startsWith(p.toLowerCase())) p = p.slice(0, -1);
   return p;
 }
+
+/** Base64 of text (UTF-8), and back. */
+export function b64enc(text: string): string {
+  let bin = ''; for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+export function b64dec(b64: string): string {
+  const clean = b64.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  let bin: string;
+  try { bin = atob(clean + '='.repeat((4 - (clean.length % 4)) % 4)); } catch { throw new Error('That is not Base64 text.'); }
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+/** Runs /pattern/flags over text: each match with where it is and its groups. */
+export function regexMatches(spec: string, text: string): { at: number; match: string; groups: string[]; named: Record<string, string> }[] {
+  const m = /^\/(.*)\/([dgimsuy]*)$/s.exec(spec);
+  if (!m) throw new Error('Write the pattern between slashes, for example /vlan (\\d+)/g');
+  let re: RegExp;
+  try { re = new RegExp(m[1], m[2].includes('g') ? m[2] : m[2] + 'g'); } catch (e) { throw new Error(`The pattern is not valid: ${(e as Error).message.replace(/^Invalid regular expression: /, '')}`); }
+  const out = [];
+  for (const x of text.matchAll(re)) {
+    out.push({ at: x.index ?? 0, match: x[0], groups: x.slice(1).map(g => g ?? ''), named: { ...(x.groups ?? {}) } });
+    if (out.length >= 500 || !m[2].includes('g')) break;
+  }
+  return out;
+}
