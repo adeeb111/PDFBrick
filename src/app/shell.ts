@@ -73,7 +73,7 @@ export function mountShell(app: HTMLElement) {
       <div class="navarrows"><button class="iconbtn press" data-nav="back" aria-label="Back (Alt+Left)" title="Back (Alt+Left)" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button><button class="iconbtn press" data-nav="forward" aria-label="Forward (Alt+Right)" title="Forward (Alt+Right)" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
       <div role="tablist" aria-label="Workspaces" style="display:flex;gap:4px">${TABS.map(t => `<button class="tab" role="tab" data-ws="${t.id}">${t.label}</button>`).join('')}</div>
       <div class="spacer"></div>
-      <button class="iconbtn press foldtools" data-act="foldtools" aria-pressed="false" style="align-self:center"></button>
+      <button class="foldtools press" data-act="foldtools" aria-pressed="false"></button>
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
         <input id="q" placeholder="Search tools, files and text" aria-label="Search tools, files and the text of open files" autocomplete="off" spellcheck="false">
         <span class="count">Ctrl+F</span></label>
