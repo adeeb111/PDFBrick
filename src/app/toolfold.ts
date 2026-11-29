@@ -11,7 +11,7 @@ export function folded(app: HTMLElement) { return app.classList.contains('tb-fol
 function paint(app: HTMLElement) {
   const b = app.querySelector<HTMLButtonElement>('[data-act="foldtools"]'); if (!b) return;
   const f = folded(app), tip = f ? 'Show the tool row (Ctrl+F1)' : 'Hide the tool row (Ctrl+F1)';
-  b.innerHTML = f ? DOWN : UP; b.title = tip; b.setAttribute('aria-label', tip); b.setAttribute('aria-pressed', String(f));
+  b.innerHTML = `${f ? DOWN : UP}<span>${f ? 'Unfold' : 'Fold'}</span>`; b.title = tip; b.setAttribute('aria-label', tip); b.setAttribute('aria-pressed', String(f));
 }
 export function setFolded(app: HTMLElement, on: boolean) {
   app.classList.toggle('tb-fold', on); app.classList.remove('tb-peek');
