@@ -2,9 +2,9 @@
 import { controller, renderer } from '../app/state';
 import { esc, toast, readFiles } from '../app/dom';
 import { textUnits } from '../search/extract';
-import { lineRows, tally, type Row, type Options } from '../inspect/linediff';
+import { lineRows, tally, MAX_LINES, type Row, type Options } from '../inspect/linediff';
 
-interface Src { name: string; lines: string[] }
+interface Src { name: string; bytes: Uint8Array; lines: string[]; cut: string[]; drawing: boolean }
 const MAX_FILES = 6, CONTEXT = 3;
 let files: Src[] = [];
 let base = 0, pick = 1, at = -1;
@@ -12,11 +12,18 @@ const opts: Options = { ignoreSpace: false, ignoreCase: false };
 const expanded = new Set<number>();
 // what the list shows: every change with a few lines around it, or the changed lines only; and a word to look for
 let onlyChanges = false, find = '';
+// drawings: compare where boxes sit and how big they are too
+let positions = false;
 
 /** The text of a file as lines, for any file PDFBrick opens (Universal Compare): PDF pages (and the drawing on
  *  them, box by box), Word paragraphs and slides, every sheet cell, and for other formats their readable content
  *  (canonical.ts). Plain text compares as it is. */
-export async function fileLines(name: string, bytes: Uint8Array): Promise<string[]> {
+export async function fileLines(name: string, bytes: Uint8Array): Promise<string[]> { return (await fileCanon(name, bytes)).lines; }
+
+/** fileLines, with what was cut short and whether the file has a drawing (so the positions option makes sense). */
+export async function fileCanon(name: string, bytes: Uint8Array, withPositions = positions): Promise<{ lines: string[]; cut: string[]; drawing: boolean }> {
+  const { MAX } = await import('../inspect/canonical');
+  const capped = (lines: string[], drawing = false) => ({ lines: lines.slice(0, MAX), cut: lines.length > MAX ? [`${name}: only the first ${MAX.toLocaleString()} of ${lines.length.toLocaleString()} lines are compared`] : [], drawing });
   const ext = name.toLowerCase().split('.').pop() ?? '';
   if (ext === 'pdf' || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) {
     const text = await renderer.withDoc(bytes, async (e, doc) => {
@@ -27,15 +34,15 @@ export async function fileLines(name: string, bytes: Uint8Array): Promise<string
     // a PDFBrick drawing on the pages: compared by what it says (boxes, links, text), not by where things sit
     const { readDrawings } = await import('../draw/pdf');
     const { drawingLines } = await import('../inspect/canonical');
-    const drawn = [...(await readDrawings(bytes).catch(() => new Map()))].flatMap(([i, p]) => drawingLines(p, `page ${i + 1} drawing: `));
-    return [...text, ...drawn];
+    const drawn = [...(await readDrawings(bytes).catch(() => new Map()))].flatMap(([i, p]) => drawingLines(p, `page ${i + 1} drawing: `, withPositions));
+    return capped([...text, ...drawn], drawn.length > 0);
   }
-  if (['docx', 'pptx'].includes(ext)) return textUnits(name, bytes).map(u => u.text);
-  const { canonicalLines } = await import('../inspect/canonical');
-  const c = await canonicalLines(name, bytes).catch(e => { throw new Error(`${name} could not be read: ${(e as Error).message}`); });
-  if (c) return c;
+  if (['docx', 'pptx'].includes(ext)) return capped(textUnits(name, bytes).map(u => u.text));
+  const { canonical } = await import('../inspect/canonical');
+  const c = await canonical(name, bytes, withPositions).catch(e => { throw new Error(`${name} could not be read: ${(e as Error).message}`); });
+  if (c) return { ...c, drawing: ext === 'vsdx' };
   if (bytes.subarray(0, 8000).includes(0)) throw new Error(`${name} is not a kind of file Compare can read (it has no text and no format PDFBrick reads).`);
-  return new TextDecoder().decode(bytes).replace(/\n$/, '').split(/\r?\n/);
+  return capped(new TextDecoder().decode(bytes).replace(/\n$/, '').split(/\r?\n/));
 }
 
 export function mountFiles(body: HTMLElement) {
@@ -71,7 +78,7 @@ async function add(body: HTMLElement, picked: { name: string; bytes: Uint8Array 
   const room = MAX_FILES - files.length;
   if (picked.length > room) toast(`Up to ${MAX_FILES} files at once. The first ${room} were added.`);
   for (const f of picked.slice(0, room)) {
-    try { files.push({ name: f.name, lines: await fileLines(f.name, f.bytes) }); }
+    try { files.push({ name: f.name, bytes: f.bytes, ...(await fileCanon(f.name, f.bytes)) }); }
     catch (e) { toast((e as Error).message, 'bad'); }
   }
   if (files.length < 2) { toast('Add one more file to compare with.'); empty(body); return; }
@@ -90,11 +97,13 @@ function view(body: HTMLElement) {
       <label class="chk"><input type="checkbox" data-o="ignoreSpace" ${opts.ignoreSpace ? 'checked' : ''}> Ignore spacing</label>
       <label class="chk"><input type="checkbox" data-o="ignoreCase" ${opts.ignoreCase ? 'checked' : ''}> Ignore case</label>
       <label class="chk"><input type="checkbox" data-only ${onlyChanges ? 'checked' : ''}> Only changes</label>
+      ${files.some(f => f.drawing) ? `<label class="chk" title="Also compare where boxes sit and how big they are"><input type="checkbox" data-pos-opt ${positions ? 'checked' : ''}> Box positions</label>` : ''}
       <label class="cmpfind">${'<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>'}<input data-find type="search" placeholder="Find in lines" value="${esc(find)}" aria-label="Show only lines containing"></label>
       <span class="grow"></span>
       <button class="secondary press" data-report title="Save the comparison as a page to keep, send or print">Save report</button>
       ${files.length < MAX_FILES ? '<button class="secondary press" data-add>Add files</button>' : ''}<button class="secondary press" data-clear>Start over</button>
     </div>
+    ${incomplete().length ? `<div class="cmpcut" role="note"><b>This comparison is incomplete.</b> ${incomplete().map(esc).join('. ')}.</div>` : ''}
     <div class="cmpgrid"><nav class="cmplist" aria-label="Files">${others.map(({ f, i }) => {
       const t = tally(results.get(i)!), diff = t.added + t.removed + t.changed;
       return `<button data-f="${i}" class="${diff ? 'chg' : ''}" aria-current="${i === pick}" title="${esc(f.name)}"><span class="fname">${esc(f.name)}</span>
@@ -109,13 +118,20 @@ function view(body: HTMLElement) {
   wire(body);
   body.querySelector('[data-clear]')!.addEventListener('click', () => { files = []; base = 0; pick = 1; find = ''; empty(body); });
   body.querySelector<HTMLInputElement>('[data-only]')!.onchange = e => { onlyChanges = (e.target as HTMLInputElement).checked; at = -1; view(body); };
+  const po = body.querySelector<HTMLInputElement>('[data-pos-opt]');
+  if (po) po.onchange = async () => {
+    positions = po.checked;
+    // the lines are read again with (or without) where each box sits
+    files = await Promise.all(files.map(async f => ({ ...f, ...(await fileCanon(f.name, f.bytes, positions)) })));
+    at = -1; expanded.clear(); view(body);
+  };
   const fi = body.querySelector<HTMLInputElement>('[data-find]')!;
   let t = 0;
   fi.oninput = () => { clearTimeout(t); t = window.setTimeout(() => { find = fi.value; at = -1; view(body); const f2 = body.querySelector<HTMLInputElement>('[data-find]'); f2?.focus(); f2?.setSelectionRange(find.length, find.length); }, 200); };
   body.querySelector('[data-report]')!.addEventListener('click', async () => {
     const { compareReport } = await import('../inspect/cmp-report');
     const { download } = await import('../app/dom');
-    download(`Comparison - ${files[base].name.replace(/\.[^.]+$/, '')}.html`, new TextEncoder().encode(compareReport(files, base, opts)), 'text/html');
+    download(`Comparison - ${files[base].name.replace(/\.[^.]+$/, '')}.html`, new TextEncoder().encode(compareReport(files, base, opts, new Date(), incomplete())), 'text/html');
   });
   body.querySelector<HTMLSelectElement>('[data-base]')!.onchange = e => { base = Number((e.target as HTMLSelectElement).value); if (pick === base) pick = base === 0 ? 1 : 0; at = -1; expanded.clear(); view(body); };
   body.querySelectorAll<HTMLInputElement>('[data-o]').forEach(c => (c.onchange = () => { opts[c.dataset.o as keyof Options] = c.checked; at = -1; expanded.clear(); view(body); }));
@@ -131,6 +147,13 @@ function view(body: HTMLElement) {
   };
   body.querySelectorAll<HTMLElement>('[data-step]').forEach(b => (b.onclick = () => step(Number(b.dataset.step))));
   body.onkeydown = e => { if (e.key === 'F7') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } };
+}
+
+/** Everything left out of the comparison, in words: lines or values cut short, and files too long to match line by line. */
+function incomplete(): string[] {
+  const out = files.flatMap(f => f.cut);
+  for (const [i, f] of files.entries()) if (i !== base && files[base].lines.length + f.lines.length > 2 * MAX_LINES) out.push(`${files[base].name} and ${f.name} are too long to match line by line, so every line shows as removed and added`);
+  return out;
 }
 
 /** Index of the first row of each run of changed rows. */

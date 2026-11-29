@@ -4,7 +4,7 @@ import { lineRows, tally, type Options } from './linediff';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-export function compareReport(files: { name: string; lines: string[] }[], base: number, opts: Options, when = new Date()): string {
+export function compareReport(files: { name: string; lines: string[] }[], base: number, opts: Options, when = new Date(), cut: string[] = []): string {
   const B = files[base];
   const sections = files.map((f, i) => ({ f, i })).filter(x => x.i !== base).map(({ f }) => {
     const rows = lineRows(B.lines, f.lines, opts), t = tally(rows), diff = t.added + t.removed + t.changed;
@@ -25,7 +25,8 @@ export function compareReport(files: { name: string; lines: string[] }[], base: 
 <style>body{font:14px/1.5 system-ui,sans-serif;color:#16181D;margin:32px auto;max-width:1100px;padding:0 20px}h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 2px}.meta,.sum{color:#5B6270;margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,Consolas,monospace;table-layout:fixed}th{text-align:left;font:600 12px system-ui,sans-serif;color:#5B6270;padding:6px;border-bottom:1px solid #D9DCE1}
 td{padding:3px 6px;border-bottom:1px solid #EEF0F3;vertical-align:top;word-break:break-word}td.n{width:44px;color:#8A919E;text-align:right}tr.add{background:#EEF8F2}tr.del{background:#FCEDEB}
-ins{background:#BFE6CC;text-decoration:none}del{background:#F5C2BC}@media print{body{margin:0}}</style></head><body>
+ins{background:#BFE6CC;text-decoration:none}.cut{padding:10px 12px;border:1px solid #E8C07A;background:#FFF6E5;border-radius:6px}del{background:#F5C2BC}@media print{body{margin:0}}</style></head><body>
 <h1>Comparison against ${esc(B.name)}</h1><p class="meta">${files.length - 1} file${files.length === 2 ? '' : 's'} compared line by line${how ? `, ${how}` : ''}. Made by PDFBrick on ${when.toLocaleString()}. Only changed lines are listed.</p>
+${cut.length ? `<p class="cut"><b>This comparison is incomplete.</b> ${cut.map(esc).join('. ')}.</p>` : ''}
 ${sections}</body></html>`;
 }

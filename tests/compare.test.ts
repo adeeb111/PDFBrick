@@ -15,7 +15,9 @@ describe('Universal Compare', () => {
     expect((await canonicalLines('a.ged', F('medium/family.ged')))!.some(l => l.startsWith('person Sami Rahman'))).toBe(true);
     expect((await canonicalLines('a.psd', F('medium/poster.psd')))![0]).toMatch(/^size \d+ × \d+$/);
     const dcm = (await canonicalLines('a.dcm', F('medium/gradient.dcm')))!;
-    expect(dcm.some(l => l.includes('(patient detail, hidden)'))).toBe(true);
+    expect(dcm.some(l => l.includes('(patient detail, hidden; token '))).toBe(true);
+    // the same file gives the same tokens, so an unchanged patient field compares as unchanged
+    expect(await canonicalLines('a.dcm', F('medium/gradient.dcm'))).toEqual(dcm);
     expect((await canonicalLines('a.cbz', F('medium/strip.cbz')))!).toHaveLength(4);
     expect((await canonicalLines('a.vsdx', F('drawings/core-design.vsdx')))!.some(l => / link /.test(l))).toBe(true);
     expect(await canonicalLines('notes.txt', new TextEncoder().encode('a\nb'))).toBeNull();
@@ -28,6 +30,19 @@ describe('Universal Compare', () => {
     b.links.push({ id: 'L2', a: '1', b: '2', label: '100G' });             // the link speed changed
     const t = tally(lineRows(drawingLines(a), drawingLines(b), {}));
     expect(t.changed + t.added + t.removed).toBe(1);
+    // asked for, the two moved boxes count too
+    const p = tally(lineRows(drawingLines(a, '', true), drawingLines(b, '', true), {}));
+    expect(p.changed + p.added + p.removed).toBe(3);
+  });
+  it('says what it cut short', async () => {
+    const { canonical } = await import('../src/inspect/canonical');
+    const { writeXlsx, newSheet, key } = await import('../src/office/sheet-io');
+    const s = newSheet('Notes');
+    s.cells.set(key(0, 0), 'x'.repeat(500)); s.cells.set(key(1, 0), 'short');
+    const c = (await canonical('notes.xlsx', writeXlsx([s], 'Notes')))!;
+    expect(c.cut.join()).toMatch(/1 long value is compared by the first 300 characters/);
+    const ok = (await canonical('ok.xlsx', writeXlsx([newSheet('A')], 'A')))!;
+    expect(ok.cut).toEqual([]);
   });
 });
 

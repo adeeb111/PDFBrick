@@ -12,7 +12,7 @@ import { parseXml } from '../src/formats/xmlite';
 import { readPaper } from '../src/paper/table';
 import { packProject } from '../src/project/manifest';
 
-type Result = { name: string; size: string; ms: number; mb: number; budgetMs: number; budgetMb: number };
+type Result = { name: string; size: string; ms: number; mb: number; budgetMs: number; budgetMb: number; rssMb: number };
 const results: Result[] = [];
 const gc = () => (globalThis as { gc?: () => void }).gc?.();
 // the JavaScript heap plus the byte buffers (file contents live in ArrayBuffers, outside the heap)
@@ -20,6 +20,9 @@ const used = () => { const m = process.memoryUsage(); return m.heapUsed + m.arra
 
 async function measure(name: string, size: string, budgetMs: number, budgetMb: number, run: () => unknown) {
   gc();
+  // the process's own peak (resident memory, as the OS counts it) is never missed by sampling: it only rises, so a
+  // new high during this step shows as growth (a step that stays under an earlier peak shows 0)
+  const rssBefore = process.resourceUsage().maxRSS;
   const before = used(), t0 = performance.now();
   let peak = before;
   const tick = setInterval(() => { peak = Math.max(peak, used()); }, 5);
@@ -29,7 +32,8 @@ async function measure(name: string, size: string, budgetMs: number, budgetMb: n
   peak = Math.max(peak, used());
   const mb = Math.max(0, (peak - before) / 1048576);
   void out;
-  results.push({ name, size, ms: Math.round(ms), mb: Math.round(mb * 10) / 10, budgetMs, budgetMb });
+  const rssMb = Math.round((process.resourceUsage().maxRSS - rssBefore) / 1024 * 10) / 10;
+  results.push({ name, size, ms: Math.round(ms), mb: Math.round(mb * 10) / 10, budgetMs, budgetMb, rssMb });
   expect(ms, `${name} took ${Math.round(ms)} ms (budget ${budgetMs})`).toBeLessThan(budgetMs);
   expect(mb, `${name} used ${mb.toFixed(1)} MB (budget ${budgetMb})`).toBeLessThan(budgetMb);
 }
@@ -99,9 +103,9 @@ describe('Format readers stay fast and light on big files', () => {
 });
 
 afterAll(() => {
-  const md = ['# PDFBrick benchmarks', '', `Made ${new Date().toISOString().slice(0, 10)} on ${process.platform} (Node ${process.version}). Synthetic files only. Memory is the rise in the JavaScript heap and byte buffers while the step ran (a sampled peak).`, '',
-    '| Step | Input | Time | Budget | Memory | Budget |', '|---|---|---:|---:|---:|---:|',
-    ...results.map(r => `| ${r.name} | ${r.size} | ${r.ms} ms | ${r.budgetMs} ms | ${r.mb} MB | ${r.budgetMb} MB |`)].join('\n');
+  const md = ['# PDFBrick benchmarks', '', `Made ${new Date().toISOString().slice(0, 10)} on ${process.platform} (Node ${process.version}). Synthetic files only. Memory is the rise in the JavaScript heap and byte buffers while the step ran (sampled every 5 ms, so a short peak can be missed). New process peak is how far the step raised the process's highest resident memory, as the OS records it: never missed, but 0 when the step stayed under an earlier step's peak.`, '',
+    '| Step | Input | Time | Budget | Memory | Budget | New process peak |', '|---|---|---:|---:|---:|---:|---:|',
+    ...results.map(r => `| ${r.name} | ${r.size} | ${r.ms} ms | ${r.budgetMs} ms | ${r.mb} MB | ${r.budgetMb} MB | ${r.rssMb} MB |`)].join('\n');
   fs.writeFileSync('bench/results.md', `${md}\n`);
   fs.writeFileSync('bench/results.json', JSON.stringify(results, null, 2));
 });

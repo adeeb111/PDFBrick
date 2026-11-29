@@ -3,15 +3,28 @@
 // bank statement one line per entry; binary formats become their readable content (fields, layers, rows), never bytes.
 import type { DPage } from '../draw/model';
 
-const MAX = 60_000;
+export const MAX = 60_000;
 const short = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-/** A drawing page as lines: boxes by name, links by the names they join, free text and tables. Positions are left out
- *  on purpose (moving a box is not a change in what the drawing says) and the lines are sorted. */
-export function drawingLines(p: DPage, label = ''): string[] {
+/** A file as lines, and what was left out of them (said in Compare and its report, never silently). */
+export interface Canon { lines: string[]; cut: string[] }
+
+// Hidden values (a DICOM patient's name) are compared by a token: the same value gives the same token within this
+// session, so a change still shows, but the token says nothing about the value and means nothing after a restart.
+let secret: CryptoKey | null = null;
+async function token(v: string) {
+  secret ??= await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', secret, new TextEncoder().encode(v)));
+  return [...sig.slice(0, 4)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A drawing page as lines: boxes by name, links by the names they join, free text and tables, sorted. Positions are
+ *  left out unless asked for (moving a box is not a change in what the drawing says, but sometimes it matters). */
+export function drawingLines(p: DPage, label = '', positions = false): string[] {
   const name = new Map(p.boxes.map(b => [b.id, (b.text || b.icon || b.shape).split('\n')[0]]));
+  const at = (b: { x: number; y: number; w: number; h: number }) => (positions ? ` at ${Math.round(b.x)},${Math.round(b.y)} size ${Math.round(b.w)}×${Math.round(b.h)}` : '');
   const out = [
-    ...p.boxes.map(b => `${label}box ${JSON.stringify(b.text.replace(/\n/g, ' / '))}${b.icon ? ` (${b.icon})` : b.shape !== 'box' ? ` (${b.shape})` : ''}${Object.entries(b.props ?? {}).filter(([, v]) => v).map(([k, v]) => ` ${k}=${v}`).join('')}`),
+    ...p.boxes.map(b => `${label}box ${JSON.stringify(b.text.replace(/\n/g, ' / '))}${b.icon ? ` (${b.icon})` : b.shape !== 'box' ? ` (${b.shape})` : ''}${Object.entries(b.props ?? {}).filter(([, v]) => v).map(([k, v]) => ` ${k}=${v}`).join('')}${at(b)}`),
     ...p.links.map(l => `${label}link ${JSON.stringify(name.get(l.a) ?? '?')} – ${JSON.stringify(name.get(l.b) ?? '?')}${l.lt ? ` [${l.lt}]` : ''}${l.label ? ` "${l.label}"` : ''}`),
     ...p.texts.map(t => `${label}text ${JSON.stringify(t.text.replace(/\n/g, ' / '))}`),
     ...p.tables.flatMap(t => t.rows.map((r, i) => `${label}table row ${i + 1}: ${r.join(' | ')}`)),
@@ -22,13 +35,23 @@ export function drawingLines(p: DPage, label = ''): string[] {
 
 /** The lines Compare uses for a file whose own text is not lines (a binary or structured format), or null when the
  *  file is plain text or a PDF/Office file the caller already handles. */
-export async function canonicalLines(name: string, bytes: Uint8Array): Promise<string[] | null> {
-  const ext = name.toLowerCase().split('.').pop() ?? '';
-  const lines = await linesFor(ext, name, bytes);
-  return lines ? lines.slice(0, MAX) : null;
+export async function canonicalLines(name: string, bytes: Uint8Array, positions = false): Promise<string[] | null> {
+  return (await canonical(name, bytes, positions))?.lines ?? null;
 }
 
-async function linesFor(ext: string, name: string, b: Uint8Array): Promise<string[] | null> {
+/** canonicalLines, with what had to be cut short. */
+export async function canonical(name: string, bytes: Uint8Array, positions = false): Promise<Canon | null> {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  const cut: string[] = [];
+  let longCells = 0;
+  const lines = await linesFor(ext, name, bytes, (v, n) => { if (v.length > (n ?? 300)) longCells++; return short(v, n); }, positions);
+  if (!lines) return null;
+  if (longCells) cut.push(`${name}: ${longCells} long value${longCells === 1 ? ' is' : 's are'} compared by the first 300 characters only`);
+  if (lines.length > MAX) cut.push(`${name}: only the first ${MAX.toLocaleString()} of ${lines.length.toLocaleString()} lines are compared`);
+  return { lines: lines.slice(0, MAX), cut };
+}
+
+async function linesFor(ext: string, name: string, b: Uint8Array, short: (s: string, n?: number) => string, positions: boolean): Promise<string[] | null> {
   const { runReader } = await import('../formats/run-reader');
   if (['xlsx', 'xlsm'].includes(ext)) {
     const { readXlsx, unkey } = await import('../office/sheet-io');
@@ -39,12 +62,14 @@ async function linesFor(ext: string, name: string, b: Uint8Array): Promise<strin
   }
   if (ext === 'vsdx') {
     const { readVsdx } = await import('../draw/visio');
-    return readVsdx(b).flatMap(p => drawingLines(p.page, `${p.name}: `));
+    return readVsdx(b).flatMap(p => drawingLines(p.page, `${p.name}: `, positions));
   }
   if (ext === 'dcm' || ext === 'dicom') {
     const d = await runReader('dicom', b, name);
-    // patient fields are compared by whether they changed, never written out
-    return d.tags.map(t => `${t.tag} ${t.name}: ${t.patient ? '(patient detail, hidden)' : short(t.value)}`);
+    // patient fields are compared by whether they changed (a token), never written out
+    const out: string[] = [];
+    for (const t of d.tags) out.push(`${t.tag} ${t.name}: ${t.patient ? `(patient detail, hidden; token ${await token(t.value)})` : short(t.value)}`);
+    return out;
   }
   if (ext === 'psd' || ext === 'psb') {
     const p = await runReader('psd', b, name);

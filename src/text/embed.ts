@@ -37,7 +37,9 @@ export async function subsetFont(font: Uint8Array, text: string): Promise<Uint8A
   const input = ex.hb_subset_input_create_or_fail();
   ex.hb_subset_input_set_flags(input, 0x2); // RETAIN_GIDS: the ids HarfBuzz shaped with stay valid
   const us = ex.hb_subset_input_unicode_set(input);
-  for (const ch of new Set(text + ' ')) ex.hb_set_add(us, ch.codePointAt(0)!);
+  // the decomposed forms too: HarfBuzz shapes a split vowel such as Bengali ো as its parts (ে + া), so the glyph for
+  // each part must survive the subset or that part prints as nothing
+  for (const ch of new Set(text + ' ' + text.normalize('NFD'))) ex.hb_set_add(us, ch.codePointAt(0)!);
   const sub = ex.hb_subset_or_fail(face, input);
   ex.hb_subset_input_destroy(input);
   try {

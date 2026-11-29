@@ -45,7 +45,6 @@ http://localhost:1420. In a browser, installed fonts, Office to PDF and the phon
 - **MOBI ebooks:** DRM-locked books cannot be opened.
 - **Mail:** messages open without scripts, links or remote pictures.
 - **Medical images (DICOM):** for looking at, not for diagnosis.
-- **Plain text to PDF (Workflow Studio):** Western characters only; others show as `?`.
 - **Edit PDF text:** covers the old line with an editable copy. The old text stays in the file until you use Redact.
 - **Page tools and drawings:** rotate, remove and reorder pages first flatten editable drawings and text boxes into
   the pages (PDFBrick asks). Undo brings them back until the file is closed.

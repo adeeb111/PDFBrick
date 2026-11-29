@@ -9,7 +9,6 @@ export const LIMITS: Limit[] = [
   { title: 'Office to PDF', kinds: /^(Word|PowerPoint)/, text: 'Uses Microsoft Office or LibreOffice installed on this PC; PDFBrick does not include them. Workflow Studio needs them too for Word and PowerPoint files.' },
   { title: 'Edit PDF text', text: 'Changed text covers the old line with an editable copy. The old text stays in the file until you use Redact.' },
   { title: 'Page tools and drawings', text: 'Rotating, removing or reordering pages first flattens editable drawings and text boxes into the pages (PDFBrick asks). Undo brings them back until you close the file.' },
-  { title: 'Plain text to PDF', text: 'In Workflow Studio, Western characters only; others show as ?.' },
   { title: '5G core captures (SBI)', text: 'Only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the capture shows "headers not readable" until new headers arrive.' },
   { title: 'MOBI ebooks', kinds: /^MOBI/, text: 'DRM-locked books cannot be opened.' },
   { title: 'Mail', kinds: /^Mail/, text: 'Messages open without scripts, links or remote pictures.' },

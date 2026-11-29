@@ -73,3 +73,14 @@ function makeTtc(fonts: Uint8Array[]): Uint8Array {
   });
   return out;
 }
+
+describe('Font subsets keep split vowels', () => {
+  it('a Bengali ো keeps the glyphs of its parts (ে and া), which HarfBuzz shapes it into', async () => {
+    const fontkit = (await import('@pdf-lib/fontkit')).default;
+    const font = new Uint8Array(readFileSync('public/fonts/NotoSansBengali_400Regular.ttf'));
+    const sub = await subsetFont(font, 'নোট');
+    const fk = fontkit.create(sub) as unknown as { hasGlyphForCodePoint(c: number): boolean };
+    expect(fk.hasGlyphForCodePoint(0x09C7)).toBe(true);
+    expect(fk.hasGlyphForCodePoint(0x09BE)).toBe(true);
+  });
+});
