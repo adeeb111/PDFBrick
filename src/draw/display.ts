@@ -4,6 +4,7 @@ import { styled, bow, usedTypes } from './linktypes';
 import { bbOf, type DPage, type DBox, type DLink, type DTable } from './model';
 import { elbowRoute, straightRoute, type Pt, type Route } from './geometry';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
+import './device-sets'; // the Developer pack's icons join GLYPH
 
 export type Prim =
   | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }

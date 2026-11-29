@@ -1,7 +1,9 @@
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
 // an SVG layer in page points. Tool keys work like TopoDraw's and never animate.
 import { hooks } from '../app/hooks';
-import { GLYPH, DEVICE_GROUPS } from '../draw/glyphs';
+import { GLYPH } from '../draw/glyphs';
+import { deviceGroups, deviceName } from '../draw/device-sets';
+import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { icons } from '../ui/icons';
@@ -105,6 +107,7 @@ export function mountDraw(el: HTMLElement) {
     if (!b) return;
     if (b.dataset.tool) { setTool(b.dataset.tool as Tool); return; }
     const a = b.dataset.act;
+    if (b.dataset.devall !== undefined) { const m = root.querySelector<HTMLElement>('.devmenu')!; m.innerHTML = deviceList(b.dataset.devall === '1'); m.scrollTop = 0; return; }
     if (b.dataset.device) { closeMenus(); ui.device = b.dataset.device; refreshDeviceButton(); setTool('device'); return; }
     if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
     if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
@@ -491,10 +494,15 @@ function eraseAt(pt: Pt) {
 
 // ---------------------------------------------------------------- devices (TopoDraw's icons)
 const glyph = (g: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH[g]}"/></svg>`;
-const deviceName = (g: string) => DEVICE_GROUPS.flatMap(x => x[1]).find(d => d[0] === g)?.[1] ?? g;
+/** The Device list for this view's packs (device-sets.ts), or every icon. */
+function deviceList(all: boolean) {
+  const v = viewOf(state.prefs.view).name;
+  return `<div class="devscope" role="radiogroup" aria-label="Which icons"><button role="radio" aria-checked="${!all}" data-devall="">${esc(v)}</button><button role="radio" aria-checked="${all}" data-devall="1">Everything</button></div>`
+    + deviceGroups(state.prefs, all).map(([g, list]) => `<p class="devgrp">${g}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('');
+}
 function deviceButton() {
-  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="Add a device, site, vehicle, marker or flow icon (P)">${glyph(ui.device)}<span data-devname>Device</span></button>
-    <div class="menu devmenu" role="menu" data-menu="devices" hidden>${DEVICE_GROUPS.map(([g, list]) => `<p class="devgrp">${g.replace('&', 'and')}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('')}</div></div>`;
+  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="Add a device, place, vehicle, marker or flow icon (P)">${glyph(ui.device)}<span data-devname>Device</span></button>
+    <div class="menu devmenu" role="menu" data-menu="devices" hidden>${deviceList(false)}</div></div>`;
 }
 function refreshDeviceButton() {
   const b = root.querySelector<HTMLElement>('[data-act="menu-devices"]');
