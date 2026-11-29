@@ -35,6 +35,7 @@
         "type": "embedBootstrapper"
       },
       "nsis": {
+        "installerIcon": "icons/icon.ico",
         "installMode": "currentUser",
         "installerHooks": "./windows/hooks.nsh",
         "template": "./windows/installer.nsi"
