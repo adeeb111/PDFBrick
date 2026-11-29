@@ -12,14 +12,14 @@ export function systemLine(): string {
   const os = win ? `Windows ${win === '10.0' ? '10 or 11' : win}` : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'unknown';
   const p = state.prefs as unknown as Record<string, string>;
   const packs = Object.keys(p).filter(k => k.startsWith('pack') && p[k] === 'on').map(k => k.slice(4)).join(', ') || 'none';
-  return `PDFBrick ${__APP_VERSION__} · ${isTauri() ? 'desktop app' : 'browser'} · ${os} · view ${state.prefs.view} · packs ${packs}`;
+  return `PDFBrick ${__APP_VERSION__} (${__APP_BUILD__}) · ${isTauri() ? 'desktop app' : 'browser'} · ${os} · view ${state.prefs.view} · packs ${packs}`;
 }
 
+/** The bug form on GitHub (.github/ISSUE_TEMPLATE/bug.yml), with the build and system filled in. */
 export function issueUrl(title: string, withProblems: boolean): string {
-  const body = ['**What did you do?**', '', '', '**What did you expect?**', '', '', '**What happened?**', '', '',
-    '---', systemLine(), ...(withProblems && recentProblems.length ? ['', 'Recent messages:', '```', ...recentProblems, '```'] : []),
-    '', '_Please do not attach customer or private documents._'].join('\n');
-  return `${ISSUES}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  const q = new URLSearchParams({ template: 'bug.yml', title, system: systemLine() });
+  if (withProblems && recentProblems.length) q.set('messages', recentProblems.join('\n'));
+  return `${ISSUES}?${q}`;
 }
 
 export async function openLink(url: string) {

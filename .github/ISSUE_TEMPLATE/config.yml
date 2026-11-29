@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Known limits
+    url: https://github.com/adeeb111/PDFBrick/blob/main/TESTING.md#known-limits
+    about: Things PDFBrick does not do yet. Please check here before reporting.

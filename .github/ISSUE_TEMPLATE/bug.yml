@@ -1,0 +1,67 @@
+name: Something is wrong
+description: A bug, a crash, a wrong result, or something confusing. Settings > Report a problem fills in most of this.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing PDFBrick. One problem per report, please: it gets fixed faster.
+        **Never attach customer, work or private files.** Make a small sample that shows the problem, or describe it.
+  - type: textarea
+    id: did
+    attributes:
+      label: What did you do?
+      description: The steps, in order, so someone else can do the same. Which file kind (PDF, Word, Excel, scan…), which tool or screen.
+      placeholder: |
+        1. Opened a 3-page scanned PDF
+        2. Tools > Split PDF > Into files under a size, 1 MB
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead?
+      description: The exact message if there was one. A screenshot helps (drag it in).
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options:
+        - Something I made or saved is wrong or lost (data loss)
+        - The app froze or closed
+        - A wrong result (layout, text, numbers)
+        - It refused to do something it should
+        - Hard to understand or find
+        - Slow
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: every
+    attributes:
+      label: Does it happen every time?
+      options:
+        - Every time
+        - Sometimes
+        - Only once so far
+  - type: input
+    id: system
+    attributes:
+      label: Build and system
+      description: Filled in by Report a problem. Otherwise copy the line from Settings > About (for example "PDFBrick 0.5.0 (dev-0.6.0 8db162d)").
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Recent messages (optional)
+      description: Filled in by Report a problem when you tick the box. Remove anything private.
+      render: text
