@@ -1,0 +1,109 @@
+// Read aloud (Adeeb 2026-11-29): the reading view reads the pages out with the computer's own voices (Windows has
+// offline ones; nothing is sent anywhere). It starts at the page in view, reads a sentence at a time so it can pause
+// and stop cleanly, and turns the pages as it goes. Speed and voice are remembered.
+import { state, renderer, controller } from './state';
+import { toast, esc } from './dom';
+import { pieces } from './aloud-text';
+
+const RATE = 'pdfbrick.aloud.rate', VOICE = 'pdfbrick.aloud.voice';
+let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean } | null = null;
+let token = 0;
+let slot: HTMLElement | null = null, turn: (i: number) => void = () => {};
+const BUTTON = () => slot?.dataset.button ?? '';
+
+const get = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
+const put = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* not kept */ } };
+const rate = () => Number(get(RATE)) || 1;
+const voices = () => (typeof speechSynthesis === 'undefined' ? [] : speechSynthesis.getVoices());
+
+
+const NO_VOICE = 'This computer has no voice for reading aloud. In Windows: Settings › Time & language › Speech › Add voices.';
+
+/** Voices can arrive a moment after the page loads. */
+function voicesReady(): Promise<boolean> {
+  if (typeof speechSynthesis === 'undefined') return Promise.resolve(false);
+  if (voices().length) return Promise.resolve(true);
+  return new Promise(res => {
+    const done = () => res(voices().length > 0);
+    speechSynthesis.addEventListener('voiceschanged', done, { once: true });
+    setTimeout(done, 1200);
+  });
+}
+
+export async function toggle(host: HTMLElement, goto: (i: number) => void) {
+  if (run) { stop(); return; }
+  if (!(await voicesReady())) { toast(NO_VOICE, 'bad'); return; }
+  slot = host; turn = goto;
+  if (!slot.dataset.button) slot.dataset.button = slot.innerHTML;
+  const id = state.activeDoc; if (!id) return;
+  run = { doc: id, page: state.currentPage, parts: [], at: 0, paused: false };
+  controls();
+  void readPage();
+}
+
+async function readPage() {
+  if (!run) return;
+  const r = run, n = controller.current(r.doc).pageCount;
+  // skip pages with no text (pictures, blank pages) until one has some
+  while (r.page < n) {
+    const t = await renderer.pageText(r.doc, r.page).catch(() => '');
+    if (run !== r) return;
+    r.parts = pieces(t); r.at = 0;
+    if (r.parts.length) break;
+    r.page++;
+  }
+  if (r.page >= n) { toast('Read to the end.'); stop(); return; }
+  if (state.activeDoc === r.doc && state.currentPage !== r.page) turn(r.page);
+  speak();
+}
+
+function speak() {
+  if (!run || run.paused) return;
+  const r = run, u = new SpeechSynthesisUtterance(r.parts[r.at]), mine = ++token;
+  u.rate = rate();
+  const v = voices().find(x => x.voiceURI === get(VOICE)); if (v) u.voice = v;
+  u.onend = () => {
+    if (run !== r || r.paused || mine !== token) return;
+    r.at++;
+    if (r.at < r.parts.length) speak(); else { r.page++; void readPage(); }
+  };
+  u.onerror = e => { if (mine !== token) return; if (e.error !== 'interrupted' && e.error !== 'canceled' && run === r) { toast(e.error === 'synthesis-failed' || e.error === 'voice-unavailable' ? NO_VOICE : `Reading aloud stopped: ${e.error}.`, 'bad'); stop(); } };
+  speechSynthesis.speak(u);
+}
+
+function controls() {
+  if (!slot || !run) return;
+  const vs = voices(), cur = get(VOICE);
+  slot.innerHTML = `<span class="aloudbar" role="group" aria-label="Reading aloud">
+    <button class="rbtn press" data-a="pause" aria-label="${run.paused ? 'Go on' : 'Pause'}" title="${run.paused ? 'Go on' : 'Pause'}">${run.paused
+      ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>'
+      : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>'}</button>
+    <button class="rbtn press" data-a="stop" aria-label="Stop reading aloud" title="Stop"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
+    <select data-a="rate" aria-label="Speed">${[0.75, 1, 1.25, 1.5, 2].map(x => `<option value="${x}" ${x === rate() ? 'selected' : ''}>${x}×</option>`).join('')}</select>
+    ${vs.length > 1 ? `<select data-a="voice" aria-label="Voice">${vs.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === cur ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, '').replace(/ - .*$/, ''))}</option>`).join('')}</select>` : ''}
+  </span>`;
+  slot.onclick = e => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
+    if (a === 'stop') stop();
+    if (a === 'pause' && run) {
+      run.paused = !run.paused;
+      // cancel and say the piece again on resume: pause() is unreliable in some webviews
+      token++; speechSynthesis.cancel();
+      if (!run.paused) speak();
+      controls();
+    }
+  };
+  slot.onchange = e => {
+    const el = e.target as HTMLSelectElement;
+    if (el.dataset.a === 'rate') put(RATE, el.value);
+    if (el.dataset.a === 'voice') put(VOICE, el.value);
+    // the new speed or voice from the current sentence on
+    if (run && !run.paused) { const r = run; token++; speechSynthesis.cancel(); setTimeout(() => { if (run === r) speak(); }, 50); }
+  };
+}
+
+export function stop() {
+  run = null; token++;
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  if (slot) { slot.innerHTML = BUTTON(); slot.onclick = null; slot.onchange = null; }
+}

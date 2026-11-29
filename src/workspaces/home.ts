@@ -14,23 +14,30 @@ let observer: IntersectionObserver | null = null;
 let thumbObserver: IntersectionObserver | null = null;
 const fitDone = new Set<string>();
 const resumed = new Set<string>();
-let marksOpen = false;
+type Side = 'pages' | 'contents' | 'none';
+type Layout = 'scroll' | 'single' | 'spread';
+const stored = <T extends string>(k: string, ok: readonly T[], d: T): T => { try { const v = localStorage.getItem(k) as T; return ok.includes(v) ? v : d; } catch { return d; } };
+const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* not kept */ } };
+let side: Side = stored('pdfbrick.side', ['pages', 'contents', 'none'] as const, 'pages');
+let layout: Layout = stored('pdfbrick.layout', ['scroll', 'single', 'spread'] as const, 'scroll');
+const reading = () => document.documentElement.hasAttribute('data-reading');
 let shownKey = '';
 let dragFrom = -1;
 
 const ICO = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const BOOK = ICO('<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/>');
-/** The reading view's bar (app/reader.ts): shown instead of the toolbar, the ribbon and the Next strip. */
+/** The reading view's bar (app/reader.ts): shown instead of the toolbar, the ribbon and the Next strip. Zoom, fit,
+ *  layout and tint live in one View menu, so the bar stays short. */
+const CARET = '<svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const READBAR = `<div class="readbar" role="toolbar" aria-label="Reading">
-  <button class="rbtn press" data-r="contents" aria-pressed="false" title="Contents: the PDF's bookmarks">${ICO('<path d="M4 6h16M4 12h10M4 18h13"/>')}<span>Contents</span></button>
+  <button class="rbtn press" data-r="side" aria-haspopup="menu" title="Pages, contents or nothing at the side">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>')}<span class="rside">Pages</span>${CARET}</button>
   <label class="rpage">Page <input data-r="page" inputmode="numeric" aria-label="Page number" size="3"> <span class="rcount"></span></label>
-  <div class="rzoom"><button class="rbtn press" data-r="out" aria-label="Zoom out" title="Zoom out (Ctrl+−)">${ICO('<path d="M6 12h12"/>')}</button><span class="rz"></span><button class="rbtn press" data-r="in" aria-label="Zoom in" title="Zoom in (Ctrl+=)">${ICO('<path d="M12 6v12M6 12h12"/>')}</button></div>
-  <button class="rbtn press" data-r="fitw" title="Fit the page's width">Fit width</button><button class="rbtn press" data-r="fitp" title="Fit the whole page">Fit page</button>
   <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="Find in this file" aria-label="Find in this file" spellcheck="false"></label>
   <div class="spacer"></div>
-  <div class="seg rtint" role="radiogroup" aria-label="Page tint"><button role="radio" data-tint="normal">Normal</button><button role="radio" data-tint="sepia">Sepia</button><button role="radio" data-tint="night">Night</button></div>
-  <button class="rbtn press" data-r="full" aria-label="Full screen" title="Full screen (F11)">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+  <button class="rbtn press" data-r="view" aria-haspopup="menu" title="Zoom, fit, one or two pages, page tint">${ICO('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>View</span>${CARET}</button>
+  <span class="aloud"><button class="rbtn press" data-r="aloud" aria-pressed="false" title="Read the pages out loud with this computer's voices">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>')}<span>Read aloud</span></button></span>
   <button class="rbtn press" data-r="print" aria-label="Print" title="Print (Ctrl+P)">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
+  <button class="rbtn press" data-r="full" aria-label="Full screen" title="Full screen (F11)">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
   <button class="primary press redit" data-r="edit" title="Bring out the tools: edit, sign, fill, organise, convert">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}Edit</button>
 </div>`;
 
@@ -222,6 +229,8 @@ export async function updateHome(parts: Set<string>) {
   }
   const key = `${docId}@${rev.id}x${state.zoom}`;
   if (key !== shownKey) {
+    // a new revision of the same file at the same zoom (a highlight, an edit) keeps the reader where they were
+    const sameView = shownKey.startsWith(`${docId}@`) && shownKey.endsWith(`x${state.zoom}`), keepTop = viewer.scrollTop;
     shownKey = key;
     state.selection = state.selection.filter(i => i < rev.pageCount);
     if (state.currentPage >= rev.pageCount) state.currentPage = rev.pageCount - 1;
@@ -242,8 +251,9 @@ export async function updateHome(parts: Set<string>) {
       const at = lastPage(docId);
       if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; toast(`Back on page ${at + 1}, where you left off.`, 'ok', { label: 'Go to page 1', run: () => scrollToPage(0) }); }
     }
-    scrollToPage(state.currentPage);
-    if (marksOpen) void showMarks();
+    if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
+    void showSide();
+    applyLayout();
   }
   thumbs.querySelectorAll<HTMLElement>('.thumb').forEach(t => {
     const i = Number(t.dataset.i);
@@ -251,7 +261,8 @@ export async function updateHome(parts: Set<string>) {
     t.setAttribute('aria-current', String(i === state.currentPage));
   });
   drawHighlights();
-  updateReadbar();
+  void showSide();
+  applyLayout();
 }
 
 function observeLazy(docId: string, revId: number) {
@@ -404,16 +415,14 @@ function wireReadbar() {
   const bar = $('.readbar', root)!;
   bar.addEventListener('click', e => {
     const el = e.target as HTMLElement;
-    const t = el.closest<HTMLElement>('[data-tint]')?.dataset.tint;
-    if (t) { void import('../app/reader').then(m => { m.setTint(t as 'normal'); updateReadbar(); }); return; }
     const r = el.closest<HTMLElement>('[data-r]')?.dataset.r;
-    if (r === 'out') setZoom(state.zoom / 1.25);
-    if (r === 'in') setZoom(state.zoom * 1.25);
-    if (r === 'fitw' || r === 'fitp') fit(r === 'fitw' ? 'width' : 'page');
-    if (r === 'contents') { marksOpen = !marksOpen; void showMarks(); }
+    const b = el.closest<HTMLElement>('[data-r]')!;
+    if (r === 'side') sideMenu(b);
+    if (r === 'view') viewMenu(b);
+    if (r === 'aloud') void import('../app/aloud').then(m => m.toggle(bar.querySelector<HTMLElement>('.aloud')!, scrollToPage));
     if (r === 'full') void import('../app/reader').then(m => m.toggleFullscreen());
     if (r === 'print') void import('../app/print').then(m => m.printActive());
-    if (r === 'edit') { marksOpen = false; void showMarks(); void import('../app/reader').then(m => m.stopReading('edit')); }
+    if (r === 'edit') void import('../app/aloud').then(m => { m.stop(); void import('../app/reader').then(x => x.stopReading('edit')); });
   });
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
   page.addEventListener('keydown', e => {
@@ -431,6 +440,9 @@ function wireReadbar() {
     else { s.query = find.value; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
   });
   if (!keysHooked) { keysHooked = true; addEventListener('keydown', pageKeys); }
+  const viewer = $('.viewer', root)!;
+  viewer.addEventListener('mouseup', () => setTimeout(selectionPop, 0));
+  viewer.addEventListener('keyup', e => { if (e.shiftKey) selectionPop(); });
 }
 let keysHooked = false;
 
@@ -456,7 +468,8 @@ function fit(kind: 'width' | 'page') {
   const viewer = root?.querySelector<HTMLElement>('.viewer'), id = state.activeDoc;
   const p = id ? renderer.get(id)?.doc.pages[state.currentPage] : undefined;
   if (!viewer || !p) return;
-  const zw = (viewer.clientWidth - 40) / (p.size.width * PT), zh = (viewer.clientHeight - 40) / (p.size.height * PT);
+  const across = reading() && layout === 'spread' ? 2 : 1;
+  const zw = (viewer.clientWidth - 40 - (across - 1) * 16) / (across * p.size.width * PT), zh = (viewer.clientHeight - 40) / (p.size.height * PT);
   setZoom(kind === 'width' ? zw : Math.min(zw, zh));
   requestAnimationFrame(() => scrollToPage(state.currentPage));
 }
@@ -468,20 +481,20 @@ function updateReadbar() {
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
   if (document.activeElement !== page) page.value = String(state.currentPage + 1);
   bar.querySelector('.rcount')!.textContent = `of ${n}`;
-  bar.querySelector('.rz')!.textContent = `${Math.round(state.zoom * 100)}%`;
-  bar.querySelector('[data-r="contents"]')!.setAttribute('aria-pressed', String(marksOpen));
+  bar.querySelector('.rside')!.textContent = { pages: 'Pages', contents: 'Contents', none: 'No sidebar' }[side];
   markCurrentSection();
-  void import('../app/reader').then(m => { const t = m.tint(); bar.querySelectorAll<HTMLElement>('[data-tint]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tint === t))); });
 }
 
 /** The PDF's bookmarks in place of the page pictures; the section being read is marked. */
 let marks: { rev: number; list: { title: string; page: number; level: number }[] } | null = null;
-async function showMarks() {
+async function showSide() {
   const nav = root?.querySelector<HTMLElement>('.marks'), thumbs = root?.querySelector<HTMLElement>('.thumbs'), id = state.activeDoc;
   if (!nav || !thumbs) return;
-  nav.hidden = !marksOpen; thumbs.hidden = marksOpen;
+  // the sidebar choice is the reading view's; with the tools out the page pictures are always there
+  const s = reading() ? side : 'pages';
+  nav.hidden = s !== 'contents'; thumbs.hidden = s !== 'pages';
   updateReadbar();
-  if (!marksOpen || !id) return;
+  if (s !== 'contents' || !id) return;
   const rev = controller.current(id);
   if (marks?.rev !== rev.id) {
     const { readMarks } = await import('../tools/_bookmarks');
@@ -522,4 +535,143 @@ async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
     if (confirm(`Open this link in your browser?\n\n${uri}`)) void import('../app/native').then(m => m.openPdfLink(uri));
   });
   pg.append(layer);
+}
+
+/** A small menu under a bar button; it stays open while its own controls are used. */
+function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, close: () => void) => void, cls = '') {
+  const had = document.querySelector('.readmenu');
+  had?.remove();
+  if (had && (had as HTMLElement).dataset.for === anchor.dataset.r) return;   // a second click closes it
+  const m = document.createElement('div');
+  m.className = `menu readmenu ${cls}`; m.setAttribute('role', 'menu'); m.dataset.for = anchor.dataset.r ?? '';
+  const r = anchor.getBoundingClientRect();
+  m.innerHTML = html;
+  document.body.append(m);
+  Object.assign(m.style, { position: 'fixed', top: `${r.bottom + 4}px`, left: `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px` });
+  anchor.setAttribute('aria-expanded', 'true');
+  const close = () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
+  const out = (e: Event) => { if (!m.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
+  const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
+  addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);
+  m.addEventListener('click', e => { const el = (e.target as HTMLElement).closest<HTMLElement>('button'); if (el) onClick(el, close); });
+  m.querySelector<HTMLElement>('button[aria-checked="true"], button')?.focus({ preventScroll: true });
+  return m;
+}
+
+function sideMenu(anchor: HTMLElement) {
+  const opt = (v: Side, label: string, hint: string) => `<button role="menuitemradio" aria-checked="${side === v}" data-side="${v}"><b>${label}</b><span>${hint}</span></button>`;
+  popMenu(anchor, opt('pages', 'Pages', 'Small pictures of every page') + opt('contents', 'Contents', "The PDF's bookmarks, with where you are") + opt('none', 'No sidebar', 'Just the page'), (el, close) => {
+    side = el.dataset.side as Side; keep('pdfbrick.side', side); close(); void showSide();
+  });
+}
+
+function viewMenu(anchor: HTMLElement) {
+  const draw = (m: HTMLElement) => void import('../app/reader').then(R => {
+    const seg = (name: string, items: [string, string][], cur: string, key: string) => `<p class="rmlbl">${name}</p><div class="seg rmseg" role="radiogroup" aria-label="${name}">${items.map(([v, l]) => `<button role="radio" data-${key}="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</div>`;
+    m.innerHTML = `<p class="rmlbl">Zoom</p><div class="rmzoom"><button data-z="out" aria-label="Zoom out">${ICO('<path d="M6 12h12"/>')}</button><span>${Math.round(state.zoom * 100)}%</span><button data-z="in" aria-label="Zoom in">${ICO('<path d="M12 6v12M6 12h12"/>')}</button><button data-z="fitw">Fit width</button><button data-z="fitp">Fit page</button></div>
+      ${seg('Pages', [['scroll', 'Scroll'], ['single', 'One at a time'], ['spread', 'Two side by side']], layout, 'lay')}
+      ${seg('Page tint', [['normal', 'Normal'], ['sepia', 'Sepia'], ['night', 'Night']], R.tint(), 'tint')}`;
+  });
+  const m = popMenu(anchor, '', (el) => {
+    const z = el.dataset.z, lay = el.dataset.lay, t = el.dataset.tint;
+    if (z === 'out') setZoom(state.zoom / 1.25);
+    if (z === 'in') setZoom(state.zoom * 1.25);
+    if (z === 'fitw' || z === 'fitp') fit(z === 'fitw' ? 'width' : 'page');
+    if (lay) { layout = lay as Layout; keep('pdfbrick.layout', layout); applyLayout(); if (layout !== 'scroll') fit(layout === 'single' ? 'page' : 'width'); }
+    if (t) void import('../app/reader').then(R => R.setTint(t as 'normal'));
+    setTimeout(() => { if (m?.isConnected) draw(m); }, 60);
+  }, 'viewmenu-r');
+  if (m) draw(m);
+}
+
+/** Scroll (one long column), one page at a time (each page snaps into view) or two pages side by side. */
+function applyLayout() {
+  const viewer = root?.querySelector<HTMLElement>('.viewer');
+  if (!viewer) return;
+  const l = reading() ? layout : 'scroll';
+  viewer.classList.toggle('single', l === 'single');
+  viewer.classList.toggle('spread', l === 'spread');
+}
+
+// ---------------------------------------------------------------- highlight and note while reading
+const HL = [['#F7D046', 'Yellow'], ['#9BE39B', 'Green'], ['#9CC8F5', 'Blue']] as const;
+
+/** The selected text's boxes, per page, in page points (one box per line). */
+function selectionBoxes(): Map<number, { x: number; y: number; w: number; h: number }[]> | null {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !sel.anchorNode?.parentElement?.closest('.tlayer')) return null;
+  const k = PT * state.zoom, out = new Map<number, { x: number; y: number; w: number; h: number }[]>();
+  const pages = [...root.querySelectorAll<HTMLElement>('.page')].map(p => ({ i: Number(p.dataset.i), b: p.getBoundingClientRect() }));
+  for (const r of sel.getRangeAt(0).getClientRects()) {
+    if (r.width < 1 || r.height < 1) continue;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const pg = pages.find(p => cx >= p.b.left && cx <= p.b.right && cy >= p.b.top && cy <= p.b.bottom);
+    if (!pg) continue;
+    const box = { x: (r.left - pg.b.left) / k, y: (r.top - pg.b.top) / k, w: r.width / k, h: r.height / k };
+    const list = out.get(pg.i) ?? [];
+    // pieces of one line join into one box
+    const same = list.find(q => Math.abs(q.y - box.y) < box.h * 0.5 && box.x <= q.x + q.w + 4);
+    if (same) { const right = Math.max(same.x + same.w, box.x + box.w); same.x = Math.min(same.x, box.x); same.w = right - same.x; same.h = Math.max(same.h, box.h); }
+    else list.push(box);
+    out.set(pg.i, list);
+  }
+  return out.size ? out : null;
+}
+
+function selectionPop() {
+  document.querySelector('.selpop')?.remove();
+  if (!reading() || !state.activeDoc) return;
+  const boxes = selectionBoxes(); if (!boxes) return;
+  const end = [...getSelection()!.getRangeAt(0).getClientRects()].filter(r => r.width > 0).pop(); if (!end) return;
+  const pop = document.createElement('div');
+  pop.className = 'selpop'; pop.setAttribute('role', 'toolbar'); pop.setAttribute('aria-label', 'Selected text');
+  pop.innerHTML = `${HL.map(([c, n]) => `<button class="hlbtn press" data-hl="${c}" aria-label="Highlight ${n.toLowerCase()}" title="Highlight (${n.toLowerCase()})"><i style="background:${c}"></i></button>`).join('')}
+    <button class="press" data-note>${ICO('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/>')}Note</button>
+    <button class="press" data-copy>${ICO('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>')}Copy</button>`;
+  document.body.append(pop);
+  Object.assign(pop.style, { left: `${Math.max(8, Math.min(end.right - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`, top: `${end.bottom + 8 + pop.offsetHeight > innerHeight ? end.top - pop.offsetHeight - 8 : end.bottom + 8}px` });
+  const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); };
+  const out = (e: Event) => { if (!pop.contains(e.target as Node)) close(); };
+  setTimeout(() => addEventListener('pointerdown', out, true), 0);
+  pop.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
+    if (b.dataset.copy !== undefined) { document.execCommand('copy'); close(); toast('Copied.'); return; }
+    const text = getSelection()?.toString().trim() ?? '';
+    close(); getSelection()?.removeAllRanges();
+    if (b.dataset.hl) void highlight(boxes, b.dataset.hl);
+    if (b.dataset.note !== undefined) void addNote(boxes, text);
+  });
+}
+
+async function highlight(boxes: Map<number, { x: number; y: number; w: number; h: number }[]>, color: string) {
+  const id = state.activeDoc; if (!id) return;
+  const { drawings } = await import('../draw/store');
+  let n = 0;
+  for (const [i, list] of boxes) drawings.change(id, i, p => {
+    // the stroke's round ends reach half its width past each end: start and stop that much inside the words
+    for (const q of list) { const c = Math.min(q.h / 2, q.w / 2); p.ink.push({ id: `K:hl${Date.now().toString(36)}${n++}`, col: color, kind: 'hl', straight: true, pts: [[q.x + c, q.y + q.h / 2, q.h], [q.x + q.w - c, q.y + q.h / 2, q.h]], layer: 'drawing' }); }
+  });
+  await keepInPdf(id, 'Highlighted. Draw moves or removes it; Save keeps it in the file.');
+}
+
+async function addNote(boxes: Map<number, { x: number; y: number; w: number; h: number }[]>, quote: string) {
+  const id = state.activeDoc; if (!id) return;
+  const { askForm } = await import('../app/form');
+  const v = await askForm('Note', [{ k: 'area', id: 'text', label: quote ? `About: “${quote.length > 60 ? `${quote.slice(0, 60)}…` : quote}”` : 'Note', value: '', rows: 4 }], 'Add note');
+  const text = String(v?.text ?? '').trim(); if (!text) return;
+  const [i, list] = [...boxes][0], q = list[0];
+  const w = renderer.get(id)?.doc.pages[i]?.size.width ?? 595;
+  const { drawings } = await import('../draw/store');
+  drawings.change(id, i, p => {
+    const c = Math.min(q.h / 2, q.w / 2);
+    p.ink.push({ id: `K:hl${Date.now().toString(36)}n`, col: '#F7D046', kind: 'hl', straight: true, pts: [[q.x + c, q.y + q.h / 2, q.h], [q.x + q.w - c, q.y + q.h / 2, q.h]], layer: 'notes' });
+    p.notes.push({ id: `DN:${Date.now().toString(36)}`, text, x: Math.max(8, Math.min(w - 178, q.x + q.w + 10)), y: Math.max(8, q.y - 4) });
+  });
+  await keepInPdf(id, 'Note added. Draw moves or removes it.');
+}
+
+/** Highlights and notes go into the PDF straight away, so they show while reading and save with the file. */
+async function keepInPdf(id: string, said: string) {
+  const { commitDrawings } = await import('../draw/commit');
+  if (await commitDrawings(id, 'editable', true)) toast(said);
 }
