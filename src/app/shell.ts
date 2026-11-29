@@ -160,6 +160,7 @@ export function mountShell(app: HTMLElement) {
     else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); q.focus(); q.select(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); void openFiles(); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(); }
+    else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
     else if (mod && !typing && e.key.toLowerCase() === 'z' && state.activeDoc) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc) : controller.undo(state.activeDoc); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && state.activeDoc) { e.preventDefault(); controller.redo(state.activeDoc); }
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }

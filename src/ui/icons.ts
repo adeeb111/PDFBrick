@@ -15,6 +15,7 @@ export const icons = {
   zoomIn: p('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/>'),
   zoomOut: p('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/>'),
   sign: p('<path d="M3 17c3-1 4-9 6-9s1 8 3 8 2-4 4-4 1 3 3 3"/><path d="M3 21h18"/>'),
+  print: p('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>'),
   share: p('<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>'),
   scan: p('<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/>'),
   search: p('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),

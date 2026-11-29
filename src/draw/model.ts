@@ -46,7 +46,7 @@ export interface DPic { id: string; x: number; y: number; w: number; h: number; 
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
 export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
-  flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter' } }
+  flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter'; /** page colour (core/page-color.ts) */ bg?: string } }
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
 /** A drawing page; `title` names it as a sheet (Overview, Packet path…). */

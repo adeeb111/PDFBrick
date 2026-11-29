@@ -10,6 +10,13 @@ const book = (cells: Record<string, string>, sheets: Record<string, Record<strin
 };
 
 describe('spreadsheet formulas', () => {
+  it('treats a blank cell as "" next to text and 0 next to a number', () => {
+    const c = book({ A2: 'x', B1: '=IF(A1="","empty","full")', B2: '=IF(A2="","empty","full")', B3: '=A1=0', B4: '=A1<TODAY()' });
+    expect(c.value('Sheet1', 0, 1)).toBe('empty');
+    expect(c.value('Sheet1', 1, 1)).toBe('full');
+    expect(c.value('Sheet1', 2, 1)).toBe(true);
+    expect(c.value('Sheet1', 3, 1)).toBe(true);
+  });
   it('does arithmetic, precedence, percent and text joins', () => {
     const c = book({ A1: '2', A2: '3', A3: '=A1+A2*4^2', A4: '=-A1&" items"', A5: '=50%*A2', A6: '1,234.5' });
     expect(c.value('Sheet1', 2, 0)).toBe(50);

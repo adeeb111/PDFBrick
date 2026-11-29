@@ -77,6 +77,8 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       while (doc.getPageCount() > cut.length) doc.removePage(doc.getPageCount() - 1);
       while (doc.getPageCount() < cut.length) doc.addPage([paper.w, paper.h]);
+      // the page colour goes on every page, new ones included (white takes it off)
+      (await import('../core/page-color')).setPageColor(doc, f.flow!.bg ?? null);
       return saveDrawingsOp(pages, mode, layout).run(await doc.save());
     },
   };

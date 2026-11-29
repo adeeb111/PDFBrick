@@ -27,6 +27,7 @@ export function mountHome(el: HTMLElement) {
       ${toolBtn('open', icons.open, 'Open')}
       ${toolBtn('save', icons.save, 'Save')}
       ${toolBtn('saveas', icons.save, 'Save as', 'title="Save as PDF, Word, PowerPoint or Excel" aria-haspopup="menu"')}
+      ${toolBtn('print', icons.print, 'Print', 'title="Ctrl+P"')}
       ${toolBtn('undo', icons.undo, 'Undo', 'title="Ctrl+Z"')}
       ${toolBtn('redo', icons.redo, 'Redo', 'title="Ctrl+Y"')}
       <div class="sep"></div>
@@ -56,6 +57,7 @@ export function mountHome(el: HTMLElement) {
     if (a === 'open') return void openFiles();
     if (a === 'save') return void saveActive();
     if (a === 'saveas') return void saveAsMenu(b);
+    if (a === 'print') return void import('../app/print').then(m => m.printActive());
     if (a === 'sign') return openSign();
     if (a === 'share') return void shareActive();
     if (a === 'undo' && state.activeDoc) controller.undo(state.activeDoc);

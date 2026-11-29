@@ -9,10 +9,10 @@ import { emptyPage } from '../draw/model';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const blk = (id: string, text: string) => { const d = STYLES.find(s => s.id === id)!; return `<${d.tag} data-style="${id}" style="${d.css}">${esc(text)}</${d.tag}>`; };
 let n = 0;
-const id = (p: string) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
-const frame = (x: number, y: number, w: number, html: string, h = 30): DFrame => ({ id: id('TF:'), x, y, w, h, html });
-const text = (s: string, size: number, color = '#16181D', align = 'left', weight = 400) => `<p style="font-size:${size}px;line-height:1.15;margin:0;color:${color};text-align:${align};font-weight:${weight}">${esc(s)}</p>`;
-const box = (o: Partial<DBox> & { x: number; y: number; w: number; h: number; text: string }): DBox => ({ id: id('DB:'), shape: 'box', ...o });
+export const id = (p: string) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
+export const frame = (x: number, y: number, w: number, html: string, h = 30): DFrame => ({ id: id('TF:'), x, y, w, h, html });
+export const text = (s: string, size: number, color = '#16181D', align = 'left', weight = 400) => `<p style="font-size:${size}px;line-height:1.15;margin:0;color:${color};text-align:${align};font-weight:${weight}">${esc(s)}</p>`;
+export const box = (o: Partial<DBox> & { x: number; y: number; w: number; h: number; text: string }): DBox => ({ id: id('DB:'), shape: 'box', ...o });
 
 export const TEMPLATES = [
   { id: 'invoice', group: 'Everyday', label: 'Invoice', where: 'Sheets', hint: 'Items, quantities and prices; subtotal, tax and total add themselves up' },

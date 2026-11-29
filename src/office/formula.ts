@@ -168,7 +168,10 @@ export class Calc {
         if (A instanceof Err) return A; if (B instanceof Err) return B;
         if (n.op === '&') return str(A) + str(B);
         if (['=', '<>', '<', '>', '<=', '>='].includes(n.op)) {
-          const x = typeof A === 'string' && typeof B === 'string' ? A.toLowerCase() : A ?? 0, y = typeof A === 'string' && typeof B === 'string' ? B.toLowerCase() : B ?? 0;
+          // A blank cell equals "" next to text, 0 next to a number and FALSE next to TRUE/FALSE, as in Excel.
+          const blank = (o: Val) => typeof o === 'string' ? '' : typeof o === 'boolean' ? false : 0;
+          const a0 = A ?? blank(B), b0 = B ?? blank(A);
+          const x = typeof a0 === 'string' && typeof b0 === 'string' ? a0.toLowerCase() : a0, y = typeof a0 === 'string' && typeof b0 === 'string' ? b0.toLowerCase() : b0;
           return n.op === '=' ? x === y : n.op === '<>' ? x !== y : n.op === '<' ? x < y : n.op === '>' ? x > y : n.op === '<=' ? x <= y : x >= y;
         }
         const a = num(A), b = num(B);

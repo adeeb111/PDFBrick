@@ -959,3 +959,17 @@ body { touch-action: pan-x pan-y; }
 @media (max-width: 600px) { .tplpage .tplgrid { grid-template-columns: 1fr; } }
 .tplpage .pitem { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; padding: 8px 10px; text-align: left; }
 .tplpage .pitem small { color: var(--muted); font-size: 12px; white-space: normal; }
+/* Print: only the pages drawn by app/print.ts go to the printer. */
+.printroot { display: none; }
+@media print {
+  body > *:not(.printroot) { display: none !important; }
+  .printroot { display: block; }
+  .printpage { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; break-after: page; overflow: hidden; }
+  .printpage:last-child { break-after: auto; }
+  .printpage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+}
+.finishmenu { max-width: 320px; z-index: 60; }
+.finishmenu button.logoitem { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; }
+.finishmenu .logoitem img { width: 56px; height: 32px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.finishmenu .logoitem > span { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.finishmenu .swatch { width: 28px; height: 20px; border-radius: 4px; border: 1px solid var(--line); flex: none; }

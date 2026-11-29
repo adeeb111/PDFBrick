@@ -94,6 +94,8 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}Format</button>
           <button class="tool press" data-cmd="picture" title="Insert a picture">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button>
           <button class="tool press" data-cmd="chart" title="Chart from Excel: pick a spreadsheet, the cells and the kind of chart">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button>
+          <button class="tool press" data-cmd="mark" aria-haspopup="menu" title="Confidential, Internal only, Draft and more across every page; or a watermark, stamp, header or footer">${ic('<path d="M5 19 19 5"/><path d="M4 9V5h4M20 15v4h-4"/>')}Mark</button>
+          <button class="tool press" data-cmd="pagecolor" aria-haspopup="menu" title="A soft colour on every page; Print can leave it out">${ic('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M5 15h14"/>')}Colour</button>
           <button class="tool press" data-cmd="pdftext" data-state="pick" title="Click text on the page to change it">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}Edit PDF text</button>
         </div>
         <span class="rlabel">Insert</span>
@@ -146,7 +148,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb press" data-pop="replace" title="Find and replace (Ctrl+H)">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/><path d="M7.5 10h5"/>')}</button>
           <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: PDFBrick can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
         </div>
-        <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button></div>
+        <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button><button class="rb press" data-cmd="print" title="Print (Ctrl+P)" aria-label="Print">${ic('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button></div>
         <span class="rlabel">Save</span>
       </div>
     </div>
@@ -182,6 +184,7 @@ async function loadPage() {
   const k = PT * state.zoom;
   const box = $('.editpage', root)!;
   box.classList.toggle('docpage', docMode());
+  box.style.background = docMode() ? flowFrame(page())?.flow?.bg ?? '' : '';
   $('.drawnav', root)!.toggleAttribute('hidden', docMode());
   root.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden = docMode();
   root.querySelector<HTMLElement>('[data-cmd="commit"]')!.textContent = docMode() ? 'Update pages' : 'Put into PDF';
@@ -190,6 +193,8 @@ async function loadPage() {
   root.querySelector<HTMLElement>('[data-cmd="textbox"]')!.hidden = docMode();
   Object.assign(box.style, { width: `${pageW * k}px`, height: `${pageH * k}px` });
   svg.setAttribute('viewBox', `0 0 ${pageW} ${pageH}`);
+  // a document's sheet grows taller than one page (sizeDocument): keep the art at the top, not centred
+  svg.setAttribute('preserveAspectRatio', 'xMinYMin meet');
   Object.assign(layer.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
   const pl = $('.picklayer', root)!; Object.assign(pl.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
   $<HTMLImageElement>('img', box)!.src = await renderer.page(key, state.currentPage, k * (devicePixelRatio || 1));
@@ -457,6 +462,8 @@ function run(cmd: string) {
   if (cmd === 'textbox') { drawingBox = !drawingBox; setPressed('textbox', drawingBox); if (drawingBox) toast('Drag on the page to draw a text box, or click for a standard width.'); return; }
   if (cmd === 'picture') { void pickPicture(); return; }
   if (cmd === 'chart') { void insertChart(); return; }
+  if (cmd === 'pagecolor') { const b = root.querySelector<HTMLElement>('[data-cmd="pagecolor"]')!; void import('../office/finish').then(m => m.addPageColor(b)); return; }
+  if (cmd === 'mark') { const b = root.querySelector<HTMLElement>('[data-cmd="mark"]')!; void import('../office/finish').then(m => m.addMark(b)); return; }
   if (cmd === 'code') { void insertCode(); return; }
   if (cmd === 'fmtcode') { void formatBlock(); return; }
   if (cmd === 'pdftext') { pickText = !pickText; setPressed('pdftext', pickText); if (pickText) void showPickable(); else $('.picklayer', root)!.hidden = true; return; }
@@ -468,6 +475,7 @@ function run(cmd: string) {
   if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
   if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
   if (cmd === 'delbox' && selBox) { const id = selBox; selBox = null; change(q => { q.frames = q.frames.filter(f => f.id !== id || f.lock); }); return; }
+  if (cmd === 'print') { void import('../app/print').then(m => m.printActive()); return; }
   if (cmd === 'commit') {
     for (const id of [...commitTimers.keys()]) flush(id);
     void commitDrawings(docId(), mode).then(ok => { if (ok) void loadPage(); });
