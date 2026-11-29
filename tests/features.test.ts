@@ -68,7 +68,8 @@ describe('TopoDraw 2.9.2 fixes in PDFBrick', () => {
     expect(p.boxes[1].color).toBeUndefined();
   });
   it('every template builds connected boxes', () => {
-    for (const t of TEMPLATES) { const c = template(t.id, 400, 300); expect(c.page.boxes.length).toBeGreaterThan(2); expect(c.page.links.length).toBeGreaterThan(1); }
+    // a Wi-Fi floor plan and a SWOT grid are laid out side by side, with nothing to join
+    for (const t of TEMPLATES) { const c = template(t.id, 400, 300); expect(c.page.boxes.length).toBeGreaterThan(2); if (t.id !== 'wifi-floor' && t.id !== 'swot') expect(c.page.links.length, t.id).toBeGreaterThan(1); }
   });
   it('exports only what is visible, with bounds that include the stroke', () => {
     const p = page(); p.notes.push({ id: 'N', text: 'secret note', x: 500, y: 500 });

@@ -7,6 +7,7 @@ import { Calc, show, addr, colName, parseRef, ERR, Err, type Val } from './formu
 import { newSheet, key, unkey, used, parseDelimited, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
+import { backCrumb } from '../app/nav';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96, ROWS = 1000, COLS = 52;
 
@@ -39,6 +40,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Spreadsheet');
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   el.innerHTML = `<header class="sbar">
+      ${backCrumb('Sheets')}
       <input class="sname" value="${esc(name)}" aria-label="File name">
       <div class="sgroup">
         <button class="rb press" data-c="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>

@@ -1,0 +1,219 @@
+// The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
+// filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
+// finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
+import { PDFDocument, PDFName, PDFArray, PDFNull, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, BlendMode, rgb, type PDFPage } from 'pdf-lib';
+import { Stamper } from '../tools/_text';
+
+const load = (b: Uint8Array) => PDFDocument.load(b, { updateMetadata: false });
+const hex = (c: string) => { const n = parseInt(c.replace('#', ''), 16) || 0; return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+/** A box given in displayed space (y down) as PDF space, for an unturned page. */
+const toPdf = (page: PDFPage, x: number, y: number, w: number, h: number) => { const mb = page.getMediaBox(); return { x: mb.x + x, y: mb.y + mb.height - y - h, width: w, height: h }; };
+
+// ---------------------------------------------------------------- forms
+export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean };
+
+export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
+  const form = (await load(bytes)).getForm();
+  return form.getFields().flatMap((f): FieldInfo[] => {
+    const name = f.getName(), readOnly = f.isReadOnly();
+    if (f instanceof PDFTextField) return [{ name, kind: 'text', value: f.getText() ?? '', options: [], multiline: f.isMultiline(), readOnly }];
+    if (f instanceof PDFCheckBox) return [{ name, kind: 'check', value: f.isChecked() ? 'yes' : '', options: [], multiline: false, readOnly }];
+    if (f instanceof PDFDropdown || f instanceof PDFOptionList) return [{ name, kind: 'choice', value: f.getSelected()[0] ?? '', options: f.getOptions(), multiline: false, readOnly }];
+    if (f instanceof PDFRadioGroup) return [{ name, kind: 'radio', value: f.getSelected() ?? '', options: f.getOptions(), multiline: false, readOnly }];
+    return [];
+  });
+}
+
+/** Writes the answers into the form. Text that the form's own font cannot show is drawn with the app's fonts instead
+ *  of failing (names in Bengali or Arabic on an English form). Returns how many fields changed. */
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>): Promise<{ bytes: Uint8Array; changed: number }> {
+  const doc = await load(bytes), form = doc.getForm();
+  let changed = 0;
+  for (const f of form.getFields()) {
+    const v = values[f.getName()];
+    if (v === undefined || f.isReadOnly()) continue;
+    if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
+    else if (f instanceof PDFCheckBox) { const on = v === 'yes' || v === 'true'; if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
+    else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { if (v && f.getOptions().includes(v) && f.getSelected()[0] !== v) { f.select(v); changed++; } else if (!v && f.getSelected().length) { f.clear(); changed++; } }
+    else if (f instanceof PDFRadioGroup) { if (v && f.getOptions().includes(v) && f.getSelected() !== v) { f.select(v); changed++; } }
+  }
+  try { form.updateFieldAppearances(); } catch { /* a non-Latin answer: the viewer draws it from the value */ form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true)); }
+  return { bytes: await doc.save(), changed };
+}
+
+export type NewField = { page: number; x: number; y: number; w: number; h: number; kind: 'text' | 'check'; name?: string };
+
+/** Adds fillable fields where the blanks are. Names are made unique; returns how many were added. */
+export async function addFields(bytes: Uint8Array, fields: NewField[]): Promise<{ bytes: Uint8Array; added: number }> {
+  const doc = await load(bytes), form = doc.getForm();
+  const taken = new Set(form.getFields().map(f => f.getName()));
+  const unique = (base: string) => { let n = 1, name = base; while (taken.has(name)) name = `${base} ${++n}`; taken.add(name); return name; };
+  let added = 0;
+  for (const f of fields) {
+    const page = doc.getPage(f.page), box = toPdf(page, f.x, f.y, f.w, f.h);
+    if (f.kind === 'check') form.createCheckBox(unique(f.name ?? `Check ${added + 1}`)).addToPage(page, { ...box, borderColor: rgb(0.36, 0.38, 0.44), borderWidth: 1 });
+    else { const t = form.createTextField(unique(f.name ?? `Field ${added + 1}`)); t.addToPage(page, { ...box, borderWidth: 0 }); t.setFontSize(Math.max(6, Math.min(12, f.h * 0.7))); }
+    added++;
+  }
+  return { bytes: await doc.save(), added };
+}
+
+/** Blanks in a page's text: runs of underscores become text fields, and ☐ or [ ] become tick boxes. Runs are the
+ *  PDF engine's text runs (text, box in displayed space). */
+export function findBlanks(runs: { text: string; x: number; y: number; w: number; h: number }[], page: number): NewField[] {
+  const out: NewField[] = [];
+  for (const r of runs) {
+    const n = [...r.text].length || 1, cw = r.w / n;
+    for (const m of r.text.matchAll(/_{4,}|☐|□|\[ \]/g)) {
+      const at = [...r.text.slice(0, m.index)].length, len = [...m[0]].length;
+      if (m[0].startsWith('_')) out.push({ page, kind: 'text', x: r.x + at * cw, y: r.y - 2, w: len * cw, h: r.h + 2 });
+      else { const s = Math.max(8, Math.min(r.h, 14)); out.push({ page, kind: 'check', x: r.x + at * cw, y: r.y + (r.h - s) / 2, w: s, h: s }); }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- stamps
+export const STAMPS: Record<string, string> = { Approved: '#1E8E5A', Paid: '#1E8E5A', Received: '#1F5FD6', Draft: '#5B6270', Copy: '#5B6270', Confidential: '#C4320A', Rejected: '#C4320A', Void: '#C4320A' };
+
+/** A rubber stamp: the word in a rounded frame, an optional date and name under it, at a corner or the centre. */
+export async function stamp(bytes: Uint8Array, opt: { word: string; color: string; pages: number[]; spot: 'tr' | 'tl' | 'br' | 'bl' | 'c'; sub?: string; size?: number; opacity?: number }): Promise<Uint8Array> {
+  const doc = await load(bytes), st = new Stamper(doc), size = opt.size ?? 22;
+  for (const i of opt.pages) {
+    const page = doc.getPage(i), { w, h } = Stamper.size(page);
+    const bw = Math.max(size * 4.2, opt.word.length * size * 0.68 + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = 30;
+    const x = opt.spot === 'c' ? (w - bw) / 2 : opt.spot.endsWith('l') ? m : w - bw - m;
+    const y = opt.spot === 'c' ? (h - bh) / 2 : opt.spot.startsWith('t') ? m : h - bh - m;
+    const r = page.getRotation().angle % 360 === 0 ? toPdf(page, x, y, bw, bh) : null;
+    // the frame (on turned pages only the words are stamped, so nothing lands crooked)
+    if (r) page.drawRectangle({ ...r, borderColor: hex(opt.color), borderWidth: 2.2, opacity: 0, borderOpacity: opt.opacity ?? 0.9 });
+    await st.draw(page, [
+      { s: opt.word.toUpperCase(), x: x + bw / 2, y: y + size * 0.95, size, color: opt.color, anchor: 'middle', bold: true, opacity: opt.opacity ?? 0.9 },
+      ...(opt.sub ? [{ s: opt.sub, x: x + bw / 2, y: y + size * 1.85, size: size * 0.42, color: opt.color, anchor: 'middle' as const, opacity: opt.opacity ?? 0.9 }] : []),
+    ]);
+  }
+  await st.finish();
+  return doc.save();
+}
+
+// ---------------------------------------------------------------- reading copy
+/** Light text on dark pages for reading at night: every colour is inverted (white paper turns black, black text turns
+ *  white) by a white layer in "difference" mode over each page. Text stays text: it can still be searched and copied. */
+export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await load(bytes);
+  for (const page of doc.getPages()) {
+    const mb = page.getMediaBox();
+    // the paper is painted white first, under everything: a page's own background is see-through, and "difference"
+    // over nothing would leave it white instead of turning it black
+    const paper = doc.context.register(doc.context.stream(`q 1 1 1 rg ${mb.x} ${mb.y} ${mb.width} ${mb.height} re f Q\n`));
+    const now = page.node.get(PDFName.of('Contents'));
+    const list = now instanceof PDFArray ? now.asArray() : now ? [now] : [];
+    page.node.set(PDFName.of('Contents'), doc.context.obj([paper, ...list]));
+    // a little under white, so the paper turns a soft near-black (#17171A) and black text a light grey, easier than pure white on black
+    page.drawRectangle({ x: mb.x, y: mb.y, width: mb.width, height: mb.height, color: rgb(0.91, 0.91, 0.92), blendMode: BlendMode.Difference });
+  }
+  return doc.save();
+}
+
+// ---------------------------------------------------------------- cropping
+/** Sets each page's visible area to the box given (displayed space, as found from the ink), plus a margin. Pages
+ *  without a box keep theirs. */
+export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; w: number; h: number } | null)[], margin = 12): Promise<{ bytes: Uint8Array; cropped: number }> {
+  const doc = await load(bytes);
+  let cropped = 0;
+  doc.getPages().forEach((page, i) => {
+    const b = boxes[i]; if (!b || page.getRotation().angle % 360 !== 0) return;
+    const mb = page.getMediaBox();
+    const x = Math.max(0, b.x - margin), y = Math.max(0, b.y - margin), w = Math.min(mb.width - x, b.w + margin * 2), h = Math.min(mb.height - y, b.h + margin * 2);
+    if (w < 36 || h < 36 || (w > mb.width - 4 && h > mb.height - 4)) return;
+    const r = toPdf(page, x, y, w, h);
+    page.setCropBox(r.x, r.y, r.width, r.height);
+    cropped++;
+  });
+  return { bytes: await doc.save(), cropped };
+}
+
+/** The ink on a rendered page: the smallest box holding every pixel darker than paper, in page points; null when blank. */
+export function inkBox(px: { width: number; height: number; data: Uint8ClampedArray | Uint8Array }, scale: number, threshold = 235): { x: number; y: number; w: number; h: number } | null {
+  let x0 = px.width, y0 = px.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < px.height; y++) for (let x = 0; x < px.width; x++) {
+    const o = (y * px.width + x) * 4;
+    if (px.data[o + 3] > 0 && (px.data[o] + px.data[o + 1] + px.data[o + 2]) / 3 < threshold) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  return x1 < 0 ? null : { x: x0 / scale, y: y0 / scale, w: (x1 - x0 + 1) / scale, h: (y1 - y0 + 1) / scale };
+}
+
+// ---------------------------------------------------------------- table of contents
+export type TocEntry = { title: string; level: number; page: number };
+
+/** Headings from the text runs: lines in a clearly larger size than the body text, short, not ending in a full stop. */
+export function findHeadings(pages: { size: number; text: string; y: number }[][], body: number): TocEntry[] {
+  const sizes = [...new Set(pages.flat().filter(l => l.size >= body * 1.18 && isHeading(l.text)).map(l => Math.round(l.size)))].sort((a, b) => b - a).slice(0, 3);
+  const out: TocEntry[] = [];
+  pages.forEach((lines, page) => lines.forEach(l => {
+    const lv = sizes.indexOf(Math.round(l.size));
+    if (lv >= 0 && isHeading(l.text)) out.push({ title: l.text.trim().replace(/\s+/g, ' ').slice(0, 120), level: lv, page });
+  }));
+  return out;
+}
+const isHeading = (t: string) => { const s = t.trim(); return s.length >= 2 && s.length <= 120 && !/[.;,]$/.test(s) && /\p{L}/u.test(s); };
+
+/** Puts contents page(s) at the start: each heading with its page number, clicking it goes there. Page numbers
+ *  count the contents pages too, so they match what the reader sees. */
+export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Contents'): Promise<Uint8Array> {
+  const doc = await load(bytes), first = doc.getPage(0), { w, h } = Stamper.size(first);
+  const W = first.getRotation().angle % 180 ? h : w, H = first.getRotation().angle % 180 ? w : h;
+  const M = 56, line = 18, per = Math.max(1, Math.floor((H - M * 2 - 48) / line)), n = Math.max(1, Math.ceil(entries.length / per));
+  const targets = doc.getPages();
+  const st = new Stamper(doc);
+  for (let p = 0; p < n; p++) {
+    const page = doc.insertPage(p, [W, H]);
+    const stamps: Parameters<Stamper['draw']>[1] = p === 0 ? [{ s: title, x: M, y: M + 10, size: 20, color: '#16181D', bold: true }] : [];
+    const annots = doc.context.obj([]) as PDFArray;
+    entries.slice(p * per, (p + 1) * per).forEach((e, i) => {
+      const y = M + 48 + i * line, indent = e.level * 16, num = String(e.page + 1 + n);
+      stamps.push({ s: e.title, x: M + indent, y, size: e.level ? 10 : 11, color: e.level ? '#3F4652' : '#16181D', bold: e.level === 0 });
+      stamps.push({ s: num, x: W - M, y, size: 10, color: '#5B6270', anchor: 'end' });
+      const target = targets[e.page];
+      if (target) annots.push(doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [M, H - y - 8, W - M, H - y + 8], Border: [0, 0, 0], Dest: [target.ref, 'XYZ', PDFNull, PDFNull, PDFNull] })));
+    });
+    await st.draw(page, stamps);
+    if (annots.size()) page.node.set(PDFName.of('Annots'), annots);
+  }
+  await st.finish();
+  return doc.save();
+}
+
+// ---------------------------------------------------------------- repeated pages
+/** A small fingerprint of a rendered page (an 16×16 grey grid), and the page's text: two pages repeat when both match. */
+export function fingerprint(px: { width: number; height: number; data: Uint8ClampedArray | Uint8Array }): number[] {
+  const G = 16, out = new Array(G * G).fill(0), cnt = new Array(G * G).fill(0);
+  for (let y = 0; y < px.height; y++) for (let x = 0; x < px.width; x++) {
+    const o = (y * px.width + x) * 4, k = Math.min(G - 1, Math.floor((y / px.height) * G)) * G + Math.min(G - 1, Math.floor((x / px.width) * G));
+    out[k] += (px.data[o] + px.data[o + 1] + px.data[o + 2]) / 3; cnt[k]++;
+  }
+  return out.map((v, i) => Math.round(v / Math.max(1, cnt[i])));
+}
+/** Pages that repeat an earlier page: same text and nearly the same look. Returns [repeat, of] pairs (0-based). */
+export function repeats(pages: { text: string; print: number[] }[], tolerance = 6): [number, number][] {
+  const out: [number, number][] = [];
+  pages.forEach((p, i) => {
+    for (let j = 0; j < i; j++) {
+      const q = pages[j];
+      if (p.text.replace(/\s+/g, ' ').trim() !== q.text.replace(/\s+/g, ' ').trim()) continue;
+      const diff = p.print.reduce((a, v, k) => a + Math.abs(v - q.print[k]), 0) / p.print.length;
+      if (diff <= tolerance) { out.push([i, j]); break; }
+    }
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------- counting
+/** Words, characters and reading time from each page's text. Words are runs of letters or digits in any script; CJK
+ *  characters count one word each, as word processors count them. */
+export function countText(pages: string[]) {
+  const words = (t: string) => (t.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}][\p{L}\p{N}\p{M}'’.-]*/gu) ?? []).length;
+  const per = pages.map(words), total = per.reduce((a, b) => a + b, 0);
+  const chars = pages.reduce((a, t) => a + [...t.replace(/\s/g, '')].length, 0);
+  return { pages: pages.length, words: total, chars, perPage: per, minutes: Math.max(total ? 1 : 0, Math.round(total / 230)), empty: per.filter(n => n === 0).length };
+}

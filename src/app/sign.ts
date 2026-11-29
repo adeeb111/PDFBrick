@@ -24,7 +24,8 @@ export function openSign() {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog wide signpad" role="dialog" aria-modal="true" aria-label="Sign"><h2>Sign</h2>
-    <p class="hint">Sign in the box with your finger, a pen or the mouse.</p>
+    <p class="hint">Sign in the box with your finger, a pen or the mouse, or type your name.</p>
+    <input class="sig-type" data-type placeholder="Or type your name" aria-label="Type your name to sign" maxlength="60" autocomplete="name">
     <canvas width="1000" height="360" aria-label="Signature area"></canvas>
     <label class="chk"><input type="checkbox" data-keep checked> Keep this signature on this device for next time</label>
     <div class="row">${saved ? '<button class="secondary press" data-saved>Use saved signature</button>' : ''}<button class="secondary press" data-clear>Clear</button><div class="spacer"></div><button class="secondary press" data-x>Cancel</button><button class="primary press" data-place>Place on page</button></div></div>`;
@@ -41,6 +42,16 @@ export function openSign() {
     g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke(); last = p;
   });
   c.addEventListener('pointerup', () => { last = null; });
+  // a typed name is written into the box in a handwriting face (Windows' own script fonts, else the system's cursive)
+  wrap.querySelector<HTMLInputElement>('[data-type]')!.addEventListener('input', e => {
+    const name = (e.target as HTMLInputElement).value.trim();
+    g.clearRect(0, 0, c.width, c.height);
+    if (!name) return;
+    let size = 150;
+    const face = (n: number) => `${n}px "Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive`;
+    g.font = face(size); while (g.measureText(name).width > c.width - 80 && size > 40) { size -= 6; g.font = face(size); }
+    g.fillStyle = '#1B2A6B'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, c.width / 2, c.height / 2);
+  });
   const close = () => wrap.remove();
   const place = (sig: { src: string; w: number; h: number }) => {
     const page = state.currentPage, n = controller.current(id).pageCount;
@@ -54,7 +65,7 @@ export function openSign() {
   wrap.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-x]') || e.target === wrap) close();
-    if (t.closest('[data-clear]')) g.clearRect(0, 0, c.width, c.height);
+    if (t.closest('[data-clear]')) { g.clearRect(0, 0, c.width, c.height); wrap.querySelector<HTMLInputElement>('[data-type]')!.value = ''; }
     if (t.closest('[data-saved]') && saved) place(saved);
     if (t.closest('[data-place]')) {
       const sig = trimmed(c);

@@ -1,0 +1,73 @@
+// Back and forward, as in Windows Explorer: arrows at the left of the tab row, Alt+Left / Alt+Right, and the mouse's
+// back and forward side buttons. Back first closes a full-screen view (Sheets, Story, Scan, Workflow Studio, Redact),
+// the way its own Close would; with none open it returns to the screen before. Full-screen views also get a back
+// arrow and a path at their top left ("PDFBrick › Sheets"), so the way out is always in the same place.
+// No imports from the app's state: full-screen views import backCrumb, and must stay light to load.
+import type { Workspace } from './state';
+
+/** The full-screen views, newest last in the page. */
+const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact';
+/** Their own close buttons, which Back presses (so unsaved-work questions still come first). */
+const CLOSE = '[data-c="close"], [data-a="close"], [data-close], [data-x]';
+const MAX = 50;
+
+const back: Workspace[] = [], fwd: Workspace[] = [];
+let last: Workspace | null = null, moving = false, go: (w: Workspace) => void | Promise<void> = () => undefined;
+
+export const NAMES: Record<Workspace, string> = { home: 'Home', edit: 'Edit', draw: 'Draw', tools: 'Tools', inspect: 'Inspect', settings: 'Settings' };
+
+/** The back arrow and path for a full-screen view's header. */
+export const backCrumb = (...path: string[]) =>
+  `<button class="iconbtn press navback" data-nav="back" aria-label="Back" title="Back (Alt+Left)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button><span class="crumbs" aria-label="Where you are">${['PDFBrick', ...path].map(p => `<span>${p.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))}</span>`).join('<span class="crumb-sep" aria-hidden="true">›</span>')}</span>`;
+
+const topLayer = () => { const ls = document.querySelectorAll<HTMLElement>(LAYERS); return ls[ls.length - 1] ?? null; };
+export const canGoBack = () => !!topLayer() || back.length > 0;
+export const canGoForward = () => !topLayer() && fwd.length > 0;
+
+export function goBack() {
+  const layer = topLayer();
+  if (layer) { layer.querySelector<HTMLElement>(CLOSE)?.click(); paint(); return; }
+  const to = back.pop(); if (!to) return;
+  if (last) fwd.push(last);
+  moving = true; void go(to);
+}
+export function goForward() {
+  if (topLayer()) return;
+  const to = fwd.pop(); if (!to) return;
+  if (last) back.push(last);
+  moving = true; void go(to);
+}
+
+/** Keeps the arrows in step with what is open. */
+export function paint() {
+  const b = document.querySelector<HTMLButtonElement>('.ribbon [data-nav="back"]'), f = document.querySelector<HTMLButtonElement>('.ribbon [data-nav="forward"]');
+  if (b) { b.disabled = !canGoBack(); b.title = back.length && !topLayer() ? `Back to ${NAMES[back[back.length - 1]]} (Alt+Left)` : 'Back (Alt+Left)'; }
+  if (f) { f.disabled = !canGoForward(); f.title = fwd.length ? `Forward to ${NAMES[fwd[fwd.length - 1]]} (Alt+Right)` : 'Forward (Alt+Right)'; }
+}
+
+/** Starts keeping the history. `to` moves to a screen the way the tabs do (Edit and Draw put their work down first). */
+export function wireNav(to: (w: Workspace) => void | Promise<void>, now: () => Workspace, onRefresh: (fn: (parts: Set<string>) => void) => void) {
+  go = to; last = now();
+  onRefresh(parts => {
+    if (!parts.has('workspace') && !parts.has('chrome')) return;
+    const ws = now();
+    if (ws !== last) {
+      if (!moving && last) { back.push(last); fwd.length = 0; if (back.length > MAX) back.shift(); }
+      last = ws;
+    }
+    moving = false;
+    paint();
+  });
+  document.addEventListener('click', e => {
+    const n = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]')?.dataset.nav;
+    if (n === 'back') { e.preventDefault(); goBack(); } else if (n === 'forward') { e.preventDefault(); goForward(); }
+  });
+  addEventListener('keydown', e => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); goBack(); } else if (e.key === 'ArrowRight') { e.preventDefault(); goForward(); }
+  });
+  // the mouse's side buttons (3 back, 4 forward), as in Explorer and browsers
+  addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); goBack(); } else if (e.button === 4) { e.preventDefault(); goForward(); } });
+  // a full-screen view opening or closing changes what Back does
+  new MutationObserver(() => paint()).observe(document.body, { childList: true });
+}

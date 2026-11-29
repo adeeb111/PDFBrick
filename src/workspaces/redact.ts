@@ -1,5 +1,6 @@
 // Redact view: mark areas by dragging, or find text (words, patterns such as e-mail or IP
 // addresses), then apply. The result is checked before it replaces the open file.
+import { backCrumb } from '../app/nav';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { redact, type Marks, type Box } from '../secure/redact';
@@ -26,7 +27,7 @@ export async function openRedact() {
   el.className = 'redact';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Redact');
   el.innerHTML = `<header>
-      <b>Redact</b><span class="hint">Drag over anything to remove it. Click a mark to take it back.</span>
+      ${backCrumb('Redact')}<span class="hint">Drag over anything to remove it. Click a mark to take it back.</span>
       <div class="spacer"></div>
       <select data-pat aria-label="What to find">${PATTERNS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
       <input data-q placeholder="Words to find" aria-label="Words to find">

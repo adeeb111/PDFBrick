@@ -1,5 +1,6 @@
 // Scan paper with the phone's camera (PDFBrick Web) or from pictures (any browser): drag the
 // four corners to the page's edges, choose a look, and the pages become a PDF.
+import { backCrumb } from '../app/nav';
 import { toast } from '../app/dom';
 
 type Pt = { x: number; y: number };
@@ -88,7 +89,7 @@ export async function openScanner() {
   let cur = 0;
   const el = document.createElement('div');
   el.className = 'scanapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Scan');
-  el.innerHTML = `<header class="sbar"><button class="secondary press" data-a="close">Cancel</button><b class="sc-count"></b><div class="spacer"></div><button class="primary press" data-a="make">Make PDF</button></header>
+  el.innerHTML = `<header class="sbar">${backCrumb('Scan')}<button class="secondary press" data-a="close">Cancel</button><b class="sc-count"></b><div class="spacer"></div><button class="primary press" data-a="make">Make PDF</button></header>
     <div class="sc-stage"><canvas></canvas></div>
     <p class="hint sc-hint">Drag the four corners onto the page's edges.</p>
     <footer class="sc-bar">

@@ -1,5 +1,15 @@
 // Tool icons: same family as icons.ts (24px grid, 1.75 stroke).
 export const toolIcons: Record<string, string> = {
+  "fillForm": "<path d=\"M5 3h14v18H5z\"/><path d=\"M8 8h8M8 12h3M13 12h3M8 16h5\"/>",
+  "fillable": "<path d=\"M5 3h14v18H5z\"/><path d=\"M8 9h8v3H8zM8 15.5h2.5v2.5H8z\"/><path d=\"m12.5 16.6 1 1 2-2\"/>",
+  "signPen": "<path d=\"M3 18c3-1 4-6 6-6s0 5 2 5 3-3 4-3 1 2 2 2\"/><path d=\"m14 4 5 5-6 6h-5v-5z\"/>",
+  "stamp": "<path d=\"M9 3h6v5l-1 3h-4L9 8z\"/><path d=\"M5 13h14v4H5zM6 20h12\"/>",
+  "toc": "<path d=\"M4 5h2M9 5h11M4 10h2M11 10h9M4 15h2M11 15h9M4 20h2M9 20h11\"/>",
+  "autoCrop": "<path d=\"M7 3v14h14\"/><path d=\"M3 7h14v14\"/><path d=\"M10 10h4v4h-4z\"/>",
+  "dupes": "<path d=\"M8 7h11v14H8z\"/><path d=\"M5 17V3h11\"/><path d=\"m11 12 5 5M16 12l-5 5\"/>",
+  "dark": "<path d=\"M5 3h14v18H5z\"/><path d=\"M15.5 13.5A4 4 0 1 1 10.5 8.5a3 3 0 0 0 5 5z\"/>",
+  "textPdf": "<path d=\"M6 3h9l4 4v14H6z\"/><path d=\"M14 3v5h5\"/><path d=\"M9 12h6M12 12v6\"/>",
+  "count": "<path d=\"M5 3h14v18H5z\"/><path d=\"M10 8 9 16M14 8l-1 8M8 10.5h8M8 13.5h8\"/>",
  "compress": "<path d=\"M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7\"/>",
  "merge": "<path d=\"M8 3h8v6H8zM8 15h8v6H8z\"/><path d=\"M12 9v6\"/>",
  "split": "<path d=\"M4 4h16v6H4zM4 14h16v6H4z\"/>",

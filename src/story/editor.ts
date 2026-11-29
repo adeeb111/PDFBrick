@@ -1,6 +1,7 @@
 // The Story editor: a list of scenes on the left, the selected scene and its settings on the
 // right, and one choice at the top of what to make: a video, a scrolling story or a photo book.
 // Works with mouse, touch, pen and keyboard alone (arrows pick, Alt+arrows move, Delete removes).
+import { backCrumb } from '../app/nav';
 import { esc, toast, download, pickPdfs } from '../app/dom';
 import { askForm, parsePages } from '../app/form';
 import { state, controller, renderer } from '../app/state';
@@ -32,7 +33,8 @@ export async function openStory() {
   el = document.createElement('div');
   el.className = 'storyapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Story');
   el.innerHTML = `<header class="sbar">
-      <button class="iconbtn press" data-a="close" aria-label="Close Story" title="Close (Esc)">${I.close}</button>
+      ${backCrumb('Story')}
+      <button class="iconbtn press" data-a="close" aria-label="Close Story" title="Close (Esc)" hidden>${I.close}</button>
       <input class="sname" data-f="title" aria-label="Story name" maxlength="200">
       <div class="seg" role="radiogroup" aria-label="Make it as">${OUT.map(o => `<button role="radio" data-out="${o.v}">${o.label}</button>`).join('')}</div>
       <div class="st-global"></div>
