@@ -54,7 +54,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <div class="sgroup"><select data-c="fmt" aria-label="Number format"><option value="general">General</option><option value="number">Number 1,234.56</option><option value="currency">Currency $</option><option value="percent">Percent %</option><option value="date">Date</option><option value="text">Text</option></select>
         <button class="rb wide press" data-c="sum" title="AutoSum">Σ Sum</button>
         <button class="rb wide press" data-c="live" title="A live value: put this cell on any page; it updates when the workbook changes (projects)">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}Live</button>
-        <button class="rb wide press" data-c="chart" title="Chart the selected cells">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button></div>
+        <button class="rb wide press" data-c="chart" title="Chart the selected cells">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button>
+        <button class="rb wide press" data-c="usedin" title="Where this workbook's values and charts are used in your documents">${ic('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-3.8M8.3 13l7.4 3.8"/>')}Used in</button></div>
       <div class="sgroup">
         <button class="rb wide press" data-c="rowins" title="Insert row above">+ Row</button><button class="rb wide press" data-c="colins" title="Insert column left">+ Column</button>
         <button class="rb wide press" data-c="rowdel" title="Delete row">− Row</button><button class="rb wide press" data-c="coldel" title="Delete column">− Column</button>
@@ -91,7 +92,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k);
       if (!raw && !st) continue;
-      const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, st?.fmt);
+      const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, st?.fmt, st?.cur);
       const align = st?.align ?? (typeof v === 'number' ? 'right' : v instanceof Err || typeof v === 'boolean' ? 'center' : 'left');
       html += `<div class="cell${v instanceof Err ? ' err' : ''}" style="left:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
     }
@@ -99,7 +100,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (s.freeze) {
       // frozen first row follows the scroll
       let fr = '';
-      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" style="left:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? 'left'}">${esc(show(v, st?.fmt))}</div>`; }
+      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" style="left:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? 'left'}">${esc(show(v, st?.fmt, st?.cur))}</div>`; }
       cellsEl.insertAdjacentHTML('beforeend', fr);
     }
     Object.assign(selEl.style, { left: `${HEAD_W + colX(g.c1)}px`, top: `${ROW_H + g.r1 * ROW_H}px`, width: `${colX(g.c2 + 1) - colX(g.c1)}px`, height: `${(g.r2 - g.r1 + 1) * ROW_H}px` });
@@ -200,7 +201,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!mod && !e.altKey && k.length === 1) { e.preventDefault(); startEdit(k); }
   });
   // copy and paste as tab-separated text (works with Excel, Sheets, Word tables)
-  grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = range(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt)); rows.push(row); } e.clipboardData?.setData('text/plain', toDelimited(rows, '\t')); });
+  grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = range(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt, sheet().styles.get(key(r, c))?.cur)); rows.push(row); } e.clipboardData?.setData('text/plain', toDelimited(rows, '\t')); });
   grid.addEventListener('cut', e => { if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault(); commit(); forRange((r, c) => setCell(r, c, '')); draw(); });
   grid.addEventListener('paste', e => {
     if (editing) return; e.preventDefault();
@@ -286,10 +287,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       commit();
       (sheet().charts ??= []).push({ id: `C${Date.now().toString(36)}`, type: 'bar', title: '', range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 }, x: colX(g.c2 + 1) + 16, y: g.r1 * ROW_H, w: 440, h: 260 });
     }
+    else if (c === 'usedin') usedInMenu();
     else if (c === 'live') {
       if (!inProject()) { toast('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.'); return; }
       const ref = { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
-      const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), sheet().styles.get(key(sel.r, sel.c))?.fmt) : '';
+      const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), sheet().styles.get(key(sel.r, sel.c))?.fmt, sheet().styles.get(key(sel.r, sel.c))?.cur) : '';
       void import('../draw/bricks').then(m => m.saveBrick(`${name} ${addr(sel.r, sel.c)}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [{ id: `DT:${Date.now().toString(36)}`, text, x: 40, y: 40, size: 14, live: ref }], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } }))
         .then(() => toast(`Live value ${addr(sel.r, sel.c)} saved as a brick. Add it in Draw from Bricks.`));
       return;
@@ -323,6 +325,34 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); } if (b.dataset.c) act(b.dataset.c); });
   el.querySelector('footer')!.addEventListener('dblclick', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return; const n = prompt('Sheet name', book[Number(b.dataset.sheet)].name)?.trim(); if (n && !book.some(x => x.name === n)) { commit(); book[Number(b.dataset.sheet)].name = n; draw(); } });
 
+  // Brick Graph: from the workbook, everything that shows it, and a way to each
+  async function usedInMenu() {
+    document.querySelector('.newmenu')?.remove();
+    const m = document.createElement('div'); m.className = 'menu newmenu usedin';
+    const a = el.querySelector('[data-c="usedin"]')!.getBoundingClientRect();
+    Object.assign(m.style, { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
+    const { usesOf } = await import('../project/project');
+    const uses = inProject() ? usesOf(wbId) : [];
+    m.innerHTML = !inProject() ? `<p class="hint usedin-note">Not in a project yet. Keep it in one (Save as ▸ Keep in project), then use Live or Chart ▸ Brick to put its values on pages.</p>`
+      : uses.length ? uses.map((u, i) => `<button data-u="${i}"><b>${esc(u.doc)} · page ${u.page + 1}</b><span>${esc(u.what)} from ${esc(u.where.split(' › ').slice(1).join(' › '))}</span></button>`).join('')
+      : `<p class="hint usedin-note">Nothing in your open documents uses this workbook yet.</p>`;
+    document.body.append(m);
+    const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
+    const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+    addEventListener('pointerdown', out, true);
+    m.addEventListener('click', async e => {
+      const i = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')?.dataset.u; if (i === undefined) return;
+      const u = uses[Number(i)]; close();
+      if (dirty && !confirm(`Leave ${name} to show it? Changes not kept in the project stay here only until you close the sheet.`)) return;
+      el.remove(); removeEventListener('resize', draw);
+      const { state, refresh } = await import('../app/state');
+      const { drawings } = await import('../draw/store');
+      state.activeDoc = u.docId; state.currentPage = u.page;
+      state.workspace = drawings.page(u.docId, 0).frames.some(f => f.flow) ? 'edit' : 'draw';
+      refresh('chrome', 'workspace', 'doc');
+    });
+  }
+
   function saveMenu() {
     document.querySelector('.newmenu')?.remove();
     const m = document.createElement('div'); m.className = 'menu newmenu';
@@ -340,7 +370,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` ${n} live item${n === 1 ? '' : 's'} in your documents can take the new values: the bar at the top asks.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt)); out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
+      if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt, sheet().styles.get(key(r, c))?.cur)); out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
       if (k === 'pdf' || k === 'open') {
         const pdf = await sheetsToPdf(book, calc);
         if (k === 'pdf') download(`${name}.pdf`, pdf);
@@ -384,7 +414,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
           if (sty?.fill) { const n = parseInt(sty.fill.slice(1), 16); page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); }
           page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
           if (raw) {
-            const v: Val = calc.value(s.name, r, c); let txt = show(v, sty?.fmt);
+            const v: Val = calc.value(s.name, r, c); let txt = show(v, sty?.fmt, sty?.cur);
             const max = Math.floor((w - 4) / (size * 0.55)); if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
             const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
             stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'start', bold: !!sty?.b });

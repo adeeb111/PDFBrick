@@ -8,6 +8,8 @@ use tauri::ipc::Response;
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "har", "graphml", "gexf"];
+/// Opened only when the contents say what they are (never in Explorer's menu).
+pub const BY_CONTENT: &[&str] = &["xml"];
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
@@ -17,6 +19,10 @@ pub const CONVERTS: &[&str] = &["docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "p
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
+fn opens(ext: &str) -> bool {
+    OPENS.contains(&ext) || BY_CONTENT.contains(&ext)
+}
+
 fn ext_of(path: &str) -> String {
     Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
@@ -24,7 +30,7 @@ fn ext_of(path: &str) -> String {
 /// The arguments PDFBrick was started with: an optional --combine or --convert, then file paths.
 pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
     args.into_iter()
-        .filter(|a| a == "--combine" || a == "--convert" || (!a.starts_with('-') && OPENS.contains(&ext_of(a).as_str())))
+        .filter(|a| a == "--combine" || a == "--convert" || (!a.starts_with('-') && opens(&ext_of(a))))
         .collect()
 }
 
@@ -37,7 +43,7 @@ pub fn startup_paths() -> Vec<String> {
 /// PDFBrick opens, only regular files, and at most 512 MB.
 #[tauri::command]
 pub fn read_file(path: String) -> Result<Response, String> {
-    if !OPENS.contains(&ext_of(&path).as_str()) {
+    if !opens(&ext_of(&path)) {
         return Err("PDFBrick does not open this type of file.".into());
     }
     let meta = std::fs::metadata(&path).map_err(|_| "The file was not found. It may have been moved or deleted.".to_string())?;

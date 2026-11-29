@@ -1,5 +1,5 @@
 /** Escapes text from files, file names or search input before it goes into HTML. */
-import { ALL_EXTS } from '../formats/registry';
+import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 export const esc = (s: unknown) =>
   String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -58,7 +58,7 @@ export function pickPdfs(multiple: boolean): Promise<{ name: string; bytes: Uint
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = ['application/pdf', ...ALL_EXTS.map(e => `.${e}`)].join(',');
+    input.accept = ['application/pdf', ...ALL_EXTS.map(e => `.${e}`), ...BY_CONTENT.map(e => `.${e}`)].join(',');
     input.multiple = multiple;
     input.onchange = async () => resolve(await readFiles([...(input.files ?? [])]));
     input.oncancel = () => resolve([]);

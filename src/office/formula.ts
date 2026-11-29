@@ -187,13 +187,14 @@ export const excelDate = (d: Date) => (d.getTime() - Date.UTC(1899, 11, 30)) / 8
 export const fromExcelDate = (n: number) => new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86400000));
 
 export type NumFmt = 'general' | 'number' | 'currency' | 'percent' | 'date' | 'text';
-export function show(v: Val, fmt: NumFmt = 'general'): string {
+/** cur: the currency's ISO code for 'currency' cells (a receipt in euros shows €); none means the app's default. */
+export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
   if (v instanceof Err) return v.code;
   if (v === null) return '';
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (typeof v === 'number') {
     if (fmt === 'number') return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (fmt === 'currency') return v.toLocaleString(undefined, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' });
+    if (fmt === 'currency') { try { return v.toLocaleString(undefined, { style: 'currency', currency: cur || 'CAD', currencyDisplay: 'narrowSymbol' }); } catch { return v.toLocaleString(undefined, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' }); } }
     if (fmt === 'percent') return `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
     if (fmt === 'date') return fromExcelDate(v).toISOString().slice(0, 10);
     return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e10) / 1e10);

@@ -1,6 +1,6 @@
 // A .brick project file checked before anything in it is used: its size and parts before unpacking (no zip bombs),
 // and its contents list (manifest) field by field. Kept apart from the project engine so it can be tested alone.
-import { unzipSync } from 'fflate';
+import { unzipSync, zipSync, strFromU8 } from 'fflate';
 
 export const MAX_ENTRY = 256 * 1024 * 1024;
 const MAX_TOTAL = 1024 * 1024 * 1024, MAX_DOCS = 100, MAX_BOOKS = 50;
@@ -52,3 +52,18 @@ export function readManifest(raw: unknown): Manifest | string {
   return out;
 }
 
+
+/** Packs a project and checks it the way opening will read it: limits, the contents list, and every part it names
+ *  present in the archive's own directory. Only the contents list is unpacked again, never the documents. Runs in a
+ *  worker when one is available (pack.worker.ts), so a big project does not hold up the window. */
+export function packProject(files: Record<string, Uint8Array>): { zipped: Uint8Array } | { error: string } {
+  const zipped = zipSync(files, { level: 6 });
+  const bad = checkArchive(zipped);
+  if (bad) return { error: bad };
+  const names = new Set<string>();
+  const back = unzipSync(zipped, { filter: f => { names.add(f.name); return f.name === 'manifest.json'; } });
+  const m = back['manifest.json'] ? readManifest(JSON.parse(strFromU8(back['manifest.json']))) : 'it could not be packed';
+  if (typeof m === 'string') return { error: m };
+  const missing = [...m.docs.map(d => d.file), ...m.books.map(b => b.file)].find(f => !names.has(f));
+  return missing ? { error: `${missing} did not pack` } : { zipped };
+}

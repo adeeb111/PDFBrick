@@ -45,6 +45,14 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # performance and memory budgets on big synthetic files: a reader that becomes several times slower or hungrier
+      # stops the build; the table of numbers is kept with the run
+      - run: npm run bench
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: benchmarks
+          path: bench/results.*
       - run: npx tauri build
       - name: Portable zip (runs without installing)
         shell: pwsh

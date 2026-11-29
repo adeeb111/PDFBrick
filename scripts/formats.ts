@@ -2,10 +2,10 @@
 // opens (src-tauri/src/files.rs) and the website's table of formats (site/index.html, between the formats markers).
 // npm run formats   (node strips the types; the registry has no imports)
 import { readFileSync, writeFileSync } from 'node:fs';
-import { FORMATS, ALL_EXTS } from '../src/formats/registry.ts';
+import { FORMATS, ALL_EXTS, BY_CONTENT } from '../src/formats/registry.ts';
 
 export function rustList(): string {
-  return `pub const OPENS: &[&str] = &[${ALL_EXTS.map(e => `"${e}"`).join(', ')}];`;
+  return `pub const OPENS: &[&str] = &[${ALL_EXTS.map(e => `"${e}"`).join(', ')}];\n/// Opened only when the contents say what they are (never in Explorer's menu).\npub const BY_CONTENT: &[&str] = &[${BY_CONTENT.map(e => `"${e}"`).join(', ')}];`;
 }
 
 const PACK: Record<string, string> = { packNetwork: 'Network', packDev: 'Developer', packOffice: 'Office', packFinance: 'Finance', packMaps: 'Maps', packResearch: 'Research', packMedia: 'Media' };
@@ -21,7 +21,7 @@ export function siteTable(): string {
 
 if (process.argv[1]?.endsWith('formats.ts')) {
   const rs = 'src-tauri/src/files.rs', site = 'site/index.html';
-  writeFileSync(rs, readFileSync(rs, 'utf8').replace(/pub const OPENS: &\[&str\] = &\[[^\]]*\];/, rustList()));
+  writeFileSync(rs, readFileSync(rs, 'utf8').replace(/pub const OPENS: &\[&str\] = &\[[^\]]*\];(\n\/\/\/ Opened only[^\n]*\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rustList()));
   const html = readFileSync(site, 'utf8');
   if (!/<!-- formats:start[\s\S]*?<!-- formats:end -->/.test(html)) throw new Error('site/index.html has no formats markers');
   writeFileSync(site, html.replace(/<!-- formats:start[\s\S]*?<!-- formats:end -->/, siteTable()));

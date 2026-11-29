@@ -1,7 +1,7 @@
 // Projects (.brick): every open document, the project's workbooks and the Story in one file.
 // Workbooks in a project feed Live Bricks: a chart or a cell placed on any page updates when the
 // workbook changes. A PDF saved on its own keeps a still copy of each live item.
-import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
+import { unzipSync, strToU8, strFromU8 } from 'fflate';
 import { checkArchive, readManifest } from './manifest';
 import { controller, state, refresh } from '../app/state';
 import { toast, download, esc } from '../app/dom';
@@ -46,7 +46,7 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show } = await import('../office/formula');
   const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => wb.book.map(b => b.name) });
-  const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), sheet.styles.get(key(r, c))?.fmt) : '');
+  const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), sheet.styles.get(key(r, c))?.fmt, sheet.styles.get(key(r, c))?.cur) : '');
   if (!ref.chart) return { text: cell(ref.range.r, ref.range.c) };
   const { chartSvg, chartData, chartPng } = await import('../office/chart');
   const cells: string[][] = [];
@@ -72,6 +72,16 @@ export async function liveState(item: { live?: LiveRef; text?: string; src?: str
   if (!v) return 'broken';
   return (v.text !== undefined && v.text !== item.text) || (v.src !== undefined && v.src !== item.src) ? 'changed' : 'fresh';
 }
+/** Everything in the open documents that shows this workbook: the other way round from Sources (Brick Graph). */
+export function usesOf(bookId: string): { docId: string; doc: string; page: number; what: string; where: string }[] {
+  const out: { docId: string; doc: string; page: number; what: string; where: string }[] = [];
+  for (const d of controller.list()) for (const [i, p] of drawings.allPages(d.id)) {
+    for (const t of p.texts) if (t.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: t.live.chart ? 'Chart' : `Value ${t.text.slice(0, 24)}`, where: liveWhere(t.live) });
+    for (const x of p.pics) if (x.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: x.live.chart ? `${x.live.chart.type} chart` : 'Picture', where: liveWhere(x.live) });
+  }
+  return out.sort((a, b) => a.doc.localeCompare(b.doc) || a.page - b.page);
+}
+
 /** Where a live item's value comes from, in words: "Budget › Data › B2:C7". */
 export function liveWhere(ref: LiveRef): string {
   const wb = project?.books.find(b => b.id === ref.book), sheetName = wb?.book.find(s => ref.sheetId && s.id === ref.sheetId)?.name ?? ref.sheet;
@@ -120,6 +130,20 @@ export async function refreshLive(bookId?: string, apply = true): Promise<number
 
 // ---------------------------------------------------------------- saving and opening .brick files
 
+/** Packing runs in a worker (the parts are copied to it: the open documents keep their own bytes); in place where
+ *  there are no workers (the tests). */
+async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8Array } | { error: string }> {
+  const { packProject } = await import('./manifest');
+  if (typeof Worker === 'undefined') return packProject(files);
+  let w: Worker;
+  try { w = new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' }); } catch { return packProject(files); }
+  return new Promise(resolve => {
+    w.onmessage = e => { w.terminate(); resolve(e.data); };
+    w.onerror = ev => { ev.preventDefault(); w.terminate(); resolve(packProject(files)); };
+    w.postMessage(files);
+  });
+}
+
 export async function saveProject() {
   const docs = controller.list();
   if (!docs.length && !project?.books.length) { toast('Open or make something first; a project holds your open files.'); return; }
@@ -138,15 +162,9 @@ export async function saveProject() {
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
   // the project is checked as it will be opened (limits, contents list, every part there) before it is handed over:
   // a project that would not open again is never saved
-  const zipped = zipSync(files, { level: 6 });
-  const bad = checkArchive(zipped);
-  // only the contents list is unpacked again (the documents are not): the list is read the way opening reads it, and
-  // every part it names must be in the archive's own directory
-  const names = new Set<string>();
-  const back = bad ? null : unzipSync(zipped, { filter: f => { names.add(f.name); return f.name === 'manifest.json'; } });
-  const m = back?.['manifest.json'] ? readManifest(JSON.parse(strFromU8(back['manifest.json']))) : 'it could not be packed';
-  const missing = typeof m === 'string' ? m : [...m.docs.map(d => d.file), ...m.books.map(b => b.file)].find(f => !names.has(f));
-  if (bad || typeof m === 'string' || missing) { toast(`The project was not saved: ${bad ?? (typeof m === 'string' ? m : `${missing} did not pack`)}. Your open files are unchanged.`, 'bad'); return; }
+  const packed = await pack(files);
+  if ('error' in packed) { toast(`The project was not saved: ${packed.error}. Your open files are unchanged.`, 'bad'); return; }
+  const zipped = packed.zipped;
   download(`${p.name}.brick`, zipped, 'application/zip');
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
   // project download is not the PDF itself being written, and a download can be cancelled

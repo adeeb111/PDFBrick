@@ -44,7 +44,8 @@ function boxPrims(b: DBox): Prim[] {
   }
   if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw });
   else if (b.shape === 'stamp') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill: '#FFFFFF', sw: 2 });
-  else out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: b.shape === 'router' ? b.h / 2.5 : 6, stroke, fill, sw, double: b.shape === 'router' || b.shape === 'server' || b.shape === 'switch' });
+  // a thin bar (a waterfall, a legend key) keeps square ends: the corner never rounds more than a quarter of a side
+  else out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: b.shape === 'router' ? b.h / 2.5 : Math.min(6, b.w / 4, b.h / 4), stroke, fill, sw, double: b.shape === 'router' || b.shape === 'server' || b.shape === 'switch' });
   const lines = (b.text || '').split('\n').filter((s, _i, a) => s || a.length === 1);
   const size = b.fs || 11;
   const props = Object.entries(b.props || {}).filter(([, v]) => v).slice(0, 3).map(([k, v]) => `${k}: ${v}`);

@@ -29,3 +29,14 @@ describe('Project files', () => {
     expect(checkArchive(zipSync({ 'docs/1.pdf': new Uint8Array(20 * 1024 * 1024) }, { level: 9 }))).toMatch(/suspiciously/);
   });
 });
+
+describe('Packing a project', () => {
+  it('packs, checks the list against the archive, and refuses a list naming a missing part', async () => {
+    const { packProject } = await import('../src/project/manifest');
+    const { strToU8 } = await import('fflate');
+    const man = (docs: string[]) => strToU8(JSON.stringify({ app: 'PDFBrick', kind: 'project', v: 1, name: 'P', docs: docs.map(f => ({ file: f, name: 'a.pdf' })), books: [], story: '' }));
+    const ok = packProject({ 'manifest.json': man(['docs/1.pdf']), 'docs/1.pdf': strToU8('%PDF-1.7') });
+    expect('zipped' in ok).toBe(true);
+    expect(packProject({ 'manifest.json': man(['docs/1.pdf', 'docs/2.pdf']), 'docs/1.pdf': strToU8('%PDF-1.7') })).toEqual({ error: 'docs/2.pdf did not pack' });
+  });
+});

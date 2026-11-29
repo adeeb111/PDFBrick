@@ -18,6 +18,11 @@ describe('Live items', () => {
     const ref = { book: 'W1', sheet: 'Data', sheetId: s.id, range: { r: 0, c: 0, r2: 0, c2: 0 } };
     drawings.change(docId, 0, p => { p.texts.push({ id: 'T1', text: '42', x: 0, y: 0, live: ref }); });
     expect(liveWhere(ref)).toBe('Budget › Data › A1');
+    // Brick Graph: from the workbook, what uses it
+    const { usesOf } = await import('../src/project/project');
+    (controller as unknown as { list: () => { id: string; name: string }[] }).list = () => [{ id: docId, name: 'Report.pdf' }];
+    expect(usesOf('W1')).toEqual([{ docId, doc: 'Report.pdf', page: 0, what: 'Value 42', where: 'Budget › Data › A1' }]);
+    expect(usesOf('nothing')).toEqual([]);
     expect(await liveState(drawings.page(docId, 0).texts[0])).toBe('fresh');
     const s2 = newSheet('Renamed'); s2.id = s.id; s2.cells.set(key(0, 0), '400');
     expect(await keepWorkbook({ id: 'W1', name: 'Budget', book: [s2] })).toBe(1);

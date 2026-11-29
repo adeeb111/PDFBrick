@@ -1,0 +1,32 @@
+// @vitest-environment happy-dom
+// Universal Compare: every format becomes plain lines in a stable order, and a change shows as a changed line.
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import { canonicalLines, drawingLines } from '../src/inspect/canonical';
+import { lineRows, tally } from '../src/inspect/linediff';
+import { emptyPage } from '../src/draw/model';
+
+const F = (p: string) => new Uint8Array(fs.readFileSync(`tests/fixtures/${p}`));
+
+describe('Universal Compare', () => {
+  it('writes each format out as readable lines', async () => {
+    expect((await canonicalLines('a.camt', F('medium/statement.camt')))!).toContain('2026-11-03 | Rent & parking | -750.45 | 2026-11-03 | Example Rentals | R2');
+    expect((await canonicalLines('a.graphml', F('medium/ring.graphml')))!).toContain('edge "P-1" – "PE-2 Nepean" "10G"');
+    expect((await canonicalLines('a.ged', F('medium/family.ged')))!.some(l => l.startsWith('person Sami Rahman'))).toBe(true);
+    expect((await canonicalLines('a.psd', F('medium/poster.psd')))![0]).toMatch(/^size \d+ × \d+$/);
+    const dcm = (await canonicalLines('a.dcm', F('medium/gradient.dcm')))!;
+    expect(dcm.some(l => l.includes('(patient detail, hidden)'))).toBe(true);
+    expect((await canonicalLines('a.cbz', F('medium/strip.cbz')))!).toHaveLength(4);
+    expect((await canonicalLines('a.vsdx', F('drawings/core-design.vsdx')))!.some(l => / link /.test(l))).toBe(true);
+    expect(await canonicalLines('notes.txt', new TextEncoder().encode('a\nb'))).toBeNull();
+  });
+  it('compares drawings by what they say, not where things sit', () => {
+    const a = emptyPage(), b = emptyPage();
+    a.boxes.push({ id: '1', text: 'PE-1', shape: 'router', x: 0, y: 0, w: 80, h: 30 }, { id: '2', text: 'P-1', shape: 'router', x: 200, y: 0, w: 80, h: 30 });
+    a.links.push({ id: 'L', a: '1', b: '2', label: '10G' });
+    b.boxes.push({ ...a.boxes[1], x: 500 }, { ...a.boxes[0], y: 300 });   // moved, listed in another order
+    b.links.push({ id: 'L2', a: '1', b: '2', label: '100G' });             // the link speed changed
+    const t = tally(lineRows(drawingLines(a), drawingLines(b), {}));
+    expect(t.changed + t.added + t.removed).toBe(1);
+  });
+});

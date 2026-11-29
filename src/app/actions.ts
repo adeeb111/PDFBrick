@@ -21,7 +21,9 @@ const PICTURE = /\.(png|jpe?g)$/i;
 export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string }[]) {
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
   rememberRecent(list);
-  for (const f of list) {
+  for (const given of list) {
+    const f = await trueName(given);
+    if (!f) continue;
     const { isOfficeName, openOffice } = await import('../office/newfile');
     if (isOfficeName(f.name)) { await openOffice(f); continue; }
     if (/\.vsdx$/i.test(f.name)) {
@@ -53,6 +55,27 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
   }
   if (list.length && list.every(f => { const r = routeOf(f.name); return r === 'special' || r === 'capture' || r === 'visio'; })) return;
   if (list.length) { state.workspace = state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
+}
+
+/** A file opens as what its contents are. A general extension (.xml) is opened only when the contents name a format
+ *  PDFBrick reads; a file whose name says one format and whose contents say another is offered as the real one (the
+ *  person decides; no means the usual "its contents are not…" refusal). Returns the file to open, or null to skip. */
+async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
+  const R = await import('../formats/registry');
+  const dot = f.name.lastIndexOf('.'), base = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '';
+  const as = (e: string, how: string) => { toast(`${f.name} opened as ${R.formatOf(`x.${e}`)?.name ?? e} (${how}).`); return { ...f, name: `${base}.${e}` }; };
+  if (R.BY_CONTENT.includes(ext)) {
+    const real = R.byContent(f.bytes);
+    if (real) return as(real, 'by its contents');
+    toast(`${f.name} was not opened: PDFBrick opens .${ext} files that are bank statements (CAMT.053), graphs, outlines or maps, and this one is none of those.`, 'bad');
+    return null;
+  }
+  const said = R.formatOf(f.name);
+  if (!said || !f.bytes.length || R.looksLike(said, f.bytes)) return f;
+  const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes);
+  const realFmt = real ? R.formatOf(`x.${real}`) : undefined;
+  if (!real || !realFmt || realFmt.id === said.id) return f;
+  return confirm(`${f.name} is named as ${said.name}, but its contents are ${realFmt.name}.\n\nOpen it as ${realFmt.name}? The file itself is not changed or renamed.`) ? as(real, 'its real format') : f;
 }
 
 export function switchDoc(id: string) {
