@@ -670,6 +670,9 @@ body { touch-action: pan-x pan-y; }
 .devgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
 .menu .devgrid button { flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px; text-align: center; }
 .menu .devgrid button span { font-size: 11px; color: var(--text-2); line-height: 1.2; }
+.devscope { position: sticky; top: -8px; z-index: 1; display: flex; gap: 2px; margin: -8px -10px 4px; padding: 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.menu .devscope button { flex: 1; justify-content: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px; color: var(--text-2); }
+.menu .devscope button[aria-checked="true"] { background: var(--accent-tint, var(--hover)); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .devico { width: 22px; height: 22px; }
 
 /* Draw: sheets and captured states (left column) */
@@ -709,9 +712,9 @@ body { touch-action: pan-x pan-y; }
 .ltpick .layer { margin-top: 10px; }
 
 /* File viewer: 3D models and DICOM images */
-.viewer { width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-.viewer > * { align-self: stretch; width: 100%; }
-.viewer .row { justify-content: flex-end; }
+.dialog.viewer { width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.dialog.viewer > * { align-self: stretch; width: 100%; }
+.dialog.viewer .row { justify-content: flex-end; }
 .vw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .vw-head h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vw-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; min-height: 0; }
@@ -730,7 +733,7 @@ body { touch-action: pan-x pan-y; }
 .vw-range input { width: 150px; accent-color: var(--accent); }
 .vw-note { margin: 0; }
 .vw-empty { color: var(--muted); padding: 24px; text-align: center; max-width: 40ch; }
-@media (max-width: 720px) { .viewer { overflow-y: auto; } .vw-body { grid-template-columns: 1fr; } .vw-stage { height: 46vh; } .vw-side { max-height: none; overflow: visible; } }
+@media (max-width: 720px) { .dialog.viewer { overflow-y: auto; } .vw-body { grid-template-columns: 1fr; } .vw-stage { height: 46vh; } .vw-side { max-height: none; overflow: visible; } }
 .lookstrip { display: flex; flex-wrap: wrap; gap: 6px; }
 .lookbtn { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; transition: transform 120ms var(--ease-out); }
 .lookbtn:hover { background: var(--hover); }

@@ -12,6 +12,8 @@ const T = { home: 'home', edit: 'edit', draw: 'draw', tools: 'tools', inspect: '
 const TABS_STD = [T.home, T.edit, T.draw, T.tools, T.inspect];
 
 export const VIEWS: View[] = [
+  { id: 'everything', name: 'Everything', hint: 'Every pack on: all tools, formats and icons.', packs: [...PACK_KEYS],
+    tiles: ['pdf', 'write', 'sheets', 'slides', 'draw', 'story', 'scan', 'flow', 'inspect'], tabs: TABS_STD },
   { id: 'everyday', name: 'Everyday', hint: 'PDFs, documents and scans. The core, nothing extra.', packs: [],
     tiles: ['pdf', 'write', 'scan', 'sheets', 'slides', 'draw', 'story', 'flow', 'inspect'], tabs: TABS_STD },
   { id: 'office', name: 'Office', hint: 'Write, Sheets and Slides first; calendars, contacts, mail and bank exports open.', packs: ['packOffice', 'packFinance'],
@@ -24,11 +26,9 @@ export const VIEWS: View[] = [
     tiles: ['write', 'pdf', 'sheets', 'slides', 'scan', 'draw', 'story', 'inspect', 'flow'], tabs: TABS_STD },
   { id: 'creator', name: 'Media and design', hint: 'Story, Draw and Slides first; 3D, CAD, photos and subtitles.', packs: ['packMedia'],
     tiles: ['story', 'draw', 'slides', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect'], tabs: [T.home, T.draw, T.edit, T.tools, T.inspect] },
-  { id: 'everything', name: 'Everything', hint: 'Every pack on.', packs: [...PACK_KEYS],
-    tiles: ['pdf', 'write', 'sheets', 'slides', 'draw', 'story', 'scan', 'flow', 'inspect'], tabs: TABS_STD },
 ];
 
-export const viewOf = (id: string | undefined) => VIEWS.find(v => v.id === id) ?? VIEWS[0];
+export const viewOf = (id: string | undefined) => VIEWS.find(v => v.id === id) ?? VIEWS.find(v => v.id === 'everyday')!;
 export type PackState = Partial<Record<PackKey, 'on' | 'off'>>;
 export const packsOf = (p: Prefs): PackState => Object.fromEntries(PACK_KEYS.map(k => [k, p[k]])) as PackState;
 /** A view's packs as it starts, before any change of yours. */
