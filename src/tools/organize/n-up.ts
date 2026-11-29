@@ -15,7 +15,9 @@ export async function run(ctx: ToolContext) {
   ], 'Make new file');
   if (!v) return;
   const n = Number(v.n), cols = n === 2 ? 2 : n === 6 || n === 8 ? (n === 6 ? 3 : 4) : Math.sqrt(n), rows = n / cols;
-  const src = await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false });
+  // an empty page cannot be placed as it is: it gets an empty content stream first
+  const { fillEmpty } = await import('../../core/pages-more');
+  const src = fillEmpty(await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false }));
   const out = await PDFDocument.create();
   const pages = await out.embedPages(src.getPages());
   let [W, H] = SHEETS[String(v.paper)];

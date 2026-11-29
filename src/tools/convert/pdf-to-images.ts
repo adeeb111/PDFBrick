@@ -5,7 +5,7 @@ import { parsePages } from '../../app/form';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('PDF to images', [
-    { k: 'select', id: 'fmt', label: 'Format', value: 'png', options: [['png', 'PNG (sharp text)'], ['jpeg', 'JPEG (smaller photos)']] },
+    { k: 'select', id: 'fmt', label: 'Format', value: 'png', options: [['png', 'PNG (sharp text)'], ['jpeg', 'JPEG (smaller photos)'], ['webp', 'WebP (small, for the web)']] },
     { k: 'select', id: 'dpi', label: 'Resolution', value: '150', options: [['72', '72 dpi (screen)'], ['150', '150 dpi'], ['300', '300 dpi (print)'], ['600', '600 dpi']] },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total: rev.pageCount },
   ], 'Save images');
@@ -20,7 +20,8 @@ export async function run(ctx: ToolContext) {
       if (fmt === 'jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
       g.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
       const blob = await new Promise<Blob | null>(r => c.toBlob(r, `image/${fmt}`, 0.9));
-      if (blob) files.push({ name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : 'png'}`, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      if (blob && blob.type !== `image/${fmt}`) throw new Error('This browser cannot make WebP pictures. Choose PNG or JPEG');
+      if (blob) files.push({ name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : fmt}`, bytes: new Uint8Array(await blob.arrayBuffer()) });
     }
   });
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);

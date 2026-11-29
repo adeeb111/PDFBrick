@@ -8,6 +8,8 @@ import { STEPS, EXAMPLES, type Workflow, type Params } from './steps';
 const KEY = 'pdfbrick.workflows';
 // ready-made workflows added in a later version are offered once (appended); one the person deleted stays deleted
 const OFFERED = 'pdfbrick.workflows.offered';
+/** The saved workflows (with any new ready-made ones offered once). */
+export const loadFlows = (): Workflow[] => load();
 const load = (): Workflow[] => {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -29,7 +31,7 @@ export function openStudio() {
   const get = () => flows.find(f => f.id === cur);
   const draw = () => {
     const f = get();
-    el.innerHTML = `<header><b>Workflow Studio</b><span class="hint">Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.</span><div class="spacer"></div><button class="secondary press" data-close>Close</button></header>
+    el.innerHTML = `<header><b>Workflow Studio</b><span class="hint">Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.</span><div class="spacer"></div><button class="secondary press" data-runlog>Run log</button><button class="secondary press" data-close>Close</button></header>
       <div class="sbody">
         <nav class="flows" aria-label="Workflows">${flows.map(w => `<button data-flow="${w.id}" aria-current="${w.id === cur}">${esc(w.name)}<small>${w.steps.length} step${w.steps.length === 1 ? '' : 's'}</small></button>`).join('')}
           <button class="secondary press" data-new>New workflow</button></nav>
@@ -42,6 +44,7 @@ export function openStudio() {
             <button class="secondary press" data-run="open" ${controller.list().length ? '' : 'disabled'}>The ${controller.list().length} open file${controller.list().length === 1 ? '' : 's'}</button>
             <button class="primary press" data-run="pick">Choose files…</button>
             <label class="chk"><input type="checkbox" data-openres> Open results here instead of downloading</label></div>
+          ${watchRow(f)}
           <pre class="log" aria-live="polite"></pre>` : '<p class="hint">Make a workflow to start.</p>'}</main></div>`;
   };
   draw();
@@ -57,8 +60,11 @@ export function openStudio() {
     const ds = b.dataset, f = get();
     if (ds.close !== undefined) { el.remove(); return; }
     if (ds.flow) { cur = ds.flow; draw(); return; }
+    if (ds.runlog !== undefined) { void showRunLog(); return; }
     if (ds.new !== undefined) { const w: Workflow = { id: crypto.randomUUID(), name: 'New workflow', steps: [] }; flows.push(w); cur = w.id; save(flows); draw(); return; }
     if (!f) return;
+    if (ds.watch !== undefined) { await setUpWatch(f); draw(); return; }
+    if (ds.unwatch !== undefined) { const W = await import('./watch'); W.removeWatch(f.id); draw(); return; }
     if (ds.del !== undefined && confirm(`Delete the workflow "${f.name}"?`)) { flows = flows.filter(w => w !== f); cur = flows[0]?.id ?? ''; save(flows); draw(); return; }
     const i = Number(ds.edit ?? ds.up ?? ds.down ?? ds.rm);
     if (ds.up !== undefined && i > 0) [f.steps[i - 1], f.steps[i]] = [f.steps[i], f.steps[i - 1]];
@@ -77,6 +83,51 @@ export function openStudio() {
   });
 }
 
+/** The watched-folder line under a workflow: what it watches, or how to start (desktop app only). */
+function watchRow(f: Workflow) {
+  const desk = '__TAURI_INTERNALS__' in window;
+  let ws: { flowId: string; inDir: string; outDir: string }[] = [];
+  try { ws = JSON.parse(localStorage.getItem('pdfbrick.watches') || '[]'); } catch { ws = []; }
+  const w = ws.find(x => x.flowId === f.id);
+  if (w) return `<div class="watchrow on"><span>Watching <b>${esc(w.inDir)}</b>: results go to <b>${esc(w.outDir)}</b>, the original moves to a Done folder inside it.</span><button class="secondary press" data-unwatch>Stop watching</button></div>`;
+  return `<div class="watchrow"><span>${desk ? 'Run it by itself on every file put in a folder, while PDFBrick is open.' : 'Watched folders work in the desktop app.'}</span><button class="secondary press" data-watch ${desk ? '' : 'disabled'}>Watch a folder…</button></div>`;
+}
+
+async function setUpWatch(f: Workflow) {
+  if (!f.steps.length) { toast('Add a step first.'); return; }
+  const W = await import('./watch');
+  toast('First pick the folder to watch (files you put there are run).');
+  const inDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; });
+  if (!inDir) return;
+  toast('Now pick the folder for the results.');
+  const outDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; });
+  if (!outDir) return;
+  if (outDir === inDir) { toast('Pick a different folder for the results, or they would be run again.', 'bad'); return; }
+  W.addWatch({ flowId: f.id, inDir, outDir });
+  toast(`Watching ${inDir}. Files put there run through "${f.name}".`);
+}
+
+async function showRunLog() {
+  const { runLog, runLogCsv, clearRunLog } = await import('./runlog');
+  const list = runLog();
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog runlog" role="dialog" aria-modal="true" aria-labelledby="rl-h"><h2 id="rl-h">Run log</h2>
+    <p class="hint">Every file a workflow handled on this computer, newest first (the last 1,000).</p>
+    ${list.length ? `<div class="rl-scroll"><table><thead><tr><th>When</th><th>Workflow</th><th>File</th><th>Result</th><th>Made</th></tr></thead><tbody>${list.slice(0, 300).map(e => `<tr class="${e.ok ? '' : 'bad'}"><td>${new Date(e.at).toLocaleString()}</td><td>${esc(e.flow)}</td><td>${esc(e.file)}${e.source === 'watch' ? ' <small>(watched)</small>' : ''}</td><td>${e.ok ? 'Done' : esc(e.result)}</td><td>${esc(e.outputs.join(', '))}</td></tr>`).join('')}</tbody></table></div>` : '<p>Nothing has run yet.</p>'}
+    <div class="row rl-actions"><button class="secondary press" data-clear ${list.length ? '' : 'disabled'}>Clear</button><div class="spacer"></div><button class="secondary press" data-csv ${list.length ? '' : 'disabled'}>Save as CSV</button><button class="primary press" data-x>Close</button></div></div>`;
+  document.body.append(wrap);
+  const close = () => wrap.remove();
+  wrap.addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t === wrap || t.closest('[data-x]')) close();
+    if (t.closest('[data-csv]')) download(`PDFBrick run log ${new Date().toISOString().slice(0, 10)}.csv`, new TextEncoder().encode('\ufeff' + runLogCsv()), 'text/csv');
+    if (t.closest('[data-clear]') && confirm('Clear the run log?')) { clearRunLog(); close(); void showRunLog(); }
+  });
+  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  wrap.querySelector<HTMLElement>('[data-x]')?.focus();
+}
+
 function pick(): Promise<{ name: string; bytes: Uint8Array }[]> {
   return new Promise(res => {
     // any file: each becomes a PDF before the steps run (inputs.ts)
@@ -86,9 +137,8 @@ function pick(): Promise<{ name: string; bytes: Uint8Array }[]> {
   });
 }
 
-async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean) {
-  const started = Date.now();
-  log(`— ${f.name}: ${inputs.length} file${inputs.length === 1 ? '' : 's'} —`);
+/** Runs the steps on the files and returns the results, without saving them anywhere (the caller decides). */
+export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void): Promise<{ name: string; bytes: Uint8Array }[]> {
   // every file a PDF first: pictures, workbooks, Office files and plain text are turned into pages
   const { asPdf } = await import('./inputs');
   let files: { name: string; bytes: Uint8Array }[] = [];
@@ -98,7 +148,7 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
     if (r.name !== x.name) log(`${x.name}: made into ${r.name}`);
     files.push({ ...r });
   }
-  if (!files.length) { log('Nothing to run the steps on.'); return; }
+  if (!files.length) { log('Nothing to run the steps on.'); return []; }
   for (const s of f.steps) {
     const d = STEPS.find(x => x.id === s.step)!;
     if (d.id === 'merge') {
@@ -123,6 +173,20 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
       catch (e) { log(`${x.name}: stopped at "${d.label}": ${(e as Error).message}`); }
     }
     files = next;
+  }
+  return files;
+}
+
+async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean) {
+  const started = Date.now();
+  log(`— ${f.name}: ${inputs.length} file${inputs.length === 1 ? '' : 's'} —`);
+  const lines: string[] = [];
+  const files = await runSteps(f, inputs, s => { lines.push(s); log(s); });
+  const { logRun } = await import('./runlog');
+  // one line in the run log per input file
+  for (const x of inputs) {
+    const problem = lines.find(l => l.startsWith(`${x.name}:`) && /stopped|not|could/i.test(l));
+    logRun({ at: Date.now(), flow: f.name, file: x.name, ok: !problem && files.length > 0, result: problem ?? 'Done', outputs: files.length === 1 && inputs.length > 1 ? [files[0].name] : files.filter(o => o.name.replace(/\.[^.]+$/, '') === x.name.replace(/\.[^.]+$/, '')).map(o => o.name), ms: Date.now() - started, source: 'manual' });
   }
   if (!files.length) { log('Nothing left to save.'); return; }
   if (openRes) {

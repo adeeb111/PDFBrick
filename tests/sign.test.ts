@@ -1,0 +1,57 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import { execFileSync } from 'child_process';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { readIdentity } from '../src/secure/certs';
+import { signPdf, checkSignatures } from '../src/secure/sign-pdf';
+
+const F = (n: string) => new Uint8Array(fs.readFileSync(`tests/fixtures/sign/${n}`));
+async function sample(objectStreams: boolean) {
+  const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica);
+  for (let i = 0; i < 2; i++) d.addPage([595, 842]).drawText(`Site survey page ${i + 1}`, { x: 60, y: 760, size: 18, font: f });
+  return d.save({ useObjectStreams: objectStreams });
+}
+const has = (cmd: string) => { try { execFileSync('which', [cmd]); return true; } catch { return false; } };
+/** Poppler's pdfsig, an independent checker, when it is installed. */
+function pdfsig(b: Uint8Array) { fs.writeFileSync('/tmp/pdfbrick-signed.pdf', b); return execFileSync('pdfsig', ['-nocert', '/tmp/pdfbrick-signed.pdf']).toString(); }
+
+describe('Certificate signing', () => {
+  const id = readIdentity(F('signer-aes.p12'), 'test-only');
+
+  it('reads a .p12 (modern and legacy encryption) and says who it is', () => {
+    expect(id.info.subject).toBe('Test Signer');
+    expect(id.info.issuer).toBe('PDFBrick Test CA');
+    expect(readIdentity(F('signer-legacy.p12'), 'test-only').info.subject).toBe('Test Signer');
+    expect(() => readIdentity(F('signer-aes.p12'), 'wrong')).toThrow(/password/);
+    expect(() => readIdentity(F('signer-ec.p12'), 'test-only')).toThrow(/elliptic-curve/);
+  });
+
+  for (const streams of [false, true]) it(`signs as an added update, and the signature checks out (${streams ? 'cross-reference stream' : 'classic table'})`, async () => {
+    const before = await sample(streams);
+    const signed = await signPdf(before, id, { reason: 'Approved', location: 'Kanata', visible: 'bottom-right' });
+    expect(signed.subarray(0, before.length)).toEqual(before); // nothing before changes
+    const [s] = await checkSignatures(signed);
+    expect(s).toMatchObject({ digestOk: true, signatureOk: true, coversAll: true, changedAfter: false, issuedByIncluded: true, reason: 'Approved', location: 'Kanata' });
+    expect(s.signer?.subject).toBe('Test Signer');
+    expect((await PDFDocument.load(signed)).getPageCount()).toBe(2);
+    if (has('pdfsig')) expect(pdfsig(signed)).toMatch(/Signature Validation: Signature is Valid/);
+    if (has('qpdf')) { fs.writeFileSync('/tmp/pdfbrick-signed.pdf', signed); expect(execFileSync('qpdf', ['--check', '/tmp/pdfbrick-signed.pdf']).toString()).toMatch(/No syntax or stream encoding errors/); }
+  });
+
+  it('a second signature keeps the first one valid, and the first is marked as followed by changes', async () => {
+    const once = await signPdf(await sample(false), id, { reason: 'Checked' });
+    const twice = await signPdf(once, readIdentity(F('signer-legacy.p12'), 'test-only'), { reason: 'Approved', visible: 'bottom-left' });
+    const [a, b] = await checkSignatures(twice);
+    expect(a).toMatchObject({ signatureOk: true, digestOk: true, changedAfter: true });
+    expect(b).toMatchObject({ signatureOk: true, digestOk: true, coversAll: true });
+    if (has('pdfsig')) expect(pdfsig(twice).match(/Signature is Valid/g)?.length).toBe(2);
+  });
+
+  it('notices a change to signed bytes', async () => {
+    const signed = await signPdf(await sample(false), id, {});
+    const i = new TextDecoder('latin1').decode(signed).indexOf('/Type /Page');
+    const bad = signed.slice(); bad[i + 1] = 'X'.charCodeAt(0);
+    const [s] = await checkSignatures(bad);
+    expect(s.digestOk).toBe(false);
+  });
+});

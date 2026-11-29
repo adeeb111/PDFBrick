@@ -1,0 +1,250 @@
+// Page tools that make a new layout or clean a file: booklet, scale to paper, overlay, flatten forms, remove
+// annotations, add a picture, split by size. Pure: bytes in, bytes out, so they are tested without the app.
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, degrees } from 'pdf-lib';
+
+/** pdf-lib cannot embed a page with no content (an empty page); such pages get an empty content stream first. */
+export function fillEmpty(d: PDFDocument) {
+  for (const p of d.getPages()) if (!p.node.get(PDFName.of('Contents'))) p.node.set(PDFName.of('Contents'), d.context.register(d.context.stream('')));
+  return d;
+}
+
+export const PAPER: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008], a3: [841.89, 1190.55], a5: [419.53, 595.28] };
+
+/** Sheet order for a folded booklet: pages padded to a multiple of 4, each sheet side holds two pages. */
+export function bookletOrder(n: number): [number | null, number | null][] {
+  const total = Math.ceil(n / 4) * 4, out: [number | null, number | null][] = [];
+  const at = (i: number) => (i < n ? i : null);
+  for (let s = 0; s < total / 4; s++) {
+    out.push([at(total - 1 - 2 * s), at(2 * s)]);        // front: last, first
+    out.push([at(2 * s + 1), at(total - 2 - 2 * s)]);    // back: second, second to last
+  }
+  return out;
+}
+
+/** A booklet: print on both sides (flip on the short edge), fold the stack in the middle. */
+export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Array> {
+  const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false }));
+  const out = await PDFDocument.create(), pages = await out.embedPages(src.getPages());
+  const [pw, ph] = PAPER[paper] ?? PAPER.a4, W = ph, H = pw; // landscape sheet, two portrait halves
+  for (const side of bookletOrder(pages.length)) {
+    const sheet = out.addPage([W, H]);
+    side.forEach((i, k) => {
+      if (i == null) return;
+      const ep = pages[i], sc = Math.min(W / 2 / ep.width, H / ep.height), w = ep.width * sc, h = ep.height * sc;
+      sheet.drawPage(ep, { x: k * W / 2 + (W / 2 - w) / 2, y: (H - h) / 2, xScale: sc, yScale: sc });
+    });
+  }
+  return out.save();
+}
+
+/** Every page fitted to one paper size (kept in proportion, centred), turned to match each page's orientation. */
+export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Promise<Uint8Array> {
+  const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false }));
+  const out = await PDFDocument.create(), pages = await out.embedPages(src.getPages());
+  const [a, b] = PAPER[paper] ?? PAPER.a4;
+  for (const ep of pages) {
+    const land = ep.width > ep.height, W = land ? b : a, H = land ? a : b;
+    const sc = Math.min((W - 2 * margin) / ep.width, (H - 2 * margin) / ep.height);
+    const p = out.addPage([W, H]);
+    p.drawPage(ep, { x: (W - ep.width * sc) / 2, y: (H - ep.height * sc) / 2, xScale: sc, yScale: sc });
+  }
+  return out.save();
+}
+
+/** Another PDF drawn on top of (or behind) the pages: its first page on every page, or page by page. */
+export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind: boolean; matchPages: boolean; opacity: number }): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const o = fillEmpty(await PDFDocument.load(over, { updateMetadata: false, ignoreEncryption: true }));
+  const emb = await doc.embedPages(o.getPages());
+  doc.getPages().forEach((p, i) => {
+    const ep = opt.matchPages ? emb[i] : emb[0];
+    if (!ep) return;
+    const { width, height } = p.getSize(), sc = Math.min(width / ep.width, height / ep.height);
+    const draw = { x: (width - ep.width * sc) / 2, y: (height - ep.height * sc) / 2, xScale: sc, yScale: sc, opacity: opt.opacity };
+    if (!opt.behind) { p.drawPage(ep, draw); return; }
+    // behind: the overlay goes first in the page's content, so the page draws over it
+    p.drawPage(ep, draw);
+    const contents = p.node.get(PDFName.of('Contents'));
+    if (contents instanceof PDFArray && contents.size() > 1) {
+      const last = contents.get(contents.size() - 1);
+      contents.remove(contents.size() - 1);
+      contents.insert(0, last);
+    }
+  });
+  return doc.save();
+}
+
+/** Form fields become ordinary page content: what is filled in stays, but can no longer be changed. */
+export async function flattenForms(bytes: Uint8Array): Promise<{ bytes: Uint8Array; fields: number }> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const form = doc.getForm(), fields = form.getFields().length;
+  if (fields) form.flatten({ updateFieldAppearances: true });
+  return { bytes: await doc.save(), fields };
+}
+
+/** Removes comments, highlights, stamps and drawings people added on top of the pages. Links can stay. */
+export async function removeAnnotations(bytes: Uint8Array, keepLinks: boolean): Promise<{ bytes: Uint8Array; removed: number }> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  let removed = 0;
+  for (const p of doc.getPages()) {
+    const annots = p.node.lookup(PDFName.of('Annots'));
+    if (!(annots instanceof PDFArray)) continue;
+    const keep = annots.asArray().filter(r => {
+      const a = doc.context.lookup(r);
+      const sub = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() : '';
+      // form fields (widgets) are not comments; links stay when asked
+      const stay = sub === '/Widget' || (keepLinks && sub === '/Link');
+      if (!stay) removed++;
+      return stay;
+    });
+    if (keep.length) p.node.set(PDFName.of('Annots'), doc.context.obj(keep)); else p.node.delete(PDFName.of('Annots'));
+  }
+  return { bytes: await doc.save(), removed };
+}
+
+export type Spot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center';
+
+/** A picture (logo, stamp, scanned signature) on the chosen pages. Width is a share of the page width. */
+export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png' | 'jpg', opt: { pages: number[]; spot: Spot; widthShare: number; opacity: number; margin: number; rotate?: number }): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(img);
+  for (const i of opt.pages) {
+    const p = doc.getPage(i), { width, height } = p.getSize(), m = opt.margin;
+    const w = width * opt.widthShare, h = w * pic.height / pic.width;
+    const x = opt.spot.endsWith('left') ? m : opt.spot.endsWith('right') ? width - w - m : (width - w) / 2;
+    const y = opt.spot.startsWith('top') ? height - h - m : opt.spot.startsWith('bottom') ? m : (height - h) / 2;
+    p.drawImage(pic, { x, y, width: w, height: h, opacity: opt.opacity, rotate: degrees(opt.rotate ?? 0) });
+  }
+  return doc.save();
+}
+
+/** Splits into files under a size: pages are added to a file until the next would take it over the limit. A page
+ *  bigger than the limit on its own gets a file of its own. */
+export async function splitBySize(bytes: Uint8Array, maxBytes: number): Promise<Uint8Array[]> {
+  const src = await PDFDocument.load(bytes, { updateMetadata: false });
+  const out: Uint8Array[] = [];
+  let start = 0;
+  const make = async (from: number, to: number) => { const d = await PDFDocument.create(); (await d.copyPages(src, range(from, to))).forEach(p => d.addPage(p)); return d.save(); };
+  while (start < src.getPageCount()) {
+    let lo = start + 1, hi = src.getPageCount(), best = start + 1, bestBytes = await make(start, start + 1);
+    // the most pages that still fit, found by halving (each try saves a file, so few tries matter)
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2), b = await make(start, mid);
+      if (b.length <= maxBytes) { best = mid; bestBytes = b; lo = mid + 1; } else hi = mid - 1;
+    }
+    out.push(bestBytes);
+    start = best;
+  }
+  return out;
+}
+
+/** Splits at separator pages (for example blank sheets put between documents before scanning). The separators
+ *  themselves are left out. */
+export async function splitAt(bytes: Uint8Array, separators: Set<number>): Promise<Uint8Array[]> {
+  const src = await PDFDocument.load(bytes, { updateMetadata: false });
+  const groups: number[][] = [[]];
+  for (let i = 0; i < src.getPageCount(); i++) { if (separators.has(i)) groups.push([]); else groups[groups.length - 1].push(i); }
+  const out: Uint8Array[] = [];
+  for (const g of groups.filter(x => x.length)) { const d = await PDFDocument.create(); (await d.copyPages(src, g)).forEach(p => d.addPage(p)); out.push(await d.save()); }
+  return out;
+}
+
+const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
+
+/** Blank pages, the size of the page next to them: at the start, the end, or after every page (for double-sided
+ *  printing of single-sided pages). */
+export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each'): Promise<Uint8Array> {
+  const d = await PDFDocument.load(bytes, { updateMetadata: false });
+  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getSize(); return [width, height] as [number, number]; };
+  if (where === 'start') d.insertPage(0, sz(0));
+  else if (where === 'end') d.addPage(sz(d.getPageCount() - 1));
+  else for (let i = d.getPageCount() - 1; i >= 0; i--) d.insertPage(i + 1, sz(i));
+  return d.save();
+}
+
+/** Two scans of one double-sided stack, fronts and backs, mixed into one file in page order. The backs usually come
+ *  out of a scanner last page first, so they are reversed unless told not to. */
+export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBacks: boolean): Promise<Uint8Array> {
+  const out = await PDFDocument.create();
+  const [f, b] = await Promise.all([PDFDocument.load(fronts, { updateMetadata: false }), PDFDocument.load(backs, { updateMetadata: false })]);
+  const fp = await out.copyPages(f, f.getPageIndices()), bp = await out.copyPages(b, b.getPageIndices());
+  if (reverseBacks) bp.reverse();
+  for (let i = 0; i < Math.max(fp.length, bp.length); i++) { if (fp[i]) out.addPage(fp[i]); if (bp[i]) out.addPage(bp[i]); }
+  return out.save();
+}
+
+/** Each page cut into pieces (a scanned two-page spread into two pages): across, then down. */
+export async function divide(bytes: Uint8Array, cols: number, rows: number): Promise<Uint8Array> {
+  const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
+  for (const i of src.getPageIndices()) {
+    const copies = await out.copyPages(src, Array(cols * rows).fill(i));
+    const box = src.getPage(i).getCropBox(), w = box.width / cols, h = box.height / rows;
+    copies.forEach((p, k) => {
+      const c = k % cols, r = Math.floor(k / cols), x = box.x + c * w, y = box.y + box.height - (r + 1) * h;
+      p.setMediaBox(x, y, w, h); p.setCropBox(x, y, w, h);
+      out.addPage(p);
+    });
+  }
+  return out.save();
+}
+
+/** All pages on one long page, one under the other (for reading on screen or a single image). */
+export async function combineToOne(bytes: Uint8Array, gap = 12): Promise<Uint8Array> {
+  const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
+  const pages = await out.embedPages(src.getPages());
+  const W = Math.max(...pages.map(p => p.width)), H = pages.reduce((n, p) => n + p.height, 0) + gap * (pages.length - 1);
+  if (H > 14400) throw new Error(`That would be ${Math.round(H / 72 * 2.54)} cm tall; PDF pages can be at most 508 cm. Try fewer pages`);
+  const page = out.addPage([W, H]);
+  let y = H;
+  for (const p of pages) { y -= p.height; page.drawPage(p, { x: (W - p.width) / 2, y }); y -= gap; }
+  return out.save();
+}
+
+/** One page printed large across several sheets, with a little overlap to tape them together. */
+export async function poster(bytes: Uint8Array, index: number, paper: string, across: number, overlap = 18): Promise<Uint8Array> {
+  const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
+  const [ep] = await out.embedPages([src.getPage(index)]);
+  const [W, H] = PAPER[paper] ?? PAPER.a4, land = ep.width > ep.height, [pw, ph] = land ? [H, W] : [W, H];
+  const sc = (across * (pw - overlap) + overlap) / ep.width, total = ep.height * sc, down = Math.max(1, Math.ceil((total - overlap) / (ph - overlap)));
+  for (let r = 0; r < down; r++) for (let c = 0; c < across; c++) {
+    const sheet = out.addPage([pw, ph]);
+    sheet.drawPage(ep, { x: -c * (pw - overlap), y: ph - total + r * (ph - overlap), xScale: sc, yScale: sc });
+  }
+  return out.save();
+}
+
+/** Files carried inside the PDF (a spreadsheet behind a report, the photos behind an inspection). */
+export async function attach(bytes: Uint8Array, files: { name: string; bytes: Uint8Array; type?: string }[]): Promise<Uint8Array> {
+  const d = await PDFDocument.load(bytes, { updateMetadata: false });
+  for (const f of files) await d.attach(f.bytes, f.name, { mimeType: f.type || 'application/octet-stream', creationDate: new Date(), modificationDate: new Date() });
+  return d.save();
+}
+
+export type LabelStyle = 'D' | 'r' | 'R' | 'a' | 'A' | '';
+/** Page labels: what viewers show as the page number (i, ii, iii for a preface, then 1, 2, 3). Each range starts at
+ *  a page and runs until the next one. */
+export async function pageLabels(bytes: Uint8Array, ranges: { from: number; style: LabelStyle; prefix: string; first: number }[]): Promise<Uint8Array> {
+  const d = await PDFDocument.load(bytes, { updateMetadata: false });
+  const nums: unknown[] = [];
+  for (const r of [...ranges].sort((a, b) => a.from - b.from)) {
+    const dict: Record<string, unknown> = {};
+    if (r.style) dict.S = PDFName.of(r.style);
+    if (r.prefix) dict.P = PDFHexString.fromText(r.prefix);
+    if (r.first !== 1) dict.St = r.first;
+    nums.push(r.from, d.context.obj(dict as never));
+  }
+  if (nums[0] !== 0) nums.unshift(0, d.context.obj({ S: PDFName.of('D') }));
+  d.catalog.set(PDFName.of('PageLabels'), d.context.obj({ Nums: nums as never }));
+  return d.save();
+}
+
+const NAMED: [string, number, number][] = [['A3', 297, 420], ['A4', 210, 297], ['A5', 148, 210], ['Letter', 215.9, 279.4], ['Legal', 215.9, 355.6], ['Tabloid', 279.4, 431.8], ['B5', 176, 250]];
+/** Each page's size, in millimetres and inches, with the paper name when it is a standard one. */
+export async function pageSizes(bytes: Uint8Array): Promise<{ page: number; mm: string; inch: string; paper: string; orientation: string }[]> {
+  const d = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  return d.getPages().map((p, i) => {
+    const b = p.getCropBox(), rot = p.getRotation().angle % 180 !== 0, w = (rot ? b.height : b.width) / 72 * 25.4, h = (rot ? b.width : b.height) / 72 * 25.4;
+    const [a, c] = [Math.min(w, h), Math.max(w, h)], named = NAMED.find(([, x, y]) => Math.abs(a - x) < 2 && Math.abs(c - y) < 2);
+    return { page: i + 1, mm: `${w.toFixed(0)} × ${h.toFixed(0)} mm`, inch: `${(w / 25.4).toFixed(2)} × ${(h / 25.4).toFixed(2)} in`, paper: named?.[0] ?? 'Custom', orientation: w > h ? 'Landscape' : 'Portrait' };
+  });
+}

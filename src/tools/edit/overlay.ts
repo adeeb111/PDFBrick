@@ -1,0 +1,18 @@
+import type { ToolContext } from '../types';
+import { requireDoc } from '../organize/_shared';
+
+/** Another PDF (letterhead, form background, a stamp) on top of or behind every page. */
+export async function run(ctx: ToolContext) {
+  const id = requireDoc(ctx);
+  const [over] = await ctx.pickPdfs(false);
+  if (!over) return;
+  const v = await ctx.form(`Overlay ${over.name}`, [
+    { k: 'select', id: 'where', label: 'Put it', value: 'behind', options: [['behind', 'Behind the pages (letterhead, background)'], ['front', 'On top of the pages (stamp)']] },
+    { k: 'select', id: 'which', label: 'Pages of the overlay', value: 'first', options: [['first', 'Its first page on every page'], ['match', 'Page by page (its page 1 on page 1, and so on)']] },
+    { k: 'range', id: 'opacity', label: 'Opacity', value: 100, min: 10, max: 100, step: 5, unit: '%' },
+  ], 'Overlay');
+  if (!v) return;
+  const { overlay } = await import('../../core/pages-more');
+  await ctx.controller.apply(id, { kind: 'overlay', label: `Overlaid ${over.name}`, run: b => overlay(b, over.bytes, { behind: v.where === 'behind', matchPages: v.which === 'match', opacity: Number(v.opacity) / 100 }) });
+  ctx.toast('Overlay added. Undo takes it off.');
+}

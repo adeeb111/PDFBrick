@@ -45,7 +45,8 @@ export async function tablesToExcel(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const v = await ctx.form('Tables to Excel', [
     { k: 'select', id: 'layout', label: 'Sheets', value: 'table', options: [['table', 'One sheet per table'], ['one', 'All tables on one sheet'], ['text', 'All text, one line per row (when no tables are found)']] },
-  ], 'Make Excel file');
+    { k: 'select', id: 'as', label: 'Save as', value: 'xlsx', options: [['xlsx', 'Excel workbook (.xlsx)'], ['csv', 'CSV (one file per sheet, zipped when more than one)']] },
+  ], 'Save');
   if (!v) return;
   const d = await extract(ctx.renderer, ctx.controller.current(id).bytes, { pictures: false, pageImages: false });
   const tables = d.pages.flatMap((p, pi) => p.blocks.filter(b => b.kind === 'table').map((t, ti) => ({ name: `Page ${pi + 1}${ti ? ` (${ti + 1})` : ''}`, rows: (t as { rows: string[][] }).rows })));
@@ -54,6 +55,13 @@ export async function tablesToExcel(ctx: ToolContext) {
     if (!tables.length && v.layout !== 'text') ctx.toast('No tables were found, so every line of text went into the sheet instead.');
     sheets = [{ name: 'Text', rows: d.pages.flatMap((p, pi) => p.blocks.filter(b => b.kind === 'para').map(b => [String(pi + 1), (b as { spans: { text: string }[] }).spans.map(s => s.text).join('')])) }];
     sheets[0].rows.unshift(['Page', 'Text']);
+  }
+  if (v.as === 'csv') {
+    const cell = (c: string) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c);
+    const csv = (rows: string[][]) => new TextEncoder().encode('\ufeff' + rows.map(r => r.map(c => cell(String(c ?? ''))).join(',')).join('\r\n'));
+    await ctx.saveFiles(sheets.map(sh => ({ name: `${baseName(ctx.docName())} - ${sh.name}.csv`, bytes: csv(sh.rows), type: 'text/csv' })), `${baseName(ctx.docName())} tables.zip`);
+    ctx.toast(`Saved ${sheets.length} CSV file${sheets.length === 1 ? '' : 's'}.`);
+    return;
   }
   ctx.download(`${baseName(ctx.docName())}.xlsx`, buildXlsx(sheets, baseName(ctx.docName())), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   ctx.toast(`Excel file saved with ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}.`);
