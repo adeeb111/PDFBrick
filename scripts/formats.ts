@@ -27,7 +27,7 @@ export function siteTools(): string {
   const src = readFileSync('src/tools/registry.ts', 'utf8');
   const tools = [...src.matchAll(/t\(\{ id: '([^']+)', label: '([^']+)', group: '([^']+)', icon: '([^']+)'/g)].map(m => ({ id: m[1], label: m[2], group: m[3], icon: m[4] }));
   const attr = (x: string) => esc(x).replace(/"/g, '&quot;');
-  const li = tools.map(t => `<li class="brick" data-g="${t.group}" data-d="${attr(ABOUT[t.id] ?? '')}"><svg viewBox="0 0 24 24" aria-hidden="true">${toolIcons[t.icon] ?? ''}</svg><span>${esc(t.label)}</span></li>`);
+  const li = tools.map(t => `<li class="brick" data-id="${t.id}" data-g="${t.group}" data-d="${attr(ABOUT[t.id] ?? '')}"><a class="go" href="app/#tool=${t.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${toolIcons[t.icon] ?? ''}</svg><span>${esc(t.label)}</span></a></li>`);
   return `<!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
       <ul class="plain">
         ${li.join('\n        ')}
@@ -43,6 +43,7 @@ if (process.argv[1]?.endsWith('formats.ts')) {
   if (!/<!-- tools:start[\s\S]*?<!-- tools:end -->/.test(html)) throw new Error('site/index.html has no tools markers');
   writeFileSync(site, html.replace(/<!-- formats:start[\s\S]*?<!-- formats:end -->/, siteTable()).replace(/<!-- tools:start[\s\S]*?<!-- tools:end -->/, siteTools())
     // the tool count in the heading and the page description follows the list
+    .replace(/Search \d+ tools/, `Search ${(siteTools().match(/<li /g) ?? []).length} tools`)
     .replace(/\d+ tools, laid brick by brick/, `${(siteTools().match(/<li /g) ?? []).length} tools, laid brick by brick`)
     .replace(/\d+ PDF tools plus/, `${(siteTools().match(/<li /g) ?? []).length} PDF tools plus`));
   console.log(`${FORMATS.length} formats, ${ALL_EXTS.length} extensions written`);
