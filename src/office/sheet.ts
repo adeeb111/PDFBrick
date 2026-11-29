@@ -230,7 +230,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const png = await chartPng(svgOf(ch));
       const { saveBrick } = await import('../draw/bricks');
       const pic = { id: `DI:${Date.now().toString(36)}`, x: 40, y: 40, w: ch.w * 0.75, h: ch.h * 0.75, src: png.src,
-        ...(inProject() ? { live: { book: wbId, sheet: sheet().name, range: { ...ch.range }, chart: { type: ch.type, title: ch.title, w: ch.w, h: ch.h } } } : {}) };
+        ...(inProject() ? { live: { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { ...ch.range }, chart: { type: ch.type, title: ch.title, w: ch.w, h: ch.h } } } : {}) };
       await saveBrick(ch.title || `Chart from ${name}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [pic], frames: [], covers: [] } });
       toast(inProject() ? 'Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.' : 'Saved as a brick. In Draw, add it from Bricks to any document or slide.');
       return;
@@ -286,7 +286,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     else if (c === 'live') {
       if (!inProject()) { toast('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.'); return; }
-      const ref = { book: wbId, sheet: sheet().name, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
+      const ref = { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
       const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), sheet().styles.get(key(sel.r, sel.c))?.fmt) : '';
       void import('../draw/bricks').then(m => m.saveBrick(`${name} ${addr(sel.r, sel.c)}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [{ id: `DT:${Date.now().toString(36)}`, text, x: 40, y: 40, size: 14, live: ref }], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } }))
         .then(() => toast(`Live value ${addr(sel.r, sel.c)} saved as a brick. Add it in Draw from Bricks.`));
@@ -334,7 +334,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     m.addEventListener('click', async e => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
-      if (k === 'xlsx' && file && !(await import('./losses')).okToSave(`sheet:${file.name.replace(/\.[^.]+$/, '')}`, file.name)) return;
+      if (k === 'xlsx' && file && !(await import('./losses')).okToSaveSheet(file.bytes, file.name)) return;
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` Updated ${n} live item${n === 1 ? '' : 's'}.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

@@ -18,7 +18,7 @@ export interface DBox {
   icon?: string;
 }
 /** A Live Brick: this item shows a project workbook's cell or chart and updates with it. */
-export interface LiveRef { book: string; sheet: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: 'bar' | 'line' | 'pie'; title: string; w: number; h: number } }
+export interface LiveRef { book: string; sheet: string; /** the sheet's lasting id (a rename keeps it); older items have only the name */ sheetId?: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: 'bar' | 'line' | 'pie'; title: string; w: number; h: number } }
 export interface DText { id: string; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef }
 export interface DNote { id: string; text: string; x: number; y: number }
 export interface DLink {

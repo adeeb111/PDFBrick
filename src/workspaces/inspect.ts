@@ -1,11 +1,12 @@
 // Inspect: PDF Detective (what is inside a file), Smart compare (what changed between two
-// files or two versions), Compare files (line by line, up to six), Packets (capture headers) and Time Machine (every version of the open file, restorable).
+// files or two versions), Compare files (line by line, up to six), Packets (capture headers), Time Machine (every version
+// of the open file, restorable) and Imports (each imported file's passport: what came in and what was left out).
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 
-type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history';
+type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history' | 'imports';
 let tab: Tab = 'detective';
 let root: HTMLElement;
 let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
@@ -15,7 +16,7 @@ const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '
 export function mountInspect(el: HTMLElement) {
   root = el;
   el.innerHTML = `<div class="tabs" role="tablist" aria-label="Inspect">
-      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="files">Compare files</button><button role="tab" data-tab="packets" data-pack="network">Packets</button><button role="tab" data-tab="history">Time Machine</button></div>
+      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="files">Compare files</button><button role="tab" data-tab="packets" data-pack="network">Packets</button><button role="tab" data-tab="history">Time Machine</button><button role="tab" data-tab="imports">Imports</button></div>
     <div class="inspect"></div>`;
   el.querySelector('.tabs')!.addEventListener('click', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (t) { tab = t; draw(); } });
   draw();
@@ -35,6 +36,7 @@ function draw() {
   else if (tab === 'compare') compare(body);
   else if (tab === 'files') void import('./compare-files').then(m => m.mountFiles(body));
   else if (tab === 'packets') void import('./packets').then(m => m.mountPackets(body));
+  else if (tab === 'imports') void import('./imports').then(m => m.mountImports(body));
   else history(body);
 }
 
@@ -182,3 +184,6 @@ function history(body: HTMLElement) {
 
 /** The toolbox's "Compare two PDFs" opens this tab. */
 export function openTab(t: Tab) { tab = t; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+
+/** Opens Inspect ▸ Imports (from a toast or the status line). */
+export function showImports() { tab = 'imports'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }

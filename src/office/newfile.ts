@@ -61,7 +61,12 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   const { officeLosses, lossNote, rememberLosses } = await import('./losses');
   const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
   if (lost.length) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
-  // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet by name
+  const P = await import('../formats/passport');
+  const rep = P.newPassport(f, /\.docx$/i.test(f.name) ? 'Word document' : /\.pptx$/i.test(f.name) ? 'PowerPoint presentation' : /\.(xlsx|xlsm)$/i.test(f.name) ? 'Excel workbook' : /\.(md|markdown)$/i.test(f.name) ? 'Markdown text' : /\.json$/i.test(f.name) ? 'JSON data' : 'Table (CSV or TSV)');
+  rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? 'A Write document' : /\.pptx$/i.test(f.name) ? 'Slides' : 'Sheets';
+  if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? x : `${x} (kept in the original file only)`)));
+  P.keepPassport(rep);
+  // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
   const keep = () => { const d = controller.list().at(-1); if (d) rememberLosses(d.id, lost); };
   try {
@@ -83,8 +88,8 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       const { pptxToSlides } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
-    } else { rememberLosses(`sheet:${base}`, lost); await newSpreadsheet(f); }
-  } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
+    } else { (await import('./losses')).rememberSheetLosses(f.bytes, lost); await newSpreadsheet(f); }
+  } catch (e) { rep.failed = (await import('../formats/open')).friendly(e); toast(`${f.name} could not be opened: ${rep.failed}.`, 'bad'); }
 }
 
 /** The New menu (title bar + and the start screen). */

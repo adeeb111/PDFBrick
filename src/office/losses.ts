@@ -2,8 +2,7 @@
 // opens and again before it is saved back, so nothing is lost silently.
 import { unzipSync, strFromU8 } from 'fflate';
 
-// Keyed by the open document's id (two files of the same name keep their own warnings); a spreadsheet, which is not an
-// open document, by "sheet:" and its name
+// Keyed by the open document's id (two files of the same name keep their own warnings)
 const byDoc = new Map<string, string[]>();
 /** What we say when the file could not be looked into: never "nothing will be lost" by default. */
 export const UNCHECKED = 'parts PDFBrick could not check';
@@ -53,7 +52,16 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
 const list = (l: string[]) => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 export const lossNote = (name: string, l: string[]) => `${name} has ${list(l)}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.`;
 
-/** key: the open document's id, or "sheet:" + the spreadsheet's name. */
+// a spreadsheet is not an open document: its warning is kept with the very file it came from (two files of the same
+// name each keep their own)
+const bySheet = new WeakMap<Uint8Array, string[]>();
+export function rememberSheetLosses(file: Uint8Array, l: string[]) { if (l.length) bySheet.set(file, l); }
+export function okToSaveSheet(file: Uint8Array, shownName: string): boolean {
+  const l = bySheet.get(file);
+  return !l || confirm(`${lossNote(shownName, l)}\n\nSave anyway?`);
+}
+
+/** key: the open document's id. */
 export function rememberLosses(key: string, l: string[]) { if (l.length) byDoc.set(key, l); else byDoc.delete(key); }
 /** Before saving back to an Office format: true to go ahead. */
 export function okToSave(key: string, shownName: string): boolean {

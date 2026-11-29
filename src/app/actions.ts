@@ -28,6 +28,10 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         const { readVsdx } = await import('../draw/visio');
         const pages = readVsdx(f.bytes), skipped = pages.reduce((n, p) => n + p.skipped, 0);
         await (await import('../office/newfile')).openDrawingPages(f.name.replace(/\.vsdx$/i, '.pdf'), pages);
+        const P = await import('../formats/passport'), rep = P.newPassport(f, 'Visio drawing');
+        rep.into = 'A drawing'; rep.imported.push(`${pages.length} page${pages.length === 1 ? '' : 's'}: ${pages.map(p => p.name).slice(0, 10).join(', ')}`, `${pages.reduce((n, p) => n + p.page.boxes.length, 0)} shapes and ${pages.reduce((n, p) => n + p.page.links.length, 0)} connectors`);
+        if (skipped) rep.left.push(`${skipped} pictures in EMF or TIFF`);
+        P.keepPassport(rep);
         toast(`${f.name}: ${pages.length} page${pages.length === 1 ? '' : 's'} opened in Draw. Shapes, connectors and text are yours to edit${skipped ? `; ${skipped} item${skipped === 1 ? '' : 's'} could not be read (EMF or TIFF pictures)` : ''}.`);
       } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
       continue;

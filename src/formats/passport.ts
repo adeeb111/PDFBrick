@@ -1,0 +1,48 @@
+// File Passport: for every file opened from another format, one lasting record of what it was, what PDFBrick made of
+// it, what came in and what was left out or cut short. Toasts fade; this stays (Inspect ▸ Imports) for the session,
+// and can be copied as plain text into a ticket or a mail. The original file is never written to.
+
+export interface Passport {
+  id: string; file: string; kind: string; size: number; at: number;
+  /** where it went: a Write document, a sheet, a drawing, or a viewer only */
+  into: string;
+  facts: [string, string][];
+  imported: string[];
+  left: string[];
+  notes: string[];
+  bytes?: Uint8Array;
+  failed?: string;
+}
+
+const list: Passport[] = [];
+const MAX = 60;
+
+export function newPassport(f: { name: string; bytes: Uint8Array }, kind: string): Passport {
+  return { id: `P${Date.now().toString(36)}${list.length}`, file: f.name, kind, size: f.bytes.length, at: Date.now(), into: '', facts: [], imported: [], left: [], notes: [], bytes: f.bytes };
+}
+
+export function keepPassport(p: Passport) {
+  list.unshift(p);
+  // the bytes are kept only for the newest few (to fingerprint on request), so memory stays small
+  list.slice(8).forEach(x => { delete x.bytes; });
+  list.splice(MAX);
+  document.dispatchEvent(new CustomEvent('pdfbrick-passport'));
+}
+
+export const passports = () => list as readonly Passport[];
+
+const kb = (n: number) => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+/** The passport as plain text, for a ticket or a mail. */
+export function passportText(p: Passport, sha?: string): string {
+  const lines = [`${p.file}`, `Kind: ${p.kind}`, `Size: ${kb(p.size)}`, ...(sha ? [`SHA-256: ${sha}`] : []), `Opened: ${new Date(p.at).toLocaleString()}`];
+  if (p.failed) lines.push(`Could not be opened: ${p.failed}`);
+  else lines.push(`Opened as: ${p.into}`, 'Original: not changed (what you save is a new file)');
+  for (const [k, v] of p.facts) lines.push(`${k}: ${v}`);
+  if (p.imported.length) lines.push('', 'Came in:', ...p.imported.map(x => `- ${x}`));
+  if (p.left.length) lines.push('', 'Left out or cut short:', ...p.left.map(x => `- ${x}`));
+  if (p.notes.length) lines.push('', 'Notes:', ...p.notes.map(x => `- ${x}`));
+  return lines.join('\n');
+}
+
+export { kb as sizeText };
