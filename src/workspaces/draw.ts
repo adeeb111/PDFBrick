@@ -894,8 +894,9 @@ function ltPicker(cur: string | undefined, forNew: boolean) {
     <p class="hint">${forNew ? 'Pick one, then draw lines between boxes. Pick it again to go back to plain lines.' : 'What this line carries. Its colour, dash and weight follow.'}</p>
     ${LINK_GROUPS.map(g => `<p class="ltgrp">${g}</p><div class="ltgrid">${LINK_TYPES.filter(t => t.group === g).map(t => `<button class="ltbtn" data-lt="${t.id}" aria-pressed="${cur === t.id}">${swatch(t)}<span>${esc(t.name)}</span></button>`).join('')}</div>`).join('')}
     ${!forNew && cur ? '<button class="lnk ltclear" data-lt="">Plain line</button>' : ''}
-    ${used ? `<label class="layer"><input type="checkbox" data-legend ${p.legend ? 'checked' : ''}> Legend on the page</label>${p.legend ? `<div class="frow">Legend at <div class="seg" role="radiogroup">${([['bl', 'Bottom left'], ['br', 'Bottom right'], ['tr', 'Top right']] as const).map(([v, l]) => `<button role="radio" data-legat="${v}" aria-checked="${legendCorner(p) === v}">${l}</button>`).join('')}</div></div>` : ''}` : ''}</div>`;
+    ${used ? legendControls(p) : ''}</div>`;
 }
+const legendControls = (p: DPage) => `<label class="layer"><input type="checkbox" data-legend ${p.legend ? 'checked' : ''}> Legend of link types on the page</label>${p.legend ? `<div class="frow">Legend at <div class="seg" role="radiogroup">${([['bl', 'Left', 'Bottom left corner'], ['br', 'Right', 'Bottom right corner'], ['tr', 'Top', 'Top right corner']] as const).map(([v, l, t]) => `<button role="radio" data-legat="${v}" title="${t}" aria-label="${t}" aria-checked="${legendCorner(p) === v}">${l}</button>`).join('')}</div></div>` : ''}`;
 const LEG_W = 170;
 const legendSpot = (p: DPage, at: 'bl' | 'br' | 'tr') => {
   const h = 12 + usedTypes(p).length * 18, m = 28;
@@ -953,7 +954,7 @@ function panel() {
       <div class="frow">New lines <div class="seg" role="radiogroup"><button role="radio" data-newroute="0" aria-checked="${!ui.elbow}">Straight</button><button role="radio" data-newroute="1" aria-checked="${ui.elbow}">Right-angle</button></div></div>
       ${ui.sel.size > 1 ? `<div class="frow">Size <span class="stepper"><button class="secondary press" data-scale="0.9">Smaller</button><button class="secondary press" data-scale="1.1">Larger</button></span></div>` : ''}
       ${inkSel.length ? `<button class="secondary press" data-hw ${hwSupported() ? '' : 'disabled'}>Turn handwriting into text</button>${hwSupported() ? '' : '<p class="hint">Handwriting recognition is not offered by this computer.</p>'}` : ''}
-      ${ui.tool === 'line' ? ltPicker(ui.lt, true) : ui.sel.size > 1 && p.links.some(l => ui.sel.has(l.id)) ? ltPicker(undefined, false) : ''}
+      ${ui.tool === 'line' ? ltPicker(ui.lt, true) : ui.sel.size > 1 && p.links.some(l => ui.sel.has(l.id)) ? ltPicker(undefined, false) : usedTypes(p).length ? `<div class="ltpick" data-pack="network">${legendControls(p)}</div>` : ''}
       <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : ui.tool === 'paint' ? (ui.fmt ? 'Click items to paint the picked-up format on. Locked items are skipped. Esc stops.' : 'Click an item to pick up its format.') : 'Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, K wireless, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.'}</p></section>`;
   }
   const dirty = drawings.isDirty(docId());
