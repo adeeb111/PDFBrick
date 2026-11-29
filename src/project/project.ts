@@ -42,7 +42,7 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
   const wb = project?.books.find(b => b.id === ref.book); if (!wb) return null;
   // a sheet that is gone (renamed or deleted) is a broken link: the item keeps its last value and is reported, never
   // filled from another sheet
-  const sheet = (ref.sheetId ? wb.book.find(s => s.id === ref.sheetId) : undefined) ?? wb.book.find(s => s.name === ref.sheet) ?? (ref.sheet ? undefined : wb.book[0]);
+  const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show } = await import('../office/formula');
   const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => wb.book.map(b => b.name) });
@@ -53,6 +53,14 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
   for (let r = ref.range.r; r <= ref.range.r2; r++) { const row: string[] = []; for (let c = ref.range.c; c <= ref.range.c2; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c)) : ''); cells.push(row); }
   const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
   return { src: (await chartPng(chartSvg(ref.chart.type, chartData(cells, num), ref.chart.title, ref.chart.w, ref.chart.h))).src };
+}
+
+/** The sheet a live item shows. An item made since sheets have lasting ids is found by its id only: a sheet deleted
+ *  and another made with the same name is a different sheet, so the item reports a broken link rather than showing it.
+ *  The name is used only for items from before ids, or for a workbook whose sheets have no ids yet. */
+export function findSheet(wb: Workbook, ref: LiveRef) {
+  if (ref.sheetId && wb.book.some(s => s.id)) return wb.book.find(s => s.id === ref.sheetId);
+  return wb.book.find(s => s.name === ref.sheet) ?? (ref.sheet ? undefined : wb.book[0]);
 }
 
 /** A live item's state against its workbook now: the same, changed (an update waits), or broken (its sheet is gone). */
@@ -74,6 +82,7 @@ export function liveWhere(ref: LiveRef): string {
 
 // updates that wait for a yes: a workbook changed, and items showing it would change with it
 let pending: { book: string; n: number } | null = null;
+// (book is how the banner names where the newer values come from: one workbook, or a project's workbooks)
 export const pendingLive = () => pending;
 function liveBanner() {
   const slot = document.querySelector<HTMLElement>('.live-slot'); if (!slot) return;
@@ -131,9 +140,12 @@ export async function saveProject() {
   // a project that would not open again is never saved
   const zipped = zipSync(files, { level: 6 });
   const bad = checkArchive(zipped);
-  const back = bad ? null : unzipSync(zipped);
-  const m = back ? readManifest(JSON.parse(strFromU8(back['manifest.json']))) : 'it could not be packed';
-  const missing = typeof m === 'string' ? m : [...m.docs.map(d => d.file), ...m.books.map(b => b.file)].find(f => !back![f]);
+  // only the contents list is unpacked again (the documents are not): the list is read the way opening reads it, and
+  // every part it names must be in the archive's own directory
+  const names = new Set<string>();
+  const back = bad ? null : unzipSync(zipped, { filter: f => { names.add(f.name); return f.name === 'manifest.json'; } });
+  const m = back?.['manifest.json'] ? readManifest(JSON.parse(strFromU8(back['manifest.json']))) : 'it could not be packed';
+  const missing = typeof m === 'string' ? m : [...m.docs.map(d => d.file), ...m.books.map(b => b.file)].find(f => !names.has(f));
   if (bad || typeof m === 'string' || missing) { toast(`The project was not saved: ${bad ?? (typeof m === 'string' ? m : `${missing} did not pack`)}. Your open files are unchanged.`, 'bad'); return; }
   download(`${p.name}.brick`, zipped, 'application/zip');
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
@@ -163,15 +175,34 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
     try { books.push({ id: b.id, name: b.name, book: bookFromJson(JSON.parse(strFromU8(bytes))) }); }
     catch { problems.push(`${b.name} (damaged)`); }
   }
-  const docs = m.docs.filter(d => { if (z[d.file]) return true; problems.push(`${d.name} (missing)`); return false; }).map(d => ({ name: d.name, bytes: z[d.file] }));
-  let story: unknown = null;
-  if (m.story) { if (z['story.json']) { try { story = JSON.parse(strFromU8(z['story.json'])); } catch { problems.push('the story (damaged)'); } } else problems.push('the story (missing)'); }
-  project = { name: (m.name || file.name).replace(/\.brick$/i, ''), books };
-  if (story) { const s = await import('../story/model'); try { await s.keepStory(s.cleanStory(story)); } catch { problems.push('the story (damaged)'); } }
+  // a document must at least be a PDF: the bytes start %PDF (a part renamed docs/1.pdf is not trusted on its name)
+  const isPdf = (b: Uint8Array) => b.length > 8 && new TextDecoder('latin1').decode(b.subarray(0, 1024)).includes('%PDF-');
+  const docs = m.docs.filter(d => {
+    if (!z[d.file]) { problems.push(`${d.name} (missing)`); return false; }
+    if (!isPdf(z[d.file])) { problems.push(`${d.name} (damaged)`); return false; }
+    return true;
+  }).map(d => ({ name: d.name, bytes: z[d.file] }));
+  const S = await import('../story/model');
+  let story: ReturnType<typeof S.cleanStory> | null = null;
+  if (m.story) {
+    if (!z['story.json']) problems.push('the story (missing)');
+    else { try { story = S.cleanStory(JSON.parse(strFromU8(z['story.json']))); } catch { problems.push('the story (damaged)'); } }
+  }
+  const name = (m.name || file.name).replace(/\.brick$/i, '');
+  // nothing has changed yet. A project with parts that could not be read is opened only if the person says so, and
+  // then it says what was left out; an empty one is not opened at all
+  if (!docs.length && !books.length && !story) { no(problems.length ? `none of its parts could be read (${problems.slice(0, 3).join(', ')})` : 'it is empty'); return; }
+  if (problems.length && !confirm(`${file.name} is damaged. These parts cannot be read:\n\n${problems.slice(0, 8).join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}\n\nOpen the rest of the project? Cancel leaves everything as it is now.`)) return;
+  // committed: from here the project is replaced as a whole
+  project = { name, books };
+  if (story) await S.keepStory(story);
   const { openFiles } = await import('../app/actions');
   if (docs.length) await openFiles(docs);
   changed();
-  await refreshLive();
+  // live items keep the values they were saved with; if the workbooks say otherwise, the banner asks
+  const waiting = await refreshLive(undefined, false);
+  pending = waiting ? { book: `the workbooks in ${name}`, n: waiting } : null;
+  liveBanner();
   toast(`Opened project ${project.name}: ${docs.length} file${docs.length === 1 ? '' : 's'}, ${project.books.length} workbook${project.books.length === 1 ? '' : 's'}.`);
   // what could not be opened is said plainly, never skipped in silence
   if (problems.length) setTimeout(() => toast(`Not opened from the project: ${problems.slice(0, 5).join(', ')}${problems.length > 5 ? ` and ${problems.length - 5} more` : ''}.`, 'bad'), 500);
