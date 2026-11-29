@@ -1,248 +1,425 @@
-// Terminal: a panel at the bottom of the window where PDF work is typed instead of clicked.
-// It runs PDFBrick's own commands only, never Windows commands, so it is safe on any PC.
+// Terminal: a shell panel in the window, docked at the bottom or on the right, one pane or two side by side.
+// The language is sh (pipes, variables, if/for/while, functions, $( ), > files), the text tools are AdeeboShell's
+// (grep sed awk sort uniq cut find xargs… see builtins.ts), and the PDF work is typed as commands too (rotate, delete,
+// extract, merge…). It never runs Windows programs and never reaches the PC's folders: /files holds the open documents
+// as text, read-only, and ~ is the Terminal's own folder, kept on this computer.
 import { esc } from '../app/dom';
 import { parsePages } from '../app/form';
 import { state, controller, renderer, refresh } from '../app/state';
 import { rotate, deletePages, reverse, extract } from '../core/ops';
 import { drawings } from '../draw/store';
 import { findTools } from '../tools/registry';
-import { tokenize, globMatch, parseSed, pattern, commonStart, b64enc, b64dec, regexMatches } from './parse';
+import { parseSed, regexMatches, commonStart } from './parse';
 import { replaceInPage } from '../text/replace';
+import { Shell, BUILTINS, ShError, type Io, type AppCmd } from './sh';
+import './builtins';
+import { Folders, type OpenFiles } from './vfs';
 
-type Out = (html: string, kind?: 'err' | 'dim') => void;
-interface Cmd { usage: string; help: string; run(args: string[], out: Out): Promise<void> | void }
+const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
+type Layout = { dock: 'bottom' | 'right'; h: number; w: number; split: boolean };
+let layout: Layout = { dock: 'bottom', h: 260, w: 520, split: false };
+try { layout = { ...layout, ...JSON.parse(localStorage.getItem(LKEY) || '{}') }; } catch { /* defaults */ }
+const saveLayout = () => { try { localStorage.setItem(LKEY, JSON.stringify(layout)); } catch { /* not fatal */ } };
 
-const HKEY = 'pdfbrick.terminal.history';
-let panel: HTMLElement | null = null, history: string[] = [], hpos = 0;
+let history: string[] = [];
 try { history = JSON.parse(localStorage.getItem(HKEY) || '[]'); } catch { history = []; }
 
-const active = () => { if (!state.activeDoc) throw new Error('No file is open. Open one with: open'); return state.activeDoc; };
-const pagesOf = (spec: string | undefined, id: string) => {
-  const n = controller.current(id).pageCount;
-  if (!spec) throw new Error('Say which pages, for example 3-5 or 1,4.');
-  return parsePages(spec, n);
-};
+// ---------------------------------------------------------------- the open files, as /files
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : /(ch|sh|s|x)$/.test(w) ? 'es' : 's'}`;
-/** Open files whose names match the words (with * and ?). */
-function docsMatching(words: string[]) {
-  const docs = controller.list();
-  if (!words.length) return state.activeDoc ? docs.filter(d => d.id === state.activeDoc) : docs;
-  const out = docs.filter(d => words.some(w => globMatch(w, d.name)));
-  if (!out.length) throw new Error(`No open file matches ${words.join(' ')}. Type ls to see open files.`);
-  return out;
+/** File names as they appear in /files: unique, so two "scan.pdf" become scan.pdf and scan (2).pdf. */
+function fileNames(): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const d of controller.list()) {
+    let n = d.name.replace(/\//g, '∕'), k = 2;
+    while (m.has(n)) n = d.name.replace(/(\.[^.]*)?$/, ` (${k++})$1`);
+    m.set(n, d.id);
+  }
+  return m;
 }
-/** Text typed in PDFBrick (documents, text boxes) is laid onto the pages first, as Save does. */
 async function settled(id: string) {
   if (!drawings.isDirty(id)) return;
   const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true);
 }
+const textCache = new Map<string, { rev: number; pages: string[] }>();
 async function pageTexts(id: string) {
   await settled(id);
-  const rev = controller.current(id); await renderer.sync(id, rev.id, rev.bytes);
+  const rev = controller.current(id), hit = textCache.get(id);
+  if (hit && hit.rev === rev.id) return hit.pages;
+  await renderer.sync(id, rev.id, rev.bytes);
+  const pages: string[] = [];
+  for (let i = 0; i < rev.pageCount; i++) pages.push(await renderer.pageText(id, i));
+  textCache.set(id, { rev: rev.id, pages });
+  return pages;
+}
+const openFiles: OpenFiles = {
+  names: () => [...fileNames().keys()],
+  // like pdftotext: one page after another, a form feed between pages
+  async text(name) { const id = fileNames().get(name); if (!id) return null; return (await pageTexts(id)).map(t => t.replace(/\s+$/, '') + '\n').join('\f'); },
+  size(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes.length : 0; },
+  time() { return Date.now(); },
+  bytes(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes : null; },
+};
+const fs = new Folders(openFiles, data => { try { localStorage.setItem(FKEY, data); } catch { /* full */ } });
+try { fs.load(localStorage.getItem(FKEY)); } catch { /* none */ }
+if (!fs.home.size || !fs.home.has('/home/readme.txt')) void fs.write('/home/readme.txt', 'This is ~, the Terminal\'s own folder. Files you make here stay on this computer.\n/files holds the open documents as text (read-only).\nTry:  ls /files   grep -i total /files/*   help\n');
+
+// ---------------------------------------------------------------- PDF commands
+const active = () => { if (!state.activeDoc) throw new ShError('no file is open (open one with: open)'); return state.activeDoc; };
+/** Open files named by the words (with * and ?, or /files/… paths), or the one in view. */
+function docsNamed(words: string[], sh: Shell) {
+  const names = fileNames();
+  if (!words.length) return state.activeDoc ? [state.activeDoc] : [];
   const out: string[] = [];
-  for (let i = 0; i < rev.pageCount; i++) out.push(await renderer.pageText(id, i));
+  for (const w of words) {
+    const base = sh.path(w).startsWith('/files/') ? sh.path(w).slice(7) : w;
+    const re = new RegExp(`^${base.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i');
+    for (const [n, id] of names) if (re.test(n) && !out.includes(id)) out.push(id);
+  }
+  if (!out.length) throw new ShError(`no open file matches ${words.join(' ')} (ls /files lists them)`);
   return out;
 }
+const pagesOf = (spec: string | undefined, id: string) => {
+  if (!spec) throw new ShError('say which pages, for example 3-5 or 1,4');
+  try { return parsePages(spec, controller.current(id).pageCount); } catch (e) { throw new ShError((e as Error).message); }
+};
+const app: Record<string, { cmd: AppCmd; help: string; usage: string }> = {};
+const def = (name: string, usage: string, help: string, cmd: AppCmd) => { app[name] = { cmd, usage, help }; };
 
+def('open', 'open [name]', 'Shows an open file, or chooses files to open.', async (a, io, sh) => {
+  if (!a.length) { const { openFiles: pick } = await import('../app/actions'); await pick(); return 0; }
+  const [id] = docsNamed(a, sh); const { switchDoc } = await import('../app/actions'); switchDoc(id); io.out(`showing ${controller.get(id).name}\n`); return 0;
+});
+def('info', 'info [file]', 'Name, pages, size and whether it is saved.', async (a, io, sh) => {
+  for (const id of a.length ? docsNamed(a, sh) : [active()]) { const d = controller.get(id), r = controller.current(id); io.out(`${d.name}\n  ${plural(r.pageCount, 'page')}, ${(r.bytes.length / 1048576).toFixed(2)} MB, ${controller.isDirty(id) || drawings.isDirty(id) ? 'not saved' : 'saved'}\n`); }
+  return 0;
+});
+def('pages', 'pages', 'How many pages the file in view has, and their size.', async (_a, io) => {
+  const id = active(), r = controller.current(id), l = await renderer.sync(id, r.id, r.bytes), sizes = new Map<string, number>();
+  for (const p of l.doc.pages) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
+  io.out(`${plural(r.pageCount, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}\n`); return 0;
+});
+def('rotate', 'rotate pages 90|180|270', 'Turns pages of the file in view clockwise.', async (a, io) => {
+  const id = active(), deg = Number(a[1]);
+  if (![90, 180, 270].includes(deg)) throw new ShError('say how far: 90, 180 or 270, for example rotate 3-5 90');
+  const p = pagesOf(a[0], id); await controller.apply(id, rotate(p, deg as 90)); io.out(`rotated ${plural(p.length, 'page')}\n`); return 0;
+});
+def('delete', 'delete pages', 'Removes pages from the file in view (undo brings them back).', async (a, io) => {
+  const id = active(), p = pagesOf(a[0], id);
+  if (p.length >= controller.current(id).pageCount) throw new ShError('that would remove every page');
+  await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}; undo brings them back\n`); return 0;
+});
+def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
+  const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o'), name = o >= 0 && a[o + 1] ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
+  await settled(id);
+  const bytes = await extract(controller.current(id).bytes, p);
+  const { openFiles: add } = await import('../app/actions'); await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }]);
+  const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
+  io.out(`copied ${plural(p.length, 'page')} into ${name}\n`); return 0;
+});
+def('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
+def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file.', async (a, io, sh) => {
+  const o = a.indexOf('-o'), name = o >= 0 ? a[o + 1] : '', words = a.filter((_, i) => i !== o && i !== o + 1);
+  if (!name) throw new ShError('name the new file with -o, for example merge *.pdf -o all.pdf');
+  if (!words.length) throw new ShError('say which open files to combine, for example merge *.pdf -o all.pdf');
+  const ids = docsNamed(words, sh);
+  const { PDFDocument } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  for (const id of ids) { sh.tick(); await settled(id); const src = await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false }); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
+  const { openFiles: add } = await import('../app/actions'); await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes: await doc.save() }]);
+  const n = controller.list().at(-1); if (n) n.savedRevisionId = null;
+  io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(doc.getPageCount(), 'page')})\n`); return 0;
+});
+def('undo', 'undo', 'Undoes the last page change.', async (_a, io) => { controller.undo(active()); io.out('undone\n'); return 0; });
+def('redo', 'redo', 'Does it again.', async (_a, io) => { controller.redo(active()); io.out('redone\n'); return 0; });
+def('save', 'save', 'Saves the file in view (like Ctrl+S).', async () => { const { saveActive } = await import('../app/actions'); await saveActive(); return 0; });
+def('tool', 'tool name', 'Opens any tool, for example tool compress.', async (a, io) => {
+  const [t] = findTools(a.join(' ')); if (!t) throw new ShError('no tool by that name; try part of it, for example tool ocr');
+  io.out(`opening ${t.label}…\n`); const { runTool } = await import('../app/actions'); await runTool(t.id); return 0;
+});
+def('go', 'go home|edit|draw|tools|inspect', 'Switches to a workspace.', async a => {
+  const ws = a[0] as typeof state.workspace;
+  if (!['home', 'edit', 'draw', 'tools', 'inspect'].includes(ws)) throw new ShError('choose home, edit, draw, tools or inspect');
+  state.workspace = ws; refresh('chrome', 'workspace', 'doc'); return 0;
+});
+def('story', 'story', 'Opens Story.', async () => { (await import('../story/editor')).openStory(); return 0; });
+def('hash', 'hash [file]', 'SHA-256, SHA-1 and MD5 of an open file as saved bytes.', async (a, io, sh) => {
+  const { fingerprints } = await import('../inspect/hash');
+  for (const id of a.length ? docsNamed(a, sh) : [active()]) {
+    const f = await fingerprints(controller.current(id).bytes);
+    io.out(`${controller.get(id).name}${controller.isDirty(id) || drawings.isDirty(id) ? ' (not saved yet: this changes when you save)' : ''}\n${Object.entries(f).map(([k, v]) => `  ${k.padEnd(8)}${v}`).join('\n')}\n`);
+  }
+  return 0;
+});
+def('regex', 'regex /pattern/flags text', 'Tests a regular expression: each match and its groups.', async (a, io) => {
+  if (a.length < 2) throw new ShError('write regex \'/vlan (\\d+)/g\' "vlan 100 vlan 200"');
+  const text = a.slice(1).join(' '), hits = regexMatches(a[0], text);
+  if (!hits.length) { io.out('no match\n'); return 1; }
+  io.out(hits.map((h, i) => `${String(i + 1).padStart(3)}  at ${h.at}  ${JSON.stringify(h.match)}${h.groups.length ? `  ${h.groups.map((g, k) => `$${k + 1}=${JSON.stringify(g)}`).join(' ')}` : ''}${Object.keys(h.named).length ? `  ${Object.entries(h.named).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')}` : ''}`).join('\n') + '\n');
+  return 0;
+});
+def('clear', 'clear', 'Clears this pane (Ctrl+L).', async (_a, io) => { io.out('\x1bc'); return 0; });
+def('nano', 'nano file', 'Edits a text file: Ctrl+S saves, Ctrl+X closes. Open files open read-only.', async (a, _io, sh) => {
+  if (!a[0]) throw new ShError('say which file, for example nano notes.txt');
+  const p = sh.path(a[0]), text = (await sh.fs.read(p)) ?? '';
+  if (await sh.fs.isDir(p)) throw new ShError(`${a[0]} is a folder`);
+  await editor(sh, p, text, false); return 0;
+});
+def('less', 'less file  (or … | less)', 'Shows text a screen at a time: arrows and Page keys scroll, / finds, q closes.', async (a, io, sh) => {
+  const p = a[0] ? sh.path(a[0]) : '';
+  const text = a[0] ? await sh.fs.read(p) : io.stdin;
+  if (text === null) throw new ShError(a[0] ? `${a[0]}: no such file` : 'give a file, or pipe something in: grep -r x | less');
+  await editor(sh, p || '(piped text)', text, true); return 0;
+});
+BUILTINS.more = (args, io, sh) => app.less.cmd(args, io, sh);
+// the old way of working, when grep, wc, sed and cat are given no file and nothing is piped in
+def('grepdocs', '', '', async (a, io) => {
+  const ic = a[0] === '-i', pat = ic ? a[1] : a[0];
+  let re: RegExp; try { re = new RegExp(pat, ic ? 'i' : ''); } catch { re = new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), ic ? 'i' : ''); }
+  let hits = 0;
+  for (const [name, id] of fileNames()) (await pageTexts(id)).forEach((t, p) => t.split(/\r?\n/).forEach(line => { if (re.test(line)) { hits++; io.out(`${name}:p${p + 1}: ${line}\n`); } }));
+  if (!hits) io.err('not found in the open files\n');
+  return hits ? 0 : 1;
+});
+def('wcdoc', '', '', async (_a, io) => {
+  const t = await pageTexts(active()), all = t.join('\n');
+  io.out(`${plural(t.length, 'page')}, ${plural((all.match(/\S+/g) ?? []).length, 'word')}, ${plural(all.replace(/\s/g, '').length, 'character')}\n`); return 0;
+});
+def('page', '', '', async (a, io) => { const id = active(), [p] = pagesOf(a[0], id), t = (await pageTexts(id))[p]; if (!t.trim()) { io.err('this page has no text: scanned pages need Make searchable (OCR) first\n'); return 1; } io.out(t.replace(/\s*$/, '\n')); return 0; });
+def('seddoc', '', '', async (a, io) => {
+  const id = active(); let find: RegExp, replace: string;
+  try { ({ find, replace } = parseSed(a[0])); } catch (e) { throw new ShError((e as Error).message); }
+  let n = 0;
+  for (const [i, pg] of drawings.allPages(id)) { const next = structuredClone(pg), k = replaceInPage(next, find, replace); if (k) { n += k; drawings.change(id, i, q => Object.assign(q, next)); } }
+  if (n) { refresh('doc'); io.out(`replaced ${plural(n, 'match')} in the text you typed in PDFBrick; Ctrl+Z in Edit or Draw goes back\n`); return 0; }
+  const inPdf = (await pageTexts(id)).reduce((c, t) => c + (t.match(new RegExp(find.source, find.flags.includes('i') ? 'gi' : 'g'))?.length ?? 0), 0);
+  io.err(inPdf ? `found ${plural(inPdf, 'match')} in the PDF's own text; that text is changed a line at a time in Edit (click a line and type)\n` : 'not found\n');
+  return 1;
+});
 
-/** Commands of the Developer pack: listed and run only when the pack is on. */
-const DEV = ['hash', 'base64', 'regex'];
+// ---------------------------------------------------------------- panel
+interface Pane { el: HTMLElement; sh: Shell; out: HTMLElement; input: HTMLInputElement; busy: boolean; hpos: number }
+let panel: HTMLElement | null = null;
+const panes: Pane[] = [];
 
-const CMDS: Record<string, Cmd> = {
-  help: { usage: 'help [command]', help: 'Lists commands, or explains one.', run(a, out) {
-    if (a[0] && CMDS[a[0]]) { out(`<b>${esc(CMDS[a[0]].usage)}</b>  ${esc(CMDS[a[0]].help)}`); return; }
-    out(Object.entries(CMDS).filter(([k]) => !DEV.includes(k) || state.prefs.packDev === 'on').map(([, c]) => `<span class="tu">${esc(c.usage)}</span>${esc(c.help)}`).join('\n'));
-    out('Pages are written like 3, 2-5 or 1,4,7. Up and Down bring back earlier commands; Tab completes.', 'dim');
-  } },
-  ls: { usage: 'ls', help: 'Lists the open files. * marks the one in view.', run(_a, out) {
-    const docs = controller.list();
-    if (!docs.length) { out('No files are open. Type open to choose some.', 'dim'); return; }
-    out(docs.map((d, i) => `${d.id === state.activeDoc ? '*' : ' '} ${String(i + 1).padStart(2)}  ${esc(d.name)}  <span class="dim">${plural(controller.current(d.id).pageCount, 'page')}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? ', not saved' : ''}</span>`).join('\n'));
-  } },
-  open: { usage: 'open [name]', help: 'Switches to an open file, or chooses files to open.', async run(a, out) {
-    if (!a.length) { const { openFiles } = await import('../app/actions'); await openFiles(); return; }
-    const [d] = docsMatching(a); const { switchDoc } = await import('../app/actions'); switchDoc(d.id); out(`Showing ${esc(d.name)}.`, 'dim');
-  } },
-  info: { usage: 'info', help: 'Name, pages, size and whether it is saved.', run(_a, out) {
-    const id = active(), d = controller.get(id), r = controller.current(id);
-    out(`${esc(d.name)}\n${plural(r.pageCount, 'page')}, ${(r.bytes.length / 1048576).toFixed(2)} MB, ${controller.isDirty(id) || drawings.isDirty(id) ? 'not saved' : 'saved'}`);
-  } },
-  grep: { usage: 'grep [-i] text [files]', help: 'Finds text in open files and shows each line it is on.', async run(a, out) {
-    const ic = a[0] === '-i'; if (ic) a = a.slice(1);
-    if (!a.length) throw new Error('Say what to find, for example: grep -i invoice');
-    const re = pattern(a[0], ic), docs = docsMatching(a.slice(1).length ? a.slice(1) : controller.list().map(d => d.name));
-    let hits = 0;
-    for (const d of docs) {
-      const texts = await pageTexts(d.id);
-      texts.forEach((t, p) => t.split(/\r?\n/).forEach(line => {
-        if (!re.test(line) || hits >= 200) return;
-        hits++;
-        const m = line.match(re)!, at = m.index ?? 0;
-        out(`<span class="dim">${esc(d.name)}  p${p + 1}</span>  ${esc(line.slice(0, at))}<mark>${esc(m[0])}</mark>${esc(line.slice(at + m[0].length))}`);
-      }));
-    }
-    out(hits ? `${plural(hits, 'line')}${hits >= 200 ? ' (first 200 shown)' : ''}.` : 'Not found.', 'dim');
-  } },
-  cat: { usage: 'cat -p N', help: 'Shows the text of one page.', async run(a, out) {
-    const id = active(), i = a.indexOf('-p'), spec = i >= 0 ? a[i + 1] : a[0];
-    const [p] = pagesOf(spec, id);
-    const t = (await pageTexts(id))[p];
-    out(t.trim() ? esc(t) : 'This page has no text. Scanned pages need Make searchable (OCR) first.', t.trim() ? undefined : 'dim');
-  } },
-  wc: { usage: 'wc', help: 'Counts pages, words and characters.', async run(_a, out) {
-    const id = active(), texts = await pageTexts(id), all = texts.join('\n');
-    out(`${plural(texts.length, 'page')}, ${plural((all.match(/\S+/g) ?? []).length, 'word')}, ${plural(all.replace(/\s/g, '').length, 'character')}`);
-  } },
-  pages: { usage: 'pages', help: 'How many pages, and their size.', async run(_a, out) {
-    const id = active(), r = controller.current(id); const l = await renderer.sync(id, r.id, r.bytes);
-    const sizes = new Map<string, number>();
-    for (const p of l.doc.pages) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
-    out(`${plural(r.pageCount, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}`);
-  } },
-  rotate: { usage: 'rotate pages 90|180|270', help: 'Turns pages clockwise.', async run(a, out) {
-    const id = active(), deg = Number(a[1]);
-    if (![90, 180, 270].includes(deg)) throw new Error('Say how far: 90, 180 or 270, for example rotate 3-5 90.');
-    const p = pagesOf(a[0], id); await controller.apply(id, rotate(p, deg as 90)); out(`Rotated ${plural(p.length, 'page')}.`);
-  } },
-  rm: { usage: 'rm pages', help: 'Removes pages. undo brings them back.', async run(a, out) {
-    const id = active(), p = pagesOf(a[0], id);
-    if (p.length >= controller.current(id).pageCount) throw new Error('That would remove every page.');
-    await controller.apply(id, deletePages(p)); out(`Removed ${plural(p.length, 'page')}. Type undo to bring them back.`);
-  } },
-  extract: { usage: 'extract pages [-o name.pdf]', help: 'Copies pages into a new file (opens as a tab).', async run(a, out) {
-    const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o'), name = o >= 0 && a[o + 1] ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
-    await settled(id);
-    const bytes = await extract(controller.current(id).bytes, p);
-    const { openFiles } = await import('../app/actions'); await openFiles([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }]);
-    const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
-    out(`Copied ${plural(p.length, 'page')} into ${esc(name)}.`);
-  } },
-  reverse: { usage: 'reverse', help: 'Puts the pages in the opposite order.', async run(_a, out) {
-    const id = active(); await controller.apply(id, reverse(controller.current(id).pageCount)); out('Reversed the page order.');
-  } },
-  merge: { usage: 'merge files -o name.pdf', help: 'Combines open files (names can use * and ?) into a new file.', async run(a, out) {
-    const o = a.indexOf('-o'), name = o >= 0 ? a[o + 1] : '', words = a.filter((_, i) => i !== o && i !== o + 1);
-    if (!name) throw new Error('Name the new file with -o, for example merge *.pdf -o all.pdf');
-    if (!words.length) throw new Error('Say which open files to combine, for example merge *.pdf -o all.pdf');
-    const docs = docsMatching(words);
-    const { PDFDocument } = await import('pdf-lib');
-    const doc = await PDFDocument.create();
-    for (const d of docs) { await settled(d.id); const src = await PDFDocument.load(controller.current(d.id).bytes, { updateMetadata: false }); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
-    const { openFiles } = await import('../app/actions'); await openFiles([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes: await doc.save() }]);
-    const n = controller.list().at(-1); if (n) n.savedRevisionId = null;
-    out(`Merged ${plural(docs.length, 'file')} into ${esc(name)} (${plural(doc.getPageCount(), 'page')}).`);
-  } },
-  sed: { usage: 'sed s/old/new/[g]', help: 'Replaces text in documents and text boxes made in PDFBrick.', async run(a, out) {
-    const id = active(), { find, replace } = parseSed(a.join(' '));
-    const count = { n: 0 };
-    for (const [i, p] of drawings.allPages(id)) {
-      const next = structuredClone(p), n = replaceInPage(next, find, replace);
-      if (n) { count.n += n; drawings.change(id, i, q => Object.assign(q, next)); }
-    }
-    if (count.n) { refresh('doc'); out(`Replaced ${plural(count.n, 'match')}. Type undo in Edit or Draw (Ctrl+Z) to go back.`); }
-    const inPdf = (await pageTexts(id)).reduce((n, t) => n + (t.match(new RegExp(find.source, find.flags.includes('i') ? 'gi' : 'g'))?.length ?? 0), 0);
-    if (inPdf && !count.n) out(`Found ${plural(inPdf, 'match')} in the PDF's own text. That text is changed one line at a time in Edit: click a line and type.`, 'dim');
-    else if (!count.n) out('Not found.', 'dim');
-  } },
-  hash: { usage: 'hash [name] | hash -t text', help: 'SHA-256, SHA-1 and MD5 of an open file, or of some text.', async run(a, out) {
-    const { fingerprints } = await import('../inspect/hash');
-    let label: string, bytes: Uint8Array, note = '';
-    if (a[0] === '-t') { if (a.length < 2) throw new Error('Give the text, for example hash -t "hello"'); label = 'the text'; bytes = new TextEncoder().encode(a.slice(1).join(' ')); }
-    else { const [d] = a.length ? docsMatching(a) : [controller.get(active())]; label = d.name; bytes = controller.current(d.id).bytes; if (controller.isDirty(d.id) || drawings.isDirty(d.id)) note = ' (not saved yet, so this will change when you save)'; }
-    const f = await fingerprints(bytes);
-    out(`<span class="dim">${esc(label)}${note}</span>
-${Object.entries(f).map(([k, v]) => `${k.padEnd(8)}${v}`).join('\n')}`);
-  } },
-  base64: { usage: 'base64 enc|dec text', help: 'Turns text into Base64, or Base64 back into text.', run(a, out) {
-    const [mode, ...rest] = a, text = rest.join(' ');
-    if (!text || !['enc', 'dec', 'encode', 'decode', '-d', '-e'].includes(mode)) throw new Error('Write base64 enc "text" or base64 dec "dGV4dA=="');
-    out(esc(/^(dec|decode|-d)$/.test(mode) ? b64dec(text) : b64enc(text)));
-  } },
-  regex: { usage: 'regex /pattern/flags text', help: 'Tests a regular expression: shows each match and its groups.', run(a, out) {
-    if (a.length < 2) throw new Error('Write regex /vlan (\\d+)/g "vlan 100 vlan 200"');
-    const text = a.slice(1).join(' '), hits = regexMatches(a[0], text);
-    if (!hits.length) { out('No match.', 'dim'); return; }
-    let html = '', last = 0;
-    for (const h of hits) { html += `${esc(text.slice(last, h.at))}<mark>${esc(h.match)}</mark>`; last = h.at + h.match.length; }
-    out(html + esc(text.slice(last)));
-    out(hits.map((h, i) => `${String(i + 1).padStart(3)}  at ${h.at}  ${esc(JSON.stringify(h.match))}${h.groups.length ? `  groups: ${h.groups.map((g, k) => `$${k + 1}=${esc(JSON.stringify(g))}`).join(' ')}` : ''}${Object.keys(h.named).length ? `  ${Object.entries(h.named).map(([k, v]) => `${esc(k)}=${esc(JSON.stringify(v))}`).join(' ')}` : ''}`).join('\n'), 'dim');
-  } },
-  undo: { usage: 'undo', help: 'Undoes the last page change.', run(_a, out) { controller.undo(active()); out('Undone.', 'dim'); } },
-  redo: { usage: 'redo', help: 'Does it again.', run(_a, out) { controller.redo(active()); out('Redone.', 'dim'); } },
-  save: { usage: 'save', help: 'Saves the file in view (like Ctrl+S).', async run() { const { saveActive } = await import('../app/actions'); await saveActive(); } },
-  tool: { usage: 'tool name', help: 'Opens any tool, for example tool compress.', async run(a, out) {
-    const [t] = findTools(a.join(' '));
-    if (!t) throw new Error('No tool by that name. Type tool and part of its name, for example tool ocr.');
-    out(`Opening ${esc(t.label)}…`, 'dim'); const { runTool } = await import('../app/actions'); await runTool(t.id);
-  } },
-  go: { usage: 'go home|edit|draw|tools|inspect', help: 'Switches to a workspace.', run(a) {
-    const ws = a[0] as typeof state.workspace;
-    if (!['home', 'edit', 'draw', 'tools', 'inspect'].includes(ws)) throw new Error('Choose home, edit, draw, tools or inspect.');
-    state.workspace = ws; refresh('chrome', 'workspace', 'doc');
-  } },
-  story: { usage: 'story', help: 'Opens Story.', async run() { (await import('../story/editor')).openStory(); } },
-  history: { usage: 'history', help: 'Commands typed before.', run(_a, out) { out(history.slice(-30).map((h, i) => `${String(i + 1).padStart(3)}  ${esc(h)}`).join('\n') || 'Nothing yet.', 'dim'); } },
-  clear: { usage: 'clear', help: 'Clears this panel.', run() { panel!.querySelector('.term-out')!.innerHTML = ''; } },
+const prompt = (sh: Shell) => `${sh.cwd === '/home' ? '~' : sh.cwd.replace(/^\/home\//, '~/')}$`;
+const ICON = {
+  split: '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
+  bottom: '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/></svg>',
+  right: '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>',
+  close: '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
 
-function names(): string[] { return controller.list().map(d => (/\s/.test(d.name) ? `"${d.name}"` : d.name)); }
-
 export function toggleTerminal(force?: boolean) {
-  const app = document.querySelector('.app')!;
   const open = force ?? !panel;
-  if (!open) { panel?.remove(); panel = null; document.querySelector('[data-act="terminal"]')?.setAttribute('aria-pressed', 'false'); return; }
+  if (!open) { panel?.remove(); panel = null; panes.length = 0; document.querySelector('.app')?.classList.remove('term-right'); document.querySelector('[data-act="terminal"]')?.setAttribute('aria-pressed', 'false'); return; }
   if (!panel) {
     panel = document.createElement('section');
     panel.className = 'terminal'; panel.setAttribute('aria-label', 'Terminal');
-    panel.innerHTML = `<div class="term-head"><span>Terminal</span><span class="dim">PDFBrick commands only. Type help.</span><div class="spacer"></div><button class="iconbtn press" data-term-close aria-label="Close Terminal" title="Close (Ctrl+\`)"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <div class="term-out" role="log" aria-live="polite"></div>
-      <label class="term-in"><span aria-hidden="true">pdfbrick&gt;</span><input aria-label="Command" autocomplete="off" spellcheck="false"></label>`;
-    app.insertBefore(panel, app.querySelector('.status'));
-    wire(panel);
-    if (!history.length) print('Type help to see what you can do. Example: grep -i invoice', 'dim');
+    panel.innerHTML = `<div class="term-grip" role="separator" aria-label="Resize the Terminal" tabindex="0"></div>
+      <div class="term-head"><span>Terminal</span><span class="dim">sh with text tools and PDF commands · help lists them</span><div class="spacer"></div>
+        <button class="iconbtn press" data-term="split" aria-pressed="false" title="Two panes side by side">${ICON.split}</button>
+        <button class="iconbtn press" data-term="dock" title="">${ICON.right}</button>
+        <button class="iconbtn press" data-term="close" aria-label="Close Terminal" title="Close (Ctrl+\`)">${ICON.close}</button></div>
+      <div class="term-panes"></div>`;
+    wirePanel(panel);
+    place();
+    addPane();
+    if (layout.split) addPane();
+    paintHead();
   }
   document.querySelector('[data-act="terminal"]')?.setAttribute('aria-pressed', 'true');
-  panel.querySelector('input')!.focus();
+  panes[0]?.input.focus();
 }
 
-function print(html: string, kind?: 'err' | 'dim') {
-  const o = panel?.querySelector('.term-out'); if (!o) return;
-  const line = document.createElement('div');
-  line.className = `tl${kind ? ` ${kind}` : ''}`; line.innerHTML = html;
-  o.append(line);
-  while (o.childElementCount > 600) o.firstElementChild!.remove();
-  o.scrollTop = o.scrollHeight;
+function place() {
+  if (!panel) return;
+  const appEl = document.querySelector<HTMLElement>('.app')!, row = appEl.querySelector<HTMLElement>('.wsrow');
+  appEl.classList.toggle('term-right', layout.dock === 'right');
+  panel.dataset.dock = layout.dock;
+  if (layout.dock === 'right' && row) row.append(panel);
+  else appEl.insertBefore(panel, appEl.querySelector('.status'));
+  size();
+}
+function size() {
+  if (!panel) return;
+  const max = layout.dock === 'right' ? innerWidth - 320 : innerHeight - 220;
+  if (layout.dock === 'right') { layout.w = Math.max(300, Math.min(layout.w, max)); panel.style.width = `${layout.w}px`; panel.style.height = ''; }
+  else { layout.h = Math.max(120, Math.min(layout.h, max)); panel.style.height = `${layout.h}px`; panel.style.width = ''; }
+}
+function paintHead() {
+  if (!panel) return;
+  const s = panel.querySelector<HTMLElement>('[data-term="split"]')!, d = panel.querySelector<HTMLElement>('[data-term="dock"]')!;
+  s.setAttribute('aria-pressed', String(panes.length > 1)); s.title = panes.length > 1 ? 'Back to one pane' : 'Two panes side by side'; s.setAttribute('aria-label', s.title);
+  d.innerHTML = layout.dock === 'right' ? ICON.bottom : ICON.right; d.title = layout.dock === 'right' ? 'Dock at the bottom' : 'Dock on the right'; d.setAttribute('aria-label', d.title);
 }
 
-export async function runLine(line: string) {
-  print(`<span class="prompt">pdfbrick&gt;</span> ${esc(line)}`);
+function wirePanel(p: HTMLElement) {
+  p.querySelector('.term-head')!.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-term]')?.dataset.term;
+    if (b === 'close') toggleTerminal(false);
+    if (b === 'dock') { layout.dock = layout.dock === 'right' ? 'bottom' : 'right'; saveLayout(); place(); paintHead(); panes[0]?.input.focus(); }
+    if (b === 'split') { if (panes.length > 1) { const x = panes.pop()!; x.el.remove(); } else addPane(); layout.split = panes.length > 1; saveLayout(); paintHead(); panes.at(-1)?.input.focus(); }
+  });
+  // drag the edge to resize; arrows on the focused edge do it from the keyboard
+  const grip = p.querySelector<HTMLElement>('.term-grip')!;
+  grip.addEventListener('pointerdown', e => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); p.classList.add('dragging');
+    const x0 = e.clientX, y0 = e.clientY, w0 = layout.w, h0 = layout.h;
+    const move = (m: PointerEvent) => { if (layout.dock === 'right') layout.w = w0 + (x0 - m.clientX); else layout.h = h0 + (y0 - m.clientY); size(); };
+    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); p.classList.remove('dragging'); saveLayout(); };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
+  });
+  grip.addEventListener('keydown', e => {
+    const k: Record<string, number> = layout.dock === 'right' ? { ArrowLeft: 24, ArrowRight: -24 } : { ArrowUp: 24, ArrowDown: -24 };
+    const d = k[e.key]; if (!d) return;
+    e.preventDefault(); if (layout.dock === 'right') layout.w += d; else layout.h += d; size(); saveLayout();
+  });
+  addEventListener('resize', () => size());
+}
+
+function addPane() {
+  const el = document.createElement('div'); el.className = 'term-pane';
+  el.innerHTML = `<div class="term-out" role="log" aria-live="polite" tabindex="-1"></div>
+    <label class="term-in"><span class="term-ps"></span><input aria-label="Command" autocomplete="off" spellcheck="false"></label>`;
+  panel!.querySelector('.term-panes')!.append(el);
+  const sh = new Shell(fs, app);
+  sh.cwd = '/files'; sh.vars.set('PWD', '/files'); sh.history = history;
+  const pane: Pane = { el, sh, out: el.querySelector('.term-out')!, input: el.querySelector('input')!, busy: false, hpos: history.length };
+  panes.push(pane);
+  el.querySelector('.term-ps')!.textContent = prompt(sh);
+  wirePane(pane);
+  if (panes.length === 1) write(pane, controller.list().length ? 'ls lists the open files, help lists the commands. Try: grep -i total * | sort | uniq -c\n' : 'help lists the commands. Open a PDF and it appears in /files.\n', 'dim');
+  return pane;
+}
+
+/** Output, as text: \f between pages shows as a rule, ESC c clears the pane. */
+function write(p: Pane, s: string, kind?: 'err' | 'dim' | 'cmd') {
+  if (s.includes('\x1bc')) { p.out.textContent = ''; s = s.split('\x1bc').pop()!; if (!s) return; }
+  const parts = s.split('\f');
+  parts.forEach((t, i) => {
+    if (i) { const hr = document.createElement('div'); hr.className = 'term-page'; p.out.append(hr); }
+    if (!t) return;
+    const last = p.out.lastElementChild as HTMLElement | null;
+    if (last && last.tagName === 'SPAN' && (last.dataset.k ?? '') === (kind ?? '') && last.textContent!.length < 20000) last.textContent += t;
+    else { const sp = document.createElement('span'); if (kind) { sp.className = kind; sp.dataset.k = kind; } sp.textContent = t; p.out.append(sp); }
+  });
+  while (p.out.childElementCount > 3000) p.out.firstElementChild!.remove();
+  p.out.scrollTop = p.out.scrollHeight;
+}
+
+async function run(p: Pane, line: string) {
+  write(p, `${prompt(p.sh)} `, 'dim'); write(p, line + '\n', 'cmd');
   if (!line.trim()) return;
-  history = [...history.filter(h => h !== line), line].slice(-100); hpos = history.length;
+  history.splice(0, history.length, ...[...history.filter(h => h !== line), line].slice(-300)); panes.forEach(q => { q.hpos = history.length; });
   try { localStorage.setItem(HKEY, JSON.stringify(history)); } catch { /* not fatal */ }
-  try {
-    const [name, ...args] = tokenize(line);
-    const cmd = CMDS[name.toLowerCase()];
-    if (!cmd) throw new Error(`${name} is not a PDFBrick command. Type help to see them all.`);
-    if (DEV.includes(name.toLowerCase()) && state.prefs.packDev !== 'on') throw new Error(`${name} is part of the Developer pack. Turn it on in Settings ▸ Packs for your work.`);
-    await cmd.run(args, print);
-  } catch (e) { print(esc((e as Error).message), 'err'); }
+  p.busy = true; p.el.classList.add('busy'); p.input.placeholder = 'running… Ctrl+C stops it';
+  // output arrives in bits: let the page breathe between them
+  let pending = '', perr = '', timer = 0;
+  const flush = () => { timer = 0; if (pending) write(p, pending); if (perr) write(p, perr, 'err'); pending = perr = ''; };
+  const io: Io = { stdin: null, out: s => { pending += s; if (!timer) timer = requestAnimationFrame(flush); }, err: s => { flush(); perr += s; flush(); } };
+  try { await p.sh.run(line, io); }
+  finally {
+    if (timer) cancelAnimationFrame(timer); flush();
+    p.busy = false; p.el.classList.remove('busy'); p.input.placeholder = '';
+    p.el.querySelector('.term-ps')!.textContent = prompt(p.sh);
+    p.input.focus();
+  }
+}
+/** For tests and the Command palette: runs a line in the first pane. */
+export async function runLine(line: string) { if (!panel) toggleTerminal(true); await run(panes[0], line); }
+
+async function complete(p: Pane) {
+  const v = p.input.value.slice(0, p.input.selectionStart ?? p.input.value.length), rest = p.input.value.slice(v.length);
+  const m = /(^|[\s|;&(])((?:[^\s|;&()"']|\\ )*)$/.exec(v)!; const word = m[2], before = v.slice(0, v.length - word.length);
+  const first = !/\S/.test(before.replace(/.*[|;&(]/, ''));
+  let pool: string[];
+  if (first && !word.includes('/')) pool = [...new Set([...Object.keys(BUILTINS), ...Object.keys(app).filter(k => app[k].help), ...p.sh.funcs.keys(), ...p.sh.aliases.keys()])];
+  else {
+    const raw = word.replace(/\\ /g, ' '), cut = raw.lastIndexOf('/'), dir = cut >= 0 ? raw.slice(0, cut + 1) : '';
+    const names = (await p.sh.fs.list(p.sh.path(dir || '.'))) ?? [];
+    pool = names.map(n => dir + n);
+  }
+  const hits = pool.filter(h => h.toLowerCase().startsWith(word.replace(/\\ /g, ' ').toLowerCase())).sort();
+  const put = (s: string, done: boolean) => { const q = s.replace(/ /g, '\\ '); p.input.value = before + q + (done && !s.endsWith('/') ? ' ' : '') + rest; const at = (before + q).length + (done && !s.endsWith('/') ? 1 : 0); p.input.setSelectionRange(at, at); };
+  if (hits.length === 1) put(hits[0], true);
+  else if (hits.length > 1) { const c = commonStart(hits); if (c.length > word.replace(/\\ /g, ' ').length) put(c, false); else write(p, hits.map(h => h.split('/').filter(Boolean).pop() + (h.endsWith('/') ? '/' : '')).join('  ') + '\n', 'dim'); }
 }
 
-function wire(p: HTMLElement) {
-  const input = p.querySelector('input')!;
-  p.querySelector('[data-term-close]')!.addEventListener('click', () => toggleTerminal(false));
+function wirePane(p: Pane) {
+  const input = p.input;
+  p.el.addEventListener('mousedown', e => { if (!(e.target as HTMLElement).closest('.term-out') || !getSelection()?.toString()) setTimeout(() => { if (!getSelection()?.toString() && !p.el.querySelector('.term-editor')) input.focus(); }); });
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { const v = input.value; input.value = ''; void runLine(v); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); hpos = Math.max(0, hpos - 1); input.value = history[hpos] ?? ''; }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); hpos = Math.min(history.length, hpos + 1); input.value = history[hpos] ?? ''; }
-    else if (e.key === 'Escape') { e.preventDefault(); toggleTerminal(false); }
-    else if (e.key === 'Tab') {
+    if (e.key === 'c' && e.ctrlKey && !e.shiftKey) {
+      if (input.selectionStart !== input.selectionEnd) return; // copy what is selected
       e.preventDefault();
-      const words = input.value.split(' '), last = words.pop() ?? '';
-      const pool = words.length ? names() : Object.keys(CMDS);
-      const hits = pool.filter(w => w.toLowerCase().startsWith(last.toLowerCase().replace(/^"/, last.startsWith('"') ? '"' : '')));
-      if (hits.length === 1) input.value = [...words, hits[0]].join(' ') + ' ';
-      else if (hits.length > 1) { const c = commonStart(hits); if (c.length > last.length) input.value = [...words, c].join(' '); else print(hits.map(esc).join('   '), 'dim'); }
+      if (p.busy) { p.sh.stop = true; return; }
+      write(p, `${prompt(p.sh)} ${input.value}^C\n`, 'dim'); input.value = ''; return;
     }
+    if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); p.out.textContent = ''; return; }
+    if (e.key === 'Tab') { e.preventDefault(); void complete(p); return; }
+    if (p.busy) { if (e.key === 'Enter') e.preventDefault(); return; }
+    if (e.key === 'Enter') { const v = input.value; input.value = ''; void run(p, v); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); p.hpos = Math.max(0, p.hpos - 1); input.value = history[p.hpos] ?? ''; }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); p.hpos = Math.min(history.length, p.hpos + 1); input.value = history[p.hpos] ?? ''; }
+    else if (e.key === 'Escape') { e.preventDefault(); if (input.value) input.value = ''; else toggleTerminal(false); }
+  });
+}
+
+// ---------------------------------------------------------------- nano and less
+/** Opens the editor (or, read-only, the viewer) over a pane; resolves when it closes. */
+function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promise<void> {
+  const p = panes.find(q => q.sh === sh) ?? panes[0];
+  if (!p) return Promise.resolve();
+  const writable = !viewOnly && (path.startsWith('/home/'));
+  const ed = document.createElement('div'); ed.className = 'term-editor';
+  const shown = path.startsWith('/home/') ? '~' + path.slice(5) : path;
+  ed.innerHTML = `<div class="ed-head"><b>${viewOnly ? 'less' : 'nano'}</b> <span>${esc(shown)}</span><span class="dim ed-state">${viewOnly ? '' : writable ? '' : 'read-only (save a copy to ~ with Ctrl+S)'}</span></div>
+    <textarea spellcheck="false" ${viewOnly ? 'readonly' : ''} aria-label="${viewOnly ? 'Text' : `Editing ${esc(shown)}`}"></textarea>
+    <div class="ed-keys dim">${viewOnly ? '<b>q</b> close · <b>/</b> find · <b>n</b> next · arrows, Page Up/Down, Home, End scroll' : '<b>Ctrl+S</b> save · <b>Ctrl+X</b> close · <b>Ctrl+F</b> find · Tab indents'}</div>`;
+  const ta = ed.querySelector('textarea')!; ta.value = text; ta.readOnly = true;
+  p.el.append(ed); p.el.classList.add('editing');
+  const state_ = ed.querySelector<HTMLElement>('.ed-state')!;
+  let dirty = false, target = path, lastFind = '';
+  ta.addEventListener('input', () => { dirty = true; state_.textContent = 'changed'; });
+  const find = async (again: boolean) => {
+    const q = again && lastFind ? lastFind : await ask('Find', lastFind); if (!q) return; lastFind = q;
+    const from = ta.selectionEnd, i = ta.value.toLowerCase().indexOf(q.toLowerCase(), from), at = i >= 0 ? i : ta.value.toLowerCase().indexOf(q.toLowerCase());
+    if (at < 0) { state_.textContent = `${q}: not found`; return; }
+    ta.focus(); ta.setSelectionRange(at, at + q.length);
+    const line = ta.value.slice(0, at).split('\n').length; ta.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(ta).lineHeight || '18'));
+  };
+  /** A question in the editor's own bar (no browser dialogs). Resolves to the answer, or null on Esc. */
+  const ask = (label: string, v: string, yesNo = false) => new Promise<string | null>(res => {
+    const bar = document.createElement('label'); bar.className = 'ed-ask';
+    bar.innerHTML = `<span>${esc(label)}</span>${yesNo ? '<span class="dim">y / n</span>' : '<input spellcheck="false">'}`;
+    ed.insertBefore(bar, ed.querySelector('.ed-keys'));
+    const inp = bar.querySelector('input');
+    const end = (x: string | null) => { bar.remove(); ta.focus(); res(x); };
+    if (inp) { inp.value = v; inp.focus(); inp.select(); inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); end(inp.value); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } }); }
+    else { bar.tabIndex = 0; bar.focus(); bar.addEventListener('keydown', e => { e.preventDefault(); e.stopPropagation(); const k = e.key.toLowerCase(); if (k === 'y') end('y'); else if (k === 'n' || k === 'escape') end(null); }); }
+  });
+  return new Promise(done => {
+    const close = () => { ed.remove(); p.el.classList.remove('editing'); p.input.focus(); done(); };
+    ta.addEventListener('keydown', async e => {
+      const k = e.key.toLowerCase();
+      if (viewOnly && !e.ctrlKey) {
+        if (k === 'q' || e.key === 'Escape') { e.preventDefault(); close(); }
+        else if (k === '/') { e.preventDefault(); void find(false); }
+        else if (k === 'n') { e.preventDefault(); void find(true); }
+        else if (k === ' ') { e.preventDefault(); ta.scrollTop += ta.clientHeight - 20; }
+        return;
+      }
+      if (e.ctrlKey && k === 's') {
+        e.preventDefault();
+        if (!writable) { const n = await ask('Save a copy in ~ as', (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return; target = sh.path(n.startsWith('/') || n.startsWith('~') ? n : `~/${n}`); }
+        if (await sh.fs.write(target, ta.value)) { dirty = false; state_.textContent = `saved ${target.replace(/^\/home/, '~')}`; }
+        else state_.textContent = 'not saved: ~ is full, or that folder does not exist';
+      } else if (e.ctrlKey && k === 'x') { e.preventDefault(); if (dirty && !(await ask('Close without saving the changes?', '', true))) return; close(); }
+      else if (e.ctrlKey && k === 'f') { e.preventDefault(); void find(false); }
+      else if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); dirty = true; }
+      else if (e.key === 'Escape') { e.preventDefault(); if (!dirty || (await ask('Close without saving the changes?', '', true))) close(); }
+    });
+    // after the Enter that ran nano has finished, so it does not land in the text
+    setTimeout(() => { ta.readOnly = viewOnly; ta.value = text; dirty = false; state_.textContent = viewOnly || writable ? '' : state_.textContent; ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 60);
   });
 }

@@ -161,6 +161,7 @@ export function mountDraw(el: HTMLElement) {
   document.addEventListener('cut', onCut);
   document.addEventListener('paste', onPaste);
   document.addEventListener('pointerdown', outsideMenu, true);
+  root.querySelector('.drawtools')?.addEventListener('scroll', closeMenus, { passive: true }); addEventListener('resize', closeMenus);
   setTool(ui.tool);
   void loadBackground();
 }
@@ -171,6 +172,7 @@ export function unmountDraw() {
   document.removeEventListener('cut', onCut);
   document.removeEventListener('paste', onPaste);
   document.removeEventListener('pointerdown', outsideMenu, true);
+  removeEventListener('resize', closeMenus);
   unsub?.(); unsub = null;
 }
 
@@ -803,6 +805,13 @@ function toggleMenu(name: string, btn: HTMLElement) {
   const m = root.querySelector<HTMLElement>(`[data-menu="${name}"]`)!, open = m.hidden;
   closeMenus();
   m.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+  // the tool row scrolls sideways (overflow), which would cut a menu off under it: menus there sit over the page,
+  // placed under their button and kept on screen
+  if (open && btn.closest('.toolbar')) {
+    const r = btn.getBoundingClientRect();
+    m.style.position = 'fixed'; m.style.top = `${Math.round(r.bottom + 4)}px`;
+    m.style.left = `${Math.round(Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)))}px`;
+  }
   if (open) m.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
 }
 function closeMenus() {

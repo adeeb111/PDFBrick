@@ -474,19 +474,42 @@
 @media (max-width: 900px) { .st-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .st-side { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); } }
 
 /* ---------- Terminal: a bottom panel; opening it never animates (keyboard action) ---------- */
-.terminal { height: 240px; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); font: 12.5px/1.55 "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, monospace; }
-.term-head { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line); font-family: "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif; font-size: 12px; }
-.term-head > span:first-child { font-weight: 600; }
+.wsrow { flex: 1; min-height: 0; display: flex; }
+.wsrow > .ws { min-width: 0; }
+.terminal { position: relative; height: 260px; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); font: 12.5px/1.55 "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, monospace; }
+.terminal[data-dock="right"] { height: auto; border-top: 0; border-left: 1px solid var(--line); }
+.term-grip { position: absolute; z-index: 2; left: 0; right: 0; top: -3px; height: 7px; cursor: row-resize; }
+.terminal[data-dock="right"] .term-grip { top: 0; bottom: 0; left: -3px; right: auto; width: 7px; height: auto; cursor: col-resize; }
+.term-grip:hover, .term-grip:focus-visible, .terminal.dragging .term-grip { background: linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat; outline: none; }
+.terminal[data-dock="right"] .term-grip:hover, .terminal[data-dock="right"] .term-grip:focus-visible, .terminal[data-dock="right"].dragging .term-grip { background-size: 2px 100%; }
+.terminal.dragging, .terminal.dragging * { user-select: none; }
+.term-head { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 12px; border-bottom: 1px solid var(--line); font-family: "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif; font-size: 12px; }
+.term-head > span:first-child { font-weight: 600; margin-right: 6px; }
+.term-head > .dim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.term-head [aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft, var(--hover)); }
 .terminal .dim { color: var(--muted); }
 .terminal .spacer { flex: 1; }
-.term-out { flex: 1; overflow: auto; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.term-out .tl.err { color: var(--bad); }
-.term-out .prompt { color: var(--accent-text); }
-.term-out .tu { display: inline-block; min-width: 30ch; color: var(--text); }
-.term-out mark { background: var(--hit); color: inherit; border-radius: 2px; }
+.term-panes { flex: 1; min-height: 0; display: flex; }
+.terminal[data-dock="right"] .term-panes { flex-direction: column; }
+.term-pane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.term-pane + .term-pane { border-left: 1px solid var(--line); }
+.terminal[data-dock="right"] .term-pane + .term-pane { border-left: 0; border-top: 1px solid var(--line); }
+.term-out { flex: 1; overflow: auto; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; }
+.term-out .err { color: var(--bad); }
+.term-out .cmd { color: var(--text); font-weight: 600; }
+.term-page { border-top: 1px dashed var(--line); margin: 4px 0; }
 .term-in { display: flex; align-items: center; gap: 8px; padding: 6px 12px 8px; border-top: 1px solid var(--line); }
-.term-in span { color: var(--accent-text); }
-.term-in input { flex: 1; border: 0; outline: none; background: none; color: var(--text); font: inherit; }
+.term-in span { color: var(--accent-text); white-space: nowrap; }
+.term-in input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--text); font: inherit; }
+.term-pane.busy .term-in span { color: var(--muted); }
+.term-editor { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--surface); }
+.ed-head { display: flex; gap: 10px; align-items: baseline; padding: 4px 12px; border-bottom: 1px solid var(--line); }
+.ed-head .ed-state { margin-left: auto; }
+.term-editor textarea { flex: 1; min-height: 0; resize: none; border: 0; outline: none; padding: 8px 12px; background: var(--bg, var(--surface)); color: var(--text); font: inherit; tab-size: 4; white-space: pre; }
+.ed-ask { display: flex; gap: 8px; align-items: center; padding: 4px 12px; border-top: 1px solid var(--line); background: var(--hover); outline: none; }
+.ed-ask input { flex: 1; border: 0; outline: none; background: none; color: var(--text); font: inherit; }
+.ed-keys { padding: 3px 12px 5px; border-top: 1px solid var(--line); font-size: 11.5px; }
+.ed-keys b { color: var(--text); font-weight: 600; }
 [data-act="terminal"][aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
 
 /* ---------- touch, pen and keyboard ---------- */
@@ -851,3 +874,17 @@ body { touch-action: pan-x pan-y; }
 .hint-tip.instant { transition: none; }
 @media (prefers-reduced-motion: reduce) { .hint-tip { transform: none; } }
 :root[data-motion="off"] .hint-tip { transform: none; transition: none; }
+
+/* the tool row folded away: it slides down over the page from its tab, and back up */
+.app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 40;
+  clip-path: inset(0 0 100% 0); opacity: 0; visibility: hidden; pointer-events: none;
+  box-shadow: 0 10px 24px -8px rgb(0 0 0 / .18);
+  transition: clip-path 200ms cubic-bezier(.23,1,.32,1), opacity 160ms ease, visibility 0s linear 200ms;
+}
+.app.tb-fold.tb-peek .ws > .toolbar, .app.tb-fold.tb-peek .ws > .wribbon {
+  clip-path: inset(0 -32px -100vh -32px); opacity: 1; visibility: visible; pointer-events: auto;
+  transition: clip-path 220ms cubic-bezier(.23,1,.32,1), opacity 120ms ease, visibility 0s;
+}
+.ribbon .foldtools[aria-pressed="true"] { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon { transition: none; } }
