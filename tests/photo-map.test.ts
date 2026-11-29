@@ -52,4 +52,32 @@ describe('photos on a map', () => {
     const [a, b] = p.pics;
     expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
   });
+
+  it('keeps the timed photos in time order when one has no time', () => {
+    const spots = [
+      { name: 'late.jpg', lat: 45.43, lon: -75.69, taken: '2026-07-01 14:00:00' },
+      { name: 'none.jpg', lat: 45.42, lon: -75.70 },
+      { name: 'early.jpg', lat: 45.41, lon: -75.71, taken: '2026-07-01 09:00:00' },
+    ];
+    const p = (photoMapClip('Day', spots, []).clip as { page: { texts: { text: string }[]; ink: { pts: number[][] }[]; boxes: { x: number; y: number; w: number }[] } }).page;
+    const labels = p.texts.map(t => t.text);
+    expect(labels).toContain('1 · 09:00');
+    expect(labels).toContain('2 · 14:00');
+    expect(labels).toContain('none.jpg');                        // placed, not numbered
+    const route = p.ink[0].pts, dots = p.boxes.filter(b => b.w === 6);
+    expect(route).toHaveLength(2);                               // the line joins the timed photos only
+    expect(route[0][1]).toBeGreaterThan(route[1][1]);            // 09:00 (further south) first
+    expect(dots).toHaveLength(3);
+  });
+  it('keeps photos either side of the date line together', () => {
+    const spots = [
+      { name: 'e.jpg', lat: -17.8, lon: 179.9, taken: '2026-07-01 09:00:00' },
+      { name: 'w.jpg', lat: -17.8, lon: -179.9, taken: '2026-07-01 10:00:00' },
+    ];
+    const { clip } = photoMapClip('Fiji', spots, []);
+    const p = (clip as { page: { texts: { text: string }[] } }).page;
+    const sub = p.texts[p.texts.length - 1].text;
+    expect(sub).toMatch(/2\d\.\d+ km from first to last|21\.\d km/);   // about 21 km, not 38,000
+    expect(sub).not.toMatch(/\d{4,} km/);
+  });
 });
