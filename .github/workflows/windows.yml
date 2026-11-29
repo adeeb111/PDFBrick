@@ -53,6 +53,12 @@ jobs:
         with:
           name: benchmarks
           path: bench/results.*
+      - name: Setup card pictures (shown instead of the installer wizard)
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --quiet pillow==12.3.0
+          $v = node -p "require('./src-tauri/tauri.conf.json').version"
+          python src-tauri/windows/make_card.py src-tauri/windows/card $v
       - run: npx tauri build
       - name: Portable zip (runs without installing)
         shell: pwsh
