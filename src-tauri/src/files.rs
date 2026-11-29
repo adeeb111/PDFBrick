@@ -177,8 +177,10 @@ mod tests {
 /// those two addresses are allowed, so nothing in a document can make PDFBrick open another site.
 #[tauri::command]
 pub fn open_link(url: String) -> Result<(), String> {
-    const ALLOWED: [&str; 2] = ["https://github.com/adeeb111/PDFBrick/", "https://pdfbrick.com/"];
-    if !ALLOWED.iter().any(|p| url.starts_with(p)) || url.len() > 8000 || url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
+    const ALLOWED: [&str; 3] = ["https://github.com/adeeb111/PDFBrick/", "https://pdfbrick.com/", "https://paypal.me/adeeb1111/"];
+    // the donate page: the PayPal link alone, or with an amount (paypal.me/adeeb1111/10CAD)
+    let donate = url == "https://paypal.me/adeeb1111";
+    if !(donate || ALLOWED.iter().any(|p| url.starts_with(p))) || url.len() > 8000 || url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
         return Err("PDFBrick only opens its own web pages.".into());
     }
     #[cfg(windows)]

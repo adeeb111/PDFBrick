@@ -3,6 +3,7 @@
 // animates except the press feedback on a tile.
 import { esc, $ } from './dom';
 import { icons } from '../ui/icons';
+import { HEART, openDonate } from '../onboard/donate';
 import { isTauri, recentFiles, readPaths, clearRecent, type RecentFile } from './native';
 import { state } from './state';
 import { viewOf, ordered } from '../ui/views';
@@ -64,13 +65,14 @@ export function mountStart(el: HTMLElement) {
     <div class="tiles" role="group" aria-label="Start something">
       ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<div class="stwrap"><button class="stile" data-tile="${t.id}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>${hintBtn(t.hint, t.label)}</div>`).join('')}
     </div>
-    <div class="start-links"><button class="lnk tpl-link" data-tpl-open>Or start from a template</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button></div>
+    <div class="start-links"><button class="lnk tpl-link" data-tpl-open>Or start from a template</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
     ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>
       ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
     <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>Drop files here to open them. Nothing leaves this PC.</span></div>
   </div></div>`;
 
   el.querySelector('[data-tpl-open]')!.addEventListener('click', () => void import('../office/templates').then(m => m.pickTemplate()));
+  el.querySelector('[data-donate]')!.addEventListener('click', () => openDonate());
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));
   wireWelcome(el, () => mountStart(el));
   if (!newsChecked) { newsChecked = true; void import('../onboard/whatsnew').then(m => m.maybeShowNews()); }

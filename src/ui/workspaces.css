@@ -895,3 +895,19 @@ body { touch-action: pan-x pan-y; }
 .foldtools:active { transform: scale(0.97); }
 .foldtools[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon { transition: none; } }
+
+/* donate (AdeeboMeter's heart) */
+.heart { width: 16px; height: 16px; fill: #D1245B; flex: none; }
+:root[data-theme="dark"] .heart { fill: #F06292; }
+.start-links .donate-link { display: inline-flex; align-items: center; gap: 6px; }
+.donatedlg { width: 460px; max-width: calc(100vw - 32px); gap: 10px; }
+.donatedlg .dn-top { display: flex; align-items: center; gap: 8px; }
+.donatedlg .dn-top .heart { width: 22px; height: 22px; }
+.donatedlg h2 { margin: 0; font-size: 18px; }
+.donatedlg p { margin: 0; }
+.dn-amts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0; }
+.dn-amt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease, transform 120ms var(--ease-out); }
+.dn-amt b { font-size: 15px; }
+.dn-amt span { font-size: 11px; white-space: nowrap; color: var(--muted); text-align: center; }
+.dn-amt:hover, .dn-amt:focus-visible { border-color: #D1245B; background: rgba(209,36,91,.07); outline: none; }
+.dn-amt:active { transform: scale(0.97); }

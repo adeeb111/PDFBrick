@@ -170,6 +170,23 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
   .fmt td:nth-child(4)::after { content: " pack"; color: var(--ink-2); }
   .fmt td:nth-child(5) { grid-column: 1 / -1; color: var(--ink-2); margin-top: 2px; }
 }
+
+.heart { width: 1em; height: 1em; fill: #D1245B; vertical-align: -0.12em; flex: none; }
+.donate-top { display: inline-flex; align-items: center; gap: 6px; margin-left: 24px; color: #D1245B; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.donate-top:hover { color: #A81C49; }
+section.donate { padding: 8px 0 72px; }
+.donate-box { max-width: 640px; margin: 0 auto; text-align: center; border: 1px solid var(--line); border-radius: 16px; padding: 24px 24px 20px; }
+.donate-box p { margin: 0 0 16px; font-size: 1.05rem; color: var(--ink-2); }
+.donate-box p b { color: var(--ink); }
+.donate-box small { display: block; margin-top: 14px; color: var(--ink-2); font-size: 0.9rem; }
+.amts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.amts a { display: flex; flex-direction: column; align-items: center; min-width: 88px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--ink); transition: border-color 160ms ease, background-color 160ms ease, transform 120ms var(--ease-out); }
+.amts a b { font-size: 1.1rem; }
+.amts a span { font-size: 0.8rem; color: var(--ink-2); }
+.amts a:hover { border-color: #D1245B; background: rgba(209, 36, 91, 0.07); }
+.amts a:active { transform: scale(0.97); }
+@media (max-width: 900px) { header.top .donate-top { margin-left: auto; } header.top .donate-top + .btn.small { margin-left: 8px; } }
+@media (max-width: 480px) { header.top .donate-top + .btn.small { display: none; } }  /* the hero has the same button */
 </style>
 </head>
 <body>
@@ -181,6 +198,7 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
       <a href="#install">Install</a>
       <a href="https://github.com/adeeb111/PDFBrick">GitHub</a>
     </nav>
+    <a class="donate-top" href="#donate" title="Donate"><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/></svg><span>Donate</span></a>
     <a class="btn small plain" href="app/">Try it in your browser</a>
   </div>
 </header>
@@ -477,12 +495,28 @@ section.block .wrap > h2 + p { margin-top: 18px; max-width: 64ch; color: var(--i
     </div>
   </div>
 </section>
+<section class="donate" id="donate">
+  <div class="wrap">
+    <div class="donate-box">
+      <p><b><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/></svg> Donate</b> to cover the cost to keep PDFBrick free and running.</p>
+      <div class="amts">
+      <a href="https://paypal.me/adeeb1111/5CAD" target="_blank" rel="noopener"><b>$5</b><span>A coffee</span></a>
+      <a href="https://paypal.me/adeeb1111/10CAD" target="_blank" rel="noopener"><b>$10</b><span>A thank-you</span></a>
+      <a href="https://paypal.me/adeeb1111/20CAD" target="_blank" rel="noopener"><b>$20</b><span>Fuel a feature</span></a>
+      <a href="https://paypal.me/adeeb1111/50CAD" target="_blank" rel="noopener"><b>$50</b><span>Champion</span></a>
+      <a class="other" href="https://paypal.me/adeeb1111" target="_blank" rel="noopener"><b>Other</b><span>Your amount</span></a>
+      </div>
+      <small>Through PayPal, in Canadian dollars. PDFBrick stays free either way.</small>
+    </div>
+  </div>
+</section>
 </main>
 
 <footer>
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
     <nav aria-label="Project">
+      <a href="#donate">Donate</a>
       <a href="https://github.com/adeeb111/PDFBrick">Source code</a>
       <a href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">Apache 2.0 licence</a>
       <a href="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a>
