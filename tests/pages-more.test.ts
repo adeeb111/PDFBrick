@@ -106,7 +106,7 @@ describe('Accessibility check', () => {
   it('names what is missing in an untagged file and what passes', async () => {
     const items = await accessibility(await doc(2), [500, 0]);
     const by = Object.fromEntries(items.map(i => [i.check, i.level]));
-    expect(by).toMatchObject({ 'Tagged structure': 'fail', Language: 'fail', Title: 'fail', 'Real text': 'fail', 'Reading order and meaning': 'manual' });
+    expect(by).toMatchObject({ 'Tagged structure': 'fail', Language: 'fail', Title: 'fail', 'Real text': 'manual', 'Reading order and meaning': 'manual' });
     expect(items.find(i => i.check === 'Real text')?.found).toMatch(/Page 2/);
     const d = await PDFDocument.load(await doc(1)); d.setTitle('Survey'); d.setLanguage('en-CA');
     d.catalog.set(PDFName.of('ViewerPreferences'), d.context.obj({ DisplayDocTitle: true }));

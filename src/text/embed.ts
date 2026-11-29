@@ -52,6 +52,34 @@ export async function subsetFont(font: Uint8Array, text: string): Promise<Uint8A
 }
 
 // ---------------------------------------------------------------- embedded font
+/** Script of a character for shaping: complex scripts get their own runs; Latin, digits and punctuation are neutral. */
+function scriptOf(c: number): string {
+  if (c >= 0x0980 && c <= 0x09ff) return 'beng';
+  if (c >= 0x0900 && c <= 0x097f) return 'deva';
+  if ((c >= 0x0600 && c <= 0x06ff) || (c >= 0x0750 && c <= 0x077f) || (c >= 0xfb50 && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff)) return 'arab';
+  if (c >= 0x0590 && c <= 0x05ff) return 'hebr';
+  if (c >= 0x0e00 && c <= 0x0e7f) return 'thai';
+  if (c >= 0x0b80 && c <= 0x0bff) return 'taml';
+  return '';
+}
+
+/** Splits text where the script changes; spaces and punctuation stay with the run they follow. Offsets are in UTF-16
+ *  units, as HarfBuzz's clusters are. */
+export function scriptRuns(text: string): [number, string][] {
+  const out: [number, string][] = [];
+  let start = 0, cur = '';
+  for (let i = 0; i < text.length;) {
+    const c = text.codePointAt(i)!, w = c > 0xffff ? 2 : 1, sc = scriptOf(c);
+    // a Latin letter after a complex run starts a new run too
+    const kind = sc || (/[\p{L}\p{N}]/u.test(String.fromCodePoint(c)) ? 'latn' : '');
+    if (kind && cur && kind !== cur) { out.push([start, text.slice(start, i)]); start = i; }
+    if (kind) cur = kind;
+    i += w;
+  }
+  out.push([start, text.slice(start)]);
+  return out.filter(([, t]) => t.length);
+}
+
 export interface Shaped { gids: number[]; adv: number[]; dx: number[]; dy: number[]; clusterStart: boolean[]; simple: boolean; width: number }
 
 interface FkMeta { postscriptName?: string; unitsPerEm: number; ascent: number; descent: number; capHeight?: number; italicAngle?: number; bbox: { minX: number; minY: number; maxX: number; maxY: number } }
@@ -76,10 +104,15 @@ export class EmbeddedFont {
   get upem() { return this.meta.unitsPerEm; }
 
   shape(text: string): Shaped {
-    const H = this.H, buf = new H.Buffer();
-    buf.addText(text); buf.guessSegmentProperties();
-    H.shape(this.hbFont, buf);
-    const gl = buf.getGlyphInfosAndPositions();
+    // each script shaped on its own: HarfBuzz takes one script per buffer, so "Reason: অনুমোদিত" shaped as one Latin
+    // run would leave Bengali vowel signs unordered and unjoined
+    const gl: { codepoint: number; cluster: number; xAdvance?: number; xOffset?: number; yOffset?: number }[] = [];
+    for (const [start, part] of scriptRuns(text)) {
+      const buf = new this.H.Buffer();
+      buf.addText(part); buf.guessSegmentProperties();
+      this.H.shape(this.hbFont, buf);
+      for (const g of buf.getGlyphInfosAndPositions()) gl.push({ ...g, cluster: g.cluster + start });
+    }
     // cluster values are offsets into the text; each cluster's text maps its first glyph back to Unicode
     const starts = [...new Set(gl.map(g => g.cluster))].sort((a, b) => a - b);
     const clusterText = (c: number) => text.slice(c, starts[starts.indexOf(c) + 1] ?? text.length);

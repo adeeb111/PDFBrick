@@ -9,5 +9,5 @@ export async function run(ctx: ToolContext) {
   const sigs = await checkSignatures(ctx.controller.current(id).bytes);
   if (!sigs.length) { ctx.toast('This PDF has no digital signatures.'); return; }
   await ctx.report(`Signatures in ${ctx.docName()}`, ['Signature', 'Signed by', 'Result', 'What it means'], sigRows(sigs),
-    'Checked on this computer. PDFBrick has no list of trusted authorities: "Valid" means the file is unchanged since signing and the signature belongs to that certificate. Make sure you know who issued it.');
+    'Checked on this computer. "Intact" means the signed part is unchanged and the signature belongs to that certificate. It does not mean the signer is trusted: PDFBrick keeps no list of trusted authorities and cannot check revocation offline, so make sure you know who issued the certificate.');
 }

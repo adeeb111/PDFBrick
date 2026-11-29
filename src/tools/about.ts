@@ -54,7 +54,7 @@ export const ABOUT: Record<string, string> = {
   'remove-annotations': 'Remove comments, highlights, stamps and drawn marks. Form fields stay, and links can stay.',
   'pdf-to-markdown': 'Save the text as Markdown, keeping headings, lists and tables, or as plain text.',
   grayscale: 'Make a black-and-white copy for printing, or flatten everything into pictures. The copy has no selectable text; the original keeps it.',
-  accessibility: 'Check what screen readers need: tags, language, title, real text, alt text, form labels, tab order and fonts.',
+  accessibility: 'Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification.',
   'add-blank': 'Insert a blank page at the start, the end, or after every page.',
   'collate': 'Scanned all the fronts, then all the backs? Mix the two files into one, in page order.',
   'divide-pages': 'Cut each page into halves or quarters, such as a scanned two-page book spread into two pages.',

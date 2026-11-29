@@ -3,20 +3,36 @@ import type { SigReport } from './sign-pdf';
 
 export type Verdict = 'ok' | 'warn' | 'bad';
 
+/** The checks, one plain line each, so "nothing was changed" is never mistaken for "the signer is trusted". */
+export function checks(s: SigReport): string[] {
+  const yes = (b: boolean | null, y: string, n: string, u = 'could not be checked') => (b === null ? u : b ? y : n);
+  const at = s.signingTime ?? null, c = s.signer;
+  const lines = [
+    `Unchanged since signing: ${s.digestOk ? 'yes' : 'no'}`,
+    `Signature belongs to the certificate: ${yes(s.signatureOk, 'yes', 'no')}`,
+  ];
+  if (c) {
+    lines.push(`Certificate dates: ${at && (at < c.notBefore || at > c.notAfter) ? 'not valid when signed' : 'valid when signed'}${new Date() > c.notAfter ? `, expired ${c.notAfter.toLocaleDateString()}` : `, valid until ${c.notAfter.toLocaleDateString()}`}`);
+    lines.push(`Issuer: ${s.selfSigned ? 'self-signed (it vouches for itself)' : `${c.issuer}${s.issuedByIncluded === false ? ' (its certificate in the file does not match)' : ''}`}; not checked against trusted authorities`);
+  }
+  lines.push('Revocation: not checked (that needs the internet)');
+  lines.push('Trusted timestamp: none checked');
+  if (s.attached === false) lines.push('Not part of the document\u2019s signature fields: these bytes only look like a signature');
+  if (s.mdp) lines.push(`Signer allowed after signing: ${s.mdp === 1 ? 'no changes' : s.mdp === 2 ? 'filling in forms and signing' : 'filling in forms, signing and comments'}`);
+  lines.push(`Changes after signing: ${s.changedAfter ? (s.mdp === 1 ? 'yes, which this signer did not allow' : 'yes (what was signed is the version up to then)') : 'none'}`);
+  return lines;
+}
+
 export function judge(s: SigReport): { verdict: Verdict; result: string; meaning: string } {
-  if (s.problem && !s.signer) return { verdict: 'warn', result: 'Cannot check', meaning: s.problem };
-  if (!s.digestOk || s.signatureOk === false) return { verdict: 'bad', result: 'Not valid', meaning: 'The signed part of the file was changed after signing, or the signature does not belong to this certificate.' };
-  if (s.signatureOk === null) return { verdict: 'warn', result: 'Cannot check', meaning: 'It uses a kind of key or signature PDFBrick cannot check yet.' };
-  const notes: string[] = [];
-  const at = s.signingTime ?? new Date();
-  if (s.signer && (at < s.signer.notBefore || at > s.signer.notAfter)) notes.push('the certificate was not in its valid dates when signing');
-  if (s.signer && new Date() > s.signer.notAfter) notes.push(`the certificate expired on ${s.signer.notAfter.toLocaleDateString()}`);
-  if (s.selfSigned) notes.push('the certificate is self-signed (it vouches for itself)');
-  else if (s.issuedByIncluded === false) notes.push('the issuer’s certificate in the file does not match');
-  if (s.changedAfter) notes.push('the file was saved again after this signature; what was signed is the version up to then');
-  const issuer = s.signer ? `Issued by ${s.signer.issuer}.` : '';
-  if (notes.length) return { verdict: 'warn', result: 'Valid, with notes', meaning: `Unchanged since signing, but ${notes.join('; ')}. ${issuer}` };
-  return { verdict: 'ok', result: 'Valid', meaning: `Unchanged since signing. ${issuer}` };
+  const lines = checks(s).join('\n');
+  if (s.problem && !s.signer) return { verdict: 'warn', result: 'Cannot check', meaning: `${s.problem}.` };
+  if (!s.digestOk || s.signatureOk === false) return { verdict: 'bad', result: 'Not valid', meaning: lines };
+  if (s.signatureOk === null) return { verdict: 'warn', result: 'Cannot check', meaning: `It uses a kind of key or signature PDFBrick cannot check yet.\n${lines}` };
+  if (s.attached === false) return { verdict: 'warn', result: 'Not attached', meaning: lines };
+  if (s.changedAfter && s.mdp === 1) return { verdict: 'bad', result: 'Changed against the signer\u2019s rule', meaning: lines };
+  const c = s.signer, at = s.signingTime ?? new Date();
+  const notes = (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || s.issuedByIncluded === false || s.changedAfter || (c && new Date() > c.notAfter);
+  return { verdict: notes ? 'warn' : 'ok', result: notes ? 'Intact, with notes' : 'Intact', meaning: lines };
 }
 
 export const sigRows = (sigs: SigReport[]) => sigs.map((s, i) => {

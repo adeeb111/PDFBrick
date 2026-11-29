@@ -39,11 +39,20 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
   if (opt.visible && opt.visible !== 'none') {
     const x = crop.x + (opt.visible === 'bottom-right' ? Math.min(width, crop.width) - W - M : M), y = crop.y + M;
     rect = [x, y, x + W, y + H];
-    const fontRef = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' }));
-    const safe = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?').replace(/([\\()])/g, '\\$1');
     const lines = [`Digitally signed by ${id.info.subject}`, `Date: ${when.toLocaleString()}`, ...(opt.reason ? [`Reason: ${opt.reason}`] : []), ...(opt.location ? [`Location: ${opt.location}`] : [])].slice(0, 4);
-    const ops = ['q 0.2 0.35 0.75 RG 0.8 w 0.4 0.4 199.2 53.2 re S Q', 'BT /Helv 7.5 Tf 0.1 0.1 0.12 rg 6 42 Td 9.5 TL', ...lines.map((l, i) => `${i ? 'T* ' : ''}(${safe(l)}) Tj`), 'ET'].join('\n');
-    apRef = ctx.register(ctx.stream(ops, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, W, H], Resources: { Font: { Helv: fontRef } } }));
+    const box = 'q 0.2 0.35 0.75 RG 0.8 w 0.4 0.4 199.2 53.2 re S Q';
+    // names and reasons in any language: the app's own fonts, shaped like everywhere else; Helvetica only when no
+    // font can be loaded (then letters outside Western ones show as ?)
+    const shaped = await shapedLines(doc, lines);
+    let ops: string, fonts: Record<string, PDFRef>;
+    if (shaped) { ops = `${box}\n${shaped.ops}`; fonts = shaped.fonts; }
+    else {
+      const fontRef = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' }));
+      const safe = (t: string) => t.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?').replace(/([\\()])/g, '\\$1');
+      ops = [box, 'BT /Helv 7.5 Tf 0.1 0.1 0.12 rg 6 42 Td 9.5 TL', ...lines.map((l, i) => `${i ? 'T* ' : ''}(${safe(l)}) Tj`), 'ET'].join('\n');
+      fonts = { Helv: fontRef };
+    }
+    apRef = ctx.register(ctx.stream(ops, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, W, H], Resources: { Font: fonts } }));
   }
   // the widget, on the page and in the form
   const count = (doc.getForm().getFields().filter(f => f.constructor.name === 'PDFSignature').length) + 1;
@@ -127,6 +136,29 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
   return out;
 }
 
+/** The signature box lines drawn with the app's embedded fonts (one face per line, chosen for its letters). */
+async function shapedLines(doc: PDFDocument, lines: string[]): Promise<{ ops: string; fonts: Record<string, PDFRef> } | null> {
+  try {
+    const [{ faceFor }, { EmbeddedFont, gidHex }] = await Promise.all([import('../text/fonts'), import('../text/embed')]);
+    const made = new Map<string, Awaited<ReturnType<typeof EmbeddedFont.create>>>(), fonts: Record<string, PDFRef> = {};
+    const out: string[] = [];
+    for (const [i, line] of lines.entries()) {
+      const face = await faceFor(line, 'Noto Sans', false, false);
+      if (!face) return null;
+      if (!made.has(face.key)) made.set(face.key, await EmbeddedFont.create(doc, face.bytes));
+      const ef = made.get(face.key)!, name = `F${[...made.keys()].indexOf(face.key)}`;
+      fonts[name] = ef.ref;
+      const sh = ef.shape(line), size = 7.5, k = size / ef.upem, y = 42 - i * 9.5;
+      let pen = 0;
+      out.push(`BT /${name} ${size} Tf 0.1 0.1 0.12 rg`);
+      sh.gids.forEach((g, j) => { out.push(`1 0 0 1 ${(6 + (pen + sh.dx[j]) * k).toFixed(3)} ${(y + sh.dy[j] * k).toFixed(3)} Tm ${gidHex([g])} Tj`); pen += sh.adv[j]; });
+      out.push('ET');
+    }
+    for (const ef of made.values()) await ef.finalize();
+    return { ops: out.join('\n'), fonts };
+  } catch { return null; }
+}
+
 function concat(a: Uint8Array, b: Uint8Array) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
 function runs(nums: number[]) { const out: number[][] = []; for (const n of nums) { const r = out[out.length - 1]; if (r && r[r.length - 1] === n - 1) r.push(n); else out.push([n]); } return out; }
 
@@ -144,11 +176,47 @@ function lastXref(b: Uint8Array) {
 export interface SigReport extends CmsCheck {
   name: string; reason: string; location: string; when: string;
   coversAll: boolean; changedAfter: boolean; range: number[];
+  /** Part of the document's signature fields (true), found only as loose bytes (false), or not known (null). */
+  attached: boolean | null;
+  /** A certifying signature's rule for later changes: 1 none, 2 form filling and signing, 3 also comments. */
+  mdp: number | null;
+}
+
+/** The signatures the document itself declares: each signature field's value, and the certifying (DocMDP) one. */
+async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | null>; unread: number } | null> {
+  try {
+    const doc = await PDFDocument.load(b, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false });
+    const ctx = doc.context, ranges = new Map<string, number | null>();
+    const perms = doc.catalog.lookup(PDFName.of('Perms')), mdpSig = perms instanceof PDFDict ? perms.lookup(PDFName.of('DocMDP')) : undefined;
+    let unread = 0;
+    const seen = new Set<PDFDict>();
+    for (const [, o] of ctx.enumerateIndirectObjects()) {
+      if (!(o instanceof PDFDict) || o.get(PDFName.of('FT'))?.toString() !== '/Sig') continue;
+      const v = o.lookup(PDFName.of('V'));
+      if (!(v instanceof PDFDict) || seen.has(v)) continue;
+      seen.add(v);
+      const br = v.lookup(PDFName.of('ByteRange'));
+      if (!(br instanceof PDFArray) || br.size() !== 4) { unread++; continue; }
+      const key = br.asArray().map(n => (n as PDFNumber).asNumber()).join(' ');
+      let p: number | null = null;
+      if (v === mdpSig) {
+        // the certifying signature's rule: /Reference [<< /TransformMethod /DocMDP /TransformParams << /P n >> >>]
+        const ref = v.lookup(PDFName.of('Reference'));
+        const t = ref instanceof PDFArray ? ref.asArray().map(x => ctx.lookup(x)).find(x => x instanceof PDFDict && x.get(PDFName.of('TransformMethod'))?.toString() === '/DocMDP') : undefined;
+        const tp = t instanceof PDFDict ? t.lookup(PDFName.of('TransformParams')) : undefined;
+        const pn = tp instanceof PDFDict ? tp.lookup(PDFName.of('P')) : undefined;
+        p = pn instanceof PDFNumber ? pn.asNumber() : 2;
+      }
+      ranges.set(key, p);
+    }
+    return { ranges, unread };
+  } catch { return null; }
 }
 
 /** Finds and checks every signature. The byte range says exactly which bytes were signed; nothing else is trusted. */
 export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
   const t = latin1(b), out: SigReport[] = [];
+  const known = await declared(b), found = new Set<string>();
   for (const m of t.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)) {
     const r = m.slice(1, 5).map(Number);
     if (r[0] !== 0 || r[1] >= r[2] || r[2] + r[3] > b.length) continue;
@@ -158,10 +226,17 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
     const start = t.lastIndexOf('<<', m.index), end = t.indexOf('>>', r[2]);
     const dict = t.slice(Math.max(0, start), end > 0 ? end : r[2]);
     const field = (k: string) => { const f = dict.match(new RegExp(`/${k}\\s*(\\((?:\\\\.|[^\\\\)])*\\)|<[0-9A-Fa-f\\s]*>)`)); return f ? pdfText(f[1]) : ''; };
-    const base = { name: field('Name'), reason: field('Reason'), location: field('Location'), when: field('M'), range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length };
+    const key = r.join(' ');
+    if (found.has(key)) continue;
+    found.add(key);
+    const base = { name: field('Name'), reason: field('Reason'), location: field('Location'), when: field('M'), range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length,
+      attached: known ? known.ranges.has(key) : null, mdp: known?.ranges.get(key) ?? null };
     try { out.push({ ...base, ...(await checkCms(cms, [b.subarray(0, r[1]), b.subarray(r[2], r[2] + r[3])])) }); }
     catch (e) { out.push({ ...base, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: `It could not be read (${(e as Error).message})` }); }
   }
+  // fields that say they are signed, but whose signature was not found in the file's bytes as written
+  const missing = known ? [...known.ranges.keys()].filter(k => !found.has(k)).length + known.unread : 0;
+  for (let i = 0; i < missing; i++) out.push({ name: '', reason: '', location: '', when: '', range: [], coversAll: false, changedAfter: false, attached: true, mdp: null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: 'A signature field holds a signature PDFBrick could not read (malformed or stored in an unusual way)' });
   return out;
 }
 
