@@ -57,7 +57,7 @@ export function pickPdfs(multiple: boolean): Promise<{ name: string; bytes: Uint
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'application/pdf,.pdf,.docx,.pptx,.xlsx,.xlsm,.csv,.tsv,.md,.markdown,.json,.pcap,.pcapng,.cap,.ics,.vcf,.epub,.ofx,.qfx,.qif,.gpx,.kml,.geojson,.bib,.ris,.fasta,.fa,.srt,.vtt,.vsdx,.brick';
+    input.accept = 'application/pdf,.pdf,.docx,.pptx,.xlsx,.xlsm,.csv,.tsv,.md,.markdown,.json,.pcap,.pcapng,.cap,.ics,.vcf,.epub,.ofx,.qfx,.qif,.gpx,.kml,.geojson,.bib,.ris,.fasta,.fa,.srt,.vtt,.vsdx,.stl,.obj,.glb,.dxf,.dcm,.dicom,.ipynb,.parquet,.eml,.mbox,.brick';
     input.multiple = multiple;
     input.onchange = async () => resolve(await readFiles([...(input.files ?? [])]));
     input.oncancel = () => resolve([]);

@@ -53,8 +53,10 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | esrap | 2.4.2 | MIT |
 | estree-walker | 2.0.2 | MIT |
 | fflate | 0.8.3 | MIT |
+| fzstd | 0.1.1 | MIT |
 | harfbuzzjs | 1.6.4 | MIT |
 | highlight.js | 11.12.0 | BSD-3-Clause |
+| hyparquet | 1.33.2 | MIT |
 | idb-keyval | 6.3.0 | Apache-2.0 |
 | is-reference | 3.0.3 | MIT |
 | is-url | 1.2.4 | MIT |
@@ -67,6 +69,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
 | pdf-lib | 1.17.1 | MIT |
+| postal-mime | 4.2.1 | MIT-0 |
 | preact | 10.29.8 | MIT |
 | prettier | 3.10.1 | MIT |
 | qrcode-generator | 2.0.4 | MIT |

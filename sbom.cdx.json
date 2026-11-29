@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:61af5897-ab32-4065-85fd-b3244b479292",
+  "serialNumber": "urn:uuid:cf81b761-0342-4445-9a35-17201fddfd42",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-29T00:06:22.309Z",
+    "timestamp": "2026-11-29T02:25:10.005Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -2338,6 +2338,53 @@
       ]
     },
     {
+      "bom-ref": "fzstd@0.1.1",
+      "type": "library",
+      "name": "fzstd",
+      "version": "0.1.1",
+      "scope": "required",
+      "author": "Arjun Barrett",
+      "description": "High performance Zstandard (de)compression",
+      "purl": "pkg:npm/fzstd@0.1.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/fzstd"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/fzstd/-/fzstd-0.1.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/101arrowz/fzstd.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/101arrowz/fzstd#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/101arrowz/fzstd/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "764b9548e28ac21dde6ace55909cb5016d6f1697adf1303f7c699503992b4e197c61c39513ff19228100d7e535bc49f9724c7184b8ab49d63cdfb6b399b68d1c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "harfbuzzjs@1.6.4",
       "type": "library",
       "name": "harfbuzzjs",
@@ -2426,6 +2473,53 @@
         {
           "license": {
             "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "hyparquet@1.33.2",
+      "type": "library",
+      "name": "hyparquet",
+      "version": "1.33.2",
+      "scope": "required",
+      "author": "Hyperparam",
+      "description": "Parquet file parser for JavaScript",
+      "purl": "pkg:npm/hyparquet@1.33.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/hyparquet"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/hyparquet/-/hyparquet-1.33.2.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/hyparam/hyparquet.git"
+        },
+        {
+          "type": "website",
+          "url": "https://hyperparam.app"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/hyparam/hyparquet/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4a10524c2cc3286fabbb27f62e967c0e436361298c03f56806214140a8b796941bb2d7b43451907eb0286e0b67a8b03e93e594f5d9d760cd30b48c66ba27790a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
           }
         }
       ]
@@ -2979,6 +3073,53 @@
         {
           "license": {
             "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "postal-mime@4.2.1",
+      "type": "library",
+      "name": "postal-mime",
+      "version": "4.2.1",
+      "scope": "required",
+      "author": "Andris Reinman",
+      "description": "Email parser for Node.js and browser environments",
+      "purl": "pkg:npm/postal-mime@4.2.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/postal-mime"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/postal-mime/-/postal-mime-4.2.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/postalsys/postal-mime.git"
+        },
+        {
+          "type": "website",
+          "url": "https://postal-mime.postalsys.com"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/postalsys/postal-mime/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b85427bba4cf25ee481b38f76488f30180a4eea9d560cdca16fa342694457ed24ab7125c5123204da5ac2170da91329f37bd5f5142e18cd3556cda278a6e5fd1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT-0"
           }
         }
       ]
@@ -3932,11 +4073,14 @@
         "@tesseract.js-data/ben@1.0.0",
         "@tesseract.js-data/eng@1.0.0",
         "fflate@0.8.3",
+        "fzstd@0.1.1",
         "harfbuzzjs@1.6.4",
         "highlight.js@11.12.0",
+        "hyparquet@1.33.2",
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
         "pdf-lib@1.17.1",
+        "postal-mime@4.2.1",
         "prettier@3.10.1",
         "qrcode-generator@2.0.4",
         "regenerator-runtime@0.14.1",
@@ -4208,11 +4352,19 @@
       "dependsOn": []
     },
     {
+      "ref": "fzstd@0.1.1",
+      "dependsOn": []
+    },
+    {
       "ref": "harfbuzzjs@1.6.4",
       "dependsOn": []
     },
     {
       "ref": "highlight.js@11.12.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "hyparquet@1.33.2",
       "dependsOn": []
     },
     {
@@ -4272,6 +4424,10 @@
         "pako@1.0.11",
         "tslib@1.14.1"
       ]
+    },
+    {
+      "ref": "postal-mime@4.2.1",
+      "dependsOn": []
     },
     {
       "ref": "preact@10.29.8",

@@ -1,0 +1,158 @@
+// 3D models (STL, OBJ, glTF binary) read into one triangle mesh, and drawn into pixels with a small z-buffer
+// renderer: no WebGL and no library, so a picture of the model can go into a page, a drawing or a PNG anywhere.
+export interface Mesh { pos: Float32Array; tri: Uint32Array; name: string }
+export const MAX_TRIS = 2_000_000;
+
+const tooBig = () => new Error(`more than ${(MAX_TRIS / 1e6).toFixed(0)} million triangles`);
+
+export function readMesh(name: string, bytes: Uint8Array): Mesh {
+  if (/\.stl$/i.test(name)) return stl(bytes, name);
+  if (/\.obj$/i.test(name)) return obj(new TextDecoder().decode(bytes), name);
+  if (/\.glb$/i.test(name)) return glb(bytes, name);
+  throw new Error('not a 3D model this reads (STL, OBJ or GLB)');
+}
+
+function stl(b: Uint8Array, name: string): Mesh {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const n = b.length >= 84 ? dv.getUint32(80, true) : 0;
+  // binary when the size matches the triangle count (an ASCII file can start with "solid" either way)
+  if (b.length >= 84 && 84 + n * 50 === b.length) {
+    if (n > MAX_TRIS) throw tooBig();
+    const pos = new Float32Array(n * 9);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) pos[i * 9 + k] = dv.getFloat32(84 + i * 50 + 12 + k * 4, true);
+    return { pos, tri: seq(n * 3), name };
+  }
+  const t = new TextDecoder().decode(b), v: number[] = [], re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+  for (let m; (m = re.exec(t));) { v.push(+m[1], +m[2], +m[3]); if (v.length > MAX_TRIS * 9) throw tooBig(); }
+  if (!v.length) throw new Error('no triangles in it');
+  return { pos: Float32Array.from(v), tri: seq(v.length / 3), name };
+}
+
+function obj(t: string, name: string): Mesh {
+  const v: number[] = [], f: number[] = [];
+  for (const line of t.split(/\r?\n/)) {
+    if (line.startsWith('v ')) { const p = line.trim().split(/\s+/); v.push(+p[1], +p[2], +p[3]); }
+    else if (line.startsWith('f ')) {
+      const n = v.length / 3, ix = line.trim().split(/\s+/).slice(1).map(s => { const i = parseInt(s, 10); return i < 0 ? n + i : i - 1; });
+      for (let k = 1; k + 1 < ix.length; k++) f.push(ix[0], ix[k], ix[k + 1]);   // a polygon as a fan of triangles
+      if (f.length > MAX_TRIS * 3) throw tooBig();
+    }
+  }
+  if (!f.length) throw new Error('no faces in it');
+  const nv = v.length / 3;
+  if (f.some(i => !(i >= 0 && i < nv))) throw new Error('a face points at a vertex that is not there');
+  return { pos: Float32Array.from(v), tri: Uint32Array.from(f), name };
+}
+
+type GL = { meshes?: { primitives: { attributes: { POSITION?: number }; indices?: number; mode?: number }[] }[]; accessors: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string }[];
+  bufferViews: { buffer: number; byteOffset?: number; byteLength: number; byteStride?: number }[]; nodes?: { mesh?: number; matrix?: number[]; translation?: number[]; scale?: number[]; rotation?: number[]; children?: number[] }[];
+  scenes?: { nodes: number[] }[]; scene?: number };
+
+function glb(b: Uint8Array, name: string): Mesh {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length < 20 || dv.getUint32(0, true) !== 0x46546C67) throw new Error('not a glTF binary (.glb) file');
+  let at = 12, json: GL | null = null, bin: Uint8Array | null = null;
+  while (at + 8 <= b.length) {
+    const len = dv.getUint32(at, true), type = dv.getUint32(at + 4, true), body = b.subarray(at + 8, at + 8 + len);
+    if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(body)) as GL;
+    else if (type === 0x004E4942) bin = body;
+    at += 8 + len;
+  }
+  if (!json || !bin) throw new Error('the model data is missing');
+  const G = json, B = bin;
+  const acc = (i: number) => {
+    const a = G.accessors[i], bv = G.bufferViews[a.bufferView ?? -1];
+    if (!bv) throw new Error('the model uses data this does not read (sparse or compressed)');
+    const comps = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 } as Record<string, number>)[a.type] ?? 1;
+    const size = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[a.componentType];
+    if (!size) throw new Error('the model uses a number type this does not read');
+    const stride = bv.byteStride || comps * size, base = (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const d = new DataView(B.buffer, B.byteOffset, B.byteLength), out = new Float64Array(a.count * comps);
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < comps; c++) {
+      const o = base + i * stride + c * size;
+      out[i * comps + c] = a.componentType === 5126 ? d.getFloat32(o, true) : a.componentType === 5125 ? d.getUint32(o, true) : a.componentType === 5123 ? d.getUint16(o, true)
+        : a.componentType === 5122 ? d.getInt16(o, true) : a.componentType === 5121 ? d.getUint8(o) : d.getInt8(o);
+    }
+    return out;
+  };
+  const pos: number[] = [], tri: number[] = [];
+  const add = (mi: number, m: number[]) => {
+    for (const p of G.meshes?.[mi]?.primitives ?? []) {
+      if (p.attributes.POSITION == null || (p.mode ?? 4) !== 4) continue;
+      const P = acc(p.attributes.POSITION), base = pos.length / 3;
+      for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; pos.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]); }
+      const I = p.indices != null ? acc(p.indices) : Float64Array.from({ length: P.length / 3 }, (_, i) => i);
+      for (let i = 0; i + 2 < I.length; i += 3) tri.push(base + I[i], base + I[i + 1], base + I[i + 2]);
+      if (tri.length > MAX_TRIS * 3) throw tooBig();
+    }
+  };
+  const walk = (ni: number, parent: number[], depth: number) => {
+    const n = G.nodes?.[ni]; if (!n || depth > 32) return;
+    const m = mul(parent, local(n));
+    if (n.mesh != null) add(n.mesh, m);
+    n.children?.forEach(c => walk(c, m, depth + 1));
+  };
+  const roots = G.scenes?.[G.scene ?? 0]?.nodes;
+  if (roots?.length) roots.forEach(r => walk(r, I4, 0)); else G.meshes?.forEach((_, i) => add(i, I4));
+  if (!tri.length) throw new Error('no triangles in it');
+  return { pos: Float32Array.from(pos), tri: Uint32Array.from(tri), name };
+}
+const I4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+function local(n: { matrix?: number[]; translation?: number[]; scale?: number[]; rotation?: number[] }) {
+  if (n.matrix?.length === 16) return n.matrix;
+  const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], [sx, sy, sz] = n.scale ?? [1, 1, 1], [tx, ty, tz] = n.translation ?? [0, 0, 0];
+  return [(1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0, 2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0, tx, ty, tz, 1];
+}
+const mul = (a: number[], b: number[]) => Array.from({ length: 16 }, (_, i) => { const c = (i / 4) | 0, r = i % 4; let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; return s; });
+const seq = (n: number) => { const t = new Uint32Array(n); for (let i = 0; i < n; i++) t[i] = i; return t; };
+
+/** Size and centre of a mesh, for the info panel and for framing it. */
+export function bounds(m: Mesh) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < m.pos.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], m.pos[i + k]); hi[k] = Math.max(hi[k], m.pos[i + k]); }
+  return { lo, hi, size: hi.map((h, k) => h - lo[k]), centre: hi.map((h, k) => (h + lo[k]) / 2) };
+}
+
+export interface View { yaw: number; pitch: number; zoom: number }
+export const DEFAULT_VIEW: View = { yaw: -0.6, pitch: 0.45, zoom: 1 };
+
+/** The model drawn into W x H RGBA pixels: flat shading lit from the viewer's upper left, a z-buffer for depth.
+ *  every: draw one triangle in that many (a quick preview while the model is turned). */
+export function render(m: Mesh, W: number, H: number, v: View, color = [31, 95, 214], every = 1): Uint8ClampedArray {
+  const px = new Uint8ClampedArray(W * H * 4), zb = new Float32Array(W * H).fill(Infinity);
+  const { centre, size } = bounds(m), r = Math.max(...size) / 2 || 1, k = (Math.min(W, H) * 0.42 * v.zoom) / (r * 1.25);
+  const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+  const n = m.pos.length / 3, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = m.pos[i * 3] - centre[0], y = m.pos[i * 3 + 1] - centre[1], z = m.pos[i * 3 + 2] - centre[2];
+    // turn about the up axis, then look down on it from the front (pitch); z (up in most CAD and STL files) points up
+    // the screen, and d is the distance from the viewer: smaller is nearer
+    const x1 = x * cy - y * sy, y1 = x * sy + y * cy, z2 = z * cp + y1 * sp, d = y1 * cp - z * sp;
+    X[i] = W / 2 + x1 * k; Y[i] = H / 2 - z2 * k; Z[i] = d;
+  }
+  const L = norm([-0.45, 0.55, -0.7]);
+  for (let t = 0; t < m.tri.length; t += 3 * every) {
+    const a = m.tri[t], b = m.tri[t + 1], c = m.tri[t + 2];
+    const ax = X[a], ay = Y[a], bx = X[b], by = Y[b], cx = X[c], cy2 = Y[c];
+    // the face's normal in view space, for its shade (either side faces the light: models are often not closed)
+    const ux = bx - ax, uy = by - ay, uz = (Z[b] - Z[a]) * k, vx = cx - ax, vy = cy2 - ay, vz = (Z[c] - Z[a]) * k;
+    const N = norm([uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]);
+    const lit = 0.28 + 0.72 * Math.abs(N[0] * L[0] + N[1] * L[1] + N[2] * L[2]);
+    const R = color[0] * lit + 40 * (1 - lit), Gc = color[1] * lit + 40 * (1 - lit), Bc = color[2] * lit + 48 * (1 - lit);
+    const area = (bx - ax) * (cy2 - ay) - (by - ay) * (cx - ax);
+    if (!area) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy2))), y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by, cy2)));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const pxx = x + 0.5, pyy = y + 0.5;
+      const w0 = ((bx - pxx) * (cy2 - pyy) - (by - pyy) * (cx - pxx)) / area, w1 = ((cx - pxx) * (ay - pyy) - (cy2 - pyy) * (ax - pxx)) / area, w2 = 1 - w0 - w1;
+      if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+      const z = w0 * Z[a] + w1 * Z[b] + w2 * Z[c], i = y * W + x;
+      if (z >= zb[i]) continue;
+      zb[i] = z; px[i * 4] = R; px[i * 4 + 1] = Gc; px[i * 4 + 2] = Bc; px[i * 4 + 3] = 255;
+    }
+  }
+  return px;
+}
+const norm = (v: number[]) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };

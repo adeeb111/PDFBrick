@@ -1,0 +1,26 @@
+From: Alex Example <alex@example.com>
+To: Sam Sample <sam@example.org>
+Subject: =?UTF-8?Q?Lab_r=C3=A9sum=C3=A9_and_plan?=
+Date: Mon, 2 Nov 2026 09:30:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: multipart/alternative; boundary="b2"
+
+--b2
+Content-Type: text/plain; charset=utf-8
+
+Hi Sam, the plan is attached.
+--b2
+Content-Type: text/html; charset=utf-8
+
+<p>Hi Sam, the <b>plan</b> is attached.</p><script>alert(1)</script>
+--b2--
+--b1
+Content-Type: text/plain; name="plan.txt"
+Content-Disposition: attachment; filename="plan.txt"
+Content-Transfer-Encoding: base64
+
+U3RlcCAxOiB0ZXN0Lg==
+--b1--

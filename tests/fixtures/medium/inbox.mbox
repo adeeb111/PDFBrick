@@ -1,0 +1,18 @@
+From alex@example.com Mon Nov  2 09:30:00 2026
+From: Alex Example <alex@example.com>
+To: Sam Sample <sam@example.org>
+Subject: First
+Date: Mon, 2 Nov 2026 09:30:00 -0500
+
+Body one.
+>From the archive, this line starts with From.
+
+From sam@example.org Tue Nov  3 10:00:00 2026
+From: Sam Sample <sam@example.org>
+To: Alex Example <alex@example.com>
+Subject: Re: First
+Date: Tue, 3 Nov 2026 10:00:00 -0500
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Body two, caf=C3=A9.
