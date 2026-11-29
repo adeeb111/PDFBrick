@@ -59,7 +59,8 @@ const openFiles: OpenFiles = {
   time() { return Date.now(); },
   bytes(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes : null; },
 };
-const fs = new Folders(openFiles, data => { try { localStorage.setItem(FKEY, data); } catch { /* full */ } });
+// a save the computer will not keep throws, so the change is undone and the command says so
+const fs = new Folders(openFiles, data => { localStorage.setItem(FKEY, data); });
 try { fs.load(localStorage.getItem(FKEY)); } catch { /* none */ }
 if (!fs.home.size || !fs.home.has('/home/readme.txt')) void fs.write('/home/readme.txt', 'This is ~, the Terminal\'s own folder. Files you make here stay on this computer.\n/files holds the open documents as text (read-only).\nTry:  ls /files   grep -i total /files/*   help\n');
 
@@ -413,7 +414,7 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
         e.preventDefault();
         if (!writable) { const n = await ask('Save a copy in ~ as', (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return; target = sh.path(n.startsWith('/') || n.startsWith('~') ? n : `~/${n}`); }
         if (await sh.fs.write(target, ta.value)) { dirty = false; state_.textContent = `saved ${target.replace(/^\/home/, '~')}`; }
-        else state_.textContent = 'not saved: ~ is full, or that folder does not exist';
+        else state_.textContent = `not saved: ${fs.whyNot(target)}`;
       } else if (e.ctrlKey && k === 'x') { e.preventDefault(); if (dirty && !(await ask('Close without saving the changes?', '', true))) return; close(); }
       else if (e.ctrlKey && k === 'f') { e.preventDefault(); void find(false); }
       else if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); dirty = true; }

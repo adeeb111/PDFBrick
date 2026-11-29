@@ -74,7 +74,30 @@ export function packProject(files: Record<string, Uint8Array>): { zipped: Uint8A
 export const PROJECT_MARK = 'PDFBrickProject';
 
 /** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
-export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string): Promise<Uint8Array> {
+/** The cover title drawn by the app (any script, any emoji, wrapped): a PNG and its size in points, or null. */
+export type CoverTitle = (title: string, maxWidth: number) => Promise<{ png: Uint8Array; w: number; h: number } | null>;
+
+/** Lines of `text` that fit `max` points in a standard font: characters the font cannot write become ?, long words
+ *  are broken, and anything past `maxLines` ends in an ellipsis. */
+export function fitLines(text: string, font: { encodeText(t: string): unknown; widthOfTextAtSize(t: string, s: number): number }, size: number, max: number, maxLines = 4): string[] {
+  const safe = [...text].map(ch => { try { font.encodeText(ch); return ch; } catch { return '?'; } }).join('');
+  const w = (t: string) => font.widthOfTextAtSize(t, size), lines: string[] = [];
+  let cur = '';
+  for (const word of safe.split(/\s+/).filter(Boolean)) {
+    let wd = word;
+    while (w(wd) > max) {           // a word wider than the page: broken where it fills the line
+      let k = wd.length; while (k > 1 && w(wd.slice(0, k)) > max) k--;
+      if (cur) { lines.push(cur); cur = ''; }
+      lines.push(wd.slice(0, k)); wd = wd.slice(k);
+    }
+    if (!cur) cur = wd; else if (w(`${cur} ${wd}`) <= max) cur += ` ${wd}`; else { lines.push(cur); cur = wd; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) { let last = lines[maxLines - 1]; while (last && w(`${last}…`) > max) last = last.slice(0, -1); lines.splice(maxLines - 1, lines.length, `${last}…`); }
+  return lines;
+}
+
+export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string, cover?: CoverTitle): Promise<Uint8Array> {
   const { PDFDocument, PDFName, PDFString } = await import('pdf-lib');
   const out = await PDFDocument.create();
   for (const d of docs) {
@@ -90,9 +113,17 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
   }
   // a project of workbooks only still needs a page: it says what is inside
   if (!out.getPageCount()) {
-    const page = out.addPage([595, 842]), font = await out.embedFont('Helvetica');
-    page.drawText(`${name}: a PDFBrick project`, { x: 56, y: 760, size: 18, font });
-    page.drawText(`${extra}. Open this PDF in PDFBrick to work on them.`, { x: 56, y: 730, size: 11, font });
+    const page = out.addPage([595, 842]), font = await out.embedFont('Helvetica'), M = 56, W = 595 - 2 * M;
+    let y = 786;
+    // the title in any script: drawn by the app with this computer's fonts when it can, else in Helvetica (wrapped,
+    // with ? for what Helvetica cannot write) - never a failed export
+    const pic = cover ? await cover(`${name}: a PDFBrick project`, W).catch(() => null) : null;
+    if (pic) {
+      const img = await out.embedPng(pic.png), k = Math.min(1, W / pic.w);
+      y -= pic.h * k; page.drawImage(img, { x: M, y, width: pic.w * k, height: pic.h * k });
+    } else for (const line of fitLines(`${name}: a PDFBrick project`, font, 18, W)) { y -= 24; page.drawText(line, { x: M, y, size: 18, font }); }
+    y -= 14;
+    for (const line of fitLines(`${extra}. Open this PDF in PDFBrick to work on them.`, font, 11, W, 3)) { y -= 16; page.drawText(line, { x: M, y, size: 11, font }); }
   }
   out.setTitle(name); out.setCreator('PDFBrick'); out.setProducer('PDFBrick');
   out.setSubject('A PDFBrick project: open this PDF in PDFBrick to get every file, workbook and the story back.');

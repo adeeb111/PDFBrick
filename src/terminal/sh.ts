@@ -16,6 +16,8 @@ export interface Vfs {
   isDir(path: string): Promise<boolean>;
   /** bytes and when changed, for ls -l and stat */
   info(path: string): Promise<{ size: number; time: number } | null>;
+  /** Why a write here was not made, in words (optional). */
+  whyNot?(path: string): string;
 }
 export interface Io { stdin: string | null; out(s: string): void; err(s: string): void }
 /** A command the app adds (the PDF ones). Returns the exit code. */
@@ -209,6 +211,8 @@ export class Shell {
   history: string[] = [];
   stop = false;
   private steps = 0;
+  /** Where errors of $( ) go: the screen of the line being run. */
+  private errOut: (s: string) => void = () => undefined;
   private started = 0;
   private written = 0;
 
@@ -218,6 +222,7 @@ export class Shell {
   async run(src: string, io: Io): Promise<number> {
     this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0;
     const guarded: Io = { stdin: io.stdin, out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) };
+    this.errOut = guarded.err;
     try { this.last = await this.exec(parse(src), guarded); }
     catch (e) {
       if (e instanceof Exit) { this.last = e.code; return e.code; }
@@ -263,7 +268,8 @@ export class Shell {
       case 'group': return this.withRedirs(n.redirs, io, async io2 => {
         if (!n.sub) return this.exec(n.body, io2);
         const saved = { cwd: this.cwd, vars: new Map(this.vars) };
-        try { return await this.exec(n.body, io2); } finally { this.cwd = saved.cwd; this.vars = saved.vars; }
+        // a subshell: exit ends only the subshell, its code is the group's
+        try { return await this.exec(n.body, io2); } catch (e) { if (e instanceof Exit) return e.code; throw e; } finally { this.cwd = saved.cwd; this.vars = saved.vars; }
       });
       case 'if': return this.withRedirs(n.redirs, io, async io2 => {
         for (const arm of n.arms) if ((await this.exec(arm.cond, io2)) === 0) return this.exec(arm.body, io2);
@@ -309,7 +315,7 @@ export class Shell {
     for (const r of rs) {
       if (r.op === '2>&1') { err = out; continue; }
       const target = (await this.words([r.to], false)).join(' ');
-      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) throw new ShError(`${target}: no such file`); stdin = t; continue; }
+      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) { io.err(`${target}: no such file\n`); return 1; } stdin = t; continue; }   // a failed command: || and if can still recover
       if (target === '/dev/null') { if (r.op === '>' || r.op === '>>') out = () => undefined; else if (r.op === '&>') out = err = () => undefined; else err = () => undefined; continue; }
       const f = { path: this.path(target), append: r.op === '>>' || r.op === '2>>', buf: [] as string[] };
       files.push(f);
@@ -319,7 +325,7 @@ export class Shell {
     let code = 1;
     try { code = await fn({ stdin, out, err }); }
     finally {
-      for (const f of files) if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: ${f.path.startsWith('/home') ? 'cannot write it (no such folder, or ~ is full)' : 'read-only here (write to ~, your own folder)'}\n`); code = 1; }
+      for (const f of files) if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: not written: ${this.fs.whyNot?.(f.path) ?? (f.path.startsWith('/home') ? 'no such folder, or ~ is full' : 'read-only here (write to ~, your own folder)')}\n`); code = 1; }
     }
     return code;
   }
@@ -483,7 +489,9 @@ export class Shell {
   async capture(src: string): Promise<string> {
     let buf = '';
     const saved = { vars: new Map(this.vars), cwd: this.cwd };
-    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; }, err: s => { buf += ''; void s; } }); }
+    // $( ) runs as a subshell: an exit inside it ends only it; its errors still reach the screen
+    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; }, err: s => this.errOut(s) }); }
+    catch (e) { if (e instanceof Exit) this.last = e.code; else throw e; }
     finally { this.vars = saved.vars; this.cwd = saved.cwd; }
     return buf.replace(/\n+$/, '');
   }
@@ -502,11 +510,14 @@ export function arith(src: string, get: (n: string) => number, set: (n: string, 
   const peek = () => t[i], eat = (v: string) => { if (t[i] === v) { i++; return true; } return false; };
   const P: Record<string, number> = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10, '**': 11 };
   const int = (x: number) => (Number.isFinite(x) ? Math.trunc(x) : 0);
+  // inside the side of && || ?: that is not taken: read for its shape, but nothing is set and nothing fails
+  let dead = 0;
+  const put = (n: string, v: number) => { if (!dead) set(n, v); };
   const bin = (op: string, a: number, b: number): number => {
     switch (op) {
       case '+': return a + b; case '-': return a - b; case '*': return a * b;
-      case '/': if (!b) throw new ShError('division by 0'); return int(a / b);
-      case '%': if (!b) throw new ShError('division by 0'); return a % b;
+      case '/': if (!b) { if (dead) return 0; throw new ShError('division by 0'); } return int(a / b);
+      case '%': if (!b) { if (dead) return 0; throw new ShError('division by 0'); } return a % b;
       case '**': return a ** b; case '<<': return a << b; case '>>': return a >> b;
       case '<': return +(a < b); case '>': return +(a > b); case '<=': return +(a <= b); case '>=': return +(a >= b);
       case '==': return +(a === b); case '!=': return +(a !== b); case '&': return a & b; case '|': return a | b; case '^': return a ^ b;
@@ -516,15 +527,15 @@ export function arith(src: string, get: (n: string) => number, set: (n: string, 
   };
   const unary = (): number => {
     if (eat('-')) return -unary(); if (eat('+')) return unary(); if (eat('!')) return +!unary(); if (eat('~')) return ~unary();
-    if (peek() === '++' || peek() === '--') { const op = t[i++], n = t[i++]; const v = get(n) + (op === '++' ? 1 : -1); set(n, v); return v; }
+    if (peek() === '++' || peek() === '--') { const op = t[i++], n = t[i++]; const v = get(n) + (op === '++' ? 1 : -1); put(n, v); return v; }
     if (eat('(')) { const v = expr(); if (!eat(')')) throw new ShError('a ( is not closed'); return v; }
     const x = t[i++];
     if (x === undefined) throw new ShError('a number is missing');
     if (/^\d+$/.test(x)) return Number(x);
     if (/^[A-Za-z_]/.test(x)) {
-      if (peek() === '++' || peek() === '--') { const op = t[i++], v = get(x); set(x, v + (op === '++' ? 1 : -1)); return v; }
-      if (peek() === '=' ) { i++; const v = expr(); set(x, v); return v; }
-      if (/^[+\-*/%]=$/.test(peek() ?? '')) { const op = t[i++][0], v = bin(op, get(x), expr()); set(x, v); return v; }
+      if (peek() === '++' || peek() === '--') { const op = t[i++], v = get(x); put(x, v + (op === '++' ? 1 : -1)); return v; }
+      if (peek() === '=' ) { i++; const v = expr(); put(x, v); return v; }
+      if (/^[+\-*/%]=$/.test(peek() ?? '')) { const op = t[i++][0], v = bin(op, get(x), expr()); put(x, v); return v; }
       return get(x);
     }
     throw new ShError(`"${x}" is not a number`);
@@ -535,13 +546,23 @@ export function arith(src: string, get: (n: string) => number, set: (n: string, 
       const op = peek();
       if (op === undefined || !(op in P) || P[op] < min) return a;
       i++;
+      // && and || stop early: the right side is not worked out when the left decides
+      const skip = (op === '&&' && !a) || (op === '||' && !!a);
+      if (skip) dead++;
       const b = binary(op === '**' ? P[op] : P[op] + 1);
+      if (skip) { dead--; a = op === '||' ? 1 : 0; continue; }
       a = bin(op, a, b);
     }
   };
   const expr = (): number => {
     const c = binary(1);
-    if (eat('?')) { const a = expr(); if (!eat(':')) throw new ShError('?: is missing its :'); const b = expr(); return c ? a : b; }
+    if (eat('?')) {
+      // only the side chosen is worked out
+      if (!c) dead++; const a = expr(); if (!c) dead--;
+      if (!eat(':')) throw new ShError('?: is missing its :');
+      if (c) dead++; const b = expr(); if (c) dead--;
+      return c ? a : b;
+    }
     return c;
   };
   if (!t.length) return 0;

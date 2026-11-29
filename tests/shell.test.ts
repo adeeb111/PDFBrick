@@ -77,4 +77,76 @@ describe('shell', () => {
     expect((await run('cat result.txt nothere.txt')).code).toBe(1);             // read one, not the other
     expect((await run('cat result.txt nothere.txt')).out).toBe('original\n');
   });
+
+  it('review fixes: failed < redirect, short-circuit arithmetic, exit in subshells', async () => {
+    const { run } = make();
+    const r = await run('cat < missing.txt || echo recovered');
+    expect(r.out).toBe('recovered\n'); expect(r.code).toBe(0); expect(r.err).toMatch(/missing.txt: no such file/);
+    expect((await run('if cat < nope.txt; then echo yes; else echo no; fi')).out).toBe('no\n');
+    expect((await run('echo $((0 && 1 / 0)) $((1 ? 42 : 1 / 0)) $((0 ? 1 / 0 : 7))')).out).toBe('0 42 7\n');
+    expect((await run('x=0; echo $((1 || ++x)) $x; echo $((0 && (x = 5))) $x')).out).toBe('1 0\n0 0\n');
+    expect((await run('x=1; echo $((x && ++x)) $x')).out).toBe('1 2\n');
+    expect((await run('echo $((1 / 0))')).err).toMatch(/division by 0/);
+    const s1 = await run('(exit 7); echo survived $?');
+    expect(s1.out).toBe('survived 7\n');
+    const s2 = await run('echo "[$(exit 7)]"; echo survived');
+    expect(s2.out).toBe('[]\nsurvived\n');
+    expect((await run('v=$(cat missing.txt); echo done')).err).toMatch(/missing.txt: no such file/);
+    expect((await run('exit 3; echo never')).code).toBe(3);
+  });
+
+  it('review fixes: mv onto itself, cp of several files, rm -f', async () => {
+    const { run } = make();
+    await run('echo keep > note.txt');
+    for (const cmd of ['mv note.txt ./note.txt', 'mv note.txt .', 'mv note.txt ~/note.txt']) {
+      const r = await run(cmd);
+      expect(r.code).toBe(1); expect(r.err).toMatch(/same file/);
+      expect((await run('cat note.txt')).out).toBe('keep\n');
+    }
+    await run('echo A > a.txt; echo B > b.txt; echo R > result.txt');
+    const c = await run('cp a.txt b.txt result.txt');
+    expect(c.code).toBe(1); expect(c.err).toMatch(/not a folder/);
+    expect((await run('cat result.txt')).out).toBe('R\n');                 // nothing written
+    await run('mkdir out');
+    expect((await run('cp a.txt b.txt out && ls out')).out).toBe('a.txt  b.txt\n');
+    expect((await run('cp a.txt a.txt')).code).toBe(1);
+    const f = await run('rm -f missing.txt');
+    expect(f.code).toBe(0); expect(f.err).toBe('');
+    expect((await run('rm missing.txt')).code).toBe(1);
+    expect((await run('rm -f /files/report.pdf')).code).toBe(1);             // read-only stays an error
+    expect((await run('cp /files/report.pdf ~/report.pdf && ls -1 ~ | grep report')).out).toBe('report.txt\n');
+    expect((await run('mv a.txt c.txt && cat c.txt && ls a.txt')).out).toBe('A\n');
+  });
+
+  it('review fixes: a save the computer will not keep is undone and reported; damaged saves load safely', async () => {
+    let full = false, kept = '';
+    const fs = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 }, d => { if (full) throw new Error('QuotaExceededError'); kept = d; });
+    const sh = new Shell(fs); sh.cwd = '/home';
+    const run = async (src: string) => { let out = '', err = ''; const code = await sh.run(src, { stdin: null, out: s => { out += s; }, err: s => { err += s; } }); return { out, err, code }; };
+    await run('echo old > note.txt');
+    full = true;
+    const r = await run('echo new > note.txt');
+    expect(r.code).toBe(1); expect(r.err).toMatch(/not written: this computer would not keep it/);
+    expect((await run('cat note.txt')).out).toBe('old\n');                        // undone in memory too
+    expect((await run('cp note.txt copy.txt')).err).toMatch(/would not keep it/);
+    expect((await run('rm note.txt')).code).toBe(1);
+    full = false;
+    const again = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 });
+    again.load(kept);
+    expect(await again.read('/home/note.txt')).toBe('old\n');
+    // the limit counts the saved text: 400,000 control characters are 2.4 MB once saved (each is written \\u0001)
+    expect(await fs.write('/home/ctl.txt', '\u0001'.repeat(400_000))).toBe(false);
+    expect(fs.whyNot('/home/ctl.txt')).toMatch(/~ is full/);
+    expect(await fs.write('/home/plain.txt', 'a'.repeat(400_000))).toBe(true);
+  });
+  it('a damaged saved ~ keeps only sound entries and never blocks writes', async () => {
+    const fs = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 });
+    fs.load(JSON.stringify({ '/home/a.txt': null, '/home/b.txt': { text: 'b', time: 1 }, '/home/d': { dir: true, time: 1 }, '/home/d/c.txt': { text: 7, time: 1 }, '/etc/x': { text: 'x', time: 1 }, '/home/orphan/x.txt': { text: 'x', time: 1 }, '/home/../evil': { text: 'x', time: 1 } }));
+    expect(await fs.read('/home/b.txt')).toBe('b');
+    expect(await fs.list('/home')).toEqual(['b.txt', 'd/']);
+    expect(await fs.write('/home/new.txt', 'n')).toBe(true);
+    expect(await fs.write('/home/d/e.txt', 'e')).toBe(true);
+    fs.load('[1,2]'); fs.load('nonsense'); fs.load('null');
+    expect(await fs.read('/home/new.txt')).toBe('n');
+  });
 });

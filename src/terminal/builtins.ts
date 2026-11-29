@@ -48,6 +48,8 @@ async function inputs(sh: Shell, files: string[], io: Io): Promise<{ name: strin
   }
   return out;
 }
+/** A write that was not made, said with its reason (read-only, ~ full, the computer would not keep it). */
+const notWritten = (sh: Shell, shown: string, p: string) => `${shown}: not written: ${sh.fs.whyNot?.(p) ?? 'read-only here (your own folder is ~)'}\n`;
 const need = (x: unknown, what: string) => { if (!x) throw new ShError(what); };
 const noInput = 'give a file, or pipe something in (for example: cat notes.txt | sort)';
 
@@ -190,7 +192,9 @@ builtin('cd', 'cd folder', 'Goes into a folder (cd alone: home; cd -: back; /fil
   sh.oldpwd = sh.cwd; sh.cwd = to; sh.vars.set('PWD', to); if (a[0] === '-') io.out(to + '\n'); return 0;
 });
 builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [folder…]', 'Lists a folder. /files holds the open files, ~ your own.', async (a, io, sh) => {
-  const { f, rest } = opts(a);
+  // -1 (one per line) looks like a number to the flag reader, so it is taken here
+  const one = a.some(x => /^-[al]*1[al]*$/.test(x)), { f, rest } = opts(a.map(x => (/^-[al]*1[al]*$/.test(x) ? x.replace('1', '') : x)).filter(x => x !== '-'));
+  if (one) f.set('1', '1');
   const targets = rest.length ? rest : ['.'];
   let r = 0;
   for (const t of targets) {
@@ -204,18 +208,37 @@ builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [folder…]', 'Lists a folder. /files 
   }
   return r;
 });
-builtin('mkdir', 'mkdir [-p] folder', 'Makes a folder in ~.', async (a, io, sh) => { let r = 0; for (const d of opts(a).rest) if (!(await sh.fs.mkdir(sh.path(d)))) { io.err(`${d}: cannot make it here (your own folder is ~)\n`); r = 1; } return r; });
-builtin('touch', 'touch file', 'Makes an empty file (or leaves one as it is).', async (a, io, sh) => { let r = 0; for (const x of a) { const p = sh.path(x); if ((await sh.fs.read(p)) === null && !(await sh.fs.write(p, ''))) { io.err(`${x}: read-only here (your own folder is ~)\n`); r = 1; } } return r; });
+builtin('mkdir', 'mkdir [-p] folder', 'Makes a folder in ~.', async (a, io, sh) => { let r = 0; for (const d of opts(a).rest) if (!(await sh.fs.mkdir(sh.path(d)))) { io.err(`${d}: not made: ${sh.path(d).startsWith('/home/') ? sh.fs.whyNot?.(sh.path(d)) ?? 'not here' : 'folders are made in ~, your own folder'}\n`); r = 1; } return r; });
+builtin('touch', 'touch file', 'Makes an empty file (or leaves one as it is).', async (a, io, sh) => { let r = 0; for (const x of a) { const p = sh.path(x); if ((await sh.fs.read(p)) === null && !(await sh.fs.write(p, ''))) { io.err(notWritten(sh, x, p)); r = 1; } } return r; });
 builtin('rm', 'rm [-r] [-f] file…', 'Deletes files in ~ (open documents are never deleted here).', async (a, io, sh) => {
   const { f, rest } = opts(a); let r = 0;
-  for (const x of rest) { const p = sh.path(x); if (!(await sh.fs.remove(p, f.has('r') || f.has('R')))) { if (!f.has('f')) io.err(`${x}: ${p.startsWith('/home') ? 'no such file (or a folder: use rm -r)' : 'read-only here: rm deletes only in ~. Pages are removed with  delete 3-5'}\n`); r = 1; } }
+  for (const x of rest) {
+    const p = sh.path(x);
+    if (await sh.fs.remove(p, f.has('r') || f.has('R'))) continue;
+    const there = (await sh.fs.isDir(p)) || (await sh.fs.read(p)) !== null;
+    // -f: a file that is not there is not an error (one that cannot be deleted still is)
+    if (!there && f.has('f')) continue;
+    io.err(`${x}: ${!there ? 'no such file' : !p.startsWith('/home') ? 'read-only here: rm deletes only in ~. Pages are removed with  delete 3-5' : 'a folder: use rm -r'}\n`);
+    r = 1;
+  }
   return r;
 });
 builtin('rmdir', 'rmdir folder', 'Deletes an empty folder in ~.', async (a, io, sh) => { let r = 0; for (const x of a) { const p = sh.path(x); if (((await sh.fs.list(p)) ?? ['x']).length || !(await sh.fs.remove(p, true))) { io.err(`${x}: not an empty folder in ~\n`); r = 1; } } return r; });
-builtin('cp', 'cp from to', 'Copies a file (into ~). A PDF copies as its text.', async (a, io, sh) => {
+builtin('cp', 'cp from… to', 'Copies files (into ~). A PDF copies as its text. Several files go into a folder.', async (a, io, sh) => {
   const { rest } = opts(a); need(rest.length >= 2, 'say what to copy and where: cp a.txt b.txt');
-  const to = rest.pop()!, toDir = await sh.fs.isDir(sh.path(to)); let r = 0;
-  for (const x of rest) { const t = await sh.fs.read(sh.path(x)); if (t === null) { io.err(`${x}: no such file\n`); r = 1; continue; } const dest = toDir ? `${sh.path(to)}/${x.split('/').pop()}` : sh.path(to); if (!(await sh.fs.write(dest.replace(/\.pdf$/i, toDir ? '.txt' : '.pdf').replace(/\.pdf$/i, '.txt'), t))) { io.err(`${to}: read-only here (your own folder is ~)\n`); r = 1; } }
+  const to = rest.pop()!, toDir = await sh.fs.isDir(sh.path(to));
+  // several files into one file would leave only the last: a folder is needed, and nothing is written without one
+  if (rest.length > 1 && !toDir) { io.err(`${to}: not a folder (copying several files needs a folder to put them in)\n`); return 1; }
+  let r = 0;
+  for (const x of rest) {
+    const src = sh.path(x), t = await sh.fs.read(src);
+    if (t === null) { io.err(`${x}: ${(await sh.fs.isDir(src)) ? 'a folder (cp copies files)' : 'no such file'}\n`); r = 1; continue; }
+    // a PDF's text is copied as a .txt, so it is never mistaken for the PDF
+    let dest = toDir ? `${sh.path(to)}/${src.split('/').pop()}` : sh.path(to);
+    if (/^\/files\//.test(src) && /\.pdf$/i.test(dest)) dest = dest.replace(/\.pdf$/i, '.txt');
+    if (dest === src) { io.err(`${x}: it is the same file\n`); r = 1; continue; }
+    if (!(await sh.fs.write(dest, t))) { io.err(notWritten(sh, to, dest)); r = 1; }
+  }
   return r;
 });
 builtin('mv', 'mv from to', 'Moves or renames a file in ~.', async (a, io, sh) => {
@@ -223,7 +246,9 @@ builtin('mv', 'mv from to', 'Moves or renames a file in ~.', async (a, io, sh) =
   const from = sh.path(rest[0]), toDir = await sh.fs.isDir(sh.path(rest[1])), to = toDir ? `${sh.path(rest[1])}/${from.split('/').pop()}` : sh.path(rest[1]);
   if (!from.startsWith('/home')) { io.err(`${rest[0]}: read-only here: mv moves only in ~\n`); return 1; }
   const t = await sh.fs.read(from); if (t === null) { io.err(`${rest[0]}: no such file\n`); return 1; }
-  if (!(await sh.fs.write(to, t))) { io.err(`${rest[1]}: read-only here\n`); return 1; }
+  // onto itself (mv a.txt ./a.txt, mv a.txt .): nothing to do, and the file must not be deleted
+  if (to === from) { io.err(`${rest[0]} and ${rest[1]} are the same file\n`); return 1; }
+  if (!(await sh.fs.write(to, t))) { io.err(notWritten(sh, rest[1], to)); return 1; }
   await sh.fs.remove(from); return 0;
 });
 builtin('find', 'find [folder] [-name pat] [-iname pat] [-type f|d]', 'Lists files under a folder, by name.', async (a, io, sh) => {
@@ -347,7 +372,7 @@ builtin('sed', 'sed [-n] [-E] [-i] \'script\' [files]', 'Edits text: s/old/new/g
   const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
   for (const x of ins) {
     const res = sedRun(prog, lines(x.text), f.has('n'), () => sh.tick());
-    if (f.has('i') && rest.length) { if (!(await sh.fs.write(sh.path(x.name), res))) io.err(`${x.name}: read-only here (your own folder is ~)\n`); }
+    if (f.has('i') && rest.length) { if (!(await sh.fs.write(sh.path(x.name), res))) io.err(notWritten(sh, x.name, sh.path(x.name))); }
     else io.out(res);
   }
   return 0;
@@ -421,7 +446,7 @@ builtin(['awk', 'gawk'], 'awk [-F sep] [-v name=value] \'program\' [files]', 'Th
   const ins = files.length ? await inputs(sh, files, io) : io.stdin !== null ? [{ name: '', text: io.stdin }] : [];
   const r = runAwk(prog!, ins ?? [], { fs, vars, tick: () => sh.tick() });
   io.out(r.out);
-  for (const [name, text] of r.files) if (!(await sh.fs.write(sh.path(name), text))) io.err(`${name}: read-only here (your own folder is ~)\n`);
+  for (const [name, text] of r.files) if (!(await sh.fs.write(sh.path(name), text))) io.err(notWritten(sh, name, sh.path(name)));
   return r.code;
 });
 builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts lines: -n by number, -r the other way, -u once each, -k by a column.', async (a, io, sh) => {
@@ -440,7 +465,7 @@ builtin('sort', 'sort [-r] [-n] [-u] [-f] [-h] [-k N] [-t sep] file…', 'Sorts 
   const same = (x: string, y: string) => { const a1 = keyOf(x), b1 = keyOf(y); if (f.has('h')) return human(a1) === human(b1); if (numeric) return (parseFloat(a1) || 0) === (parseFloat(b1) || 0); return f.has('f') ? a1.toLowerCase() === b1.toLowerCase() : a1 === b1; };
   if (f.has('u')) ls = ls.filter((l, i) => i === 0 || !same(l, ls[i - 1]));
   const text = join(ls);
-  if (f.has('o')) { if (!(await sh.fs.write(sh.path(f.get('o')!), text))) { io.err(`${f.get('o')}: read-only here (your own folder is ~)\n`); return 2; } return 0; }
+  if (f.has('o')) { if (!(await sh.fs.write(sh.path(f.get('o')!), text))) { io.err(notWritten(sh, f.get('o')!, sh.path(f.get('o')!))); return 2; } return 0; }
   io.out(text); return 0;
 });
 builtin('uniq', 'uniq [-c] [-d] [-u] [-i] file', 'Folds repeated lines next to each other: -c counts them, -d only repeated, -u only single.', async (a, io, sh) => {
@@ -487,7 +512,7 @@ builtin('tr', 'tr [-d] [-s] [-c] set1 [set2]', 'Changes or deletes characters: t
 });
 builtin('rev', 'rev file', 'Writes each line backwards.', async (a, io, sh) => { const ins = await inputs(sh, a, io); if (!ins) throw new ShError(noInput); for (const x of ins) io.out(join(lines(x.text).map(l => [...l].reverse().join('')))); return 0; });
 builtin('nl', 'nl file', 'Numbers the lines that have text.', async (a, io, sh) => { const ins = await inputs(sh, opts(a).rest, io); if (!ins) throw new ShError(noInput); let k = 0; for (const x of ins) io.out(join(lines(x.text).map(l => (l.trim() ? `${String(++k).padStart(6)}\t${l}` : l)))); return 0; });
-builtin('tee', 'tee [-a] file', 'Writes what comes in to a file and passes it on.', async (a, io, sh) => { const { f, rest } = opts(a); const t = io.stdin ?? ''; for (const x of rest) if (!(await sh.fs.write(sh.path(x), t, f.has('a')))) io.err(`${x}: read-only here (your own folder is ~)\n`); io.out(t); return 0; });
+builtin('tee', 'tee [-a] file', 'Writes what comes in to a file and passes it on.', async (a, io, sh) => { const { f, rest } = opts(a); const t = io.stdin ?? ''; let r = 0; for (const x of rest) if (!(await sh.fs.write(sh.path(x), t, f.has('a')))) { io.err(notWritten(sh, x, sh.path(x))); r = 1; } io.out(t); return r; });
 builtin('xargs', 'xargs [-n N] [-I {}] command', 'Runs a command with the words piped in as its arguments.', async (a, io, sh) => {
   const { f, rest } = opts(a, 'nId');
   const items = (io.stdin ?? '').split(f.has('d') ? f.get('d')! : f.has('I') ? '\n' : /\s+/).filter(Boolean);

@@ -32,19 +32,35 @@ function viewChip(app: HTMLElement) {
   const list = app.querySelector<HTMLElement>('[aria-label="Workspaces"]');
   if (list) for (const id of v.tabs) { const b = list.querySelector(`[data-ws="${id}"]`); if (b) list.append(b); }
 }
+/** Closes the View menu, if open: its listeners go, and focus goes back to the View button when asked. */
+let closeViewMenu: ((refocus?: boolean) => void) | null = null;
 function toggleViewMenu(app: HTMLElement) {
   const menu = app.querySelector<HTMLElement>('.viewmenu')!, chip = app.querySelector<HTMLElement>('.viewchip')!;
-  if (!menu.hidden) { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); return; }
+  if (closeViewMenu) { closeViewMenu(); return; }
   menu.innerHTML = VIEWS.map(v => `<button role="menuitemradio" aria-checked="${v.id === state.prefs.view}" data-view="${v.id}"><b>${esc(v.name)}</b><span>${esc(v.hint)}</span></button>`).join('')
     + `<p class="viewnote">Each view keeps your own pack changes. Settings ▸ Packs fine-tunes this one.</p>`;
   menu.hidden = false; chip.setAttribute('aria-expanded', 'true');
-  const off = (e: Event) => { if (!(e.target as HTMLElement).closest('.viewwrap')) { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', off, true); } };
+  const off = (e: Event) => { if (!(e.target as HTMLElement).closest('.viewwrap')) closeViewMenu?.(); };
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeViewMenu?.(true); return; }
+    // up and down move between the views, as in any menu
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const items = [...menu.querySelectorAll<HTMLElement>('[data-view]')], at = items.indexOf(document.activeElement as HTMLElement);
+      e.preventDefault(); items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    }
+  };
   document.addEventListener('pointerdown', off, true);
+  menu.addEventListener('keydown', key);
+  closeViewMenu = (refocus = false) => {
+    menu.hidden = true; chip.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', off, true); menu.removeEventListener('keydown', key);
+    closeViewMenu = null;
+    if (refocus) chip.focus();
+  };
   (menu.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus();
 }
 function chooseView(app: HTMLElement, id: string) {
-  app.querySelector<HTMLElement>('.viewmenu')!.hidden = true;
-  app.querySelector('.viewchip')?.setAttribute('aria-expanded', 'false');
+  closeViewMenu?.(true);
   if (id === state.prefs.view) return;
   state.prefs = switchView(state.prefs, id);
   applyPrefs(state.prefs); savePrefs(state.prefs);

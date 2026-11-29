@@ -90,6 +90,19 @@ export function readPhotoExif(b: Uint8Array): Exif {
   const safe = (f: () => Exif) => { try { return f(); } catch { return {}; } };
   if (b[0] === 0xff && b[1] === 0xd8) return safe(() => readExif(b));
   if (isTiff(b, 0)) return readTiffExif(b);
+  // PNG: chunk by chunk (length, type, data, check), so text that happens to say eXIf is never taken for the chunk,
+  // and an eXIf chunk anywhere in the file is found without reading the picture
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let at = 8; at + 12 <= b.length;) {
+      const len = v.getUint32(at), type = String.fromCharCode(b[at + 4], b[at + 5], b[at + 6], b[at + 7]);
+      if (at + 12 + len > b.length) break;                                   // a cut-short file: stop here
+      if (type === 'eXIf') { const d = b.subarray(at + 8, at + 8 + len); return isTiff(d, 0) ? safe(() => tiff(d)) : {}; }
+      if (type === 'IEND') break;
+      at += 12 + len;
+    }
+    return {};
+  }
   const head = b.subarray(0, Math.min(b.length, 4 * 1024 * 1024));
   // Canon CR3: CMT1 holds the camera details, CMT4 the GPS
   const c1 = find(head, 'CMT1', 0, 65536);
@@ -101,9 +114,7 @@ export function readPhotoExif(b: Uint8Array): Exif {
     if (c2 >= 0 && isTiff(head, c2 + 4)) { const e = safe(() => tiff(head.subarray(c2 + 4))); for (const k in e) out[k] ??= e[k]; }
     return out;
   }
-  // HEIC/HEIF, PNG (eXIf) and others: the EXIF block, wherever it is
+  // HEIC/HEIF and others: the EXIF block, wherever it is
   for (let at = find(head, 'Exif\0\0'); at >= 0; at = find(head, 'Exif\0\0', at + 6)) if (isTiff(head, at + 6)) return safe(() => tiff(head.subarray(at + 6)));
-  const png = find(head, 'eXIf', 0, 1 << 20);
-  if (png >= 0 && isTiff(head, png + 4)) return safe(() => tiff(head.subarray(png + 4)));
   return {};
 }

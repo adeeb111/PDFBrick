@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { zipSync, strToU8 } from 'fflate';
-import { projectPdf, carriesProject, projectInPdf, readManifest } from '../src/project/manifest';
+import { projectPdf, carriesProject, projectInPdf, readManifest, fitLines } from '../src/project/manifest';
+import { StandardFonts } from 'pdf-lib';
 import { unzipSync, strFromU8 } from 'fflate';
 
 async function onePage(w: number) { const d = await PDFDocument.create(); d.addPage([w, 400]); return d.save(); }
@@ -42,5 +43,26 @@ describe('project inside a PDF', () => {
     let seen = false;
     for (const [, o] of out.context.enumerateIndirectObjects()) if (o instanceof PDFRawStream && /<4A616E65204578616D706C65>|\(Jane Example\)/i.test(new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()))) seen = true;
     expect(seen).toBe(true);                                       // the value is drawn on the page
+  });
+
+  it('a cover for any title: other scripts and emoji never stop the export; long titles wrap', async () => {
+    const brick = zipSync({ 'manifest.json': strToU8('{"kind":"project","v":1,"docs":[],"books":[]}') });
+    for (const name of ['Budget 2026', '预算 2026', 'Budget 📊', 'x'.repeat(100), 'A very long project title '.repeat(6)]) {
+      const pdf = await projectPdf(name, brick, [], '1 workbook');
+      expect((await PDFDocument.load(pdf)).getTitle()).toBe(name);              // the real title, whatever the cover shows
+    }
+    const d = await PDFDocument.create(), font = await d.embedFont(StandardFonts.Helvetica);
+    const lines = fitLines('A very long project title '.repeat(6), font, 18, 483);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(font.widthOfTextAtSize(l, 18)).toBeLessThanOrEqual(483);
+    expect(fitLines('x'.repeat(100), font, 18, 483).every(l => font.widthOfTextAtSize(l, 18) <= 483)).toBe(true);
+    expect(fitLines('预算 📊 2026', font, 18, 483)).toEqual(['?? ? 2026']);
+    expect(fitLines('word '.repeat(400), font, 18, 483, 4)).toHaveLength(4);
+    // the app's own picture of the title is used when there is one
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 13, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0, 1, 0, 0, 5, 0, 1, 0x0d, 0x0a, 0x2d, 0xb4, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+    let asked = '';
+    const pdf = await projectPdf('预算', brick, [], '1 workbook', async (t, w) => { asked = `${t}|${w}`; return { png, w: 200, h: 24 }; });
+    expect(asked).toBe('预算: a PDFBrick project|483');
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
   });
 });
