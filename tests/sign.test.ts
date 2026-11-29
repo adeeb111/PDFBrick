@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { execFileSync } from 'child_process';
+import os from 'os';
+import path from 'path';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { readIdentity } from '../src/secure/certs';
 import { signPdf, checkSignatures } from '../src/secure/sign-pdf';
@@ -13,7 +15,7 @@ async function sample(objectStreams: boolean) {
 }
 const has = (cmd: string) => { try { execFileSync('which', [cmd]); return true; } catch { return false; } };
 /** Poppler's pdfsig, an independent checker, when it is installed. */
-function pdfsig(b: Uint8Array) { fs.writeFileSync('/tmp/pdfbrick-signed.pdf', b); return execFileSync('pdfsig', ['-nocert', '/tmp/pdfbrick-signed.pdf']).toString(); }
+function pdfsig(b: Uint8Array) { fs.writeFileSync(path.join(os.tmpdir(), 'pdfbrick-signed.pdf'), b); return execFileSync('pdfsig', ['-nocert', path.join(os.tmpdir(), 'pdfbrick-signed.pdf')]).toString(); }
 
 describe('Certificate signing', () => {
   const id = readIdentity(F('signer-aes.p12'), 'test-only');
@@ -35,7 +37,7 @@ describe('Certificate signing', () => {
     expect(s.signer?.subject).toBe('Test Signer');
     expect((await PDFDocument.load(signed)).getPageCount()).toBe(2);
     if (has('pdfsig')) expect(pdfsig(signed)).toMatch(/Signature Validation: Signature is Valid/);
-    if (has('qpdf')) { fs.writeFileSync('/tmp/pdfbrick-signed.pdf', signed); expect(execFileSync('qpdf', ['--check', '/tmp/pdfbrick-signed.pdf']).toString()).toMatch(/No syntax or stream encoding errors/); }
+    if (has('qpdf')) { fs.writeFileSync(path.join(os.tmpdir(), 'pdfbrick-signed.pdf'), signed); expect(execFileSync('qpdf', ['--check', path.join(os.tmpdir(), 'pdfbrick-signed.pdf')]).toString()).toMatch(/No syntax or stream encoding errors/); }
   });
 
   it('a second signature keeps the first one valid, and the first is marked as followed by changes', async () => {
