@@ -106,7 +106,19 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
     if (!r) continue;
     if (l.radio) {
       out.push(...radioPrims(l.id, r.pts[0], r.pts[r.pts.length - 1], l.color || '#1F5FD6'));
-      if (l.label) { const a = r.pts[0], b = r.pts[r.pts.length - 1]; out.push({ t: 'text', id: l.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 12, s: l.label, size: 10, color: '#3F4652', anchor: 'middle' }); }
+      if (l.label) {
+        // the words sit clear of the wave, on its outer side (away from the middle of the drawing, where the other
+        // lines run), or above it when there is nothing to go by
+        const a = r.pts[0], b = r.pts[r.pts.length - 1], L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        let nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
+        const n = p.boxes.length || 1, cx = p.boxes.reduce((t, q) => t + q.x, 0) / n, cy = p.boxes.reduce((t, q) => t + q.y, 0) / n;
+        const out2 = ((a.x + b.x) / 2 - cx) * nx + ((a.y + b.y) / 2 - cy) * ny;
+        if (Math.abs(out2) > 4 ? out2 < 0 : ny > 0) { nx = -nx; ny = -ny; }
+        const side = Math.abs(ny) < 0.35;   // a steep link: words beside it, not on it
+        const est = l.label.length * 5.2;    // roughly how wide 10 pt words are
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        out.push({ t: 'text', id: l.id, x: side ? (nx < 0 ? mx - 10 - est : mx + 10) : mx + nx * 12, y: side ? my + 3 : my + ny * 12 + (ny > 0 ? 8 : 0), s: l.label, size: 10, color: '#3F4652', anchor: side ? 'start' : 'middle' });
+      }
       continue;
     }
     const st = styled(l), pts = st.curved && r.pts.length === 2 ? bow(r.pts[0], r.pts[1]) : r.pts;
@@ -117,7 +129,12 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
       out.push({ t: 'poly', id: l.id, pts, stroke: '#FFFFFF', sw: 2 });
     } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || INK, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows });
     const mid = pts !== r.pts ? pts[8] : r.mid;   // a curved line's words sit on its curve
-    if (l.label) out.push({ t: 'text', id: l.id, x: mid.x + (r.axis === 'x' ? 6 : 0), y: mid.y - 5, s: l.label, size: 10, color: '#3F4652', anchor: r.axis === 'x' ? 'start' : 'middle' });
+    // a slanted straight line: its words beside it, on its upper side, not across it
+    const slant = pts.length === 2 && Math.abs(pts[1].x - pts[0].x) > 8 && Math.abs(pts[1].y - pts[0].y) > 8;
+    if (l.label && slant) {
+      const a = pts[0], b = pts[1], up = (b.x - a.x) * (b.y - a.y) > 0;   // falling to the right: words to its upper right
+      out.push({ t: 'text', id: l.id, x: mid.x + (up ? 6 : -6 - l.label.length * 5.2), y: mid.y - 6, s: l.label, size: 10, color: '#3F4652', anchor: 'start' });
+    } else if (l.label) out.push({ t: 'text', id: l.id, x: mid.x + (r.axis === 'x' ? 6 : 0), y: mid.y - 5, s: l.label, size: 10, color: '#3F4652', anchor: r.axis === 'x' ? 'start' : 'middle' });
   }
   for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b));
   for (const tb of p.tables || []) if (on(tb.layer)) out.push(...tablePrims(tb));
