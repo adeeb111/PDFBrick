@@ -30,3 +30,15 @@ describe('Universal Compare', () => {
     expect(t.changed + t.added + t.removed).toBe(1);
   });
 });
+
+describe('Comparison report', () => {
+  it('lists only the changed lines, escaped, per file', async () => {
+    const { compareReport } = await import('../src/inspect/cmp-report');
+    const html = compareReport([{ name: 'a.cfg', lines: ['x', 'mtu 1500', 'y'] }, { name: 'b.cfg', lines: ['x', 'mtu 9000', 'y', '<new>'] }, { name: 'c.cfg', lines: ['x', 'mtu 1500', 'y'] }], 0, {});
+    expect(html).toContain('<del>1500</del>');
+    expect(html).toContain('<ins>9000</ins>');
+    expect(html).toContain('&lt;new&gt;');
+    expect(html).toContain('1 changed, 1 added');
+    expect(html).toContain('Same as the base');
+  });
+});

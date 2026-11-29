@@ -1,0 +1,85 @@
+// "What next?": after a file opens, a quiet strip under the toolbar with the three or four things people most often do
+// with that kind of file: a scan gets OCR and Paper to Data, a PDF gets Edit, Redact and Compress, a drawing gets a
+// picture in a look. It names actions, not features, and goes away when closed (for that file) or turned off.
+import { esc } from '../app/dom';
+import { state, controller, renderer, refresh } from '../app/state';
+import { drawings } from '../draw/store';
+
+type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
+interface Step { label: string; hint: string; run: () => Promise<unknown> | unknown }
+
+const closed = new Set<string>();
+const kinds = new Map<string, Kind>();
+const isOff = () => state.prefs.suggestions === 'off';
+
+const tool = (id: string) => async () => (await import('../app/actions')).runTool(id);
+const ws = (w: 'edit' | 'draw' | 'inspect') => () => { state.workspace = w; refresh('chrome', 'workspace', 'doc'); };
+
+const STEPS: Record<Kind, Step[]> = {
+  scan: [
+    { label: 'Make it searchable', hint: 'Read the text on the pages (OCR), so you can search and copy it', run: tool('ocr') },
+    { label: 'Turn into a sheet', hint: 'Paper to Data: receipts, statements and printed tables into a workbook', run: tool('paper-to-data') },
+    { label: 'Clean up the scan', hint: 'Straighten pages and remove shadows', run: tool('clean-scans') },
+    { label: 'Make it smaller', hint: 'Compress the PDF', run: tool('compress') },
+  ],
+  pdf: [
+    { label: 'Edit or sign', hint: 'Change text, add text, pictures and a signature', run: ws('edit') },
+    { label: 'Black out text', hint: 'Redact: text under the marks is removed for real, and checked', run: tool('redact') },
+    { label: 'Make it smaller', hint: 'Compress the PDF', run: tool('compress') },
+    { label: 'See what it hides', hint: 'PDF Detective: scripts, hidden text, signatures', run: ws('inspect') },
+  ],
+  drawing: [
+    { label: 'Save as a picture', hint: 'PNG or SVG, or in a hand-drawn look', run: async () => {
+      const id = state.activeDoc!, { PDFDocument } = await import('pdf-lib');
+      const size = (await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false })).getPage(Math.min(state.currentPage, controller.current(id).pageCount - 1)).getSize();
+      const { openLooks } = await import('../draw/look-dialog');
+      openLooks(drawings.page(id, state.currentPage), size.width, size.height, (controller.list().find(d => d.id === id)?.name ?? 'drawing').replace(/\.pdf$/i, ''));
+    } },
+    { label: 'Present it', hint: 'Full screen, page by page', run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
+    { label: 'Compare with another version', hint: 'Compare files: what boxes and links changed', run: async () => (await import('../workspaces/inspect')).openTab('files') },
+  ],
+  write: [
+    { label: 'Save as Word or PDF', hint: 'Save as… keeps it editable as a .docx, or makes a PDF', run: async () => (await import('../app/actions')).saveActive() },
+    { label: 'Start from a template', hint: 'Letters, reports, resumes and more', run: async () => (await import('../office/templates')).pickTemplate() },
+  ],
+};
+
+async function kindOf(id: string): Promise<Kind> {
+  const k = kinds.get(id); if (k) return k;
+  const pages = drawings.allPages(id), first = drawings.page(id, 0);
+  let kind: Kind = 'pdf';
+  if (first.frames.some(f => f.flow)) kind = 'write';
+  else if ([...pages.values()].some(p => p.boxes.length || p.links.length)) kind = 'drawing';
+  else {
+    // a page with no text of its own (just a picture of one) is a scan
+    try { if ((await renderer.pageText(id, 0)).trim().length < 20 && controller.current(id).pageCount <= 50) kind = 'scan'; } catch { /* keep pdf */ }
+  }
+  kinds.set(id, kind);
+  return kind;
+}
+
+export async function renderNext(slot: HTMLElement) {
+  const id = state.activeDoc;
+  const show = id && !isOff() && !closed.has(id) && (state.workspace === 'home' || state.workspace === 'edit' || state.workspace === 'draw');
+  if (!show) { slot.innerHTML = ''; return; }
+  const kind = await kindOf(id!);
+  if (state.activeDoc !== id) return;
+  const steps = STEPS[kind];
+  const name = controller.list().find(d => d.id === id)?.name ?? '';
+  slot.innerHTML = `<div class="nextbar" role="region" aria-label="Next steps"><span class="nb-lead">${kind === 'scan' ? 'This looks like a scan.' : 'Next with'} <b>${esc(name)}</b></span>
+    ${steps.map((s, i) => `<button class="nb-step press" data-step="${i}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
+    <div class="spacer"></div><button class="lnk nb-off" data-off>Turn off</button><button class="iconbtn nb-x" data-x aria-label="Close these suggestions"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
+  slot.onclick = e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-x]')) { closed.add(id!); slot.innerHTML = ''; return; }
+    if (t.closest('[data-off]')) {
+      slot.innerHTML = '';
+      void import('../ui/settings').then(m => { state.prefs = { ...state.prefs, suggestions: 'off' }; m.savePrefs(state.prefs); });
+      void import('../app/dom').then(d => d.toast('Suggestions are off. Settings ▸ More turns them back on.'));
+      return;
+    }
+    const i = t.closest<HTMLElement>('[data-step]')?.dataset.step;
+    if (i !== undefined) { closed.add(id!); slot.innerHTML = ''; void steps[Number(i)].run(); }
+  };
+}
+

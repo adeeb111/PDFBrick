@@ -7,6 +7,8 @@ export interface Prefs {
   pageBackground: 'grey' | 'white' | 'dark';
   touch: 'auto' | 'on' | 'off';
   explorerMenu: 'on' | 'off';
+  /** After a file opens, a strip with the next things people usually do with that kind of file. */
+  suggestions: 'on' | 'off';
   /** Packs: tools for one kind of work, shown only to people who turn them on. The core is the same for everyone. */
   packNetwork: 'on' | 'off';
   packDev: 'on' | 'off';
@@ -21,7 +23,7 @@ export interface Prefs {
 }
 
 const KEY = 'pdfbrick.prefs.v1';
-export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
+export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', suggestions: 'on', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
 
 export function loadPrefs(): Prefs {
   try {
@@ -64,6 +66,7 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
   { key: 'motion', label: 'Animations', hint: 'Reduced keeps fades and drops movement.', opts: [{ v: 'system', label: 'Follow Windows' }, { v: 'reduced', label: 'Reduced' }, { v: 'off', label: 'Off' }] },
   { key: 'touch', label: 'Touch mode', hint: 'Bigger buttons for fingers. Auto turns it on on a touch screen.', opts: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'On' }, { v: 'off', label: 'Off' }] },
   { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
+  { key: 'suggestions', label: 'Suggestions after opening a file', hint: 'A strip with the next things people usually do with that kind of file: OCR for a scan, Redact or Compress for a PDF.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },
 ];
 

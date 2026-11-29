@@ -5,7 +5,11 @@ export const esc = (s: unknown) =>
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
 
+/** The last few problems PDFBrick showed, for Report a problem (only if the person ticks to include them). */
+export const recentProblems: string[] = [];
+
 export function toast(message: string, kind: 'ok' | 'bad' = 'ok') {
+  if (kind === 'bad') { recentProblems.push(`${new Date().toISOString().slice(11, 19)} ${message}`); if (recentProblems.length > 8) recentProblems.shift(); }
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }
   const el = document.createElement('div');

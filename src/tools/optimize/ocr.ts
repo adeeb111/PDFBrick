@@ -16,7 +16,12 @@ export async function run(ctx: ToolContext) {
   ], 'Read pages');
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount);
-  const found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, !!v.skip, (i, k, n) => ctx.toast(`Reading page ${i + 1} (${k + 1} of ${n})…`));
+  const { progress, Cancelled } = await import('../../app/progress');
+  const pg = progress('Reading pages…');
+  let found: Words;
+  try { found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, !!v.skip, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 30, pg.signal); }
+  catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. Nothing was changed.'); return; } throw e; }
+  pg.done();
   const n = [...found.values()].reduce((a, w) => a + w.length, 0);
   if (!n) { ctx.toast('No text was found on those pages.'); return; }
   await ctx.controller.apply(id, { kind: 'ocr', label: `OCR on ${found.size} page${found.size === 1 ? '' : 's'}`, run: bytes => addTextLayer(bytes, found) });
@@ -34,7 +39,7 @@ export async function addTextLayer(bytes: Uint8Array, found: Words) {
 }
 
 /** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
-export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30): Promise<Words> {
+export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
@@ -45,6 +50,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
     await renderer.withDoc(bytes, async (e, doc) => {
       const list = pages ?? doc.pages.map((_, i) => i);
       for (const [k, i] of list.entries()) {
+        if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
         if (skip && (await renderer.pageText(key, i)).trim().length > 20) continue;
         progress?.(i, k, list.length);
         const scale = 300 / 72, px = await renderer.pixels(e, doc, i, scale);

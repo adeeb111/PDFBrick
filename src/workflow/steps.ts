@@ -50,7 +50,7 @@ export const STEPS: StepDef[] = [
       const flags = P.ExtractForAccessibility | (p.print ? P.Print | P.PrintHighQuality : 0) | (p.copy ? P.CopyContents : 0);
       return c.renderer.withDoc(b, async (e, d) => { await e.setDocumentEncryption(d, String(p.pw), crypto.randomUUID(), flags).toPromise(); return new Uint8Array(await e.saveAsCopy(d).toPromise()); });
     } },
-  { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined' }, summary: p => `Merge into “${p.name}.pdf”`, fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }] },
+  { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => `Merge into “${p.name}.pdf”${p.marks ? ', a bookmark per file' : ''}`, fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
 ];
 
 export interface Workflow { id: string; name: string; steps: { step: string; params: Params }[] }
@@ -58,5 +58,8 @@ export interface Workflow { id: string; name: string; steps: { step: string; par
 export const EXAMPLES: Workflow[] = [
   { id: 'ex-share', name: 'Share safely', steps: [{ step: 'secure', params: { ...CLEAN_DEFAULTS } }, { step: 'compress', params: { level: 'medium' } }] },
   { id: 'ex-archive', name: 'Archive scans', steps: [{ step: 'ocr', params: { lang: 'eng' } }, { step: 'compress', params: { level: 'low' } }, { step: 'pdfa', params: {} }] },
+  { id: 'ex-bookmarks', name: 'Merge with bookmarks', steps: [{ step: 'merge', params: { name: 'Combined', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
+  { id: 'ex-configs', name: 'Configs into one PDF', steps: [{ step: 'merge', params: { name: 'Configs', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults, fmt: '{n} / {total}' } }] },
+  { id: 'ex-photos', name: 'Photos into one small PDF', steps: [{ step: 'merge', params: { name: 'Photos', marks: false } }, { step: 'compress', params: { level: 'high' } }] },
   { id: 'ex-confidential', name: 'Stamp confidential', steps: [{ step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
 ];

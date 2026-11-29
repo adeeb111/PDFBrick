@@ -5,6 +5,10 @@ import type { ReaderId, ReaderOut } from './readers';
 
 export const READ_LIMIT_MS = 60_000;
 
+/** The file being read now (set by the opener): its Cancel stops the worker. */
+let current: AbortSignal | undefined;
+export const readingWith = (s: AbortSignal | undefined) => { current = s; };
+
 export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, name: string, limitMs = READ_LIMIT_MS): Promise<ReaderOut<K>> {
   if (typeof Worker === 'undefined') {
     const { READERS } = await import('./readers');
@@ -13,8 +17,10 @@ export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, na
   let w: Worker;
   try { w = new Worker(new URL('./reader.worker.ts', import.meta.url), { type: 'module' }); }
   catch { const { READERS } = await import('./readers'); return (await (READERS[id] as (b: Uint8Array, n: string) => unknown)(bytes, name)) as ReaderOut<K>; }
+  const signal = current;
   return new Promise((resolve, reject) => {
     const stop = setTimeout(() => { w.terminate(); reject(new Error(`reading it took longer than ${Math.round(limitMs / 1000)} seconds, so it was stopped (the file may be damaged)`)); }, limitMs);
+    signal?.addEventListener('abort', () => { clearTimeout(stop); w.terminate(); void import('../app/progress').then(m => reject(new m.Cancelled())); }, { once: true });
     w.onmessage = (e: MessageEvent<{ ok: boolean; out?: unknown; message?: string; plain?: boolean }>) => {
       clearTimeout(stop); w.terminate();
       if (e.data.ok) resolve(e.data.out as ReaderOut<K>);

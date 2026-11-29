@@ -68,11 +68,12 @@ export function mountShell(app: HTMLElement) {
     </header>
     <div class="banner-slot"></div>
     <div class="live-slot"></div>
+    <div class="next-slot"></div>
     <div class="ribbon">
       <div role="tablist" aria-label="Workspaces" style="display:flex;gap:4px">${TABS.map(t => `<button class="tab" role="tab" data-ws="${t.id}">${t.label}</button>`).join('')}</div>
       <div class="spacer"></div>
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
-        <input id="q" placeholder="Search all open files" aria-label="Search all open files" autocomplete="off" spellcheck="false">
+        <input id="q" placeholder="Search tools, files and text" aria-label="Search tools, files and the text of open files" autocomplete="off" spellcheck="false">
         <span class="count">Ctrl+F</span></label>
       <button class="iconbtn press desktop-only" data-act="folders" aria-label="Search folders on this PC (Ctrl+Shift+F)" title="Search folders on this PC (Ctrl+Shift+F)" style="align-self:center"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v10a2 2 0 0 0 2 2h6"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.8-1.8"/></svg></button>
       <button class="iconbtn press" data-act="terminal" aria-pressed="false" aria-label="Terminal (Ctrl+\`)" title="Terminal (Ctrl+\`)" style="align-self:center">${icons.terminal}</button>
@@ -106,6 +107,9 @@ export function mountShell(app: HTMLElement) {
   });
 
   const q = $<HTMLInputElement>('#q', app)!;
+  // the box also finds tools, open and recent files and lessons as you type (omni.ts); Enter with nothing picked
+  // searches the text of the open files, as before
+  void import('../search/omni').then(m => m.attachOmni(q, () => { state.search.query = q.value; if (state.workspace !== 'home') { state.workspace = 'home'; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }));
   q.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -120,7 +124,10 @@ export function mountShell(app: HTMLElement) {
   app.addEventListener('drop', async e => {
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    const pdfs = [...e.dataTransfer.files].filter(f => /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|brick|png|jpe?g)$/i.test(f.name) || f.type === 'application/pdf');
+    // every kind of file PDFBrick opens (the registry), and the general ones it opens by contents
+    const { ALL_EXTS, BY_CONTENT } = await import('../formats/registry');
+    const exts = new Set([...ALL_EXTS, ...BY_CONTENT]);
+    const pdfs = [...e.dataTransfer.files].filter(f => exts.has(f.name.toLowerCase().split('.').pop() ?? '') || f.type === 'application/pdf');
     if (pdfs.length) await openFiles(await readFiles(pdfs));
   });
 
@@ -148,6 +155,7 @@ export function mountShell(app: HTMLElement) {
     if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
+    if (parts.has('chrome') || parts.has('doc') || parts.has('workspace')) { const slot = app.querySelector<HTMLElement>('.next-slot'); if (slot) void import('../onboard/next').then(m => m.renderNext(slot)); }
   });
   refresh('chrome', 'workspace', 'status');
   syncDayNight(app);

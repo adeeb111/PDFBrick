@@ -74,3 +74,15 @@ describe('Paper to Data currency', () => {
     expect(paperBook([{ page: 0, t }])[0].styles.get('0,1')).toMatchObject({ fmt: 'currency', cur: 'BDT' });
   });
 });
+
+describe('Checking a value', () => {
+  it('takes the corrected value, clears its flags and adds the receipt up again', async () => {
+    const { settle } = await import('../src/paper/table');
+    const t = readPaper([...line(10, [[10, 'Tea'], [200, '2.00']]), ...line(30, [[10, 'Cake'], [200, '3.00', 50]]), ...line(50, [[10, 'Total'], [200, '6.00']])]);
+    expect(t.flags.map(f => f.why).join(' ')).toMatch(/50% sure.*add up to 5.00/);
+    expect(t.boxes[1][1]).toMatchObject({ x: 200, y: 30 });
+    settle(t, 1, 1, '4.00');
+    expect(t.flags).toEqual([]);
+    expect(t.nums[1][1]).toBe(4);
+  });
+});
