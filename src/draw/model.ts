@@ -16,10 +16,14 @@ export interface DBox {
   go?: number;
   /** A device icon (glyphs.ts) drawn in place of the box, its name under it. */
   icon?: string;
+  origin?: Origin;
 }
+/** Where a piece came from when it was copied in (a chart from a spreadsheet, packets from a capture, a table read from
+ *  a photo): shown in Inspect ▸ Sources so a number in a report can always be traced back. Not a link: see LiveRef. */
+export interface Origin { file: string; where?: string; at: number }
 /** A Live Brick: this item shows a project workbook's cell or chart and updates with it. */
 export interface LiveRef { book: string; sheet: string; /** the sheet's lasting id (a rename keeps it); older items have only the name */ sheetId?: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: 'bar' | 'line' | 'pie'; title: string; w: number; h: number } }
-export interface DText { id: string; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef }
+export interface DText { id: string; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
 export interface DNote { id: string; text: string; x: number; y: number }
 export interface DLink {
   id: string; a: string; b: string; label?: string; color?: string; width?: number;
@@ -36,9 +40,9 @@ export interface DInk {
   lock?: boolean; layer?: 'drawing' | 'notes';
 }
 /** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
-export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; layer?: 'drawing' | 'notes' }
+export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; layer?: 'drawing' | 'notes'; origin?: Origin }
 /** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
-export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef }
+export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
 export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
@@ -60,6 +64,13 @@ export function isEmpty(p: DPage) {
   return !p.boxes.length && !p.texts.length && !p.notes.length && !p.links.length && !p.ink.length && !p.tables?.length && !p.pics?.length && !p.frames?.length && !p.covers?.length;
 }
 
+const cleanOrigin = <T extends { origin?: Origin }>(x: T): T => {
+  const o = x.origin as unknown as Record<string, unknown> | undefined;
+  if (o === undefined) return x;
+  const ok = o && typeof o.file === 'string' && Number.isFinite(o.at);
+  return { ...x, origin: ok ? { file: (o.file as string).slice(0, 200), ...(typeof o.where === 'string' ? { where: o.where.slice(0, 200) } : {}), at: Number(o.at) } : undefined };
+};
+
 /** Light validation of JSON read from a file, so a damaged drawing cannot break the editor. */
 export function sanitizePage(raw: unknown): DPage {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -72,12 +83,12 @@ export function sanitizePage(raw: unknown): DPage {
   return {
     ...(typeof r.title === 'string' && r.title.trim() ? { title: r.title.slice(0, 60) } : {}),
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
-    boxes: boxes.map(b => ({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape })),
-    texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => ({ ...t, text: String(t.text ?? '') })),
+    boxes: boxes.map(b => cleanOrigin({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape })),
+    texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin({ ...t, text: String(t.text ?? '') })),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
     links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l : { ...l, lt: undefined })),
-    tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols)).map(t => ({ ...t, rows: t.rows.map(r => (Array.isArray(r) ? r : []).map(c => String(c ?? ''))), cols: t.cols.map(w => (Number.isFinite(w) ? Number(w) : 80)), header: !!t.header })),
-    pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)),
+    tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols)).map(t => cleanOrigin({ ...t, rows: t.rows.map(r => (Array.isArray(r) ? r : []).map(c => String(c ?? ''))), cols: t.cols.map(w => (Number.isFinite(w) ? Number(w) : 80)), header: !!t.header })),
+    pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin),
     frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && typeof x.html === 'string').map(f => ({ ...f, h: Number.isFinite(f.h) ? f.h : 20 })),
     covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h)).map(c => ({ ...c, fill: /^#[0-9a-f]{6}$/i.test(c.fill) ? c.fill : '#FFFFFF' })),
     ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => ({ ...k, pts: k.pts.filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], p[2] ?? 2] as [number, number, number]) })),

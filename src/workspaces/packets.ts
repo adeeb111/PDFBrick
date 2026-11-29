@@ -221,7 +221,7 @@ async function toDrawing() {
     const y = (k - (rows.length - 1) / 2) * (H + GAP + 16);
     p.texts.push({ id: uid('DT:'), text: `Packet ${r.n} · ${r.orig} bytes`, x: -total / 2, y: y - H / 2 - 8, size: 10, color: '#5B6270', b: true });
     names.forEach((n, i) => {
-      p.boxes.push({ id: uid('DB:'), text: n, shape: 'box', x: x + widths[i] / 2, y, w: widths[i], h: H, color: KIND_COLOUR[boxKind(n)], fs: 10 });
+      p.boxes.push({ id: uid('DB:'), text: n, shape: 'box', x: x + widths[i] / 2, y, w: widths[i], h: H, color: KIND_COLOUR[boxKind(n)], fs: 10, origin: { file: cap!.name, where: `packet ${r.n}`, at: Date.now() } });
       x += widths[i];
     });
   });

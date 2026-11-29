@@ -678,7 +678,7 @@ async function insertChart() {
   if (!c) return;
   const k = Math.min(1, (pageW * 0.7) / c.w), w = c.w * k, h = c.h * k, at = pasteSpot();
   const id = uid('DP:');
-  change(q => q.pics.push({ id, x: Math.max(10, Math.min(pageW - w - 10, at.x)), y: Math.max(10, Math.min(pageH - h - 10, at.y)), w, h, src: c.src }));
+  change(q => q.pics.push({ id, x: Math.max(10, Math.min(pageW - w - 10, at.x)), y: Math.max(10, Math.min(pageH - h - 10, at.y)), w, h, src: c.src, origin: c.origin }));
   setTool('select'); select(id);
   toast('Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.');
 }
@@ -1093,7 +1093,7 @@ export async function placeClip(clip: Clip, message: string) {
   let ids: string[] = [];
   change(q => { ids = pasteClip(q, clip, pageW / 2, pageH / 2); });
   setTool('select'); ui.sel = new Set(ids); paint(); panel();
-  toast(message);
+  if (message) toast(message);
 }
 
 export async function newBlankDrawing() {

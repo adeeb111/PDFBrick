@@ -1,0 +1,27 @@
+// Comic book archives (CBZ): a zip of page pictures, in name order. Sizes are checked before anything is unpacked, so
+// a zip bomb is refused rather than filling memory.
+import { unzipSync, strFromU8 } from 'fflate';
+
+const PAGE = /\.(jpe?g|png|webp|gif|bmp)$/i, MAX_PAGES = 2000, MAX_TOTAL = 1024 * 1024 * 1024, MAX_ONE = 150 * 1024 * 1024;
+
+export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint8Array }[]; title: string; skipped: string[] } {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error(bytes[0] === 0x52 && bytes[1] === 0x61 ? 'it is a RAR archive (CBR) named .cbz; only zip comic books are read' : 'it is not a zip archive');
+  let total = 0, count = 0;
+  const skipped = new Set<string>();
+  const files = unzipSync(bytes, {
+    filter: f => {
+      const junk = /(^|\/)(__MACOSX|\.)/.test(f.name), page = PAGE.test(f.name) && !junk;
+      if (!page && !/comicinfo\.xml$/i.test(f.name)) { if (!f.name.endsWith('/') && !junk) skipped.add(f.name.split('.').pop()!.toLowerCase()); return false; }
+      if (f.originalSize > MAX_ONE) throw new Error(`${f.name} would unpack to more than 150 MB`);
+      total += f.originalSize; count++;
+      if (total > MAX_TOTAL) throw new Error('it would unpack to more than 1 GB');
+      if (count > MAX_PAGES + 1) throw new Error(`it has more than ${MAX_PAGES} pages`);
+      return true;
+    },
+  });
+  const info = Object.entries(files).find(([n]) => /comicinfo\.xml$/i.test(n));
+  const title = info ? (/<Title>([^<]{1,200})<\/Title>/i.exec(strFromU8(info[1]))?.[1] ?? '').trim() : '';
+  const pages = Object.entries(files).filter(([n]) => PAGE.test(n)).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, b]) => ({ name, bytes: b }));
+  if (!pages.length) throw new Error('no page pictures in it');
+  return { pages, title, skipped: [...skipped].filter(Boolean) };
+}

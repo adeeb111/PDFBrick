@@ -2,7 +2,7 @@
 // in the phone's browser. Nothing on the PC listens for connections, so Windows never asks.
 import qrcode from 'qrcode-generator';
 
-export const WEB_APP = 'https://adeeb111.github.io/PDFBrick/app/';
+export const WEB_APP = 'https://pdfbrick.com/app/';
 
 export function showWebLink() {
   const qr = qrcode(0, 'M'); qr.addData(WEB_APP); qr.make();

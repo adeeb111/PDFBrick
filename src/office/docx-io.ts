@@ -6,6 +6,9 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { x, XML, zip, coreProps, imageSize, EMU } from '../rebuild/ooxml';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
+// elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
+// or a namespace given this way); Word and PowerPoint reuse no local name across the namespaces read here
+const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
 
 const TW = (pt: number) => Math.round(pt * 20);
 const px = (v: string) => (v.endsWith('px') ? parseFloat(v) : v.endsWith('pt') ? parseFloat(v) : NaN);
@@ -130,18 +133,18 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const xml = (p: string) => new DOMParser().parseFromString(read(p) || '<x/>', 'application/xml');
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const doc = xml('word/document.xml'), rels = xml('word/_rels/document.xml.rels'), num = xml('word/numbering.xml'), stylesX = xml('word/styles.xml');
-  const attr = (el: Element | null | undefined, name: string) => el?.getAttributeNS(W, name) ?? el?.getAttribute(`w:${name}`) ?? null;
+  const attr = (el: Element | null | undefined, name: string) => (el?.getAttributeNS(W, name) || el?.getAttribute(`w:${name}`)) ?? null;
   const kid = (el: Element | null | undefined, name: string) => (el ? [...el.children].find(c => c.localName === name) ?? null : null);
   const kids = (el: Element, name: string) => [...el.children].filter(c => c.localName === name);
   const rel = new Map([...rels.getElementsByTagName('Relationship')].map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
   // numbering: numId → level → format
   const absFmt = new Map<string, string[]>();
-  for (const a of num.getElementsByTagNameNS(W, 'abstractNum')) absFmt.set(attr(a, 'abstractNumId')!, kids(a, 'lvl').map(l => attr(kid(l, 'numFmt'), 'val') ?? 'decimal'));
+  for (const a of byLocal(num, 'abstractNum')) absFmt.set(attr(a, 'abstractNumId')!, kids(a, 'lvl').map(l => attr(kid(l, 'numFmt'), 'val') ?? 'decimal'));
   const numFmt = new Map<string, string[]>();
-  for (const n of num.getElementsByTagNameNS(W, 'num')) numFmt.set(attr(n, 'numId')!, absFmt.get(attr(kid(n, 'abstractNumId'), 'val') ?? '') ?? []);
+  for (const n of byLocal(num, 'num')) numFmt.set(attr(n, 'numId')!, absFmt.get(attr(kid(n, 'abstractNumId'), 'val') ?? '') ?? []);
   // which named styles are headings
   const styleName = new Map<string, string>();
-  for (const s of stylesX.getElementsByTagNameNS(W, 'style')) styleName.set(attr(s, 'styleId')!, (attr(kid(s, 'name'), 'val') ?? '').toLowerCase());
+  for (const s of byLocal(stylesX, 'style')) styleName.set(attr(s, 'styleId')!, (attr(kid(s, 'name'), 'val') ?? '').toLowerCase());
   const styleId = (sid: string | null) => { const n = sid ? styleName.get(sid) ?? sid.toLowerCase() : ''; return /^heading 1|^heading1/.test(n) ? 'h1' : /^heading 2|^heading2/.test(n) ? 'h2' : /^heading [3-9]|^heading[3-9]/.test(n) ? 'h3' : n === 'title' ? 'title' : n === 'subtitle' ? 'subtitle' : /quote/.test(n) ? (/intense/.test(n) ? 'intense' : 'quote') : n === 'no spacing' ? 'nospacing' : 'normal'; };
   const css = (id: string) => STYLES.find(s => s.id === id)?.css ?? STYLES[0].css;
   const esc = (s: string) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
@@ -155,7 +158,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       else if (c.localName === 'br') s += attr(c, 'type') === 'page' ? '' : '<br>';
       else if (c.localName === 'drawing') {
         const blip = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip')[0];
-        const rid = blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
+        const rid = blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') || blip?.getAttribute('r:embed');
         const target = rid ? rel.get(rid) : null, data = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : null;
         const ext = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', 'extent')[0];
         if (data && target && /\.(png|jpe?g)$/i.test(target)) {
@@ -187,7 +190,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const align = jc === 'center' ? 'center' : jc === 'right' || jc === 'end' ? 'right' : jc === 'both' ? 'justify' : '';
     let inner = '';
     for (const c of p.children) { if (c.localName === 'r') inner += runHtml(c); else if (c.localName === 'hyperlink' || c.localName === 'ins' || c.localName === 'smartTag') for (const r of c.children) if (r.localName === 'r') inner += runHtml(r); }
-    const brk = !!kid(pr, 'pageBreakBefore') || [...p.getElementsByTagNameNS(W, 'br')].some(b => attr(b, 'type') === 'page');
+    const brk = !!kid(pr, 'pageBreakBefore') || [...byLocal(p, 'br')].some(b => attr(b, 'type') === 'page');
     const numPr: Element | null = kid(pr, 'numPr');
     // lists made with Word's "List Bullet" / "List Number" styles carry their numbering in the style
     const sname = styleName.get(attr(kid(pr, 'pStyle'), 'val') ?? '') ?? '';
@@ -222,7 +225,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     close(0);
     return out;
   };
-  const body = doc.getElementsByTagNameNS(W, 'body')[0];
+  const body = byLocal(doc, 'body')[0];
   const sect = body ? kid(body, 'sectPr') : null;
   const pg = kid(sect, 'pgSz'), mar = kid(sect, 'pgMar');
   const w = pg ? Number(attr(pg, 'w')) / 20 : 595.28, h = pg ? Number(attr(pg, 'h')) / 20 : 841.89, margin = mar ? Math.round(Number(attr(mar, 'left') ?? 1440) / 20) : 72;

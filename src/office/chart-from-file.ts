@@ -29,7 +29,7 @@ function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
 }
 
 /** Asks for a spreadsheet and a chart; resolves to the chart as a PNG, or null when cancelled. */
-export async function chartFromFile(): Promise<{ src: string; w: number; h: number; title: string } | null> {
+export async function chartFromFile(): Promise<{ src: string; w: number; h: number; title: string; origin: { file: string; where: string; at: number } } | null> {
   const got = await pickBook();
   if (!got) return null;
   const sheets = got.book.filter(s => used(s).rows);
@@ -90,7 +90,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (!svg) { rangeIn.focus(); return; }
-      done({ ...(await chartPng(svg)), title });
+      done({ ...(await chartPng(svg)), title, origin: { file: got.name, where: `${sheet.name} ${range}`, at: Date.now() } });
     });
     draw();
     rangeIn.focus(); rangeIn.select();

@@ -61,7 +61,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     return s;
   });
   return all(wb, 'sheet').map(sh => {
-    const target = rel.get(sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?? sh.getAttribute('r:id') ?? '') ?? '';
+    const target = rel.get((sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || sh.getAttribute('r:id')) ?? '') ?? '';
     const d = xml(`xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`);
     const s = newSheet(sh.getAttribute('name') ?? 'Sheet');
     for (const c of all(d, 'c')) {

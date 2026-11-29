@@ -35,6 +35,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'office-to-pdf', label: 'Word or PowerPoint to PDF', group: 'convert', icon: 'toPdf', needsDocument: false, load: () => import('./convert/office-to-pdf') }),
   t({ id: 'pdf-to-word', label: 'PDF to Word', group: 'convert', icon: 'word', keywords: ['docx'], load: () => import('./convert/pdf-to-word') }),
   t({ id: 'pdf-to-ppt', label: 'PDF to PowerPoint', group: 'convert', icon: 'ppt', keywords: ['pptx', 'slides'], load: () => import('./convert/pdf-to-ppt') }),
+  t({ id: 'paper-to-data', label: 'Paper to Data', group: 'convert', icon: 'table', keywords: ['receipt', 'scan', 'ocr', 'statement', 'printed table', 'spreadsheet', 'expenses'], load: () => import('./convert/paper-to-data') }),
   t({ id: 'pdf-to-excel', label: 'PDF to Excel', group: 'convert', icon: 'table', keywords: ['xlsx', 'spreadsheet', 'tables'], load: () => import('./optimize/tables-to-excel') }),
   t({ id: 'images-to-pdf', label: 'Images to PDF', group: 'convert', icon: 'images', keywords: ['jpg', 'png', 'photo'], needsDocument: false, load: () => import('./convert/images-to-pdf') }),
   t({ id: 'pdf-to-images', label: 'PDF to images', group: 'convert', icon: 'images', keywords: ['jpg', 'png'], load: () => import('./convert/pdf-to-images') }),

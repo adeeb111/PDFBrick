@@ -67,6 +67,7 @@ export function mountShell(app: HTMLElement) {
       <button class="iconbtn press" data-act="settings" aria-label="Settings" title="Settings" style="align-self:center;margin-right:10px">${icons.settings}</button>
     </header>
     <div class="banner-slot"></div>
+    <div class="live-slot"></div>
     <div class="ribbon">
       <div role="tablist" aria-label="Workspaces" style="display:flex;gap:4px">${TABS.map(t => `<button class="tab" role="tab" data-ws="${t.id}">${t.label}</button>`).join('')}</div>
       <div class="spacer"></div>

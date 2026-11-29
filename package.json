@@ -9,6 +9,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
+    "formats": "node --experimental-strip-types --no-warnings scripts/formats.ts",
     "sbom": "npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json"
   },
   "license": "Apache-2.0",

@@ -1,4 +1,5 @@
 // New blank files and opening Office files: documents, presentations and spreadsheets all become
+import { routeOf } from '../formats/registry';
 // things PDFBrick can edit and save as PDF or as their Office format.
 import { PDFDocument } from 'pdf-lib';
 import { state, controller, refresh } from '../app/state';
@@ -7,8 +8,7 @@ import { drawings } from '../draw/store';
 import { blankDocument, PAPER } from './flow';
 import type { DPage } from '../draw/model';
 
-const OFFICE = /\.(docx|pptx|xlsx|xlsm|csv|tsv|ods|md|markdown|json)$/i;
-export const isOfficeName = (n: string) => OFFICE.test(n);
+export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
 async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw') {
   const { openFiles } = await import('../app/actions');
@@ -59,6 +59,8 @@ export async function newSpreadsheet(file?: { name: string; bytes: Uint8Array })
 export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   const base = f.name.replace(/\.[^.]+$/, '');
   const { officeLosses, lossNote, rememberLosses } = await import('./losses');
+  // a .docx that is really something else is said so, before any reader is tried
+  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}.`, 'bad'); return; }
   const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
   if (lost.length) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
   const P = await import('../formats/passport');

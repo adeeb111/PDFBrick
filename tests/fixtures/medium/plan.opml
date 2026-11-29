@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<opml version="2.0"><head><title>Lab rebuild plan</title></head><body>
+  <outline text="Week 1"><outline text="Rack the routers" _note="Two per shelf"/><outline text="Cable the ring"/></outline>
+  <outline text="Week 2"><outline text="Load configs"><outline text="Check BGP"/></outline></outline>
+  <outline text="Reading" ><outline text="Example feed" xmlUrl="https://feeds.example.com/rss"/></outline>
+</body></opml>

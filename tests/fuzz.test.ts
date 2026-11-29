@@ -17,6 +17,9 @@ import { readVsdx } from '../src/draw/visio';
 import { readExif, readTiffExif } from '../src/formats/exif';
 import { records, headers } from '../src/packets/capread';
 import { friendly } from '../src/formats/open';
+import { readHar, readGraph, readOpml, readGedcom, gedcomRows, readCamt } from '../src/formats/cheap';
+import { harWaterfall, graphClip, treeClip } from '../src/formats/cheap-draw';
+import { readCbz } from '../src/formats/cbz';
 
 const F = (p: string) => new Uint8Array(fs.readFileSync(`tests/fixtures/${p}`));
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -63,6 +66,13 @@ describe('Readers survive damaged files', () => {
     ['SPSS zlib', 'medium/survey.zsav', b => readSav(b)],
     ['Stata', 'medium/survey.dta', b => readDta(b)],
     ['MOBI', 'medium/book.mobi', b => readMobi(b)],
+    ['HAR', 'medium/session.har', b => harWaterfall('x', readHar(dec(b)))],
+    ['GraphML', 'medium/ring.graphml', b => graphClip('x', readGraph(dec(b)))],
+    ['GEXF', 'medium/flows.gexf', b => graphClip('x', readGraph(dec(b)))],
+    ['OPML', 'medium/plan.opml', b => readOpml(dec(b))],
+    ['GEDCOM', 'medium/family.ged', b => { const g = readGedcom(dec(b)); gedcomRows(g); treeClip('x', g); }],
+    ['CAMT.053', 'medium/statement.camt', b => readCamt(dec(b))],
+    ['CBZ', 'medium/strip.cbz', b => readCbz(b)],
     ['Visio', 'drawings/core-design.vsdx', b => readVsdx(b)],
     ['JPEG details', 'photo.jpg', b => readExif(b)],
     ['Packet capture', 'pcap/core.pcap', b => { let n = 0; for (const r of records(b)) { if (r.k === 'pkt') headers(r.p.fr, r.p.link); if (++n > 5000) break; } }],

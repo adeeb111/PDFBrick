@@ -1,0 +1,85 @@
+// Every kind of file PDFBrick opens, declared once: its name, its extensions, the pack it belongs to, what it becomes,
+// and how to recognise its contents. The open dialog, the desktop app's file list, the opener, the content check and
+// the website's format table are all made from this list, so they cannot drift apart. Plain data: no imports, so a
+// script can read it too (scripts/formats.ts writes the website's table from it).
+
+export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project';
+export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture';
+export interface Format {
+  id: string;
+  name: string;
+  exts: string[];
+  /** the pack it turns on; none for the core */
+  pack?: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia';
+  into: Into;
+  route: Route;
+  /** one line for the website */
+  what: string;
+  /** how the contents start (hex bytes, or text), when the format has a fixed start; several = any of them */
+  magic?: string[];
+  /** text formats: how the text begins, ignoring leading blanks (lower case compare) */
+  starts?: string[];
+}
+
+const zip = ['504b0304'];
+export const FORMATS: Format[] = [
+  { id: 'pdf', name: 'PDF', exts: ['pdf'], into: 'PDF', route: 'pdf', what: 'Edit, sign, redact, compress, OCR and 40 more tools', magic: ['25504446'] },
+  { id: 'docx', name: 'Word', exts: ['docx'], into: 'Write', route: 'office', what: 'Opens as a document; saves back to Word or PDF', magic: zip },
+  { id: 'pptx', name: 'PowerPoint', exts: ['pptx'], into: 'Slides', route: 'office', what: 'Opens as slides; saves back to PowerPoint or PDF', magic: zip },
+  { id: 'xlsx', name: 'Excel', exts: ['xlsx', 'xlsm'], into: 'Sheets', route: 'office', what: 'Formulas, styles and charts; saves back to Excel', magic: zip },
+  { id: 'csv', name: 'CSV and TSV tables', exts: ['csv', 'tsv'], into: 'Sheets', route: 'office', what: 'Opens as a sheet' },
+  { id: 'md', name: 'Markdown', exts: ['md', 'markdown'], into: 'Write', route: 'office', what: 'Opens as a styled document', pack: 'packDev' },
+  { id: 'json', name: 'JSON', exts: ['json'], into: 'Sheets', route: 'office', what: 'A list of records opens as a table', pack: 'packDev', starts: ['{', '['] },
+  { id: 'picture', name: 'Pictures', exts: ['png', 'jpg', 'jpeg'], into: 'PDF', route: 'picture', what: 'Become PDF pages', magic: ['89504e47', 'ffd8ff'] },
+  { id: 'vsdx', name: 'Visio', exts: ['vsdx'], into: 'Draw', route: 'visio', what: 'Shapes, connectors and text become an editable drawing', magic: zip },
+  { id: 'pcap', name: 'Packet captures', exts: ['pcap', 'pcapng', 'cap'], into: 'Inspect', route: 'capture', pack: 'packNetwork', what: 'Headers per layer, 4G/5G signalling, boxes and call flows', magic: ['d4c3b2a1', 'a1b2c3d4', '4d3cb2a1', 'a1b23c4d', '0a0d0d0a'] },
+  { id: 'brick', name: 'PDFBrick projects', exts: ['brick'], into: 'Project', route: 'project', what: 'Files, workbooks and the story together', magic: zip },
+  { id: 'ics', name: 'Calendar', exts: ['ics'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Events as rows', starts: ['begin:vcalendar'] },
+  { id: 'vcf', name: 'Contacts', exts: ['vcf'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Contacts as rows', starts: ['begin:vcard'] },
+  { id: 'epub', name: 'EPUB ebooks', exts: ['epub'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document', magic: zip },
+  { id: 'mobi', name: 'MOBI ebooks', exts: ['mobi', 'azw', 'azw3', 'prc'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document (not DRM-locked ones)' },
+  { id: 'mail', name: 'Mail', exts: ['eml', 'mbox'], into: 'Write', route: 'special', pack: 'packOffice', what: 'Messages without scripts, links or remote pictures' },
+  { id: 'opml', name: 'Outlines (OPML)', exts: ['opml'], into: 'Write', route: 'special', pack: 'packOffice', what: 'An outline as a document with nested lists', starts: ['<?xml', '<opml'] },
+  { id: 'gedcom', name: 'Family trees (GEDCOM)', exts: ['ged'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'People in a sheet and the family drawn as a tree', starts: ['0 head', '﻿0 head'] },
+  { id: 'cbz', name: 'Comic books (CBZ)', exts: ['cbz'], into: 'PDF', route: 'special', pack: 'packMedia', what: 'The pages as a PDF', magic: zip },
+  { id: 'ofx', name: 'Bank statements (OFX, QFX)', exts: ['ofx', 'qfx'], into: 'Sheets', route: 'special', pack: 'packFinance', what: 'Transactions with money-in, money-out and net formulas' },
+  { id: 'qif', name: 'Bank statements (QIF)', exts: ['qif'], into: 'Sheets', route: 'special', pack: 'packFinance', what: 'Transactions with money-in, money-out and net formulas', starts: ['!'] },
+  { id: 'camt', name: 'Bank statements (ISO 20022 CAMT.053)', exts: ['camt', 'camt053'], into: 'Sheets', route: 'special', pack: 'packFinance', what: 'Booked entries with money-in, money-out and net formulas', starts: ['<?xml', '<document'] },
+  { id: 'map', name: 'Maps (GPX, KML, GeoJSON)', exts: ['gpx', 'kml', 'geojson'], into: 'Draw', route: 'special', pack: 'packMaps', what: 'Routes, places and areas drawn, offline' },
+  { id: 'refs', name: 'References (BibTeX, RIS)', exts: ['bib', 'ris'], into: 'Write', route: 'special', pack: 'packResearch', what: 'An APA reference list' },
+  { id: 'fasta', name: 'Sequences (FASTA)', exts: ['fasta', 'fa', 'fna', 'faa', 'ffn'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Sequences with length and GC %', starts: ['>', ';'] },
+  { id: 'stats', name: 'SPSS and Stata data', exts: ['sav', 'zsav', 'dta'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Data with variable and value labels', magic: ['24464c32', '24464c33', '3c73746174615f6474613e', '72', '71', '73'] },
+  { id: 'subs', name: 'Subtitles (SRT, VTT)', exts: ['srt', 'vtt'], into: 'Write', route: 'special', pack: 'packMedia', what: 'A timed transcript' },
+  { id: 'mesh', name: '3D models (STL, OBJ, GLB)', exts: ['stl', 'obj', 'glb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Turn it, then put its picture in a page' },
+  { id: 'dxf', name: 'CAD drawings (DXF)', exts: ['dxf'], into: 'Draw', route: 'special', pack: 'packMedia', what: 'Lines, shapes and text you can edit' },
+  { id: 'dicom', name: 'Medical images (DICOM)', exts: ['dcm', 'dicom'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Brightness, contrast and fields; patient details hidden; not for diagnosis' },
+  { id: 'psd', name: 'Photoshop', exts: ['psd', 'psb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The flattened picture and the layer names', magic: ['38425053'] },
+  { id: 'raw', name: 'Camera RAW', exts: ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The camera\'s own preview and its details' },
+  { id: 'notebook', name: 'Jupyter notebooks', exts: ['ipynb'], into: 'Write', route: 'special', pack: 'packDev', what: 'Text, code and results as a document; nothing is run', starts: ['{'] },
+  { id: 'parquet', name: 'Parquet data', exts: ['parquet'], into: 'Sheets', route: 'special', pack: 'packDev', what: 'The first 20,000 rows', magic: ['50415231'] },
+  { id: 'har', name: 'Browser network logs (HAR)', exts: ['har'], into: 'Sheets', route: 'special', pack: 'packNetwork', what: 'Every request with its timings, and a waterfall drawing', starts: ['{'] },
+  { id: 'graph', name: 'Graphs (GraphML, GEXF)', exts: ['graphml', 'gexf'], into: 'Draw', route: 'special', pack: 'packDev', what: 'Nodes and edges laid out as an editable drawing', starts: ['<?xml', '<graphml', '<gexf'] },
+];
+
+/** Every extension, for the open dialog and the desktop app's file list. */
+export const ALL_EXTS = FORMATS.flatMap(f => f.exts);
+export const formatOf = (name: string) => { const e = name.toLowerCase().split('.').pop() ?? ''; return FORMATS.find(f => f.exts.includes(e)); };
+export const routeOf = (name: string): Route | null => formatOf(name)?.route ?? null;
+
+const hex = (b: Uint8Array, n: number) => Array.from(b.subarray(0, n), x => x.toString(16).padStart(2, '0')).join('');
+/** Whether the contents look like the format (true when the format has no fixed start to check). */
+export function looksLike(f: Format, b: Uint8Array): boolean {
+  if (f.magic) { const h = hex(b, 16); if (f.magic.some(m => h.startsWith(m))) return true; if (!f.starts) return false; }
+  if (f.starts) {
+    const head = new TextDecoder().decode(b.subarray(0, 512)).replace(/^﻿/, '').trimStart().toLowerCase();
+    return f.starts.some(s => head.startsWith(s.replace(/^﻿/, '')));
+  }
+  return true;
+}
+/** What the contents really are, when the name says otherwise: the first format whose fixed start matches. */
+export function sniff(b: Uint8Array): Format | undefined {
+  const h = hex(b, 16);
+  // a start shared by several formats (every ZIP-based one) says nothing about which, so only a unique match counts
+  const hits = FORMATS.filter(f => f.magic && f.magic.some(m => m.length >= 6 && h.startsWith(m)));
+  return hits.length === 1 ? hits[0] : undefined;
+}
