@@ -287,8 +287,18 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
   if (!docs.length && !books.length && !story) { no(problems.length ? `none of its parts could be read (${problems.slice(0, 3).join(', ')})` : 'it is empty'); return; }
   if (problems.length && !confirm(`${file.name} is damaged. These parts cannot be read:\n\n${problems.slice(0, 8).join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}\n\nOpen the rest of the project? Cancel leaves everything as it is now.`)) return;
   // committed: from here the project is replaced as a whole
-  project = { name, books, storyFrom: story ? undefined : Date.now() };
-  if (story) await S.keepStory(story);
+  // a story in the project replaces the one already in PDFBrick only if the person says so; kept, the project opens
+  // without its story (and does not take the kept one into its saves unless it is worked on)
+  let takeStory = !!story;
+  if (story) {
+    const mine = await S.loadStory();
+    // nothing to lose when there is no story yet, or only the blank one a new Story starts with
+    const blank = !mine || (mine.scenes.length <= 1 && mine.scenes.every(sc => !sc.text && !sc.src));
+    const differs = !blank && JSON.stringify(mine) !== JSON.stringify(story);
+    if (differs && !confirm(`${file.name} has its own story, "${story.title}".\n\nOK replaces your current story ("${mine!.title}", ${mine!.scenes.length} scene${mine!.scenes.length === 1 ? '' : 's'}) with it.\nCancel keeps yours; the project opens without its story.`)) takeStory = false;
+  }
+  project = { name, books, storyFrom: takeStory ? undefined : Date.now() };
+  if (takeStory) await S.keepStory(story!);
   const { openFiles } = await import('../app/actions');
   if (docs.length) await openFiles(docs);
   changed();

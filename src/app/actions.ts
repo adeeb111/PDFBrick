@@ -49,7 +49,8 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       const pr = await import('../project/project');
       if (pr.carriesProject(f.bytes)) {
         const brick = await pr.projectInPdf(f.bytes);
-        if (brick && confirm(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick); continue; }
+        if (brick && 'note' in brick) toast(`${f.name}: ${brick.note}`);
+        else if (brick && confirm(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick); continue; }
       }
     }
     try {

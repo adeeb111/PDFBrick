@@ -141,8 +141,9 @@ export function carriesProject(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** The .brick attached to a project PDF (checked as a project before it is opened), or null. */
-export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | null> {
+/** The .brick attached to a project PDF, checked as a project; `note` instead when it holds a project this version
+ *  cannot open (a newer PDFBrick's), so the person is told why the PDF opens as a plain PDF; null when there is none. */
+export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | { note: string } | null> {
   const { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFHexString, PDFString, decodePDFRawStream } = await import('pdf-lib');
   try {
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
@@ -160,7 +161,9 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
       if (checkArchive(brick)) continue;
       try {
         const raw = unzipSync(brick, { filter: f => f.name === 'manifest.json' })['manifest.json'];
-        if (!raw || typeof readManifest(JSON.parse(strFromU8(raw))) === 'string') continue;
+        if (!raw) continue;
+        const m = readManifest(JSON.parse(strFromU8(raw)));
+        if (typeof m === 'string') { const v = /project version (\d+)/.exec(m)?.[1]; if (v) return { note: `it holds a project saved by a newer PDFBrick (project version ${v}). It opens here as a plain PDF; update PDFBrick to open the whole project.` }; continue; }
       } catch { continue; }
       return { name, bytes: brick };
     }
