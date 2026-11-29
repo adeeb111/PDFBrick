@@ -6,7 +6,8 @@ import { state, controller, renderer, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 
 type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
-interface Step { label: string; hint: string; run: () => Promise<unknown> | unknown }
+/** `keep`: the strip stays after the step, for finishing touches done one after another. */
+interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean }
 
 const closed = new Set<string>();
 const kinds = new Map<string, Kind>();
@@ -24,6 +25,7 @@ const STEPS: Record<Kind, Step[]> = {
   ],
   pdf: [
     { label: 'Edit or sign', hint: 'Change text, add text, pictures and a signature', run: ws('edit') },
+    { label: 'Mark it', hint: 'Confidential, Internal only, Draft and more, across every page', keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: 'Black out text', hint: 'Redact: text under the marks is removed for real, and checked', run: tool('redact') },
     { label: 'Make it smaller', hint: 'Compress the PDF', run: tool('compress') },
     { label: 'See what it hides', hint: 'PDF Detective: scripts, hidden text, signatures', run: ws('inspect') },
@@ -35,12 +37,19 @@ const STEPS: Record<Kind, Step[]> = {
       const { openLooks } = await import('../draw/look-dialog');
       openLooks(drawings.page(id, state.currentPage), size.width, size.height, (controller.list().find(d => d.id === id)?.name ?? 'drawing').replace(/\.pdf$/i, ''));
     } },
+    { label: 'Add a logo', hint: 'Your logo in the top corner of page 1; remembered for next time', keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
+    { label: 'Mark it', hint: 'Confidential, Internal only, Draft and more, across every page', keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: 'Present it', hint: 'Full screen, page by page', run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
     { label: 'Compare with another version', hint: 'Compare files: what boxes and links changed', run: async () => (await import('../workspaces/inspect')).openTab('files') },
   ],
   write: [
+    { label: 'Add a logo', hint: 'Your logo in the top corner of page 1; remembered for next time', keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
+    { label: 'Add a drawing', hint: 'One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead', keep: true, run: async a => (await import('../office/finish')).addDrawing(a) },
+    { label: 'Mark it', hint: 'Confidential, Internal only, Draft and more, across every page', keep: true, run: async a => (await import('../office/finish')).addMark(a) },
+    { label: 'Page colour', hint: 'A soft colour on every page; Print can leave it out', keep: true, run: async a => (await import('../office/finish')).addPageColor(a) },
+    { label: 'Lock with a password', hint: 'Protect: a password to open it, and whether printing and copying are allowed', run: tool('protect') },
+    { label: 'Print', hint: 'Ctrl+P', keep: true, run: async () => (await import('../app/print')).printActive() },
     { label: 'Save as Word or PDF', hint: 'Save as… keeps it editable as a .docx, or makes a PDF', run: async () => (await import('../app/actions')).saveActive() },
-    { label: 'Start from a template', hint: 'Letters, reports, resumes and more', run: async () => (await import('../office/templates')).pickTemplate() },
   ],
 };
 
@@ -79,7 +88,11 @@ export async function renderNext(slot: HTMLElement) {
       return;
     }
     const i = t.closest<HTMLElement>('[data-step]')?.dataset.step;
-    if (i !== undefined) { closed.add(id!); slot.innerHTML = ''; void steps[Number(i)].run(); }
+    if (i !== undefined) {
+      const st = steps[Number(i)], b = t.closest<HTMLElement>('[data-step]')!;
+      if (!st.keep) { closed.add(id!); slot.innerHTML = ''; }
+      void st.run(b);
+    }
   };
 }
 

@@ -7,6 +7,7 @@
 import { STYLES, tableHtml } from '../text/word';
 import { blk, list, sheetFrom, B, HEAD, MONEY, type Cell } from './templates';
 import type { PackKey } from '../ui/views';
+import { DECK_TEMPLATES } from './templates-decks';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const today = () => new Date().toLocaleDateString();
@@ -25,7 +26,7 @@ const field = (k: string, v: string) => blk('nospacing', `${k}: ${v}`);
 /** A paragraph that starts a new page. */
 const newPage = (id: string, text: string) => blk(id, text).replace(/^<(\w+) /, '<$1 data-break="1" ');
 
-export interface ViewTemplate { id: string; pack: PackKey; group: string; label: string; where: 'Write' | 'Sheets'; hint: string; make: () => Promise<void> }
+export interface ViewTemplate { id: string; pack: PackKey; group: string; label: string; where: 'Write' | 'Sheets' | 'Slides'; hint: string; make: () => Promise<void> }
 const doc = (html: () => string, file: string) => async () => { await (await import('./newfile')).newDocument(undefined, html(), file); };
 
 // ---------------------------------------------------------------- network and operations
@@ -91,6 +92,25 @@ const ipPlan = () => sheetFrom('IP plan', [
   ...Array.from({ length: 6 }, (_, i): Cell[] => { const row = 9 + i; return ['', '', '', '', '', `=IF(B${row}="","",2^(32-B${row})-2)`, '', `=IF(F${row}="","",F${row}-G${row})`]; }),
   [], ['', '', '', '', ['Total', B], '=SUM(F5:F14)', '=SUM(G5:G14)', '=SUM(H5:H14)'],
 ], [110, 60, 60, 110, 150, 90, 70, 70]);
+
+const maintenance = () => [
+  blk('title', 'Planned maintenance notice'),
+  blk('subtitle', `Reference number · sent ${today()}`),
+  blk('h1', 'When'), kv([['Start', 'Date and time, time zone'], ['End', 'Date and time, time zone'], ['Expected outage', 'None / up to N minutes']]),
+  blk('h1', 'What we are doing'), blk('normal', 'One or two sentences in plain words, and why it helps the customer.'),
+  blk('h1', 'What you may notice'), list(['Services or sites affected', 'What to do if something is still wrong afterwards']),
+  blk('h1', 'Contact'), blk('normal', 'Name, phone and email, and the reference number to quote.'),
+].join('');
+
+const inventory = () => sheetFrom('Equipment inventory', [
+  [['Equipment inventory', { b: true }]], ['Site or network name'], [],
+  (['Device', 'Model', 'Serial', 'Software', 'Site', 'Support ends', 'Status'] as string[]).map((h): Cell => [h, HEAD]),
+  ...Array.from({ length: 20 }, (_, i): Cell[] => {
+    const r = 5 + i, ex = i === 0 ? ['router-1', 'Model', 'SN0001', 'v24.3', 'Site A', '=TODAY()+400'] : i === 1 ? ['switch-1', 'Model', 'SN0002', 'v24.3', 'Site A', '=TODAY()+90'] : ['', '', '', '', '', ''];
+    return [...ex.slice(0, 5), [ex[5], { fmt: 'date' }], `=IF(A${r}="","",IF(F${r}="","",IF(F${r}<TODAY(),"Ended",IF(F${r}-TODAY()<180,"Ends soon","OK"))))`];
+  }),
+  [], ['', '', '', '', '', ['Ending soon or ended', B], '=COUNTIF(G5:G24,"Ends soon")+COUNTIF(G5:G24,"Ended")'],
+], [110, 110, 100, 80, 100, 100, 90]);
 
 // ---------------------------------------------------------------- software
 const designDoc = () => [
@@ -326,6 +346,8 @@ export const VIEW_TEMPLATES: ViewTemplate[] = [
   { id: 'incident', pack: 'packNetwork', group: 'Network and operations', label: 'Incident notice', where: 'Write', hint: 'For customers: what happened, who is affected, what is being done', make: doc(incident, 'Incident notice.pdf') },
   { id: 'site-survey', pack: 'packNetwork', group: 'Network and operations', label: 'Site survey', where: 'Write', hint: 'Power, rack space, grounding, cooling and cable entry checklist', make: doc(siteSurvey, 'Site survey.pdf') },
   { id: 'test-plan', pack: 'packNetwork', group: 'Network and operations', label: 'Acceptance test plan', where: 'Write', hint: 'Tests with steps, expected results, pass or fail, and sign-off', make: doc(testPlan, 'Acceptance test plan.pdf') },
+  { id: 'maintenance', pack: 'packNetwork', group: 'Network and operations', label: 'Maintenance notice', where: 'Write', hint: 'For customers: when, what changes, what they may notice, who to call', make: doc(maintenance, 'Maintenance notice.pdf') },
+  { id: 'inventory', pack: 'packNetwork', group: 'Network and operations', label: 'Equipment inventory', where: 'Sheets', hint: 'Device, model, serial, software and site; flags support that ends soon', make: inventory },
   { id: 'ip-plan', pack: 'packNetwork', group: 'Network and operations', label: 'IP address plan', where: 'Sheets', hint: 'Subnets, VLANs and gateways; addresses and free counts work out', make: ipPlan },
   { id: 'design-doc', pack: 'packDev', group: 'Software', label: 'Design document', where: 'Write', hint: 'Context, goals, proposal, alternatives, risks and rollout', make: doc(designDoc, 'Design document.pdf') },
   { id: 'adr', pack: 'packDev', group: 'Software', label: 'Decision record', where: 'Write', hint: 'Context, the decision, options weighed and what follows', make: doc(adr, 'Decision record.pdf') },
@@ -347,4 +369,5 @@ export const VIEW_TEMPLATES: ViewTemplate[] = [
   { id: 'video-script', pack: 'packMedia', group: 'Media', label: 'Video script', where: 'Write', hint: 'Time, on screen and voice in columns, with a hook and a close', make: doc(videoScript, 'Video script.pdf') },
   { id: 'content-calendar', pack: 'packMedia', group: 'Media', label: 'Content calendar', where: 'Sheets', hint: 'Date, platform, topic, format and status, with counts', make: contentCalendar },
   { id: 'shot-list', pack: 'packMedia', group: 'Media', label: 'Shot list', where: 'Sheets', hint: 'Shots by scene with angle, lens, place and a done count', make: shotList },
+  ...DECK_TEMPLATES.map(t => ({ ...t, where: 'Slides' as const })),
 ];
