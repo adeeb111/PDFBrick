@@ -129,7 +129,7 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 .banner { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--accent-tint); color: var(--text); border-bottom: 1px solid var(--line); flex: none; }
 
 /* Toasts: 400ms ease (Sonner), enter and exit from the same edge */
-.toasts { position: fixed; right: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
+.toasts { position: fixed; right: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 95; }
 .toast { min-width: 260px; max-width: 380px; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--surface); box-shadow: 0 6px 20px rgba(16,24,40,.18); transition: transform 400ms ease, opacity 400ms ease; }
 .toast.bad { background: var(--bad); color: #FFF; }
 .toast-act { display: block; margin: 6px 0 0 auto; padding: 3px 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; transition: transform 160ms cubic-bezier(.23,1,.32,1); }

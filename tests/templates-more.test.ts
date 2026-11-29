@@ -11,7 +11,8 @@ vi.mock('../src/office/newfile', () => ({ newDocument: async () => undefined, ne
 
 describe('drawing templates', () => {
   it('each one is whole', () => {
-    expect(DRAW.length).toBe(13);
+    expect(DRAW.length).toBe(27);
+    expect(new Set(DRAW.map(t => t.id)).size).toBe(DRAW.length);
     for (const t of DRAW) {
       const p = template(t.id, 400, 300).page, ids = new Set(p.boxes.map(b => b.id));
       expect(p.boxes.length, t.id).toBeGreaterThan(2);

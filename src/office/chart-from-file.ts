@@ -7,7 +7,7 @@ import { newSheet, key, used, parseDelimited, readXlsx, type Sheet } from './she
 
 const numOf = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
 
-function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
+export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = '.xlsx,.xlsm,.csv,.tsv';
