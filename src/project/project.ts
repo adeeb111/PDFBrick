@@ -39,7 +39,7 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
   const wb = project?.books.find(b => b.id === ref.book); if (!wb) return null;
   // a sheet that is gone (renamed or deleted) is a broken link: the item keeps its last value and is reported, never
   // filled from another sheet
-  const sheet = wb.book.find(s => s.name === ref.sheet) ?? (ref.sheet ? undefined : wb.book[0]);
+  const sheet = (ref.sheetId ? wb.book.find(s => s.id === ref.sheetId) : undefined) ?? wb.book.find(s => s.name === ref.sheet) ?? (ref.sheet ? undefined : wb.book[0]);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show } = await import('../office/formula');
   const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => wb.book.map(b => b.name) });

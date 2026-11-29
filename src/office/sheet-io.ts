@@ -6,10 +6,11 @@ import { colName, parseRef, type NumFmt } from './formula';
 import type { Chart } from './chart';
 
 export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt }
-export interface Sheet { name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[] }
+export interface Sheet { /** stays the same when the sheet is renamed: live items find their sheet by it */ id?: string; name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[] }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
-export const newSheet = (name: string): Sheet => ({ name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
+export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+export const newSheet = (name: string): Sheet => ({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
 
 export function used(s: Sheet) {
   let rows = 0, cols = 0;
@@ -115,7 +116,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [] }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [] }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -123,6 +124,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
   const int = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : 0);
   return raw.slice(0, 50).map((x: Record<string, unknown>) => {
     const s = newSheet(str(x?.name, 31) || 'Sheet1');
+    if (typeof x?.id === 'string' && /^[\w-]{1,40}$/.test(x.id)) s.id = x.id;
     if (Array.isArray(x?.cells)) for (const c of x.cells.slice(0, 200_000)) if (Array.isArray(c) && /^\d+,\d+$/.test(c[0]) && typeof c[1] === 'string') s.cells.set(c[0], c[1].slice(0, 32_767));
     if (Array.isArray(x?.styles)) for (const c of x.styles.slice(0, 200_000)) if (Array.isArray(c) && /^\d+,\d+$/.test(c[0]) && c[1] && typeof c[1] === 'object') {
       const st = c[1] as Style, ok: Style = {};
