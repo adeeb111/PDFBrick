@@ -1,0 +1,98 @@
+// "Chart from Excel": pick a spreadsheet, choose the cells and the kind of chart, and get a picture of the chart for a
+// drawing or a document. A workbook kept in a project can chart live instead (Sheets ▸ Chart ▸ Brick).
+import { esc, toast, readFiles } from '../app/dom';
+import { chartSvg, chartData, chartPng, type ChartType } from './chart';
+import { Calc, show, addr, parseRef } from './formula';
+import { newSheet, key, used, parseDelimited, readXlsx, type Sheet } from './sheet-io';
+
+const numOf = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+
+function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = '.xlsx,.xlsm,.csv,.tsv';
+    input.onchange = async () => {
+      const [f] = await readFiles([...(input.files ?? [])]);
+      if (!f) { resolve(null); return; }
+      try {
+        if (/\.(xlsx|xlsm)$/i.test(f.name)) resolve({ name: f.name, book: readXlsx(f.bytes) });
+        else {
+          const text = new TextDecoder().decode(f.bytes), s = newSheet('Sheet1');
+          parseDelimited(text, /\.tsv$/i.test(f.name) || text.split('\t').length > text.split(',').length ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v)));
+          resolve({ name: f.name, book: [s] });
+        }
+      } catch (e) { toast(`${f.name} could not be read: ${(e as Error).message}`, 'bad'); resolve(null); }
+    };
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}
+
+/** Asks for a spreadsheet and a chart; resolves to the chart as a PNG, or null when cancelled. */
+export async function chartFromFile(): Promise<{ src: string; w: number; h: number; title: string } | null> {
+  const got = await pickBook();
+  if (!got) return null;
+  const sheets = got.book.filter(s => used(s).rows);
+  if (!sheets.length) { toast(`${got.name} has no cells with values.`, 'bad'); return null; }
+  const calc = new Calc({ raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
+  const whole = (s: Sheet) => { const u = used(s); return `A1:${addr(u.rows - 1, u.cols - 1)}`; };
+  let sheet = sheets[0], type: ChartType = 'bar', range = whole(sheet), title = got.name.replace(/\.[^.]+$/, '');
+  const W = 560, H = 320;
+
+  const cells = (): string[][] | null => {
+    const [a, b] = range.split(':').map(x => parseRef(x.trim()));
+    if (!a || !b) return null;
+    const out: string[][] = [];
+    for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r) && out.length < 500; r++) {
+      const row: string[] = [];
+      for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c) && row.length < 60; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c)) : '');
+      out.push(row);
+    }
+    return out;
+  };
+
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'dialog-wrap';
+    wrap.innerHTML = `<form class="dialog wide chartdlg" role="dialog" aria-modal="true" aria-label="Chart from Excel"><h2>Chart from ${esc(got.name)}</h2>
+      <div class="chartgrid"><div class="chartopts">
+        ${sheets.length > 1 ? `<label class="lbl" for="ch-sheet">Sheet</label><select id="ch-sheet">${sheets.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')}</select>` : ''}
+        <label class="lbl" for="ch-range">Cells</label><input id="ch-range" value="${range}" spellcheck="false" autocomplete="off">
+        <p class="hint">The first row and column are used as names when they hold text.</p>
+        <span class="lbl">Kind</span><div class="seg" role="radiogroup" aria-label="Kind of chart">${(['bar', 'line', 'pie'] as const).map(t => `<button type="button" role="radio" data-t="${t}" aria-checked="${t === type}">${t === 'bar' ? 'Bar' : t === 'line' ? 'Line' : 'Pie'}</button>`).join('')}</div>
+        <label class="lbl" for="ch-title">Title</label><input id="ch-title" value="${esc(title)}" autocomplete="off">
+      </div><div class="chartprev" aria-live="polite"></div></div>
+      <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">Add chart</button></div></form>`;
+    document.body.append(wrap);
+    const form = wrap.querySelector('form')!, prev = wrap.querySelector<HTMLElement>('.chartprev')!;
+    const rangeIn = wrap.querySelector<HTMLInputElement>('#ch-range')!;
+    let svg = '';
+    const draw = () => {
+      const c = cells();
+      const d = c ? chartData(c, numOf) : null;
+      if (!d || !d.series.length) { svg = ''; prev.innerHTML = `<p class="hint">${c ? 'No numbers in these cells to chart.' : 'Write the cells like A1:D12.'}</p>`; return; }
+      svg = chartSvg(type, d, title, W, H);
+      prev.innerHTML = svg;
+    };
+    wrap.querySelector<HTMLSelectElement>('#ch-sheet')?.addEventListener('change', e => { sheet = sheets[Number((e.target as HTMLSelectElement).value)]; range = whole(sheet); rangeIn.value = range; draw(); });
+    rangeIn.addEventListener('input', () => { range = rangeIn.value.toUpperCase(); draw(); });
+    wrap.querySelector<HTMLInputElement>('#ch-title')!.addEventListener('input', e => { title = (e.target as HTMLInputElement).value.slice(0, 120); draw(); });
+    wrap.querySelector('.seg')!.addEventListener('click', e => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t as ChartType | undefined;
+      if (!t) return;
+      type = t;
+      wrap.querySelectorAll('.seg [data-t]').forEach(b => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.t === t)));
+      draw();
+    });
+    const done = (v: Awaited<ReturnType<typeof chartFromFile>>) => { wrap.remove(); resolve(v); };
+    wrap.querySelector('[data-x]')!.addEventListener('click', () => done(null));
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); });
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!svg) { rangeIn.focus(); return; }
+      done({ ...(await chartPng(svg)), title });
+    });
+    draw();
+    rangeIn.focus(); rangeIn.select();
+  });
+}

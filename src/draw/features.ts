@@ -219,6 +219,7 @@ export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }
     if (pr.t === 'frame') { add(pr.x, pr.y); add(pr.x + pr.w, pr.y + pr.h); continue; }
     if (pr.t === 'run') { add(pr.x, pr.y - pr.size); add(pr.x + pr.s.length * pr.size * 0.55, pr.y + pr.size * 0.3); continue; }
     if (pr.t === 'rect' || pr.t === 'image') { const sw = pr.t === 'rect' ? pr.sw : 0; add(pr.x, pr.y, sw); add(pr.x + pr.w, pr.y + pr.h, sw); }
+    else if (pr.t === 'glyph') { add(pr.x, pr.y); add(pr.x + pr.size, pr.y + pr.size); }
     else if (pr.t === 'ellipse') { add(pr.cx - pr.rx, pr.cy - pr.ry, pr.sw); add(pr.cx + pr.rx, pr.cy + pr.ry, pr.sw); }
     else if (pr.t === 'poly') pr.pts.forEach(q => add(q.x, q.y, pr.sw / 2 + (pr.arrowEnd || pr.arrowStart ? 8 : 0)));
     else { const w = pr.s.length * pr.size * 0.6; add(pr.anchor === 'middle' ? pr.x - w / 2 : pr.x, pr.y - pr.size); add(pr.anchor === 'middle' ? pr.x + w / 2 : pr.x + w, pr.y + pr.size * 0.3); }

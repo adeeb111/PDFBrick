@@ -1,5 +1,6 @@
-// Starting points: a report, a step-by-step guide, an infographic, a dashboard and a clickable
-// presentation. Each opens in the editor it belongs to (Write, Slides, Sheets), ready to change.
+// Starting points. Work: a report, a step-by-step guide, an infographic, a dashboard and a clickable presentation.
+// Everyday: an invoice, a budget, a weekly planner, a to-do list, a month calendar, a resume, a letter and meeting
+// notes. Each opens in the editor it belongs to (Write, Slides, Sheets), ready to change; sums are live formulas.
 import { STYLES, tableHtml } from '../text/word';
 import type { DPage, DBox, DFrame } from '../draw/model';
 import { emptyPage } from '../draw/model';
@@ -13,11 +14,19 @@ const text = (s: string, size: number, color = '#16181D', align = 'left', weight
 const box = (o: Partial<DBox> & { x: number; y: number; w: number; h: number; text: string }): DBox => ({ id: id('DB:'), shape: 'box', ...o });
 
 export const TEMPLATES = [
-  { id: 'report', label: 'Report', where: 'Write', hint: 'Title, summary, findings table and next steps' },
-  { id: 'guide', label: 'Step-by-step guide', where: 'Slides', hint: 'Numbered steps with room for screenshots' },
-  { id: 'infographic', label: 'Infographic', where: 'Slides', hint: 'Big numbers, a chart spot and a timeline on one page' },
-  { id: 'dashboard', label: 'Dashboard', where: 'Sheets', hint: 'Monthly numbers with a bar and a line chart' },
-  { id: 'clickable', label: 'Clickable presentation', where: 'Slides', hint: 'A menu slide whose boxes jump to sections and back' },
+  { id: 'invoice', group: 'Everyday', label: 'Invoice', where: 'Sheets', hint: 'Items, quantities and prices; subtotal, tax and total add themselves up' },
+  { id: 'budget', group: 'Everyday', label: 'Monthly budget', where: 'Sheets', hint: 'Planned against actual for each category, what is left, and a chart' },
+  { id: 'planner', group: 'Everyday', label: 'Weekly planner', where: 'Sheets', hint: 'Monday to Sunday by the hour, with this week\'s priorities' },
+  { id: 'todo', group: 'Everyday', label: 'To-do list', where: 'Sheets', hint: 'Task, who, when and status, with a count of what is done' },
+  { id: 'calendar', group: 'Everyday', label: 'Month calendar', where: 'Write', hint: 'This month as a printable grid' },
+  { id: 'resume', group: 'Everyday', label: 'Resume', where: 'Write', hint: 'Profile, experience, education and skills' },
+  { id: 'letter', group: 'Everyday', label: 'Letter', where: 'Write', hint: 'Date, address, greeting, three paragraphs and a sign-off' },
+  { id: 'meeting', group: 'Everyday', label: 'Meeting notes', where: 'Write', hint: 'Agenda, notes, decisions and an action table' },
+  { id: 'report', group: 'Work', label: 'Report', where: 'Write', hint: 'Title, summary, findings table and next steps' },
+  { id: 'guide', group: 'Work', label: 'Step-by-step guide', where: 'Slides', hint: 'Numbered steps with room for screenshots' },
+  { id: 'infographic', group: 'Work', label: 'Infographic', where: 'Slides', hint: 'Big numbers, a chart spot and a timeline on one page' },
+  { id: 'dashboard', group: 'Work', label: 'Dashboard', where: 'Sheets', hint: 'Monthly numbers with a bar and a line chart' },
+  { id: 'clickable', group: 'Work', label: 'Clickable presentation', where: 'Slides', hint: 'A menu slide whose boxes jump to sections and back' },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -99,9 +108,164 @@ async function dashboard() {
   (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: 'Dashboard', book: [s] });
 }
 
+// ---------------------------------------------------------------- everyday
+type Cell = string | [string, Style?];
+type Style = import('./sheet-io').Style;
+async function sheetFrom(name: string, rows: Cell[][], widths: number[], extra?: (s: import('./sheet-io').Sheet) => void) {
+  const io = await import('./sheet-io');
+  const s = io.newSheet(name);
+  rows.forEach((r, ri) => r.forEach((v, ci) => {
+    const [raw, st] = Array.isArray(v) ? v : [v];
+    if (raw) s.cells.set(io.key(ri, ci), raw);
+    if (st) s.styles.set(io.key(ri, ci), st);
+  }));
+  widths.forEach((w, c) => s.colW.set(c, w));
+  extra?.(s);
+  (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name, book: [s] });
+}
+const B: Style = { b: true }, HEAD: Style = { b: true, fill: '#EEF1F5' }, MONEY: Style = { fmt: 'currency' };
+
+function invoice() {
+  const item = (r: number, d = '', q = '', p = ''): Cell[] => [d, q, p ? [p, MONEY] : ['', MONEY], [`=IF(B${r}*C${r}=0,"",B${r}*C${r})`, MONEY]];
+  return sheetFrom('Invoice', [
+    [['Invoice', { b: true }], '', ['Invoice no.', { align: 'right' }], ['INV-0001', { align: 'right' }]],
+    ['Your business name', '', ['Date', { align: 'right' }], ['=TODAY()', { fmt: 'date' }]],
+    ['Street, city, email, phone', '', ['Due', { align: 'right' }], ['=D2+30', { fmt: 'date' }]],
+    [],
+    [['Bill to', B]],
+    ['Client name'],
+    ['Client address'],
+    [],
+    [['Description', HEAD], ['Qty', HEAD], ['Unit price', HEAD], ['Amount', HEAD]],
+    item(10, 'Work or item', '2', '150'), item(11, 'Another item', '1', '80'), item(12), item(13), item(14), item(15),
+    [],
+    ['', '', ['Subtotal', { align: 'right' }], ['=SUM(D10:D15)', MONEY]],
+    ['', '', ['Tax rate', { align: 'right' }], ['0.13', { fmt: 'percent' }]],
+    ['', '', ['Tax', { align: 'right' }], ['=D17*D18', MONEY]],
+    ['', '', ['Total', { b: true, align: 'right' }], ['=D17+D19', { b: true, fmt: 'currency' }]],
+    [],
+    ['Thank you. Payment by bank transfer or cheque within 30 days.'],
+  ], [280, 70, 110, 120]);
+}
+
+function budget() {
+  const cats = ['Rent or mortgage', 'Groceries', 'Transport', 'Utilities', 'Phone and internet', 'Insurance', 'Eating out', 'Savings', 'Other'];
+  const plan = ['1600', '500', '250', '180', '120', '150', '200', '400', '100'], actual = ['1600', '540', '210', '165', '120', '150', '260', '400', '75'];
+  const last = cats.length + 1;
+  return sheetFrom('Budget', [
+    [['Category', HEAD], ['Planned', HEAD], ['Actual', HEAD], ['Difference', HEAD]],
+    ...cats.map((c, i): Cell[] => [c, [plan[i], MONEY], [actual[i], MONEY], [`=B${i + 2}-C${i + 2}`, MONEY]]),
+    [['Total', B], [`=SUM(B2:B${last})`, { b: true, fmt: 'currency' }], [`=SUM(C2:C${last})`, { b: true, fmt: 'currency' }], [`=B${last + 1}-C${last + 1}`, { b: true, fmt: 'currency' }]],
+    [],
+    [['Income this month', B], ['4000', MONEY]],
+    [['Left after spending', B], [`=B${last + 3}-C${last + 1}`, { b: true, fmt: 'currency' }]],
+  ], [170, 100, 100, 100], s => {
+    s.freeze = true;
+    s.charts = [{ id: 'C1', type: 'bar', title: 'Planned and actual', range: { r: 0, c: 0, r2: cats.length, c2: 2 }, x: 500, y: 0, w: 440, h: 280 }];
+  });
+}
+
+function planner() {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const hours = Array.from({ length: 15 }, (_, i) => `${i + 7}:00`);
+  return sheetFrom('Weekly planner', [
+    [['', HEAD], ...days.map((d): Cell => [d, { ...HEAD, align: 'center' }])],
+    ...hours.map((h): Cell[] => [[h, { align: 'right' }]]),
+    [],
+    [['Week of', B], ['=TODAY()-WEEKDAY(TODAY(),3)', { fmt: 'date', align: 'left' }]],
+    [['Priorities this week', B]],
+    ['1.'], ['2.'], ['3.'],
+  ], [70, 120, 120, 120, 120, 120, 120, 120], s => { s.freeze = true; });
+}
+
+function todo() {
+  const rows: Cell[][] = [
+    [['Task', HEAD], ['Who', HEAD], ['Due', HEAD], ['Status', HEAD], ['Notes', HEAD]],
+    ['Write the first task here', 'Me', ['=TODAY()+2', { fmt: 'date' }], 'Not started', ''],
+    ['A task that is under way', '', ['=TODAY()+7', { fmt: 'date' }], 'In progress', ''],
+    ['A finished one', '', '', 'Done', 'Type Done in Status and the count below moves'],
+  ];
+  while (rows.length < 21) rows.push([]);
+  rows.push([], [['Done', B], ['=COUNTIF(D2:D21,"Done")&" of "&COUNTA(A2:A21)', { align: 'left' }]]);
+  return sheetFrom('To-do', rows, [260, 100, 100, 110, 260], s => { s.freeze = true; });
+}
+
+function calendarHtml(): string {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate(), weeks = Math.ceil((first + days) / 7);
+  const t = document.createElement('template');
+  t.innerHTML = tableHtml(weeks + 1, 7, 'light');
+  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  t.content.querySelectorAll('tr').forEach((tr, r) => tr.querySelectorAll('td').forEach((td, c) => {
+    if (r === 0) { td.textContent = names[c]; return; }
+    const d = (r - 1) * 7 + c - first + 1;
+    td.innerHTML = d >= 1 && d <= days ? `${d}<br><br><br>` : '<br><br><br>';
+    td.style.verticalAlign = 'top'; td.style.width = '14.28%';
+  }));
+  t.content.querySelector('table')?.removeAttribute('data-new');
+  return [blk('title', now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })), t.innerHTML, blk('h2', 'Notes'), blk('normal', 'Birthdays, bills, appointments.')].join('');
+}
+
+const list = (items: string[]) => `<ul>${items.map(s => `<li style="${STYLES[0].css}">${esc(s)}</li>`).join('')}</ul>`;
+
+function resumeHtml(): string {
+  const job = (role: string, when: string) => [blk('h2', role), blk('nospacing', when), list(['What you did, with a number if you can (cut handling time by 30%)', 'A second result', 'A tool or skill this job used'])];
+  return [
+    blk('title', 'Your Name'),
+    blk('subtitle', 'City · email@example.com · phone · link'),
+    blk('h1', 'Profile'),
+    blk('normal', 'Two sentences: what you do, for whom, and the one thing you are best at.'),
+    blk('h1', 'Experience'),
+    ...job('Job title, Company', 'Month year to present'),
+    ...job('Job title, Company', 'Month year to month year'),
+    blk('h1', 'Education'),
+    blk('h2', 'Degree or certificate, School'),
+    blk('normal', 'Year'),
+    blk('h1', 'Skills'),
+    blk('normal', 'Skill, skill, skill, language, certification'),
+  ].join('');
+}
+
+function letterHtml(): string {
+  return [
+    blk('nospacing', 'Your name'), blk('nospacing', 'Street address'), blk('normal', 'City, postal code'),
+    blk('normal', new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })),
+    blk('nospacing', 'Recipient name'), blk('nospacing', 'Organisation'), blk('normal', 'Street address, city'),
+    blk('normal', 'Dear Recipient,'),
+    blk('normal', 'Say why you are writing in the first sentence.'),
+    blk('normal', 'Give the details: what happened, what you have done so far, and anything they need to know.'),
+    blk('normal', 'Say what you would like them to do, and by when. Thank them.'),
+    blk('nospacing', 'Yours sincerely,'), blk('normal', ''), blk('normal', 'Your name'),
+  ].join('');
+}
+
+function meetingHtml(): string {
+  const t = document.createElement('template');
+  t.innerHTML = tableHtml(4, 3, 'light');
+  t.content.querySelectorAll('tr')[0].querySelectorAll('td').forEach((td, c) => { td.textContent = ['Action', 'Who', 'By when'][c]; });
+  t.content.querySelector('table')?.removeAttribute('data-new');
+  return [
+    blk('title', 'Meeting name'),
+    blk('subtitle', `${new Date().toLocaleDateString()} · Attendees: names`),
+    blk('h1', 'Agenda'), list(['First topic', 'Second topic', 'Anything else']),
+    blk('h1', 'Notes'), blk('normal', 'What was said, briefly, under each topic.'),
+    blk('h1', 'Decisions'), list(['What was agreed']),
+    blk('h1', 'Actions'), t.innerHTML,
+  ].join('');
+}
+
 export async function useTemplate(t: TemplateId) {
   const nf = await import('./newfile');
   const { toast } = await import('../app/dom');
+  const tip = 'Click any line to change it.';
+  if (t === 'invoice') { await invoice(); toast('Invoice: fill in the items; Amount, Subtotal, Tax and Total work themselves out. Save as › PDF to send it.'); }
+  if (t === 'budget') { await budget(); toast('Budget: change Planned and Actual; the totals, what is left and the chart follow.'); }
+  if (t === 'planner') { await planner(); toast('Weekly planner: type in any hour. Save as › PDF to print it.'); }
+  if (t === 'todo') { await todo(); toast('To-do list: type Done in Status and the count at the bottom moves.'); }
+  if (t === 'calendar') { await nf.newDocument(undefined, calendarHtml(), 'Calendar.pdf'); toast(`Calendar for this month. ${tip}`); }
+  if (t === 'resume') { await nf.newDocument(undefined, resumeHtml(), 'Resume.pdf'); toast(`Resume. ${tip}`); }
+  if (t === 'letter') { await nf.newDocument(undefined, letterHtml(), 'Letter.pdf'); toast(`Letter. ${tip}`); }
+  if (t === 'meeting') { await nf.newDocument(undefined, meetingHtml(), 'Meeting notes.pdf'); toast(`Meeting notes. ${tip}`); }
   if (t === 'report') { await nf.newDocument(undefined, reportHtml(), 'Report.pdf'); toast('Report template: click any line to change it.'); }
   if (t === 'guide') await nf.newPresentation(guide(), { w: 960, h: 540 }, 'Guide.pdf');
   if (t === 'infographic') await nf.newPresentation(infographic(), { w: 595, h: 842 }, 'Infographic.pdf');
@@ -114,7 +278,7 @@ export function pickTemplate() {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog wide tplpick" role="dialog" aria-modal="true" aria-label="Start from a template"><h2>Start from a template</h2>
-    ${TEMPLATES.map(t => `<button class="pitem" data-tpl="${t.id}"><b>${t.label}</b><small>${t.where} · ${t.hint}</small></button>`).join('')}
+    ${(['Everyday', 'Work'] as const).map(g => `<h3 class="tplgrp">${g}</h3><div class="tplgrid">${TEMPLATES.filter(t => t.group === g).map(t => `<button class="pitem" data-tpl="${t.id}"><b>${t.label}</b><small>${t.hint}. Opens in ${t.where}.</small></button>`).join('')}</div>`).join('')}
     <div class="row"><button class="secondary press" data-x>Cancel</button></div></div>`;
   document.body.append(wrap);
   const close = () => wrap.remove();

@@ -2,6 +2,7 @@
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $ } from '../app/dom';
 import { icons } from '../ui/icons';
+import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
 import { reorder } from '../core/ops';
 import { runSearch, gotoHit } from '../search/search';
@@ -11,6 +12,7 @@ const PT = 96 / 72; // CSS px per PDF point at 100%
 let root: HTMLElement;
 let observer: IntersectionObserver | null = null;
 let thumbObserver: IntersectionObserver | null = null;
+const fitDone = new Set<string>();
 let shownKey = '';
 let dragFrom = -1;
 
@@ -37,7 +39,8 @@ export function mountHome(el: HTMLElement) {
       ${toolBtn('zoom-out', icons.zoomOut, 'Zoom out', 'title="Ctrl+−"')}
       ${toolBtn('zoom-in', icons.zoomIn, 'Zoom in', 'title="Ctrl+="')}
       <div class="sep"></div>
-      ${toolBtn('phone', icons.phone, 'Use phone', 'title="Scan, sign, present and draw from your phone (same Wi-Fi)"')}
+      ${toolBtn('sign', icons.sign, 'Sign', 'title="Sign with your finger, a pen or the mouse"')}
+      ${canShareFiles() ? toolBtn('share', icons.share, 'Share', 'title="Send with Quick Share, AirDrop, email…"') : ''}
     </div>
     <div class="body">
       <nav class="thumbs" aria-label="Pages" tabindex="0"></nav>
@@ -53,7 +56,8 @@ export function mountHome(el: HTMLElement) {
     if (a === 'open') return void openFiles();
     if (a === 'save') return void saveActive();
     if (a === 'saveas') return void saveAsMenu(b);
-    if (a === 'phone') return void import('../phone/link').then(m => m.openPhone());
+    if (a === 'sign') return openSign();
+    if (a === 'share') return void shareActive();
     if (a === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
     if (a === 'redo' && state.activeDoc) controller.redo(state.activeDoc);
     if (a === 'zoom-in') setZoom(state.zoom * 1.25);
@@ -181,6 +185,11 @@ export async function updateHome(parts: Set<string>) {
   const rev = controller.current(docId);
   const loaded = await renderer.sync(docId, rev.id, rev.bytes);
   if (state.activeDoc !== docId) return; // user switched while loading
+  // On a phone, pages start at the screen's width instead of their printed size.
+  if (innerWidth < 760 && !fitDone.has(docId) && loaded.doc.pages[0]) {
+    fitDone.add(docId);
+    state.zoom = Math.min(1, Math.max(0.25, Math.floor(((viewer.clientWidth - 16) / (loaded.doc.pages[0].size.width * PT)) * 100) / 100));
+  }
   const key = `${docId}@${rev.id}x${state.zoom}`;
   if (key !== shownKey) {
     shownKey = key;
@@ -214,6 +223,7 @@ function observeLazy(docId: string, revId: number) {
       const url = await renderer.page(docId, i, scale);
       if (controller.current(docId).id !== revId) return;
       img.src = url; img.hidden = false;
+      if (img.parentElement?.classList.contains('page')) void textLayer(img.parentElement, docId, revId, i);
     } catch { /* page skipped; it shows blank rather than breaking the view */ }
   };
   observer = new IntersectionObserver(es => es.forEach(e => {
@@ -298,4 +308,52 @@ function saveAsMenu(anchor: HTMLElement) {
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   addEventListener('pointerdown', out, true);
   m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
+}
+
+/** Invisible text over a page picture, so the PDF's text can be selected and copied like in any reader. */
+let measure: CanvasRenderingContext2D | null = null;
+async function textLayer(pg: HTMLElement, docId: string, revId: number, i: number) {
+  const l = await renderer.sync(docId, revId, controller.current(docId).bytes).catch(() => null);
+  const p = l?.doc.pages[i];
+  if (!p || p.rotation || pg.querySelector('.tlayer') || controller.current(docId).id !== revId) return;   // turned pages keep the picture only
+  const runs = (await renderer.textRuns(docId, i).catch(() => [])).filter(r => r.text.trim() && r.rect.size.width > 0 && r.rect.size.height > 0);
+  if (!runs.length || !pg.isConnected) return;
+  measure ??= document.createElement('canvas').getContext('2d');
+  const k = PT * state.zoom;
+  const layer = document.createElement('div');
+  layer.className = 'tlayer';
+  layer.style.width = `${p.size.width}px`; layer.style.height = `${p.size.height}px`; layer.style.transform = `scale(${k})`;
+  let lastY = -1;
+  layer.innerHTML = runs.map(r => {
+    const h = r.rect.size.height, w = r.rect.size.width;
+    measure!.font = `${h}px sans-serif`;
+    const natural = measure!.measureText(r.text).width || w;
+    // a new line in the copied text wherever the run starts a new line on the page
+    const nl = lastY >= 0 && Math.abs(r.rect.origin.y - lastY) > h * 0.5;
+    lastY = r.rect.origin.y;
+    return `<span data-nl="${nl ? 1 : 0}" style="left:${r.rect.origin.x}px;top:${r.rect.origin.y}px;font-size:${h}px;line-height:${h}px;transform:scaleX(${(w / natural).toFixed(4)})">${esc(r.text.replace(/[\r\n]+$/, ''))}</span>`;
+  }).join('');
+  pg.append(layer);
+  if (!copyHooked) { copyHooked = true; document.addEventListener('copy', copyText); }
+}
+let copyHooked = false;
+/** Copies selected page text with its line breaks and word spaces (the runs sit apart on the page, not in a sentence). */
+function copyText(e: ClipboardEvent) {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !sel.anchorNode?.parentElement?.closest('.tlayer')) return;
+  const r = sel.getRangeAt(0), out: string[] = [];
+  let lastPage: Element | null = null;
+  for (const sp of document.querySelectorAll<HTMLElement>('.tlayer span')) {
+    if (!r.intersectsNode(sp)) continue;
+    let t = sp.textContent ?? '';
+    const start = sp.contains(r.startContainer) ? r.startOffset : 0;
+    if (sp.contains(r.endContainer)) t = t.slice(0, r.endOffset);
+    t = t.slice(start);
+    const pg = sp.closest('.page');
+    if (out.length) out.push(sp.dataset.nl === '1' || pg !== lastPage ? '\n' : /\s$/.test(out[out.length - 1]) || /^\s/.test(t) ? '' : ' ');
+    lastPage = pg;
+    out.push(t);
+  }
+  e.clipboardData?.setData('text/plain', out.join(''));
+  e.preventDefault();
 }

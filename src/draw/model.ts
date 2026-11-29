@@ -14,6 +14,8 @@ export interface DBox {
   lock?: boolean; layer?: 'drawing' | 'notes';
   /** Clicking the box goes to this page (1-based): in Present, and as a link in the saved PDF. */
   go?: number;
+  /** A device icon (glyphs.ts) drawn in place of the box, its name under it. */
+  icon?: string;
 }
 /** A Live Brick: this item shows a project workbook's cell or chart and updates with it. */
 export interface LiveRef { book: string; sheet: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: 'bar' | 'line' | 'pie'; title: string; w: number; h: number } }
@@ -24,6 +26,8 @@ export interface DLink {
   dash?: '' | 'dash' | 'dot'; arrow?: '' | 'to' | 'from' | 'both'; curve?: '' | 'elbow';
   em?: number;                                             // right-angle middle shift
   ja?: Port; jb?: Port;
+  radio?: boolean;                                         // a wireless (radio) link: drawn as waves, not a cable
+  lt?: string;                                             // a TopoDraw link type (linktypes.ts): its colour, dash, weight
 }
 export interface DInk {
   id: string; col: string; kind: 'pen' | 'marker' | 'hl' | 'arrow';
@@ -40,7 +44,8 @@ export interface DFrame { id: string; x: number; y: number; w: number; h: number
   flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter' } }
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
-export interface DPage { boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
+/** A drawing page; `title` names it as a sheet (Overview, Packet path…). */
+export interface DPage { title?: string; legend?: { x: number; y: number }; boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
 
 export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 
@@ -64,10 +69,12 @@ export function sanitizePage(raw: unknown): DPage {
   const boxes = arr<DBox>('boxes', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h));
   const ids = new Set(boxes.map(b => b.id));
   return {
+    ...(typeof r.title === 'string' && r.title.trim() ? { title: r.title.slice(0, 60) } : {}),
+    ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
     boxes: boxes.map(b => ({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape })),
     texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => ({ ...t, text: String(t.text ?? '') })),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
-    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)),
+    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l : { ...l, lt: undefined })),
     tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols)).map(t => ({ ...t, rows: t.rows.map(r => (Array.isArray(r) ? r : []).map(c => String(c ?? ''))), cols: t.cols.map(w => (Number.isFinite(w) ? Number(w) : 80)), header: !!t.header })),
     pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)),
     frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && typeof x.html === 'string').map(f => ({ ...f, h: Number.isFinite(f.h) ? f.h : 20 })),

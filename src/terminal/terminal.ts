@@ -6,7 +6,7 @@ import { state, controller, renderer, refresh } from '../app/state';
 import { rotate, deletePages, reverse, extract } from '../core/ops';
 import { drawings } from '../draw/store';
 import { findTools } from '../tools/registry';
-import { tokenize, globMatch, parseSed, pattern, commonStart } from './parse';
+import { tokenize, globMatch, parseSed, pattern, commonStart, b64enc, b64dec, regexMatches } from './parse';
 import { replaceInPage } from '../text/replace';
 
 type Out = (html: string, kind?: 'err' | 'dim') => void;
@@ -45,10 +45,13 @@ async function pageTexts(id: string) {
 }
 
 
+/** Commands of the Developer pack: listed and run only when the pack is on. */
+const DEV = ['hash', 'base64', 'regex'];
+
 const CMDS: Record<string, Cmd> = {
   help: { usage: 'help [command]', help: 'Lists commands, or explains one.', run(a, out) {
     if (a[0] && CMDS[a[0]]) { out(`<b>${esc(CMDS[a[0]].usage)}</b>  ${esc(CMDS[a[0]].help)}`); return; }
-    out(Object.entries(CMDS).map(([, c]) => `<span class="tu">${esc(c.usage)}</span>${esc(c.help)}`).join('\n'));
+    out(Object.entries(CMDS).filter(([k]) => !DEV.includes(k) || state.prefs.packDev === 'on').map(([, c]) => `<span class="tu">${esc(c.usage)}</span>${esc(c.help)}`).join('\n'));
     out('Pages are written like 3, 2-5 or 1,4,7. Up and Down bring back earlier commands; Tab completes.', 'dim');
   } },
   ls: { usage: 'ls', help: 'Lists the open files. * marks the one in view.', run(_a, out) {
@@ -141,6 +144,29 @@ const CMDS: Record<string, Cmd> = {
     if (inPdf && !count.n) out(`Found ${plural(inPdf, 'match')} in the PDF's own text. That text is changed one line at a time in Edit: click a line and type.`, 'dim');
     else if (!count.n) out('Not found.', 'dim');
   } },
+  hash: { usage: 'hash [name] | hash -t text', help: 'SHA-256, SHA-1 and MD5 of an open file, or of some text.', async run(a, out) {
+    const { fingerprints } = await import('../inspect/hash');
+    let label: string, bytes: Uint8Array, note = '';
+    if (a[0] === '-t') { if (a.length < 2) throw new Error('Give the text, for example hash -t "hello"'); label = 'the text'; bytes = new TextEncoder().encode(a.slice(1).join(' ')); }
+    else { const [d] = a.length ? docsMatching(a) : [controller.get(active())]; label = d.name; bytes = controller.current(d.id).bytes; if (controller.isDirty(d.id) || drawings.isDirty(d.id)) note = ' (not saved yet, so this will change when you save)'; }
+    const f = await fingerprints(bytes);
+    out(`<span class="dim">${esc(label)}${note}</span>
+${Object.entries(f).map(([k, v]) => `${k.padEnd(8)}${v}`).join('\n')}`);
+  } },
+  base64: { usage: 'base64 enc|dec text', help: 'Turns text into Base64, or Base64 back into text.', run(a, out) {
+    const [mode, ...rest] = a, text = rest.join(' ');
+    if (!text || !['enc', 'dec', 'encode', 'decode', '-d', '-e'].includes(mode)) throw new Error('Write base64 enc "text" or base64 dec "dGV4dA=="');
+    out(esc(/^(dec|decode|-d)$/.test(mode) ? b64dec(text) : b64enc(text)));
+  } },
+  regex: { usage: 'regex /pattern/flags text', help: 'Tests a regular expression: shows each match and its groups.', run(a, out) {
+    if (a.length < 2) throw new Error('Write regex /vlan (\\d+)/g "vlan 100 vlan 200"');
+    const text = a.slice(1).join(' '), hits = regexMatches(a[0], text);
+    if (!hits.length) { out('No match.', 'dim'); return; }
+    let html = '', last = 0;
+    for (const h of hits) { html += `${esc(text.slice(last, h.at))}<mark>${esc(h.match)}</mark>`; last = h.at + h.match.length; }
+    out(html + esc(text.slice(last)));
+    out(hits.map((h, i) => `${String(i + 1).padStart(3)}  at ${h.at}  ${esc(JSON.stringify(h.match))}${h.groups.length ? `  groups: ${h.groups.map((g, k) => `$${k + 1}=${esc(JSON.stringify(g))}`).join(' ')}` : ''}${Object.keys(h.named).length ? `  ${Object.entries(h.named).map(([k, v]) => `${esc(k)}=${esc(JSON.stringify(v))}`).join(' ')}` : ''}`).join('\n'), 'dim');
+  } },
   undo: { usage: 'undo', help: 'Undoes the last page change.', run(_a, out) { controller.undo(active()); out('Undone.', 'dim'); } },
   redo: { usage: 'redo', help: 'Does it again.', run(_a, out) { controller.redo(active()); out('Redone.', 'dim'); } },
   save: { usage: 'save', help: 'Saves the file in view (like Ctrl+S).', async run() { const { saveActive } = await import('../app/actions'); await saveActive(); } },
@@ -197,6 +223,7 @@ export async function runLine(line: string) {
     const [name, ...args] = tokenize(line);
     const cmd = CMDS[name.toLowerCase()];
     if (!cmd) throw new Error(`${name} is not a PDFBrick command. Type help to see them all.`);
+    if (DEV.includes(name.toLowerCase()) && state.prefs.packDev !== 'on') throw new Error(`${name} is part of the Developer pack. Turn it on in Settings ▸ Packs for your work.`);
     await cmd.run(args, print);
   } catch (e) { print(esc((e as Error).message), 'err'); }
 }

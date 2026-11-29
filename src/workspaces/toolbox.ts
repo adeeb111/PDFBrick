@@ -1,7 +1,7 @@
 // Tools workspace: PDF24-style grouped toolbox built from the tool registry.
 import { state, refresh, saveUi } from '../app/state';
 import { esc, $ } from '../app/dom';
-import { TOOLS, findTools, toolById } from '../tools/registry';
+import { TOOLS, findTools, toolById, visible } from '../tools/registry';
 import { GROUPS, type ToolDef } from '../tools/types';
 import { toolIcon } from '../ui/tool-icons';
 import { runTool } from '../app/actions';
@@ -70,11 +70,11 @@ export function renderSections() {
     box.innerHTML = found.length ? section('found', `Matching “${esc(q)}”`, found) : `<p class="hint">No tool matches “${esc(q)}”. Try another word, like merge or password.</p>`;
     return;
   }
-  const pick = (ids: string[]) => ids.map(toolById).filter((t): t is ToolDef => !!t);
+  const pick = (ids: string[]) => ids.map(toolById).filter((t): t is ToolDef => !!t && visible(t));
   box.innerHTML =
     section('fav', 'Favourites', pick(state.favourites)) +
     section('recent', 'Last used', pick(state.recentTools)) +
-    GROUPS.map(g => section(g.id, g.label, TOOLS.filter(t => t.group === g.id))).join('');
+    GROUPS.map(g => section(g.id, g.label, TOOLS.filter(t => t.group === g.id && visible(t)))).join('');
 }
 
 export const updateToolbox = () => renderSections();

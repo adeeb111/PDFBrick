@@ -9,6 +9,7 @@ export type Field =
   | { k: 'color'; id: string; label: string; value: string }
   | { k: 'range'; id: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
   | { k: 'pages'; id: string; label: string; value: string; total: number }
+  | { k: 'area'; id: string; label: string; value?: string; placeholder?: string; rows?: number; mono?: boolean }
   | { k: 'note'; text: string };
 
 export type FormValues = Record<string, string | number | boolean>;
@@ -25,6 +26,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       const input = f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
         : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? 'any'}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
         : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`
+        : f.k === 'area' ? `<textarea id="${id}" name="${f.id}" rows="${f.rows ?? 8}" placeholder="${esc(f.placeholder ?? '')}" spellcheck="false" class="${f.mono ? 'mono' : ''}">${esc(f.value ?? '')}</textarea>`
         : f.k === 'color' ? `<input type="color" id="${id}" name="${f.id}" value="${f.value}">`
         : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="All pages, or e.g. 1-3, 5, 8-" data-total="${f.total}">`
         : `<input id="${id}" name="${f.id}" type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder ?? '')}" ${f.required ? 'required' : ''} autocomplete="off">`;
@@ -36,7 +38,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     document.body.append(wrap);
     const form = $<HTMLFormElement>('form', wrap)!;
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
-    (form.querySelector('input, select') as HTMLElement | null)?.focus();
+    (form.querySelector('input, select, textarea') as HTMLElement | null)?.focus();
     const done = (v: FormValues | null) => { wrap.remove(); resolve(v); };
     form.addEventListener('submit', e => {
       e.preventDefault();

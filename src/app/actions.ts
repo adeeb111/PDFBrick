@@ -7,7 +7,7 @@ import type { Operation, AtomicWriter } from '../core/controller';
 import { recovery } from '../core/recovery';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
-import { readDrawings } from '../draw/pdf';
+import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent } from './native';
 
@@ -23,16 +23,30 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
   for (const f of list) {
     const { isOfficeName, openOffice } = await import('../office/newfile');
     if (isOfficeName(f.name)) { await openOffice(f); continue; }
+    if (/\.vsdx$/i.test(f.name)) {
+      try {
+        const { readVsdx } = await import('../draw/visio');
+        const pages = readVsdx(f.bytes), skipped = pages.reduce((n, p) => n + p.skipped, 0);
+        await (await import('../office/newfile')).openDrawingPages(f.name.replace(/\.vsdx$/i, '.pdf'), pages);
+        toast(`${f.name}: ${pages.length} page${pages.length === 1 ? '' : 's'} opened in Draw. Shapes, connectors and text are yours to edit${skipped ? `; ${skipped} item${skipped === 1 ? '' : 's'} could not be read (EMF or TIFF pictures)` : ''}.`);
+      } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
+      continue;
+    }
+    const { SPECIAL, openSpecial } = await import('../formats/open');
+    if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
+    if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { (await import('../workspaces/packets')).openCapture(f); continue; }
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
     if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
     try {
       const id = await controller.open(f.name, f.bytes);
       drawings.load(id, await readDrawings(f.bytes));
+      drawings.loadStates(id, await readStates(f.bytes));
       state.activeDoc = id; state.currentPage = 0; state.selection = [];
     } catch (e) {
       toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad');
     }
   }
+  if (list.length && list.every(f => /\.(pcap|pcapng|cap|ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt|vsdx)$/i.test(f.name))) return;
   if (list.length) { state.workspace = state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
 }
 

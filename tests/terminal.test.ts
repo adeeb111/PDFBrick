@@ -30,3 +30,20 @@ describe('Terminal parsing', () => {
     expect(commonStart(['Garden plan.pdf', 'Garden pack.pdf'])).toBe('Garden p');
   });
 });
+
+import { b64enc, b64dec, regexMatches } from '../src/terminal/parse';
+describe('Terminal text tools', () => {
+  it('Base64 both ways, with non-English text', () => {
+    expect(b64enc('admin:secret')).toBe('YWRtaW46c2VjcmV0');
+    expect(b64dec('YWRtaW46c2VjcmV0')).toBe('admin:secret');
+    expect(b64dec(b64enc('ঢাকা café'))).toBe('ঢাকা café');
+    expect(() => b64dec('**')).toThrow(/not Base64/);
+  });
+  it('regex shows matches and groups', () => {
+    const h = regexMatches('/vlan (?<id>\\d+)/g', 'vlan 100, vlan 200');
+    expect(h.map(x => [x.at, x.match, x.groups[0], x.named.id])).toEqual([[0, 'vlan 100', '100', '100'], [10, 'vlan 200', '200', '200']]);
+    expect(regexMatches('/x/', 'xx')).toHaveLength(1);
+    expect(() => regexMatches('vlan', 'x')).toThrow(/between slashes/);
+    expect(() => regexMatches('/(/', 'x')).toThrow(/not valid/);
+  });
+});

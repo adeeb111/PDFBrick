@@ -1,7 +1,9 @@
 // A drawing page turned into simple primitives. The editor draws them as SVG and the PDF
 // flattener writes the same primitives as vector PDF, so what you see is what gets saved.
+import { styled, bow, usedTypes } from './linktypes';
 import { bbOf, type DPage, type DBox, type DLink, type DTable } from './model';
 import { elbowRoute, straightRoute, type Pt, type Route } from './geometry';
+import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 
 export type Prim =
   | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
@@ -12,7 +14,9 @@ export type Prim =
   /** a shaped word of rich text, laid out by the browser (Edit text boxes); y is the baseline */
   | { t: 'run'; id: string; x: number; y: number; s: string; size: number; color: string; font: string; spacing?: number }
   /** a rich text box; the browser lays it out (foreignObject on screen, runs in the PDF) */
-  | { t: 'frame'; id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string };
+  | { t: 'frame'; id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string }
+  /** a device icon: SVG path data on a 24 x 24 grid, drawn into the square (x, y, size) */
+  | { t: 'glyph'; id: string; x: number; y: number; size: number; d: string; hole?: string; top?: string; filled: boolean; color: string };
 
 export const INK = '#16181D';
 export const NOTE_FILL = '#FFF4C2', NOTE_INK = '#3D3517';
@@ -30,6 +34,14 @@ export function linkRoute(p: DPage, l: DLink): Route | null {
 function boxPrims(b: DBox): Prim[] {
   const stroke = b.color || '#1F5FD6', fill = b.fill ?? '#FFFFFF', sw = 1.5;
   const out: Prim[] = [];
+  if (b.icon && GLYPH[b.icon]) {
+    // a device: the icon fills the box, its name sits under it (a clear area behind keeps it readable over lines)
+    const size = Math.min(b.w, b.h), fs = b.fs || 10;
+    out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: 4, stroke: 'none', fill: b.fill ?? null, sw: 0 });
+    out.push({ t: 'glyph', id: b.id, x: b.x - size / 2, y: b.y - size / 2, size, d: GLYPH[b.icon], hole: GHOLE[b.icon], top: GTOP[b.icon], filled: GFILL.has(b.icon), color: stroke });
+    (b.text || '').split('\n').filter(Boolean).slice(0, 3).forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: INK, bold: b.b ?? true, anchor: 'middle' }));
+    return out;
+  }
   if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw });
   else if (b.shape === 'stamp') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill: '#FFFFFF', sw: 2 });
   else out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: b.shape === 'router' ? b.h / 2.5 : 6, stroke, fill, sw, double: b.shape === 'router' || b.shape === 'server' || b.shape === 'switch' });
@@ -39,6 +51,44 @@ function boxPrims(b: DBox): Prim[] {
   const all = [...lines, ...props];
   const lh = size * 1.3, top = b.y - ((all.length - 1) * lh) / 2 + size * 0.35;
   all.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: top + i * lh, s, size: i < lines.length ? size : size * 0.85, color: i < lines.length ? (b.shape === 'stamp' ? stroke : INK) : '#5B6270', bold: i < lines.length && (b.b ?? true), anchor: 'middle' }));
+  return out;
+}
+
+/** A wireless link as TopoDraw draws it (topogram 40_radio_links): a wave between the two boxes that swells in and out,
+ *  and three broadcast arcs off each end like a radio symbol. Plain polylines, so the PDF draws the same thing. */
+export function radioPrims(id: string, a: Pt, b: Pt, color: string): Prim[] {
+  const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), out: Prim[] = [];
+  if (L < 8) return out;
+  const ux = dx / L, uy = dy / L, nx = -uy, ny = ux, gap = Math.min(22, L / 4), start = gap, end = L - gap;
+  const wave: Pt[] = [];
+  for (let t = start; t <= end + 0.01; t += 1.5) {
+    const amp = 4 * Math.min(1, (t - start) / 14, (end - t) / 14), off = amp * Math.sin((t - start) / 4.5);
+    wave.push({ x: a.x + ux * t + nx * off, y: a.y + uy * t + ny * off });
+  }
+  if (wave.length > 1) out.push({ t: 'poly', id, pts: wave, stroke: color, sw: 1.6 });
+  for (const [p, dir] of [[a, 1], [b, -1]] as const) {
+    const ang = Math.atan2(dy * dir, dx * dir), cx = p.x + Math.cos(ang) * 2, cy = p.y + Math.sin(ang) * 2;
+    for (let k = 0; k < 3; k++) {
+      const R = 5 + k * 5, arc: Pt[] = [];
+      for (let i = 0; i <= 8; i++) { const t = ang - 0.7 + (1.4 * i) / 8; arc.push({ x: cx + Math.cos(t) * R, y: cy + Math.sin(t) * R }); }
+      out.push({ t: 'poly', id, pts: arc, stroke: color, sw: 1.3, alpha: 0.95 - k * 0.28 });
+    }
+  }
+  return out;
+}
+
+/** The link-type legend: only the types used on this page, in a framed list (it is saved and printed with the page). */
+export function legendPrims(p: DPage, at: { x: number; y: number }): Prim[] {
+  const used = usedTypes(p);
+  if (!used.length) return [];
+  const id = 'legend', w = 170, h = 12 + used.length * 18, out: Prim[] = [];
+  out.push({ t: 'rect', id, x: at.x, y: at.y, w, h, r: 6, stroke: '#C9CED6', fill: '#FFFFFF', sw: 0.75 });
+  used.forEach((t, k) => {
+    const y = at.y + 15 + k * 18, seg = [{ x: at.x + 10, y }, { x: at.x + 42, y }];
+    if (t.double) { out.push({ t: 'poly', id, pts: seg, stroke: t.color, sw: 6 }, { t: 'poly', id, pts: seg, stroke: '#FFFFFF', sw: 1.6 }); }
+    else out.push({ t: 'poly', id, pts: seg, stroke: t.color, sw: t.width, dash: t.dash || undefined });
+    out.push({ t: 'text', id, x: at.x + 50, y: y + 3.5, s: t.name, size: 10, color: INK, anchor: 'start' });
+  });
   return out;
 }
 
@@ -54,13 +104,26 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   if (showDrawing) for (const l of p.links) {
     const r = linkRoute(p, l);
     if (!r) continue;
-    out.push({ t: 'poly', id: l.id, pts: r.pts, stroke: l.color || INK, sw: l.width || 1.5, dash: l.dash || undefined, arrowEnd: l.arrow === 'to' || l.arrow === 'both', arrowStart: l.arrow === 'from' || l.arrow === 'both' });
-    if (l.label) out.push({ t: 'text', id: l.id, x: r.mid.x + (r.axis === 'x' ? 6 : 0), y: r.mid.y - 5, s: l.label, size: 10, color: '#3F4652', anchor: r.axis === 'x' ? 'start' : 'middle' });
+    if (l.radio) {
+      out.push(...radioPrims(l.id, r.pts[0], r.pts[r.pts.length - 1], l.color || '#1F5FD6'));
+      if (l.label) { const a = r.pts[0], b = r.pts[r.pts.length - 1]; out.push({ t: 'text', id: l.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 12, s: l.label, size: 10, color: '#3F4652', anchor: 'middle' }); }
+      continue;
+    }
+    const st = styled(l), pts = st.curved && r.pts.length === 2 ? bow(r.pts[0], r.pts[1]) : r.pts;
+    const arrows = { arrowEnd: l.arrow === 'to' || l.arrow === 'both', arrowStart: l.arrow === 'from' || l.arrow === 'both' };
+    if (st.double) {
+      // a double line: a band in the type's colour with a white line down its middle
+      out.push({ t: 'poly', id: l.id, pts, stroke: st.color || INK, sw: 7, ...arrows });
+      out.push({ t: 'poly', id: l.id, pts, stroke: '#FFFFFF', sw: 2 });
+    } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || INK, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows });
+    const mid = pts !== r.pts ? pts[8] : r.mid;   // a curved line's words sit on its curve
+    if (l.label) out.push({ t: 'text', id: l.id, x: mid.x + (r.axis === 'x' ? 6 : 0), y: mid.y - 5, s: l.label, size: 10, color: '#3F4652', anchor: r.axis === 'x' ? 'start' : 'middle' });
   }
   for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b));
   for (const tb of p.tables || []) if (on(tb.layer)) out.push(...tablePrims(tb));
   for (const f of p.frames || []) if (on(f.layer)) out.push({ t: 'frame', id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, html: f.html, border: f.border, fill: f.fill });
   for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || INK, bold: t.b, anchor: 'start', mono: t.mono }));
+  if (showDrawing && p.legend) out.push(...legendPrims(p, p.legend));
   for (const k of p.ink) if (k.kind !== 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: true, arrowEnd: k.kind === 'arrow' });
   if (showNotes) for (const n of p.notes) {
     const lines = wrap(n.text || ' ', 26);
@@ -135,6 +198,12 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
     if (p.t === 'rect') {
       const inner = p.double ? `<rect x="${p.x + 3}" y="${p.y + 3}" width="${Math.max(0, p.w - 6)}" height="${Math.max(0, p.h - 6)}" rx="${Math.max(0, p.r - 3)}" fill="none" stroke="${p.stroke}" stroke-width="0.6" pointer-events="none"/>` : '';
       return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${sel ? ' class="sel"' : ''}/>${inner}`;
+    }
+    if (p.t === 'glyph') {
+      const k = p.size / 24, tr = `transform="translate(${p.x} ${p.y}) scale(${k})"`;
+      const body = p.filled ? `<path d="${p.d} ${p.hole ?? ''}" fill="${p.color}" fill-rule="evenodd" stroke="none"/>${p.top ? `<path d="${p.top}" fill="${p.color}" fill-rule="evenodd"/>` : ''}`
+        : `<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="none"/>`;
+      return `<g ${data} ${tr}><rect width="24" height="24" fill="transparent"/>${body}</g>${sel ? `<rect x="${p.x - 3}" y="${p.y - 3}" width="${p.size + 6}" height="${p.size + 6}" rx="4" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     }
     if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${sel ? ' class="sel"' : ''}/>`;
     if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;

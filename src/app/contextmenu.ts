@@ -1,0 +1,148 @@
+// One right-click menu for the whole app: cut, copy and paste wherever there is something to cut, copy or paste,
+// plus the few commands that belong to what was clicked. Each command does what its keyboard shortcut does, so the
+// editors keep handling the clipboard their own way.
+import { esc, toast } from './dom';
+import { state } from './state';
+import { hooks } from './hooks';
+
+interface Item { label: string; keys?: string; off?: boolean; run: () => void | Promise<void> }
+let menu: HTMLElement | null = null;
+
+const editable = (el: Element | null): HTMLElement | null => {
+  const e = el?.closest<HTMLElement>('input, textarea, [contenteditable="true"], [contenteditable=""]');
+  if (!e) return null;
+  if (e instanceof HTMLInputElement && (e.readOnly || e.disabled || !/^(text|search|url|email|number|password|tel|)$/.test(e.type))) return null;
+  if (e instanceof HTMLTextAreaElement && (e.readOnly || e.disabled)) return null;
+  return e;
+};
+const selectedText = () => {
+  const a = document.activeElement;
+  if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) return a.value.slice(a.selectionStart ?? 0, a.selectionEnd ?? 0);
+  return getSelection()?.toString() ?? '';
+};
+
+/** Reads the clipboard and hands it to the place that was clicked, as a real paste would. */
+async function paste(target: HTMLElement | null, plain = false) {
+  const dt = new DataTransfer();
+  try {
+    if (!plain && navigator.clipboard.read) {
+      for (const item of await navigator.clipboard.read()) {
+        for (const type of item.types) {
+          const blob = await item.getType(type);
+          if (type.startsWith('image/')) dt.items.add(new File([blob], 'pasted.png', { type }));
+          else if (type === 'text/plain' || type === 'text/html') dt.setData(type, await blob.text());
+        }
+      }
+    } else dt.setData('text/plain', await navigator.clipboard.readText());
+  } catch {
+    toast('PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.', 'bad');
+    return;
+  }
+  const at = target ?? (document.activeElement as HTMLElement | null) ?? document.body;
+  at.focus?.();
+  const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+  // ClipboardEvent ignores clipboardData in some engines; make sure the handlers can still read it
+  if (!ev.clipboardData) Object.defineProperty(ev, 'clipboardData', { value: dt });
+  const handled = !at.dispatchEvent(ev);
+  if (!handled && editable(at)) document.execCommand('insertText', false, dt.getData('text/plain'));
+}
+
+function items(target: HTMLElement): Item[] {
+  const ed = editable(target), sel = selectedText();
+  const out: Item[] = [];
+  const copy = (label = 'Copy') => out.push({ label, keys: 'Ctrl+C', off: !sel && !drawSelection(target), run: () => { document.execCommand('copy'); } });
+  if (ed) {
+    out.push({ label: 'Cut', keys: 'Ctrl+X', off: !sel, run: () => { document.execCommand('cut'); } });
+    copy();
+    out.push({ label: 'Paste', keys: 'Ctrl+V', run: () => paste(ed) });
+    if (ed.isContentEditable) out.push({ label: 'Paste as plain text', keys: 'Ctrl+Shift+V', run: () => paste(ed, true) });
+    out.push({ label: 'Select all', keys: 'Ctrl+A', run: () => { ed.focus(); document.execCommand('selectAll'); } });
+    return out;
+  }
+  if (target.closest('.drawstage')) {
+    const has = drawSelection(target);
+    out.push({ label: 'Cut', keys: 'Ctrl+X', off: !has, run: () => { document.execCommand('cut'); } });
+    out.push({ label: 'Copy', keys: 'Ctrl+C', off: !has, run: () => { document.execCommand('copy'); } });
+    out.push({ label: 'Paste', keys: 'Ctrl+V', run: () => paste(null) });
+    out.push({ label: 'Delete', keys: 'Delete', off: !has, run: () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); } });
+    return out;
+  }
+  const row = target.closest<HTMLElement>('.pscroll .prow');
+  if (row) {
+    if (row.getAttribute('aria-selected') !== 'true') row.click();
+    out.push({ label: 'Copy headers', keys: 'Ctrl+C', run: () => { document.querySelector<HTMLElement>('[data-copy]')?.click(); } });
+    out.push({ label: 'Add to document', run: () => { document.querySelector<HTMLElement>('[data-doc]')?.click(); } });
+    return out;
+  }
+  const page = target.closest<HTMLElement>('.viewer .page');
+  if (page) {
+    copy();
+    out.push({ label: 'Copy page text', run: () => copyPageText(page) });
+    out.push({ label: 'Select all text on this page', off: !page.querySelector('.tlayer'), run: () => { const l = page.querySelector('.tlayer'); if (l) getSelection()?.selectAllChildren(l); } });
+    return out;
+  }
+  if (target.closest('.grid')) {
+    out.push({ label: 'Cut', keys: 'Ctrl+X', run: () => { document.execCommand('cut'); } });
+    out.push({ label: 'Copy', keys: 'Ctrl+C', run: () => { document.execCommand('copy'); } });
+    out.push({ label: 'Paste', keys: 'Ctrl+V', run: () => paste(target) });
+    return out;
+  }
+  if (sel) copy();
+  return out;
+}
+
+const drawSelection = (target: HTMLElement) => state.workspace === 'draw' && !!target.closest('.drawstage') && hooks.drawSelection() > 0;
+
+async function copyPageText(page: HTMLElement) {
+  const { renderer } = await import('./state');
+  const id = state.activeDoc;
+  if (!id) return;
+  const t = await renderer.pageText(id, Number(page.dataset.i));
+  if (!t.trim()) { toast('This page has no text. Scanned pages need Make searchable (OCR) first.'); return; }
+  await navigator.clipboard.writeText(t);
+  toast(`Copied the text of page ${Number(page.dataset.i) + 1}.`);
+}
+
+function close() { menu?.remove(); menu = null; }
+
+function open(e: MouseEvent) {
+  const target = e.target as HTMLElement;
+  // the browser's own menu stays where people expect it: links and pictures in help pages
+  if (target.closest('a[href], [data-native-menu]')) return;
+  const list = items(target);
+  e.preventDefault();
+  close();
+  if (!list.length) return;
+  menu = document.createElement('div');
+  menu.className = 'menu ctxmenu'; menu.setAttribute('role', 'menu');
+  menu.innerHTML = list.map((it, i) => `<button role="menuitem" data-i="${i}" ${it.off ? 'disabled' : ''}><b>${esc(it.label)}</b>${it.keys ? `<kbd>${esc(it.keys)}</kbd>` : ''}</button>`).join('');
+  document.body.append(menu);
+  // keyboard opening (Shift+F10, the menu key) has no pointer: open at the focused element
+  const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const r = target.getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; })();
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(at.x, innerWidth - r.width - 8)}px`;
+  menu.style.top = `${Math.min(at.y, innerHeight - r.height - 8)}px`;
+  menu.querySelector<HTMLElement>('button:not([disabled])')?.focus({ preventScroll: true });
+  // the selection is kept: focus moving to the menu must not lose what is being copied
+  menu.addEventListener('mousedown', ev => ev.preventDefault());
+  menu.addEventListener('click', ev => {
+    const i = (ev.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
+    if (i == null) return;
+    close();
+    target.focus?.({ preventScroll: true } as FocusOptions);
+    void list[Number(i)].run();
+  });
+  menu.addEventListener('keydown', ev => {
+    const bs = [...menu!.querySelectorAll<HTMLButtonElement>('button:not([disabled])')], k = bs.indexOf(document.activeElement as HTMLButtonElement);
+    if (ev.key === 'Escape') { close(); target.focus?.(); }
+    else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(k + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus(); }
+  });
+}
+
+export function wireContextMenu() {
+  document.addEventListener('contextmenu', open);
+  addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target as Node)) close(); }, true);
+  addEventListener('blur', close);
+  addEventListener('resize', close);
+  document.addEventListener('scroll', close, true);
+}

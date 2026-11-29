@@ -7,7 +7,7 @@ import { drawings } from '../draw/store';
 import { blankDocument, PAPER } from './flow';
 import type { DPage } from '../draw/model';
 
-const OFFICE = /\.(docx|pptx|xlsx|xlsm|csv|tsv|ods)$/i;
+const OFFICE = /\.(docx|pptx|xlsx|xlsm|csv|tsv|ods|md|markdown|json)$/i;
 export const isOfficeName = (n: string) => OFFICE.test(n);
 
 async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw') {
@@ -20,6 +20,13 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   for (const i of pages.keys()) drawings.change(d.id, i, () => {}); // marks them unsaved, so Save writes them
   state.activeDoc = d.id; state.currentPage = 0; state.workspace = ws;
   refresh('chrome', 'doc', 'workspace', 'status');
+}
+
+/** Opens drawing pages (from Visio, say) as a new drawing in Draw, each page its own size. */
+export async function openDrawingPages(name: string, pages: { w: number; h: number; page: DPage }[]) {
+  const doc = await PDFDocument.create();
+  for (const p of pages) doc.addPage([Math.max(72, Math.min(14400, p.w)), Math.max(72, Math.min(14400, p.h))]);
+  await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
 }
 
 export async function newDocument(paper: 'a4' | 'letter' = navigator.language === 'en-US' ? 'letter' : 'a4', html?: string, name = 'Document.pdf', margin?: number) {
@@ -62,6 +69,14 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       const paper = Math.abs(d.page.w - 612) < 6 ? 'letter' : 'a4';
       await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin);
       toast(`${f.name} opened as a document. Save as Word or PDF when you are done.`);
+    } else if (/\.(md|markdown)$/i.test(f.name)) {
+      const { markdownToHtml } = await import('./markdown');
+      await newDocument(undefined, await markdownToHtml(new TextDecoder().decode(f.bytes)), `${base}.pdf`);
+      toast(`${f.name} opened as a document. Save as Word or PDF when you are done.`);
+    } else if (/\.json$/i.test(f.name)) {
+      const { jsonRows } = await import('./json-table');
+      const { toDelimited } = await import('./sheet-io');
+      await newSpreadsheet({ name: `${base}.csv`, bytes: new TextEncoder().encode(toDelimited(jsonRows(new TextDecoder().decode(f.bytes)))) });
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
@@ -77,7 +92,7 @@ export function newMenu(anchor: HTMLElement) {
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = `<button role="menuitem" data-n="open"><b>Open a file…</b><span>PDF, Word, PowerPoint, Excel, CSV</span></button>
+  m.innerHTML = `<button role="menuitem" data-n="open"><b>Open a file…</b><span>PDF, Word, PowerPoint, Excel, CSV, Markdown, JSON, packet captures</span></button>
     <button role="menuitem" data-n="doc"><b>Blank document</b><span>Write like in Word; save as PDF or Word</span></button>
     <button role="menuitem" data-n="ppt"><b>Blank presentation</b><span>Slides; save as PDF or PowerPoint</span></button>
     <button role="menuitem" data-n="xls"><b>Blank spreadsheet</b><span>Rows, columns and formulas; save as Excel, CSV or PDF</span></button>

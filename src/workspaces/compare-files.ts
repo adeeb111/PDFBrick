@@ -1,0 +1,144 @@
+// Compare files: two to six files of any text kind (configs, logs, notes, PDF, Word,
+// PowerPoint, Excel) compared line by line with a base, side by side.
+import { controller, renderer } from '../app/state';
+import { esc, toast, readFiles } from '../app/dom';
+import { textUnits } from '../search/extract';
+import { lineRows, tally, type Row, type Options } from '../inspect/linediff';
+
+interface Src { name: string; lines: string[] }
+const MAX_FILES = 6, CONTEXT = 3;
+let files: Src[] = [];
+let base = 0, pick = 1, at = -1;
+const opts: Options = { ignoreSpace: false, ignoreCase: false };
+const expanded = new Set<number>();
+
+/** The text of a file as lines. PDF pages, Word paragraphs, slides and cells each become lines. */
+export async function fileLines(name: string, bytes: Uint8Array): Promise<string[]> {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (ext === 'pdf' || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) {
+    return renderer.withDoc(bytes, async (e, doc) => {
+      const out: string[] = [];
+      for (let i = 0; i < doc.pages.length; i++) out.push(...(await e.extractText(doc, [i]).toPromise()).split(/\r?\n/));
+      return out;
+    });
+  }
+  if (['docx', 'pptx', 'xlsx', 'xlsm'].includes(ext)) return textUnits(name, bytes).map(u => ext.startsWith('xls') ? `${u.where}: ${u.text}` : u.text);
+  if (bytes.subarray(0, 8000).includes(0)) throw new Error(`${name} is not a text file, so it cannot be compared line by line.`);
+  return new TextDecoder().decode(bytes).replace(/\n$/, '').split(/\r?\n/);
+}
+
+export function mountFiles(body: HTMLElement) {
+  if (!files.length) { empty(body); return; }
+  view(body);
+}
+
+function empty(body: HTMLElement) {
+  const open = controller.list();
+  body.innerHTML = `<div class="empty"><div class="drop fdrop"><h1>Compare files</h1>
+    <p>Pick two to six files. The first is the base and the others are compared with it line by line: configs, logs, notes, PDF, Word, PowerPoint and Excel.</p>
+    <div class="row"><button class="primary press" data-add>Choose files</button>${open.length >= 2 ? `<button class="secondary press" data-open>Use the ${open.length} open files</button>` : ''}</div>
+    <p class="hint">Or drop files here.</p></div></div>`;
+  wire(body);
+}
+
+function wire(body: HTMLElement) {
+  body.querySelector('[data-add]')?.addEventListener('click', () => choose(body));
+  body.querySelector('[data-open]')?.addEventListener('click', () => void add(body, controller.list().slice(0, MAX_FILES).map(d => ({ name: d.name, bytes: controller.current(d.id).bytes }))));
+  body.ondragover = e => { e.preventDefault(); };
+  body.ondrop = e => { e.preventDefault(); e.stopPropagation(); void readFiles([...(e.dataTransfer?.files ?? [])]).then(f => add(body, f)); };
+}
+
+function choose(body: HTMLElement) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.multiple = true;
+  input.onchange = async () => add(body, await readFiles([...(input.files ?? [])]));
+  input.click();
+}
+
+async function add(body: HTMLElement, picked: { name: string; bytes: Uint8Array }[]) {
+  if (!picked.length) return;
+  const room = MAX_FILES - files.length;
+  if (picked.length > room) toast(`Up to ${MAX_FILES} files at once. The first ${room} were added.`);
+  for (const f of picked.slice(0, room)) {
+    try { files.push({ name: f.name, lines: await fileLines(f.name, f.bytes) }); }
+    catch (e) { toast((e as Error).message, 'bad'); }
+  }
+  if (files.length < 2) { toast('Add one more file to compare with.'); empty(body); return; }
+  if (pick === base || pick >= files.length) pick = base === 0 ? 1 : 0;
+  at = -1; expanded.clear();
+  view(body);
+}
+
+function view(body: HTMLElement) {
+  const others = files.map((f, i) => ({ f, i })).filter(x => x.i !== base);
+  const results = new Map(others.map(({ f, i }) => [i, lineRows(files[base].lines, f.lines, opts)]));
+  const rows = results.get(pick)!;
+  const changes = changeStarts(rows);
+  body.innerHTML = `<div class="cmpbar">
+      <label>Base <select data-base>${files.map((f, i) => `<option value="${i}" ${i === base ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" data-o="ignoreSpace" ${opts.ignoreSpace ? 'checked' : ''}> Ignore spacing</label>
+      <label class="chk"><input type="checkbox" data-o="ignoreCase" ${opts.ignoreCase ? 'checked' : ''}> Ignore case</label>
+      <span class="grow"></span>
+      ${files.length < MAX_FILES ? '<button class="secondary press" data-add>Add files</button>' : ''}<button class="secondary press" data-clear>Start over</button>
+    </div>
+    <div class="cmpgrid"><nav class="cmplist" aria-label="Files">${others.map(({ f, i }) => {
+      const t = tally(results.get(i)!), diff = t.added + t.removed + t.changed;
+      return `<button data-f="${i}" class="${diff ? 'chg' : ''}" aria-current="${i === pick}" title="${esc(f.name)}"><span class="fname">${esc(f.name)}</span>
+        <small>${diff ? [t.changed && `${t.changed} changed`, t.added && `${t.added} added`, t.removed && `${t.removed} removed`].filter(Boolean).join(', ') : 'Same as the base'}</small></button>`;
+    }).join('')}</nav>
+    <div class="lview">
+      <div class="lhead"><span class="lname">${esc(files[base].name)}</span><span class="lright"><span class="lname">${esc(files[pick].name)}</span><span class="lnav">${changes.length ? `<span class="hint" data-pos>${at >= 0 ? `Change ${at + 1} of ${changes.length}` : `${changes.length} change${changes.length === 1 ? '' : 's'}`}</span>
+          <button class="iconbtn press" data-step="-1" aria-label="Previous change" title="Previous change (Shift+F7)"><svg class="ico" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+          <button class="iconbtn press" data-step="1" aria-label="Next change" title="Next change (F7)"><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>` : '<span class="hint">No differences</span>'}</span></span></div>
+      <div class="ltable" tabindex="0" aria-label="Lines side by side">${table(rows)}</div>
+    </div></div>`;
+  wire(body);
+  body.querySelector('[data-clear]')!.addEventListener('click', () => { files = []; base = 0; pick = 1; empty(body); });
+  body.querySelector<HTMLSelectElement>('[data-base]')!.onchange = e => { base = Number((e.target as HTMLSelectElement).value); if (pick === base) pick = base === 0 ? 1 : 0; at = -1; expanded.clear(); view(body); };
+  body.querySelectorAll<HTMLInputElement>('[data-o]').forEach(c => (c.onchange = () => { opts[c.dataset.o as keyof Options] = c.checked; at = -1; expanded.clear(); view(body); }));
+  body.querySelector('.cmplist')!.addEventListener('click', e => { const f = (e.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f; if (f != null) { pick = Number(f); at = -1; expanded.clear(); view(body); } });
+  body.querySelector('.ltable')!.addEventListener('click', e => { const g = (e.target as HTMLElement).closest<HTMLElement>('[data-gap]')?.dataset.gap; if (g != null) { expanded.add(Number(g)); view(body); } });
+  const step = (d: number) => {
+    if (!changes.length) return;
+    at = at < 0 ? (d > 0 ? 0 : changes.length - 1) : (at + d + changes.length) % changes.length;
+    body.querySelector('[data-pos]')!.textContent = `Change ${at + 1} of ${changes.length}`;
+    const row = body.querySelector<HTMLElement>(`[data-r="${changes[at]}"]`);
+    body.querySelectorAll('.lrow.cur').forEach(r => r.classList.remove('cur'));
+    row?.classList.add('cur'); row?.scrollIntoView({ block: 'center' });
+  };
+  body.querySelectorAll<HTMLElement>('[data-step]').forEach(b => (b.onclick = () => step(Number(b.dataset.step))));
+  body.onkeydown = e => { if (e.key === 'F7') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } };
+}
+
+/** Index of the first row of each run of changed rows. */
+function changeStarts(rows: Row[]) {
+  const out: number[] = [];
+  rows.forEach((r, i) => { if (r.k !== 'same' && (i === 0 || rows[i - 1].k === 'same')) out.push(i); });
+  return out;
+}
+
+function table(rows: Row[]): string {
+  // long runs of equal lines are folded, keeping a few lines of context around each change
+  const near = new Uint8Array(rows.length);
+  rows.forEach((r, i) => { if (r.k !== 'same') for (let k = Math.max(0, i - CONTEXT); k <= Math.min(rows.length - 1, i + CONTEXT); k++) near[k] = 1; });
+  const out: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].k === 'same' && !near[i]) {
+      let j = i; while (j < rows.length && rows[j].k === 'same' && !near[j]) j++;
+      if (j - i > 1 && !expanded.has(i)) { out.push(`<button class="lgap" data-gap="${i}">${j - i} matching lines</button>`); i = j - 1; continue; }
+      if (expanded.has(i)) { for (let k = i; k < j; k++) out.push(line(rows[k], k)); i = j - 1; continue; }
+    }
+    out.push(line(rows[i], i));
+  }
+  return out.join('');
+}
+
+function line(r: Row, i: number): string {
+  const cell = (side: { n: number; text: string } | undefined, html?: string) => side ? `<span class="ln">${side.n}</span><span class="lt">${html ?? esc(side.text)}</span>` : '<span class="ln"></span><span class="lt none"></span>';
+  if (r.k === 'chg') {
+    const a = r.words.filter(w => w.k !== 'add').map(w => w.k === 'del' ? `<del>${esc(w.s)}</del>` : esc(w.s)).join('');
+    const b = r.words.filter(w => w.k !== 'del').map(w => w.k === 'add' ? `<ins>${esc(w.s)}</ins>` : esc(w.s)).join('');
+    return `<div class="lrow chg" data-r="${i}">${cell(r.a, a)}${cell(r.b, b)}</div>`;
+  }
+  return `<div class="lrow ${r.k}" data-r="${i}">${cell(r.k === 'add' ? undefined : r.a)}${cell(r.k === 'del' ? undefined : r.b)}</div>`;
+}

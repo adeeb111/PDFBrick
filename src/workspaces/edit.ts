@@ -90,7 +90,10 @@ export function mountEdit(el: HTMLElement) {
         <div class="rrow big">
           <button class="tool press" data-cmd="textbox" title="Draw a text box">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 9h8M12 9v7"/>')}Text box</button>
           <button class="tool press" data-pop="table" title="Insert a table">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}Table</button>
+          <button class="tool press" data-pack="dev" data-cmd="code" title="Insert a code block: paste code, it keeps its spacing and is coloured by language">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>')}Code</button>
+          <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}Format</button>
           <button class="tool press" data-cmd="picture" title="Insert a picture">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button>
+          <button class="tool press" data-cmd="chart" title="Chart from Excel: pick a spreadsheet, the cells and the kind of chart">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button>
           <button class="tool press" data-cmd="pdftext" data-state="pick" title="Click text on the page to change it">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}Edit PDF text</button>
         </div>
         <span class="rlabel">Insert</span>
@@ -251,7 +254,11 @@ function renderFrames() {
 function wireFrame(box: HTMLElement, id: string) {
   const ed = box.querySelector<HTMLElement>('.ork-frame')!;
   ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); });
-  ed.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget as Node)) flush(id); });
+  ed.addEventListener('focusout', e => {
+    if (box.contains(e.relatedTarget as Node)) return;
+    // colour code blocks once typing is done here, so the cursor never jumps while typing
+    if (ed.querySelector('[data-code]')) void recolour(ed).then(() => flush(id)); else flush(id);
+  });
   ed.addEventListener('focusin', () => { selBox = id; layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon(); });
   ed.addEventListener('paste', e => void onPaste(e, id));
   ed.addEventListener('keydown', e => {
@@ -449,6 +456,9 @@ function run(cmd: string) {
   }
   if (cmd === 'textbox') { drawingBox = !drawingBox; setPressed('textbox', drawingBox); if (drawingBox) toast('Drag on the page to draw a text box, or click for a standard width.'); return; }
   if (cmd === 'picture') { void pickPicture(); return; }
+  if (cmd === 'chart') { void insertChart(); return; }
+  if (cmd === 'code') { void insertCode(); return; }
+  if (cmd === 'fmtcode') { void formatBlock(); return; }
   if (cmd === 'pdftext') { pickText = !pickText; setPressed('pdftext', pickText); if (pickText) void showPickable(); else $('.picklayer', root)!.hidden = true; return; }
   if (cmd === 'undo' || cmd === 'redo') {
     if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
@@ -619,9 +629,41 @@ function applyPop(kind: string, v: string) {
 }
 
 // ---------------------------------------------------------------- paste, pictures, keys
+// ---------------------------------------------------------------- code blocks
+async function recolour(ed: HTMLElement) {
+  const { codeHtml, codeText } = await import('../text/code');
+  for (const b of [...ed.querySelectorAll<HTMLElement>('[data-code]')]) {
+    // the language is re-guessed each time, since the text may have changed completely
+    const { html } = await codeHtml(codeText(b), 'auto');
+    if (b.isConnected) b.outerHTML = html;
+  }
+}
+async function insertCode() {
+  const { codeHtml } = await import('../text/code');
+  const picked = getSelection()?.toString() ?? '';
+  const { html } = await codeHtml(picked || 'Paste or type code here', 'auto');
+  if (W.restoreSel()) { W.insertHtml(`${html}<p><br></p>`); after(); }
+  else newFrame(40, 60, Math.min(pageW - 80, 520), `${html}<p><br></p>`);
+  toast('Code block added. Paste code into it; colours appear when you click away. Format tidies it.');
+}
+async function formatBlock() {
+  const b = (getSelection()?.anchorNode as Node | null)?.parentElement?.closest<HTMLElement>('[data-code]');
+  if (!b) { toast('Click into a code block first.'); return; }
+  const { codeHtml, codeText, formatCode } = await import('../text/code');
+  try {
+    const tidy = await formatCode(codeText(b), b.dataset.code ?? 'plaintext');
+    const box = b.closest<HTMLElement>('.ork-box');
+    b.outerHTML = (await codeHtml(tidy, 'auto')).html;
+    if (box?.dataset.id) schedule(box.dataset.id);
+    toast('Code tidied. Ctrl+Z undoes it.');
+  } catch (e) { toast((e as Error).message); }
+}
+
 async function onPaste(e: ClipboardEvent, id: string) {
   const dt = e.clipboardData; if (!dt) return;
   e.preventDefault();
+  // inside a code block, paste plain text so spacing and indentation stay exactly as copied
+  if ((getSelection()?.anchorNode as Node | null)?.parentElement?.closest('[data-code]')) { document.execCommand('insertText', false, dt.getData('text/plain')); schedule(id); return; }
   const img = [...dt.items].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
   if (img) { const src = await toDataUri(img); if (src) W.insertHtml(`<img src="${src}" style="max-width:100%">`); schedule(id); return; }
   const html = dt.getData('text/html');
@@ -643,6 +685,16 @@ async function toDataUri(file: Blob): Promise<string | null> {
     return file.type === 'image/jpeg' ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png');
   } catch { toast('That picture could not be read.', 'bad'); return null; }
   finally { URL.revokeObjectURL(url); }
+}
+
+async function insertChart() {
+  W.saveSel();
+  const { chartFromFile } = await import('../office/chart-from-file');
+  const c = await chartFromFile();
+  if (!c) return;
+  const img = `<img src="${c.src}" alt="${esc(c.title)}" style="width:${Math.round(Math.min(c.w, pageW - 160))}px;max-width:100%">`;
+  if (W.restoreSel()) { W.insertHtml(img); after(); }
+  else newFrame(60, 80, Math.min(c.w, pageW - 120), `<p style="margin:0">${img}</p>`);
 }
 
 function pickPicture() {
@@ -690,4 +742,14 @@ function onKey(e: KeyboardEvent) {
   if (cmd) { e.preventDefault(); e.stopImmediatePropagation(); run(cmd); return; }
   // Ctrl+Z / Y stay with the text box's own undo while typing
   if (k === 'z' || k === 'y') e.stopImmediatePropagation();
+}
+
+/** Adds HTML at the end of the open Word-style document and shows it in Edit; false when no such document is open. */
+export function appendToDocument(html: string): boolean {
+  const id = state.activeDoc;
+  if (!id || !flowFrame(drawings.page(id, 0))) return false;
+  drawings.change(id, 0, q => { const f = flowFrame(q); if (f) f.html += sanitizeHtml(html); });
+  state.workspace = 'edit';
+  refresh('chrome', 'workspace', 'doc');
+  return true;
 }
