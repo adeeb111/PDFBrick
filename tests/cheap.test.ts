@@ -54,7 +54,7 @@ describe('Cheap formats', () => {
   });
   it('reads booked CAMT.053 entries, leaves pending ones out, and shows the account by its last four', () => {
     const c = readCamt(T('statement.camt'));
-    expect(c.rows.slice(1).map(r => r[2])).toEqual(['2500', '-750.45', '-15']);
+    expect(c.rows.slice(1).map(r => r[2])).toEqual(['2500.00', '-750.45', '-15.00']);
     expect(c.rows[2][1]).toBe('Rent & parking'); expect(c.rows[2][4]).toBe('Example Rentals');
     expect(c).toMatchObject({ currency: 'EUR', account: '…3000', opening: 1000, closing: 2734.55, booked: 3, pending: 1 });
     expect(JSON.stringify(c)).not.toMatch(/DE89/);

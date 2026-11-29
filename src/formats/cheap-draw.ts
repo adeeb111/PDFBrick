@@ -15,7 +15,9 @@ const PHASES: [keyof Har['entries'][number], string, string][] = [['blocked', 'B
 
 export function harWaterfall(title: string, h: Har): Clip {
   const p = empty(), list = h.entries.slice(0, WATERFALL_MAX);
-  const end = Math.max(1, ...list.map(e => e.start + Math.max(e.total, PHASES.reduce((a, [k]) => a + (e[k] as number), 0))));
+  // in a HAR file the TLS time is part of the connect time (it happens inside it), so connect is drawn without it
+  const parts = (e: Har['entries'][number]) => PHASES.map(([k, name, col]) => [k, name, col, k === 'connect' && e.tls > 0 && e.connect >= e.tls ? e.connect - e.tls : (e[k] as number)] as const);
+  const end = Math.max(1, ...list.map(e => e.start + Math.max(e.total, parts(e).reduce((a, p) => a + p[3], 0))));
   const LABEL = 190, W = 520, ROW = 11, x0 = -(LABEL + W) / 2 + LABEL, top = -(list.length * ROW) / 2;
   const sx = (ms: number) => (ms / end) * W;
   p.texts.push({ id: uid('DT:'), text: title, x: x0 - LABEL, y: top - 46, size: 13, color: INK, b: true });
@@ -35,10 +37,10 @@ export function harWaterfall(title: string, h: Har): Clip {
     const bad = e.status >= 400 || e.status === 0;
     p.texts.push({ id: uid('DT:'), text: `${e.status || 'fail'} ${e.method} ${e.host}${e.path}`.slice(0, 44), x: x0 - LABEL, y: y + 3, size: 6.5, color: bad ? '#A3261B' : INK, mono: true });
     let t = e.start;
-    const phases = PHASES.filter(([k]) => (e[k] as number) > 0);
-    if (!phases.length && e.total) phases.push(['wait', 'Wait', '#1E8E5A']);
-    for (const [k, , col] of phases) {
-      const d = (e[k] as number) || e.total, w = Math.max(0.8, sx(d));
+    const phases: (readonly [string, string, string, number])[] = parts(e).filter(p => p[3] > 0);
+    if (!phases.length && e.total) phases.push(['wait', 'Wait', '#1E8E5A', e.total]);
+    for (const [, , col, d] of phases) {
+      const w = Math.max(0.8, sx(d));
       p.boxes.push({ id: uid('DB:'), text: '', shape: 'box', x: x0 + sx(t) + w / 2, y, w, h: 7, color: col, fill: col });
       t += d;
     }
@@ -50,15 +52,19 @@ export function harWaterfall(title: string, h: Har): Clip {
 export const GRAPH_DRAW_MAX = 600;
 export function graphClip(title: string, g: Graph): { clip: Clip; laid: 'file' | 'spring' | 'circle'; drawn: number } {
   const nodes = g.nodes.slice(0, GRAPH_DRAW_MAX), ids = new Set(nodes.map(n => n.id));
-  const edges = g.edges.filter(e => ids.has(e.a) && ids.has(e.b) && e.a !== e.b);
+  // a node linked to itself keeps its link (drawn as a small loop)
+  const edges = g.edges.filter(e => ids.has(e.a) && ids.has(e.b));
+  const between = edges.filter(e => e.a !== e.b);
   const pos = new Map<string, [number, number]>();
-  const placed = nodes.filter(n => Number.isFinite(n.x) && Number.isFinite(n.y));
+  // a node with only one of x and y has no position: it is placed like the others without one
+  const has = (n: Graph['nodes'][number]) => Number.isFinite(n.x) && Number.isFinite(n.y);
+  const placed = nodes.filter(has);
   let laid: 'file' | 'spring' | 'circle' = 'circle';
   const spread = (k: 'x' | 'y') => Math.max(...placed.map(n => n[k]!)) - Math.min(...placed.map(n => n[k]!));
-  if (placed.length >= nodes.length * 0.8 && placed.length > 1 && (spread('x') > 1 || spread('y') > 1)) { laid = 'file'; nodes.forEach((n, i) => pos.set(n.id, Number.isFinite(n.x) ? [n.x!, n.y!] : [i * 40, 0])); }
+  if (placed.length >= nodes.length * 0.8 && placed.length > 1 && (spread('x') > 1 || spread('y') > 1)) { laid = 'file'; const lowest = Math.max(...placed.map(n => n.y!)) + 60, left = Math.min(...placed.map(n => n.x!)); let k2 = 0; nodes.forEach(n => pos.set(n.id, has(n) ? [n.x!, n.y!] : [left + (k2++) * 60, lowest])); }
   else {
     nodes.forEach((n, i) => { const a = (i / nodes.length) * Math.PI * 2; pos.set(n.id, [Math.cos(a) * 300, Math.sin(a) * 300]); });
-    if (nodes.length <= 300) { laid = 'spring'; spring(nodes.map(n => n.id), edges, pos); }
+    if (nodes.length <= 300) { laid = 'spring'; spring(nodes.map(n => n.id), between, pos); }
   }
   // fit into about 720 × 460
   const xs = [...pos.values()].map(p => p[0]), ys = [...pos.values()].map(p => p[1]);
@@ -75,7 +81,7 @@ export function graphClip(title: string, g: Graph): { clip: Clip; laid: 'file' |
     p.boxes.push(b); box.set(n.id, b);
     if (small && nodes.length <= 250) p.texts.push({ id: uid('DT:'), text: label.slice(0, 24), x: b.x + 6, y: b.y - 4, size: 6, color: INK });
   }
-  for (const e of edges.slice(0, 4000)) p.links.push({ id: uid('DL:'), a: box.get(e.a)!.id, b: box.get(e.b)!.id, arrow: g.directed ? 'to' : '', label: small ? undefined : e.label.slice(0, 30) || undefined, color: '#8A919E' });
+  for (const e of edges.slice(0, 4000)) p.links.push({ id: uid('DL:'), a: box.get(e.a)!.id, b: box.get(e.b)!.id, arrow: (e.directed ?? g.directed) ? 'to' : '', label: small ? undefined : e.label.slice(0, 30) || undefined, color: '#8A919E' });
   p.texts.push({ id: uid('DT:'), text: title, x: -360, y: -262, size: 13, color: INK, b: true });
   groups.slice(0, 8).forEach((gname, i) => p.texts.push({ id: uid('DT:'), text: `● ${gname.slice(0, 20)}`, x: -360 + i * 90, y: 252, size: 8, color: PALETTE[i % PALETTE.length] }));
   return { clip: clip(p), laid, drawn: nodes.length };

@@ -4,7 +4,7 @@ import { esc, toast } from '../app/dom';
 import type { Prefs } from '../ui/settings';
 import * as P from './parse';
 import { newPassport, keepPassport, type Passport } from './passport';
-import { routeOf, formatOf, looksLike, sniff } from './registry';
+import { routeOf, formatOf, looksLike, sniff, decodeText } from './registry';
 import { runReader } from './run-reader';
 
 type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia' | 'packDev' | 'packNetwork';
@@ -38,7 +38,7 @@ const KINDS: { re: RegExp; kind: string; pack: Pack; open: (f: { name: string; b
 export const SPECIAL = { test: (name: string) => routeOf(name) === 'special' };
 export const PACK_NAMES: Record<Pack, string> = { packOffice: 'Office and everyday', packFinance: 'Finance', packMaps: 'Maps', packResearch: 'Research and science', packMedia: 'Media, 3D and scans', packDev: 'Developer', packNetwork: 'Network' };
 
-const txt = (f: { bytes: Uint8Array }) => new TextDecoder().decode(f.bytes).replace(/^﻿/, '');
+const txt = (f: { bytes: Uint8Array }) => decodeText(f.bytes);
 
 // the file being opened: its passport, filled in by the reader (what came in, what was left out)
 let R: Passport | null = null;
@@ -180,6 +180,8 @@ async function openDxf(f: { name: string; bytes: Uint8Array }, base: string) {
   into('A drawing'); came(`${n} items on ${d.layers.length} layers (${d.layers.slice(0, 10).join(', ')})`); fact('Units', d.units);
   Object.entries(d.counts).forEach(([t, c]) => fact(t, c));
   if (d.skipped) left(`${d.skipped} items: hatching, dimensions, pictures or others not drawn`);
+  if (d.damaged) left(`${d.damaged} item${d.damaged === 1 ? '' : 's'} with a coordinate that is not a number (the file is damaged there)`);
+  if (d.turned) note(`${d.turned} text${d.turned === 1 ? ' is' : 's are'} turned in the file and drawn level here.`);
   toast(`${f.name}: ${n} item${n === 1 ? '' : 's'} on ${d.layers.length} layer${d.layers.length === 1 ? '' : 's'} opened in Draw, fitted to the page${d.units ? ` (drawn in ${d.units})` : ''}${d.skipped ? `. ${d.skipped} item${d.skipped === 1 ? '' : 's'} (hatching, dimensions, pictures) left out` : ''}.`);
 }
 
@@ -312,6 +314,7 @@ async function openGraph(f: { name: string; bytes: Uint8Array }, base: string) {
   fact('Format', g.kind); fact('Nodes', g.nodes.length); fact('Edges', g.edges.length); fact('Direction', g.directed ? 'directed (arrows)' : 'undirected');
   fact('Layout', laid === 'file' ? 'the positions saved in the file' : laid === 'spring' ? 'laid out by PDFBrick (spring layout)' : 'a circle (too many nodes for a spring layout)');
   if (drawn < g.nodes.length) left(`${g.nodes.length - drawn} nodes after the first ${drawn}, and their edges`);
+  if (g.more) note(`The file holds ${g.more + 1} graphs; they are drawn together on one page.`);
   left('styles of nodes and edges, and attributes other than name and group');
   await drawClip(clip, '');
   if (g.nodes.length > C.GRAPH_MAX) left(`nodes after the first ${C.GRAPH_MAX.toLocaleString()} (the file has more)`);
@@ -320,11 +323,12 @@ async function openGraph(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openOpml(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { styleHtml } = await import('../office/markdown');
+  const { styleHtml } = await import('../office/markdown'), C = await import('./cheap');
   const o = await runReader('opml', f.bytes, f.name);
   type O = (typeof o.items)[number];
-  const list = (xs: O[]): string => (xs.length ? `<ul>${xs.map(x => `<li>${x.url ? `${esc(x.text || x.url)} <span style="color:#5B6270">(${esc(x.url)})</span>` : esc(x.text)}${x.note ? `<br><span style="color:#5B6270">${esc(x.note)}</span>` : ''}${list(x.kids)}</li>`).join('')}</ul>` : '');
+  const list = (xs: O[]): string => (xs.length ? `<ul>${xs.map(x => `<li>${x.url ? `${esc(x.text || x.url)} <span style="color:#5B6270">(${esc(x.url)}${x.site ? `, website ${esc(x.site)}` : ''})</span>` : esc(x.text)}${x.note ? `<br><span style="color:#5B6270">${esc(x.note)}</span>` : ''}${list(x.kids)}</li>`).join('')}</ul>` : '');
   fact('Title', o.title); fact('Items', o.count);
+  if (o.cut) left(`${o.cut} item${o.cut === 1 ? '' : 's'} nested more than ${C.OPML_DEPTH} levels deep`);
   await doc(base, await styleHtml(`<h1>${esc(o.title)}</h1>${list(o.items)}`), `${o.title}: ${o.count} outline item${o.count === 1 ? '' : 's'} opened as a document with nested lists.`);
 }
 
@@ -378,6 +382,10 @@ async function openCbz(f: { name: string; bytes: Uint8Array }, base: string) {
 async function openCamt(f: { name: string; bytes: Uint8Array }, base: string) {
   const c = await runReader('camt', f.bytes, f.name);
   fact('Account', c.account); fact('Statements', c.statements); fact('Period', [c.from, c.to].filter(Boolean).join(' to '));
+  if (c.accounts.length > 1) note(`The file holds statements for ${c.accounts.length} accounts (${c.accounts.join(', ')}); each row says its account, and balances are not added across them.`);
+  if (c.currencies.length > 1) note(`The amounts are in ${c.currencies.length} currencies (${c.currencies.join(', ')}); each row says its currency, so total them per currency.`);
+  if (c.info) left(`${c.info} entr${c.info === 1 ? 'y' : 'ies'} marked for information only (never booked)`);
+  if (c.noAmount) left(`${c.noAmount} entr${c.noAmount === 1 ? 'y' : 'ies'} with no amount in the file`);
   if (c.opening !== null) fact('Opening balance', c.opening.toFixed(2)); if (c.closing !== null) fact('Closing balance', c.closing.toFixed(2));
   if (c.pending) left(`${c.pending} entries not yet booked (pending)`);
   left('the full account number (only its last four characters are shown)');

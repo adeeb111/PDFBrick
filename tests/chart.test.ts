@@ -8,7 +8,7 @@ describe('Sheets charts', () => {
     const d = chartData([['Item', 'Jan', 'Feb'], ['Seeds', '12', '15'], ['Hose', '1', '']], num);
     expect(d.labels).toEqual(['Seeds', 'Hose']);
     expect(d.series.map(s => s.name)).toEqual(['Jan', 'Feb']);
-    expect(d.series[1].values).toEqual([15, 0]);
+    expect(d.series[1].values).toEqual([15, null]);
   });
   it('numbers points when there are no labels', () => {
     const d = chartData([['3'], ['5']], num);

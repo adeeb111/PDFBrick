@@ -6,21 +6,38 @@ export type Rows = string[][];
 
 const unfold = (t: string) => t.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
 const unesc = (v: string) => v.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+/** Splits on separators that are not escaped with a backslash (ADR:;;Suite A\; west;Ottawa keeps "Suite A; west"). */
+const splitEsc = (v: string, sep: string) => { const out: string[] = []; let cur = ''; for (let i = 0; i < v.length; i++) { if (v[i] === '\\' && i + 1 < v.length) { cur += v[i] + v[i + 1]; i++; } else if (v[i] === sep) { out.push(cur); cur = ''; } else cur += v[i]; } out.push(cur); return out; };
+/** XML and HTML character references: &amp; &lt; &#38; &#x26; … */
+export const decodeEntities = (v: string) => v.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, e: string) => {
+  const l = e.toLowerCase();
+  if (l[0] === '#') { const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : Number(l.slice(1)); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all; }
+  return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' } as Record<string, string>)[l] ?? all;
+});
 
 // ---------------------------------------------------------------- calendars (.ics) and contacts (.vcf), RFC 5545 / 6350
 interface Prop { name: string; params: Record<string, string>; value: string }
 function props(block: string): Prop[] {
-  return block.split('\n').filter(l => l.includes(':')).map(l => {
-    const i = l.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/), head = l.slice(0, i), value = l.slice(i + 1);
-    const [name, ...ps] = head.split(';');
-    const params: Record<string, string> = {};
-    for (const p of ps) { const [k, v = ''] = p.split('='); params[k.toUpperCase()] = v.replace(/^"|"$/g, ''); }
-    return { name: name.toUpperCase().replace(/^ITEM\d+\./, ''), params, value };
-  });
+  const out: Prop[] = [];
+  for (const l of block.split('\n')) {
+    // the name and parameters end at the first colon outside quotes; quotes in the value mean nothing
+    // (SUMMARY:Bob said "hello) and a quoted parameter may hold ; and : (CN="Smith; Jane")
+    let q = false, i = 0;
+    const parts: string[] = []; let cur = '';
+    for (; i < l.length; i++) { const c = l[i]; if (c === '"') q = !q; if (!q && c === ':') break; if (!q && c === ';') { parts.push(cur); cur = ''; } else cur += c; }
+    if (i >= l.length) continue;
+    parts.push(cur);
+    const [name, ...ps] = parts, params: Record<string, string> = {};
+    for (const p of ps) { const e = p.indexOf('='); const k = e < 0 ? p : p.slice(0, e), v = e < 0 ? '' : p.slice(e + 1); params[k.toUpperCase()] = v.replace(/^"|"$/g, ''); }
+    // vCard groups (item1.TEL, work.FN) only say which properties belong together
+    out.push({ name: name.toUpperCase().replace(/^[\w-]+\./, ''), params, value: l.slice(i + 1) });
+  }
+  return out;
 }
 function blocks(text: string, kind: string): string[] {
   const out: string[] = [], re = new RegExp(`BEGIN:${kind}\\n([\\s\\S]*?)\\nEND:${kind}`, 'gi');
-  for (const m of unfold(text).matchAll(re)) out.push(m[1]);
+  // components inside (an event's VALARM) are left out: their DESCRIPTION is the reminder's, not the event's
+  for (const m of unfold(text).matchAll(re)) out.push(m[1].replace(/^BEGIN:(\w[\w-]*)\n[\s\S]*?\nEND:\1$/gim, ''));
   return out;
 }
 /** 20261128T190000Z → 2026-11-28 19:00 UTC; 20261128 → 2026-11-28 (all day). The zone is said, never converted. */
@@ -30,14 +47,24 @@ export function icsDate(p: Prop | undefined): string {
   if (!m) return p.value;
   const day = `${m[1]}-${m[2]}-${m[3]}`;
   if (!m[4]) return day;
-  return `${day} ${m[4]}:${m[5]}${m[7] ? ' UTC' : p.params.TZID ? ` ${p.params.TZID}` : ''}`;
+  return `${day} ${m[4]}:${m[5]}${m[6] && m[6] !== '00' ? `:${m[6]}` : ''}${m[7] ? ' UTC' : p.params.TZID ? ` ${p.params.TZID}` : ''}`;
+}
+/** DTSTART plus DURATION (P1D, PT1H30M, P1W): the end an event without DTEND has. */
+function icsEnd(start: Prop | undefined, dur: Prop | undefined): string {
+  const m = start && /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(start.value.trim());
+  const d = dur && /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(dur.value.trim());
+  if (!m || !d) return '';
+  const ms = ((Number(d[2] ?? 0) * 7 + Number(d[3] ?? 0)) * 86400 + Number(d[4] ?? 0) * 3600 + Number(d[5] ?? 0) * 60 + Number(d[6] ?? 0)) * 1000 * (d[1] === '-' ? -1 : 1);
+  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) + ms), p2 = (n: number) => String(n).padStart(2, '0');
+  const v = `${t.getUTCFullYear()}${p2(t.getUTCMonth() + 1)}${p2(t.getUTCDate())}${m[4] ? `T${p2(t.getUTCHours())}${p2(t.getUTCMinutes())}${p2(t.getUTCSeconds())}${m[7] ?? ''}` : ''}`;
+  return icsDate({ ...start!, value: v });
 }
 
 export function icsRows(text: string): Rows {
   const rows = blocks(text, 'VEVENT').map(b => {
     const ps = props(b), get = (n: string) => ps.find(p => p.name === n);
     const org = get('ORGANIZER');
-    return [icsDate(get('DTSTART')), icsDate(get('DTEND')), unesc(get('SUMMARY')?.value ?? ''), unesc(get('LOCATION')?.value ?? ''),
+    return [icsDate(get('DTSTART')), get('DTEND') ? icsDate(get('DTEND')) : icsEnd(get('DTSTART'), get('DURATION')), unesc(get('SUMMARY')?.value ?? ''), unesc(get('LOCATION')?.value ?? ''),
       org ? org.params.CN || org.value.replace(/^mailto:/i, '') : '', get('RRULE') ? 'repeats' : '', unesc(get('DESCRIPTION')?.value ?? '').slice(0, 300)];
   }).sort((a, b) => a[0].localeCompare(b[0]));
   return [['Start', 'End', 'Title', 'Location', 'Organizer', 'Repeats', 'Notes'], ...rows];
@@ -46,17 +73,20 @@ export function icsRows(text: string): Rows {
 export function vcfRows(text: string): Rows {
   const rows = blocks(text, 'VCARD').map(b => {
     const ps = props(b), all = (n: string) => ps.filter(p => p.name === n), one = (n: string) => unesc(all(n)[0]?.value ?? '');
-    const name = one('FN') || one('N').split(';').filter(Boolean).reverse().join(' ');
+    // N is family;given;additional;prefix;suffix → "Dr. Jane Alice Doe Jr."
+    const n = splitEsc(all('N')[0]?.value ?? '', ';').map(unesc);
+    const name = one('FN') || [n[3], n[1], n[2], n[0], n[4]].map(x => x?.trim()).filter(Boolean).join(' ');
     const tel = all('TEL').map(p => `${p.value.replace(/^tel:/i, '')}${p.params.TYPE ? ` (${p.params.TYPE.toLowerCase()})` : ''}`).join(', ');
-    const adr = all('ADR').map(p => unesc(p.value).split(';').filter(Boolean).join(', ')).join(' | ');
-    return [name, one('ORG').replace(/;/g, ', '), one('TITLE'), tel, all('EMAIL').map(p => p.value).join(', '), adr, one('BDAY'), one('NOTE').slice(0, 300)];
+    const adr = all('ADR').map(p => splitEsc(p.value, ';').map(x => unesc(x).trim()).filter(Boolean).join(', ')).join(' | ');
+    const org = splitEsc(all('ORG')[0]?.value ?? '', ';').map(x => unesc(x).trim()).filter(Boolean).join(', ');
+    return [name, org, one('TITLE'), tel, all('EMAIL').map(p => p.value).join(', '), adr, one('BDAY'), one('NOTE').slice(0, 300)];
   }).sort((a, b) => a[0].localeCompare(b[0]));
   return [['Name', 'Organization', 'Title', 'Phone', 'Email', 'Address', 'Birthday', 'Note'], ...rows];
 }
 
 // ---------------------------------------------------------------- bank exports: OFX / QFX (SGML or XML) and QIF
 const ofxDate = (v: string) => { const m = /^(\d{4})(\d{2})(\d{2})/.exec(v); return m ? `${m[1]}-${m[2]}-${m[3]}` : v; };
-const tag = (b: string, t: string) => { const m = new RegExp(`<${t}>([^<\\r\\n]*)`, 'i').exec(b); return m ? m[1].trim().replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>') : ''; };
+const tag = (b: string, t: string) => { const m = new RegExp(`<${t}>([^<\\r\\n]*)`, 'i').exec(b); return m ? decodeEntities(m[1].trim()) : ''; };
 
 export function ofxRows(text: string): { rows: Rows; currency: string } {
   const out: Rows = [];
@@ -69,13 +99,23 @@ export function ofxRows(text: string): { rows: Rows; currency: string } {
 }
 
 /** QIF dates are written many ways (12/31'26, 31/12/2026, 2026-12-31); kept as written, with '/' and ' for the year shown plainly. */
+/** 12,50 is twelve and a half (a comma before exactly two digits); 1.234,50 and 1,234.50 are grouped thousands. */
+export function qifAmount(v: string): string {
+  const t = v.trim().replace(/\s/g, '');
+  if (/^[-+]?\d+,\d{1,2}$/.test(t)) return t.replace(',', '.');
+  if (/^[-+]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
+  return t.replace(/,/g, '');
+}
 export function qifRows(text: string): Rows {
   const out: Rows = [];
-  let cur: Record<string, string> = {};
+  let cur: Record<string, string> = {}, header = '';
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     const l = raw.trimEnd();
-    if (!l || l.startsWith('!')) continue;
-    if (l === '^') { if (Object.keys(cur).length) out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', (cur.T ?? cur.U ?? '').replace(/,/g, ''), cur.L ?? '', cur.M ?? '', cur.N ?? '']); cur = {}; continue; }
+    if (!l) continue;
+    // !Account (and !Option, !Clear) blocks describe the account, not a transaction; !Type: starts the transactions
+    if (l.startsWith('!')) { header = l.toLowerCase(); cur = {}; continue; }
+    const meta = header.startsWith('!account') || header.startsWith('!option') || header.startsWith('!clear') || /^!type:(cat|class|memorized|security|prices)/.test(header);
+    if (l === '^') { if (!meta && Object.keys(cur).length) out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', qifAmount(cur.T ?? cur.U ?? ''), cur.L ?? '', cur.M ?? '', cur.N ?? '']); cur = {}; continue; }
     const k = l[0];
     if (!(k in cur)) cur[k] = l.slice(1).trim();
   }
@@ -85,28 +125,54 @@ export function qifRows(text: string): Rows {
 // ---------------------------------------------------------------- references: BibTeX and RIS
 export interface Ref { type: string; key: string; authors: string[]; year: string; title: string; venue: string; volume: string; pages: string; doi: string; url: string }
 
+const MONTHS: Record<string, string> = { jan: 'January', feb: 'February', mar: 'March', apr: 'April', may: 'May', jun: 'June', jul: 'July', aug: 'August', sep: 'September', oct: 'October', nov: 'November', dec: 'December' };
+/** Splits a BibTeX name list on "and" outside braces: {Research and Development} is one corporate author. */
+function bibNames(v: string): string[] {
+  const out: string[] = []; let d = 0, cur = '';
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i]; if (c === '{') d++; else if (c === '}') d--;
+    if (d === 0 && /^\s+and\s+/i.test(v.slice(i)) && /\s/.test(c)) { const m = /^\s+and\s+/i.exec(v.slice(i))!; out.push(cur); cur = ''; i += m[0].length - 1; continue; }
+    cur += c;
+  }
+  out.push(cur);
+  return out.map(a => a.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
 export function bibtex(text: string): Ref[] {
-  const out: Ref[] = [];
-  const re = /@(\w+)\s*\{\s*([^,\s]*)\s*,/g;
+  const out: Ref[] = [], strings: Record<string, string> = {};
+  // entries open with { or ( and run to the matching close
+  const re = /@(\w+)\s*([{(])/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    if (/^(comment|preamble|string)$/i.test(m[1])) continue;
-    // the entry runs to its matching brace
+    const open = m[2];
     let depth = 1, i = re.lastIndex;
-    for (; i < text.length && depth; i++) { if (text[i] === '{') depth++; else if (text[i] === '}') depth--; }
-    const body = text.slice(re.lastIndex, i - 1), f: Record<string, string> = {};
-    const fr = /(\w+)\s*=\s*/g;
-    let g: RegExpExecArray | null;
-    while ((g = fr.exec(body))) {
-      let j = fr.lastIndex, v = '';
-      if (body[j] === '{') { let d = 0; const s = j; for (; j < body.length; j++) { if (body[j] === '{') d++; else if (body[j] === '}' && --d === 0) break; } v = body.slice(s + 1, j); j++; }
-      else if (body[j] === '"') { const e = body.indexOf('"', j + 1); v = body.slice(j + 1, e < 0 ? body.length : e); j = e + 1; }
-      else { const e = body.slice(j).search(/[,}]|$/); v = body.slice(j, j + e).trim(); j += e; }
-      f[g[1].toLowerCase()] = v.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
-      fr.lastIndex = j;
-    }
+    for (; i < text.length && depth; i++) { const c = text[i]; if (c === '{' || (open === '(' && c === '(')) depth++; else if (c === '}' || (open === '(' && c === ')')) depth--; }
+    const kind = m[1].toLowerCase(), whole = text.slice(re.lastIndex, i - 1);
     re.lastIndex = i;
-    out.push({ type: m[1].toLowerCase(), key: m[2], authors: (f.author ?? f.editor ?? '').split(/\s+and\s+/i).filter(Boolean), year: f.year ?? '', title: f.title ?? '',
+    if (kind === 'comment' || kind === 'preamble') continue;
+    const head = kind === 'string' ? null : /^\s*([^,\s]*)\s*,/.exec(whole);
+    if (kind !== 'string' && !head) continue;
+    const body = head ? whole.slice(head[0].length) : whole, f: Record<string, string> = {};
+    // a value is pieces joined with #: {braced}, "quoted", a number or a @string name
+    const value = (j: number): [string, string, number] => {
+      let raw = '', plain = '';
+      for (;;) {
+        while (/\s/.test(body[j] ?? '')) j++;
+        if (body[j] === '{') { let d = 0; const s = j; for (; j < body.length; j++) { if (body[j] === '{') d++; else if (body[j] === '}' && --d === 0) break; } raw += body.slice(s + 1, j); j++; }
+        else if (body[j] === '"') { let d = 0, e = j + 1; for (; e < body.length; e++) { if (body[e] === '{') d++; else if (body[e] === '}') d--; else if (body[e] === '"' && d === 0) break; } raw += body.slice(j + 1, e); j = e + 1; }
+        else { const w = /^[^\s,#}]+/.exec(body.slice(j))?.[0] ?? ''; j += w.length; const k = w.toLowerCase(); raw += strings[k] ?? MONTHS[k] ?? w; }
+        while (/\s/.test(body[j] ?? '')) j++;
+        if (body[j] === '#') { j++; continue; }
+        break;
+      }
+      plain = raw.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+      return [raw, plain, j];
+    };
+    const fr = /([\w-]+)\s*=\s*/g;
+    let g: RegExpExecArray | null;
+    const rawF: Record<string, string> = {};
+    while ((g = fr.exec(body))) { const [raw, plain, j] = value(fr.lastIndex); rawF[g[1].toLowerCase()] = raw; f[g[1].toLowerCase()] = plain; fr.lastIndex = Math.max(j, fr.lastIndex); }
+    if (kind === 'string') { for (const [k, v] of Object.entries(rawF)) strings[k] = v; continue; }
+    out.push({ type: kind, key: head![1], authors: bibNames(rawF.author ?? rawF.editor ?? ''), year: f.year ?? '', title: f.title ?? '',
       venue: f.journal ?? f.booktitle ?? f.publisher ?? f.school ?? f.institution ?? '', volume: f.volume ?? '', pages: (f.pages ?? '').replace(/--/g, '–'), doi: f.doi ?? '', url: f.url ?? '' });
   }
   return out;
@@ -171,20 +237,26 @@ export interface Cue { start: string; end: string; text: string }
 export function subtitles(text: string): Cue[] {
   const out: Cue[] = [];
   const t = text.replace(/^﻿/, '').replace(/\r/g, '');
-  for (const block of t.split(/\n{2,}/)) {
+  // a line of only spaces still separates cues
+  for (const block of t.split(/\n(?:[ \t]*\n)+/)) {
     const lines = block.split('\n');
+    // WebVTT comments and styling are not cues, whatever they contain
+    if (/^(NOTE|STYLE|REGION)(\s|$)/.test(lines[0] ?? '')) continue;
     const i = lines.findIndex(l => /-->/.test(l));
     if (i < 0) continue;
     const m = /([\d:.,]+)\s*-->\s*([\d:.,]+)/.exec(lines[i]);
     if (!m) continue;
-    const tidy = (s: string) => s.replace(',', '.').replace(/^(\d{2}:\d{2}\.\d+)$/, '00:$1').replace(/\.\d+$/, '');
-    out.push({ start: tidy(m[1]), end: tidy(m[2]), text: lines.slice(i + 1).join(' ').replace(/<[^>]+>/g, '').trim() });
+    // 00:01.100 → 00:00:01.100; whole seconds stay short (00:00:01,000 → 00:00:01)
+    const tidy = (s: string) => s.replace(',', '.').replace(/^(\d{1,2}:\d{2}(?:\.\d+)?)$/, '00:$1').replace(/^(\d):/, '0$1:').replace(/\.0+$/, '');
+    out.push({ start: tidy(m[1]), end: tidy(m[2]), text: decodeEntities(lines.slice(i + 1).join(' ').replace(/<[^>]+>/g, '')).trim() });
   }
   return out;
 }
 
 // ---------------------------------------------------------------- maps: GPX, KML and GeoJSON
-export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [number, number, number?][] }  // lon, lat, elevation
+export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [number, number, number?][]; /** an area's holes (a lake in a park) */ holes?: [number, number, number?][][] }  // lon, lat, elevation
+/** A real position: two numbers, and a latitude on the globe. null, text and 95° north are not places. */
+const placeOk = (x: [unknown, unknown, unknown?]) => typeof x[0] === 'number' && typeof x[1] === 'number' && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[1]) <= 90;
 
 export function gpx(text: string): Shape[] {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -221,14 +293,14 @@ export function geojson(text: string): Shape[] {
     else if (g.type === 'MultiPoint') c.forEach((x: number[]) => out.push({ name, kind: 'point', pts: [p(x)] }));
     else if (g.type === 'LineString') out.push({ name, kind: 'line', pts: c.map(p) });
     else if (g.type === 'MultiLineString') c.forEach((l: number[][]) => out.push({ name, kind: 'line', pts: l.map(p) }));
-    else if (g.type === 'Polygon') out.push({ name, kind: 'area', pts: c[0].map(p) });
-    else if (g.type === 'MultiPolygon') c.forEach((pg: number[][][]) => out.push({ name, kind: 'area', pts: pg[0].map(p) }));
+    else if (g.type === 'Polygon') out.push({ name, kind: 'area', pts: c[0].map(p), holes: c.slice(1).map((r: number[][]) => r.map(p)) });
+    else if (g.type === 'MultiPolygon') c.forEach((pg: number[][][]) => out.push({ name, kind: 'area', pts: pg[0].map(p), holes: pg.slice(1).map(r => r.map(p)) }));
     else if (g.type === 'GeometryCollection') (g.geometries as typeof g[]).forEach(x => add(x, name));
   };
   const j = JSON.parse(text);
   const feats = j.type === 'FeatureCollection' ? j.features : j.type === 'Feature' ? [j] : [{ geometry: j, properties: {} }];
   for (const f of feats) add(f.geometry, String(f.properties?.name ?? f.properties?.title ?? ''));
-  return out.filter(s => s.pts.length && s.pts.every(x => isFinite(x[0]) && isFinite(x[1])));
+  return out.filter(s => s.pts.length && s.pts.every(placeOk) && (s.holes ?? []).every(h => h.every(placeOk))).map(s => (s.holes && !s.holes.length ? { name: s.name, kind: s.kind, pts: s.pts } : s));
 }
 
 /** Great-circle length of a line in km (haversine), and the climb and descent when heights are given. */

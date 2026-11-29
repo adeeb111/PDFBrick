@@ -3,7 +3,7 @@
 import { parseXml, find, kids, all, text, type El } from './xmlite';
 
 // ---------------------------------------------------------------- HAR
-export interface HarEntry { n: number; start: number; method: string; status: number; type: string; host: string; path: string; size: number; total: number; blocked: number; dns: number; connect: number; tls: number; send: number; wait: number; receive: number; ip: string; proto: string }
+export interface HarEntry { n: number; start: number; method: string; status: number; type: string; host: string; path: string; /** bytes sent over the network; 0 is a real 0 (from the cache), -1 not known */ size: number; total: number; blocked: number; dns: number; connect: number; tls: number; send: number; wait: number; receive: number; ip: string; proto: string }
 export interface Har { entries: HarEntry[]; total: number; pages: string[]; creator: string; dropped: string[] }
 export const HAR_MAX = 20_000;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
@@ -29,7 +29,9 @@ export function readHar(src: string): Har {
       method: String(e.request?.method ?? '').slice(0, 10), status: Number(e.response?.status) || 0,
       type: String(e.response?.content?.mimeType ?? '').split(';')[0].slice(0, 60),
       host: u?.host ?? '', path: u ? `${u.pathname}${u.search ? '?…' : ''}`.slice(0, 300) : String(e.request?.url ?? '').slice(0, 300),
-      size: num(e.response?.bodySize) || num(e.response?.content?.size), total: num(e.time),
+      // bodySize is what came over the wire (0 when it came from the cache); content.size is the unpacked size, a
+      // different thing, used only when the transfer size was not recorded (-1 or missing)
+      size: typeof e.response?.bodySize === 'number' && e.response.bodySize >= 0 ? e.response.bodySize : typeof e.response?.content?.size === 'number' && e.response.content.size >= 0 ? e.response.content.size : -1, total: num(e.time),
       blocked: num(t.blocked), dns: num(t.dns), connect: num(t.connect), tls: num(t.ssl), send: num(t.send), wait: num(t.wait), receive: num(t.receive),
       ip: String(e.serverIPAddress ?? '').slice(0, 45), proto: String(e.response?.httpVersion ?? '').slice(0, 12),
     });
@@ -41,11 +43,11 @@ export function readHar(src: string): Har {
 export function harRows(h: Har): string[][] {
   const r1 = (n: number) => (n ? String(Math.round(n * 10) / 10) : '');
   return [['#', 'Start ms', 'Method', 'Status', 'Type', 'Host', 'Path', 'Size KB', 'Total ms', 'Blocked', 'DNS', 'Connect', 'TLS', 'Send', 'Wait (TTFB)', 'Receive', 'Server IP', 'Protocol'],
-    ...h.entries.map(e => [String(e.n), r1(e.start) || '0', e.method, e.status ? String(e.status) : '', e.type, e.host, e.path, e.size ? (e.size / 1024).toFixed(1) : '', r1(e.total), r1(e.blocked), r1(e.dns), r1(e.connect), r1(e.tls), r1(e.send), r1(e.wait), r1(e.receive), e.ip, e.proto])];
+    ...h.entries.map(e => [String(e.n), r1(e.start) || '0', e.method, e.status ? String(e.status) : '', e.type, e.host, e.path, e.size >= 0 ? (e.size / 1024).toFixed(1) : '', r1(e.total), r1(e.blocked), r1(e.dns), r1(e.connect), r1(e.tls), r1(e.send), r1(e.wait), r1(e.receive), e.ip, e.proto])];
 }
 
 // ---------------------------------------------------------------- GraphML and GEXF
-export interface Graph { nodes: { id: string; label: string; x?: number; y?: number; group?: string }[]; edges: { a: string; b: string; label: string }[]; directed: boolean; kind: string }
+export interface Graph { nodes: { id: string; label: string; x?: number; y?: number; group?: string }[]; edges: { a: string; b: string; label: string; /** set when the edge says so itself, overriding the graph's default */ directed?: boolean }[]; directed: boolean; kind: string; /** more graphs were in the file than the one shown */ more?: number }
 export const GRAPH_MAX = 3000;
 
 export function readGraph(src: string): Graph {
@@ -55,14 +57,19 @@ export function readGraph(src: string): Graph {
 }
 function graphml(top: El): Graph {
   const keys = new Map(kids(top, 'key').map(k => [k.attrs.id, (k.attrs['attr.name'] ?? k.attrs.id ?? '').toLowerCase()]));
-  const g = all(top, 'graph')[0]; if (!g) throw new Error('no graph in it');
-  const data = (e: El) => { const d: Record<string, string> = {}; for (const k of kids(e, 'data')) d[keys.get(k.attrs.key) ?? k.attrs.key] = text(k) || text(find(k, 'ShapeNode/NodeLabel')) || all(k, 'NodeLabel').map(x => text(x)).join(' '); return d; };
+  // a key's <default> is the value for every node or edge that does not give its own
+  const defaults = (forWhat: string) => { const d: Record<string, string> = {}; for (const k of kids(top, 'key')) { const v = text(find(k, 'default')); if (v && (k.attrs.for ?? 'all') !== (forWhat === 'node' ? 'edge' : 'node')) d[keys.get(k.attrs.id) ?? k.attrs.id] = v; } return d; };
+  const nodeDef = defaults('node'), edgeDef = defaults('edge');
+  // every top-level graph is read (a file may hold several); nested graphs inside nodes come along with all()
+  const graphs = kids(top, 'graph'); if (!graphs.length) throw new Error('no graph in it');
+  const g: El = { name: 'graph', attrs: graphs[0].attrs, kids: graphs.flatMap(x => x.kids), text: '' };
+  const data = (e: El, def: Record<string, string>) => { const d: Record<string, string> = { ...def }; for (const k of kids(e, 'data')) d[keys.get(k.attrs.key) ?? k.attrs.key] = text(k) || text(find(k, 'ShapeNode/NodeLabel')) || all(k, 'NodeLabel').map(x => text(x)).join(' '); return d; };
   const nodes = all(g, 'node', [], GRAPH_MAX + 1).map(n => {
-    const d = data(n), geo = all(n, 'Geometry')[0];
+    const d = data(n, nodeDef), geo = all(n, 'Geometry')[0];
     return { id: n.attrs.id, label: d.label || d.name || d.title || n.attrs.id, group: d.group || d.type || d.kind, x: geo ? Number(geo.attrs.x) : undefined, y: geo ? Number(geo.attrs.y) : undefined };
   }).filter(n => n.id);
-  const edges = all(g, 'edge', [], GRAPH_MAX * 4).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: (() => { const d = data(e); return d.label || d.name || d.weight || ''; })() })).filter(e => e.a && e.b);
-  return { nodes, edges, directed: g.attrs.edgedefault !== 'undirected', kind: 'GraphML' };
+  const edges = all(g, 'edge', [], GRAPH_MAX * 4).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: (() => { const d = data(e, edgeDef); return d.label || d.name || d.weight || ''; })(), directed: e.attrs.directed === 'true' ? true : e.attrs.directed === 'false' ? false : undefined })).filter(e => e.a && e.b);
+  return { nodes, edges, directed: g.attrs.edgedefault !== 'undirected', kind: 'GraphML', more: graphs.length > 1 ? graphs.length - 1 : undefined };
 }
 function gexf(top: El): Graph {
   const g = find(top, 'graph'); if (!g) throw new Error('no graph in it');
@@ -72,20 +79,28 @@ function gexf(top: El): Graph {
     const group = vals.find(v => /group|type|class|kind/.test(attrs.get(v.attrs.for) ?? ''))?.attrs.value;
     return { id: n.attrs.id, label: n.attrs.label || n.attrs.id, group, x: pos ? Number(pos.attrs.x) : undefined, y: pos ? -Number(pos.attrs.y) : undefined };
   }).filter(n => n.id);
-  const edges = all(g, 'edge', [], GRAPH_MAX * 4).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: e.attrs.label ?? '' })).filter(e => e.a && e.b);
+  // an edge without a label shows its weight, as GraphML edges do
+  const edges = all(g, 'edge', [], GRAPH_MAX * 4).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: e.attrs.label || e.attrs.weight || '', directed: e.attrs.type === 'directed' ? true : e.attrs.type === 'undirected' ? false : undefined })).filter(e => e.a && e.b);
   return { nodes, edges, directed: g.attrs.defaultedgetype !== 'undirected', kind: 'GEXF' };
 }
 
 // ---------------------------------------------------------------- OPML
-export interface Outline { text: string; note: string; url: string; kids: Outline[] }
-export function readOpml(src: string): { title: string; items: Outline[]; count: number } {
+export interface Outline { text: string; note: string; url: string; /** a subscription's website, when it has one besides its feed (url) */ site?: string; kids: Outline[] }
+export const OPML_DEPTH = 150;
+export function readOpml(src: string): { title: string; items: Outline[]; count: number; cut: number } {
   const doc = parseXml(src), top = doc.kids.find(k => k.name.toLowerCase() === 'opml');
   if (!top) throw new Error('it is not an OPML outline');
-  let count = 0;
-  const walk = (e: El, depth: number): Outline[] => (depth > 40 ? [] : kids(e, 'outline').map(o => { count++; return { text: (o.attrs.text || o.attrs.title || '').slice(0, 2000), note: (o.attrs._note || o.attrs.note || '').slice(0, 10000), url: o.attrs.htmlUrl || o.attrs.xmlUrl || o.attrs.url || '', kids: walk(o, depth + 1) }; }));
+  let count = 0, cut = 0;
+  const under = (e: El): number => kids(e, 'outline').reduce((a, o) => a + 1 + under(o), 0);
+  const walk = (e: El, depth: number): Outline[] => (depth >= OPML_DEPTH ? (cut += under(e), []) : kids(e, 'outline').map(o => {
+    count++;
+    // a subscription's feed is what it is for: xmlUrl comes first, the website is kept beside it
+    const feed = o.attrs.xmlUrl || '', site = o.attrs.htmlUrl || o.attrs.url || '';
+    return { text: (o.attrs.text || o.attrs.title || '').slice(0, 2000), note: (o.attrs._note || o.attrs.note || '').slice(0, 10000), url: feed || site, ...(feed && site && site !== feed ? { site } : {}), kids: walk(o, depth + 1) };
+  }));
   const items = walk(find(top, 'body') ?? top, 0);
   if (!count) throw new Error('the outline is empty');
-  return { title: text(top, 'head/title') || 'Outline', items, count };
+  return { title: text(top, 'head/title') || 'Outline', items, count, cut };
 }
 
 // ---------------------------------------------------------------- GEDCOM
@@ -93,7 +108,7 @@ export interface Person { id: string; name: string; sex: string; born: string; p
 export interface Family { id: string; husb: string; wife: string; kids: string[]; married: string }
 export function readGedcom(src: string): { people: Person[]; families: Family[]; source: string } {
   const people = new Map<string, Person>(), families = new Map<string, Family>();
-  let cur: Person | Family | null = null, l1 = '', source = '';
+  let cur: Person | Family | null = null, l1 = '', source = '', named = false;
   const lines = src.replace(/^﻿/, '').split(/\r\n?|\n/);
   if (!/^\s*0\s+HEAD/i.test(lines[0] ?? '')) throw new Error('it is not a GEDCOM file (it should start with 0 HEAD)');
   for (const line of lines) {
@@ -106,11 +121,13 @@ export function readGedcom(src: string): { people: Person[]; families: Family[];
       if (people.size > 100_000) throw new Error('it has more than 100,000 people, too many to open here');
       continue;
     }
-    if (lvl === 1) l1 = tag;
+    if (lvl === 1) { l1 = tag; if (tag === 'NAME') named = false; }
     if (lvl === 1 && tag === 'SOUR' && !cur) source = val;
     if (!cur) continue;
     if ('sex' in cur) {
-      if (lvl === 1 && tag === 'NAME' && !cur.name) cur.name = val.replace(/\//g, '').replace(/\s+/g, ' ').trim();
+      if (lvl === 1 && tag === 'NAME' && !cur.name) { cur.name = val.replace(/\//g, '').replace(/\s+/g, ' ').trim(); named = true; }
+      // a long name goes on in CONC (joined as is) and CONT (a new line, here a space) lines under it
+      else if (lvl === 2 && (tag === 'CONC' || tag === 'CONT') && l1 === 'NAME' && named) cur.name = `${cur.name}${tag === 'CONT' ? ' ' : ''}${val.replace(/\//g, '')}`.replace(/\s+/g, ' ').trim();
       else if (lvl === 1 && tag === 'SEX') cur.sex = val;
       else if (lvl === 1 && tag === 'FAMC') cur.famc.push(val);
       else if (lvl === 1 && tag === 'FAMS') cur.fams.push(val);
@@ -141,34 +158,46 @@ export function gedcomRows(g: ReturnType<typeof readGedcom>): { people: string[]
 }
 
 // ---------------------------------------------------------------- CAMT.053
-export interface Camt { rows: string[][]; currency: string; account: string; opening: number | null; closing: number | null; booked: number; pending: number; statements: number; from: string; to: string }
+export interface Camt { rows: string[][]; /** '' when the entries are in more than one currency (see currencies) */ currency: string; currencies: string[]; account: string; accounts: string[]; opening: number | null; closing: number | null; booked: number; pending: number; info: number; noAmount: number; statements: number; from: string; to: string }
 export function readCamt(src: string): Camt {
   const doc = parseXml(src), top = doc.kids[0];
+  // a statement cut short would look complete with whatever entries came before the cut: it is refused
+  if (doc.unclosed?.length) throw new Error(`the file is cut short (it ends inside <${doc.unclosed[doc.unclosed.length - 1]}>), so entries may be missing`);
   const stmts = top ? all(top, 'Stmt') : [];
   if (!top || top.name !== 'Document' || !stmts.length) throw new Error(top && all(top, 'Rpt').length ? 'it is a CAMT.052 intraday report, not a statement; only CAMT.053 statements are read' : 'it is not a CAMT.053 bank statement');
-  const rows = [['Date', 'Description', 'Amount', 'Value date', 'Counterparty', 'Reference']];
-  let currency = '', opening: number | null = null, closing: number | null = null, booked = 0, pending = 0, from = '', to = '';
-  const iban = text(stmts[0], 'Acct/Id/IBAN') || text(stmts[0], 'Acct/Id/Othr/Id');
-  const signed = (e: El | undefined) => { const a = Number(text(e, 'Amt')); return Number.isFinite(a) ? (text(e, 'CdtDbtInd') === 'DBIT' ? -a : a) : NaN; };
+  let opening: number | null = null, closing: number | null = null, booked = 0, pending = 0, info = 0, noAmount = 0, from = '', to = '';
+  // the account number is shown by its last four characters only
+  const last4 = (s: El) => { const id = text(s, 'Acct/Id/IBAN') || text(s, 'Acct/Id/Othr/Id'); return id ? `…${id.replace(/\s/g, '').slice(-4)}` : ''; };
+  const accounts = [...new Set(stmts.map(last4).filter(Boolean))];
+  // the amount exactly as the bank wrote it (1.234 dinars keeps three decimals), signed; missing is not zero
+  const amount = (e: El | undefined) => { const t = text(e, 'Amt'); if (!/^\d+(\.\d+)?$/.test(t)) return null; return text(e, 'CdtDbtInd') === 'DBIT' ? `-${t}` : t; };
+  const signed = (e: El | undefined) => { const a = amount(e); return a === null ? NaN : Number(a); };
+  const entries: { row: string[]; acct: string; ccy: string }[] = [];
   for (const s of stmts) {
-    currency ||= text(s, 'Acct/Ccy') || (find(s, 'Ntry/Amt')?.attrs.Ccy ?? '');
+    const acct = last4(s), sCcy = text(s, 'Acct/Ccy');
     for (const b of kids(s, 'Bal')) {
       const code = text(b, 'Tp/CdOrPrtry/Cd'), v = signed(b);
       if ((code === 'OPBD' || code === 'PRCD') && opening === null && Number.isFinite(v)) { opening = v; from = text(b, 'Dt/Dt') || text(b, 'Dt/DtTm').slice(0, 10); }
       if (code === 'CLBD' && Number.isFinite(v)) { closing = v; to = text(b, 'Dt/Dt') || text(b, 'Dt/DtTm').slice(0, 10); }
     }
     for (const n of kids(s, 'Ntry')) {
-      const sts = text(n, 'Sts/Cd') || text(n, 'Sts');
+      const sts = (text(n, 'Sts/Cd') || text(n, 'Sts')).toUpperCase();
+      // INFO entries are for information only (never booked); PDNG and FUTR are not booked yet
+      if (sts === 'INFO') { info++; continue; }
       if (sts && sts !== 'BOOK') { pending++; continue; }
-      const v = signed(n); if (!Number.isFinite(v)) continue;
+      const a = amount(n); if (a === null) { noAmount++; continue; }
       const tx = find(n, 'NtryDtls/TxDtls');
       const party = text(tx, 'RltdPties/Cdtr/Nm') || text(tx, 'RltdPties/Cdtr/Pty/Nm') || text(tx, 'RltdPties/Dbtr/Nm') || text(tx, 'RltdPties/Dbtr/Pty/Nm');
-      const what = [text(tx, 'RmtInf/Ustrd'), text(n, 'AddtlNtryInf')].filter(Boolean).join(' · ') || party || text(n, 'BkTxCd/Prtry/Cd');
-      rows.push([text(n, 'BookgDt/Dt') || text(n, 'BookgDt/DtTm').slice(0, 10), what.slice(0, 500), String(Math.round(v * 100) / 100), text(n, 'ValDt/Dt'), party, text(n, 'AcctSvcrRef') || text(tx, 'Refs/EndToEndId')]);
+      const remit = (tx ? all(tx, 'Ustrd') : []).map(u => u.text.trim()).filter(Boolean).join(' ');
+      const what = [remit, text(n, 'AddtlNtryInf')].filter(Boolean).join(' · ') || party || text(n, 'BkTxCd/Prtry/Cd');
+      entries.push({ row: [text(n, 'BookgDt/Dt') || text(n, 'BookgDt/DtTm').slice(0, 10), what.slice(0, 500), a, text(n, 'ValDt/Dt') || text(n, 'ValDt/DtTm').slice(0, 10), party, text(n, 'AcctSvcrRef') || text(tx, 'Refs/EndToEndId')], acct, ccy: find(n, 'Amt')?.attrs.Ccy || sCcy });
       booked++;
       if (booked > 200_000) throw new Error('it has more than 200,000 entries, too many to open here');
     }
   }
-  // the account number is shown by its last four characters only
-  return { rows, currency, account: iban ? `…${iban.replace(/\s/g, '').slice(-4)}` : '', opening, closing, booked, pending, statements: stmts.length, from, to };
+  const currencies = [...new Set(entries.map(e => e.ccy).concat(stmts.map(s => text(s, 'Acct/Ccy'))).filter(Boolean))];
+  // several accounts or currencies: each row says its own, and nothing is labelled with the first one's
+  const split = accounts.length > 1 || currencies.length > 1;
+  const rows = [['Date', 'Description', 'Amount', 'Value date', 'Counterparty', 'Reference', ...(split ? ['Account', 'Currency'] : [])], ...entries.map(e => (split ? [...e.row, e.acct, e.ccy] : e.row))];
+  return { rows, currency: currencies.length === 1 ? currencies[0] : '', currencies, account: accounts.length === 1 ? accounts[0] : accounts.join(', '), accounts, opening: accounts.length > 1 ? null : opening, closing: accounts.length > 1 ? null : closing, booked, pending, info, noAmount, statements: stmts.length, from, to };
 }

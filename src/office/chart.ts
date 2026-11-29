@@ -1,14 +1,15 @@
 // Charts for Sheets: bar, line and pie, drawn as SVG from a range of cells. The same picture
 // shows on the sheet, goes into the PDF and becomes a brick for documents and slides.
 export type ChartType = 'bar' | 'line' | 'pie';
-export interface ChartData { labels: string[]; series: { name: string; values: number[] }[] }
+/** A blank cell is null: a line has a gap there and a bar is left out, never a made-up zero. */
+export interface ChartData { labels: string[]; series: { name: string; values: (number | null)[] }[] }
 export interface Chart { id: string; type: ChartType; title: string; range: { r: number; c: number; r2: number; c2: number }; x: number; y: number; w: number; h: number }
 
 export const PALETTE = ['#A6321F', '#3F6E95', '#3B7A57', '#B7791F', '#6B5CA5', '#5B6270'];
 
 /**
  * Reads a block of cells: when the first row is text it names the series, when the first
- * column is text it labels the points. Everything else is read as numbers (blank = 0).
+ * column is text it labels the points. Everything else is read as numbers (blank = no point).
  */
 export function chartData(cells: string[][], num: (s: string) => number | null): ChartData {
   if (!cells.length || !cells[0].length) return { labels: [], series: [] };
@@ -20,7 +21,7 @@ export function chartData(cells: string[][], num: (s: string) => number | null):
   // nothing to draw when no cell holds a number
   if (!body.some(r => r.slice(c0).some(v => num(v) !== null))) return { labels: [], series: [] };
   const series = [];
-  for (let c = c0; c < cells[0].length; c++) series.push({ name: headRow ? cells[0][c] : `Series ${c - c0 + 1}`, values: body.map(r => num(r[c] ?? '') ?? 0) });
+  for (let c = c0; c < cells[0].length; c++) series.push({ name: headRow ? cells[0][c] : `Series ${c - c0 + 1}`, values: body.map(r => num(r[c] ?? '')) });
   return { labels, series };
 }
 
@@ -32,19 +33,33 @@ export function niceStep(max: number, ticks = 5): number {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
-const fmt = (n: number) => Math.abs(n) >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : `${+n.toFixed(2)}`;
+/** An axis number with as many decimals as the step needs: steps of 0.0002 read 0.0002, 0.0004, not 0, 0, 0. */
+const fmt = (n: number, step = 1) => {
+  if (Math.abs(n) >= 1e6) return `${+(n / 1e6).toFixed(1)}M`;
+  if (Math.abs(n) >= 1e3) return `${+(n / 1e3).toFixed(1)}k`;
+  const dp = Math.min(12, Math.max(2, -Math.floor(Math.log10(step)) + 1));
+  return `${+n.toFixed(dp)}`;
+};
+const legendRows = (n: number, W: number) => Math.ceil(n / Math.max(1, Math.floor((W - 20) / 96)));
 const FONT = 'font-family="Inter, Segoe UI, Noto Sans, sans-serif"';
 
 export function chartSvg(type: ChartType, d: ChartData, title: string, W: number, H: number): string {
-  const top = title ? 34 : 14, legendH = d.series.length > 1 || type === 'pie' ? 22 : 0;
+  const names = type === 'pie' ? d.labels : d.series.map(s => s.name);
+  const top = title ? 34 : 14, legendH = d.series.length > 1 || type === 'pie' ? 8 + 14 * legendRows(names.length, W) : 0;
   const head = title ? `<text x="${W / 2}" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1C1E22">${esc(title)}</text>` : '';
   let body = '';
   if (!d.series.length || !d.labels.length) body = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#5B6270">Select numbers to chart</text>`;
   else if (type === 'pie') {
-    const vals = d.series[0].values.map(v => Math.max(0, v)), total = vals.reduce((a, b) => a + b, 0) || 1;
-    const cx = W / 2, cy = top + (H - top - legendH) / 2, r = Math.max(10, Math.min(W, H - top - legendH) / 2 - 8);
+    // a pie shows one series of parts of a whole: what it cannot show is said on the chart, never dropped quietly
+    const raw = d.series[0].values, vals = raw.map(v => (v !== null && v > 0 ? v : 0)), total = vals.reduce((a, b) => a + b, 0) || 1;
+    const neg = d.labels.filter((_, i) => (raw[i] ?? 0) < 0), notes: string[] = [];
+    if (d.series.length > 1) notes.push(`Only ${d.series[0].name} is shown; a pie draws one series (${d.series.length - 1} more not drawn).`);
+    if (neg.length) notes.push(`Negative values cannot be slices and are left out: ${neg.slice(0, 3).join(', ')}${neg.length > 3 ? '…' : ''}.`);
+    const noteH = notes.length * 13;
+    const cx = W / 2, cy = top + noteH + (H - top - noteH - legendH) / 2, r = Math.max(10, Math.min(W, H - top - noteH - legendH) / 2 - 8);
+    body += notes.map((n, i) => `<text x="${W / 2}" y="${top + 10 + i * 13}" text-anchor="middle" font-size="10" fill="#8A4B0F">${esc(n)}</text>`).join('');
     let a = -Math.PI / 2;
-    body = vals.map((v, i) => {
+    body += vals.map((v, i) => {
       const da = (v / total) * Math.PI * 2, a2 = a + da;
       const p = (t: number) => `${(cx + r * Math.cos(t)).toFixed(1)} ${(cy + r * Math.sin(t)).toFixed(1)}`;
       const path = da >= Math.PI * 2 - 1e-6 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PALETTE[i % PALETTE.length]}"/>`
@@ -53,38 +68,46 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
       const lab = pct >= 6 ? `<text x="${(cx + r * 0.62 * Math.cos(mid)).toFixed(1)}" y="${(cy + r * 0.62 * Math.sin(mid) + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${pct}%</text>` : '';
       a = a2; return path + lab;
     }).join('');
-    body += legend(d.labels, W, H);
+    body += legend(names, W, H);
   } else {
     const L = 44, R = 12, B = 26 + legendH, T = top + 6, pw = W - L - R, ph = H - T - B;
-    const all = d.series.flatMap(s => s.values), max = Math.max(0, ...all), min = Math.min(0, ...all);
+    let max = 0, min = 0;
+    for (const s of d.series) for (const v of s.values) if (v !== null) { if (v > max) max = v; if (v < min) min = v; }
     const step = niceStep(max - min || 1), lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step || step;
     const y = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
-    for (let v = lo; v <= hi + step / 2; v += step) body += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${fmt(v)}</text>`;
+    for (let v = lo; v <= hi + step / 2; v += step) body += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${fmt(v, step)}</text>`;
     const n = d.labels.length, slot = pw / n, every = Math.ceil(n / Math.max(1, Math.floor(pw / 56)));
     d.labels.forEach((l, i) => { if (i % every === 0) body += `<text x="${(L + slot * (i + 0.5)).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${esc(l.length > 12 ? `${l.slice(0, 11)}…` : l)}</text>`; });
     if (type === 'bar') {
       const k = d.series.length, bw = Math.max(2, (slot * 0.72) / k);
       d.series.forEach((s, si) => s.values.forEach((v, i) => {
+        if (v === null) return;
         const x = L + slot * i + slot * 0.14 + bw * si, y0 = y(Math.max(0, v)), y1 = y(Math.min(0, v));
         body += `<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${Math.max(0.5, y1 - y0).toFixed(1)}" rx="1.5" fill="${PALETTE[si % PALETTE.length]}"/>`;
       }));
     } else {
       d.series.forEach((s, si) => {
-        const pts = s.values.map((v, i) => `${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`);
-        body += `<polyline points="${pts.join(' ')}" fill="none" stroke="${PALETTE[si % PALETTE.length]}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
-        if (n <= 40) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${PALETTE[si % PALETTE.length]}"/>`).join('');
+        // a blank cell breaks the line into pieces
+        const pts: string[] = [], runs: string[][] = [[]];
+        s.values.forEach((v, i) => { if (v === null) { if (runs[runs.length - 1].length) runs.push([]); return; } const p = `${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`; pts.push(p); runs[runs.length - 1].push(p); });
+        for (const run of runs) if (run.length > 1) body += `<polyline points="${run.join(' ')}" fill="none" stroke="${PALETTE[si % PALETTE.length]}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        if (n <= 40 || runs.some(r => r.length === 1)) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${PALETTE[si % PALETTE.length]}"/>`).join('');
       });
     }
     body += `<line x1="${L}" x2="${W - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#9AA1AD"/>`;
-    if (legendH) body += legend(d.series.map(s => s.name), W, H);
+    if (legendH) body += legend(names, W, H);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT}><rect width="${W}" height="${H}" fill="#fff"/>${head}${body}</svg>`;
 }
 
+/** Every name gets a key, in as many rows as it takes (colours repeat after six, so the key is what tells them apart). */
 function legend(names: string[], W: number, H: number): string {
-  const items = names.slice(0, 6), w = Math.min(120, (W - 20) / items.length);
-  const x0 = (W - w * items.length) / 2;
-  return items.map((n, i) => `<rect x="${(x0 + i * w).toFixed(1)}" y="${H - 15}" width="9" height="9" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${(x0 + i * w + 13).toFixed(1)}" y="${H - 7}" font-size="10" fill="#3F4652">${esc(n.length > 14 ? `${n.slice(0, 13)}…` : n)}</text>`).join('');
+  const per = Math.max(1, Math.floor((W - 20) / 96)), rows = legendRows(names.length, W);
+  return names.map((n, i) => {
+    const row = Math.floor(i / per), inRow = Math.min(per, names.length - row * per), w = Math.min(120, (W - 20) / inRow);
+    const x = (W - w * inRow) / 2 + (i % per) * w, yb = H - 7 - (rows - 1 - row) * 14;
+    return `<rect x="${x.toFixed(1)}" y="${yb - 8}" width="9" height="9" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${(x + 13).toFixed(1)}" y="${yb}" font-size="10" fill="#3F4652">${esc(n.length > 14 ? `${n.slice(0, 13)}…` : n)}</text>`;
+  }).join('');
 }
 
 /** The chart as a PNG data URL (for PDFs and bricks). */

@@ -16,7 +16,15 @@ export const MAX_LINES = 60_000;
 export function lineRows(a: string[], b: string[], o: Options = {}): Row[] {
   const key = (t: string) => { let k = o.ignoreSpace ? t.replace(/\s+/g, ' ').trim() : t; if (o.ignoreCase) k = k.toLowerCase(); return k; };
   const ka = a.map(key), kb = b.map(key);
-  const parts = a.length + b.length > 2 * MAX_LINES ? [...ka.map(s => ({ k: 'del' as const, s })), ...kb.map(s => ({ k: 'add' as const, s }))] : myers(ka, kb);
+  // the same lines at the start and the end are matched first; only what lies between is compared line by line, so
+  // two long files that differ a little (or not at all) are not reported as changed throughout
+  let pre = 0, suf = 0;
+  while (pre < ka.length && pre < kb.length && ka[pre] === kb[pre]) pre++;
+  while (suf < ka.length - pre && suf < kb.length - pre && ka[ka.length - 1 - suf] === kb[kb.length - 1 - suf]) suf++;
+  const ma = ka.slice(pre, ka.length - suf), mb = kb.slice(pre, kb.length - suf);
+  const same = (s: string) => ({ k: 'same' as const, s });
+  const middle = ma.length + mb.length > 2 * MAX_LINES ? [...ma.map(s => ({ k: 'del' as const, s })), ...mb.map(s => ({ k: 'add' as const, s }))] : myers(ma, mb);
+  const parts = [...ka.slice(0, pre).map(same), ...middle, ...ka.slice(ka.length - suf).map(same)];
   const rows: Row[] = [];
   let i = 0, j = 0, dels: Side[] = [], adds: Side[] = [];
   const settle = () => {

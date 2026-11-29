@@ -12,8 +12,9 @@ import { readDxf } from './dxf';
 import { readMessage, splitMbox } from './mail';
 import { readHar, readGraph, readOpml, readGedcom, readCamt } from './cheap';
 import { readCbz } from './cbz';
+import { decodeText } from './registry';
 
-const txt = (b: Uint8Array) => new TextDecoder().decode(b).replace(/^\uFEFF/, '');
+const txt = (b: Uint8Array) => decodeText(b);
 
 export const READERS = {
   mesh: (b: Uint8Array, name: string) => readMesh(name, b),

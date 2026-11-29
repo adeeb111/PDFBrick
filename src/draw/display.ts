@@ -24,6 +24,11 @@ export const NOTE_FILL = '#FFF4C2', NOTE_INK = '#3D3517';
 export function linkRoute(p: DPage, l: DLink): Route | null {
   const A = p.boxes.find(b => b.id === l.a), B = p.boxes.find(b => b.id === l.b);
   if (!A || !B) return null;
+  // a link from a box to itself: a small loop off its top right corner
+  if (A.id === B.id) {
+    const x = A.x + A.w / 2, y = A.y - A.h / 2, r = Math.max(8, Math.min(18, A.h / 2));
+    return { pts: [{ x: x - r, y }, { x: x - r, y: y - r * 1.6 }, { x: x + r * 1.6, y: y - r * 1.6 }, { x: x + r * 1.6, y: y + r }, { x, y: y + r }], mid: { x: x + r * 1.6, y: y - r * 1.6 }, axis: null };
+  }
   if (l.curve === 'elbow') {
     const obstacles = p.boxes.filter(b => b.id !== A.id && b.id !== B.id).map(bbOf);
     return elbowRoute(A, B, l, obstacles);

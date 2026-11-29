@@ -5,12 +5,14 @@ import * as F from '@formulajs/formulajs';
 
 export type Val = number | string | boolean | null | Err;
 export class Err { constructor(public code: string) {} toString() { return this.code; } }
-export const ERR = { div: new Err('#DIV/0!'), name: new Err('#NAME?'), ref: new Err('#REF!'), val: new Err('#VALUE!'), circ: new Err('#CIRC!'), na: new Err('#N/A') };
+export const ERR = { div: new Err('#DIV/0!'), name: new Err('#NAME?'), ref: new Err('#REF!'), val: new Err('#VALUE!'), circ: new Err('#CIRC!'), na: new Err('#N/A'), num: new Err('#NUM!') };
 
 export interface Book {
   /** raw input of a cell (formula text starts with "=") */
   raw(sheet: string, r: number, c: number): string;
   sheets(): string[];
+  /** true when the cell is formatted as Text: its raw input is shown as typed (00123 stays 00123) */
+  text?(sheet: string, r: number, c: number): boolean;
 }
 
 // ---------------------------------------------------------------- addresses
@@ -19,7 +21,9 @@ export const colIndex = (s: string) => [...s.toUpperCase()].reduce((a, ch) => a 
 export const addr = (r: number, c: number) => `${colName(c)}${r + 1}`;
 export function parseRef(s: string): { r: number; c: number } | null {
   const m = /^\$?([A-Za-z]{1,3})\$?(\d+)$/.exec(s);
-  return m ? { r: Number(m[2]) - 1, c: colIndex(m[1]) } : null;
+  // row 0 and anything past Excel's last row or column (XFD1048576) is not a cell
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 1_048_576 || colIndex(m[1]) > 16_383) return null;
+  return { r: Number(m[2]) - 1, c: colIndex(m[1]) };
 }
 
 // ---------------------------------------------------------------- tokens and parser
@@ -29,7 +33,7 @@ function lex(s: string): Tok[] {
   while (i < s.length) {
     const c = s[i];
     if (/\s/.test(c)) { i++; continue; }
-    if (c === '"') { let j = i + 1, v = ''; while (j < s.length) { if (s[j] === '"' && s[j + 1] === '"') { v += '"'; j += 2; } else if (s[j] === '"') break; else v += s[j++]; } out.push({ t: 'str', v }); i = j + 1; continue; }
+    if (c === '"') { let j = i + 1, v = ''; while (j < s.length) { if (s[j] === '"' && s[j + 1] === '"') { v += '"'; j += 2; } else if (s[j] === '"') break; else v += s[j++]; } if (j >= s.length) throw ERR.val; out.push({ t: 'str', v }); i = j + 1; continue; }
     if (/[0-9.]/.test(c)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i))!; out.push({ t: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
     if (c === '#') { const m = /^#[A-Z0-9/]+[!?]?/.exec(s.slice(i)); out.push({ t: 'err', v: m?.[0] ?? '#VALUE!' }); i += m?.[0].length ?? 1; continue; }
     const two = s.slice(i, i + 2);
@@ -75,8 +79,9 @@ export function parse(src: string): Node {
     if (tk.t === 'num' || tk.t === 'str' || tk.t === 'bool') return { k: 'lit', v: tk.v };
     if (tk.t === 'err') return { k: 'lit', v: new Err(tk.v) };
     if (tk.t === 'ref') {
-      const a = parseRef(tk.v)!;
-      if (isOp(':')) { next(); const e = next(); if (!e || e.t !== 'ref') throw ERR.ref; return { k: 'range', a, b: parseRef(e.v)!, sheet: tk.sheet }; }
+      const a = parseRef(tk.v);
+      if (!a) throw ERR.ref;
+      if (isOp(':')) { next(); const e = next(); const b = e?.t === 'ref' ? parseRef(e.v) : null; if (!b) throw ERR.ref; return { k: 'range', a, b, sheet: tk.sheet }; }
       return { k: 'ref', ...a, sheet: tk.sheet };
     }
     if (tk.t === 'name') {
@@ -105,6 +110,7 @@ export function literal(raw: string): Val {
   const t = raw.trim();
   if (t === '') return null;
   if (/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t) || /^-?\.\d+$/.test(t)) return Number(t.replace(/,/g, ''));
+  if (/^-?(\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(t) && Number.isFinite(Number(t))) return Number(t);
   if (/^-?\d+(\.\d+)?%$/.test(t)) return Number(t.slice(0, -1)) / 100;
   if (/^(true|false)$/i.test(t)) return /^true$/i.test(t);
   return raw;
@@ -122,7 +128,7 @@ export class Calc {
     if (this.cache.has(key)) return this.cache.get(key)!;
     if (this.busy.has(key)) return ERR.circ;
     const raw = this.book.raw(sheet, r, c);
-    if (!raw.startsWith('=') || raw.length < 2) { const v = literal(raw); this.cache.set(key, v); return v; }
+    if (!raw.startsWith('=') || raw.length < 2) { const v = raw !== '' && this.book.text?.(sheet, r, c) ? raw : literal(raw); this.cache.set(key, v); return v; }
     this.busy.add(key);
     let v: Val;
     try {
@@ -136,9 +142,16 @@ export class Calc {
     return v;
   }
 
+  /** Excel finds sheets whatever the case: =data!A1 reads the sheet named Data */
+  private sheetName(want: string | undefined, here: string): string | null {
+    if (want === undefined) return here;
+    const all = this.book.sheets();
+    return all.includes(want) ? want : all.find(n => n.toLowerCase() === want.toLowerCase()) ?? null;
+  }
+
   private range(n: Extract<Node, { k: 'range' }>, sheet: string): Val[][] {
-    const s = n.sheet ?? sheet;
-    if (!this.book.sheets().includes(s)) throw ERR.ref;
+    const s = this.sheetName(n.sheet, sheet);
+    if (s === null) throw ERR.ref;
     const out: Val[][] = [];
     for (let r = Math.min(n.a.r, n.b.r); r <= Math.max(n.a.r, n.b.r); r++) { const row: Val[] = []; for (let c = Math.min(n.a.c, n.b.c); c <= Math.max(n.a.c, n.b.c); c++) row.push(this.value(s, r, c)); out.push(row); }
     return out;
@@ -147,7 +160,7 @@ export class Calc {
   private eval(n: Node, sheet: string): Val {
     switch (n.k) {
       case 'lit': return n.v;
-      case 'ref': { const s = n.sheet ?? sheet; if (!this.book.sheets().includes(s)) return ERR.ref; return this.value(s, n.r, n.c); }
+      case 'ref': { const s = this.sheetName(n.sheet, sheet); if (s === null) return ERR.ref; return this.value(s, n.r, n.c); }
       case 'range': return this.range(n, sheet) as unknown as Val;
       case 'un': { const a = num(this.eval(n.a, sheet)); return a instanceof Err ? a : n.op === '-' ? -a : a; }
       case 'bin': {
@@ -161,7 +174,9 @@ export class Calc {
         const a = num(A), b = num(B);
         if (a instanceof Err) return a; if (b instanceof Err) return b;
         if (n.op === '/' && b === 0) return ERR.div;
-        return n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? a / b : Math.pow(a, b);
+        const out = n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? a / b : Math.pow(a, b);
+        // too large, or a negative number to a fractional power: Excel's #NUM!, never Infinity or NaN
+        return Number.isFinite(out) ? out : ERR.num;
       }
       case 'fn': {
         if (n.name === 'IF') { const c = this.eval(n.args[0], sheet); if (c instanceof Err) return c; return this.eval(n.args[(c && c !== 0 && c !== '') ? 1 : 2] ?? { k: 'lit', v: false }, sheet); }
@@ -175,6 +190,7 @@ export class Calc {
           const r = (fn as (...a: unknown[]) => unknown)(...args.map(a => (a instanceof Err ? new Error(a.code) : a)));
           if (r instanceof Error) return new Err(r.message?.startsWith('#') ? r.message : '#VALUE!');
           if (r instanceof Date) return excelDate(r);
+          if (typeof r === 'number' && !Number.isFinite(r)) return ERR.num;
           return (r as Val) ?? null;
         } catch { return ERR.val; }
       }
@@ -182,9 +198,10 @@ export class Calc {
   }
 }
 
-/** Dates are numbers of days since 1899-12-30, as in Excel. */
-export const excelDate = (d: Date) => (d.getTime() - Date.UTC(1899, 11, 30)) / 86400000 - d.getTimezoneOffset() / 1440;
-export const fromExcelDate = (n: number) => new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86400000));
+/** Dates are numbers of days as in Excel: 1 is 1900-01-01. Excel counts a 29 February 1900 that never was (serial 60),
+ *  so serials before 1 March 1900 sit one day later than a plain day count from 1899-12-30. */
+export const excelDate = (d: Date) => { const n = (d.getTime() - Date.UTC(1899, 11, 30)) / 86400000 - d.getTimezoneOffset() / 1440; return n < 61 ? n - 1 : n; };
+export const fromExcelDate = (n: number) => new Date(Date.UTC(1899, 11, 30) + Math.round((n < 60 ? n + 1 : n) * 86400000));
 
 export type NumFmt = 'general' | 'number' | 'currency' | 'percent' | 'date' | 'text';
 /** cur: the currency's ISO code for 'currency' cells (a receipt in euros shows €); none means the app's default. */
