@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { FORMATS, ALL_EXTS, formatOf, looksLike, sniff, routeOf } from '../src/formats/registry';
-import { rustList, siteTable } from '../scripts/formats';
+import { rustList, siteTable, siteTools } from '../scripts/formats';
 import { checkContents } from '../src/formats/open';
 
 describe('Format registry', () => {
@@ -15,6 +15,7 @@ describe('Format registry', () => {
     const lf = (p: string) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
     expect(lf('src-tauri/src/files.rs')).toContain(rustList());
     expect(lf('site/index.html')).toContain(siteTable());
+    expect(lf('site/index.html')).toContain(siteTools());
   });
   it('routes names and recognises contents', () => {
     expect(routeOf('Report.DOCX')).toBe('office');

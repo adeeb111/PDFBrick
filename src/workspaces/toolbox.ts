@@ -5,6 +5,8 @@ import { TOOLS, findTools, toolById, visible } from '../tools/registry';
 import { GROUPS, type ToolDef } from '../tools/types';
 import { toolIcon } from '../ui/tool-icons';
 import { runTool } from '../app/actions';
+import { ABOUT } from '../tools/about';
+import { hintBtn } from '../ui/hint';
 
 let root: HTMLElement;
 
@@ -50,7 +52,8 @@ function tile(t: ToolDef, prefix: string) {
   const soon = !t.load;
   return `<div class="tile-wrap">
     <button class="tile press${soon ? ' soon' : ''}" data-tool="${t.id}" id="${prefix}-${t.id}" ${soon ? `aria-describedby="${prefix}-${t.id}-m"` : ''}>
-      ${toolIcon(t.icon)}<span>${esc(t.label)}${soon ? `<small id="${prefix}-${t.id}-m">Milestone ${t.milestone}</small>` : ''}</span></button>
+      <span class="tic">${toolIcon(t.icon)}</span><span>${esc(t.label)}${soon ? `<small id="${prefix}-${t.id}-m">Milestone ${t.milestone}</small>` : ''}</span></button>
+    ${ABOUT[t.id] ? hintBtn(ABOUT[t.id], t.label) : ''}
     <button class="fav" data-fav="${t.id}" aria-pressed="${fav}" aria-label="${fav ? 'Remove from' : 'Add to'} favourites: ${esc(t.label)}">${toolIcon('star', 'ico star')}</button>
   </div>`;
 }

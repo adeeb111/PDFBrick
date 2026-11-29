@@ -7,6 +7,7 @@ import { mountShell } from './app/shell';
 import { wireController, checkRecovery } from './app/actions';
 import { wireKeys } from './app/keys';
 import { wireContextMenu } from './app/contextmenu';
+import { wireHints } from './ui/hint';
 
 document.documentElement.dataset.web = String(!('__TAURI_INTERNALS__' in window));
 applyPrefs(state.prefs);
@@ -14,6 +15,7 @@ wireController();
 mountShell(document.getElementById('app')!);
 wireKeys();
 wireContextMenu();
+wireHints();
 void checkRecovery();
 
 // PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).

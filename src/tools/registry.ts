@@ -8,9 +8,9 @@ const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef
 
 export const TOOLS: ToolDef[] = [
   // Automate
-  t({ id: 'factory', label: 'Document Factory', group: 'automate', icon: 'organize', keywords: ['mail merge', 'letters', 'invoices', 'certificates', 'labels', 'spreadsheet', 'placeholders', 'fill'], load: () => import('./automate/factory') }),
-  t({ id: 'workflow', label: 'Workflow Studio', group: 'automate', icon: 'organize', keywords: ['batch', 'automate', 'chain', 'many files', 'action'], needsDocument: false, load: () => import('./automate/workflow') }),
-  t({ id: 'photo-details', label: 'Photo details', group: 'convert', icon: 'images', pack: 'packMedia', keywords: ['exif', 'camera', 'gps', 'metadata', 'when taken', 'lens'], needsDocument: false, load: () => import('./convert/photo-details') }),
+  t({ id: 'factory', label: 'Document Factory', group: 'automate', icon: 'factory', keywords: ['mail merge', 'letters', 'invoices', 'certificates', 'labels', 'spreadsheet', 'placeholders', 'fill'], load: () => import('./automate/factory') }),
+  t({ id: 'workflow', label: 'Workflow Studio', group: 'automate', icon: 'workflow', keywords: ['batch', 'automate', 'chain', 'many files', 'action'], needsDocument: false, load: () => import('./automate/workflow') }),
+  t({ id: 'photo-details', label: 'Photo details', group: 'convert', icon: 'camera', pack: 'packMedia', keywords: ['exif', 'camera', 'gps', 'metadata', 'when taken', 'lens'], needsDocument: false, load: () => import('./convert/photo-details') }),
   // Organize
   t({ id: 'merge', label: 'Merge PDF', group: 'organize', icon: 'merge', keywords: ['combine', 'join', 'append'], load: () => import('./organize/merge') }),
   t({ id: 'split', label: 'Split PDF', group: 'organize', icon: 'split', keywords: ['separate', 'cut'], load: () => import('./organize/split') }),
@@ -21,7 +21,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'organize', label: 'Organize pages', group: 'organize', icon: 'organize', keywords: ['reorder', 'sort', 'move'], load: () => import('./organize/organize') }),
   t({ id: 'remove-blank', label: 'Remove blank pages', group: 'organize', icon: 'blank', load: () => import('./organize/remove-blank') }),
   t({ id: 'n-up', label: 'Pages per sheet', group: 'organize', icon: 'nup', keywords: ['n-up', 'booklet'], load: () => import('./organize/n-up') }),
-  t({ id: 'split-bookmarks', label: 'Split by bookmarks', group: 'organize', icon: 'bookmark', load: () => import('./organize/split-bookmarks') }),
+  t({ id: 'split-bookmarks', label: 'Split by bookmarks', group: 'organize', icon: 'splitMark', load: () => import('./organize/split-bookmarks') }),
   // Edit
   t({ id: 'annotate', label: 'Annotate PDF', group: 'edit', icon: 'annotate', keywords: ['highlight', 'comment'], load: () => import('./edit/annotate') }),
   t({ id: 'watermark', label: 'Add watermark', group: 'edit', icon: 'watermark', load: () => import('./edit/watermark') }),
@@ -35,10 +35,10 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'office-to-pdf', label: 'Word or PowerPoint to PDF', group: 'convert', icon: 'toPdf', needsDocument: false, load: () => import('./convert/office-to-pdf') }),
   t({ id: 'pdf-to-word', label: 'PDF to Word', group: 'convert', icon: 'word', keywords: ['docx'], load: () => import('./convert/pdf-to-word') }),
   t({ id: 'pdf-to-ppt', label: 'PDF to PowerPoint', group: 'convert', icon: 'ppt', keywords: ['pptx', 'slides'], load: () => import('./convert/pdf-to-ppt') }),
-  t({ id: 'paper-to-data', label: 'Paper to Data', group: 'convert', icon: 'table', keywords: ['receipt', 'scan', 'ocr', 'statement', 'printed table', 'spreadsheet', 'expenses'], load: () => import('./convert/paper-to-data') }),
-  t({ id: 'pdf-to-excel', label: 'PDF to Excel', group: 'convert', icon: 'table', keywords: ['xlsx', 'spreadsheet', 'tables'], load: () => import('./optimize/tables-to-excel') }),
-  t({ id: 'images-to-pdf', label: 'Images to PDF', group: 'convert', icon: 'images', keywords: ['jpg', 'png', 'photo'], needsDocument: false, load: () => import('./convert/images-to-pdf') }),
-  t({ id: 'pdf-to-images', label: 'PDF to images', group: 'convert', icon: 'images', keywords: ['jpg', 'png'], load: () => import('./convert/pdf-to-images') }),
+  t({ id: 'paper-to-data', label: 'Paper to Data', group: 'convert', icon: 'receipt', keywords: ['receipt', 'scan', 'ocr', 'statement', 'printed table', 'spreadsheet', 'expenses'], load: () => import('./convert/paper-to-data') }),
+  t({ id: 'pdf-to-excel', label: 'PDF to Excel', group: 'convert', icon: 'excel', keywords: ['xlsx', 'spreadsheet', 'tables'], load: () => import('./optimize/tables-to-excel') }),
+  t({ id: 'images-to-pdf', label: 'Images to PDF', group: 'convert', icon: 'imgToPdf', keywords: ['jpg', 'png', 'photo'], needsDocument: false, load: () => import('./convert/images-to-pdf') }),
+  t({ id: 'pdf-to-images', label: 'PDF to images', group: 'convert', icon: 'pdfToImg', keywords: ['jpg', 'png'], load: () => import('./convert/pdf-to-images') }),
   t({ id: 'html-to-pdf', label: 'HTML to PDF', group: 'convert', icon: 'html', needsDocument: false, load: () => import('./convert/html-to-pdf') }),
   t({ id: 'pdfa', label: 'PDF/A for archiving', group: 'convert', icon: 'archive', load: () => import('./convert/pdfa') }),
   // Optimize and extract
@@ -47,7 +47,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'ocr', label: 'Make searchable (OCR)', group: 'optimize', icon: 'ocr', keywords: ['scan', 'text recognition'], load: () => import('./optimize/ocr') }),
   t({ id: 'clean-scans', label: 'Clean up scans', group: 'optimize', icon: 'scan', keywords: ['deskew', 'shadow'], load: () => import('./optimize/clean-scans') }),
   t({ id: 'tables-to-excel', label: 'Tables to Excel', group: 'optimize', icon: 'table', keywords: ['csv', 'xlsx'], load: () => import('./optimize/tables-to-excel') }),
-  t({ id: 'extract-images', label: 'Extract images', group: 'optimize', icon: 'images', load: () => import('./optimize/extract-images') }),
+  t({ id: 'extract-images', label: 'Extract images', group: 'optimize', icon: 'imgOut', load: () => import('./optimize/extract-images') }),
   t({ id: 'extract-attachments', label: 'Extract attachments', group: 'optimize', icon: 'clip', load: () => import('./optimize/extract-attachments') }),
   t({ id: 'list-links', label: 'List links', group: 'optimize', icon: 'link', keywords: ['url'], load: () => import('./optimize/list-links') }),
   // Protect and share
