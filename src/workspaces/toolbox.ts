@@ -6,6 +6,7 @@ import { GROUPS, type ToolDef } from '../tools/types';
 import { toolIcon } from '../ui/tool-icons';
 import { runTool } from '../app/actions';
 import { ABOUT } from '../tools/about';
+import { QUESTIONS } from '../tools/questions';
 import { hintBtn } from '../ui/hint';
 
 let root: HTMLElement;
@@ -19,9 +20,10 @@ export function mountToolbox(el: HTMLElement) {
         <input placeholder="Find a tool, e.g. compress" aria-label="Find a tool" value="${esc(state.toolQuery)}"></label>
       <div class="spacer"></div>
       <button class="primary press tb-flow" title="Chain tools and run them on many files" data-studio>${toolIcon('workflow', 'ico sm')}Workflow Studio</button>
-      <div class="seg" role="radiogroup" aria-label="View" style="width:80px">
-        <button role="radio" data-view="tiles" aria-label="Large tiles">${toolIcon('grid', 'ico sm')}</button>
-        <button role="radio" data-view="list" aria-label="Compact list">${toolIcon('list', 'ico sm')}</button>
+      <div class="seg" role="radiogroup" aria-label="View" style="width:120px">
+        <button role="radio" data-view="tiles" aria-label="Large tiles" title="Large tiles">${toolIcon('grid', 'ico sm')}</button>
+        <button role="radio" data-view="list" aria-label="Compact list" title="Compact list">${toolIcon('list', 'ico sm')}</button>
+        <button role="radio" data-view="questions" aria-label="By question" title="By question: what are you trying to do?">${toolIcon('help', 'ico sm')}</button>
       </div>
     </div>
     <div class="tb-sections"></div>
@@ -35,7 +37,7 @@ export function mountToolbox(el: HTMLElement) {
     const el = e.target as HTMLElement;
     if (el.closest('[data-studio]')) { void import('../workflow/studio').then(m => m.openStudio()); return; }
     const v = el.closest<HTMLElement>('[data-view]');
-    if (v) { state.toolView = v.dataset.view as 'tiles' | 'list'; saveUi(); renderSections(); return; }
+    if (v) { state.toolView = v.dataset.view as 'tiles' | 'list' | 'questions'; saveUi(); renderSections(); return; }
     const fav = el.closest<HTMLElement>('[data-fav]');
     if (fav) {
       const id = fav.dataset.fav!;
@@ -60,7 +62,9 @@ function tile(t: ToolDef, prefix: string) {
 
 function section(id: string, label: string, tools: ToolDef[]) {
   if (!tools.length) return '';
-  return `<section><h2 class="sec">${label}</h2><div class="grid ${state.toolView}">${tools.map(t => tile(t, id)).join('')}</div></section>`;
+  // questions show their answers as tiles
+  const look = state.toolView === 'list' ? 'list' : 'tiles';
+  return `<section><h2 class="sec">${label}</h2><div class="grid ${look}">${tools.map(t => tile(t, id)).join('')}</div></section>`;
 }
 
 export function renderSections() {
@@ -74,6 +78,10 @@ export function renderSections() {
     return;
   }
   const pick = (ids: string[]) => ids.map(toolById).filter((t): t is ToolDef => !!t && visible(t));
+  if (state.toolView === 'questions') {
+    box.innerHTML = `<p class="hint tb-qhint">Pick the question that sounds like yours.</p>` + QUESTIONS.map((x, i) => section(`q${i}`, esc(x.q), pick(x.tools))).join('');
+    return;
+  }
   box.innerHTML =
     section('fav', 'Favourites', pick(state.favourites)) +
     section('recent', 'Last used', pick(state.recentTools)) +

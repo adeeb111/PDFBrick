@@ -97,7 +97,8 @@ export function mountShell(app: HTMLElement) {
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
     if (act === 'daynight') toggleDayNight(app);
     if (act === 'viewmenu') toggleViewMenu(app);
-    const vid = el.closest<HTMLElement>('[data-view]')?.dataset.view;
+    // only the View menu's items; the Tools screen's tiles/list/question switch also uses data-view
+    const vid = el.closest<HTMLElement>('.viewmenu [data-view]')?.dataset.view;
     if (vid) chooseView(app, vid);
     if (act === 'projmenu') void toggleProjectMenu(app);
     if (act === 'folders') void import('../search/folders').then(m => m.openFolderSearch());
