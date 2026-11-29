@@ -11,8 +11,10 @@ describe('Format registry', () => {
     expect(new Set(FORMATS.map(f => f.id)).size).toBe(FORMATS.length);
   });
   it('is what the desktop app and the website say (run npm run formats if this fails)', () => {
-    expect(fs.readFileSync('src-tauri/src/files.rs', 'utf8')).toContain(rustList());
-    expect(fs.readFileSync('site/index.html', 'utf8')).toContain(siteTable());
+    // Windows checkouts turn line ends into CRLF: compare the text, not the line ends
+    const lf = (p: string) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+    expect(lf('src-tauri/src/files.rs')).toContain(rustList());
+    expect(lf('site/index.html')).toContain(siteTable());
   });
   it('routes names and recognises contents', () => {
     expect(routeOf('Report.DOCX')).toBe('office');
