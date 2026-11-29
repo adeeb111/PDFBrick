@@ -304,12 +304,12 @@ function saveAsMenu(anchor: HTMLElement) {
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx'], ['project', 'PDFBrick project', '.brick: every open file, workbook and the story']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
+  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx'], ['project', 'PDFBrick project', '.brick: every open file, workbook and the story'], ['projectpdf', 'Project inside a PDF', 'one PDF anyone can read; PDFBrick opens the whole project']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   addEventListener('pointerdown', out, true);
-  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
+  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } if (k === 'projectpdf') { void import('../project/project').then(x => x.saveProjectPdf()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
 }
 
 /** Invisible text over a page picture, so the PDF's text can be selected and copied like in any reader. */

@@ -67,3 +67,57 @@ export function packProject(files: Record<string, Uint8Array>): { zipped: Uint8A
   const missing = [...m.docs.map(d => d.file), ...m.books.map(b => b.file)].find(f => !names.has(f));
   return missing ? { error: `${missing} did not pack` } : { zipped };
 }
+
+// ---------------------------------------------------------------- the project inside a PDF
+/** The marker a project PDF carries in its document information (kept out of compressed streams, so it is found
+ *  without reading the whole PDF). */
+export const PROJECT_MARK = 'PDFBrickProject';
+
+/** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
+export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string): Promise<Uint8Array> {
+  const { PDFDocument, PDFName, PDFString } = await import('pdf-lib');
+  const out = await PDFDocument.create();
+  for (const d of docs) {
+    const src = await PDFDocument.load(d, { ignoreEncryption: true, updateMetadata: false });
+    (await out.copyPages(src, src.getPageIndices())).forEach(pp => out.addPage(pp));
+  }
+  // a project of workbooks only still needs a page: it says what is inside
+  if (!out.getPageCount()) {
+    const page = out.addPage([595, 842]), font = await out.embedFont('Helvetica');
+    page.drawText(`${name}: a PDFBrick project`, { x: 56, y: 760, size: 18, font });
+    page.drawText(`${extra}. Open this PDF in PDFBrick to work on them.`, { x: 56, y: 730, size: 11, font });
+  }
+  out.setTitle(name); out.setCreator('PDFBrick'); out.setProducer('PDFBrick');
+  out.setSubject('A PDFBrick project: open this PDF in PDFBrick to get every file, workbook and the story back.');
+  await out.attach(brick, `${name}.brick`, { mimeType: 'application/zip', description: 'The PDFBrick project (every file, workbook and the story)', creationDate: new Date(), modificationDate: new Date() });
+  (out as unknown as { getInfoDict(): { set(k: unknown, v: unknown): void } }).getInfoDict().set(PDFName.of(PROJECT_MARK), PDFString.of('1'));
+  return out.save({ useObjectStreams: false });
+}
+
+/** Whether a PDF carries a PDFBrick project (the marker, searched in the raw bytes from the end, where it is). */
+export function carriesProject(bytes: Uint8Array): boolean {
+  const m = new TextEncoder().encode(`/${PROJECT_MARK}`);
+  outer: for (let i = bytes.length - m.length; i >= 0; i--) { for (let k = 0; k < m.length; k++) if (bytes[i + k] !== m[k]) continue outer; return true; }
+  return false;
+}
+
+/** The .brick attached to a project PDF (checked as a project before it is opened), or null. */
+export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | null> {
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFHexString, PDFString, decodePDFRawStream } = await import('pdf-lib');
+  try {
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    const list = doc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict)?.lookupMaybe(PDFName.of('EmbeddedFiles'), PDFDict)?.lookupMaybe(PDFName.of('Names'), PDFArray);
+    if (!list) return null;
+    for (let i = 0; i + 1 < list.size(); i += 2) {
+      const n = list.lookup(i), spec = list.lookupMaybe(i + 1, PDFDict);
+      const name = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : '';
+      if (!/\.brick$/i.test(name) || !spec) continue;
+      const stream = spec.lookupMaybe(PDFName.of('EF'), PDFDict)?.lookup(PDFName.of('F'));
+      if (!(stream instanceof PDFRawStream)) continue;
+      const brick = decodePDFRawStream(stream).decode();
+      if (checkArchive(brick)) return null;
+      return { name, bytes: brick };
+    }
+  } catch { /* a damaged PDF: opened as a plain PDF */ }
+  return null;
+}

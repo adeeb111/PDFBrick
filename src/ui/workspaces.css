@@ -609,6 +609,12 @@ body { touch-action: pan-x pan-y; }
 .pfilter { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--muted); }
 .pfilter input { width: 240px; border: 0; background: none; color: var(--text); font: 12px "Noto Sans Mono", Consolas, monospace; outline: none; }
 .pfilter:focus-within { border-color: var(--accent); }
+.pfilter .pfmode { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pfilter.df { border-color: var(--ok, #1E8E5A); }
+.pfilter.df .pfmode { color: var(--ok, #1E8E5A); }
+.pfilter.bad { border-color: var(--bad); }
+.pfilter.bad .pfmode { color: var(--bad); }
+.pcolmenu { right: 0; left: auto; width: 300px; }
 .pnotes { padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--text-2); }
 .pnotes summary { cursor: pointer; color: #B54708; }
 .pnotes ul { margin: 6px 0 0; padding-left: 18px; }

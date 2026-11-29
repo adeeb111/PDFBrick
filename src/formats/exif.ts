@@ -28,7 +28,7 @@ export function readExif(b: Uint8Array): Exif {
   return {};
 }
 
-function tiff(t: Uint8Array): Exif {
+function tiff(t: Uint8Array, gpsRoot = false): Exif {
   const v = new DataView(t.buffer, t.byteOffset, t.byteLength), le = t[0] === 0x49;
   const u16 = (o: number) => v.getUint16(o, le), u32 = (o: number) => v.getUint32(o, le);
   const out: Exif = {}, gps: Record<number, number[] | string> = {};
@@ -58,7 +58,9 @@ function tiff(t: Uint8Array): Exif {
       else into(tag, val);
     }
   };
-  ifd(u32(4), (tag, val) => {
+  // Canon CR3 keeps its GPS tags in a TIFF of their own (the CMT4 box): its first IFD is the GPS IFD
+  if (gpsRoot) ifd(u32(4), (tg, vv) => { gps[tg] = vv; });
+  else ifd(u32(4), (tag, val) => {
     const name = TAGS[tag];
     if (!name) return;
     const n = Array.isArray(val) ? val[0] : undefined;
@@ -68,7 +70,40 @@ function tiff(t: Uint8Array): Exif {
   const dms = (x: number[] | string | undefined) => (Array.isArray(x) && x.length >= 3 ? x[0] + x[1] / 60 + x[2] / 3600 : null);
   const lat = dms(gps[2]), lon = dms(gps[4]);
   if (lat !== null && lon !== null) out.Place = `${(gps[1] === 'S' ? -lat : lat).toFixed(6)}, ${(gps[3] === 'W' ? -lon : lon).toFixed(6)}`;
-  if (Array.isArray(gps[6]) && gps[6].length) out.Altitude = `${Math.round(gps[6][0])} m`;
+  if (Array.isArray(gps[6]) && gps[6].length) out.Altitude = `${Math.round(gps[5] && Array.isArray(gps[5]) && gps[5][0] === 1 ? -gps[6][0] : gps[6][0])} m`;
+  // the GPS clock (UTC), for photos whose camera clock was never set
+  if (Array.isArray(gps[7]) && gps[7].length >= 3 && typeof gps[29] === 'string' && /^\d{4}:\d{2}:\d{2}$/.test(gps[29])) out['GPS time'] = `${gps[29].replace(/:/g, '-')} ${gps[7].map(n => String(Math.floor(n)).padStart(2, '0')).join(':')} UTC`;
   if (out.Taken) out.Taken = out.Taken.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3');
   return out;
+}
+
+const isTiff = (b: Uint8Array, i: number) => (b[i] === 0x49 && b[i + 1] === 0x49 && b[i + 2] === 0x2a && b[i + 3] === 0) || (b[i] === 0x4d && b[i + 1] === 0x4d && b[i + 2] === 0 && b[i + 3] === 0x2a);
+const find = (b: Uint8Array, word: string, from = 0, to = b.length) => {
+  const w = [...word].map(c => c.charCodeAt(0));
+  outer: for (let i = from; i <= Math.min(to, b.length) - w.length; i++) { for (let k = 0; k < w.length; k++) if (b[i + k] !== w[k]) continue outer; return i; }
+  return -1;
+};
+
+/** Camera details from any photo: JPEG, TIFF-based RAW (CR2, NEF, ARW, DNG…), Canon CR3, HEIC/HEIF and PNG. Reads
+ *  only the first few megabytes (where cameras put them). Empty when the photo has none. */
+export function readPhotoExif(b: Uint8Array): Exif {
+  const safe = (f: () => Exif) => { try { return f(); } catch { return {}; } };
+  if (b[0] === 0xff && b[1] === 0xd8) return safe(() => readExif(b));
+  if (isTiff(b, 0)) return readTiffExif(b);
+  const head = b.subarray(0, Math.min(b.length, 4 * 1024 * 1024));
+  // Canon CR3: CMT1 holds the camera details, CMT4 the GPS
+  const c1 = find(head, 'CMT1', 0, 65536);
+  if (c1 >= 0 && isTiff(head, c1 + 4)) {
+    const out = safe(() => tiff(head.subarray(c1 + 4)));
+    const c4 = find(head, 'CMT4', c1, 262144);
+    if (c4 >= 0 && isTiff(head, c4 + 4)) Object.assign(out, safe(() => tiff(head.subarray(c4 + 4), true)));
+    const c2 = find(head, 'CMT2', c1, 262144);
+    if (c2 >= 0 && isTiff(head, c2 + 4)) { const e = safe(() => tiff(head.subarray(c2 + 4))); for (const k in e) out[k] ??= e[k]; }
+    return out;
+  }
+  // HEIC/HEIF, PNG (eXIf) and others: the EXIF block, wherever it is
+  for (let at = find(head, 'Exif\0\0'); at >= 0; at = find(head, 'Exif\0\0', at + 6)) if (isTiff(head, at + 6)) return safe(() => tiff(head.subarray(at + 6)));
+  const png = find(head, 'eXIf', 0, 1 << 20);
+  if (png >= 0 && isTiff(head, png + 4)) return safe(() => tiff(head.subarray(png + 4)));
+  return {};
 }

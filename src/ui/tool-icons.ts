@@ -47,6 +47,7 @@ export const toolIcons: Record<string, string> = {
  "compare": "<path d=\"M4 4h7v16H4zM13 4h7v16h-7z\"/>",
  "workflow": "<path d=\"M4 4h6v5H4zM14 15h6v5h-6zM7 9v4h10v2\"/>",
  "factory": "<path d=\"M8 3h9l3 3v12H8z\"/><path d=\"M4 7v14h11\"/><path d=\"M11 10h6M11 14h4\"/>",
+ "pin": "<path d=\"M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z\"/><circle cx=\"12\" cy=\"10\" r=\"2.4\"/>",
  "camera": "<path d=\"M4 8h3l2-3h6l2 3h3v11H4z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>",
  "splitMark": "<path d=\"M4 4h7v16H4zM13 4h7v16h-7z\"/><path d=\"M6.5 4v5l1-1 1 1V4M15.5 4v5l1-1 1 1V4\"/>",
  "receipt": "<path d=\"M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z\"/><path d=\"M9 8h6M9 12h6M9 16h3\"/>",

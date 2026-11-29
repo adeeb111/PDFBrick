@@ -3,6 +3,7 @@
 export const ABOUT: Record<string, string> = {
   factory: 'Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.',
   workflow: 'Chain tools into steps, such as merge then compress then add a password, and run them on many files at once.',
+  'photo-map': 'Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG, HEIC, camera RAW), joined in the order taken. No background map, so nothing goes online.',
   'photo-details': 'Camera, lens, exposure, and when and where each photo was taken, as rows in a sheet. Photos are only read.',
   merge: 'Join several PDFs into one, in the order you choose.',
   'remove-duplicates': 'Find pages that repeat an earlier one, such as a page scanned twice, and remove them.',

@@ -23,11 +23,11 @@ const ETH: Record<number, string> = {
   0x8902: 'CFM', 0x88f7: 'PTP', 0x88e5: 'MACsec', 0x888e: 'EAPOL', 0x8863: 'PPPoE discovery', 0x8864: 'PPPoE', 0x88a8: 'S-VLAN',
   0x8100: 'VLAN', 0x9100: 'VLAN', 0x22f3: 'TRILL', 0x893a: 'IEEE 1905', 0x8035: 'RARP', 0x88b5: 'local experimental', 0x6558: 'Ethernet',
 };
-const IPP: Record<number, string> = {
+export const IPP: Record<number, string> = {
   1: 'ICMP', 2: 'IGMP', 4: 'IPv4-in-IP', 6: 'TCP', 17: 'UDP', 41: 'IPv6-in-IP', 46: 'RSVP', 47: 'GRE', 50: 'ESP', 51: 'AH', 58: 'ICMPv6',
   89: 'OSPF', 103: 'PIM', 112: 'VRRP', 115: 'L2TP', 132: 'SCTP', 137: 'MPLS-in-IP',
 };
-const PORTS: Record<number, string> = {
+export const PORTS: Record<number, string> = {
   53: 'DNS', 67: 'DHCP', 68: 'DHCP', 123: 'NTP', 161: 'SNMP', 162: 'SNMP trap', 500: 'IKE', 4500: 'NAT-T', 514: 'syslog', 646: 'LDP',
   179: 'BGP', 22: 'SSH', 23: 'Telnet', 49: 'TACACS+', 1812: 'RADIUS', 1813: 'RADIUS accounting', 1645: 'RADIUS', 1646: 'RADIUS accounting',
   830: 'NETCONF', 57400: 'gNMI', 443: 'HTTPS', 80: 'HTTP', 69: 'TFTP', 21: 'FTP', 2152: 'GTP-U', 2123: 'GTP-C', 3784: 'BFD', 4784: 'BFD multihop',

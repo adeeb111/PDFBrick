@@ -5,6 +5,7 @@ import { records, headers, LINKS } from '../packets/capread';
 import { packetBoxes, boxName, boxKind } from '../packets/boxes';
 import { signalLines } from '../packets/mobile';
 import { pfcpLine, SbiConn } from '../packets/core5g';
+import { fieldsOf, compileFilter, looksLikeFilter, readColourRules, type Fields, type ColourRule } from '../packets/dfilter';
 
 interface Row { n: number; t: number | null; len: number; orig: number; src: string; dst: string; proto: string; layers: string[]; bad: string; dir: string; ifn: number }
 interface Cap { name: string; kind: string; link: string; rows: Row[]; notes: string[]; damaged: string; drops: number; comments: number; ifaces: string[]; capped: boolean }
@@ -16,6 +17,14 @@ let picked = new Set<number>();          // packet numbers
 let anchor = -1, focus = -1, query = '';
 let view: 'lines' | 'boxes' = 'lines';
 let body: HTMLElement | null = null;
+// Wireshark display filters and colouring rules (dfilter.ts): fields are read once per packet, when first needed
+const fieldCache = new WeakMap<Row, Fields>();
+const fieldsFor = (r: Row) => { let f = fieldCache.get(r); if (!f) { f = fieldsOf(r); fieldCache.set(r, f); } return f; };
+const CKEY = 'pdfbrick.colorfilters', CON = 'pdfbrick.colorfilters.on';
+let colours: ColourRule[] = [], coloursOn = false;
+try { const t = localStorage.getItem(CKEY); if (t) colours = readColourRules(t).rules; coloursOn = localStorage.getItem(CON) === '1' && colours.length > 0; } catch { /* none kept */ }
+const colourCache = new WeakMap<Row, ColourRule | null>();
+const colourOf = (r: Row) => { if (!coloursOn) return null; let c = colourCache.get(r); if (c === undefined) { const f = fieldsFor(r); c = colours.find(x => x.test(f)) ?? null; colourCache.set(r, c); } return c; };
 
 /** Opens a capture file in Inspect ▸ Packets. */
 export async function openCapture(f: { name: string; bytes: Uint8Array }) {
@@ -87,7 +96,8 @@ export function mountPackets(el: HTMLElement) {
       <span class="pill" title="${esc(c.name)}">${esc(c.name)}</span>
       <span class="hint">${c.rows.length.toLocaleString()} packet${c.rows.length === 1 ? '' : 's'}${c.capped ? ` (first ${MAX_PACKETS.toLocaleString()})` : ''} · ${span.toFixed(3)} s · ${esc(c.link || 'no interfaces')} · ${c.kind}</span>
       <span class="grow"></span>
-      <label class="pfilter"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input data-q placeholder="Filter: 10.0.0.1 bgp vlan 100" value="${esc(query)}" spellcheck="false" autocomplete="off" aria-label="Filter packets"></label>
+      <label class="pfilter"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input data-q placeholder="Filter: 10.0.0.1 bgp, or ip.addr == 10.0.0.0/8 && tcp.port == 179" value="${esc(query)}" spellcheck="false" autocomplete="off" aria-label="Filter packets: words, or a Wireshark display filter"><span class="pfmode" aria-live="polite"></span></label>
+      <div class="menuwrap"><button class="secondary press" data-colours aria-haspopup="menu" aria-expanded="false" title="Wireshark's colouring rules for the rows">Colours</button><div class="menu pcolmenu" role="menu" hidden></div></div>
       <button class="secondary press" data-copy disabled>Copy</button>
       <button class="secondary press" data-flow disabled title="The selected packets as a call flow (ladder) in Draw: one line per address, one arrow per message">Call flow</button>
       <button class="secondary press" data-draw disabled title="The packet as boxes in Draw, ready to move, rename and save as a brick">Add to drawing</button>
@@ -108,6 +118,7 @@ export function mountPackets(el: HTMLElement) {
   const q = el.querySelector<HTMLInputElement>('[data-q]')!;
   q.oninput = () => { query = q.value; filter(); };
   el.querySelector('[data-pick]')!.addEventListener('click', choose);
+  el.querySelector('[data-colours]')!.addEventListener('click', e => colourMenu(e.currentTarget as HTMLElement));
   el.querySelector('[data-copy]')!.addEventListener('click', () => void copy());
   el.querySelector('[data-doc]')!.addEventListener('click', () => void toDocument());
   el.querySelector('[data-draw]')!.addEventListener('click', () => void toDrawing());
@@ -137,8 +148,19 @@ function choose() {
 
 function filter() {
   if (!cap || !body) return;
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  shown = words.length ? cap.rows.filter(r => { const hay = `${r.src} ${r.dst} ${r.proto} ${line(r)}`.toLowerCase(); return words.every(w => hay.includes(w)); }) : cap.rows;
+  const label = body.querySelector<HTMLElement>('.pfmode'), box = body.querySelector<HTMLElement>('.pfilter');
+  const mode = (text: string, bad: boolean, title = '') => { if (label) { label.textContent = text; label.title = title; } box?.classList.toggle('bad', bad); box?.classList.toggle('df', !!text && !bad); };
+  if (looksLikeFilter(query)) {
+    // a Wireshark display filter: one it cannot read is shown in red and the list stays as it was
+    const test = compileFilter(query);
+    if ('error' in test) { mode('Not read', true, `Not a filter PDFBrick reads: ${test.error}`); return; }
+    mode('Filter', false, 'Read as a Wireshark display filter');
+    shown = cap.rows.filter(r => test(fieldsFor(r)));
+  } else {
+    mode('', false);
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    shown = words.length ? cap.rows.filter(r => { const hay = `${r.src} ${r.dst} ${r.proto} ${line(r)}`.toLowerCase(); return words.every(w => hay.includes(w)); }) : cap.rows;
+  }
   body.querySelector<HTMLElement>('.pspace')!.style.height = `${shown.length * ROW_H}px`;
   paint();
 }
@@ -147,8 +169,8 @@ function paint() {
   if (!body) return;
   const scroll = body.querySelector<HTMLElement>('.pscroll')!, space = body.querySelector<HTMLElement>('.pspace')!;
   const first = Math.max(0, Math.floor(scroll.scrollTop / ROW_H) - 10), last = Math.min(shown.length, first + Math.ceil(scroll.clientHeight / ROW_H) + 20);
-  space.innerHTML = shown.length ? shown.slice(first, last).map((r, k) => `<div class="prow${picked.has(r.n) ? ' on' : ''}${r.bad || /cut short|not read\)|below/.test(line(r)) ? ' warn' : ''}" role="row" aria-selected="${picked.has(r.n)}" data-n="${r.n}" style="top:${(first + k) * ROW_H}px">
-      <span>${r.n}</span><span>${secs(r.t)}</span><span title="${esc(r.src)}">${esc(r.src)}</span><span title="${esc(r.dst)}">${esc(r.dst)}</span><span>${esc(r.proto)}</span><span>${r.orig}</span><span title="${esc(line(r))}">${esc(brief(r))}</span></div>`).join('')
+  space.innerHTML = shown.length ? shown.slice(first, last).map((r, k) => { const c = picked.has(r.n) ? null : colourOf(r); return `<div class="prow${picked.has(r.n) ? ' on' : ''}${r.bad || /cut short|not read\)|below/.test(line(r)) ? ' warn' : ''}" role="row" aria-selected="${picked.has(r.n)}" data-n="${r.n}" style="top:${(first + k) * ROW_H}px${c ? `;background:${c.bg};color:${c.fg}` : ''}"${c ? ` title="${esc(c.name)}"` : ''}>
+      <span>${r.n}</span><span>${secs(r.t)}</span><span title="${esc(r.src)}">${esc(r.src)}</span><span title="${esc(r.dst)}">${esc(r.dst)}</span><span>${esc(r.proto)}</span><span>${r.orig}</span><span title="${esc(line(r))}">${esc(brief(r))}</span></div>`; }).join('')
     : `<p class="hint pnone">No packets match “${esc(query)}”.</p>`;
   const n = picked.size;
   body.querySelector<HTMLButtonElement>('[data-copy]')!.disabled = !n;
@@ -275,4 +297,42 @@ async function toCallFlow() {
   await placeClip({ kind: 'pdfbrick-drawing', page: p }, picked.size > MAX
     ? `The first ${MAX} packets are drawn as a call flow (a page holds ${MAX}). Select the rest for a second page.`
     : 'Call flow drawn, all selected. Move it, edit any label, or save it as a brick.');
+}
+
+// ---------------------------------------------------------------- colouring rules
+function colourMenu(btn: HTMLElement) {
+  const m = btn.parentElement!.querySelector<HTMLElement>('.pcolmenu')!;
+  if (!m.hidden) { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+  m.innerHTML = `${colours.length ? `<button role="menuitemcheckbox" aria-checked="${coloursOn}" data-c="toggle"><b>${coloursOn ? 'Colours on' : 'Colours off'}</b><span>${colours.length} rule${colours.length === 1 ? '' : 's'} from Wireshark</span></button>` : ''}
+    <button role="menuitem" data-c="load"><b>Load Wireshark colouring rules…</b><span>The colorfilters file (Wireshark: View ▸ Colouring Rules ▸ Export)</span></button>
+    ${colours.length ? `<button role="menuitem" data-c="forget"><b>Forget the rules</b><span>Rows go back to plain</span></button>` : ''}`;
+  m.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  const done = () => { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); };
+  const out = (e: Event) => { if (!btn.parentElement!.contains(e.target as Node)) done(); };
+  addEventListener('pointerdown', out, true);
+  m.onclick = e => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-c]')?.dataset.c; if (!k) return;
+    done();
+    if (k === 'toggle') setColours(colours, !coloursOn);
+    if (k === 'forget') { try { localStorage.removeItem(CKEY); } catch { /* none */ } setColours([], false); }
+    if (k === 'load') {
+      const input = document.createElement('input'); input.type = 'file';
+      input.onchange = async () => {
+        const f = input.files?.[0]; if (!f) return;
+        if (f.size > 256 * 1024) { toast(`${f.name} is too big to be a colouring rules file.`, 'bad'); return; }
+        const text = await f.text(), { rules, skipped } = readColourRules(text);
+        if (!rules.length) { toast(`${f.name} has no colouring rules PDFBrick reads. It should be Wireshark's colorfilters file.`, 'bad'); return; }
+        try { localStorage.setItem(CKEY, text); } catch { /* kept for this session only */ }
+        setColours(rules, true);
+        toast(`${rules.length} colouring rule${rules.length === 1 ? '' : 's'} loaded${skipped.length ? `; ${skipped.length} use filters PDFBrick does not read (${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? '…' : ''})` : ''}.`);
+      };
+      input.click();
+    }
+  };
+}
+function setColours(rules: ColourRule[], on: boolean) {
+  colours = rules; coloursOn = on && rules.length > 0;
+  try { localStorage.setItem(CON, coloursOn ? '1' : ''); } catch { /* none */ }
+  for (const r of cap?.rows ?? []) colourCache.delete(r);
+  paint();
 }
