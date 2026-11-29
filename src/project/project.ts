@@ -145,7 +145,7 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
 }
 
 /** The project packed as a .brick (zip), checked as it will be opened; null when there is nothing to save. */
-async function buildBrick(): Promise<{ name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
+async function buildBrick(): Promise<{ p: Project; name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
   const docs = controller.list();
   if (!docs.length && !project?.books.length) { toast('Open or make something first; a project holds your open files.'); return null; }
   const p = ensureProject(project?.name ?? docs[0]?.name ?? 'Project');
@@ -167,13 +167,14 @@ async function buildBrick(): Promise<{ name: string; zipped: Uint8Array; docs: n
   const pg = progress(`Packing ${p.name}.brick…`, false);
   const packed = await pack(files).finally(() => pg.done());
   if ('error' in packed) { toast(`The project was not saved: ${packed.error}. Your open files are unchanged.`, 'bad'); return null; }
-  return { name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
+  return { p, name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
 }
 
-function savedNote(b: { docs: number; books: number; story: boolean }, what: string) {
+function savedNote(b: { p: Project; docs: number; books: number; story: boolean }, what: string) {
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
-  // project download is not the PDF itself being written, and a download can be cancelled
-  project!.savedAt = Date.now();
+  // project download is not the PDF itself being written, and a download can be cancelled. Only the project that was
+  // saved is marked saved: if it was closed, or another opened, while it was being packed, nothing else is touched.
+  if (project === b.p) b.p.savedAt = Date.now();
   refresh('chrome', 'status');
   const docs = controller.list(), unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
   toast(`${what}: ${b.docs} file${b.docs === 1 ? '' : 's'}, ${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and the story' : ''}.${unsaved ? ` ${unsaved} open file${unsaved === 1 ? ' has' : 's have'} changes not saved to ${unsaved === 1 ? 'its' : 'their'} own PDF yet.` : ''}`);

@@ -69,13 +69,13 @@ function lex(src: string): Tok[] {
   const out: Tok[] = []; let i = 0;
   while (i < src.length) {
     const c = src[i];
-    if (/\s/.test(c)) { i++; continue; }
+    if (/\s/.test(c) || c === ',') { i++; continue; }   // commas separate the items of a { set }
     if ('(){}'.includes(c)) { out.push({ k: c as '(', v: c }); i++; continue; }
     if (c === '"') { let s = '', k = i + 1; for (; k < src.length && src[k] !== '"'; k++) s += src[k] === '\\' && k + 1 < src.length ? src[++k] : src[k]; if (k >= src.length) throw new Error('a "string" is not closed'); out.push({ k: 's', v: s }); i = k + 1; continue; }
     const two = src.slice(i, i + 2);
     if (['==', '!=', '>=', '<=', '&&', '||'].includes(two)) { out.push({ k: 'op', v: two }); i += 2; continue; }
     if ('<>!~'.includes(c)) { out.push({ k: 'op', v: c }); i++; continue; }
-    const m = /^[^\s(){}"=!<>~&|]+/.exec(src.slice(i));
+    const m = /^[^\s(){}",=!<>~&|]+/.exec(src.slice(i));
     if (!m) throw new Error(`"${c}" was not expected`);
     out.push({ k: ['eq', 'ne', 'gt', 'lt', 'ge', 'le', 'contains', 'matches', 'and', 'or', 'not', 'in'].includes(m[0].toLowerCase()) ? 'op' : 'w', v: OPS.includes(m[0].toLowerCase()) ? m[0].toLowerCase() : m[0] });
     i += m[0].length;
@@ -93,30 +93,50 @@ const v6 = (s: string) => {
   return [...head, ...mid, ...tail].map(x => x.replace(/^0+(?=.)/, '')).join(':');
 };
 
-/** One comparison: field op value. Address fields take subnets; == matches when any value of the field does, != when none does. */
-function compare(field: string, op: string, raw: string, isString: boolean): Test {
+/** An IPv6 address as a number, or null. */
+const v6n = (s: string): bigint | null => {
+  if (!s.includes(':') || !/^[0-9a-f:]+$/i.test(s)) return null;
+  const g = v6(s).split(':');
+  if (g.length !== 8 || g.some(x => !/^[0-9a-f]{1,4}$/i.test(x))) return null;
+  return g.reduce((a, x) => (a << 16n) + BigInt(parseInt(x, 16)), 0n);
+};
+
+/** Whether one value of a field passes `op raw`. Address fields take subnets (IPv4 and IPv6). */
+function matcher(field: string, op: string, raw: string, isString: boolean): (v: V) => boolean {
   const o = ({ eq: '==', ne: '!=', gt: '>', lt: '<', ge: '>=', le: '<=', matches: '~' } as Record<string, string>)[op] ?? op;
-  let one: (v: V) => boolean;
-  const cidr = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(raw);
-  if (o === 'contains') { const want = raw.toLowerCase(); one = v => String(v).toLowerCase().includes(want); }
-  else if (o === '~') { let re: RegExp; try { re = new RegExp(raw, 'i'); } catch { throw new Error(`${raw} is not a pattern this reads`); } one = v => re.test(String(v)); }
-  else if (cidr && (o === '==' || o === '!=')) {
-    const base = ip4(cidr[1])!, bits = Number(cidr[2]); if (bits > 32) throw new Error(`/${bits} is not a subnet`);
+  const cidr4 = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(raw), cidr6 = /^([0-9a-f:]+)\/(\d{1,3})$/i.exec(raw);
+  if (o === 'contains') { const want = raw.toLowerCase(); return v => String(v).toLowerCase().includes(want); }
+  if (o === '~') { let re: RegExp; try { re = new RegExp(raw, 'i'); } catch { throw new Error(`${raw} is not a pattern this reads`); } return v => re.test(String(v)); }
+  if (cidr4 && (o === '==' || o === '!=')) {
+    const base = ip4(cidr4[1]), bits = Number(cidr4[2]);
+    if (base === null || bits > 32) throw new Error(`${raw} is not a subnet`);
     const size = 2 ** (32 - bits), lo = Math.floor(base / size) * size;
-    one = v => { const x = ip4(String(v)); return x !== null && x >= lo && x < lo + size; };
-  } else if (!isString && num(raw) !== null) {
-    const n = num(raw)!;
-    const cmp = { '==': (a: number) => a === n, '!=': (a: number) => a === n, '>': (a: number) => a > n, '<': (a: number) => a < n, '>=': (a: number) => a >= n, '<=': (a: number) => a <= n }[o];
-    if (!cmp) throw new Error(`${op} cannot compare numbers`);
-    one = v => typeof v === 'number' ? cmp(v) : num(String(v)) !== null && cmp(num(String(v))!);
-  } else {
-    if (!['==', '!='].includes(o)) throw new Error(`${op} needs a number`);
-    const want = field.startsWith('ipv6') ? v6(raw) : raw.toLowerCase();
-    one = v => (field.startsWith('ipv6') ? v6(String(v)) : String(v).toLowerCase()) === want;
+    return v => { const x = ip4(String(v)); return x !== null && x >= lo && x < lo + size; };
   }
-  // a protocol with contains / matches looks in that packet's header lines, as long as it carries the protocol
-  const vals = (f: Fields) => f.get(field) ?? ((o === 'contains' || o === '~') && (f.get('_protos') ?? []).includes(field) ? f.get('frame') ?? [] : []);
-  return o === '!=' ? f => f.has(field) && !vals(f).some(one) : f => vals(f).some(one);
+  if (cidr6 && cidr6[1].includes(':') && (o === '==' || o === '!=')) {
+    const base = v6n(cidr6[1]), bits = Number(cidr6[2]);
+    if (base === null || bits > 128) throw new Error(`${raw} is not a subnet`);
+    const shift = BigInt(128 - bits), want = base >> shift;
+    return v => { const x = v6n(String(v)); return x !== null && x >> shift === want; };
+  }
+  if (!isString && num(raw) !== null) {
+    const n = num(raw)!;
+    const cmp = ({ '==': (a: number) => a === n, '!=': (a: number) => a === n, '>': (a: number) => a > n, '<': (a: number) => a < n, '>=': (a: number) => a >= n, '<=': (a: number) => a <= n } as Record<string, (a: number) => boolean>)[o];
+    if (!cmp) throw new Error(`${op} cannot compare numbers`);
+    return v => (typeof v === 'number' ? cmp(v) : num(String(v)) !== null && cmp(num(String(v))!));
+  }
+  if (!['==', '!='].includes(o)) throw new Error(`${op} needs a number`);
+  const want = field.startsWith('ipv6') ? v6(raw) : raw.toLowerCase();
+  return v => (field.startsWith('ipv6') ? v6(String(v)) : String(v).toLowerCase()) === want;
+}
+
+/** The values a test looks at: the field's own, or, for a protocol with contains / matches, its packet's header lines. */
+const valuesOf = (f: Fields, field: string, o: string) => f.get(field) ?? ((o === 'contains' || o === '~' || o === 'matches') && (f.get('_protos') ?? []).includes(field) ? f.get('frame') ?? [] : []);
+
+/** One comparison: == matches when any value of the field does, != when the field is there and none does. */
+function compare(field: string, op: string, raw: string, isString: boolean): Test {
+  const one = matcher(field, op, raw, isString), neg = op === '!=' || op === 'ne';
+  return neg ? f => f.has(field) && !valuesOf(f, field, op).some(one) : f => valuesOf(f, field, op).some(one);
 }
 
 /** A filter, read: a test for packets, or what is wrong with it. */
@@ -140,7 +160,17 @@ export function compileFilter(src: string): Test | { error: string } {
     if (isOp('in')) {
       i++; if (t[i]?.k !== '{') throw new Error('in needs a list in { }'); i++;
       const tests: Test[] = [];
-      while (t[i] && t[i].k !== '}') { const { v, s } = value(); const r = /^(\S+)\.\.(\S+)$/.exec(v); tests.push(r ? (f => compare(field, '>=', r[1], false)(f) && compare(field, '<=', r[2], false)(f)) : compare(field, '==', v, s)); }
+      while (t[i] && t[i].k !== '}') {
+        const { v, s } = value(), r = /^(.+?)\.\.(.+)$/.exec(v);
+        if (r) {
+          // a range: one value of the field inside both ends (ports 22 and 443 are not "in 80..90")
+          const lo = num(r[1]), hi = num(r[2]);
+          if (lo === null || hi === null) throw new Error(`${v} is not a range of numbers`);
+          if (lo > hi) throw new Error(`${v} runs backwards`);
+          const inside = (x: V) => { const n = typeof x === 'number' ? x : num(String(x)); return n !== null && n >= lo && n <= hi; };
+          tests.push(f => (f.get(field) ?? []).some(inside));
+        } else tests.push(compare(field, '==', v, s));
+      }
       if (t[i]?.k !== '}') throw new Error('a { is not closed'); i++;
       return f => tests.some(tt => tt(f));
     }

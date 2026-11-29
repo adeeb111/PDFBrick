@@ -79,6 +79,13 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
   const out = await PDFDocument.create();
   for (const d of docs) {
     const src = await PDFDocument.load(d, { ignoreEncryption: true, updateMetadata: false });
+    // form fields are drawn into the pages (filled values stay visible and print in any reader): fields of several
+    // files cannot share one form safely (two files may both have a "Name" field). The fillable originals are in
+    // the attached project, unchanged.
+    try {
+      const form = src.getForm();
+      if (form.getFields().length) { try { form.updateFieldAppearances(); } catch { /* keeps the appearances it has */ } form.flatten(); }
+    } catch { /* a form pdf-lib cannot read: the pages are copied as they are */ }
     (await out.copyPages(src, src.getPageIndices())).forEach(pp => out.addPage(pp));
   }
   // a project of workbooks only still needs a page: it says what is inside

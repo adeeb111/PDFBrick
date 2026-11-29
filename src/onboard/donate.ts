@@ -16,6 +16,7 @@ export function openDonate() {
     <div class="dn-amts">${AMOUNTS.map(([a, w]) => `<button class="dn-amt press" data-amt="${a}"><b>$${a}</b><span>${w}</span></button>`).join('')}
       <button class="dn-amt dn-other press" data-amt=""><b>Other</b><span>Your amount</span></button></div>
     <p class="hint">Through PayPal, in Canadian dollars. PDFBrick stays free either way.</p>
+    <div class="dn-fail" role="alert" hidden><p></p><button class="secondary press" data-copy>Copy link</button></div>
     <div class="row"><button class="secondary press" data-x>Close</button></div>
   </div>`;
   document.body.append(wrap);
@@ -25,8 +26,26 @@ export function openDonate() {
   wrap.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t === wrap || t.closest('[data-x]')) { close(); return; }
-    const b = t.closest<HTMLElement>('[data-amt]');
-    if (b) { void openLink(b.dataset.amt ? `${PAYPAL}/${b.dataset.amt}CAD` : PAYPAL); close(); }
+    if (t.closest('[data-copy]')) {
+      const url = wrap.dataset.url ?? PAYPAL;
+      void navigator.clipboard?.writeText(url).then(() => { fail.querySelector('p')!.textContent = 'Link copied. Paste it into your browser.'; }, () => { fail.querySelector('p')!.textContent = url; });
+      return;
+    }
+    const b = t.closest<HTMLButtonElement>('[data-amt]');
+    if (!b || b.disabled) return;
+    // the card closes only once the browser has opened; if it could not, it says so and offers the link instead
+    const url = b.dataset.amt ? `${PAYPAL}/${b.dataset.amt}CAD` : PAYPAL;
+    wrap.dataset.url = url;
+    amts.forEach(x => { x.disabled = true; });
+    fail.hidden = true;
+    void openLink(url).then(close, (e: unknown) => {
+      amts.forEach(x => { x.disabled = false; });
+      const why = String(e instanceof Error ? e.message : e ?? '').replace(/^The browser could not be opened:?\s*/i, '').replace(/\.$/, '');
+      fail.querySelector('p')!.textContent = `The browser could not be opened${why ? ` (${why})` : ''}. Try again, or copy the link and paste it into your browser.`;
+      fail.hidden = false;
+      b.focus();
+    });
   });
+  const fail = wrap.querySelector<HTMLElement>('.dn-fail')!, amts = [...wrap.querySelectorAll<HTMLButtonElement>('[data-amt]')];
   wrap.querySelector<HTMLElement>('[data-amt="10"]')!.focus();
 }
