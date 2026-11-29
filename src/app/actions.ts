@@ -44,6 +44,14 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { (await import('../workspaces/packets')).openCapture(f); continue; }
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
     if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
+    // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
+    if (/\.pdf$/i.test(f.name)) {
+      const pr = await import('../project/project');
+      if (pr.carriesProject(f.bytes)) {
+        const brick = await pr.projectInPdf(f.bytes);
+        if (brick && confirm(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick); continue; }
+      }
+    }
     try {
       // a locked PDF (tax forms often are: anyone may open them, but printing or changing is limited by an owner
       // password) is opened as an unlocked working copy, as other readers open it; one that needs a password to open

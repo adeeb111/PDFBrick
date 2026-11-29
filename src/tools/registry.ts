@@ -10,6 +10,7 @@ export const TOOLS: ToolDef[] = [
   // Automate
   t({ id: 'factory', label: 'Document Factory', group: 'automate', icon: 'factory', keywords: ['mail merge', 'letters', 'invoices', 'certificates', 'labels', 'spreadsheet', 'placeholders', 'fill'], load: () => import('./automate/factory') }),
   t({ id: 'workflow', label: 'Workflow Studio', group: 'automate', icon: 'workflow', keywords: ['batch', 'automate', 'chain', 'many files', 'action'], needsDocument: false, load: () => import('./automate/workflow') }),
+  t({ id: 'photo-map', label: 'Photos on a map', group: 'convert', icon: 'pin', keywords: ['gps', 'location', 'where', 'trip', 'raw', 'heic', 'exif', 'places', 'travel'], needsDocument: false, load: () => import('./convert/photo-map') }),
   t({ id: 'photo-details', label: 'Photo details', group: 'convert', icon: 'camera', pack: 'packMedia', keywords: ['exif', 'camera', 'gps', 'metadata', 'when taken', 'lens'], needsDocument: false, load: () => import('./convert/photo-details') }),
   // Organize
   t({ id: 'merge', label: 'Merge PDF', group: 'organize', icon: 'merge', keywords: ['combine', 'join', 'append'], load: () => import('./organize/merge') }),

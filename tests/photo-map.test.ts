@@ -1,0 +1,55 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { readPhotoExif } from '../src/formats/exif';
+import { photoMapClip, placeOf } from '../src/formats/photo-map';
+
+const jpeg = new Uint8Array(readFileSync('tests/fixtures/photos/sydney.jpg'));
+const tiffOf = (b: Uint8Array) => { for (let i = 0; i < b.length - 6; i++) if (String.fromCharCode(...b.subarray(i, i + 6)) === 'Exif\0\0') return b.subarray(i + 6); throw new Error('no exif'); };
+const cat = (...parts: (Uint8Array | string)[]) => { const bs = parts.map(p => (typeof p === 'string' ? new TextEncoder().encode(p) : p)); const o = new Uint8Array(bs.reduce((n, b) => n + b.length, 0)); let k = 0; for (const b of bs) { o.set(b, k); k += b.length; } return o; };
+
+/** A little-endian TIFF whose first IFD is a GPS IFD (as in a Canon CR3 CMT4 box). */
+function gpsTiff(lat: number, lon: number): Uint8Array {
+  const rats = (x: number) => [Math.floor(x), 1, Math.floor((x % 1) * 60), 1, Math.round((((x % 1) * 60) % 1) * 60 * 100), 100];
+  const b = new ArrayBuffer(200), v = new DataView(b);
+  v.setUint16(0, 0x4949, true); v.setUint16(2, 42, true); v.setUint32(4, 8, true);
+  v.setUint16(8, 4, true);
+  const ent = (i: number, tag: number, type: number, count: number, val: number) => { const o = 10 + i * 12; v.setUint16(o, tag, true); v.setUint16(o + 2, type, true); v.setUint32(o + 4, count, true); v.setUint32(o + 8, val, true); };
+  ent(0, 1, 2, 2, 0x4e); ent(1, 2, 5, 3, 100); ent(2, 3, 2, 2, 0x57); ent(3, 4, 5, 3, 124);
+  rats(lat).forEach((n, i) => v.setUint32(100 + i * 4, n, true)); rats(lon).forEach((n, i) => v.setUint32(124 + i * 4, n, true));
+  return new Uint8Array(b);
+}
+
+describe('photos on a map', () => {
+  it('reads the place and time from a JPEG', () => {
+    const e = readPhotoExif(jpeg);
+    expect(placeOf(e.Place)).toEqual([expect.closeTo(-33.8568, 3), expect.closeTo(151.2153, 3)]);
+    expect(e.Taken).toBe('2026-07-01 09:12:05');
+  });
+  it('finds the EXIF inside HEIC-style and CR3-style files', () => {
+    const heic = cat('\0\0\0\x18ftypheic', new Uint8Array(300), '\0\0\0\x06Exif\0\0', tiffOf(jpeg));
+    expect(placeOf(readPhotoExif(heic).Place)?.[0]).toBeCloseTo(-33.8568, 3);
+    const cr3 = cat('\0\0\0\x18ftypcrx ', new Uint8Array(40), '\0\0\0\0CMT1', tiffOf(jpeg), '\0\0\0\0CMT4', gpsTiff(45.4236, 75.7009));
+    const e = readPhotoExif(cr3), at = placeOf(e.Place)!;
+    expect(at[0]).toBeCloseTo(45.4236, 3); expect(at[1]).toBeCloseTo(-75.7009, 3);
+  });
+  it('treats 0, 0 and nonsense as no place', () => {
+    expect(placeOf('0.000000, 0.000000')).toBeNull();
+    expect(placeOf('95, 10')).toBeNull();
+    expect(placeOf(undefined)).toBeNull();
+  });
+  it('draws the photos in the order taken, apart from each other', () => {
+    const spots = [
+      { name: 'b.jpg', lat: 45.425, lon: -75.699, taken: '2026-07-01 09:40:30', thumb: 'data:image/jpeg;base64,AA', tw: 192, th: 144 },
+      { name: 'a.jpg', lat: 45.4236, lon: -75.7009, taken: '2026-07-01 09:12:05', thumb: 'data:image/jpeg;base64,AA', tw: 192, th: 144 },
+      { name: 'c.jpg', lat: 45.42501, lon: -75.69901, taken: '2026-07-01 09:41:00' },
+    ];
+    const { clip, note } = photoMapClip('Walk', spots, ['x.jpg']);
+    const p = (clip as { page: { pics: { x: number; y: number; w: number; h: number }[]; texts: { text: string }[]; boxes: { icon?: string }[] } }).page;
+    expect(p.pics).toHaveLength(2);
+    expect(p.boxes.some(b => b.icon === 'camera')).toBe(true);           // no picture: a camera mark
+    expect(p.texts.map(t => t.text)).toContain('1 · 09:12');
+    expect(note).toMatch(/3 photos placed; 1 had no place/);
+    const [a, b] = p.pics;
+    expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+  });
+});

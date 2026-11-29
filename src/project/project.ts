@@ -144,9 +144,10 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
   });
 }
 
-export async function saveProject() {
+/** The project packed as a .brick (zip), checked as it will be opened; null when there is nothing to save. */
+async function buildBrick(): Promise<{ name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
   const docs = controller.list();
-  if (!docs.length && !project?.books.length) { toast('Open or make something first; a project holds your open files.'); return; }
+  if (!docs.length && !project?.books.length) { toast('Open or make something first; a project holds your open files.'); return null; }
   const p = ensureProject(project?.name ?? docs[0]?.name ?? 'Project');
   const { commitDrawings } = await import('../draw/commit');
   const files: Record<string, Uint8Array> = {};
@@ -165,16 +166,38 @@ export async function saveProject() {
   const { progress } = await import('../app/progress');
   const pg = progress(`Packing ${p.name}.brick…`, false);
   const packed = await pack(files).finally(() => pg.done());
-  if ('error' in packed) { toast(`The project was not saved: ${packed.error}. Your open files are unchanged.`, 'bad'); return; }
-  const zipped = packed.zipped;
-  download(`${p.name}.brick`, zipped, 'application/zip');
+  if ('error' in packed) { toast(`The project was not saved: ${packed.error}. Your open files are unchanged.`, 'bad'); return null; }
+  return { name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
+}
+
+function savedNote(b: { docs: number; books: number; story: boolean }, what: string) {
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
   // project download is not the PDF itself being written, and a download can be cancelled
-  p.savedAt = Date.now();
+  project!.savedAt = Date.now();
   refresh('chrome', 'status');
-  const unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
-  toast(`Project saved: ${manifest.docs.length} file${manifest.docs.length === 1 ? '' : 's'}, ${manifest.books.length} workbook${manifest.books.length === 1 ? '' : 's'}${manifest.story ? ' and the story' : ''}.${unsaved ? ` ${unsaved === 1 ? 'One file has' : `${unsaved} files have`} changes that are in the project but not saved to the file itself.` : ''}`);
+  const docs = controller.list(), unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
+  toast(`${what}: ${b.docs} file${b.docs === 1 ? '' : 's'}, ${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and the story' : ''}.${unsaved ? ` ${unsaved} open file${unsaved === 1 ? ' has' : 's have'} changes not saved to ${unsaved === 1 ? 'its' : 'their'} own PDF yet.` : ''}`);
 }
+
+export async function saveProject() {
+  const b = await buildBrick(); if (!b) return;
+  download(`${b.name}.brick`, b.zipped, 'application/zip');
+  savedNote(b, 'Project saved');
+}
+
+export async function saveProjectPdf() {
+  const b = await buildBrick(); if (!b) return;
+  const { progress } = await import('../app/progress');
+  const pg = progress(`Putting ${b.name} into one PDF…`, false);
+  try {
+    const { projectPdf } = await import('./manifest');
+    download(`${b.name}.pdf`, await projectPdf(b.name, b.zipped, b.order.map(f => b.files[f]), `${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and a story' : ''}`), 'application/pdf');
+  } catch (e) { toast(`The project PDF was not made: ${(e as Error).message}. Your open files are unchanged.`, 'bad'); return; }
+  finally { pg.done(); }
+  savedNote(b, 'Project saved inside a PDF');
+}
+
+export { carriesProject, projectInPdf } from './manifest';
 
 export async function openProject(file: { name: string; bytes: Uint8Array }) {
   const no = (why: string) => toast(`${file.name} could not be opened: ${why}.`, 'bad');
