@@ -46,7 +46,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad');
     }
   }
-  if (list.length && list.every(f => /\.(pcap|pcapng|cap|ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt|vsdx|stl|obj|glb|dxf|dcm|dicom|ipynb|parquet|eml|mbox)$/i.test(f.name))) return;
+  if (list.length && list.every(f => /\.(pcap|pcapng|cap|ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt|vsdx|stl|obj|glb|dxf|dcm|dicom|ipynb|parquet|eml|mbox|psd|psb|cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f|sav|zsav|dta|mobi|azw|azw3|prc)$/i.test(f.name))) return;
   if (list.length) { state.workspace = state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
 }
 

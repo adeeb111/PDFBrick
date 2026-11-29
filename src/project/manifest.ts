@@ -1,0 +1,54 @@
+// A .brick project file checked before anything in it is used: its size and parts before unpacking (no zip bombs),
+// and its contents list (manifest) field by field. Kept apart from the project engine so it can be tested alone.
+import { unzipSync } from 'fflate';
+
+export const MAX_ENTRY = 256 * 1024 * 1024;
+const MAX_TOTAL = 1024 * 1024 * 1024, MAX_DOCS = 100, MAX_BOOKS = 50;
+
+/** What is wrong with a project file, or null: names, counts and the declared unpacked sizes, before unpacking. */
+export function checkArchive(bytes: Uint8Array): string | null {
+  let total = 0, count = 0, bad: string | null = null;
+  try {
+    unzipSync(bytes, { filter: f => {
+      count++; total += f.originalSize;
+      if (count > MAX_DOCS + MAX_BOOKS + 8) bad = 'it holds too many parts';
+      else if (f.originalSize > MAX_ENTRY) bad = 'one of its parts is too big';
+      else if (total > MAX_TOTAL) bad = 'it unpacks to more than 1 GB';
+      // a tiny part claiming a huge size: a zip bomb, not a project
+      else if (f.originalSize > 1024 * 1024 && f.size > 0 && f.originalSize / f.size > 1000) bad = 'one of its parts is packed suspiciously tightly';
+      return false;
+    } });
+  } catch { return 'it is not a zip file'; }
+  return bad;
+}
+
+type Manifest = { app: string; kind: 'project'; v: number; name: string; docs: { file: string; name: string }[]; books: { id: string; name: string; file: string }[]; story: string };
+/** The manifest as this version reads it: right kind, a version it knows, and every list and name the right type. */
+export function readManifest(raw: unknown): Manifest | string {
+  if (!raw || typeof raw !== 'object') return 'its contents list is missing';
+  const m = raw as Record<string, unknown>;
+  if (m.kind !== 'project') return 'it is not a PDFBrick project';
+  if (m.app !== undefined && m.app !== 'PDFBrick') return 'it was made by another program';
+  const v = typeof m.v === 'number' ? m.v : 1;
+  if (!Number.isInteger(v) || v < 1) return 'its version is not valid';
+  if (v > 1) return `it was saved by a newer PDFBrick (project version ${v}); update PDFBrick to open it`;
+  const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : null);
+  const docs = Array.isArray(m.docs) ? m.docs : m.docs === undefined ? [] : null;
+  const books = Array.isArray(m.books) ? m.books : m.books === undefined ? [] : null;
+  if (!docs || !books) return 'its contents list is damaged';
+  if (docs.length > MAX_DOCS || books.length > MAX_BOOKS) return 'it lists too many files';
+  const out: Manifest = { app: 'PDFBrick', kind: 'project', v, name: str(m.name, 120) ?? '', docs: [], books: [], story: str(m.story, 40) ?? '' };
+  for (const d of docs) {
+    const file = str((d as Record<string, unknown>)?.file, 40), name = str((d as Record<string, unknown>)?.name, 200);
+    if (!file || !/^docs\/\d+\.pdf$/.test(file)) return 'a file in its list is not valid';
+    out.docs.push({ file, name: name || 'Document.pdf' });
+  }
+  for (const b of books) {
+    const r = b as Record<string, unknown>, file = str(r?.file, 80), id = str(r?.id, 40)?.replace(/[^\w-]/g, '');
+    if (!file || !/^books\/[\w-]+\.json$/.test(file) || !id) return 'a workbook in its list is not valid';
+    out.books.push({ id, name: str(r.name, 120) || 'Workbook', file });
+  }
+  if (out.story && out.story !== 'story.json') return 'its story entry is not valid';
+  return out;
+}
+

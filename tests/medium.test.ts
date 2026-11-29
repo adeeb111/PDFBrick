@@ -111,3 +111,55 @@ describe('Parquet', () => {
     await expect(readParquet(new Uint8Array(40))).rejects.toThrow(/not a Parquet/);
   });
 });
+
+import { readPsd } from '../src/formats/psd';
+import { jpegsIn } from '../src/formats/raw';
+import { readTiffExif } from '../src/formats/exif';
+import { readSav, readDta } from '../src/formats/stats';
+import { readMobi, palmdoc } from '../src/formats/mobi';
+
+describe('Photoshop', () => {
+  it('reads the flattened picture and the layer names, top first', () => {
+    const p = readPsd(F('poster.psd'));
+    expect(p).toMatchObject({ w: 40, h: 30, mode: 'RGB', depth: 8, layers: ['Title text', 'Background'] });
+    expect(Array.from(p.rgba!.subarray(0, 4))).toEqual([200, 60, 30, 255]);
+    expect(() => readPsd(new Uint8Array(40))).toThrow(/not a Photoshop/);
+  });
+});
+
+describe('Camera RAW', () => {
+  it('finds the preview JPEG inside and the camera from the TIFF header', () => {
+    const b = F('photo.nef'), j = jpegsIn(b);
+    expect(j.length).toBe(1);
+    expect([b[j[0].at], b[j[0].at + 1], b[j[0].at + j[0].len - 2], b[j[0].at + j[0].len - 1]]).toEqual([0xFF, 0xD8, 0xFF, 0xD9]);
+    expect(readTiffExif(b)).toMatchObject({ 'Camera make': 'TestCam', 'Camera model': 'Model X1' });
+  });
+});
+
+describe('SPSS and Stata', () => {
+  for (const [n, read] of [['survey.sav', readSav], ['survey.zsav', readSav], ['survey.dta', readDta]] as const) {
+    it(`reads ${n} with names, labels, missing values and dates`, () => {
+      const d = read(F(n));
+      expect(d.total).toBe(4);
+      expect(d.rows[0]).toEqual(['id', 'site', 'rating', 'visited']);
+      expect(d.rows[1]).toEqual(['1', 'Ottawa', '5', '2026-11-01']);
+      expect(d.rows[4][2]).toBe('');                                   // the missing rating
+      expect(d.vars.map(v => v.label)).toEqual(['Answer number', 'Where', 'Rating out of 5', 'Day visited']);
+      if (/sav$/.test(n)) expect(d.vars[2].values).toBe('1 = Poor; 3 = Fair; 5 = Great');
+    });
+  }
+  it('refuses a file that is not SPSS', () => { expect(() => readSav(new TextEncoder().encode('PK' + ' '.repeat(200)))).toThrow(/not an SPSS/); });
+});
+
+describe('MOBI', () => {
+  it('reads the title and text, without page breaks', () => {
+    const m = readMobi(F('book.mobi'));
+    expect(m.title).toBe('A Small Book');
+    expect(m.html).toContain('<h1>Chapter one</h1>');
+    expect(m.html).not.toContain('mbp:');
+  });
+  it('unpacks PalmDOC back-references and spaces', () => {
+    // "abcabc": 3 literals then a copy of 3 from 3 back; 0xE1 is " a"
+    expect(new TextDecoder().decode(palmdoc(Uint8Array.from([0x61, 0x62, 0x63, 0x80, 0x18, 0xE1])))).toBe('abcabc a');
+  });
+});

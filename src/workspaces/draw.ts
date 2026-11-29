@@ -87,7 +87,8 @@ export function mountDraw(el: HTMLElement) {
         <div class="menu" role="menu" data-menu="export" hidden>
           <button role="menuitem" data-export="svg"><b>SVG picture</b><span>Sharp at any size</span></button>
           <button role="menuitem" data-export="png"><b>PNG picture</b><span>For chat and email</span></button>
-          <button role="menuitem" data-export="drawio"><b>draw.io file</b><span>Opens in diagrams.net and Visio importers</span></button></div></div>
+          <button role="menuitem" data-export="drawio"><b>draw.io file</b><span>Opens in diagrams.net and Visio importers</span></button>
+          <button role="menuitem" data-look><b>Picture in a look…</b><span>Pencil, Whiteboard, Blueprint, Chalkboard and more</span></button></div></div>
       <button class="tool press" data-act="present" title="Present this page (Tab hides notes, arrows change page, Esc ends)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>Present</button>
     </div>
     <div class="body">
@@ -109,6 +110,7 @@ export function mountDraw(el: HTMLElement) {
     if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
     if (b.hasAttribute('data-mermaid')) { closeMenus(); void askMermaid(); return; }
     if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio'); return; }
+    if (b.dataset.look !== undefined) { closeMenus(); void import('../draw/look-dialog').then(m => m.openLooks(page(), pageW, pageH, (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, ''))); return; }
     if (b.dataset.brick) { closeMenus(); void insertBrick(b.dataset.brick); return; }
     if (b.dataset.brickDel) { void removeBrick(b.dataset.brickDel); return; }
     if (b.dataset.act === 'brick-save') { closeMenus(); void saveSelectionAsBrick(); return; }

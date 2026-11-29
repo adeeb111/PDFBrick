@@ -2,12 +2,26 @@
 // opens and again before it is saved back, so nothing is lost silently.
 import { unzipSync, strFromU8 } from 'fflate';
 
+// Keyed by the open document's id (two files of the same name keep their own warnings); a spreadsheet, which is not an
+// open document, by "sheet:" and its name
 const byDoc = new Map<string, string[]>();
+/** What we say when the file could not be looked into: never "nothing will be lost" by default. */
+export const UNCHECKED = 'parts PDFBrick could not check';
+// the XML read to look for tracked changes, animations and the like: at most this much in all, 16 MB per part
+const PEEK_PART = 16 * 1024 * 1024, PEEK_ALL = 96 * 1024 * 1024, MAX_PARTS = 5000;
 
 export function officeLosses(name: string, bytes: Uint8Array): string[] {
   const names: string[] = [], peek = /^(word\/document\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml)$/;
-  let files: Record<string, Uint8Array>;
-  try { files = unzipSync(bytes, { filter: f => { names.push(f.name); return peek.test(f.name); } }); } catch { return []; }
+  let files: Record<string, Uint8Array>, budget = PEEK_ALL, over = false;
+  try {
+    files = unzipSync(bytes, { filter: f => {
+      if (names.length >= MAX_PARTS) { over = true; return false; }
+      names.push(f.name);
+      if (!peek.test(f.name)) return false;
+      if (f.originalSize > PEEK_PART || f.originalSize > budget) { over = true; return false; }
+      budget -= f.originalSize; return true;
+    } });
+  } catch { return [UNCHECKED]; }
   const has = (re: RegExp) => names.some(n => re.test(n));
   const inside = (re: RegExp, tag: RegExp) => Object.entries(files).some(([n, b]) => re.test(n) && tag.test(strFromU8(b)));
   const out: string[] = [];
@@ -32,15 +46,17 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (inside(/^xl\/worksheets\//, /<conditionalFormatting\b/)) out.push('conditional formatting');
     if (inside(/^xl\/worksheets\//, /<dataValidations\b/)) out.push('data validation');
   }
+  if (over) out.push(UNCHECKED);
   return out;
 }
 
 const list = (l: string[]) => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 export const lossNote = (name: string, l: string[]) => `${name} has ${list(l)}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.`;
 
-export function rememberLosses(docName: string, l: string[]) { if (l.length) byDoc.set(docName, l); }
+/** key: the open document's id, or "sheet:" + the spreadsheet's name. */
+export function rememberLosses(key: string, l: string[]) { if (l.length) byDoc.set(key, l); else byDoc.delete(key); }
 /** Before saving back to an Office format: true to go ahead. */
-export function okToSave(docName: string): boolean {
-  const l = byDoc.get(docName);
-  return !l || confirm(`${lossNote(docName, l)}\n\nSave anyway?`);
+export function okToSave(key: string, shownName: string): boolean {
+  const l = byDoc.get(key);
+  return !l || confirm(`${lossNote(shownName, l)}\n\nSave anyway?`);
 }

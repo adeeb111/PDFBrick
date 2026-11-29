@@ -4,6 +4,8 @@
 import { esc, $ } from './dom';
 import { icons } from '../ui/icons';
 import { isTauri, recentFiles, readPaths, clearRecent, type RecentFile } from './native';
+import { state } from './state';
+import { viewOf, ordered } from '../ui/views';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
@@ -55,7 +57,7 @@ export function mountStart(el: HTMLElement) {
       <p class="sub">Your documents. Your workspace. Your control.</p>
     </div>
     <div class="tiles" role="group" aria-label="Start something">
-      ${TILES.map(t => `<button class="stile" data-tile="${t.id}" title="${esc(t.hint)}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>`).join('')}
+      ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<button class="stile" data-tile="${t.id}" title="${esc(t.hint)}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>`).join('')}
     </div>
     <button class="lnk tpl-link" data-tpl-open>Or start from a template</button>
     ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>

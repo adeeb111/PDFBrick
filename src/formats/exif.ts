@@ -9,6 +9,13 @@ const TAGS: Record<number, string> = {
   0xa434: 'Lens', 0xa002: 'Width', 0xa003: 'Height', 0x9209: 'Flash',
 };
 
+/** Camera details from a TIFF-based file (most camera RAW files: CR2, NEF, ARW, DNG, ORF, PEF ...). */
+export function readTiffExif(b: Uint8Array): Exif {
+  const ii = b[0] === 0x49 && b[1] === 0x49, mm = b[0] === 0x4d && b[1] === 0x4d;
+  if (!ii && !mm) return {};
+  try { return tiff(b); } catch { return {}; }
+}
+
 export function readExif(b: Uint8Array): Exif {
   if (b[0] !== 0xff || b[1] !== 0xd8) throw new Error('not a JPEG');
   let i = 2;
