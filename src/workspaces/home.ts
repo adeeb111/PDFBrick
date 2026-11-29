@@ -1,6 +1,6 @@
 // Home workspace: toolbar, page thumbnails, page viewer and the search results panel.
 import { state, controller, renderer, refresh } from '../app/state';
-import { esc, $ } from '../app/dom';
+import { esc, $, toast } from '../app/dom';
 import { icons } from '../ui/icons';
 import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
@@ -13,8 +13,26 @@ let root: HTMLElement;
 let observer: IntersectionObserver | null = null;
 let thumbObserver: IntersectionObserver | null = null;
 const fitDone = new Set<string>();
+const resumed = new Set<string>();
+let marksOpen = false;
 let shownKey = '';
 let dragFrom = -1;
+
+const ICO = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const BOOK = ICO('<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/>');
+/** The reading view's bar (app/reader.ts): shown instead of the toolbar, the ribbon and the Next strip. */
+const READBAR = `<div class="readbar" role="toolbar" aria-label="Reading">
+  <button class="rbtn press" data-r="contents" aria-pressed="false" title="Contents: the PDF's bookmarks">${ICO('<path d="M4 6h16M4 12h10M4 18h13"/>')}<span>Contents</span></button>
+  <label class="rpage">Page <input data-r="page" inputmode="numeric" aria-label="Page number" size="3"> <span class="rcount"></span></label>
+  <div class="rzoom"><button class="rbtn press" data-r="out" aria-label="Zoom out" title="Zoom out (Ctrl+−)">${ICO('<path d="M6 12h12"/>')}</button><span class="rz"></span><button class="rbtn press" data-r="in" aria-label="Zoom in" title="Zoom in (Ctrl+=)">${ICO('<path d="M12 6v12M6 12h12"/>')}</button></div>
+  <button class="rbtn press" data-r="fitw" title="Fit the page's width">Fit width</button><button class="rbtn press" data-r="fitp" title="Fit the whole page">Fit page</button>
+  <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="Find in this file" aria-label="Find in this file" spellcheck="false"></label>
+  <div class="spacer"></div>
+  <div class="seg rtint" role="radiogroup" aria-label="Page tint"><button role="radio" data-tint="normal">Normal</button><button role="radio" data-tint="sepia">Sepia</button><button role="radio" data-tint="night">Night</button></div>
+  <button class="rbtn press" data-r="full" aria-label="Full screen" title="Full screen (F11)">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+  <button class="rbtn press" data-r="print" aria-label="Print" title="Print (Ctrl+P)">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
+  <button class="primary press redit" data-r="edit" title="Bring out the tools: edit, sign, fill, organise, convert">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}Edit</button>
+</div>`;
 
 const toolBtn = (id: string, icon: string, label: string, extra = '') =>
   `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
@@ -37,14 +55,17 @@ export function mountHome(el: HTMLElement) {
       ${toolBtn('tool:remove-pages', icons.trash, 'Remove')}
       ${toolBtn('tool:reverse', icons.reverse, 'Reverse')}
       <div class="sep"></div>
+      ${toolBtn('read', BOOK, 'Read', 'title="The reading view: just the pages, and Edit to come back"')}
       ${toolBtn('zoom-out', icons.zoomOut, 'Zoom out', 'title="Ctrl+−"')}
       ${toolBtn('zoom-in', icons.zoomIn, 'Zoom in', 'title="Ctrl+="')}
       <div class="sep"></div>
       ${toolBtn('sign', icons.sign, 'Sign', 'title="Sign with your finger, a pen or the mouse"')}
       ${canShareFiles() ? toolBtn('share', icons.share, 'Share', 'title="Send with Quick Share, AirDrop, email…"') : ''}
     </div>
+    ${READBAR}
     <div class="body">
       <nav class="thumbs" aria-label="Pages" tabindex="0"></nav>
+      <nav class="marks" aria-label="Contents" hidden></nav>
       <main class="viewer" tabindex="0" aria-label="Document"></main>
       <aside class="panel" aria-label="Search results" hidden></aside>
     </div>`;
@@ -63,9 +84,11 @@ export function mountHome(el: HTMLElement) {
     if (a === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
     if (a === 'redo' && state.activeDoc) controller.redo(state.activeDoc);
     if (a === 'zoom-in') setZoom(state.zoom * 1.25);
+    if (a === 'read') void import('../app/reader').then(m => m.readDoc());
     if (a === 'zoom-out') setZoom(state.zoom / 1.25);
   });
 
+  wireReadbar();
   const thumbs = $('.thumbs', root)!;
   thumbs.addEventListener('click', e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb');
@@ -170,7 +193,10 @@ function trackPage(viewer: HTMLElement) {
   for (const p of viewer.querySelectorAll<HTMLElement>('.page')) {
     if (p.getBoundingClientRect().bottom > top) { cur = Number(p.dataset.i); break; }
   }
-  if (cur !== state.currentPage) { state.currentPage = cur; refresh('status'); markCurrentThumb(); }
+  if (cur !== state.currentPage) {
+    state.currentPage = cur; refresh('status'); markCurrentThumb(); updateReadbar(); markCurrentSection();
+    if (state.activeDoc) void import('../app/reader').then(m => m.rememberPage(state.activeDoc!, cur));
+  }
 }
 
 function markCurrentThumb() {
@@ -209,7 +235,15 @@ export async function updateHome(parts: Set<string>) {
     viewer.innerHTML = pages.map((_, i) =>
       `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="Page ${i + 1}" hidden></div>`).join('');
     observeLazy(docId, rev.id);
+    // back where this file was left last time (once per opening)
+    if (!resumed.has(docId)) {
+      resumed.add(docId);
+      const { lastPage } = await import('../app/reader');
+      const at = lastPage(docId);
+      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; toast(`Back on page ${at + 1}, where you left off.`, 'ok', { label: 'Go to page 1', run: () => scrollToPage(0) }); }
+    }
     scrollToPage(state.currentPage);
+    if (marksOpen) void showMarks();
   }
   thumbs.querySelectorAll<HTMLElement>('.thumb').forEach(t => {
     const i = Number(t.dataset.i);
@@ -217,6 +251,7 @@ export async function updateHome(parts: Set<string>) {
     t.setAttribute('aria-current', String(i === state.currentPage));
   });
   drawHighlights();
+  updateReadbar();
 }
 
 function observeLazy(docId: string, revId: number) {
@@ -227,7 +262,7 @@ function observeLazy(docId: string, revId: number) {
       const url = await renderer.page(docId, i, scale);
       if (controller.current(docId).id !== revId) return;
       img.src = url; img.hidden = false;
-      if (img.parentElement?.classList.contains('page')) void textLayer(img.parentElement, docId, revId, i);
+      if (img.parentElement?.classList.contains('page')) { void textLayer(img.parentElement, docId, revId, i); void linkLayer(img.parentElement, docId, revId, i); }
     } catch { /* page skipped; it shows blank rather than breaking the view */ }
   };
   observer = new IntersectionObserver(es => es.forEach(e => {
@@ -361,4 +396,130 @@ function copyText(e: ClipboardEvent) {
   }
   e.clipboardData?.setData('text/plain', out.join(''));
   e.preventDefault();
+}
+
+
+// ---------------------------------------------------------------- reading: bar, contents, links, keys, fit
+function wireReadbar() {
+  const bar = $('.readbar', root)!;
+  bar.addEventListener('click', e => {
+    const el = e.target as HTMLElement;
+    const t = el.closest<HTMLElement>('[data-tint]')?.dataset.tint;
+    if (t) { void import('../app/reader').then(m => { m.setTint(t as 'normal'); updateReadbar(); }); return; }
+    const r = el.closest<HTMLElement>('[data-r]')?.dataset.r;
+    if (r === 'out') setZoom(state.zoom / 1.25);
+    if (r === 'in') setZoom(state.zoom * 1.25);
+    if (r === 'fitw' || r === 'fitp') fit(r === 'fitw' ? 'width' : 'page');
+    if (r === 'contents') { marksOpen = !marksOpen; void showMarks(); }
+    if (r === 'full') void import('../app/reader').then(m => m.toggleFullscreen());
+    if (r === 'print') void import('../app/print').then(m => m.printActive());
+    if (r === 'edit') { marksOpen = false; void showMarks(); void import('../app/reader').then(m => m.stopReading('edit')); }
+  });
+  const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
+  page.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !state.activeDoc) return;
+    const n = controller.current(state.activeDoc).pageCount, v = Math.round(Number(page.value));
+    if (v >= 1 && v <= n) { scrollToPage(v - 1); page.blur(); } else { page.select(); toast(`This file has pages 1 to ${n}.`); }
+  });
+  const find = bar.querySelector<HTMLInputElement>('.rsearch input')!;
+  find.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { find.value = ''; state.search.open = false; state.search.hits = []; find.blur(); refresh('search', 'pages'); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const s = state.search;
+    if (find.value === s.query && s.hits.length) gotoHit((s.active + (e.shiftKey ? s.hits.length - 1 : 1)) % s.hits.length);
+    else { s.query = find.value; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
+  });
+  if (!keysHooked) { keysHooked = true; addEventListener('keydown', pageKeys); }
+}
+let keysHooked = false;
+
+/** Page Down, Page Up, Home and End turn pages; the arrows too when the page fits across. */
+function pageKeys(e: KeyboardEvent) {
+  if (state.workspace !== 'home' || !state.activeDoc || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target as HTMLElement;
+  if (t.closest('input, textarea, select, [contenteditable="true"], .dialog, .menu, .thumbs')) return;
+  const viewer = root?.querySelector<HTMLElement>('.viewer');
+  if (!viewer) return;
+  const n = controller.current(state.activeDoc).pageCount, at = state.currentPage;
+  const across = viewer.scrollWidth <= viewer.clientWidth + 2;
+  const to = { PageDown: at + 1, PageUp: at - 1, Home: 0, End: n - 1, ...(across ? { ArrowRight: at + 1, ArrowLeft: at - 1 } : {}) }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  // the page is taken as turned at once, so a quick run of presses counts every one
+  const page = Math.max(0, Math.min(n - 1, to));
+  scrollToPage(page);
+  if (page !== state.currentPage) { state.currentPage = page; markCurrentThumb(); updateReadbar(); markCurrentSection(); refresh('status'); void import('../app/reader').then(m => m.rememberPage(state.activeDoc!, page)); }
+}
+
+function fit(kind: 'width' | 'page') {
+  const viewer = root?.querySelector<HTMLElement>('.viewer'), id = state.activeDoc;
+  const p = id ? renderer.get(id)?.doc.pages[state.currentPage] : undefined;
+  if (!viewer || !p) return;
+  const zw = (viewer.clientWidth - 40) / (p.size.width * PT), zh = (viewer.clientHeight - 40) / (p.size.height * PT);
+  setZoom(kind === 'width' ? zw : Math.min(zw, zh));
+  requestAnimationFrame(() => scrollToPage(state.currentPage));
+}
+
+function updateReadbar() {
+  const bar = root?.querySelector<HTMLElement>('.readbar');
+  if (!bar || !state.activeDoc) return;
+  const n = controller.current(state.activeDoc).pageCount;
+  const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
+  if (document.activeElement !== page) page.value = String(state.currentPage + 1);
+  bar.querySelector('.rcount')!.textContent = `of ${n}`;
+  bar.querySelector('.rz')!.textContent = `${Math.round(state.zoom * 100)}%`;
+  bar.querySelector('[data-r="contents"]')!.setAttribute('aria-pressed', String(marksOpen));
+  markCurrentSection();
+  void import('../app/reader').then(m => { const t = m.tint(); bar.querySelectorAll<HTMLElement>('[data-tint]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tint === t))); });
+}
+
+/** The PDF's bookmarks in place of the page pictures; the section being read is marked. */
+let marks: { rev: number; list: { title: string; page: number; level: number }[] } | null = null;
+async function showMarks() {
+  const nav = root?.querySelector<HTMLElement>('.marks'), thumbs = root?.querySelector<HTMLElement>('.thumbs'), id = state.activeDoc;
+  if (!nav || !thumbs) return;
+  nav.hidden = !marksOpen; thumbs.hidden = marksOpen;
+  updateReadbar();
+  if (!marksOpen || !id) return;
+  const rev = controller.current(id);
+  if (marks?.rev !== rev.id) {
+    const { readMarks } = await import('../tools/_bookmarks');
+    marks = { rev: rev.id, list: await readMarks(renderer, rev.bytes).catch(() => []) };
+  }
+  nav.innerHTML = marks.list.length
+    ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-left:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('')
+    : `<p class="hint" style="padding:10px">This PDF has no contents list (bookmarks). Tools › Edit bookmarks adds one.</p>`;
+  nav.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.mark'); const m = b && marks?.list[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page); };
+  markCurrentSection();
+}
+function markCurrentSection() {
+  const nav = root?.querySelector<HTMLElement>('.marks');
+  if (!nav || nav.hidden || !marks) return;
+  let cur = -1;
+  marks.list.forEach((m, k) => { if (m.page >= 0 && m.page <= state.currentPage && (cur < 0 || m.page >= marks!.list[cur].page)) cur = k; });
+  nav.querySelectorAll('.mark').forEach(b => b.setAttribute('aria-current', String(Number((b as HTMLElement).dataset.k) === cur)));
+}
+
+/** The PDF's own links, clickable: a page of this file jumps there, a web or mail address asks first. */
+async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: number) {
+  const l = await renderer.sync(docId, revId, controller.current(docId).bytes).catch(() => null);
+  const p = l?.doc.pages[i];
+  if (!p || p.rotation || pg.querySelector('.llayer') || controller.current(docId).id !== revId) return;
+  const links = await renderer.links(docId, i).catch(() => []);
+  if (!links.length || !pg.isConnected || pg.querySelector('.llayer')) return;
+  const k = PT * state.zoom;
+  const layer = document.createElement('div');
+  layer.className = 'llayer';
+  layer.innerHTML = links.map((a, n) => `<a href="#" class="plink" data-n="${n}" style="left:${a.x * k}px;top:${a.y * k}px;width:${a.w * k}px;height:${a.h * k}px" title="${a.page !== undefined ? `Go to page ${a.page + 1}` : esc(a.uri ?? '')}" aria-label="${a.page !== undefined ? `Go to page ${a.page + 1}` : `Link: ${esc(a.uri ?? '')}`}"></a>`).join('');
+  layer.addEventListener('click', e => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('.plink'); if (!a) return;
+    e.preventDefault();
+    const link = links[Number(a.dataset.n)];
+    if (link.page !== undefined) { scrollToPage(link.page); return; }
+    const uri = link.uri ?? '';
+    if (!/^(https?:|mailto:)/i.test(uri)) { toast('This link opens something other than a web page or email, so PDFBrick does not open it.', 'bad'); return; }
+    if (confirm(`Open this link in your browser?\n\n${uri}`)) void import('../app/native').then(m => m.openPdfLink(uri));
+  });
+  pg.append(layer);
 }

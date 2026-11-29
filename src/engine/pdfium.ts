@@ -2,8 +2,11 @@
 // writes document state. Font fallback is off so the engine makes no network calls.
 
 import { createPdfiumEngine } from '@embedpdf/engines/pdfium-worker-engine';
-import { MatchFlag, type PdfDocumentObject, type SearchResult } from '@embedpdf/models';
+import { MatchFlag, PdfAnnotationSubtype, PdfActionType, type PdfDocumentObject, type SearchResult, type PdfLinkAnnoObject } from '@embedpdf/models';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
+
+/** A link on a page, in page points: a page of this file, or a web or mail address. */
+export interface PageLink { x: number; y: number; w: number; h: number; page?: number; uri?: string }
 
 export type Engine = ReturnType<typeof createPdfiumEngine>;
 
@@ -99,6 +102,22 @@ export class Renderer {
     if (!l) return [];
     const r = await this.engine.getPageTextRuns(l.doc, l.doc.pages[index]).toPromise();
     return r.runs;
+  }
+
+  /** Links on one page, in page points: a page in this file to go to, or a web or mail address. */
+  async links(docId: string, index: number): Promise<PageLink[]> {
+    const l = this.loaded.get(docId);
+    if (!l) return [];
+    const all = await this.engine.getPageAnnotations(l.doc, l.doc.pages[index]).toPromise();
+    return (all.filter(a => a.type === PdfAnnotationSubtype.LINK) as PdfLinkAnnoObject[]).flatMap((a): PageLink[] => {
+      const t = a.target, r = a.rect;
+      const at = { x: r.origin.x, y: r.origin.y, w: r.size.width, h: r.size.height };
+      if (!t) return [];
+      if (t.type === 'destination') return [{ ...at, page: t.destination.pageIndex }];
+      if (t.action.type === PdfActionType.Goto) return [{ ...at, page: t.action.destination.pageIndex }];
+      if (t.action.type === PdfActionType.URI) return [{ ...at, uri: t.action.uri }];
+      return [];
+    });
   }
 
   private dropUrls(docId: string) {

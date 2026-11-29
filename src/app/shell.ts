@@ -157,7 +157,7 @@ export function mountShell(app: HTMLElement) {
     const mod = e.ctrlKey || e.metaKey;
     const typing = (e.target as HTMLElement).matches('input, textarea, select');
     if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void import('../search/folders').then(m => m.openFolderSearch()); }
-    else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); q.focus(); q.select(); }
+    else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); const rq = document.documentElement.hasAttribute('data-reading') ? document.querySelector<HTMLInputElement>('.readbar .rsearch input') : null; (rq ?? q).focus(); (rq ?? q).select(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); void openFiles(); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(); }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
@@ -172,6 +172,7 @@ export function mountShell(app: HTMLElement) {
 
   onRefresh(parts => {
     if (parts.has('chrome')) { renderChrome(app); viewChip(app); }
+    if (parts.has('chrome') || parts.has('workspace') || parts.has('doc')) void import('./reader').then(m => m.apply());
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
     if (state.workspace === 'home') void updateHome(parts);
     if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
@@ -184,6 +185,8 @@ export function mountShell(app: HTMLElement) {
   document.addEventListener('pdfbrick-project', () => void syncProject(app));
   void listenForFiles((mode, paths) => void fromExplorer(mode, paths));
   void import('../ui/settings').then(m => { if (m.loadPrefs().explorerMenu !== 'off') void import('./native').then(n => n.setContextMenu(true)); });
+  // listed in Windows' Open with and Default apps as a PDF reader (the person still chooses it there)
+  void import('./native').then(n => n.pdfReader(false));
 }
 
 /** The project menu in the title bar (shown while a project is open). */
