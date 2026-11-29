@@ -14,6 +14,7 @@ export function mountSettings(el: HTMLElement) {
     if (el.closest('[data-report]')) { void import('../onboard/report').then(m => m.reportProblem()); return; }
     if (el.closest('[data-limits]')) { void import('../onboard/limits').then(m => m.openLimits()); return; }
     if (el.closest('[data-news]')) { void import('../onboard/whatsnew').then(m => m.openNews()); return; }
+    if (el.closest('[data-reader]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/lessons').then(m => m.openLessons()); return; }
     const vw = el.closest<HTMLElement>('[data-setview]')?.dataset.setview;
     if (vw) { state.prefs = switchView(state.prefs, vw); applyPrefs(state.prefs); savePrefs(state.prefs); renderSettings(); refresh('chrome'); return; }
@@ -53,7 +54,8 @@ export function renderSettings() {
       <div class="packs">${PACKS.map(k => `<div class="pack"><div><p class="lbl">${k.label}</p><p class="hint">${k.hint}</p></div>
         <div class="seg" role="radiogroup" aria-label="${k.label} pack"><button role="radio" data-key="${k.key}" data-v="on" aria-checked="${p[k.key] === 'on'}">On</button><button role="radio" data-key="${k.key}" data-v="off" aria-checked="${p[k.key] !== 'on'}">Off</button></div></div>`).join('')}</div>
       <h1 class="packs-h">More</h1>
-      <div class="grid2">${OPTIONS.slice(1).filter(o => o.key !== 'explorerMenu' || '__TAURI_INTERNALS__' in window).map(seg).join('')}</div>
+      <div class="grid2">${OPTIONS.slice(1).filter(o => o.key !== 'explorerMenu' || '__TAURI_INTERNALS__' in window).map(seg).join('')}
+        ${'__TAURI_INTERNALS__' in window ? `<div><p class="lbl">PDF reader</p><p class="hint">Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.</p><button class="secondary press" data-reader>Make PDFBrick my PDF reader</button></div>` : ''}</div>
       <div class="about-line"><span class="hint" title="The build this is: say it when reporting a problem">PDFBrick ${__APP_VERSION__} (${__APP_BUILD__})</span><button class="lnk" data-news>What's new</button><button class="lnk" data-limits>Known limits</button><button class="lnk" data-report>Report a problem</button><button class="lnk" data-learn>Learn PDFBrick</button></div>
     </div></main></div>`;
 }

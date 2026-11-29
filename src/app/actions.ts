@@ -22,6 +22,7 @@ const PICTURE = /\.(png|jpe?g)$/i;
 export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string }[]) {
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
   rememberRecent(list);
+  let readingOpened = false;
   for (const given of list) {
     const f = await trueName(given);
     if (!f) continue;
@@ -66,12 +67,14 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       drawings.load(id, await readDrawings(f.bytes));
       drawings.loadStates(id, await readStates(f.bytes));
       state.activeDoc = id; state.currentPage = 0; state.selection = [];
+      // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
+      if (/\.pdf$/i.test(given.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
     } catch (e) {
       toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad');
     }
   }
   if (list.length && list.every(f => { const r = routeOf(f.name); return r === 'special' || r === 'capture' || r === 'visio'; })) return;
-  if (list.length) { state.workspace = state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
+  if (list.length) { state.workspace = readingOpened || state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
 }
 
 /** A file opens as what its contents are. A general extension (.xml) is opened only when the contents name a format

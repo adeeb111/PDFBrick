@@ -108,6 +108,11 @@ Var PdfbrickCardWnd
 ; Removes the right-click menu entries PDFBrick added for this user.
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro PDFBRICK_WAIT_FOR_APP "carry on removing it"
+  ; PDFBrick as a PDF reader (Open with, Default apps)
+  DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFBrick.pdf"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.pdf"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "PDFBrick"
+  DeleteRegKey HKCU "Software\PDFBrick\Capabilities"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.docx\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\PDFBrick.open"

@@ -103,3 +103,16 @@ export async function setContextMenu(enable: boolean): Promise<boolean> {
   try { return await invoke<boolean>('context_menu', { enable }); }
   catch (e) { toast(`The right-click menu could not be changed: ${String(e)}`, 'bad'); return false; }
 }
+
+/** Lists PDFBrick as a PDF reader in Windows (Open with, Default apps); `settings` also opens Default apps at it. */
+export async function pdfReader(settings: boolean): Promise<boolean> {
+  if (!isTauri()) return false;
+  try { return await invoke<boolean>('pdf_reader', { settings }); }
+  catch (e) { if (settings) toast(`Windows settings could not be opened: ${String(e)}`, 'bad'); return false; }
+}
+
+/** Opens a web or mail link from a PDF in the browser (asked first by the caller). */
+export async function openPdfLink(url: string) {
+  if (!isTauri()) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
+  try { await invoke('open_pdf_link', { url }); } catch (e) { toast(String(e), 'bad'); }
+}

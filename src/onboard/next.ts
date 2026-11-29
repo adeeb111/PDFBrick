@@ -61,7 +61,8 @@ async function kindOf(id: string): Promise<Kind> {
   else if ([...pages.values()].some(p => p.boxes.length || p.links.length)) kind = 'drawing';
   else {
     // a page with no text of its own (just a picture of one) is a scan
-    try { if ((await renderer.pageText(id, 0)).trim().length < 20 && controller.current(id).pageCount <= 50) kind = 'scan'; } catch { /* keep pdf */ }
+    // the renderer may not have this file yet (just opened): load it first, or every new file looks like a scan
+    try { const rev = controller.current(id); await renderer.sync(id, rev.id, rev.bytes); if ((await renderer.pageText(id, 0)).trim().length < 20 && controller.current(id).pageCount <= 50) kind = 'scan'; } catch { /* keep pdf */ }
   }
   kinds.set(id, kind);
   return kind;

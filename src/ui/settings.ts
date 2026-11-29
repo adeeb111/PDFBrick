@@ -7,6 +7,8 @@ export interface Prefs {
   pageBackground: 'grey' | 'white' | 'dark';
   touch: 'auto' | 'on' | 'off';
   explorerMenu: 'on' | 'off';
+  /** A PDF opened from disk starts in the reading view (Edit shows the tools) or with the tools out. */
+  openPdf: 'read' | 'edit';
   /** After a file opens, a strip with the next things people usually do with that kind of file. */
   suggestions: 'on' | 'off';
   /** Packs: tools for one kind of work, shown only to people who turn them on. The core is the same for everyone. */
@@ -23,7 +25,7 @@ export interface Prefs {
 }
 
 const KEY = 'pdfbrick.prefs.v1';
-export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', suggestions: 'on', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
+export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', openPdf: 'read', suggestions: 'on', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
 
 export function loadPrefs(): Prefs {
   try {
@@ -65,6 +67,7 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
   { key: 'textSize', label: 'Text size', hint: 'Menus and panels; pages keep their own zoom.', opts: [{ v: 100, label: '100%' }, { v: 115, label: '115%' }, { v: 130, label: '130%' }] },
   { key: 'motion', label: 'Animations', hint: 'Reduced keeps fades and drops movement.', opts: [{ v: 'system', label: 'Follow Windows' }, { v: 'reduced', label: 'Reduced' }, { v: 'off', label: 'Off' }] },
   { key: 'touch', label: 'Touch mode', hint: 'Bigger buttons for fingers. Auto turns it on on a touch screen.', opts: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'On' }, { v: 'off', label: 'Off' }] },
+  { key: 'openPdf', label: 'Opening a PDF', hint: 'Reading view is clean, with one Edit button for the tools. Editing view shows the tools straight away.', opts: [{ v: 'read', label: 'Reading view' }, { v: 'edit', label: 'Editing view' }] },
   { key: 'explorerMenu', label: 'Right-click menu in File Explorer', hint: 'Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'suggestions', label: 'Suggestions after opening a file', hint: 'A strip with the next things people usually do with that kind of file: OCR for a scan, Redact or Compress for a PDF.', opts: [{ v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }] },
   { key: 'pageBackground', label: 'Page background', hint: 'Behind the pages while reading.', opts: [{ v: 'grey', label: 'Grey' }, { v: 'white', label: 'White' }, { v: 'dark', label: 'Dark' }] },

@@ -141,6 +141,76 @@ mod menu {
     }
 }
 
+#[cfg(windows)]
+mod reader {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    const PROGID: &str = r"Software\Classes\PDFBrick.pdf";
+    const CAPS: &str = r"Software\PDFBrick\Capabilities";
+
+    /// Offers PDFBrick as a PDF reader: Windows lists it in "Open with" and in Default apps. It does not take over
+    /// .pdf; the person chooses it there (Windows asks them to).
+    pub fn register() -> Result<(), String> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().to_string();
+        let e = |r: std::io::Result<()>| r.map_err(|e| e.to_string());
+        let (p, _) = hkcu.create_subkey(PROGID).map_err(|e| e.to_string())?;
+        e(p.set_value("", &"PDF document"))?;
+        e(p.set_value("FriendlyTypeName", &"PDF document"))?;
+        let (i, _) = hkcu.create_subkey(format!(r"{PROGID}\DefaultIcon")).map_err(|e| e.to_string())?;
+        e(i.set_value("", &format!("\"{exe}\",0")))?;
+        let (c, _) = hkcu.create_subkey(format!(r"{PROGID}\shell\open\command")).map_err(|e| e.to_string())?;
+        e(c.set_value("", &format!("\"{exe}\" \"%1\"")))?;
+        let (o, _) = hkcu.create_subkey(r"Software\Classes\.pdf\OpenWithProgids").map_err(|e| e.to_string())?;
+        e(o.set_value("PDFBrick.pdf", &""))?;
+        let (k, _) = hkcu.create_subkey(CAPS).map_err(|e| e.to_string())?;
+        e(k.set_value("ApplicationName", &"PDFBrick"))?;
+        e(k.set_value("ApplicationDescription", &"Read, edit, sign and convert PDFs, offline."))?;
+        e(k.set_value("ApplicationIcon", &format!("\"{exe}\",0")))?;
+        let (f, _) = hkcu.create_subkey(format!(r"{CAPS}\FileAssociations")).map_err(|e| e.to_string())?;
+        e(f.set_value(".pdf", &"PDFBrick.pdf"))?;
+        let (r, _) = hkcu.create_subkey(r"Software\RegisteredApplications").map_err(|e| e.to_string())?;
+        e(r.set_value("PDFBrick", &CAPS))?;
+        Ok(())
+    }
+}
+
+/// Lists PDFBrick as a PDF reader (Open with, Default apps); with `settings`, also opens Windows' Default apps page
+/// at PDFBrick, where the person makes it their PDF reader. False where there is no Windows.
+#[tauri::command]
+pub fn pdf_reader(settings: bool) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        reader::register()?;
+        if settings {
+            std::process::Command::new("explorer").arg("ms-settings:defaultapps?registeredAppUser=PDFBrick").spawn().map_err(|e| format!("Settings could not be opened: {e}"))?;
+        }
+        Ok(true)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = settings;
+        Ok(false)
+    }
+}
+
+/// Opens a web or mail link found in a PDF, after the person said yes to it. Only http, https and mailto.
+#[tauri::command]
+pub fn open_pdf_link(url: String) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    let ok = (lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:"))
+        && url.len() <= 2048 && !url.chars().any(|c| c.is_control() || c == '"');
+    if !ok { return Err("Only web and email links can be opened.".into()); }
+    #[cfg(windows)]
+    let opened = std::process::Command::new("explorer").arg(&url).spawn();
+    #[cfg(target_os = "macos")]
+    let opened = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
+    opened.map(|_| ()).map_err(|e| format!("The link could not be opened: {e}"))
+}
+
 /// Adds (true) or removes (false) the right-click menu entries. Returns false where there is
 /// no Explorer (the browser preview, macOS, Linux).
 #[tauri::command]
