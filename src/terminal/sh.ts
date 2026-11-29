@@ -1,0 +1,574 @@
+// The Terminal's shell, in the spirit of AdeeboShell: a small bash. Pipes, ; && ||, redirects (> >> < 2> 2>&1),
+// variables and ${…} forms, $(…) and `…`, $((…)), quotes and escapes, * ? [] globs, if/elif/else, for, while, until,
+// case, functions, { } and ( ). Commands are PDFBrick's own text tools working on a small file system: /files holds
+// the open documents (read as their text, read-only) and ~ (/home) holds your own notes and outputs, kept on this
+// device. Nothing here runs a Windows program or reaches the network. No page or app state: the app passes in a
+// file system and its own commands, so all of this is tested on its own.
+
+export interface Vfs {
+  /** names in a folder (folders end with /), or null when it is not a folder */
+  list(dir: string): Promise<string[] | null>;
+  read(path: string): Promise<string | null>;
+  /** false when the place is read-only */
+  write(path: string, text: string, append?: boolean): Promise<boolean>;
+  remove(path: string, recursive?: boolean): Promise<boolean>;
+  mkdir(path: string): Promise<boolean>;
+  isDir(path: string): Promise<boolean>;
+  /** bytes and when changed, for ls -l and stat */
+  info(path: string): Promise<{ size: number; time: number } | null>;
+}
+export interface Io { stdin: string | null; out(s: string): void; err(s: string): void }
+/** A command the app adds (the PDF ones). Returns the exit code. */
+export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
+
+export class ShError extends Error {}
+class Exit { constructor(public code: number) {} }
+class Flow { constructor(public kind: 'break' | 'continue' | 'return', public n = 1, public code = 0) {} }
+
+// ---------------------------------------------------------------- tokens
+type Tok = { t: 'w'; v: string } | { t: 'op'; v: string };
+const OPS = ['&&', '||', ';;', '>>', '2>>', '2>&1', '&>', '2>', '>', '<', '|', ';', '&', '(', ')', '\n'];
+
+export function lex(src: string): Tok[] {
+  const out: Tok[] = [];
+  let i = 0, w = '', inWord = false;
+  const push = () => { if (inWord) out.push({ t: 'w', v: w }); w = ''; inWord = false; };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\\' && src[i + 1] === '\n') { i += 2; continue; }
+    if (c === "'") { const e = src.indexOf("'", i + 1); if (e < 0) throw new ShError('a quote (\') is not closed'); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
+    if (c === '"') { const e = closeDq(src, i); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
+    if (c === '\\') { w += src.slice(i, i + 2); inWord = true; i += 2; continue; }
+    if (c === '$' && src[i + 1] === '(') { const e = closeParen(src, i + 1); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
+    if (c === '$' && src[i + 1] === '{') { const e = src.indexOf('}', i); if (e < 0) throw new ShError('a ${ is not closed'); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
+    if (c === '`') { const e = src.indexOf('`', i + 1); if (e < 0) throw new ShError('a ` is not closed'); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
+    if (c === '#' && !inWord) { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === ' ' || c === '\t' || c === '\r') { push(); i++; continue; }
+    // 2> and 2>&1 only as their own word
+    const op = OPS.find(o => src.startsWith(o, i) && (!/^2/.test(o) || !inWord));
+    if (op) { push(); out.push({ t: 'op', v: op }); i += op.length; continue; }
+    w += c; inWord = true; i++;
+  }
+  push();
+  return out;
+}
+function closeDq(s: string, i: number): number {
+  for (let k = i + 1; k < s.length; k++) {
+    if (s[k] === '\\') { k++; continue; }
+    if (s[k] === '$' && s[k + 1] === '(') { k = closeParen(s, k + 1); continue; }
+    if (s[k] === '"') return k;
+  }
+  throw new ShError('a quote (") is not closed');
+}
+function closeParen(s: string, open: number): number {
+  let d = 0;
+  for (let k = open; k < s.length; k++) {
+    const c = s[k];
+    if (c === "'") { k = s.indexOf("'", k + 1); if (k < 0) break; continue; }
+    if (c === '"') { k = closeDq(s, k); continue; }
+    if (c === '\\') { k++; continue; }
+    if (c === '(') d++; else if (c === ')' && --d === 0) return k;
+  }
+  throw new ShError('a $( is not closed');
+}
+
+// ---------------------------------------------------------------- tree
+type Redir = { op: string; to: string };
+type Node =
+  | { k: 'cmd'; words: string[]; assigns: string[]; redirs: Redir[] }
+  | { k: 'pipe'; parts: Node[]; not: boolean }
+  | { k: 'and'; a: Node; b: Node } | { k: 'or'; a: Node; b: Node }
+  | { k: 'list'; items: Node[] }
+  | { k: 'if'; arms: { cond: Node; body: Node }[]; else?: Node; redirs: Redir[] }
+  | { k: 'for'; v: string; items: string[] | null; body: Node; redirs: Redir[] }
+  | { k: 'while'; cond: Node; body: Node; until: boolean; redirs: Redir[] }
+  | { k: 'case'; word: string; arms: { pats: string[]; body: Node }[]; redirs: Redir[] }
+  | { k: 'group'; body: Node; sub: boolean; redirs: Redir[] }
+  | { k: 'func'; name: string; body: Node };
+
+const RESERVED = new Set(['then', 'elif', 'else', 'fi', 'do', 'done', 'esac', '}', 'in']);
+
+export function parse(src: string): Node {
+  const t = lex(src); let i = 0;
+  const peek = () => t[i], isW = (v: string) => t[i]?.t === 'w' && t[i].v === v, isOp = (v: string) => t[i]?.t === 'op' && t[i].v === v;
+  const skipNl = () => { while (isOp('\n') || isOp(';')) i++; };
+  const expectW = (v: string) => { if (!isW(v)) throw new ShError(`expected "${v}"${peek() ? ` near "${peek()!.v.replace('\n', '\\n')}"` : ' at the end'}`); i++; };
+  const list = (stop: string[]): Node => {
+    const items: Node[] = [];
+    for (;;) {
+      while (isOp('\n') || isOp(';') || isOp('&')) i++;
+      if (!peek() || (peek()!.t === 'w' && stop.includes(peek()!.v)) || isOp(')') || isOp(';;')) break;
+      items.push(andOr());
+    }
+    return items.length === 1 ? items[0] : { k: 'list', items };
+  };
+  const andOr = (): Node => {
+    let a = pipeline();
+    for (;;) {
+      if (isOp('&&')) { i++; skipNlOnly(); a = { k: 'and', a, b: pipeline() }; }
+      else if (isOp('||')) { i++; skipNlOnly(); a = { k: 'or', a, b: pipeline() }; }
+      else return a;
+    }
+  };
+  const skipNlOnly = () => { while (isOp('\n')) i++; };
+  const pipeline = (): Node => {
+    let not = false; if (isW('!')) { not = true; i++; }
+    const parts = [command()];
+    while (isOp('|')) { i++; skipNlOnly(); parts.push(command()); }
+    return parts.length === 1 && !not ? parts[0] : { k: 'pipe', parts, not };
+  };
+  const redirs = (): Redir[] => {
+    const r: Redir[] = [];
+    while (peek()?.t === 'op' && ['>', '>>', '<', '2>', '2>>', '2>&1', '&>'].includes(peek()!.v)) {
+      const op = t[i++].v;
+      if (op === '2>&1') { r.push({ op, to: '' }); continue; }
+      const w = t[i]; if (!w || w.t !== 'w') throw new ShError(`say where ${op} goes`);
+      i++; r.push({ op, to: w.v });
+    }
+    return r;
+  };
+  const command = (): Node => {
+    const w = peek();
+    if (w?.t === 'op' && w.v === '(') { i++; const body = list([]); if (!isOp(')')) throw new ShError('a ( is not closed'); i++; return { k: 'group', body, sub: true, redirs: redirs() }; }
+    if (w?.t === 'w') {
+      if (w.v === '{') { i++; const body = list(['}']); expectW('}'); return { k: 'group', body, sub: false, redirs: redirs() }; }
+      if (w.v === 'if') {
+        i++; const arms: { cond: Node; body: Node }[] = []; let els: Node | undefined;
+        for (;;) {
+          const cond = list(['then']); expectW('then'); const body = list(['elif', 'else', 'fi']); arms.push({ cond, body });
+          if (isW('elif')) { i++; continue; }
+          if (isW('else')) { i++; els = list(['fi']); }
+          expectW('fi'); break;
+        }
+        return { k: 'if', arms, else: els, redirs: redirs() };
+      }
+      if (w.v === 'for') {
+        i++; const v = t[i++]; if (v?.t !== 'w' || !/^[A-Za-z_]\w*$/.test(v.v)) throw new ShError('for needs a name: for x in a b c; do …; done');
+        let items: string[] | null = null;
+        skipNlOnly();
+        if (isW('in')) { i++; items = []; while (peek()?.t === 'w' && !isW('do')) items.push(t[i++].v); }
+        skipNl(); expectW('do'); const body = list(['done']); expectW('done');
+        return { k: 'for', v: v.v, items, body, redirs: redirs() };
+      }
+      if (w.v === 'while' || w.v === 'until') {
+        i++; const cond = list(['do']); expectW('do'); const body = list(['done']); expectW('done');
+        return { k: 'while', cond, body, until: w.v === 'until', redirs: redirs() };
+      }
+      if (w.v === 'case') {
+        i++; const word = t[i++]; if (word?.t !== 'w') throw new ShError('case needs a word'); skipNlOnly(); expectW('in');
+        const arms: { pats: string[]; body: Node }[] = [];
+        for (;;) {
+          skipNl(); if (isW('esac')) { i++; break; }
+          if (isOp('(')) i++;
+          const pats: string[] = [];
+          for (;;) { const p = t[i++]; if (p?.t !== 'w') throw new ShError('case: a pattern is missing'); pats.push(p.v); if (isOp('|')) { i++; continue; } break; }
+          if (!isOp(')')) throw new ShError('case: write each pattern as  pat) commands ;;'); i++;
+          const body = list(['esac']); arms.push({ pats, body });
+          if (isOp(';;')) i++;
+        }
+        return { k: 'case', word: word.v, arms, redirs: redirs() };
+      }
+      // name() { … }
+      if (/^[A-Za-z_][\w-]*$/.test(w.v) && t[i + 1]?.t === 'op' && t[i + 1].v === '(' && t[i + 2]?.t === 'op' && t[i + 2].v === ')') {
+        i += 3; skipNlOnly(); return { k: 'func', name: w.v, body: command() };
+      }
+      if (w.v === 'function' && t[i + 1]?.t === 'w') {
+        const name = t[i + 1].v; i += 2; if (isOp('(') && t[i + 1]?.t === 'op' && t[i + 1].v === ')') i += 2; skipNlOnly(); return { k: 'func', name, body: command() };
+      }
+    }
+    const words: string[] = [], assigns: string[] = [], rs: Redir[] = [];
+    for (;;) {
+      rs.push(...redirs());
+      const x = peek();
+      if (!x || x.t !== 'w') break;
+      if (!words.length && RESERVED.has(x.v)) break;
+      if (!words.length && /^[A-Za-z_]\w*\+?=/.test(x.v)) { assigns.push(x.v); i++; continue; }
+      words.push(x.v); i++;
+    }
+    if (!words.length && !assigns.length && !rs.length) throw new ShError(peek() ? `unexpected "${peek()!.v.replace('\n', '\\n')}"` : 'a command is missing');
+    return { k: 'cmd', words, assigns, redirs: rs };
+  };
+  const n = list([]);
+  if (i < t.length) throw new ShError(`unexpected "${t[i].v.replace('\n', '\\n')}"`);
+  return n;
+}
+
+// ---------------------------------------------------------------- the shell
+export const LIMITS = { steps: 200_000, output: 4_000_000, time: 60_000 };
+type Builtin = (a: string[], io: Io, sh: Shell) => Promise<number> | number;
+
+export class Shell {
+  vars = new Map<string, string>([['HOME', '/home'], ['PATH', '/bin'], ['SHELL', '/bin/sh'], ['USER', 'you'], ['PS1', '$ ']]);
+  exported = new Set(['HOME', 'PATH', 'SHELL', 'USER']);
+  funcs = new Map<string, Node>();
+  aliases = new Map<string, string>([['ll', 'ls -l'], ['la', 'ls -a'], ['l', 'ls']]);
+  args: string[] = [];
+  cwd = '/files';
+  oldpwd = '/files';
+  last = 0;
+  history: string[] = [];
+  stop = false;
+  private steps = 0;
+  private started = 0;
+  private written = 0;
+
+  constructor(public fs: Vfs, public app: Record<string, { cmd: AppCmd; help: string; usage: string }> = {}) {}
+
+  /** Runs a line (or a script). Output goes to io; returns the exit code. */
+  async run(src: string, io: Io): Promise<number> {
+    this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0;
+    const guarded: Io = { stdin: io.stdin, out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) };
+    try { this.last = await this.exec(parse(src), guarded); }
+    catch (e) {
+      if (e instanceof Exit) { this.last = e.code; return e.code; }
+      if (e instanceof Flow) { this.last = e.code; return e.code; }
+      guarded.err(`${(e as Error).message}\n`); this.last = e instanceof ShError ? 2 : 1;
+    }
+    return this.last;
+  }
+  private emit(s: string, to: (s: string) => void) {
+    this.written += s.length;
+    if (this.written > LIMITS.output) throw new ShError('stopped: more than 4 MB of output');
+    to(s);
+  }
+  tick() {
+    if (this.stop) throw new ShError('^C');
+    if (++this.steps > LIMITS.steps) throw new ShError('stopped: it ran too many steps (a loop that never ends?)');
+    if (Date.now() - this.started > LIMITS.time) throw new ShError('stopped: it ran for more than a minute');
+  }
+  path(p: string): string {
+    if (p === '~' || p.startsWith('~/')) p = '/home' + p.slice(1);
+    const parts = p.startsWith('/') ? [] : this.cwd.split('/').filter(Boolean);
+    for (const seg of p.split('/')) { if (!seg || seg === '.') continue; if (seg === '..') parts.pop(); else parts.push(seg); }
+    return '/' + parts.join('/');
+  }
+
+  private async exec(n: Node, io: Io): Promise<number> {
+    this.tick();
+    switch (n.k) {
+      case 'list': { let r = 0; for (const x of n.items) r = this.last = await this.exec(x, io); return r; }
+      case 'and': { const a = this.last = await this.exec(n.a, io); return a === 0 ? (this.last = await this.exec(n.b, io)) : a; }
+      case 'or': { const a = this.last = await this.exec(n.a, io); return a !== 0 ? (this.last = await this.exec(n.b, io)) : a; }
+      case 'pipe': {
+        let input = io.stdin, r = 0;
+        for (let k = 0; k < n.parts.length; k++) {
+          const lastOne = k === n.parts.length - 1;
+          let buf = '';
+          r = await this.exec(n.parts[k], { stdin: input, out: lastOne ? io.out : s => { buf += s; }, err: io.err });
+          input = buf;
+        }
+        return n.not ? (r === 0 ? 1 : 0) : r;
+      }
+      case 'func': this.funcs.set(n.name, n.body); return 0;
+      case 'group': return this.withRedirs(n.redirs, io, async io2 => {
+        if (!n.sub) return this.exec(n.body, io2);
+        const saved = { cwd: this.cwd, vars: new Map(this.vars) };
+        try { return await this.exec(n.body, io2); } finally { this.cwd = saved.cwd; this.vars = saved.vars; }
+      });
+      case 'if': return this.withRedirs(n.redirs, io, async io2 => {
+        for (const arm of n.arms) if ((await this.exec(arm.cond, io2)) === 0) return this.exec(arm.body, io2);
+        return n.else ? this.exec(n.else, io2) : 0;
+      });
+      case 'for': return this.withRedirs(n.redirs, io, async io2 => {
+        const items = n.items ? await this.words(n.items) : [...this.args];
+        let r = 0;
+        for (const it of items) {
+          this.tick(); this.vars.set(n.v, it);
+          try { r = await this.exec(n.body, io2); }
+          catch (e) { if (e instanceof Flow && e.kind !== 'return') { if (e.n > 1) { e.n--; throw e; } if (e.kind === 'break') break; continue; } throw e; }
+        }
+        return r;
+      });
+      case 'while': return this.withRedirs(n.redirs, io, async io2 => {
+        let r = 0;
+        for (;;) {
+          this.tick();
+          const c = await this.exec(n.cond, io2);
+          if ((c === 0) === n.until) break;
+          try { r = await this.exec(n.body, io2); }
+          catch (e) { if (e instanceof Flow && e.kind !== 'return') { if (e.n > 1) { e.n--; throw e; } if (e.kind === 'break') break; continue; } throw e; }
+        }
+        return r;
+      });
+      case 'case': return this.withRedirs(n.redirs, io, async io2 => {
+        const w = (await this.words([n.word], false)).join(' ');
+        for (const arm of n.arms) for (const p of arm.pats) {
+          const pat = (await this.words([p], false)).join(' ');
+          if (globRe(pat).test(w)) return this.exec(arm.body, io2);
+        }
+        return 0;
+      });
+      case 'cmd': return this.simple(n, io);
+    }
+  }
+
+  private async withRedirs(rs: Redir[], io: Io, fn: (io: Io) => Promise<number>): Promise<number> {
+    if (!rs.length) return fn(io);
+    let stdin = io.stdin, out = io.out, err = io.err;
+    const files: { path: string; append: boolean; buf: string[] }[] = [];
+    for (const r of rs) {
+      if (r.op === '2>&1') { err = out; continue; }
+      const target = (await this.words([r.to], false)).join(' ');
+      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) throw new ShError(`${target}: no such file`); stdin = t; continue; }
+      if (target === '/dev/null') { if (r.op === '>' || r.op === '>>') out = () => undefined; else if (r.op === '&>') out = err = () => undefined; else err = () => undefined; continue; }
+      const f = { path: this.path(target), append: r.op === '>>' || r.op === '2>>', buf: [] as string[] };
+      files.push(f);
+      const sink = (s: string) => { f.buf.push(s); };
+      if (r.op === '>' || r.op === '>>') out = sink; else if (r.op === '&>') out = err = sink; else err = sink;
+    }
+    let code = 1;
+    try { code = await fn({ stdin, out, err }); }
+    finally {
+      for (const f of files) if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: ${f.path.startsWith('/home') ? 'cannot write it (no such folder, or ~ is full)' : 'read-only here (write to ~, your own folder)'}\n`); code = 1; }
+    }
+    return code;
+  }
+
+  private async simple(n: Extract<Node, { k: 'cmd' }>, io: Io): Promise<number> {
+    for (const a of n.assigns) if (!n.words.length) await this.assign(a);
+    if (!n.words.length) return this.withRedirs(n.redirs, io, async () => 0);
+    let words = await this.words(n.words);
+    if (!words.length) return 0;
+    // an alias is replaced by what it stands for, once
+    const al = this.aliases.get(words[0]);
+    if (al) words = [...(await this.words(lex(al).filter(t => t.t === 'w').map(t => t.v))), ...words.slice(1)];
+    const saved: [string, string | undefined][] = [];
+    for (const a of n.assigns) { const k = a.split('=')[0].replace(/\+$/, ''); saved.push([k, this.vars.get(k)]); await this.assign(a); }
+    try { return await this.withRedirs(n.redirs, io, io2 => this.call(words[0], words.slice(1), io2)); }
+    finally { for (const [k, v] of saved) if (v === undefined) this.vars.delete(k); else this.vars.set(k, v); }
+  }
+
+  async call(name: string, args: string[], io: Io): Promise<number> {
+    const fn = this.funcs.get(name);
+    if (fn) {
+      const saved = this.args; this.args = args;
+      try { return await this.exec(fn, io); }
+      catch (e) { if (e instanceof Flow && e.kind === 'return') return e.code; throw e; }
+      finally { this.args = saved; }
+    }
+    const b = BUILTINS[name];
+    if (b) { try { return await b(args, io, this); } catch (e) { if (e instanceof Exit || e instanceof Flow || (e instanceof ShError && /^(\^C|stopped)/.test(e.message))) throw e; io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
+    const a = this.app[name];
+    if (a) { try { return await a.cmd(args, io, this); } catch (e) { io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
+    io.err(`${name}: command not found. Type help to see the commands.\n`);
+    return 127;
+  }
+
+  private async assign(a: string) {
+    const m = /^([A-Za-z_]\w*)(\+?)=(.*)$/s.exec(a)!;
+    const v = (await this.words([m[3]], false)).join(' ');
+    this.vars.set(m[1], m[2] ? (this.vars.get(m[1]) ?? '') + v : v);
+  }
+
+  // ---------------------------------------------------------------- expansion
+  /** Words as the command gets them: quotes taken off, $… and $(…) filled in, unquoted results split and globbed. */
+  async words(raw: string[], split = true): Promise<string[]> {
+    const out: string[] = [];
+    for (const w of raw) {
+      const parts = await this.expand(w);
+      if (!split) { out.push(parts.map(p => p.s).join('')); continue; }
+      // split unquoted pieces on whitespace, keep quoted pieces whole
+      let cur: string[] = [], has = false, glob = false;
+      const words: { w: string; glob: boolean }[] = [];
+      for (const p of parts) {
+        if (p.q) { cur.push(p.s); has = true; continue; }
+        if (!p.exp) { cur.push(p.s); has = true; if (/[*?[]/.test(p.s)) glob = true; continue; }
+        const bits = p.s.split(/[ \t\n]+/);
+        bits.forEach((b, k) => { if (k > 0) { if (has) words.push({ w: cur.join(''), glob }); cur = []; has = false; glob = false; } if (b) { cur.push(b); has = true; } });
+      }
+      if (has || parts.every(p => p.q)) words.push({ w: cur.join(''), glob });
+      for (const x of words) {
+        if (x.glob) { const g = await this.glob(x.w); if (g.length) { out.push(...g); continue; } }
+        out.push(x.w);
+      }
+    }
+    return out;
+  }
+  private async glob(pat: string): Promise<string[]> {
+    const abs = pat.startsWith('/') || pat.startsWith('~'), base = abs ? '' : this.cwd;
+    const segs = this.path(pat).split('/').filter(Boolean);
+    const prefixSegs = abs ? [] : base.split('/').filter(Boolean);
+    let found: string[] = ['/'];
+    for (let k = 0; k < segs.length; k++) {
+      const s = segs[k], next: string[] = [];
+      for (const dir of found) {
+        if (!/[*?[]/.test(s)) { next.push(`${dir === '/' ? '' : dir}/${s}`); continue; }
+        const names = (await this.fs.list(dir)) ?? [];
+        const re = globRe(s);
+        for (const n of names) { const nm = n.replace(/\/$/, ''); if (re.test(nm) && (s.startsWith('.') || !nm.startsWith('.'))) next.push(`${dir === '/' ? '' : dir}/${nm}`); }
+      }
+      found = next;
+    }
+    const out: string[] = [];
+    for (const f of found) if ((await this.fs.read(f)) !== null || (await this.fs.isDir(f))) out.push(abs ? f : f.slice(('/' + prefixSegs.join('/') + (prefixSegs.length ? '/' : '')).length) || f);
+    return out.sort();
+  }
+
+  /** One word into pieces: q = quoted (never split or globbed), exp = came from an expansion (split when unquoted). */
+  private async expand(w: string): Promise<{ s: string; q: boolean; exp: boolean }[]> {
+    const out: { s: string; q: boolean; exp: boolean }[] = [];
+    let i = 0;
+    if (w === '~' || w.startsWith('~/')) { out.push({ s: '/home', q: true, exp: false }); i = 1; }
+    let lit = '';
+    const flushLit = () => { if (lit) { out.push({ s: lit, q: false, exp: false }); lit = ''; } };
+    while (i < w.length) {
+      const c = w[i];
+      if (c === "'") { flushLit(); const e = w.indexOf("'", i + 1); out.push({ s: w.slice(i + 1, e), q: true, exp: false }); i = e + 1; continue; }
+      if (c === '"') { flushLit(); const e = closeDq(w, i); out.push({ s: await this.dq(w.slice(i + 1, e)), q: true, exp: false }); i = e + 1; continue; }
+      if (c === '\\') { flushLit(); out.push({ s: w[i + 1] ?? '', q: true, exp: false }); i += 2; continue; }
+      if (c === '$' || c === '`') { const r = await this.dollar(w, i); if (r) { flushLit(); out.push({ s: r.s, q: false, exp: true }); i = r.end; continue; } }
+      lit += c; i++;
+    }
+    flushLit();
+    if (!out.length) out.push({ s: '', q: false, exp: true });
+    return out;
+  }
+  private async dq(s: string): Promise<string> {
+    let r = '', i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (c === '\\' && '$`"\\\n'.includes(s[i + 1] ?? '')) { r += s[i + 1]; i += 2; continue; }
+      if (c === '$' || c === '`') { const d = await this.dollar(s, i); if (d) { r += d.s; i = d.end; continue; } }
+      r += c; i++;
+    }
+    return r;
+  }
+  private async dollar(s: string, i: number): Promise<{ s: string; end: number } | null> {
+    if (s[i] === '`') { const e = s.indexOf('`', i + 1); return { s: await this.capture(s.slice(i + 1, e)), end: e + 1 }; }
+    const n = s[i + 1];
+    if (n === '(' && s[i + 2] === '(') { const e = closeParen(s, i + 1); return { s: String(await this.arith(s.slice(i + 3, e - 1))), end: e + 1 }; }
+    if (n === '(') { const e = closeParen(s, i + 1); return { s: await this.capture(s.slice(i + 2, e)), end: e + 1 }; }
+    if (n === '{') { const e = s.indexOf('}', i); return { s: await this.brace(s.slice(i + 2, e)), end: e + 1 }; }
+    if (n !== undefined && /[?#$@*0-9!]/.test(n)) return { s: this.special(n), end: i + 2 };
+    const m = /^[A-Za-z_]\w*/.exec(s.slice(i + 1));
+    if (m) return { s: this.vars.get(m[0]) ?? '', end: i + 1 + m[0].length };
+    return null;
+  }
+  private special(n: string): string {
+    if (n === '?') return String(this.last);
+    if (n === '#') return String(this.args.length);
+    if (n === '$') return '1';
+    if (n === '@' || n === '*') return this.args.join(' ');
+    if (n === '0') return 'sh';
+    if (n === '!') return '';
+    return this.args[Number(n) - 1] ?? '';
+  }
+  private async brace(e: string): Promise<string> {
+    if (e.startsWith('#')) return String((this.get(e.slice(1))).length);
+    const m = /^([A-Za-z_]\w*|[0-9@*#?])(?::?([-=+?])(.*)|(#{1,2}|%{1,2})(.*)|\/(\/?)([^/]*)\/?(.*)|:(-?\d+)(?::(\d+))?)?$/s.exec(e);
+    if (!m) throw new ShError(`\${${e}}: not a form this shell knows`);
+    const name = m[1], v = this.get(name), set = this.vars.has(name) || /^[0-9@*#?]$/.test(name);
+    if (m[2]) {
+      const empty = e.includes(`${name}:`) ? v === '' : !set, w = await this.dq(m[3]);
+      if (m[2] === '-') return empty ? w : v;
+      if (m[2] === '=') { if (empty) { this.vars.set(name, w); return w; } return v; }
+      if (m[2] === '+') return empty ? '' : w;
+      if (m[2] === '?') { if (empty) throw new ShError(`${name}: ${w || 'not set'}`); return v; }
+    }
+    if (m[4]) {
+      const re = globRe(await this.dq(m[5]), false), src = re.source.slice(1, -1);
+      if (m[4] === '#') return v.replace(new RegExp(`^${src.replace(/\.\*/g, '.*?')}`), '');
+      if (m[4] === '##') return v.replace(new RegExp(`^${src}`), '');
+      if (m[4] === '%') { for (let k = v.length; k >= 0; k--) if (new RegExp(`^${src}$`).test(v.slice(k))) return v.slice(0, k); return v; }
+      for (let k = 0; k <= v.length; k++) if (new RegExp(`^${src}$`).test(v.slice(k))) return v.slice(0, k);
+      return v;
+    }
+    if (m[7] !== undefined && e.includes('/')) { const find = globRe(await this.dq(m[7]), false).source.slice(1, -1), rep = await this.dq(m[8] ?? ''); return v.replace(new RegExp(find, m[6] ? 'g' : ''), () => rep); }
+    if (m[9] !== undefined) { const off = Number(m[9]), len = m[10] !== undefined ? Number(m[10]) : undefined, st = off < 0 ? Math.max(0, v.length + off) : off; return len === undefined ? v.slice(st) : v.slice(st, st + len); }
+    return v;
+  }
+  get(name: string): string { return /^[0-9@*#?]$/.test(name) ? this.special(name) : this.vars.get(name) ?? ''; }
+
+  /** $(…): its output, trailing newlines taken off. Variables changed inside stay inside. */
+  async capture(src: string): Promise<string> {
+    let buf = '';
+    const saved = { vars: new Map(this.vars), cwd: this.cwd };
+    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; }, err: s => { buf += ''; void s; } }); }
+    finally { this.vars = saved.vars; this.cwd = saved.cwd; }
+    return buf.replace(/\n+$/, '');
+  }
+
+  // ---------------------------------------------------------------- arithmetic
+  async arith(src: string): Promise<number> {
+    const text = await this.dq(src);
+    return arith(text, n => Number(this.vars.get(n) ?? 0) || 0, (n, v) => this.vars.set(n, String(v)));
+  }
+}
+
+/** Integer arithmetic as in $(( )): + - * / % **, comparisons, && || !, ?:, = += -= *= /=, ++ --, ( ). */
+export function arith(src: string, get: (n: string) => number, set: (n: string, v: number) => void): number {
+  const t = src.match(/\d+|[A-Za-z_]\w*|\*\*|<<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|[+\-*/%]=|[-+*/%()<>!?:=&|^~,]/g) ?? [];
+  let i = 0;
+  const peek = () => t[i], eat = (v: string) => { if (t[i] === v) { i++; return true; } return false; };
+  const P: Record<string, number> = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10, '**': 11 };
+  const int = (x: number) => (Number.isFinite(x) ? Math.trunc(x) : 0);
+  const bin = (op: string, a: number, b: number): number => {
+    switch (op) {
+      case '+': return a + b; case '-': return a - b; case '*': return a * b;
+      case '/': if (!b) throw new ShError('division by 0'); return int(a / b);
+      case '%': if (!b) throw new ShError('division by 0'); return a % b;
+      case '**': return a ** b; case '<<': return a << b; case '>>': return a >> b;
+      case '<': return +(a < b); case '>': return +(a > b); case '<=': return +(a <= b); case '>=': return +(a >= b);
+      case '==': return +(a === b); case '!=': return +(a !== b); case '&': return a & b; case '|': return a | b; case '^': return a ^ b;
+      case '&&': return +(!!a && !!b); case '||': return +(!!a || !!b);
+    }
+    return 0;
+  };
+  const unary = (): number => {
+    if (eat('-')) return -unary(); if (eat('+')) return unary(); if (eat('!')) return +!unary(); if (eat('~')) return ~unary();
+    if (peek() === '++' || peek() === '--') { const op = t[i++], n = t[i++]; const v = get(n) + (op === '++' ? 1 : -1); set(n, v); return v; }
+    if (eat('(')) { const v = expr(); if (!eat(')')) throw new ShError('a ( is not closed'); return v; }
+    const x = t[i++];
+    if (x === undefined) throw new ShError('a number is missing');
+    if (/^\d+$/.test(x)) return Number(x);
+    if (/^[A-Za-z_]/.test(x)) {
+      if (peek() === '++' || peek() === '--') { const op = t[i++], v = get(x); set(x, v + (op === '++' ? 1 : -1)); return v; }
+      if (peek() === '=' ) { i++; const v = expr(); set(x, v); return v; }
+      if (/^[+\-*/%]=$/.test(peek() ?? '')) { const op = t[i++][0], v = bin(op, get(x), expr()); set(x, v); return v; }
+      return get(x);
+    }
+    throw new ShError(`"${x}" is not a number`);
+  };
+  const binary = (min: number): number => {
+    let a = unary();
+    for (;;) {
+      const op = peek();
+      if (op === undefined || !(op in P) || P[op] < min) return a;
+      i++;
+      const b = binary(op === '**' ? P[op] : P[op] + 1);
+      a = bin(op, a, b);
+    }
+  };
+  const expr = (): number => {
+    const c = binary(1);
+    if (eat('?')) { const a = expr(); if (!eat(':')) throw new ShError('?: is missing its :'); const b = expr(); return c ? a : b; }
+    return c;
+  };
+  if (!t.length) return 0;
+  let v = expr();
+  while (eat(',')) v = expr();
+  if (i < t.length) throw new ShError(`"${t[i]}" was not expected`);
+  return v;
+}
+
+/** A shell pattern (* ? [abc] [!a-z]) as a regular expression for the whole name. */
+export function globRe(p: string, anchor = true): RegExp {
+  let r = '';
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '*') r += '.*';
+    else if (c === '?') r += '.';
+    else if (c === '[') { const e = p.indexOf(']', i + 2); if (e < 0) { r += '\\['; continue; } let cls = p.slice(i + 1, e); if (cls[0] === '!') cls = '^' + cls.slice(1); r += `[${cls.replace(/\\/g, '\\\\')}]`; i = e; }
+    else if (c === '\\' && i + 1 < p.length) { r += p[++i].replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'); }
+    else r += c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  }
+  return new RegExp(anchor ? `^${r}$` : `^${r}$`, 's');
+}
+
+// builtins are filled in by builtins.ts (kept apart: the shell above is the language, they are the commands)
+export const BUILTINS: Record<string, Builtin> = {};
+export const HELP: Record<string, [string, string]> = {};
+export function builtin(names: string | string[], usage: string, help: string, fn: Builtin) {
+  for (const n of Array.isArray(names) ? names : [names]) { BUILTINS[n] = fn; HELP[n] = [usage, help]; }
+}
+export { Exit, Flow };
