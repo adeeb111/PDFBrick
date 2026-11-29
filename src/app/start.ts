@@ -18,6 +18,7 @@ export const TILES: { id: string; label: string; hint: string; icon: string }[] 
   { id: 'write', label: 'Write', hint: 'A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
   { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas and charts. Saves as Excel, CSV or PDF.', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
   { id: 'slides', label: 'Slides', hint: 'A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
+  { id: 'templates', label: 'Templates', hint: 'Ready-made letters, invoices, reports, tests and more, for Word, Excel and PowerPoint.', icon: svg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13 16.5h7M16.5 13v7"/>') },
   { id: 'draw', label: 'Draw', hint: 'A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
   { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
   { id: 'scan', label: 'Scan', hint: 'Scan paper: with the camera on a phone, from pictures on a computer', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
@@ -33,6 +34,7 @@ export async function runTile(id: string) {
   if (id === 'write') return nf.newDocument();
   if (id === 'sheets') return nf.newSpreadsheet();
   if (id === 'slides') return nf.newPresentation();
+  if (id === 'templates') return startHost ? showTemplates(startHost) : (await import('../office/templates')).pickTemplate();
   if (id === 'draw') return (await import('../workspaces/draw')).newBlankDrawing();
   if (id === 'story') return (await import('../story/editor')).openStory();
   if (id === 'scan') return isTauri() ? (await import('../phone/link')).showWebLink() : (await import('../phone/scan')).openScanner();
@@ -52,7 +54,20 @@ const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[
 
 let newsChecked = false;
 
+let startHost: HTMLElement | null = null;
+
+/** The start screen's Templates page: the gallery in place of the tiles, with a way back. */
+async function showTemplates(el: HTMLElement) {
+  el.innerHTML = `<div class="start"><div class="startin tplpage"></div></div>`;
+  const page = el.querySelector<HTMLElement>('.tplpage')!;
+  const back = () => { mountStart(el); el.querySelector<HTMLElement>('[data-tile="templates"]')?.focus(); };
+  page.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-back]')) back(); });
+  page.addEventListener('keydown', e => { if (e.key === 'Escape') back(); });
+  await (await import('../office/templates')).templateGallery(page, { title: 'Templates', lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>Home</span></button>` });
+}
+
 export function mountStart(el: HTMLElement) {
+  startHost = el;
   const recent = isTauri() ? recentFiles().slice(0, 5) : [];
   el.innerHTML = `<div class="start"><div class="startin">
     <div class="brandblock">
@@ -65,13 +80,12 @@ export function mountStart(el: HTMLElement) {
     <div class="tiles" role="group" aria-label="Start something">
       ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<div class="stwrap"><button class="stile" data-tile="${t.id}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>${hintBtn(t.hint, t.label)}</div>`).join('')}
     </div>
-    <div class="start-links"><button class="lnk tpl-link" data-tpl-open>Or start from a template</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
+    <div class="start-links"><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
     ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>
       ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
     <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>Drop files here to open them. Nothing leaves this PC.</span></div>
   </div></div>`;
 
-  el.querySelector('[data-tpl-open]')!.addEventListener('click', () => void import('../office/templates').then(m => m.pickTemplate()));
   el.querySelector('[data-donate]')!.addEventListener('click', () => openDonate());
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));
   wireWelcome(el, () => mountStart(el));

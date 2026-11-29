@@ -13,19 +13,19 @@ const TABS_STD = [T.home, T.edit, T.draw, T.tools, T.inspect];
 
 export const VIEWS: View[] = [
   { id: 'everything', name: 'Everything', hint: 'Every pack on: all tools, formats and icons.', packs: [...PACK_KEYS],
-    tiles: ['pdf', 'write', 'sheets', 'slides', 'draw', 'story', 'scan', 'flow', 'inspect'], tabs: TABS_STD },
+    tiles: ['pdf', 'write', 'sheets', 'slides', 'templates', 'draw', 'story', 'scan', 'flow', 'inspect'], tabs: TABS_STD },
   { id: 'everyday', name: 'Everyday', hint: 'PDFs, documents and scans. The core, nothing extra.', packs: [],
-    tiles: ['pdf', 'write', 'scan', 'sheets', 'slides', 'draw', 'story', 'flow', 'inspect'], tabs: TABS_STD },
+    tiles: ['pdf', 'write', 'scan', 'sheets', 'slides', 'templates', 'draw', 'story', 'flow', 'inspect'], tabs: TABS_STD },
   { id: 'office', name: 'Office', hint: 'Write, Sheets and Slides first; calendars, contacts, mail and bank exports open.', packs: ['packOffice', 'packFinance'],
-    tiles: ['write', 'sheets', 'slides', 'pdf', 'scan', 'draw', 'flow', 'story', 'inspect'], tabs: TABS_STD },
+    tiles: ['write', 'sheets', 'slides', 'templates', 'pdf', 'scan', 'draw', 'flow', 'story', 'inspect'], tabs: TABS_STD },
   { id: 'engineer', name: 'Network engineer', hint: 'Draw and Inspect first; packet captures, device kits, code blocks and compare.', packs: ['packNetwork', 'packDev'],
-    tiles: ['draw', 'pdf', 'write', 'inspect', 'sheets', 'slides', 'scan', 'flow', 'story'], tabs: [T.home, T.draw, T.edit, T.inspect, T.tools] },
+    tiles: ['draw', 'pdf', 'write', 'inspect', 'sheets', 'slides', 'templates', 'scan', 'flow', 'story'], tabs: [T.home, T.draw, T.edit, T.inspect, T.tools] },
   { id: 'developer', name: 'Developer', hint: 'Code blocks, Markdown, notebooks, Parquet, Mermaid and file compare.', packs: ['packDev'],
-    tiles: ['write', 'pdf', 'inspect', 'draw', 'sheets', 'slides', 'flow', 'scan', 'story'], tabs: [T.home, T.edit, T.inspect, T.draw, T.tools] },
+    tiles: ['write', 'pdf', 'inspect', 'draw', 'sheets', 'slides', 'templates', 'flow', 'scan', 'story'], tabs: [T.home, T.edit, T.inspect, T.draw, T.tools] },
   { id: 'research', name: 'Student and research', hint: 'References, sequences, maps and data; writing first.', packs: ['packResearch', 'packOffice', 'packMaps'],
-    tiles: ['write', 'pdf', 'sheets', 'slides', 'scan', 'draw', 'story', 'inspect', 'flow'], tabs: TABS_STD },
+    tiles: ['write', 'pdf', 'sheets', 'slides', 'templates', 'scan', 'draw', 'story', 'inspect', 'flow'], tabs: TABS_STD },
   { id: 'creator', name: 'Media and design', hint: 'Story, Draw and Slides first; 3D, CAD, photos and subtitles.', packs: ['packMedia'],
-    tiles: ['story', 'draw', 'slides', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect'], tabs: [T.home, T.draw, T.edit, T.tools, T.inspect] },
+    tiles: ['story', 'draw', 'slides', 'templates', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect'], tabs: [T.home, T.draw, T.edit, T.tools, T.inspect] },
 ];
 
 export const viewOf = (id: string | undefined) => VIEWS.find(v => v.id === id) ?? VIEWS.find(v => v.id === 'everyday')!;
