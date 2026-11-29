@@ -334,7 +334,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     m.addEventListener('click', async e => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
-      if (k === 'xlsx' && file && !(await import('./losses')).okToSave(`${file.name.replace(/\.[^.]+$/, '')}.pdf`)) return;
+      if (k === 'xlsx' && file && !(await import('./losses')).okToSave(`sheet:${file.name.replace(/\.[^.]+$/, '')}`, file.name)) return;
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` Updated ${n} live item${n === 1 ? '' : 's'}.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

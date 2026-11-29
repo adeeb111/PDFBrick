@@ -21,8 +21,12 @@ const KINDS: { re: RegExp; pack: Pack; open: (f: { name: string; bytes: Uint8Arr
   { re: /\.ipynb$/i, pack: 'packDev', open: openNotebook },
   { re: /\.parquet$/i, pack: 'packDev', open: openParquet },
   { re: /\.(eml|mbox)$/i, pack: 'packOffice', open: openMail },
+  { re: /\.(psd|psb)$/i, pack: 'packMedia', open: openPsd },
+  { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, pack: 'packMedia', open: openRaw },
+  { re: /\.(sav|zsav|dta)$/i, pack: 'packResearch', open: openStats },
+  { re: /\.(mobi|azw|azw3|prc)$/i, pack: 'packOffice', open: openMobi },
 ];
-export const SPECIAL = new RegExp(`\\.(ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt|stl|obj|glb|dxf|dcm|dicom|ipynb|parquet|eml|mbox)$`, 'i');
+export const SPECIAL = new RegExp(`\\.(ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt|stl|obj|glb|dxf|dcm|dicom|ipynb|parquet|eml|mbox|psd|psb|cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f|sav|zsav|dta|mobi|azw|azw3|prc)$`, 'i');
 export const PACK_NAMES: Record<Pack, string> = { packOffice: 'Office and everyday', packFinance: 'Finance', packMaps: 'Maps', packResearch: 'Research and science', packMedia: 'Media, 3D and scans', packDev: 'Developer' };
 
 const txt = (f: { bytes: Uint8Array }) => new TextDecoder().decode(f.bytes).replace(/^﻿/, '');
@@ -160,4 +164,53 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
   const more = total > list.length ? ` (the first ${list.length} of ${total})` : '';
   if (list.length > 60) await sheet(`${base} messages`, M.mailRows(list), `messages${more}`, list.length);
   else await doc(base, await styleHtml(await M.mailHtml(list)), `${list.length} message${list.length === 1 ? '' : 's'}${more} opened as a document, oldest first, with a list at the top.`);
+}
+
+async function openPsd(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { readPsd } = await import('./psd');
+  const p = readPsd(f.bytes);
+  const { viewPicture } = await import('./viewer');
+  await viewPicture(base, p.rgba ? { rgba: p.rgba, w: p.w, h: p.h } : null,
+    [['Size', `${p.w} × ${p.h}`], ['Colour', `${p.mode}, ${p.depth} bits`], ['Layers', p.layers.length ? `${p.layers.length}: ${p.layers.slice(0, 40).join(', ')}${p.layers.length > 40 ? '…' : ''}` : 'none (one flat picture)']],
+    'The flattened picture Photoshop keeps in the file. Layers are listed but not edited here.', p.why);
+}
+
+async function openRaw(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { jpegsIn } = await import('./raw');
+  const { readExif, readTiffExif } = await import('./exif');
+  const found = jpegsIn(f.bytes);
+  const jpeg = found[0] ? f.bytes.subarray(found[0].at, found[0].at + found[0].len) : undefined;
+  // the camera details: from the RAW file itself when it is TIFF-based, else from its preview
+  const fromRaw = readTiffExif(f.bytes), ex = Object.keys(fromRaw).length ? fromRaw : jpeg ? safe(() => readExif(jpeg)) : null;
+  const facts: [string, string][] = ex ? Object.entries(ex as Record<string, unknown>).filter(([, v]) => typeof v === 'string' || typeof v === 'number').slice(0, 14).map(([k, v]) => [k, String(v)]) : [];
+  const { viewPicture } = await import('./viewer');
+  await viewPicture(base, jpeg ? { jpeg, w: 0, h: 0 } : null, [['File', f.name], ...facts],
+    'The preview the camera saved inside the RAW file: what it showed on its own screen. It is not developed from the RAW data.',
+    'This RAW file has no preview picture inside that can be shown.');
+}
+const safe = <T,>(fn: () => T): T | null => { try { return fn(); } catch { return null; } };
+
+async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
+  const S = await import('./stats');
+  const d = /\.z?sav$/i.test(f.name) ? S.readSav(f.bytes) : S.readDta(f.bytes);
+  if (d.rows.length < 2) throw new Error('no cases in it');
+  const io = await import('../office/sheet-io');
+  const data = io.newSheet('Data'), vars = io.newSheet('Variables');
+  d.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v !== '') data.cells.set(io.key(ri, ci), v); }));
+  d.rows[0].forEach((_, ci) => data.styles.set(io.key(0, ci), { b: true }));
+  data.freeze = true;
+  const vrows = [['Variable', 'Label', 'Type', 'Value labels'], ...d.vars.map(v => [v.name, v.label, v.type, v.values])];
+  vrows.forEach((r, ri) => r.forEach((v, ci) => { if (v) vars.cells.set(io.key(ri, ci), v); }));
+  [0, 1, 2, 3].forEach(c => vars.styles.set(io.key(0, c), { b: true }));
+  vars.colW.set(0, 140); vars.colW.set(1, 260); vars.colW.set(3, 360); vars.freeze = true;
+  (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [data, vars] });
+  const shown = d.rows.length - 1;
+  toast(`${d.kind} data: ${shown < d.total ? `the first ${shown.toLocaleString()} of ${d.total.toLocaleString()}` : shown.toLocaleString()} cases and ${d.vars.length} variables opened in Sheets. Their labels are on the Variables sheet.`);
+}
+
+async function openMobi(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { readMobi } = await import('./mobi');
+  const { styleHtml } = await import('../office/markdown');
+  const m = readMobi(f.bytes);
+  await doc(base, await styleHtml(`<h1>${esc(m.title)}</h1>${m.html}`), `${m.title} opened as a document${m.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.`);
 }

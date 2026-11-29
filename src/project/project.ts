@@ -2,6 +2,7 @@
 // Workbooks in a project feed Live Bricks: a chart or a cell placed on any page updates when the
 // workbook changes. A PDF saved on its own keeps a still copy of each live item.
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
+import { checkArchive, readManifest } from './manifest';
 import { controller, state, refresh } from '../app/state';
 import { toast, download } from '../app/dom';
 import { drawings } from '../draw/store';
@@ -9,7 +10,7 @@ import type { DPage, LiveRef } from '../draw/model';
 import { bookToJson, bookFromJson, key, type Sheet } from '../office/sheet-io';
 
 export interface Workbook { id: string; name: string; book: Sheet[] }
-export interface Project { name: string; books: Workbook[] }
+export interface Project { name: string; books: Workbook[]; savedAt?: number }
 
 let project: Project | null = null;
 export const currentProject = () => project;
@@ -33,9 +34,13 @@ export async function keepWorkbook(wb: Workbook) {
 }
 
 // ---------------------------------------------------------------- Live Bricks
+const broken = new Set<string>();
 async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
   const wb = project?.books.find(b => b.id === ref.book); if (!wb) return null;
-  const sheet = wb.book.find(s => s.name === ref.sheet) ?? wb.book[0]; if (!sheet) return null;
+  // a sheet that is gone (renamed or deleted) is a broken link: the item keeps its last value and is reported, never
+  // filled from another sheet
+  const sheet = wb.book.find(s => s.name === ref.sheet) ?? (ref.sheet ? undefined : wb.book[0]);
+  if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show } = await import('../office/formula');
   const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => wb.book.map(b => b.name) });
   const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), sheet.styles.get(key(r, c))?.fmt) : '');
@@ -50,6 +55,7 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
 /** Updates live items in every open document. Returns how many changed. */
 export async function refreshLive(bookId?: string): Promise<number> {
   let n = 0;
+  broken.clear();
   for (const d of controller.list()) for (const [i, p] of drawings.allPages(d.id)) {
     const items = [...p.pics, ...p.texts].filter(x => x.live && (!bookId || x.live.book === bookId));
     if (!items.length) continue;
@@ -62,11 +68,11 @@ export async function refreshLive(bookId?: string): Promise<number> {
     });
   }
   if (n) refresh('doc');
+  if (broken.size) toast(`Some live items point to a sheet that is not there any more (${[...broken].slice(0, 3).join(', ')}). They keep their last value until the sheet is back or the item is linked again.`, 'bad');
   return n;
 }
 
 // ---------------------------------------------------------------- saving and opening .brick files
-const MAX_ENTRY = 256 * 1024 * 1024;
 
 export async function saveProject() {
   const docs = controller.list();
@@ -85,29 +91,44 @@ export async function saveProject() {
   if (story) { files['story.json'] = strToU8(JSON.stringify(story)); manifest.story = 'story.json'; }
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
   download(`${p.name}.brick`, zipSync(files, { level: 6 }), 'application/zip');
-  for (const d of docs) controller.get(d.id).savedRevisionId = controller.current(d.id).id;
+  // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
+  // project download is not the PDF itself being written, and a download can be cancelled
+  p.savedAt = Date.now();
   refresh('chrome', 'status');
-  toast(`Project saved: ${manifest.docs.length} file${manifest.docs.length === 1 ? '' : 's'}, ${manifest.books.length} workbook${manifest.books.length === 1 ? '' : 's'}${manifest.story ? ' and the story' : ''}.`);
+  const unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
+  toast(`Project saved: ${manifest.docs.length} file${manifest.docs.length === 1 ? '' : 's'}, ${manifest.books.length} workbook${manifest.books.length === 1 ? '' : 's'}${manifest.story ? ' and the story' : ''}.${unsaved ? ` ${unsaved === 1 ? 'One file has' : `${unsaved} files have`} changes that are in the project but not saved to the file itself.` : ''}`);
 }
 
 export async function openProject(file: { name: string; bytes: Uint8Array }) {
+  const no = (why: string) => toast(`${file.name} could not be opened: ${why}.`, 'bad');
+  const bad = checkArchive(file.bytes);
+  if (bad) { no(bad); return; }
   let z: Record<string, Uint8Array>;
-  try { z = unzipSync(file.bytes, { filter: f => f.originalSize <= MAX_ENTRY && /^(manifest\.json|story\.json|docs\/\d+\.pdf|books\/[\w-]+\.json)$/.test(f.name) }); }
-  catch { toast(`${file.name} is not a PDFBrick project.`, 'bad'); return; }
-  let m: { kind?: string; name?: string; docs?: { file: string; name: string }[]; books?: { id: string; name: string; file: string }[]; story?: string };
-  try { m = JSON.parse(strFromU8(z['manifest.json'])); } catch { toast(`${file.name} is not a PDFBrick project.`, 'bad'); return; }
-  if (m.kind !== 'project') { toast(`${file.name} is not a PDFBrick project.`, 'bad'); return; }
-  project = { name: String(m.name ?? file.name).slice(0, 120).replace(/\.brick$/i, ''), books: [] };
-  for (const b of (m.books ?? []).slice(0, 50)) {
-    const bytes = z[b.file]; if (!bytes) continue;
-    try { project.books.push({ id: String(b.id).slice(0, 40).replace(/[^\w-]/g, '') || `W${project.books.length}`, name: String(b.name).slice(0, 120), book: bookFromJson(JSON.parse(strFromU8(bytes))) }); } catch { /* skip a damaged workbook */ }
+  try { z = unzipSync(file.bytes, { filter: f => /^(manifest\.json|story\.json|docs\/\d+\.pdf|books\/[\w-]+\.json)$/.test(f.name) }); }
+  catch { no('it is not a zip file'); return; }
+  let raw: unknown;
+  try { raw = JSON.parse(strFromU8(z['manifest.json'] ?? new Uint8Array())); } catch { no('it is not a PDFBrick project'); return; }
+  const m = readManifest(raw);
+  if (typeof m === 'string') { no(m); return; }
+  // everything is read first; the open project is replaced only when the whole file has been read
+  const books: Workbook[] = [], problems: string[] = [];
+  for (const b of m.books) {
+    const bytes = z[b.file];
+    if (!bytes) { problems.push(`${b.name} (missing)`); continue; }
+    try { books.push({ id: b.id, name: b.name, book: bookFromJson(JSON.parse(strFromU8(bytes))) }); }
+    catch { problems.push(`${b.name} (damaged)`); }
   }
-  if (m.story && z['story.json']) { const s = await import('../story/model'); try { await s.keepStory(s.cleanStory(JSON.parse(strFromU8(z['story.json'])))); } catch { /* keep going */ } }
+  const docs = m.docs.filter(d => { if (z[d.file]) return true; problems.push(`${d.name} (missing)`); return false; }).map(d => ({ name: d.name, bytes: z[d.file] }));
+  let story: unknown = null;
+  if (m.story) { if (z['story.json']) { try { story = JSON.parse(strFromU8(z['story.json'])); } catch { problems.push('the story (damaged)'); } } else problems.push('the story (missing)'); }
+  project = { name: (m.name || file.name).replace(/\.brick$/i, ''), books };
+  if (story) { const s = await import('../story/model'); try { await s.keepStory(s.cleanStory(story)); } catch { problems.push('the story (damaged)'); } }
   const { openFiles } = await import('../app/actions');
-  const docs = (m.docs ?? []).filter(d => z[d.file]).map(d => ({ name: String(d.name).slice(0, 200) || 'Document.pdf', bytes: z[d.file] }));
   if (docs.length) await openFiles(docs);
   changed();
   await refreshLive();
   toast(`Opened project ${project.name}: ${docs.length} file${docs.length === 1 ? '' : 's'}, ${project.books.length} workbook${project.books.length === 1 ? '' : 's'}.`);
+  // what could not be opened is said plainly, never skipped in silence
+  if (problems.length) setTimeout(() => toast(`Not opened from the project: ${problems.slice(0, 5).join(', ')}${problems.length > 5 ? ` and ${problems.length - 5} more` : ''}.`, 'bad'), 500);
   state.workspace = 'home'; refresh('chrome', 'workspace', 'doc');
 }

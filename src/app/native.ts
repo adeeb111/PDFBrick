@@ -7,7 +7,7 @@ export const isTauri = () => '__TAURI_INTERNALS__' in window;
 
 export type Picked = { name: string; bytes: Uint8Array; path?: string };
 
-const OPENS = ['pdf', 'docx', 'pptx', 'xlsx', 'xlsm', 'csv', 'tsv', 'md', 'markdown', 'json', 'pcap', 'pcapng', 'cap', 'ics', 'vcf', 'epub', 'ofx', 'qfx', 'qif', 'gpx', 'kml', 'geojson', 'bib', 'ris', 'fasta', 'fa', 'srt', 'vtt', 'vsdx', 'stl', 'obj', 'glb', 'dxf', 'dcm', 'dicom', 'ipynb', 'parquet', 'eml', 'mbox', 'png', 'jpg', 'jpeg', 'brick'];
+const OPENS = ['pdf', 'docx', 'pptx', 'xlsx', 'xlsm', 'csv', 'tsv', 'md', 'markdown', 'json', 'pcap', 'pcapng', 'cap', 'ics', 'vcf', 'epub', 'ofx', 'qfx', 'qif', 'gpx', 'kml', 'geojson', 'bib', 'ris', 'fasta', 'fa', 'srt', 'vtt', 'vsdx', 'stl', 'obj', 'glb', 'dxf', 'dcm', 'dicom', 'ipynb', 'parquet', 'eml', 'mbox', 'psd', 'psb', 'cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f', 'sav', 'zsav', 'dta', 'mobi', 'azw', 'azw3', 'prc', 'png', 'jpg', 'jpeg', 'brick'];
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {

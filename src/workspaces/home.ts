@@ -180,7 +180,9 @@ export async function updateHome(parts: Set<string>) {
   if (parts.has('search')) renderPanel();
   if (!parts.has('doc') && !parts.has('pages') && !parts.has('search')) return;
   const docId = state.activeDoc;
-  const thumbs = $('.thumbs', root)!, viewer = $('.viewer', root)!;
+  const thumbs = $('.thumbs', root), viewer = $('.viewer', root);
+  // the start screen (no file open) has no page list: nothing to update (going back from Settings came here)
+  if (!thumbs || !viewer) { shownKey = ''; return; }
   if (!docId) { thumbs.innerHTML = ''; viewer.innerHTML = ''; shownKey = ''; return; }
   const rev = controller.current(docId);
   const loaded = await renderer.sync(docId, rev.id, rev.bytes);

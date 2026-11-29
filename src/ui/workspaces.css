@@ -681,3 +681,32 @@ body { touch-action: pan-x pan-y; }
 .vw-note { margin: 0; }
 .vw-empty { color: var(--muted); padding: 24px; text-align: center; max-width: 40ch; }
 @media (max-width: 720px) { .viewer { overflow-y: auto; } .vw-body { grid-template-columns: 1fr; } .vw-stage { height: 46vh; } .vw-side { max-height: none; overflow: visible; } }
+.lookstrip { display: flex; flex-wrap: wrap; gap: 6px; }
+.lookbtn { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; transition: transform 120ms var(--ease-out); }
+.lookbtn:hover { background: var(--hover); }
+.lookbtn:active { transform: scale(0.97); }
+.lookbtn[aria-checked="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-text); }
+.lookstage { height: min(64vh, 560px); }
+
+/* View selection: the chip in the title bar, its menu, and the cards in Settings */
+.viewwrap { align-self: center; margin-right: 6px; }
+.viewchip { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
+.viewchip:hover { background: var(--hover); }
+.viewchip:active { transform: scale(0.97); }
+.viewchip .vlbl { color: var(--muted); }
+.viewchip b { font-weight: 600; }
+.viewmenu { right: 0; left: auto; width: 320px; }
+.viewmenu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 7px 10px 7px 30px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; position: relative; }
+.viewmenu button:hover, .viewmenu button:focus-visible { background: var(--hover); }
+.viewmenu button b { font-size: 13px; font-weight: 600; }
+.viewmenu button span { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.viewmenu button[aria-checked="true"]::before { content: ''; position: absolute; left: 11px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.viewnote { margin: 4px 10px 6px; font-size: 11.5px; color: var(--muted); }
+.viewcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.viewcard { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; transition: transform 120ms var(--ease-out); }
+.viewcard:hover { background: var(--hover); }
+.viewcard:active { transform: scale(0.98); }
+.viewcard b { font-size: 13.5px; font-weight: 600; }
+.viewcard span { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.viewcard[aria-checked="true"] { border-color: var(--accent); background: var(--accent-tint); }
+@media (max-width: 760px) { .viewchip .vlbl { display: none; } }

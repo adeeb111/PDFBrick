@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
-import { officeLosses } from '../src/office/losses';
+import { UNCHECKED, officeLosses } from '../src/office/losses';
 
 const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
 
@@ -15,5 +15,6 @@ describe('Office content PDFBrick does not keep', () => {
   it('finds pivot tables and macros in Excel files', () => {
     expect(officeLosses('b.xlsm', zip({ 'xl/worksheets/sheet1.xml': '<sheetData/>', 'xl/pivotTables/pivotTable1.xml': '<p/>', 'xl/vbaProject.bin': 'x' }))).toEqual(['macros', 'pivot tables']);
   });
-  it('does not throw on a damaged file', () => { expect(officeLosses('c.pptx', new Uint8Array([1, 2, 3]))).toEqual([]); });
+  // a file that cannot be looked into is never reported as "nothing will be lost"
+  it('says a damaged file could not be checked, without throwing', () => { expect(officeLosses('c.pptx', new Uint8Array([1, 2, 3]))).toEqual([UNCHECKED]); });
 });

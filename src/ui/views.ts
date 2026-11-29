@@ -1,0 +1,54 @@
+// Views (AdeeboMeter's view selection, Adeeb 2026-11-28): one switch at the top changes PDFBrick for the work you do -
+// which packs are on, the order of the start tiles and of the workspace tabs. Nothing in the core is hidden by a view;
+// it only puts first what that work uses most. Each view keeps your own changes: turn a pack on in the Network
+// engineer view, switch to Office and back, and it is as you left it.
+import type { Prefs } from './settings';
+
+export type PackKey = 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia';
+export const PACK_KEYS: PackKey[] = ['packNetwork', 'packDev', 'packOffice', 'packFinance', 'packMaps', 'packResearch', 'packMedia'];
+
+export interface View { id: string; name: string; hint: string; packs: PackKey[]; tiles: string[]; tabs: string[] }
+const T = { home: 'home', edit: 'edit', draw: 'draw', tools: 'tools', inspect: 'inspect' };
+const TABS_STD = [T.home, T.edit, T.draw, T.tools, T.inspect];
+
+export const VIEWS: View[] = [
+  { id: 'everyday', name: 'Everyday', hint: 'PDFs, documents and scans. The core, nothing extra.', packs: [],
+    tiles: ['pdf', 'write', 'scan', 'sheets', 'slides', 'draw', 'story', 'flow', 'inspect'], tabs: TABS_STD },
+  { id: 'office', name: 'Office', hint: 'Write, Sheets and Slides first; calendars, contacts, mail and bank exports open.', packs: ['packOffice', 'packFinance'],
+    tiles: ['write', 'sheets', 'slides', 'pdf', 'scan', 'draw', 'flow', 'story', 'inspect'], tabs: TABS_STD },
+  { id: 'engineer', name: 'Network engineer', hint: 'Draw and Inspect first; packet captures, device kits, code blocks and compare.', packs: ['packNetwork', 'packDev'],
+    tiles: ['draw', 'pdf', 'write', 'inspect', 'sheets', 'slides', 'scan', 'flow', 'story'], tabs: [T.home, T.draw, T.edit, T.inspect, T.tools] },
+  { id: 'developer', name: 'Developer', hint: 'Code blocks, Markdown, notebooks, Parquet, Mermaid and file compare.', packs: ['packDev'],
+    tiles: ['write', 'pdf', 'inspect', 'draw', 'sheets', 'slides', 'flow', 'scan', 'story'], tabs: [T.home, T.edit, T.inspect, T.draw, T.tools] },
+  { id: 'research', name: 'Student and research', hint: 'References, sequences, maps and data; writing first.', packs: ['packResearch', 'packOffice', 'packMaps'],
+    tiles: ['write', 'pdf', 'sheets', 'slides', 'scan', 'draw', 'story', 'inspect', 'flow'], tabs: TABS_STD },
+  { id: 'creator', name: 'Media and design', hint: 'Story, Draw and Slides first; 3D, CAD, photos and subtitles.', packs: ['packMedia'],
+    tiles: ['story', 'draw', 'slides', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect'], tabs: [T.home, T.draw, T.edit, T.tools, T.inspect] },
+  { id: 'everything', name: 'Everything', hint: 'Every pack on.', packs: [...PACK_KEYS],
+    tiles: ['pdf', 'write', 'sheets', 'slides', 'draw', 'story', 'scan', 'flow', 'inspect'], tabs: TABS_STD },
+];
+
+export const viewOf = (id: string | undefined) => VIEWS.find(v => v.id === id) ?? VIEWS[0];
+export type PackState = Partial<Record<PackKey, 'on' | 'off'>>;
+export const packsOf = (p: Prefs): PackState => Object.fromEntries(PACK_KEYS.map(k => [k, p[k]])) as PackState;
+/** A view's packs as it starts, before any change of yours. */
+export const defaultPacks = (v: View): PackState => Object.fromEntries(PACK_KEYS.map(k => [k, v.packs.includes(k) ? 'on' : 'off'])) as PackState;
+
+/** Prefs with another view chosen: its packs as you left them (or as it starts), the old view's kept for next time. */
+export function switchView(p: Prefs, id: string): Prefs {
+  const v = viewOf(id), saved = { ...(p.viewPacks ?? {}), [p.view]: packsOf(p) };
+  return { ...p, ...defaultPacks(v), ...(saved[v.id] ?? {}), view: v.id, viewPacks: saved };
+}
+
+/** Back to how the view starts (forgets your pack changes in it). */
+export function resetView(p: Prefs): Prefs {
+  const v = viewOf(p.view), saved = { ...(p.viewPacks ?? {}) };
+  delete saved[v.id];
+  return { ...p, ...defaultPacks(v), viewPacks: saved };
+}
+
+/** Whether the packs differ from how this view starts (Settings then offers to put them back). */
+export const changed = (p: Prefs) => PACK_KEYS.some(k => p[k] !== defaultPacks(viewOf(p.view))[k]);
+
+export const ordered = <T extends { id: string }>(items: T[], order: string[]) =>
+  [...items].sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));

@@ -60,14 +60,16 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   const base = f.name.replace(/\.[^.]+$/, '');
   const { officeLosses, lossNote, rememberLosses } = await import('./losses');
   const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
-  rememberLosses(`${base}.pdf`, lost);
   if (lost.length) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
+  // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet by name
+  const { controller } = await import('../app/state');
+  const keep = () => { const d = controller.list().at(-1); if (d) rememberLosses(d.id, lost); };
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');
       const d = docxToHtml(f.bytes);
       const paper = Math.abs(d.page.w - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin);
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin); keep();
       toast(`${f.name} opened as a document. Save as Word or PDF when you are done.`);
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
@@ -80,8 +82,8 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
-      await newPresentation(p.slides, p.size, `${base}.pdf`);
-    } else await newSpreadsheet(f);
+      await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
+    } else { rememberLosses(`sheet:${base}`, lost); await newSpreadsheet(f); }
   } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
 }
 

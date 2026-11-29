@@ -1,5 +1,5 @@
 import { state, controller, refresh, onRefresh, type Workspace } from './state';
-import { esc, $, readFiles } from './dom';
+import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered } from './actions';
 import { mountHome, updateHome } from '../workspaces/home';
@@ -12,7 +12,8 @@ import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
 import { mountStart } from './start';
-import { applyPrefs, savePrefs, isDark } from '../ui/settings';
+import { applyPrefs, savePrefs, isDark, PACKS } from '../ui/settings';
+import { VIEWS, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 
@@ -23,6 +24,36 @@ const TABS: { id: Workspace; label: string }[] = [
 
 let mounted: Workspace | null = null;
 
+// ---------------------------------------------------------------- view selection (ui/views.ts)
+function viewChip(app: HTMLElement) {
+  const v = viewOf(state.prefs.view), chip = app.querySelector<HTMLElement>('.viewchip');
+  if (chip) chip.innerHTML = `<span class="vlbl">View</span><b>${esc(v.name)}</b><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+  // the workspace tabs in the view's order
+  const list = app.querySelector<HTMLElement>('[aria-label="Workspaces"]');
+  if (list) for (const id of v.tabs) { const b = list.querySelector(`[data-ws="${id}"]`); if (b) list.append(b); }
+}
+function toggleViewMenu(app: HTMLElement) {
+  const menu = app.querySelector<HTMLElement>('.viewmenu')!, chip = app.querySelector<HTMLElement>('.viewchip')!;
+  if (!menu.hidden) { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); return; }
+  menu.innerHTML = VIEWS.map(v => `<button role="menuitemradio" aria-checked="${v.id === state.prefs.view}" data-view="${v.id}"><b>${esc(v.name)}</b><span>${esc(v.hint)}</span></button>`).join('')
+    + `<p class="viewnote">Each view keeps your own pack changes. Settings ▸ Packs fine-tunes this one.</p>`;
+  menu.hidden = false; chip.setAttribute('aria-expanded', 'true');
+  const off = (e: Event) => { if (!(e.target as HTMLElement).closest('.viewwrap')) { menu.hidden = true; chip.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', off, true); } };
+  document.addEventListener('pointerdown', off, true);
+  (menu.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus();
+}
+function chooseView(app: HTMLElement, id: string) {
+  app.querySelector<HTMLElement>('.viewmenu')!.hidden = true;
+  app.querySelector('.viewchip')?.setAttribute('aria-expanded', 'false');
+  if (id === state.prefs.view) return;
+  state.prefs = switchView(state.prefs, id);
+  applyPrefs(state.prefs); savePrefs(state.prefs);
+  viewChip(app);
+  refresh('chrome', 'workspace');
+  const v = viewOf(id), on = PACKS.filter(k => state.prefs[k.key] === 'on').map(k => k.label);
+  toast(`${v.name} view${on.length ? `: ${on.join(', ')} ${on.length === 1 ? 'pack is' : 'packs are'} on` : ': the core, no packs'}.`);
+}
+
 export function mountShell(app: HTMLElement) {
   app.innerHTML = `<div class="app">
     <header class="titlebar">
@@ -31,6 +62,7 @@ export function mountShell(app: HTMLElement) {
       <button class="iconbtn press" data-act="newmenu" aria-label="New or open" title="New or open (Ctrl+O opens)" style="align-self:center">${icons.plus}</button>
       <div class="spacer"></div>
       <div class="menuwrap projwrap" hidden><button class="projchip press" data-act="projmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu projmenu" role="menu" hidden></div></div>
+      <div class="menuwrap viewwrap"><button class="viewchip press" data-act="viewmenu" aria-haspopup="menu" aria-expanded="false" title="View: what PDFBrick puts first for your work"></button><div class="menu viewmenu" role="menu" hidden></div></div>
       <button class="iconbtn press daynight" data-act="daynight" style="align-self:center"><span class="dn-moon">${icons.moon}</span><span class="dn-sun">${icons.sun}</span></button>
       <button class="iconbtn press" data-act="settings" aria-label="Settings" title="Settings" style="align-self:center;margin-right:10px">${icons.settings}</button>
     </header>
@@ -48,6 +80,7 @@ export function mountShell(app: HTMLElement) {
     <footer class="status" aria-live="polite"></footer>
   </div>`;
 
+  viewChip(app);
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const ws = el.closest<HTMLElement>('[data-ws]');
@@ -61,6 +94,9 @@ export function mountShell(app: HTMLElement) {
     if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
     if (act === 'daynight') toggleDayNight(app);
+    if (act === 'viewmenu') toggleViewMenu(app);
+    const vid = el.closest<HTMLElement>('[data-view]')?.dataset.view;
+    if (vid) chooseView(app, vid);
     if (act === 'projmenu') void toggleProjectMenu(app);
     if (act === 'folders') void import('../search/folders').then(m => m.openFolderSearch());
     if (act === 'terminal') void import('../terminal/terminal').then(m => m.toggleTerminal());
@@ -105,7 +141,7 @@ export function mountShell(app: HTMLElement) {
   });
 
   onRefresh(parts => {
-    if (parts.has('chrome')) renderChrome(app);
+    if (parts.has('chrome')) { renderChrome(app); viewChip(app); }
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
     if (state.workspace === 'home') void updateHome(parts);
     if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);

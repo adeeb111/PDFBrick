@@ -1,6 +1,7 @@
 import { state, refresh } from '../app/state';
 import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, type Prefs } from '../ui/settings';
 import { icons } from '../ui/icons';
+import { VIEWS, viewOf, switchView, resetView, changed } from '../ui/views';
 
 let root: HTMLElement;
 const SECTIONS = ['Appearance', 'Opening and saving', 'Search', 'Drawing', 'Privacy and security', 'Performance', 'OCR languages', 'Keyboard shortcuts', 'About and licences'];
@@ -10,6 +11,9 @@ export function mountSettings(el: HTMLElement) {
   root.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     if (el.closest('[data-back]')) { state.workspace = 'home'; refresh('chrome', 'workspace', 'doc'); return; }
+    const vw = el.closest<HTMLElement>('[data-setview]')?.dataset.setview;
+    if (vw) { state.prefs = switchView(state.prefs, vw); applyPrefs(state.prefs); savePrefs(state.prefs); renderSettings(); refresh('chrome'); return; }
+    if (el.closest('[data-viewreset]')) { state.prefs = resetView(state.prefs); applyPrefs(state.prefs); savePrefs(state.prefs); renderSettings(); refresh('chrome'); return; }
     const opt = el.closest<HTMLElement>('[data-key]');
     if (!opt) return;
     const key = opt.dataset.key as keyof Prefs;
@@ -37,8 +41,11 @@ export function renderSettings() {
       <div><p class="lbl">Accent colour</p><p class="hint">Used for the active tab, selection and the main button.</p>
         <div role="radiogroup" aria-label="Accent colour" style="display:flex;gap:12px">${ACCENTS.map(a =>
           `<button class="swatch press" role="radio" data-key="accent" data-v="${a.v}" aria-checked="${state.prefs.accent === a.v}" aria-label="${a.label}" style="background:${a.hex};color:${a.hex}"></button>`).join('')}</div></div>
+      <h1 class="packs-h">View</h1>
+      <p class="hint packs-hint">What PDFBrick puts first for the work you do: its packs, and the order of the start tiles and tabs. Nothing in the core is hidden. Also at the top of the window.</p>
+      <div class="viewcards" role="radiogroup" aria-label="View">${VIEWS.map(v => `<button role="radio" class="viewcard" data-setview="${v.id}" aria-checked="${v.id === state.prefs.view}"><b>${v.name}</b><span>${v.hint}</span></button>`).join('')}</div>
       <h1 class="packs-h">Packs for your work</h1>
-      <p class="hint packs-hint">Everything else in PDFBrick is the same for everyone. Packs add tools for one kind of work; turn on the ones you use.</p>
+      <p class="hint packs-hint">Everything else in PDFBrick is the same for everyone. Packs add tools for one kind of work; turn on the ones you use. Changes here are kept with the ${viewOf(state.prefs.view).name} view.${changed(state.prefs) ? ' <button class="lnk" data-viewreset>Put them back as this view starts</button>' : ''}</p>
       <div class="packs">${PACKS.map(k => `<div class="pack"><div><p class="lbl">${k.label}</p><p class="hint">${k.hint}</p></div>
         <div class="seg" role="radiogroup" aria-label="${k.label} pack"><button role="radio" data-key="${k.key}" data-v="on" aria-checked="${p[k.key] === 'on'}">On</button><button role="radio" data-key="${k.key}" data-v="off" aria-checked="${p[k.key] !== 'on'}">Off</button></div></div>`).join('')}</div>
       <h1 class="packs-h">More</h1>
