@@ -2,7 +2,8 @@
 // an SVG layer in page points. Tool keys work like TopoDraw's and never animate.
 import { hooks } from '../app/hooks';
 import { GLYPH } from '../draw/glyphs';
-import { deviceGroups, deviceName } from '../draw/device-sets';
+import { deviceGroups, deviceName as nameOf, viewHasFewer } from '../draw/device-sets';
+const deviceName = (id: string) => nameOf(id, state.prefs);
 import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
@@ -102,12 +103,19 @@ export function mountDraw(el: HTMLElement) {
     </div>`;
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
 
+  // the Device list's switch: arrow keys move between its two choices, as in any radio group
+  root.querySelector('.devmenu')?.addEventListener('keydown', e => {
+    const k = (e as KeyboardEvent).key, at = (e.target as HTMLElement).closest<HTMLElement>('.devscope [data-devall]');
+    if (!at || !['ArrowLeft', 'ArrowRight'].includes(k)) return;
+    e.preventDefault(); e.stopPropagation();
+    root.querySelector<HTMLElement>(`.devscope [data-devall="${at.dataset.devall === '1' ? '' : '1'}"]`)?.click();
+  });
   root.querySelector('.toolbar')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.dataset.tool) { setTool(b.dataset.tool as Tool); return; }
     const a = b.dataset.act;
-    if (b.dataset.devall !== undefined) { const m = root.querySelector<HTMLElement>('.devmenu')!; m.innerHTML = deviceList(b.dataset.devall === '1'); m.scrollTop = 0; return; }
+    if (b.dataset.devall !== undefined) { const all = b.dataset.devall === '1', m = root.querySelector<HTMLElement>('.devmenu')!; m.innerHTML = deviceList(all); m.scrollTop = 0; m.querySelector<HTMLElement>(`[data-devall="${all ? '1' : ''}"]`)?.focus(); return; }
     if (b.dataset.device) { closeMenus(); ui.device = b.dataset.device; refreshDeviceButton(); setTool('device'); return; }
     if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
     if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
@@ -497,7 +505,8 @@ const glyph = (g: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 2
 /** The Device list for this view's packs (device-sets.ts), or every icon. */
 function deviceList(all: boolean) {
   const v = viewOf(state.prefs.view).name;
-  return `<div class="devscope" role="radiogroup" aria-label="Which icons"><button role="radio" aria-checked="${!all}" data-devall="">${esc(v)}</button><button role="radio" aria-checked="${all}" data-devall="1">Everything</button></div>`
+  // the switch only when the two lists differ (in the Everything view, or with every pack on, they are the same)
+  return (viewHasFewer(state.prefs) ? `<div class="devscope" role="radiogroup" aria-label="Which icons"><button role="radio" aria-checked="${!all}" tabindex="${all ? -1 : 0}" data-devall="">${esc(v)}</button><button role="radio" aria-checked="${all}" tabindex="${all ? 0 : -1}" data-devall="1">Everything</button></div>` : '')
     + deviceGroups(state.prefs, all).map(([g, list]) => `<p class="devgrp">${g}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('');
 }
 function deviceButton() {
