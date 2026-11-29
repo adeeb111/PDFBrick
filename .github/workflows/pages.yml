@@ -24,6 +24,10 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
+      - name: Point Download at this version's installer
+        run: |
+          v=$(node -p "require('./package.json').version")
+          sed -i "s/__PDFBRICK_VERSION__/$v/g" site/index.html
       - name: Put the app under site/app (without source maps)
         run: |
           rm -rf site/app
