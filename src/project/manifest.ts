@@ -29,7 +29,9 @@ export function readManifest(raw: unknown): Manifest | string {
   const m = raw as Record<string, unknown>;
   if (m.kind !== 'project') return 'it is not a PDFBrick project';
   if (m.app !== undefined && m.app !== 'PDFBrick') return 'it was made by another program';
-  const v = typeof m.v === 'number' ? m.v : 1;
+  // version 1 only when the field is absent: "2", null or 1.5 are not versions
+  const v = m.v === undefined ? 1 : m.v;
+  if (typeof v !== 'number') return 'its version is not valid';
   if (!Number.isInteger(v) || v < 1) return 'its version is not valid';
   if (v > 1) return `it was saved by a newer PDFBrick (project version ${v}); update PDFBrick to open it`;
   const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : null);
@@ -64,7 +66,7 @@ export function packProject(files: Record<string, Uint8Array>): { zipped: Uint8A
   const back = unzipSync(zipped, { filter: f => { names.add(f.name); return f.name === 'manifest.json'; } });
   const m = back['manifest.json'] ? readManifest(JSON.parse(strFromU8(back['manifest.json']))) : 'it could not be packed';
   if (typeof m === 'string') return { error: m };
-  const missing = [...m.docs.map(d => d.file), ...m.books.map(b => b.file)].find(f => !names.has(f));
+  const missing = [...m.docs.map(d => d.file), ...m.books.map(b => b.file), ...(m.story ? [m.story] : [])].find(f => !names.has(f));
   return missing ? { error: `${missing} did not pack` } : { zipped };
 }
 
@@ -73,7 +75,6 @@ export function packProject(files: Record<string, Uint8Array>): { zipped: Uint8A
  *  without reading the whole PDF). */
 export const PROJECT_MARK = 'PDFBrickProject';
 
-/** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
 /** The cover title drawn by the app (any script, any emoji, wrapped): a PNG and its size in points, or null. */
 export type CoverTitle = (title: string, maxWidth: number) => Promise<{ png: Uint8Array; w: number; h: number } | null>;
 
@@ -97,6 +98,7 @@ export function fitLines(text: string, font: { encodeText(t: string): unknown; w
   return lines;
 }
 
+/** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
 export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string, cover?: CoverTitle): Promise<Uint8Array> {
   const { PDFDocument, PDFName, PDFString } = await import('pdf-lib');
   const out = await PDFDocument.create();
@@ -153,7 +155,13 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
       const stream = spec.lookupMaybe(PDFName.of('EF'), PDFDict)?.lookup(PDFName.of('F'));
       if (!(stream instanceof PDFRawStream)) continue;
       const brick = decodePDFRawStream(stream).decode();
-      if (checkArchive(brick)) return null;
+      // a project only if it is one: a sound archive with a contents list this version reads (else the PDF opens
+      // as a plain PDF, with no question)
+      if (checkArchive(brick)) continue;
+      try {
+        const raw = unzipSync(brick, { filter: f => f.name === 'manifest.json' })['manifest.json'];
+        if (!raw || typeof readManifest(JSON.parse(strFromU8(raw))) === 'string') continue;
+      } catch { continue; }
       return { name, bytes: brick };
     }
   } catch { /* a damaged PDF: opened as a plain PDF */ }

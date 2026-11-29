@@ -87,6 +87,9 @@ export async function loadStory(): Promise<Story | null> {
     });
   } catch { return null; }
 }
+/** When the story was last changed in this session (a project opened without one includes it only after that). */
+export let storyChangedAt = 0;
 export async function keepStory(s: Story) {
+  storyChangedAt = Date.now();
   try { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(s, 'current'); } catch { /* not fatal */ }
 }

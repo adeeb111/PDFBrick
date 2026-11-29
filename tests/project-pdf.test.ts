@@ -66,3 +66,33 @@ describe('project inside a PDF', () => {
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
   });
 });
+
+import { packProject } from '../src/project/manifest';
+describe('project archive checks (review)', () => {
+  const man = (o: Record<string, unknown>) => readManifest({ kind: 'project', docs: [], books: [], ...o });
+  it('only an absent version means version 1', () => {
+    expect(typeof man({})).toBe('object');
+    expect(typeof man({ v: 1 })).toBe('object');
+    expect(man({ v: 2 })).toMatch(/newer PDFBrick/);
+    expect(man({ v: '2' })).toBe('its version is not valid');
+    expect(man({ v: null })).toBe('its version is not valid');
+    expect(man({ v: 1.5 })).toBe('its version is not valid');
+  });
+  it('a story the contents list names must be packed', () => {
+    const m = strToU8(JSON.stringify({ app: 'PDFBrick', kind: 'project', v: 1, name: 'S', docs: [], books: [], story: 'story.json' }));
+    expect(packProject({ 'manifest.json': m })).toEqual({ error: 'story.json did not pack' });
+    expect('zipped' in packProject({ 'manifest.json': m, 'story.json': strToU8('{}') })).toBe(true);
+  });
+});
+
+describe('embedded project detection (review)', () => {
+  it('a .brick attachment without a readable contents list is not offered as a project', async () => {
+    const page = await onePage(300);
+    const notes = zipSync({ 'notes.txt': strToU8('hello') });
+    const pdf = await projectPdf('Notes', notes, [page], '0 workbooks');
+    expect(carriesProject(pdf)).toBe(true);                 // the mark is there…
+    expect(await projectInPdf(pdf)).toBeNull();             // …but it is not a project: opened as a plain PDF
+    const newer = zipSync({ 'manifest.json': strToU8('{"kind":"project","v":9}') });
+    expect(await projectInPdf(await projectPdf('New', newer, [page], ''))).toBeNull();
+  });
+});

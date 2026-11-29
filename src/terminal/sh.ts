@@ -31,6 +31,11 @@ class Flow { constructor(public kind: 'break' | 'continue' | 'return', public n 
 type Tok = { t: 'w'; v: string } | { t: 'op'; v: string };
 const OPS = ['&&', '||', ';;', '>>', '2>>', '2>&1', '&>', '2>', '>', '<', '|', ';', '&', '(', ')', '\n'];
 
+/** A file name written for the shell: characters the shell reads specially get a backslash (Tab completion). */
+export const shellEscape = (name: string) => name.replace(/([\s'"\\$`|;&()<>*?[\]#!{}~=])/g, '\\$1');
+/** The other way: what a word typed so far names, backslashes taken off. */
+export const shellUnescape = (word: string) => word.replace(/\\(.)/g, '$1');
+
 export function lex(src: string): Tok[] {
   const out: Tok[] = [];
   let i = 0, w = '', inWord = false;

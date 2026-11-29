@@ -605,6 +605,7 @@ body { touch-action: pan-x pan-y; }
 .signpad .row .spacer { flex: 1; }
 .lnav .hint { line-height: 28px; }
 /* Packets: a long list drawn a window at a time, one fixed row height */
+.pcapsel { max-width: 260px; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; }
 .pbar .pill { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pfilter { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--muted); }
 .pfilter input { width: 240px; border: 0; background: none; color: var(--text); font: 12px "Noto Sans Mono", Consolas, monospace; outline: none; }

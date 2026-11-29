@@ -86,4 +86,25 @@ describe('Opening a damaged project', () => {
     expect(asked[0]).toMatch(/cut\.pdf \(damaged\)/);
     expect(currentProject()?.name).toBe('Current');
   });
+  it('leaves a page alone when its live items already match (no undo step, not unsaved); closing clears the banner', async () => {
+    closeProject();
+    const s = newSheet('Data'); s.cells.set(key(0, 0), '7');
+    await keepWorkbook({ id: 'W9', name: 'Calm', book: [s] });
+    const docId = 'D9';
+    (controller as unknown as { list: () => { id: string }[] }).list = () => [{ id: docId }];
+    const ref = { book: 'W9', sheet: 'Data', sheetId: s.id, range: { r: 0, c: 0, r2: 0, c2: 0 } };
+    drawings.load(docId, new Map([[0, { boxes: [], texts: [{ id: 'T9', text: '7', x: 0, y: 0, live: ref }], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] }]]));
+    expect(drawings.canUndo(docId)).toBe(false);
+    expect(drawings.isDirty(docId)).toBe(false);
+    expect(await refreshLive()).toBe(0);
+    expect(drawings.isDirty(docId)).toBe(false);
+    expect(drawings.canUndo(docId)).toBe(false);
+    // a workbook change makes the banner wait; closing the project takes it away
+    const s2 = newSheet('Data'); s2.id = s.id; s2.cells.set(key(0, 0), '8');
+    expect(await keepWorkbook({ id: 'W9', name: 'Calm', book: [s2] })).toBe(1);
+    expect(pendingLive()).not.toBeNull();
+    closeProject();
+    expect(pendingLive()).toBeNull();
+  });
 });
+

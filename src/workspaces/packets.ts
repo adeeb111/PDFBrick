@@ -8,10 +8,13 @@ import { pfcpLine, SbiConn } from '../packets/core5g';
 import { fieldsOf, compileFilter, looksLikeFilter, readColourRules, type Fields, type ColourRule } from '../packets/dfilter';
 
 interface Row { n: number; t: number | null; len: number; orig: number; src: string; dst: string; proto: string; layers: string[]; bad: string; dir: string; ifn: number }
-interface Cap { name: string; kind: string; link: string; rows: Row[]; notes: string[]; damaged: string; drops: number; comments: number; ifaces: string[]; capped: boolean }
+interface Cap { query?: string; name: string; kind: string; link: string; rows: Row[]; notes: string[]; damaged: string; drops: number; comments: number; ifaces: string[]; capped: boolean }
 
 const MAX_PACKETS = 300_000, ROW_H = 26;
 let cap: Cap | null = null;
+// several captures opened together stay open; the bar switches between them (each keeps its filter)
+const caps: Cap[] = [];
+const MAX_CAPS = 8;
 let shown: Row[] = [];
 let picked = new Set<number>();          // packet numbers
 let anchor = -1, focus = -1, query = '';
@@ -36,7 +39,10 @@ export async function openCapture(f: { name: string; bytes: Uint8Array }) {
     applyPrefs(state.prefs); savePrefs(state.prefs);
     toast('Turned on the Network engineering pack for packet captures. Settings ▸ Packs turns it off.');
   }
+  if (cap) cap.query = query;
   cap = read(f.name, f.bytes);
+  caps.push(cap);
+  if (caps.length > MAX_CAPS) { const gone = caps.shift()!; toast(`${gone.name} was closed: Packets keeps the last ${MAX_CAPS} captures.`); }
   picked = new Set(); anchor = focus = -1; query = '';
   if (cap.damaged && !cap.rows.length) toast(`${f.name}: ${cap.damaged}`, 'bad');
   const { openTab } = await import('./inspect');
@@ -93,7 +99,7 @@ export function mountPackets(el: HTMLElement) {
   const c = cap;
   const span = c.rows.reduce((m, r) => (r.t !== null && r.t > m ? r.t : m), 0);
   el.innerHTML = `<div class="cmpbar pbar">
-      <span class="pill" title="${esc(c.name)}">${esc(c.name)}</span>
+      ${caps.length > 1 ? `<select class="pcapsel" data-capsel aria-label="Capture" title="${caps.length} captures open">${caps.map((x, k) => `<option value="${k}"${x === c ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<span class="pill" title="${esc(c.name)}">${esc(c.name)}</span>`}
       <span class="hint">${c.rows.length.toLocaleString()} packet${c.rows.length === 1 ? '' : 's'}${c.capped ? ` (first ${MAX_PACKETS.toLocaleString()})` : ''} · ${span.toFixed(3)} s · ${esc(c.link || 'no interfaces')} · ${c.kind}</span>
       <span class="grow"></span>
       <label class="pfilter"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input data-q placeholder="Filter: 10.0.0.1 bgp, or ip.addr == 10.0.0.0/8 && tcp.port == 179" value="${esc(query)}" spellcheck="false" autocomplete="off" aria-label="Filter packets: words, or a Wireshark display filter"><span class="pfmode" aria-live="polite"></span></label>
@@ -119,6 +125,11 @@ export function mountPackets(el: HTMLElement) {
   q.oninput = () => { query = q.value; filter(); };
   el.querySelector('[data-pick]')!.addEventListener('click', choose);
   el.querySelector('[data-colours]')!.addEventListener('click', e => colourMenu(e.currentTarget as HTMLElement));
+  el.querySelector<HTMLSelectElement>('[data-capsel]')?.addEventListener('change', e => {
+    const next = caps[Number((e.target as HTMLSelectElement).value)]; if (!next || next === cap) return;
+    cap!.query = query; cap = next; query = next.query ?? ''; picked = new Set(); anchor = focus = -1;
+    mountPackets(el); el.querySelector<HTMLElement>('[data-capsel]')?.focus();
+  });
   el.querySelector('[data-copy]')!.addEventListener('click', () => void copy());
   el.querySelector('[data-doc]')!.addEventListener('click', () => void toDocument());
   el.querySelector('[data-draw]')!.addEventListener('click', () => void toDrawing());

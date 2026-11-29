@@ -35,14 +35,15 @@ export async function run(ctx: ToolContext) {
     spots.push({ name: f.name, lat: at[0], lon: at[1], taken: e.Taken || e['GPS time'], alt: e.Altitude, thumb: t?.src, tw: t?.w, th: t?.h });
     if (spots.length % 10 === 0) await new Promise(r => setTimeout(r));
   }
-  if (files.length > MAX) ctx.toast(`The first ${MAX} photos are placed; pick fewer for the rest.`);
+  // what was placed, what had no place, and what was not read at all (past the limit) are said apart
+  const over = Math.max(0, files.length - MAX), overNote = over ? ` ${over} photo${over === 1 ? ' was' : 's were'} not read: ${MAX} at a time; pick the rest on their own.` : '';
   if (!spots.length) {
-    ctx.toast(missing.length === 1 ? `${missing[0]} has no place saved in it. Phones save one when location is on for the camera.` : `None of the ${missing.length} photos has a place saved in it. Phones save one when location is on for the camera.`, 'bad');
+    ctx.toast(`${missing.length === 1 ? `${missing[0]} has no place saved in it.` : `None of the ${missing.length} photos read has a place saved in it.`} Phones save one when location is on for the camera.${overNote}`, 'bad');
     return;
   }
   const title = spots.length === 1 ? spots[0].name.replace(/\.[^.]+$/, '') : 'Photos on a map';
   const { clip, note } = photoMapClip(title, spots, missing);
   const { newBlankDrawing, placeClip } = await import('../../workspaces/draw');
   await newBlankDrawing();
-  await placeClip(clip, `${note} No background map: that would need the internet.`);
+  await placeClip(clip, `${note}${overNote} No background map: that would need the internet.`);
 }

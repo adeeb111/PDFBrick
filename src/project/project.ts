@@ -10,7 +10,12 @@ import type { DPage, LiveRef } from '../draw/model';
 import { bookToJson, bookFromJson, key, type Sheet } from '../office/sheet-io';
 
 export interface Workbook { id: string; name: string; book: Sheet[] }
-export interface Project { name: string; books: Workbook[]; savedAt?: number }
+export interface Project {
+  name: string; books: Workbook[]; savedAt?: number;
+  /** A project opened from a file without a story: the story already in PDFBrick is not its own, and goes into its
+   *  saves only once it is worked on while this project is open (from `openedAt`). */
+  storyFrom?: number;
+}
 
 let project: Project | null = null;
 export const currentProject = () => project;
@@ -21,7 +26,10 @@ export function ensureProject(name: string): Project {
   changed();
   return project;
 }
-export function closeProject() { project = null; changed(); }
+export function closeProject() {
+  // its waiting update goes with it: the banner would offer values from workbooks that are no longer open
+  project = null; pending = null; broken.clear(); liveBanner(); changed();
+}
 
 /** Adds or updates a workbook, then refreshes every live item that shows it. */
 export async function keepWorkbook(wb: Workbook) {
@@ -117,7 +125,13 @@ export async function refreshLive(bookId?: string, apply = true): Promise<number
     const vals = new Map<string, { text?: string; src?: string }>();
     for (const it of items) { const v = await liveValue(it.live!); if (v) vals.set(it.id, v); }
     if (!vals.size) continue;
-    if (!apply) { const p2 = drawings.page(d.id, i); for (const t of p2.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) n++; } for (const pic of p2.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) n++; } continue; }
+    // what would change on this page, counted first: a page whose items already show their workbook's values is
+    // left alone (no undo step, not marked unsaved)
+    const p2 = drawings.page(d.id, i);
+    let here = 0;
+    for (const t of p2.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) here++; }
+    for (const pic of p2.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) here++; }
+    if (!apply || !here) { n += apply ? 0 : here; continue; }
     drawings.change(d.id, i, (q: DPage) => {
       for (const t of q.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) { t.text = v.text; n++; } }
       for (const pic of q.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) { pic.src = v.src; n++; } }
@@ -157,8 +171,10 @@ async function buildBrick(): Promise<{ p: Project; name: string; zipped: Uint8Ar
     const file = `docs/${i + 1}.pdf`; files[file] = controller.current(d.id).bytes; manifest.docs.push({ file, name: d.name });
   }
   for (const b of p.books) { const file = `books/${b.id}.json`; files[file] = strToU8(JSON.stringify(bookToJson(b.book))); manifest.books.push({ id: b.id, name: b.name, file }); }
-  const { loadStory } = await import('../story/model');
-  const story = await loadStory();
+  const { loadStory, storyChangedAt } = await import('../story/model');
+  // another project's story never comes along: a project opened without one takes the story only once it is
+  // worked on while this project is open
+  const story = p.storyFrom !== undefined && storyChangedAt < p.storyFrom ? null : await loadStory();
   if (story) { files['story.json'] = strToU8(JSON.stringify(story)); manifest.story = 'story.json'; }
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
   // the project is checked as it will be opened (limits, contents list, every part there) before it is handed over:
@@ -271,7 +287,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
   if (!docs.length && !books.length && !story) { no(problems.length ? `none of its parts could be read (${problems.slice(0, 3).join(', ')})` : 'it is empty'); return; }
   if (problems.length && !confirm(`${file.name} is damaged. These parts cannot be read:\n\n${problems.slice(0, 8).join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}\n\nOpen the rest of the project? Cancel leaves everything as it is now.`)) return;
   // committed: from here the project is replaced as a whole
-  project = { name, books };
+  project = { name, books, storyFrom: story ? undefined : Date.now() };
   if (story) await S.keepStory(story);
   const { openFiles } = await import('../app/actions');
   if (docs.length) await openFiles(docs);
