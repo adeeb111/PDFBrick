@@ -2,6 +2,7 @@ import { state, controller, renderer, refresh, saveUi } from './state';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, download, readFiles, esc } from './dom';
 import { askForm } from './form';
+import { unlockForOpen } from './unlock';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
 import type { Operation, AtomicWriter } from '../core/controller';
@@ -44,10 +45,15 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
     if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
     try {
-      const id = await controller.open(f.name, f.bytes);
+      // a locked PDF (tax forms often are: anyone may open them, but printing or changing is limited by an owner
+      // password) is opened as an unlocked working copy, as other readers open it; one that needs a password to open
+      // asks for it. The copy never overwrites the locked original: Save asks where to save it.
+      const unlocked = await unlockForOpen(f);
+      if (unlocked === null) continue;
+      const id = await controller.open(f.name, unlocked ?? f.bytes);
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
-      if (from && f === given && /\.pdf$/i.test(from)) savedAt.set(id, from);
+      if (!unlocked && from && f === given && /\.pdf$/i.test(from)) savedAt.set(id, from);
       drawings.load(id, await readDrawings(f.bytes));
       drawings.loadStates(id, await readStates(f.bytes));
       state.activeDoc = id; state.currentPage = 0; state.selection = [];
