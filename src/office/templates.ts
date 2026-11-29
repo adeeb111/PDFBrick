@@ -7,7 +7,7 @@ import type { DPage, DBox, DFrame } from '../draw/model';
 import { emptyPage } from '../draw/model';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const blk = (id: string, text: string) => { const d = STYLES.find(s => s.id === id)!; return `<${d.tag} data-style="${id}" style="${d.css}">${esc(text)}</${d.tag}>`; };
+export const blk = (id: string, text: string) => { const d = STYLES.find(s => s.id === id)!; return `<${d.tag} data-style="${id}" style="${d.css}">${esc(text)}</${d.tag}>`; };
 let n = 0;
 const id = (p: string) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
 const frame = (x: number, y: number, w: number, html: string, h = 30): DFrame => ({ id: id('TF:'), x, y, w, h, html });
@@ -122,9 +122,9 @@ async function dashboard() {
 }
 
 // ---------------------------------------------------------------- everyday
-type Cell = string | [string, Style?];
+export type Cell = string | [string, Style?];
 type Style = import('./sheet-io').Style;
-async function sheetFrom(name: string, rows: Cell[][], widths: number[], extra?: (s: import('./sheet-io').Sheet) => void) {
+export async function sheetFrom(name: string, rows: Cell[][], widths: number[], extra?: (s: import('./sheet-io').Sheet) => void) {
   const io = await import('./sheet-io');
   const s = io.newSheet(name);
   rows.forEach((r, ri) => r.forEach((v, ci) => {
@@ -136,7 +136,7 @@ async function sheetFrom(name: string, rows: Cell[][], widths: number[], extra?:
   extra?.(s);
   (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name, book: [s] });
 }
-const B: Style = { b: true }, HEAD: Style = { b: true, fill: '#EEF1F5' }, MONEY: Style = { fmt: 'currency' };
+export const B: Style = { b: true }, HEAD: Style = { b: true, fill: '#EEF1F5' }, MONEY: Style = { fmt: 'currency' };
 
 function invoice() {
   const item = (r: number, d = '', q = '', p = ''): Cell[] => [d, q, p ? [p, MONEY] : ['', MONEY], [`=IF(B${r}*C${r}=0,"",B${r}*C${r})`, MONEY]];
@@ -219,7 +219,7 @@ function calendarHtml(): string {
   return [blk('title', now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })), t.innerHTML, blk('h2', 'Notes'), blk('normal', 'Birthdays, bills, appointments.')].join('');
 }
 
-const list = (items: string[]) => `<ul>${items.map(s => `<li style="${STYLES[0].css}">${esc(s)}</li>`).join('')}</ul>`;
+export const list = (items: string[]) => `<ul>${items.map(s => `<li style="${STYLES[0].css}">${esc(s)}</li>`).join('')}</ul>`;
 
 function resumeHtml(): string {
   const job = (role: string, when: string) => [blk('h2', role), blk('nospacing', when), list(['What you did, with a number if you can (cut handling time by 30%)', 'A second result', 'A tool or skill this job used'])];
@@ -453,19 +453,66 @@ export async function useTemplate(t: TemplateId) {
   if (t === 'dashboard') { await dashboard(); toast('Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.'); }
 }
 
-/** The template picker (from the New menu and the start screen). */
-export function pickTemplate() {
+export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides';
+const KINDS: [TplKind, string][] = [['all', 'All'], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint']];
+let lastKind: TplKind = 'all';
+
+/** The template gallery, drawn into `host`: a row of file kinds (All, Word, Excel, PowerPoint), the view's own
+ *  templates first (root cause analysis for network engineers, a design doc for developers, a multiple-choice test for
+ *  students…), then Everyday and Work. "Everything" lists every view's templates. Used on the start screen's Templates
+ *  page and in the New menu's dialog. */
+export async function templateGallery(host: HTMLElement, o: { all?: boolean; kind?: TplKind; title?: string; lead?: string; picked?: () => void; focus?: string }) {
+  const [{ VIEW_TEMPLATES }, { state }, { viewOf }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views')]);
+  const all = !!o.all, kind = o.kind ?? lastKind;
+  lastKind = kind;
+  const on = (t: { pack: string }) => all || (state.prefs as unknown as Record<string, string>)[t.pack] === 'on';
+  const fits = (t: { where: string }) => kind === 'all' || t.where === kind;
+  const mine = VIEW_TEMPLATES.filter(t => on(t) && fits(t));
+  const hasOthers = VIEW_TEMPLATES.some(t => !on(t));
+  const viewName = viewOf(state.prefs.view).name;
+  const item = (id: string, label: string, hint: string, where: string) => `<button class="pitem" data-tpl="${id}"><b>${label}</b><small>${hint}. Opens in ${where}.</small></button>`;
+  const sections = [
+    ...[...new Set(mine.map(t => t.group))].map(g => [g, mine.filter(t => t.group === g)] as const),
+    ...(['Everyday', 'Work'] as const).map(g => [g, TEMPLATES.filter(t => t.group === g && fits(t))] as const),
+  ].filter(([, ts]) => ts.length);
+  const radios = (cls: string, label: string, opts: [string, string, boolean][]) => `<div class="${cls}" role="radiogroup" aria-label="${label}">${opts.map(([v, l, c]) => `<button role="radio" aria-checked="${c}" tabindex="${c ? 0 : -1}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  host.innerHTML = `<div class="tplhead">${o.lead ?? ''}<h2>${o.title ?? 'Start from a template'}</h2>
+      ${hasOthers || all ? radios('tplscope', 'Which templates', [['', viewName, !all], ['1', 'Everything', all]]) : ''}</div>
+    ${radios('tplscope tplkind', 'File kind', KINDS.map(([v, l]) => [v, l, v === kind]))}
+    ${sections.map(([g, ts]) => `<h3 class="tplgrp">${g}</h3><div class="tplgrid">${ts.map(t => item(t.id, t.label, t.hint, t.where)).join('')}</div>`).join('') || `<p class="hint" style="padding:10px">No ${KINDS.find(k => k[0] === kind)![1]} templates for this view. Try Everything.</p>`}`;
+  const again = (p: { all?: boolean; kind?: TplKind }, focus: string) => void templateGallery(host, { ...o, all, kind, ...p, focus });
+  host.onkeydown = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.tplscope [data-v]');
+    if (!b || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const sibs = [...b.parentElement!.children] as HTMLElement[], n = sibs[(sibs.indexOf(b) + (e.key === 'ArrowRight' ? 1 : sibs.length - 1)) % sibs.length];
+    n.click();
+  };
+  host.onclick = e => {
+    const el = e.target as HTMLElement, r = el.closest<HTMLElement>('.tplscope [data-v]');
+    if (r) {
+      const v = r.dataset.v!, isKind = !!r.closest('.tplkind');
+      if (isKind ? v !== kind : (v === '1') !== all) again(isKind ? { kind: v as TplKind } : { all: v === '1' }, `.${isKind ? 'tplkind' : 'tplscope:not(.tplkind)'} [data-v="${v}"]`);
+      return;
+    }
+    const t = el.closest<HTMLElement>('[data-tpl]')?.dataset.tpl;
+    if (!t) return;
+    o.picked?.();
+    const v = VIEW_TEMPLATES.find(x => x.id === t);
+    void (v ? v.make() : useTemplate(t as TemplateId));
+  };
+  host.querySelector<HTMLElement>(o.focus ?? '[data-tpl]')?.focus();
+}
+
+/** The template picker as a dialog, for the New menu inside a workspace. The start screen has its own page. */
+export async function pickTemplate(all = false) {
+  document.querySelector('.tplpick-wrap')?.remove();
   const wrap = document.createElement('div');
-  wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog wide tplpick" role="dialog" aria-modal="true" aria-label="Start from a template"><h2>Start from a template</h2>
-    ${(['Everyday', 'Work'] as const).map(g => `<h3 class="tplgrp">${g}</h3><div class="tplgrid">${TEMPLATES.filter(t => t.group === g).map(t => `<button class="pitem" data-tpl="${t.id}"><b>${t.label}</b><small>${t.hint}. Opens in ${t.where}.</small></button>`).join('')}</div>`).join('')}
-    <div class="row"><button class="secondary press" data-x>Cancel</button></div></div>`;
+  wrap.className = 'dialog-wrap tplpick-wrap';
+  wrap.innerHTML = `<div class="dialog wide tplpick" role="dialog" aria-modal="true" aria-label="Start from a template"><div class="tplbody"></div><div class="row"><button class="secondary press" data-x>Cancel</button></div></div>`;
   document.body.append(wrap);
   const close = () => wrap.remove();
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  wrap.addEventListener('click', e => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tpl]')?.dataset.tpl as TemplateId | undefined;
-    if (t) { close(); void useTemplate(t); } else if ((e.target as HTMLElement).closest('[data-x]') || e.target === wrap) close();
-  });
-  wrap.querySelector<HTMLElement>('[data-tpl]')!.focus();
+  wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-x]') || e.target === wrap) close(); });
+  await templateGallery(wrap.querySelector<HTMLElement>('.tplbody')!, { all, picked: close });
 }

@@ -400,7 +400,7 @@
 .brandblock h1 { margin: 14px 0 0; font-size: calc(26px * var(--ui-scale)); font-weight: 650; letter-spacing: -0.01em; }
 .brandblock .tag { margin: 4px 0 0; font-size: calc(16px * var(--ui-scale)); font-weight: 560; }
 .brandblock .sub { margin: 6px 0 0; color: var(--muted); }
-.startin .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 20px 4px; }
+.startin .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 20px 4px; }
 .stile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0; border: 0; background: none; border-radius: 10px; color: var(--text); transition: transform 160ms var(--ease-out); }
 .stile:active { transform: scale(.97); }
 .stwrap { position: relative; }
@@ -556,6 +556,11 @@ body { touch-action: pan-x pan-y; }
 .tpl-link { align-self: center; margin-top: -18px; border: 0; background: none; color: var(--accent-text); padding: 4px 8px; border-radius: 6px; }
 @media (hover: hover) and (pointer: fine) { .tpl-link:hover { background: var(--hover); } }
 .tplpick { width: 680px; max-width: calc(100vw - 32px); max-height: calc(100vh - 48px); overflow-y: auto; gap: 4px; }
+.tplpick .tplhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tplpick .tplhead h2 { margin: 0; }
+.tplscope { display: flex; gap: 2px; }
+.tplscope button { white-space: nowrap; justify-content: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.tplscope button[aria-checked="true"] { background: var(--accent-tint, var(--hover)); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .tplpick .tplgrp { font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 2px 10px; }
 .tplpick .tplgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 @media (max-width: 600px) { .tplpick .tplgrid { grid-template-columns: 1fr; } }
@@ -940,3 +945,17 @@ body { touch-action: pan-x pan-y; }
 .toolstart .row .secondary { border: 0; background: none; color: var(--accent-text); }
 /* on a phone there is nothing to drop from: the button alone */
 @media (pointer: coarse) { .ts-drop .ts-up, .ts-drop span { display: none; } .ts-drop { border: 0; background: none; padding: 4px 0; } }
+/* The start screen's Templates page. */
+.tplpage { gap: 4px; align-items: stretch; margin-block: 0 auto; }
+.tplpage .tplback { align-self: flex-start; margin-left: -6px; }
+.tplpage .tplhead, .tplpick .tplhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tplpage .tplhead h2 { margin: 0; flex: 1; font-size: 20px; }
+.tplpick .tplhead h2 { flex: 1; }
+.tplkind { margin: 10px 0 2px; }
+.tplback { display: inline-flex; align-items: center; gap: 4px; }
+.tplback .ico, .tplback svg { width: 16px; height: 16px; }
+.tplpage .tplgrp { font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 0 2px 10px; }
+.tplpage .tplgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+@media (max-width: 600px) { .tplpage .tplgrid { grid-template-columns: 1fr; } }
+.tplpage .pitem { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; padding: 8px 10px; text-align: left; }
+.tplpage .pitem small { color: var(--muted); font-size: 12px; white-space: normal; }

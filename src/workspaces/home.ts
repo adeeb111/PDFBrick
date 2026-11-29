@@ -275,7 +275,8 @@ function drawHighlights() {
 }
 
 function renderPanel() {
-  const panel = $('.panel', root)!;
+  const panel = $('.panel', root);
+  if (!panel) return;
   const s = state.search;
   panel.hidden = !s.open;
   if (!s.open) { drawHighlights(); return; }
