@@ -19,6 +19,9 @@ wireHints();
 // watched folders keep running in the desktop app whenever PDFBrick is open
 if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
 void checkRecovery();
+// a link from the website's tool grid (app/#tool=merge) opens that tool
+void import('./app/deeplink').then(m => m.openFromLink());
+addEventListener('hashchange', () => void import('./app/deeplink').then(m => m.openFromLink()));
 
 // PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).
 if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && location.protocol === 'https:') {
