@@ -30,7 +30,8 @@ export function parseXml(src: string): El {
   while (i < n) {
     const lt = src.indexOf('<', i);
     const textEnd = lt < 0 ? n : lt;
-    if (textEnd > i) { const t = src.slice(i, textEnd); if (t.trim()) stack[stack.length - 1].text += unent(t); }
+    // blank text between tags is layout, except where the element asks to keep it (a cell holding one space)
+    if (textEnd > i) { const t = src.slice(i, textEnd), top = stack[stack.length - 1]; if (t.trim() || top.attrs.space === 'preserve') top.text += unent(t); }
     if (lt < 0) break;
     if (src.startsWith('<!--', lt)) { const e = src.indexOf('-->', lt + 4); if (e < 0) throw new Error('the file is cut short inside a comment'); i = e + 3; continue; }
     if (src.startsWith('<![CDATA[', lt)) { const e = src.indexOf(']]>', lt + 9); if (e < 0) throw new Error('the file is cut short'); stack[stack.length - 1].text += src.slice(lt + 9, e); i = e + 3; continue; }

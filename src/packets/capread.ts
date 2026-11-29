@@ -2,6 +2,7 @@
 // as PCA-001..160) with Adeeb's permission. A file that breaks its format is said to be damaged where it breaks, never
 // read on as if whole; an odd but readable thing is a note; a packet whose headers break their own rules says so instead
 // of showing ports that are not there. Payload bytes are stepped over, never shown.
+import { SBI_PORT, isPreface } from './core5g';
 
 export interface Pkt { t: number | null; fr: Uint8Array; orig: number; link: number | null; meta: { sec: number; ifn: number; dir: string; bad: string; fcs: number } }
 export type Rec =
@@ -256,7 +257,7 @@ export function ip6(b: Uint8Array, i: number) {
 }
 
 /** A signalling message found in the packet, for the 4G / 5G reader (mobile.ts). */
-export interface Sig { kind: 's1ap' | 'ngap' | 'gtpc' | 'diameter'; bytes: Uint8Array }
+export interface Sig { kind: 's1ap' | 'ngap' | 'gtpc' | 'diameter' | 'pfcp' | 'sbi'; bytes: Uint8Array; /** sbi: the connection and direction, for its HTTP/2 header table */ conn?: string }
 
 class H {
   L: string[] = []; src = ''; dst = ''; proto = ''; depth = 0; sig: Sig[] = [];
@@ -558,7 +559,11 @@ function l4(p: number, b: Uint8Array, i: number, end: number, h: H): void {
       else txt += pl < end ? ' (BGP by its port; no BGP message starts in this segment)' : ' (BGP by its port)';
     } else if ((sp === 53 || dp === 53) && pl + 14 <= end) txt += ' › ' + dns(b, pl + 2, end, ' over TCP');
     else if ((sp === 3868 || dp === 3868) && pl + 20 <= end) { txt += hint(sp, dp); h.sig.push({ kind: 'diameter', bytes: b.subarray(pl, end) }); }
-    else txt += hint(sp, dp);
+    else {
+      txt += hint(sp, dp);
+      // 5G Service-Based Interface: HTTP/2 between the core functions (core5g.ts reads it, connection by connection)
+      if (pl + 9 <= end && (SBI_PORT(sp) || SBI_PORT(dp) || isPreface(b.subarray(pl, end)))) h.sig.push({ kind: 'sbi', bytes: b.subarray(pl, end), conn: `${h.src}:${sp}>${h.dst}:${dp}` });
+    }
     h.add(txt);
     return;
   }
@@ -605,6 +610,7 @@ function l4(p: number, b: Uint8Array, i: number, end: number, h: H): void {
     }
     if ((has(319) || has(320)) && pl + 34 <= uend) return ptp(b, pl, uend, h, ' over UDP');
     if (has(2123) && pl + 8 <= uend) h.sig.push({ kind: 'gtpc', bytes: b.subarray(pl, uend) });
+    if (has(8805) && pl + 8 <= uend) h.sig.push({ kind: 'pfcp', bytes: b.subarray(pl, uend) });
     if (has(53) || has(5353)) { h.L[h.L.length - 1] += ' › ' + dns(b, pl, uend, ''); return; }
     h.L[h.L.length - 1] += hint(sp, dp);
     return;

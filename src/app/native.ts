@@ -1,5 +1,5 @@
 // The desktop app's file plumbing: the native open dialog (it gives paths, so Recent can reopen
-import { ALL_EXTS } from '../formats/registry';
+import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 // files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
 // preview none of this exists and the app falls back to the browser's file picker.
 import { toast } from './dom';
@@ -8,7 +8,7 @@ export const isTauri = () => '__TAURI_INTERNALS__' in window;
 
 export type Picked = { name: string; bytes: Uint8Array; path?: string };
 
-const OPENS = ALL_EXTS;
+const OPENS = [...ALL_EXTS, ...BY_CONTENT];
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {

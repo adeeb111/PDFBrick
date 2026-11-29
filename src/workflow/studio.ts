@@ -18,7 +18,7 @@ export function openStudio() {
   const get = () => flows.find(f => f.id === cur);
   const draw = () => {
     const f = get();
-    el.innerHTML = `<header><b>Workflow Studio</b><span class="hint">Chain tools once, run them on many files. Everything runs on this computer.</span><div class="spacer"></div><button class="secondary press" data-close>Close</button></header>
+    el.innerHTML = `<header><b>Workflow Studio</b><span class="hint">Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.</span><div class="spacer"></div><button class="secondary press" data-close>Close</button></header>
       <div class="sbody">
         <nav class="flows" aria-label="Workflows">${flows.map(w => `<button data-flow="${w.id}" aria-current="${w.id === cur}">${esc(w.name)}<small>${w.steps.length} step${w.steps.length === 1 ? '' : 's'}</small></button>`).join('')}
           <button class="secondary press" data-new>New workflow</button></nav>
@@ -68,7 +68,8 @@ export function openStudio() {
 
 function pick(): Promise<{ name: string; bytes: Uint8Array }[]> {
   return new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf'; i.multiple = true;
+    // any file: each becomes a PDF before the steps run (inputs.ts)
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true;
     i.onchange = async () => res(await readFiles([...(i.files ?? [])])); i.oncancel = () => res([]);
     i.click();
   });
@@ -77,7 +78,16 @@ function pick(): Promise<{ name: string; bytes: Uint8Array }[]> {
 async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean) {
   const started = Date.now();
   log(`— ${f.name}: ${inputs.length} file${inputs.length === 1 ? '' : 's'} —`);
-  let files = inputs.map(x => ({ ...x }));
+  // every file a PDF first: pictures, workbooks, Office files and plain text are turned into pages
+  const { asPdf } = await import('./inputs');
+  let files: { name: string; bytes: Uint8Array }[] = [];
+  for (const x of inputs) {
+    const r = await asPdf(x);
+    if (typeof r === 'string') { log(r); continue; }
+    if (r.name !== x.name) log(`${x.name}: made into ${r.name}`);
+    files.push({ ...r });
+  }
+  if (!files.length) { log('Nothing to run the steps on.'); return; }
   for (const s of f.steps) {
     const d = STEPS.find(x => x.id === s.step)!;
     if (d.id === 'merge') {

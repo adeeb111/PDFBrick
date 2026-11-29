@@ -33,3 +33,16 @@ describe('Format registry', () => {
     expect(() => checkContents({ name: 'data.json', bytes: new TextEncoder().encode('hello') })).toThrow(/not JSON/);
   });
 });
+
+describe('Opening by contents', () => {
+  it('names an .xml by what is inside it, and nothing else', async () => {
+    const { byContent, BY_CONTENT, ALL_EXTS } = await import('../src/formats/registry');
+    const enc = (s: string) => new TextEncoder().encode(s);
+    expect(byContent(enc('<?xml version="1.0"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">'))).toBe('camt');
+    expect(byContent(enc('<?xml version="1.0"?><graphml xmlns="x">'))).toBe('graphml');
+    expect(byContent(enc('<?xml version="1.0"?><opml version="2.0">'))).toBe('opml');
+    expect(byContent(enc('<?xml version="1.0"?><project><name>pom</name></project>'))).toBeUndefined();
+    // a general extension never joins the list that Explorer's menu is made from
+    expect(BY_CONTENT.some(e => ALL_EXTS.includes(e))).toBe(false);
+  });
+});

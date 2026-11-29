@@ -1,5 +1,4 @@
-// Compare files: two to six files of any text kind (configs, logs, notes, PDF, Word,
-// PowerPoint, Excel) compared line by line with a base, side by side.
+// Compare files: two to six files of any kind PDFBrick opens, compared line by line with a base, side by side.
 import { controller, renderer } from '../app/state';
 import { esc, toast, readFiles } from '../app/dom';
 import { textUnits } from '../search/extract';
@@ -12,18 +11,28 @@ let base = 0, pick = 1, at = -1;
 const opts: Options = { ignoreSpace: false, ignoreCase: false };
 const expanded = new Set<number>();
 
-/** The text of a file as lines. PDF pages, Word paragraphs, slides and cells each become lines. */
+/** The text of a file as lines, for any file PDFBrick opens (Universal Compare): PDF pages (and the drawing on
+ *  them, box by box), Word paragraphs and slides, every sheet cell, and for other formats their readable content
+ *  (canonical.ts). Plain text compares as it is. */
 export async function fileLines(name: string, bytes: Uint8Array): Promise<string[]> {
   const ext = name.toLowerCase().split('.').pop() ?? '';
   if (ext === 'pdf' || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) {
-    return renderer.withDoc(bytes, async (e, doc) => {
+    const text = await renderer.withDoc(bytes, async (e, doc) => {
       const out: string[] = [];
       for (let i = 0; i < doc.pages.length; i++) out.push(...(await e.extractText(doc, [i]).toPromise()).split(/\r?\n/));
       return out;
     });
+    // a PDFBrick drawing on the pages: compared by what it says (boxes, links, text), not by where things sit
+    const { readDrawings } = await import('../draw/pdf');
+    const { drawingLines } = await import('../inspect/canonical');
+    const drawn = [...(await readDrawings(bytes).catch(() => new Map()))].flatMap(([i, p]) => drawingLines(p, `page ${i + 1} drawing: `));
+    return [...text, ...drawn];
   }
-  if (['docx', 'pptx', 'xlsx', 'xlsm'].includes(ext)) return textUnits(name, bytes).map(u => ext.startsWith('xls') ? `${u.where}: ${u.text}` : u.text);
-  if (bytes.subarray(0, 8000).includes(0)) throw new Error(`${name} is not a text file, so it cannot be compared line by line.`);
+  if (['docx', 'pptx'].includes(ext)) return textUnits(name, bytes).map(u => u.text);
+  const { canonicalLines } = await import('../inspect/canonical');
+  const c = await canonicalLines(name, bytes).catch(e => { throw new Error(`${name} could not be read: ${(e as Error).message}`); });
+  if (c) return c;
+  if (bytes.subarray(0, 8000).includes(0)) throw new Error(`${name} is not a kind of file Compare can read (it has no text and no format PDFBrick reads).`);
   return new TextDecoder().decode(bytes).replace(/\n$/, '').split(/\r?\n/);
 }
 
@@ -35,7 +44,7 @@ export function mountFiles(body: HTMLElement) {
 function empty(body: HTMLElement) {
   const open = controller.list();
   body.innerHTML = `<div class="empty"><div class="drop fdrop"><h1>Compare files</h1>
-    <p>Pick two to six files. The first is the base and the others are compared with it line by line: configs, logs, notes, PDF, Word, PowerPoint and Excel.</p>
+    <p>Pick two to six files. The first is the base and the others are compared with it line by line. Any file PDFBrick opens works: configs and logs, PDF and Word, every cell of a workbook, the boxes and links of a drawing or Visio file, a statement's entries, a graph, a family tree, a picture's details.</p>
     <div class="row"><button class="primary press" data-add>Choose files</button>${open.length >= 2 ? `<button class="secondary press" data-open>Use the ${open.length} open files</button>` : ''}</div>
     <p class="hint">Or drop files here.</p></div></div>`;
   wire(body);

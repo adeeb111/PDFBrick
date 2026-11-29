@@ -63,6 +63,16 @@ export const FORMATS: Format[] = [
 
 /** Every extension, for the open dialog and the desktop app's file list. */
 export const ALL_EXTS = FORMATS.flatMap(f => f.exts);
+/** Extensions too general to say what a file is (.xml can be anything): these open only when the contents name one of
+ *  the formats above, and never get Explorer's "Open with PDFBrick" (that would claim every such file on the PC). */
+export const BY_CONTENT = ['xml'];
+/** What a file is by its contents alone, for the extensions above (a CAMT.053 bank statement saved as .xml): the
+ *  extension it would have had, or undefined. */
+export function byContent(b: Uint8Array): string | undefined {
+  const head = new TextDecoder().decode(b.subarray(0, 4096)).toLowerCase();
+  const hits: [RegExp, string][] = [[/urn:iso:std:iso:20022:tech:xsd:camt\.053/, 'camt'], [/<graphml[\s>]/, 'graphml'], [/<gexf[\s>]/, 'gexf'], [/<opml[\s>]/, 'opml'], [/<gpx[\s>]/, 'gpx'], [/<kml[\s>]/, 'kml']];
+  return hits.find(([re]) => re.test(head))?.[1];
+}
 export const formatOf = (name: string) => { const e = name.toLowerCase().split('.').pop() ?? ''; return FORMATS.find(f => f.exts.includes(e)); };
 export const routeOf = (name: string): Route | null => formatOf(name)?.route ?? null;
 

@@ -1,38 +1,51 @@
-# Testing PDFBrick 0.3
+# Testing PDFBrick
 
-## Get it (no admin rights needed)
+## Get a tester build (no admin rights needed)
 
-1. On GitHub, open **Actions → Windows build → Run workflow**. When it finishes, download the `pdfbrick-windows` artifact.
-2. Pick either:
-   - `PDFBrick_0.3.0_x64-setup.exe`: installs for your user only.
+Every push to `main` or to the branch being worked on (`dev-0.6.0`) builds PDFBrick for Windows.
+
+1. On GitHub, open **Actions → Windows build**, pick the newest run on that branch, and under **Artifacts** download
+   `pdfbrick-windows`. The `benchmarks` artifact next to it has that build's speed and memory numbers.
+2. Inside, pick either:
+   - `PDFBrick_<version>_x64-setup.exe`: installs for your user only.
    - `pdfbrick-portable-win-x64.zip`: unzip and run `pdfbrick.exe`.
 3. Windows 10 and 11 already have WebView2. If it is missing, the installer adds it for your user.
 
-To try it in a browser instead: `npm ci`, then `npm run dev`, then open http://localhost:1420. In a browser, the installed-fonts list, Office to PDF and the phone link are not available; everything else is.
+Released versions are on the Releases page instead. To try it in a browser: `npm ci`, `npm run dev`, then open
+http://localhost:1420. In a browser, installed fonts, Office to PDF and the phone link are not available.
 
-## What to try
+## What to try in 0.6.0
 
 | Area | Try this |
 | --- | --- |
-| New and Office files | The + button or the start screen: Blank document (type, styles, tables, page numbers, page breaks; Save as Word and PDF), Blank presentation (title slide; add slides with Blank page in Draw; Present; Save as PowerPoint), Blank spreadsheet (type, formulas like =SUM(B2:B4) and =IF(…), AutoSum, bold, fill, number formats, sheets, freeze top row; Save as Excel, CSV, PDF). Open your own .docx, .pptx, .xlsx and .csv files the same way. |
-| Home | Open several PDFs. Use the thumbnails (select, drag to reorder), merge, split, rotate, remove, undo/redo and save. Search across all files with Ctrl+F (match case, whole word, regex). |
-| Edit | Draw a text box. Change the font (installed fonts and the PDFBrick fonts), size, bold/italic/underline, colour, highlight, bullets and numbering, alignment, line spacing and styles (Heading 1, Quote…). Type Bengali or Arabic. Insert a table (grid picker), Tab through cells, try table styles, merge cells, add rows and columns. Paste from Word or Excel. Use Edit PDF text to replace a line. Put into PDF, save, and open the file in another reader. |
-| Draw | Shapes, lines (right-angle), pens, tables, pictures, lasso, format painter, templates, export (SVG, PNG, draw.io), Present (Tab, L, arrows). |
-| Tools | Every tile: watermark, page numbers, Bates, crop, bookmarks, metadata, QR code, pages per sheet, remove blank pages, split by bookmarks, images to PDF, PDF to images, PDF to Word / PowerPoint / Excel (all three modes), Office to PDF (needs Microsoft Office or LibreOffice), PDF/A, compress, repair, OCR (English, Bengali), clean up scans, extract images, attachments and links, add or remove a password, redact, Secure Export, compare. |
-| Workflow Studio | Run "Share safely" on two files, then build your own chain. |
-| Inspect | PDF Detective on a file from outside, Smart compare of two versions, Time Machine (go back, compare with now). |
-| Phone | Home → Use phone. Scan two pages, send a signature, turn pages while presenting, draw on a page. The phone and PC must be on the same Wi-Fi. |
-| Recovery | Make a change, kill PDFBrick, reopen it. |
+| First run | Clear the app's data (or use a new Windows user): the start screen asks what you mostly do. Pick a view; then open **Learn PDFBrick** and press each lesson's button. |
+| Opening by contents | Open a bank's CAMT.053 statement saved as `.xml`. Rename a PDF to `.docx` and open it: PDFBrick offers to open it as a PDF. Open a random `.xml`: it is refused with what it opens. |
+| Brick Graph | In Sheets, Keep in project, then put a Live value and a chart on pages of two documents. In Sheets press **Used in**: both are listed and Show goes to them. Inspect ▸ Sources ▸ **All open documents**. Change the workbook and keep it: the bar asks before updating. |
+| Universal Compare | Inspect ▸ Compare files with two versions of: an Excel file (cell by cell), a Visio or PDFBrick drawing (box and link changes, not moves), a CAMT statement, a GraphML graph, a GEDCOM tree, a Photoshop file, a photo. |
+| Workflow Studio | Run a workflow on pictures, an Excel file, a `.cfg` or `.log` file and a PDF together: each becomes a PDF first and the log says so. |
+| Paper to Data | Photograph a receipt in euros or taka: amounts show € or ৳. A receipt whose items do not add up is marked. |
+| 5G core captures | Open a capture with PFCP (UDP 8805) and SBI (HTTP/2 on 7777, 8000 or 8080): session establishment with SEIDs, rules and causes; SBI requests with their service, the reply status and the key JSON fields. |
+| Projects | Save a project with several documents (the window stays usable while it packs), reopen it. Open a damaged `.brick`: it lists what cannot be read and Cancel changes nothing. |
+| Everything else | New documents, sheets and slides; Edit, Draw, Tools (43), Inspect, Present, the phone link, recovery after closing PDFBrick by force. |
+
+## Automatic checks
+
+- `npm test`: unit, round-trip (Word, Excel, PowerPoint), damaged-file and 5G decoding tests.
+- `npm run bench`: big synthetic files through each reader against speed and memory budgets (`bench/results.md`).
+  The Windows build runs both and stops if either fails.
 
 ## Known limits
 
-- **Office files:** basic Word, PowerPoint and Excel features only. Tracked changes, comments, charts, SmartArt, animations, pivot tables and macros are not supported; complex files open simplified. Spreadsheets have no charts.
+- **Office files:** basic Word, PowerPoint and Excel features. Tracked changes, comments, SmartArt, animations, pivot
+  tables and macros are not supported; complex files open simplified.
+- **Office to PDF:** uses Microsoft Office or LibreOffice installed on the PC; PDFBrick does not include them. Workflow
+  Studio needs them too for Word and PowerPoint files.
+- **SBI:** only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the
+  capture shows "headers not readable" until new headers arrive.
+- **Plain text to PDF (Workflow Studio):** Western characters only; others show as `?`.
+- **Edit PDF text:** covers the old line with an editable copy. The old text stays in the file until you use Redact.
+- **Page tools and drawings:** rotate, remove and reorder pages stay blocked while a file has editable drawings or
+  text boxes. Flatten first.
 
-- **Phone link:** if your PC's firewall or your Wi-Fi keeps devices apart (common on office and guest networks), the phone can't connect. Allowing it may need your IT team.
-- **Office to PDF:** uses Microsoft Office or LibreOffice installed on the PC; PDFBrick does not include them.
-- **PDF to Word and PowerPoint:** tables are found from aligned text, so tables without clear columns come out as paragraphs. Scanned pages need OCR first.
-- **Edit PDF text:** covers the old line with an editable copy. The old text is still in the file until you use Redact.
-- **Redaction:** text and pictures under the marks are removed and checked. Vector drawings under a mark stay hidden under the black box; use the strongest mode for those pages.
-- **Page tools and drawings:** rotate, remove and reorder pages stay blocked while a file has editable drawings or text boxes. Flatten first.
-
-Report a bug with: what you did, what you expected, what happened, and the PDF if you can share it. Never send customer documents.
+Report a bug with: what you did, what you expected, what happened, and the file if you can share it. Never send
+customer documents.

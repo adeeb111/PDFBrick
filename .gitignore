@@ -5,3 +5,5 @@ src-tauri/gen/
 *.log
 .DS_Store
 site/app/
+bench/results.md
+bench/results.json

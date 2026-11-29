@@ -2,10 +2,11 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
 import { colName, parseRef, type NumFmt } from './formula';
+import { parseXml, all, kids, type El } from '../formats/xmlite';
 
 import type { Chart } from './chart';
 
-export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt }
+export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string }
 export interface Sheet { /** stays the same when the sheet is renamed: live items find their sheet by it */ id?: string; name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[] }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
@@ -38,20 +39,24 @@ export function toDelimited(rows: string[][], sep = ','): string {
 // ---------------------------------------------------------------- .xlsx in
 export function readXlsx(bytes: Uint8Array): Sheet[] {
   const z = unzipSync(bytes);
-  const xml = (p: string) => new DOMParser().parseFromString(z[p] ? strFromU8(z[p]) : '<x/>', 'application/xml');
-  const all = (d: Document | Element, n: string) => [...d.getElementsByTagName('*')].filter(e => e.localName === n);
+  // read with the small XML reader rather than a full DOM: a 100,000-cell sheet is a flat list of <c> elements, and
+  // a DOM for it costs many times the memory (and every lookup through it walks the whole tree)
+  const xml = (p: string) => (z[p] ? parseXml(strFromU8(z[p])) : parseXml('<x/>'));
+  const each = (e: El, n: string) => all(e, n);
   const wb = xml('xl/workbook.xml'), rels = xml('xl/_rels/workbook.xml.rels');
-  const rel = new Map(all(rels, 'Relationship').map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
-  const shared = all(xml('xl/sharedStrings.xml'), 'si').map(si => all(si, 't').map(t => t.textContent ?? '').join(''));
+  const rel = new Map(each(rels, 'Relationship').map(r => [r.attrs.Id ?? '', r.attrs.Target ?? '']));
+  const textOf = (e: El) => each(e, 't').map(t => t.text).join('');
+  const shared = each(xml('xl/sharedStrings.xml'), 'si').map(si => (si.kids.some(k => k.name === 't') ? si.kids.filter(k => k.name === 't').map(t => t.text).join('') : textOf(si)));
   // styles: cellXfs → bold/italic/colour/fill/alignment/number format
   const st = xml('xl/styles.xml');
-  const fonts = all(st, 'font').map(f => ({ b: all(f, 'b').length > 0, i: all(f, 'i').length > 0, color: all(f, 'color')[0]?.getAttribute('rgb')?.slice(-6) }));
-  const fills = all(st, 'fill').map(f => all(f, 'fgColor')[0]?.getAttribute('rgb')?.slice(-6));
-  const xfsEl = all(st, 'cellXfs')[0];
-  const xfs: Style[] = (xfsEl ? [...xfsEl.children].filter(e => e.localName === 'xf') : []).map(xf => {
-    const f = fonts[Number(xf.getAttribute('fontId') ?? 0)], fill = fills[Number(xf.getAttribute('fillId') ?? 0)], n = Number(xf.getAttribute('numFmtId') ?? 0);
-    const al = all(xf, 'alignment')[0]?.getAttribute('horizontal');
-    const fmt: NumFmt | undefined = [9, 10].includes(n) ? 'percent' : [14, 15, 16, 17, 22].includes(n) || n >= 164 && /[dmy]/i.test(all(st, 'numFmt').find(e => e.getAttribute('numFmtId') === String(n))?.getAttribute('formatCode') ?? '') ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 ? 'text' : undefined;
+  const fonts = each(st, 'font').map(f => ({ b: kids(f, 'b').length > 0, i: kids(f, 'i').length > 0, color: kids(f, 'color')[0]?.attrs.rgb?.slice(-6) }));
+  const fills = each(st, 'fill').map(f => each(f, 'fgColor')[0]?.attrs.rgb?.slice(-6));
+  const numFmts = new Map(each(st, 'numFmt').map(n => [n.attrs.numFmtId, n.attrs.formatCode ?? '']));
+  const xfsEl = each(st, 'cellXfs')[0];
+  const xfs: Style[] = (xfsEl ? kids(xfsEl, 'xf') : []).map(xf => {
+    const f = fonts[Number(xf.attrs.fontId ?? 0)], fill = fills[Number(xf.attrs.fillId ?? 0)], n = Number(xf.attrs.numFmtId ?? 0);
+    const al = kids(xf, 'alignment')[0]?.attrs.horizontal;
+    const fmt: NumFmt | undefined = [9, 10].includes(n) ? 'percent' : [14, 15, 16, 17, 22].includes(n) || n >= 164 && /[dmy]/i.test(numFmts.get(String(n)) ?? '') ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 ? 'text' : undefined;
     const s: Style = {};
     if (f?.b) s.b = true; if (f?.i) s.i = true;
     if (f?.color && f.color !== '000000') s.color = `#${f.color}`;
@@ -60,19 +65,21 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (fmt) s.fmt = fmt;
     return s;
   });
-  return all(wb, 'sheet').map(sh => {
-    const target = rel.get((sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || sh.getAttribute('r:id')) ?? '') ?? '';
+  return each(wb, 'sheet').map(sh => {
+    // r:id: the reader keeps names without their prefix, so it is "id" (the plain sheetId is a different attribute)
+    const target = rel.get(sh.attrs.id ?? '') ?? '';
     const d = xml(`xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`);
-    const s = newSheet(sh.getAttribute('name') ?? 'Sheet');
-    for (const c of all(d, 'c')) {
-      const ref = parseRef(c.getAttribute('r') ?? ''); if (!ref) continue;
-      const k = key(ref.r, ref.c), t = c.getAttribute('t'), f = all(c, 'f')[0]?.textContent, v = all(c, 'v')[0]?.textContent ?? '';
-      const val = f ? `=${f}` : t === 's' ? shared[Number(v)] ?? '' : t === 'inlineStr' ? all(c, 't').map(e => e.textContent).join('') : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
+    const s = newSheet(sh.attrs.name ?? 'Sheet');
+    const data = each(d, 'sheetData')[0];
+    for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
+      const ref = parseRef(c.attrs.r ?? ''); if (!ref) continue;
+      const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], f = fEl?.text, v = kids(c, 'v')[0]?.text ?? '';
+      const val = f ? `=${f}` : t === 's' ? shared[Number(v)] ?? '' : t === 'inlineStr' ? textOf(c) : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
       if (val !== '') s.cells.set(k, val);
-      const xs = xfs[Number(c.getAttribute('s') ?? 0)]; if (xs && Object.keys(xs).length) s.styles.set(k, { ...xs });
+      const xs = xfs[Number(c.attrs.s ?? 0)]; if (xs && Object.keys(xs).length) s.styles.set(k, { ...xs });
     }
-    for (const col of all(d, 'col')) { const w = Number(col.getAttribute('width')); for (let i = Number(col.getAttribute('min')); i <= Math.min(Number(col.getAttribute('max')), 200); i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
-    s.freeze = all(d, 'pane').some(p => p.getAttribute('state') === 'frozen');
+    for (const col of each(d, 'col')) { const w = Number(col.attrs.width); for (let i = Number(col.attrs.min); i <= Math.min(Number(col.attrs.max), 200); i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
+    s.freeze = each(d, 'pane').some(p => p.attrs.state === 'frozen');
     return s;
   });
 }
@@ -132,6 +139,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
       if (/^#[0-9a-f]{6}$/i.test(String(st.color))) ok.color = st.color; if (/^#[0-9a-f]{6}$/i.test(String(st.fill))) ok.fill = st.fill;
       if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
       if (typeof st.fmt === 'string' && /^[a-z]{1,12}$/.test(st.fmt)) ok.fmt = st.fmt;
+      if (typeof st.cur === 'string' && /^[A-Z]{3}$/.test(st.cur)) ok.cur = st.cur;
       s.styles.set(c[0], ok);
     }
     if (Array.isArray(x?.colW)) for (const c of x.colW.slice(0, 200)) if (Array.isArray(c)) s.colW.set(int(c[0], 51), Math.min(800, Math.max(20, Number(c[1]) || 96)));

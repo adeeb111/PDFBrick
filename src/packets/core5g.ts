@@ -1,0 +1,184 @@
+// 5G core signalling beyond NGAP: PFCP (N4, between the SMF and the UPF, UDP 8805; 3GPP TS 29.244) and the
+// Service-Based Interface (HTTP/2 with JSON between the core functions; TS 29.500). For each message: what it is and
+// the few fields an engineer looks for (session ids, node ids, causes, the service and resource, the status).
+import { STATIC, HUFF_CODE, HUFF_LEN } from './hpack-tables';
+
+const u16 = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
+const u32 = (b: Uint8Array, i: number) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const ip4 = (b: Uint8Array, i: number) => `${b[i]}.${b[i + 1]}.${b[i + 2]}.${b[i + 3]}`;
+
+// ---------------------------------------------------------------- PFCP
+const PFCP_MSG: Record<number, string> = {
+  1: 'Heartbeat Request', 2: 'Heartbeat Response', 3: 'PFD Management Request', 4: 'PFD Management Response',
+  5: 'Association Setup Request', 6: 'Association Setup Response', 7: 'Association Update Request', 8: 'Association Update Response',
+  9: 'Association Release Request', 10: 'Association Release Response', 11: 'Version Not Supported Response',
+  12: 'Node Report Request', 13: 'Node Report Response', 14: 'Session Set Deletion Request', 15: 'Session Set Deletion Response',
+  50: 'Session Establishment Request', 51: 'Session Establishment Response', 52: 'Session Modification Request',
+  53: 'Session Modification Response', 54: 'Session Deletion Request', 55: 'Session Deletion Response',
+  56: 'Session Report Request', 57: 'Session Report Response',
+};
+const PFCP_CAUSE: Record<number, string> = {
+  1: 'Request accepted', 64: 'Request rejected', 65: 'Session context not found', 66: 'Mandatory IE missing',
+  67: 'Conditional IE missing', 68: 'Invalid length', 69: 'Mandatory IE incorrect', 70: 'Invalid Forwarding Policy',
+  71: 'Invalid F-TEID allocation option', 72: 'No established PFCP Association', 73: 'Rule creation/modification failure',
+  74: 'PFCP entity in congestion', 75: 'No resources available', 76: 'Service not supported', 77: 'System failure',
+};
+// the grouped rules are counted (Create PDR ×2), the ids and addresses are read
+const PFCP_RULES: Record<number, string> = { 1: 'Create PDR', 3: 'Create FAR', 6: 'Create URR', 7: 'Create QER', 8: 'Created PDR', 9: 'Update PDR', 10: 'Update FAR', 13: 'Update URR', 14: 'Update QER', 15: 'Remove PDR', 16: 'Remove FAR', 17: 'Remove URR', 18: 'Remove QER' };
+
+export function pfcpOk(b: Uint8Array) { return b.length >= 8 && b[0] >> 5 === 1 && !!PFCP_MSG[b[1]] && u16(b, 2) + 4 <= b.length + 0 && u16(b, 2) >= 4; }
+
+export function pfcpLine(b: Uint8Array): string {
+  if (!pfcpOk(b)) return '';
+  const s = !!(b[0] & 1), mt = b[1], end = Math.min(b.length, 4 + u16(b, 2));
+  let i = 4;
+  const bits = [`PFCP ${PFCP_MSG[mt]}`];
+  if (s && i + 8 <= end) { bits.push(`SEID 0x${hex(b.subarray(i, i + 8))}`); i += 8; }
+  if (i + 4 <= end) { bits.push(`seq ${(b[i] << 16) | (b[i + 1] << 8) | b[i + 2]}`); i += 4; }
+  const rules = new Map<string, number>();
+  for (let k = 0; k < 200 && i + 4 <= end; k++) {
+    const t = u16(b, i), ln = u16(b, i + 2), v = b.subarray(i + 4, Math.min(end, i + 4 + ln));
+    i += 4 + ln;
+    if (t === 19 && v.length) bits.push(`Cause ${v[0]}${PFCP_CAUSE[v[0]] ? ` (${PFCP_CAUSE[v[0]]})` : ''}`);
+    else if (t === 60 && v.length >= 2) bits.push(`Node ID ${(v[0] & 15) === 0 && v.length >= 5 ? ip4(v, 1) : (v[0] & 15) === 2 ? fqdn(v.subarray(1)) : 'IPv6'}`);
+    else if (t === 57 && v.length >= 9) bits.push(`F-SEID 0x${hex(v.subarray(1, 9))}${v[0] & 2 && v.length >= 13 ? ` ${ip4(v, 9)}` : ''}`);
+    else if (t === 93 && v.length >= 5 && v[0] & 2) bits.push(`UE IP ${ip4(v, 1)}`);
+    else if (t === 96 && v.length >= 4) bits.push('Recovery Time Stamp');
+    else if (PFCP_RULES[t]) rules.set(PFCP_RULES[t], (rules.get(PFCP_RULES[t]) ?? 0) + 1);
+  }
+  for (const [r, n] of rules) bits.push(n > 1 ? `${r} ×${n}` : r);
+  return bits.join(' · ');
+}
+function fqdn(v: Uint8Array) {
+  const out: string[] = [];
+  for (let i = 0; i < v.length && out.length < 10;) { const n = v[i]; if (!n || i + 1 + n > v.length) break; out.push(new TextDecoder().decode(v.subarray(i + 1, i + 1 + n))); i += 1 + n; }
+  return out.join('.') || new TextDecoder().decode(v);
+}
+
+// ---------------------------------------------------------------- SBI: HTTP/2 + HPACK + JSON
+const SERVICES: Record<string, string> = {
+  'nnrf-nfm': 'NRF NF management', 'nnrf-disc': 'NRF discovery', 'nnrf-oauth2': 'NRF OAuth2', 'namf-comm': 'AMF communication',
+  'namf-evts': 'AMF events', 'namf-loc': 'AMF location', 'nsmf-pdusession': 'SMF PDU session', 'nsmf-event-exposure': 'SMF events',
+  'nausf-auth': 'AUSF authentication', 'nudm-sdm': 'UDM subscriber data', 'nudm-uecm': 'UDM context management', 'nudm-ueau': 'UDM authentication',
+  'npcf-am-policy-control': 'PCF access policy', 'npcf-smpolicycontrol': 'PCF session policy', 'npcf-ue-policy-control': 'PCF UE policy',
+  'nudr-dr': 'UDR data repository', 'nnssf-nsselection': 'NSSF slice selection', 'nbsf-management': 'BSF binding', 'nchf-convergedcharging': 'CHF charging',
+  'nsmsf-sms': 'SMSF SMS', 'nnef-pfdmanagement': 'NEF PFD management', 'nlmf-loc': 'LMF location',
+};
+// JSON fields worth a glance; the rest of the body is not shown
+const KEYS = ['supi', 'gpsi', 'pei', 'dnn', 'sNssai', 'pduSessionId', 'nfType', 'nfStatus', 'nfInstanceId', 'servingNetworkName', 'authType', 'cause', 'title', 'status', 'detail', 'anType', 'ratType', 'n1MessageClass', 'n2InformationClass', 'requestType', 'upCnxState', 'hoState'];
+
+class Hpack {
+  dyn: [string, string][] = [];
+  size = 0; max = 4096;
+  private add(n: string, v: string) {
+    this.dyn.unshift([n, v]); this.size += n.length + v.length + 32;
+    while (this.size > this.max && this.dyn.length) { const [a, c] = this.dyn.pop()!; this.size -= a.length + c.length + 32; }
+  }
+  private at(i: number): [string, string] {
+    if (i >= 1 && i <= STATIC.length) return STATIC[i - 1];
+    const d = this.dyn[i - STATIC.length - 1];
+    if (!d) throw new RangeError('HPACK index out of range');
+    return d;
+  }
+  decode(b: Uint8Array): [string, string][] {
+    const out: [string, string][] = [];
+    let i = 0;
+    const int = (prefix: number) => {
+      const m = (1 << prefix) - 1; let v = b[i++] & m;
+      if (v < m) return v;
+      for (let s = 0; s < 28; s += 7) { const x = b[i++]; if (x === undefined) throw new RangeError('cut'); v += (x & 127) << s; if (!(x & 128)) return v; }
+      throw new RangeError('HPACK integer too long');
+    };
+    const str = () => { const h = b[i] & 128, n = int(7); const s = b.subarray(i, i + n); if (s.length < n) throw new RangeError('cut'); i += n; return h ? huffman(s) : new TextDecoder().decode(s); };
+    while (i < b.length && out.length < 64) {
+      const x = b[i];
+      if (x & 128) out.push(this.at(int(7)));
+      else if (x & 64) { const idx = int(6); const n = idx ? this.at(idx)[0] : str(); const v = str(); this.add(n, v); out.push([n, v]); }
+      else if (x & 32) { this.max = Math.min(int(5), 1 << 20); while (this.size > this.max && this.dyn.length) { const [a, c] = this.dyn.pop()!; this.size -= a.length + c.length + 32; } }
+      else { const idx = int(4); const n = idx ? this.at(idx)[0] : str(); out.push([n, str()]); }
+    }
+    return out;
+  }
+}
+
+let HUFF: Map<number, number> | null = null;
+export function huffman(b: Uint8Array): string {
+  if (!HUFF) { HUFF = new Map(); for (let s = 0; s < 256; s++) HUFF.set(HUFF_LEN[s] * 2 ** 32 + HUFF_CODE[s], s); }
+  const out: number[] = [];
+  let code = 0, len = 0;
+  for (const byte of b) for (let k = 7; k >= 0; k--) {
+    code = code * 2 + ((byte >> k) & 1); len++;
+    if (len >= 5) { const s = HUFF.get(len * 2 ** 32 + code); if (s !== undefined) { out.push(s); code = 0; len = 0; } }
+    if (len > 30) throw new RangeError('not Huffman');
+  }
+  return new TextDecoder().decode(new Uint8Array(out));
+}
+
+const PREFACE = 'PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n';
+const H2_TYPES = ['DATA', 'HEADERS', 'PRIORITY', 'RST_STREAM', 'SETTINGS', 'PUSH_PROMISE', 'PING', 'GOAWAY', 'WINDOW_UPDATE', 'CONTINUATION'];
+
+/** One HTTP/2 connection direction: its header table, carried from one packet to the next (HPACK needs that). */
+export class SbiConn {
+  private hp = new Hpack();
+  private paths = new Map<number, string>();
+  constructor(private peer?: SbiConn) {}
+  /** What the HTTP/2 frames in this segment say. Frames cut at the segment's end are left for what was read. */
+  lines(b: Uint8Array): string[] {
+    let i = 0;
+    const out: string[] = [];
+    if (b.length >= 24 && new TextDecoder().decode(b.subarray(0, 24)) === PREFACE) { out.push('HTTP/2 connection preface'); i = 24; }
+    for (let k = 0; k < 32 && i + 9 <= b.length; k++) {
+      const ln = (b[i] << 16) | (b[i + 1] << 8) | b[i + 2], type = b[i + 3], fl = b[i + 4], sid = u32(b, i + 5) & 0x7fffffff;
+      if (type > 9 || ln > 1 << 20) break;
+      let p = b.subarray(i + 9, Math.min(b.length, i + 9 + ln));
+      const whole = p.length === ln;
+      i += 9 + ln;
+      if (type === 1 && whole) {
+        if (fl & 8) p = p.subarray(1, p.length - p[0]);          // padded
+        if (fl & 32) p = p.subarray(5);                           // priority
+        try {
+          const h = this.hp.decode(p), get = (n: string) => h.find(x => x[0] === n)?.[1];
+          const m = get(':method'), path = get(':path'), st = get(':status');
+          if (m && path) {
+            this.paths.set(sid, path);
+            const svc = path.split('/')[1] ?? '';
+            out.push(`SBI ${m} ${path.split('?')[0].slice(0, 120)}${SERVICES[svc] ? ` (${SERVICES[svc]})` : ''} · stream ${sid}`);
+          } else if (st) {
+            const asked = this.peer?.paths.get(sid);
+            out.push(`SBI ${st}${asked ? ` to ${asked.split('?')[0].slice(0, 80)}` : ''} · stream ${sid}${get('content-type')?.includes('problem') ? ' · problem details' : ''}`);
+          }
+        } catch { out.push(`HTTP/2 HEADERS stream ${sid} (headers not readable: the connection began before the capture)`); }
+      } else if (type === 0 && whole && p.length) {
+        if (fl & 8) p = p.subarray(1, p.length - p[0]);
+        const j = json(p);
+        if (j) out.push(`SBI body · stream ${sid}${j}`);
+      } else if (type === 3 && p.length >= 4) out.push(`HTTP/2 RST_STREAM stream ${sid} error ${u32(p, 0)}`);
+      else if (type === 7 && p.length >= 8) out.push(`HTTP/2 GOAWAY error ${u32(p, 4)}`);
+      else if (type === 4 && !(fl & 1) && sid === 0) out.push('HTTP/2 SETTINGS');
+      else if (!whole) { out.push(`HTTP/2 ${H2_TYPES[type]} stream ${sid} (continues in the next segment)`); break; }
+    }
+    return out;
+  }
+}
+
+function json(p: Uint8Array): string {
+  let o: unknown;
+  try { o = JSON.parse(new TextDecoder().decode(p)); } catch { return ''; }
+  const found: string[] = [];
+  const walk = (x: unknown, depth: number) => {
+    if (!x || typeof x !== 'object' || depth > 4 || found.length >= 8) return;
+    for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+      if (found.length >= 8) return;
+      if (KEYS.includes(k) && (typeof v === 'string' || typeof v === 'number')) found.push(`${k} ${String(v).slice(0, 60)}`);
+      else if (KEYS.includes(k) && v && typeof v === 'object' && !Array.isArray(v)) found.push(`${k} ${JSON.stringify(v).slice(0, 60)}`);
+      else if (typeof v === 'object') walk(v, depth + 1);
+    }
+  };
+  walk(o, 0);
+  return found.length ? ` · ${found.join(' · ')}` : ' · JSON';
+}
+
+/** HTTP/2 SBI is spotted by the preface or by the usual SBI ports (7777, 8000, 8080, 80, 29500-29599). */
+export const SBI_PORT = (p: number) => p === 7777 || p === 8000 || p === 8080 || p === 80 || (p >= 29500 && p <= 29599);
+export const isPreface = (b: Uint8Array) => b.length >= 24 && b[0] === 0x50 && b[1] === 0x52 && b[2] === 0x49 && new TextDecoder().decode(b.subarray(0, 24)) === PREFACE;

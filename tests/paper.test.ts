@@ -63,3 +63,14 @@ describe('Paper to Data edge cases', () => {
     expect(t.receipt?.items).toEqual([0, 1]);
   });
 });
+
+describe('Paper to Data currency', () => {
+  it('keeps the currency the paper is in', () => {
+    expect(readNumber('€ 12,50')).toMatchObject({ v: 12.5, cur: 'EUR' });
+    expect(readNumber('Tk 250')).toMatchObject({ v: 250, cur: 'BDT' });
+    expect(readNumber('$4.00')?.cur).toBeUndefined();
+    const t = readPaper([...line(10, [[10, 'Cha'], [200, '৳ 20']]), ...line(30, [[10, 'Total'], [200, '৳ 20']])]);
+    expect(t.cur).toBe('BDT');
+    expect(paperBook([{ page: 0, t }])[0].styles.get('0,1')).toMatchObject({ fmt: 'currency', cur: 'BDT' });
+  });
+});

@@ -3,6 +3,7 @@
 // the generated tables (3GPP ASN.1 and Wireshark's value tables), any other value is shown as its number. Never read or
 // shown: user-plane payload, keys and authentication vectors ("present", never a value).
 import * as T from './mobile-tables';
+import { pfcpLine, SbiConn } from './core5g';
 
 export class MobileError extends Error {}
 
@@ -468,8 +469,11 @@ export function diameterLine(b: Uint8Array): string {
 
 // ---------------------------------------------------------------- one line per message, for the Packets view
 /** What a signalling payload says, one line each (the RAN message, then each NAS message it carries). */
-export function signalLines(kind: 's1ap' | 'ngap' | 'gtpc' | 'diameter', b: Uint8Array): string[] {
+export function signalLines(kind: 's1ap' | 'ngap' | 'gtpc' | 'diameter' | 'pfcp' | 'sbi', b: Uint8Array): string[] {
   try {
+    // PFCP and the SBI (5G core) are read in core5g.ts; SBI on its own here has no earlier header table to lean on
+    if (kind === 'pfcp') return [pfcpLine(b)].filter(Boolean);
+    if (kind === 'sbi') return new SbiConn().lines(b);
     if (kind === 's1ap' || kind === 'ngap') {
       const d = kind === 's1ap' ? s1apDecode(b) : ngapDecode(b);
       const bits = [`${kind === 's1ap' ? 'S1AP' : 'NGAP'} ${d.name} (${d.pdu})`, ...(d.ue ?? []).map(([k, v]) => `${k} ${v}`), d.cause ?? '', d.stmsi ? `S-TMSI ${d.stmsi}` : '',
