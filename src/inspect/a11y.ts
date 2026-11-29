@@ -18,7 +18,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   const tree = get(cat, 'StructTreeRoot') as PDFDict | undefined;
   const tagged = marked && tree instanceof PDFDict;
   out.push(tagged
-    ? { check: 'Tagged structure', level: 'ok', found: 'The file is tagged (headings, paragraphs and pictures are marked).', fix: '' }
+    ? { check: 'Tagged structure', level: 'manual', found: 'The file is tagged. Whether the tags are right (headings, lists, tables, reading order) is not checked.', fix: 'Look through the tags, or read it with a screen reader (Narrator on Windows).' }
     : { check: 'Tagged structure', level: 'fail', found: 'The file is not tagged, so screen readers guess the order and meaning of the content.', fix: 'Make it again from the original (Word: Save as PDF with "Document structure tags" on). PDFBrick cannot add tags yet.' });
 
   // language
@@ -34,7 +34,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   // text: scanned pages have none until OCR
   const empty = pageText.map((n, i) => (n < 3 ? i + 1 : 0)).filter(Boolean);
   out.push(!empty.length ? { check: 'Real text', level: 'ok', found: 'Every page has text that can be read aloud.', fix: '' }
-    : { check: 'Real text', level: 'fail', found: `${empty.length === pageText.length ? 'No page' : `Page${empty.length > 1 ? 's' : ''} ${short(empty)}`} has text: ${empty.length === pageText.length ? 'it is' : 'they are'} pictures of text.`, fix: 'Run Make searchable (OCR).' });
+    : { check: 'Real text', level: 'manual', found: `${empty.length === pageText.length ? 'No page has' : `Page${empty.length > 1 ? 's' : ''} ${short(empty)} ${empty.length > 1 ? 'have' : 'has'}`} no text. That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.`, fix: 'If a page shows text, run Make searchable (OCR). Give pictures alternate text where the file was made.' });
 
   // pictures: alternate text on Figure tags
   if (tagged) {

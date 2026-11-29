@@ -13,6 +13,7 @@ export async function run(ctx: ToolContext) {
   const items = await accessibility(rev.bytes, lengths);
   const word = { ok: 'Passed', warn: 'Needs attention', fail: 'Failed', manual: 'Check yourself' };
   const fails = items.filter(i => i.level === 'fail').length;
+  const manual = items.filter(i => i.level === 'manual').length;
   await ctx.report(`Accessibility of ${ctx.docName()}`, ['Check', 'Result', 'Found', 'What to do'], items.map(i => [i.check, word[i.level], i.found, i.fix]),
-    fails ? `${fails} check${fails === 1 ? '' : 's'} failed. Most are fixed best where the file was made, then saving the PDF again.` : 'No automatic check failed. Some things can only be judged by a person; they are listed too.');
+    `${fails ? `${fails} check${fails === 1 ? '' : 's'} failed; most are fixed best where the file was made. ` : 'No automatic check failed. '}${manual} need${manual === 1 ? 's' : ''} a person to judge. This is a check for common problems, not a PDF/UA or WCAG certification.`);
 }

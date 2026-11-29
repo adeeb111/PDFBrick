@@ -31,7 +31,7 @@ describe('Certificate signing', () => {
     const signed = await signPdf(before, id, { reason: 'Approved', location: 'Kanata', visible: 'bottom-right' });
     expect(signed.subarray(0, before.length)).toEqual(before); // nothing before changes
     const [s] = await checkSignatures(signed);
-    expect(s).toMatchObject({ digestOk: true, signatureOk: true, coversAll: true, changedAfter: false, issuedByIncluded: true, reason: 'Approved', location: 'Kanata' });
+    expect(s).toMatchObject({ digestOk: true, signatureOk: true, coversAll: true, changedAfter: false, issuedByIncluded: true, reason: 'Approved', location: 'Kanata', attached: true });
     expect(s.signer?.subject).toBe('Test Signer');
     expect((await PDFDocument.load(signed)).getPageCount()).toBe(2);
     if (has('pdfsig')) expect(pdfsig(signed)).toMatch(/Signature Validation: Signature is Valid/);
@@ -45,6 +45,33 @@ describe('Certificate signing', () => {
     expect(a).toMatchObject({ signatureOk: true, digestOk: true, changedAfter: true });
     expect(b).toMatchObject({ signatureOk: true, digestOk: true, coversAll: true });
     if (has('pdfsig')) expect(pdfsig(twice).match(/Signature is Valid/g)?.length).toBe(2);
+  });
+
+  it('says each check on its own line, trust and revocation included', async () => {
+    const { checks, judge } = await import('../src/secure/sig-words');
+    const [s] = await checkSignatures(await signPdf(await sample(false), id, {}));
+    const lines = checks(s);
+    expect(lines).toContain('Unchanged since signing: yes');
+    expect(lines).toContain('Revocation: not checked (that needs the internet)');
+    expect(lines.join()).toMatch(/Issuer: PDFBrick Test CA; not checked against trusted authorities/);
+    expect(judge(s).result).toBe('Intact');
+  });
+
+  it('bytes that only look like a signature are not taken for one of the document\u2019s', async () => {
+    const signed = await signPdf(await sample(false), id, {});
+    const t = new TextDecoder('latin1').decode(signed), i = t.indexOf('/FT /Sig');
+    const loose = signed.slice(); loose.set(new TextEncoder().encode('/FT /Xyz'), i);
+    const [s] = await checkSignatures(loose);
+    expect(s.attached).toBe(false);
+  });
+
+  it('a certifying signature that allows no changes flags a later change', async () => {
+    const { judge, checks } = await import('../src/secure/sig-words');
+    const [s] = await checkSignatures(await signPdf(await sample(false), id, {}));
+    const certified = { ...s, mdp: 1, changedAfter: true, coversAll: false };
+    expect(judge(certified)).toMatchObject({ verdict: 'bad', result: 'Changed against the signer\u2019s rule' });
+    expect(checks(certified)).toContain('Signer allowed after signing: no changes');
+    expect(judge({ ...s, mdp: 2, changedAfter: true }).result).toBe('Intact, with notes');
   });
 
   it('notices a change to signed bytes', async () => {

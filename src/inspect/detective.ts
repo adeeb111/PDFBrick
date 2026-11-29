@@ -44,7 +44,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const { judge } = await import('../secure/sig-words');
   for (const [i, s] of (await checkSignatures(bytes).catch(() => [])).entries()) {
     const j = judge(s);
-    rev.push({ level: j.verdict === 'ok' ? 'ok' : 'warn', title: `Signature ${i + 1}: ${j.result}${s.signer ? `, signed by ${s.signer.subject}` : ''}`, detail: `${j.meaning} PDFBrick has no list of trusted authorities, so make sure you know who issued it.` });
+    rev.push({ level: j.verdict === 'ok' ? 'ok' : 'warn', title: `Signature ${i + 1}: ${j.result}${s.signer ? `, signed by ${s.signer.subject}` : ''}`, detail: `${j.meaning.replace(/\n/g, '. ')}. Intact does not mean trusted: make sure you know who issued the certificate.` });
   }
   out.push({ id: 'revisions', title: 'Versions and signatures', findings: rev });
 

@@ -1,10 +1,17 @@
-// Watched folders (desktop app): new files in an "in" folder run through a workflow, results go to an "out" folder,
-// and the original moves to In\Done (or In\Problems), so nothing runs twice. Checked every few seconds while
-// PDFBrick is open. A file is taken only once its size and time stop changing (so a copy in progress is left alone).
+// Watched folders (desktop app): new files in an "in" folder run through a workflow, results go to an "out" folder.
+// A file is taken only once its size and time stop changing and no other program has it open. Taking it moves it
+// into In\Processing first; after the results are written it moves to In\Done (or In\Problems). A small journal
+// records how far each file got, so after a crash a file is finished, not run twice.
 import type { Workflow } from './steps';
 
 export interface Watch { flowId: string; inDir: string; outDir: string }
 interface Seen { size: number; modified: number }
+/** How far a taken file got: being run, or its results already written (then it only needs filing away). */
+interface Step { inDir: string; name: string; stage: 'processing' | 'written'; outputs: string[] }
+const JOURNAL = 'pdfbrick.watch.journal';
+const journal = (): Step[] => { try { const v = JSON.parse(localStorage.getItem(JOURNAL) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const note = (j: Step[]) => { try { localStorage.setItem(JOURNAL, JSON.stringify(j)); } catch { /* best effort */ } };
+const record = (st: Step | null, inDir: string, name: string) => note([...journal().filter(x => !(x.inDir === inDir && x.name === name)), ...(st ? [st] : [])]);
 
 const KEY = 'pdfbrick.watches', EVERY = 4000;
 export const watches = (): Watch[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -17,12 +24,71 @@ const invoke = async <T>(cmd: string, args?: Record<string, unknown>, body?: Uin
 export const pickFolder = () => invoke<string | null>('pick_watch_folder');
 
 let timer = 0, busy = false;
-const last = new Map<string, Seen>(), stuck = new Map<string, Seen>();
+const last = new Map<string, Seen>();
 
-export function addWatch(w: Watch) { store([...watches().filter(x => x.flowId !== w.flowId), w]); start(); }
-export function removeWatch(flowId: string) { store(watches().filter(x => x.flowId !== flowId)); if (!watches().length) stop(); }
+const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+const inside = (child: string, parent: string) => norm(child).startsWith(`${norm(parent)}/`);
 
-export function start() { if (!timer && watches().length) timer = window.setInterval(() => void tick(), EVERY); }
+/** Why a new watch would make files run in circles (its results feeding back into a watched folder), or ''. */
+export function loopProblem(w: Watch, others: Watch[]): string {
+  if (norm(w.outDir) === norm(w.inDir)) return 'The results folder is the folder being watched, so results would be run again.';
+  if (inside(w.outDir, w.inDir)) return 'The results folder is inside the folder being watched. Pick a folder outside it.';
+  if (inside(w.inDir, w.outDir)) return 'The watched folder is inside the results folder. Pick folders side by side.';
+  // follow results into other watches: in -> out -> (a watch on that out) -> its out ...
+  const all = [...others.filter(o => o.flowId !== w.flowId), w];
+  const next = (dir: string) => all.filter(o => norm(o.inDir) === norm(dir)).map(o => o.outDir);
+  const seen = new Set<string>(), todo = [w.outDir];
+  while (todo.length) {
+    const d = todo.pop()!;
+    if (norm(d) === norm(w.inDir)) return 'Another watched folder\u2019s results lead back into this one, so files would run in circles.';
+    if (seen.has(norm(d))) continue;
+    seen.add(norm(d)); todo.push(...next(d));
+  }
+  return '';
+}
+
+export function addWatch(w: Watch) {
+  const why = loopProblem(w, watches());
+  if (why) throw new Error(why);
+  store([...watches().filter(x => x.flowId !== w.flowId), w]); start();
+}
+export function removeWatch(flowId: string) {
+  const gone = watches().find(x => x.flowId === flowId), rest = watches().filter(x => x.flowId !== flowId);
+  store(rest);
+  if (!rest.length) stop();
+  // the desktop app forgets folders no other watch uses, so they can no longer be read or written
+  if (gone) for (const d of [gone.inDir, gone.outDir]) if (!rest.some(r => norm(r.inDir) === norm(d) || norm(r.outDir) === norm(d))) void invoke('forget_watch_folder', { path: d }).catch(() => undefined);
+}
+
+export function start() {
+  if (timer || !watches().length) return;
+  timer = window.setInterval(() => void tick(), EVERY);
+  void resume();
+}
+
+/** After a restart: files left in Processing are finished (filed away if their results were written, run again if
+ *  not), and anything else there goes to Problems. */
+async function resume() {
+  if (busy) return;
+  busy = true;
+  try {
+    const [{ loadFlows, runSteps }, { logRun }] = await Promise.all([import('./studio'), import('./runlog')]);
+    const flows = loadFlows(), j = journal();
+    for (const w of watches()) {
+      let left: { name: string }[];
+      try { left = await invoke('list_watch_folder', { path: w.inDir, sub: 'Processing' }); } catch { continue; }
+      for (const x of left) {
+        const st = j.find(s => s.inDir === w.inDir && s.name === x.name), f = flows.find(fl => fl.id === w.flowId);
+        if (st?.stage === 'written') {
+          await invoke('file_away', { path: w.inDir, name: x.name, into: 'Done', from: 'Processing' }).catch(() => undefined);
+          record(null, w.inDir, x.name);
+          logRun({ at: Date.now(), flow: f?.name ?? '?', file: x.name, ok: true, result: 'Finished after PDFBrick restarted (results were already written)', outputs: st.outputs, ms: 0, source: 'watch' });
+        } else if (f) await handle(w, f, x.name, runSteps, logRun, true);
+        else { await invoke('file_away', { path: w.inDir, name: x.name, into: 'Problems', from: 'Processing' }).catch(() => undefined); record(null, w.inDir, x.name); }
+      }
+    }
+  } finally { busy = false; }
+}
 export function stop() { clearInterval(timer); timer = 0; }
 
 async function tick() {
@@ -34,35 +100,42 @@ async function tick() {
     for (const w of watches()) {
       const f = flows.find(x => x.id === w.flowId);
       if (!f) continue;
-      let files: { name: string; size: number; modified: number }[];
+      let files: { name: string; size: number; modified: number; busy?: boolean }[];
       try { files = await invoke('list_watch_folder', { path: w.inDir }); } catch { continue; }
       for (const x of files) {
         if (x.name.startsWith('~$')) continue; // Office's lock files
         const key = `${w.inDir}\u0000${x.name}`, before = last.get(key);
         last.set(key, { size: x.size, modified: x.modified });
-        if (!before || before.size !== x.size || before.modified !== x.modified) continue; // still arriving
-        const s = stuck.get(key);
-        if (s && s.size === x.size && s.modified === x.modified) continue; // handled, but could not be moved away
+        if (!before || before.size !== x.size || before.modified !== x.modified || x.busy) continue; // still arriving
         await handle(w, f, x.name, runSteps, logRun);
-        stuck.set(key, { size: x.size, modified: x.modified });
         last.delete(key);
       }
     }
   } finally { busy = false; }
 }
 
-async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflow, i: { name: string; bytes: Uint8Array }[], log: (s: string) => void) => Promise<{ name: string; bytes: Uint8Array }[]>, logRun: (e: import('./runlog').RunEntry) => void) {
+async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflow, i: { name: string; bytes: Uint8Array }[], log: (s: string) => void) => Promise<{ name: string; bytes: Uint8Array }[]>, logRun: (e: import('./runlog').RunEntry) => void, already = false) {
   const t0 = Date.now(), notes: string[] = [];
+  // take it: once in Processing it is not picked up again, whatever happens next
+  let taken = name;
+  if (!already) {
+    try { taken = await invoke<string>('file_away', { path: w.inDir, name, into: 'Processing' }); }
+    catch { return; } // could not be moved (still open somewhere): try again later
+  }
+  record({ inDir: w.inDir, name: taken, stage: 'processing', outputs: [] }, w.inDir, taken);
   try {
-    const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_watch_file', { path: w.inDir, name }));
-    const out = await runSteps(f, [{ name, bytes }], s => notes.push(s));
+    const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_watch_file', { path: w.inDir, name: taken, sub: 'Processing' }));
+    const out = await runSteps(f, [{ name: taken, bytes }], s => notes.push(s));
     if (!out.length) throw new Error(notes.filter(n => /stopped|not|could/i.test(n)).pop() ?? 'Nothing came out of the steps');
     const made: string[] = [];
     for (const o of out) made.push(await invoke<string>('write_watch_file', undefined, o.bytes, { 'x-folder': encodeURIComponent(w.outDir), 'x-name': encodeURIComponent(o.name.replace(/(\.pdf)?$/i, '.pdf')) }));
-    await invoke('file_away', { path: w.inDir, name, into: 'Done' }).catch(() => notes.push('the original could not be moved to Done (is it open?)'));
-    logRun({ at: Date.now(), flow: f.name, file: name, ok: true, result: notes.slice(-1)[0] ?? 'Done', outputs: made, ms: Date.now() - t0, source: 'watch' });
+    record({ inDir: w.inDir, name: taken, stage: 'written', outputs: made }, w.inDir, taken);
+    await invoke('file_away', { path: w.inDir, name: taken, into: 'Done', from: 'Processing' }).catch(() => notes.push('the original could not be moved to Done (is it open?)'));
+    record(null, w.inDir, taken);
+    logRun({ at: Date.now(), flow: f.name, file: taken, ok: true, result: already ? 'Finished after PDFBrick restarted' : notes.slice(-1)[0] ?? 'Done', outputs: made, ms: Date.now() - t0, source: 'watch' });
   } catch (e) {
-    await invoke('file_away', { path: w.inDir, name, into: 'Problems' }).catch(() => undefined);
-    logRun({ at: Date.now(), flow: f.name, file: name, ok: false, result: String((e as Error)?.message ?? e), outputs: [], ms: Date.now() - t0, source: 'watch' });
+    await invoke('file_away', { path: w.inDir, name: taken, into: 'Problems', from: 'Processing' }).catch(() => undefined);
+    record(null, w.inDir, taken);
+    logRun({ at: Date.now(), flow: f.name, file: taken, ok: false, result: String((e as Error)?.message ?? e), outputs: [], ms: Date.now() - t0, source: 'watch' });
   }
 }

@@ -89,7 +89,7 @@ function watchRow(f: Workflow) {
   let ws: { flowId: string; inDir: string; outDir: string }[] = [];
   try { ws = JSON.parse(localStorage.getItem('pdfbrick.watches') || '[]'); } catch { ws = []; }
   const w = ws.find(x => x.flowId === f.id);
-  if (w) return `<div class="watchrow on"><span>Watching <b>${esc(w.inDir)}</b>: results go to <b>${esc(w.outDir)}</b>, the original moves to a Done folder inside it.</span><button class="secondary press" data-unwatch>Stop watching</button></div>`;
+  if (w) return `<div class="watchrow on"><span>Watching <b>${esc(w.inDir)}</b>: results go to <b>${esc(w.outDir)}</b>. Each original moves to Processing while it runs, then to Done (or Problems) inside the watched folder.</span><button class="secondary press" data-unwatch>Stop watching</button></div>`;
   return `<div class="watchrow"><span>${desk ? 'Run it by itself on every file put in a folder, while PDFBrick is open.' : 'Watched folders work in the desktop app.'}</span><button class="secondary press" data-watch ${desk ? '' : 'disabled'}>Watch a folder…</button></div>`;
 }
 
@@ -102,8 +102,8 @@ async function setUpWatch(f: Workflow) {
   toast('Now pick the folder for the results.');
   const outDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; });
   if (!outDir) return;
-  if (outDir === inDir) { toast('Pick a different folder for the results, or they would be run again.', 'bad'); return; }
-  W.addWatch({ flowId: f.id, inDir, outDir });
+  try { W.addWatch({ flowId: f.id, inDir, outDir }); }
+  catch (e) { toast(`Not watching: ${(e as Error).message}`, 'bad'); return; }
   toast(`Watching ${inDir}. Files put there run through "${f.name}".`);
 }
 
