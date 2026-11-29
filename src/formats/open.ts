@@ -70,13 +70,21 @@ export async function openSpecial(f: { name: string; bytes: Uint8Array }) {
   await turnOn(k.pack);
   R = newPassport(f, k.kind);
   const rep = R;
+  // a big file shows what is being read, and can be stopped (the worker is ended; nothing is opened)
+  const { progress, Cancelled } = await import('../app/progress');
+  const { readingWith } = await import('./run-reader');
+  const pg = progress(`Reading ${f.name}…`);
+  readingWith(pg.signal);
   try {
     if (f.bytes.length > MAX_FILE) throw new Error('it is bigger than 1 GB, too big to open here');
     if (!f.bytes.length) throw new Error('the file is empty');
     checkContents(f);
     await k.open(f, f.name.replace(/\.[^.]+$/, ''));
-  } catch (e) { rep.failed = friendly(e); toast(`${f.name} could not be read: ${rep.failed}.`, 'bad'); }
-  finally { R = null; keepPassport(rep); }
+  } catch (e) {
+    if (e instanceof Cancelled) { rep.failed = 'stopped before it was read'; toast(`Stopped reading ${f.name}.`); }
+    else { rep.failed = friendly(e); toast(`${f.name} could not be read: ${rep.failed}.`, 'bad'); }
+  }
+  finally { pg.done(); readingWith(undefined); R = null; keepPassport(rep); }
 }
 
 /** Turns a pack on the first time one of its files is opened, and says so once. */

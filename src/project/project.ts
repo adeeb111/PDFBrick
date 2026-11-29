@@ -162,7 +162,9 @@ export async function saveProject() {
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
   // the project is checked as it will be opened (limits, contents list, every part there) before it is handed over:
   // a project that would not open again is never saved
-  const packed = await pack(files);
+  const { progress } = await import('../app/progress');
+  const pg = progress(`Packing ${p.name}.brick…`, false);
+  const packed = await pack(files).finally(() => pg.done());
   if ('error' in packed) { toast(`The project was not saved: ${packed.error}. Your open files are unchanged.`, 'bad'); return; }
   const zipped = packed.zipped;
   download(`${p.name}.brick`, zipped, 'application/zip');

@@ -48,6 +48,8 @@ const ago = (t: number) => {
 };
 const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;
 
+let newsChecked = false;
+
 export function mountStart(el: HTMLElement) {
   const recent = isTauri() ? recentFiles().slice(0, 5) : [];
   el.innerHTML = `<div class="start"><div class="startin">
@@ -70,6 +72,7 @@ export function mountStart(el: HTMLElement) {
   el.querySelector('[data-tpl-open]')!.addEventListener('click', () => void import('../office/templates').then(m => m.pickTemplate()));
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));
   wireWelcome(el, () => mountStart(el));
+  if (!newsChecked) { newsChecked = true; void import('../onboard/whatsnew').then(m => m.maybeShowNews()); }
   const tiles = [...el.querySelectorAll<HTMLElement>('.stile')];
   el.querySelector('.tiles')!.addEventListener('click', e => {
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-tile]')?.dataset.tile;

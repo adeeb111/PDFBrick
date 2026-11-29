@@ -7,6 +7,7 @@ import { addr } from '../office/formula';
 
 export interface OcrWord { s: string; x: number; y: number; w: number; h: number; c?: number }
 export interface Flag { r: number; c: number; why: string }
+export interface Box { x: number; y: number; w: number; h: number }
 export interface PaperTable {
   rows: string[][];
   /** per cell: the number it reads as (null for text) */
@@ -15,6 +16,8 @@ export interface PaperTable {
   /** the currency the paper is in, when its symbol or code says (EUR for €); none for a plain $ or no sign */
   cur?: string;
   flags: Flag[];
+  /** where each cell was on the page (PDF points), so a value to check can be shown beside what the paper says */
+  boxes: (Box | null)[][];
   kind: 'table' | 'receipt';
   /** receipts: the amount column, which rows are items, and the printed total row */
   receipt?: { amountCol: number; items: number[]; totalRow: number; against: number; sum: number; printed: number | null };
@@ -52,7 +55,7 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur } : null;
 }
 
-interface Seg { x0: number; x1: number; text: string; conf: number }
+interface Seg { x0: number; x1: number; y0: number; y1: number; text: string; conf: number }
 
 function lines(words: OcrWord[]): OcrWord[][] {
   const ws = words.filter(w => w.s.trim()).sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2));
@@ -72,8 +75,8 @@ function segments(line: OcrWord[]): Seg[] {
   const h = median(line.map(w => w.h));
   for (const w of line) {
     const s = segs.at(-1);
-    if (s && w.x - s.x1 < h * 1.1) { s.text += ` ${w.s}`; s.x1 = w.x + w.w; s.conf = Math.min(s.conf, w.c ?? 100); }
-    else segs.push({ x0: w.x, x1: w.x + w.w, text: w.s, conf: w.c ?? 100 });
+    if (s && w.x - s.x1 < h * 1.1) { s.text += ` ${w.s}`; s.x1 = w.x + w.w; s.y0 = Math.min(s.y0, w.y); s.y1 = Math.max(s.y1, w.y + w.h); s.conf = Math.min(s.conf, w.c ?? 100); }
+    else segs.push({ x0: w.x, x1: w.x + w.w, y0: w.y, y1: w.y + w.h, text: w.s, conf: w.c ?? 100 });
   }
   return segs;
 }
@@ -95,24 +98,26 @@ export function readPaper(words: OcrWord[]): PaperTable {
     cols.forEach((c, i) => { const ov = Math.min(c.x1, s.x1) - Math.max(c.x0, s.x0); if (ov > bestOv) { bestOv = ov; best = i; } });
     return best;
   };
-  const rows: string[][] = [], nums: (number | null)[][] = [], flags: Flag[] = [];
+  const rows: string[][] = [], nums: (number | null)[][] = [], flags: Flag[] = [], boxes: (Box | null)[][] = [];
   let money = false, cur: string | undefined;
   for (const l of segLines) {
-    const r = rows.length, row = Array<string>(cols.length).fill(''), nrow = Array<number | null>(cols.length).fill(null);
+    const r = rows.length, row = Array<string>(cols.length).fill(''), nrow = Array<number | null>(cols.length).fill(null), brow = Array<Box | null>(cols.length).fill(null);
     for (const s of l) {
       const c = pick(s);
+      const bx = brow[c];
+      brow[c] = bx ? { x: Math.min(bx.x, s.x0), y: Math.min(bx.y, s.y0), w: Math.max(bx.x + bx.w, s.x1) - Math.min(bx.x, s.x0), h: Math.max(bx.y + bx.h, s.y1) - Math.min(bx.y, s.y0) } : { x: s.x0, y: s.y0, w: s.x1 - s.x0, h: s.y1 - s.y0 };
       if (row[c]) { row[c] += ` ${s.text}`; continue; }
       row[c] = s.text;
       const n = readNumber(s.text);
       if (n) { nrow[c] = n.v; money ||= n.money; cur ??= n.cur; if (n.fixed) flags.push({ r, c, why: `read "${s.text}" as ${n.v}: letters looked like digits` }); }
       if (s.conf < LOW) flags.push({ r, c, why: `the reader was ${Math.round(s.conf)}% sure` });
     }
-    rows.push(row); nums.push(nrow);
+    rows.push(row); nums.push(nrow); boxes.push(brow);
   }
   // a code on the paper's own lines (a header saying EUR, a total "Tk 250") counts even beside plain numbers
   cur ??= CUR.find(([re]) => segLines.flat().some(s => re.test(s.text)))?.[1];
   if (cur) money = true;
-  const out: PaperTable = { rows, nums, money, cur, flags, kind: 'table' };
+  const out: PaperTable = { rows, nums, money, cur, flags, boxes, kind: 'table' };
   receipt(out);
   return out;
 }
@@ -185,4 +190,14 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
   if (cr === 1) check.cells.set(key(1, 3), 'Nothing to check: every value was read with confidence.');
   book.push(check);
   return book;
+}
+
+/** A value checked by the person: the cell takes what they typed (read as a number when it is one), and its flags go.
+ *  A receipt is added up again, so a fixed digit clears (or raises) the total check. */
+export function settle(t: PaperTable, r: number, c: number, value: string) {
+  t.rows[r][c] = value;
+  const n = readNumber(value);
+  t.nums[r][c] = n ? n.v : null;
+  t.flags = t.flags.filter(f => !(f.r === r && f.c === c) && !f.why.includes('add up') && !f.why.includes('subtotal and the lines'));
+  receipt(t);
 }

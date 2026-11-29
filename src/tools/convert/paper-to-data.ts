@@ -17,9 +17,17 @@ export async function run(ctx: ToolContext) {
   ], 'Read into a sheet');
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount) ?? [ctx.currentPage];
-  const found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, false, (i, k, n) => ctx.toast(`Reading page ${i + 1} (${k + 1} of ${n})…`), 0);
+  const { progress, Cancelled } = await import('../../app/progress');
+  const pg = progress('Reading the paper…');
+  let found: Awaited<ReturnType<typeof recognise>>;
+  try { found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, false, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 0, pg.signal); }
+  catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. No sheet was made.'); return; } throw e; }
+  pg.done();
   const read = [...found].map(([page, words]) => ({ page, t: readPaper(words) })).filter(x => x.t.rows.length);
   if (!read.length) { ctx.toast('No text was found on those pages. A sharper scan or photo helps.', 'bad'); return; }
+  // what the reader was unsure of is checked now, value by value beside the scan (or left amber for later)
+  const asked = read.reduce((a, x) => a + x.t.flags.length, 0);
+  const corrected = asked ? await (await import('../../paper/review')).reviewFlags(read, ctx.renderer, rev.bytes) : 0;
   const book = paperBook(read);
   const flags = read.reduce((a, x) => a + x.t.flags.length, 0);
   const name = ctx.controller.list().find(d => d.id === id)?.name.replace(/\.[^.]+$/, '') ?? 'Paper';
@@ -34,5 +42,6 @@ export async function run(ctx: ToolContext) {
   delete pp.bytes; keepPassport(pp);
   const { openSheet } = await import('../../office/sheet');
   openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: `${name} data`, book });
-  ctx.toast(flags ? `Read ${read.length} page${read.length === 1 ? '' : 's'}. ${flags} value${flags === 1 ? ' is' : 's are'} marked amber to check against the paper.` : `Read ${read.length} page${read.length === 1 ? '' : 's'} with confidence.`);
+  const fixedNote = corrected ? ` ${corrected} value${corrected === 1 ? '' : 's'} corrected.` : '';
+  ctx.toast(flags ? `Read ${read.length} page${read.length === 1 ? '' : 's'}.${fixedNote} ${flags} value${flags === 1 ? ' is' : 's are'} still amber to check against the paper.` : `Read ${read.length} page${read.length === 1 ? '' : 's'}.${fixedNote || (asked ? ' Every unsure value was checked.' : ' Everything was read with confidence.')}`);
 }

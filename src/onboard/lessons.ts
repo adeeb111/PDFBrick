@@ -28,6 +28,7 @@ export function openLessons() {
   wrap.innerHTML = `<div class="dialog lessons" role="dialog" aria-modal="true" aria-labelledby="ls-h">
     <div class="lessons-head"><h2 id="ls-h">Learn PDFBrick</h2><button class="iconbtn press" data-x aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <ol class="lesson-list">${LESSONS.map(l => `<li><div><h3>${esc(l.title)}</h3><p>${esc(l.text)}</p></div><button class="secondary press" data-try="${l.id}">${esc(l.try)}</button></li>`).join('')}</ol>
+    <div class="news-foot"><button class="lnk" data-news>What's new</button><button class="lnk" data-report>Report a problem</button></div>
   </div>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
@@ -36,6 +37,8 @@ export function openLessons() {
   wrap.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t === wrap || t.closest('[data-x]')) { close(); return; }
+    if (t.closest('[data-news]')) { close(); void import('./whatsnew').then(m => m.openNews()); return; }
+    if (t.closest('[data-report]')) { close(); void import('./report').then(m => m.reportProblem()); return; }
     const id = t.closest<HTMLElement>('[data-try]')?.dataset.try;
     const l = LESSONS.find(x => x.id === id);
     if (l) { close(); void l.run(); }

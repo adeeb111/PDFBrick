@@ -10,6 +10,8 @@ let files: Src[] = [];
 let base = 0, pick = 1, at = -1;
 const opts: Options = { ignoreSpace: false, ignoreCase: false };
 const expanded = new Set<number>();
+// what the list shows: every change with a few lines around it, or the changed lines only; and a word to look for
+let onlyChanges = false, find = '';
 
 /** The text of a file as lines, for any file PDFBrick opens (Universal Compare): PDF pages (and the drawing on
  *  them, box by box), Word paragraphs and slides, every sheet cell, and for other formats their readable content
@@ -87,7 +89,10 @@ function view(body: HTMLElement) {
       <label>Base <select data-base>${files.map((f, i) => `<option value="${i}" ${i === base ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" data-o="ignoreSpace" ${opts.ignoreSpace ? 'checked' : ''}> Ignore spacing</label>
       <label class="chk"><input type="checkbox" data-o="ignoreCase" ${opts.ignoreCase ? 'checked' : ''}> Ignore case</label>
+      <label class="chk"><input type="checkbox" data-only ${onlyChanges ? 'checked' : ''}> Only changes</label>
+      <label class="cmpfind">${'<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>'}<input data-find type="search" placeholder="Find in lines" value="${esc(find)}" aria-label="Show only lines containing"></label>
       <span class="grow"></span>
+      <button class="secondary press" data-report title="Save the comparison as a page to keep, send or print">Save report</button>
       ${files.length < MAX_FILES ? '<button class="secondary press" data-add>Add files</button>' : ''}<button class="secondary press" data-clear>Start over</button>
     </div>
     <div class="cmpgrid"><nav class="cmplist" aria-label="Files">${others.map(({ f, i }) => {
@@ -102,7 +107,16 @@ function view(body: HTMLElement) {
       <div class="ltable" tabindex="0" aria-label="Lines side by side">${table(rows)}</div>
     </div></div>`;
   wire(body);
-  body.querySelector('[data-clear]')!.addEventListener('click', () => { files = []; base = 0; pick = 1; empty(body); });
+  body.querySelector('[data-clear]')!.addEventListener('click', () => { files = []; base = 0; pick = 1; find = ''; empty(body); });
+  body.querySelector<HTMLInputElement>('[data-only]')!.onchange = e => { onlyChanges = (e.target as HTMLInputElement).checked; at = -1; view(body); };
+  const fi = body.querySelector<HTMLInputElement>('[data-find]')!;
+  let t = 0;
+  fi.oninput = () => { clearTimeout(t); t = window.setTimeout(() => { find = fi.value; at = -1; view(body); const f2 = body.querySelector<HTMLInputElement>('[data-find]'); f2?.focus(); f2?.setSelectionRange(find.length, find.length); }, 200); };
+  body.querySelector('[data-report]')!.addEventListener('click', async () => {
+    const { compareReport } = await import('../inspect/cmp-report');
+    const { download } = await import('../app/dom');
+    download(`Comparison - ${files[base].name.replace(/\.[^.]+$/, '')}.html`, new TextEncoder().encode(compareReport(files, base, opts)), 'text/html');
+  });
   body.querySelector<HTMLSelectElement>('[data-base]')!.onchange = e => { base = Number((e.target as HTMLSelectElement).value); if (pick === base) pick = base === 0 ? 1 : 0; at = -1; expanded.clear(); view(body); };
   body.querySelectorAll<HTMLInputElement>('[data-o]').forEach(c => (c.onchange = () => { opts[c.dataset.o as keyof Options] = c.checked; at = -1; expanded.clear(); view(body); }));
   body.querySelector('.cmplist')!.addEventListener('click', e => { const f = (e.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f; if (f != null) { pick = Number(f); at = -1; expanded.clear(); view(body); } });
@@ -126,7 +140,16 @@ function changeStarts(rows: Row[]) {
   return out;
 }
 
-function table(rows: Row[]): string {
+function table(all: Row[]): string {
+  // Find: only the lines that contain the word (either side); Only changes: no lines of context, no folded runs
+  const q = find.trim().toLowerCase();
+  const hit = (r: Row) => !q || [r.k !== 'add' ? r.a.text : '', r.k !== 'del' ? r.b.text : ''].some(s => s.toLowerCase().includes(q));
+  if (q || onlyChanges) {
+    const keep = all.map((r, i) => ({ r, i })).filter(({ r }) => (!onlyChanges || r.k !== 'same') && hit(r));
+    if (!keep.length) return `<p class="hint lnone">${q ? `No ${onlyChanges ? 'changed ' : ''}lines contain “${esc(find)}”.` : 'No differences.'}</p>`;
+    return keep.slice(0, 5000).map(({ r, i }) => line(r, i)).join('');
+  }
+  const rows = all;
   // long runs of equal lines are folded, keeping a few lines of context around each change
   const near = new Uint8Array(rows.length);
   rows.forEach((r, i) => { if (r.k !== 'same') for (let k = Math.max(0, i - CONTEXT); k <= Math.min(rows.length - 1, i + CONTEXT); k++) near[k] = 1; });

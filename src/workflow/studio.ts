@@ -6,7 +6,18 @@ import { askForm } from '../app/form';
 import { STEPS, EXAMPLES, type Workflow, type Params } from './steps';
 
 const KEY = 'pdfbrick.workflows';
-const load = (): Workflow[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return Array.isArray(v) ? v : structuredClone(EXAMPLES); } catch { return structuredClone(EXAMPLES); } };
+// ready-made workflows added in a later version are offered once (appended); one the person deleted stays deleted
+const OFFERED = 'pdfbrick.workflows.offered';
+const load = (): Workflow[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!Array.isArray(v)) { localStorage.setItem(OFFERED, JSON.stringify(EXAMPLES.map(e => e.id))); return structuredClone(EXAMPLES); }
+    const offered: string[] = JSON.parse(localStorage.getItem(OFFERED) || '["ex-share","ex-archive","ex-confidential"]');
+    const fresh = EXAMPLES.filter(e => !offered.includes(e.id) && !v.some((w: Workflow) => w.id === e.id));
+    if (fresh.length) localStorage.setItem(OFFERED, JSON.stringify([...offered, ...fresh.map(e => e.id)]));
+    return [...v, ...structuredClone(fresh)];
+  } catch { return structuredClone(EXAMPLES); }
+};
 const save = (w: Workflow[]) => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { toast('Workflows could not be saved on this computer.', 'bad'); } };
 
 export function openStudio() {
@@ -92,8 +103,16 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
     const d = STEPS.find(x => x.id === s.step)!;
     if (d.id === 'merge') {
       const out = await PDFDocument.create();
-      for (const x of files) { const src = await PDFDocument.load(x.bytes, { updateMetadata: false }); (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p)); }
-      files = [{ name: `${String(s.params.name || 'Combined')}.pdf`, bytes: await out.save() }];
+      const marks: { title: string; page: number; level: number }[] = [];
+      for (const x of files) {
+        const src = await PDFDocument.load(x.bytes, { updateMetadata: false });
+        marks.push({ title: x.name.replace(/\.[^.]+$/, ''), page: out.getPageCount(), level: 0 });
+        (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+      }
+      let merged = await out.save();
+      // a bookmark at the first page of each file, so the merged PDF can be found through
+      if (s.params.marks && marks.length > 1) { const { writeMarks } = await import('../tools/_bookmarks'); merged = await writeMarks(renderer, merged, marks); }
+      files = [{ name: `${String(s.params.name || 'Combined')}.pdf`, bytes: merged }];
       log(`Merged into ${files[0].name}`);
       continue;
     }

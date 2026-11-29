@@ -127,3 +127,20 @@ mod tests {
         assert!(read_file("C:\\Windows\\system.ini".into()).is_err());
     }
 }
+
+/// Opens one of PDFBrick's own web pages (the website, or a pre-filled GitHub issue) in the default browser. Only
+/// those two addresses are allowed, so nothing in a document can make PDFBrick open another site.
+#[tauri::command]
+pub fn open_link(url: String) -> Result<(), String> {
+    const ALLOWED: [&str; 2] = ["https://github.com/adeeb111/PDFBrick/", "https://pdfbrick.com/"];
+    if !ALLOWED.iter().any(|p| url.starts_with(p)) || url.len() > 8000 || url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
+        return Err("PDFBrick only opens its own web pages.".into());
+    }
+    #[cfg(windows)]
+    let opened = std::process::Command::new("explorer").arg(&url).spawn();
+    #[cfg(target_os = "macos")]
+    let opened = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
+    opened.map(|_| ()).map_err(|e| format!("The browser could not be opened: {e}"))
+}

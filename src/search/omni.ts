@@ -1,0 +1,61 @@
+// One search box for everything: as you type, it lists the tools, open files, recent files and lessons that match,
+// and its last line searches the text of every open file (what Enter has always done). Arrow keys move through the
+// list, Enter picks; nothing is searched until you type, and the list closes with Escape or a click elsewhere.
+import { esc } from '../app/dom';
+import { state, controller } from '../app/state';
+
+interface Hit { kind: 'Tool' | 'Open file' | 'Recent' | 'Lesson'; label: string; sub: string; run: () => unknown }
+const MAX = 5;
+
+async function hits(q: string): Promise<Hit[]> {
+  const s = q.trim().toLowerCase();
+  if (!s) return [];
+  const [{ findTools }, A, N, L] = await Promise.all([import('../tools/registry'), import('../app/actions'), import('../app/native'), import('../onboard/lessons')]);
+  const tools = findTools(s).slice(0, MAX).map<Hit>(t => ({ kind: 'Tool', label: t.label, sub: t.keywords.slice(0, 3).join(', '), run: () => A.runTool(t.id) }));
+  const open = controller.list().filter(d => d.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(d => ({ kind: 'Open file', label: d.name, sub: d.id === state.activeDoc ? 'open now' : 'switch to it', run: () => A.switchDoc(d.id) }));
+  const recent = N.isTauri() ? N.recentFiles().filter(r => r.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(r => ({ kind: 'Recent', label: r.name, sub: r.path, run: async () => { const f = await N.readPaths([r.path]); if (f.length) await A.openFiles(f); } })) : [];
+  const lessons = L.LESSONS.filter(l => `${l.title} ${l.text}`.toLowerCase().includes(s)).slice(0, 2).map<Hit>(l => ({ kind: 'Lesson', label: l.title, sub: l.try, run: l.run }));
+  return [...open, ...tools, ...recent, ...lessons];
+}
+
+/** Makes the header search box the place to find anything. `textSearch` is what Enter did before: search the text. */
+export function attachOmni(input: HTMLInputElement, textSearch: () => void) {
+  const box = input.closest<HTMLElement>('.search')!;
+  const list = document.createElement('div');
+  list.className = 'omni'; list.setAttribute('role', 'listbox'); list.id = 'omni-list'; list.hidden = true;
+  box.append(list);
+  input.setAttribute('role', 'combobox'); input.setAttribute('aria-controls', 'omni-list'); input.setAttribute('aria-expanded', 'false');
+  let items: Hit[] = [], at = -1, asked = 0;
+  const close = () => { list.hidden = true; at = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+  const textHit = (): Hit => ({ kind: 'Tool', label: `Search the text of open files for “${input.value.trim()}”`, sub: controller.list().length ? `${controller.list().length} open` : 'no files open', run: textSearch });
+  const draw = () => {
+    const all = [...items, textHit()];
+    let last = '';
+    list.innerHTML = all.map((h, i) => {
+      const head = i < items.length && h.kind !== last ? `<div class="omni-h">${h.kind === 'Open file' ? 'Open files' : h.kind === 'Recent' ? 'Recent files' : `${h.kind}s`}</div>` : i === items.length && items.length ? '<div class="omni-sep"></div>' : '';
+      if (i < items.length) last = h.kind;
+      return `${head}<div class="omni-i${i === at ? ' on' : ''}" role="option" id="omni-${i}" data-i="${i}" aria-selected="${i === at}"><span>${esc(h.label)}</span>${h.sub ? `<small>${esc(h.sub)}</small>` : ''}</div>`;
+    }).join('');
+    list.hidden = false; input.setAttribute('aria-expanded', 'true');
+    if (at >= 0) input.setAttribute('aria-activedescendant', `omni-${at}`); else input.removeAttribute('aria-activedescendant');
+  };
+  const pick = (i: number) => { const all = [...items, textHit()]; const h = all[i]; close(); if (h === all.at(-1)) textSearch(); else { input.value = ''; void h.run(); } };
+  let timer = 0;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    if (!input.value.trim()) { close(); return; }
+    timer = window.setTimeout(async () => { const mine = ++asked; const h = await hits(input.value); if (mine !== asked) return; items = h; at = -1; draw(); }, 90);
+  });
+  // capture: runs before the old Enter handler, which still does the text search when nothing is chosen
+  input.addEventListener('keydown', e => {
+    if (list.hidden) return;
+    const n = items.length + 1;
+    if (e.key === 'ArrowDown') { e.preventDefault(); at = (at + 1) % n; draw(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); at = at <= 0 ? n - 1 : at - 1; draw(); }
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pick(at); }
+    else if (e.key === 'Enter') close();
+    else if (e.key === 'Escape') { close(); }
+  }, true);
+  list.addEventListener('pointerdown', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i; if (i !== undefined) { e.preventDefault(); pick(Number(i)); } });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+}

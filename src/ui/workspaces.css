@@ -765,3 +765,50 @@ body { touch-action: pan-x pan-y; }
 .lesson-list h3 { margin: 0 0 2px; font-size: 13.5px; font-weight: 600; }
 .lesson-list p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .lesson-list .secondary { flex: none; height: 32px; }
+
+/* next steps after opening a file */
+.nextbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 16px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 12.5px; }
+.nb-lead { color: var(--muted); margin-right: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+.nb-lead b { color: var(--text); font-weight: 600; }
+.nb-step { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .nb-step:hover { border-color: var(--line-strong); background: var(--hover); } }
+.nb-off { width: auto; height: 28px; color: var(--muted); }
+
+/* Compare files: find and only changes */
+.cmpfind { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); }
+.cmpfind input { border: 0; outline: none; background: none; font: inherit; color: var(--text); width: 150px; }
+.cmpfind:focus-within { border-color: var(--accent); }
+.lnone { padding: 16px; }
+
+/* Paper to Data: checking unsure values beside the scan */
+.p2d-review { width: min(560px, 100vw - 32px); gap: 10px; }
+.p2d-top { display: flex; align-items: baseline; justify-content: space-between; }
+.p2d-top h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.p2d-crop { max-width: 100%; max-height: 160px; object-fit: contain; align-self: flex-start; border: 1px solid var(--line); border-radius: 6px; background: #FFF; }
+.p2d-review .hint { margin: 0; }
+.p2d-review input { height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; }
+.p2d-later { width: auto; height: auto; padding: 4px 8px; color: var(--accent-text); }
+
+/* progress for long work */
+.pgpanel { position: fixed; left: 16px; bottom: 40px; z-index: 55; width: 300px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .14); display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; transition: opacity 200ms var(--ease-out); }
+@starting-style { .pgpanel { opacity: 0; } }
+.pg-row { display: flex; align-items: center; gap: 8px; }
+.pg-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-cancel { width: auto; height: auto; padding: 2px 6px; color: var(--accent-text); }
+.pg-bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.pg-bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0.02); transition: transform 200ms linear; }
+.pg-bar.indef i { width: 30%; transform: none; animation: pg-slide 1.1s linear infinite; }
+@keyframes pg-slide { from { translate: -100% 0; } to { translate: 340% 0; } }
+@media (prefers-reduced-motion: reduce) { .pg-bar.indef i { animation: none; width: 100%; opacity: .5; } }
+:root[data-motion="off"] .pg-bar.indef i { animation: none; width: 100%; opacity: .5; }
+
+.news-foot { display: flex; justify-content: flex-end; gap: 14px; padding: 8px 0 6px; border-top: 1px solid var(--line); }
+.news-foot .lnk, .report .lnk { width: auto; height: auto; padding: 4px 8px; border-radius: 6px; color: var(--accent-text); }
+.report { width: min(460px, 100vw - 32px); gap: 8px; }
+.report h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.report .hint { margin: 0; }
+.report input:not([type]) { height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
+.rp-sys { font-variant-numeric: tabular-nums; }
+.about-line { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.about-line .hint { margin: 0; }
+.about-line .lnk { width: auto; height: auto; padding: 4px 8px; color: var(--accent-text); }
