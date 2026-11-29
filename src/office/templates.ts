@@ -1,6 +1,7 @@
-// Starting points. Work: a report, a step-by-step guide, an infographic, a dashboard and a clickable presentation.
-// Everyday: an invoice, a budget, a weekly planner, a to-do list, a month calendar, a resume, a letter and meeting
-// notes. Each opens in the editor it belongs to (Write, Slides, Sheets), ready to change; sums are live formulas.
+// Starting points. Work: a report, a step-by-step guide, an infographic, a dashboard, a clickable presentation, a
+// quote, a purchase order, a timesheet, an expense report, a project plan and a memo. Everyday: an invoice, a budget,
+// a weekly planner, a to-do list, a month calendar, a resume, a letter, meeting notes, a receipt, a grocery list, a
+// habit tracker, a cover letter, a certificate and a lesson plan. Each opens in the editor it belongs to (Write, Slides, Sheets), ready to change; sums are live formulas.
 import { STYLES, tableHtml } from '../text/word';
 import type { DPage, DBox, DFrame } from '../draw/model';
 import { emptyPage } from '../draw/model';
@@ -22,11 +23,23 @@ export const TEMPLATES = [
   { id: 'resume', group: 'Everyday', label: 'Resume', where: 'Write', hint: 'Profile, experience, education and skills' },
   { id: 'letter', group: 'Everyday', label: 'Letter', where: 'Write', hint: 'Date, address, greeting, three paragraphs and a sign-off' },
   { id: 'meeting', group: 'Everyday', label: 'Meeting notes', where: 'Write', hint: 'Agenda, notes, decisions and an action table' },
+  { id: 'receipt', group: 'Everyday', label: 'Receipt', where: 'Sheets', hint: 'What was paid for, how and when; the total adds itself up' },
+  { id: 'grocery', group: 'Everyday', label: 'Grocery list', where: 'Sheets', hint: 'By aisle, with a tick column and a rough total' },
+  { id: 'habits', group: 'Everyday', label: 'Habit tracker', where: 'Sheets', hint: 'Habits down the side, the days of the month across, a count of each' },
+  { id: 'cover-letter', group: 'Everyday', label: 'Cover letter', where: 'Write', hint: 'Why this job, what you bring, and a short close' },
+  { id: 'certificate', group: 'Everyday', label: 'Certificate', where: 'Slides', hint: 'A landscape award with name, reason, date and signature lines' },
+  { id: 'lesson', group: 'Everyday', label: 'Lesson plan', where: 'Write', hint: 'Goals, materials, timed steps and how to check learning' },
   { id: 'report', group: 'Work', label: 'Report', where: 'Write', hint: 'Title, summary, findings table and next steps' },
   { id: 'guide', group: 'Work', label: 'Step-by-step guide', where: 'Slides', hint: 'Numbered steps with room for screenshots' },
   { id: 'infographic', group: 'Work', label: 'Infographic', where: 'Slides', hint: 'Big numbers, a chart spot and a timeline on one page' },
   { id: 'dashboard', group: 'Work', label: 'Dashboard', where: 'Sheets', hint: 'Monthly numbers with a bar and a line chart' },
   { id: 'clickable', group: 'Work', label: 'Clickable presentation', where: 'Slides', hint: 'A menu slide whose boxes jump to sections and back' },
+  { id: 'quote', group: 'Work', label: 'Quote', where: 'Sheets', hint: 'Prices for a job before it starts, valid for 30 days, with tax and total' },
+  { id: 'po', group: 'Work', label: 'Purchase order', where: 'Sheets', hint: 'What you are ordering from a supplier, with delivery and totals' },
+  { id: 'timesheet', group: 'Work', label: 'Timesheet', where: 'Sheets', hint: 'Start, finish and breaks each day; hours and pay work themselves out' },
+  { id: 'expenses', group: 'Work', label: 'Expense report', where: 'Sheets', hint: 'Date, what, category and amount; totals by category' },
+  { id: 'project', group: 'Work', label: 'Project plan', where: 'Sheets', hint: 'Tasks with owners, start and end dates, days and status' },
+  { id: 'memo', group: 'Work', label: 'Memo', where: 'Write', hint: 'To, from, date, subject, then the point first' },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
 
@@ -254,6 +267,161 @@ function meetingHtml(): string {
   ].join('');
 }
 
+// ---------------------------------------------------------------- more everyday and work
+/** A priced document (quote, purchase order, receipt): heading block, item rows with live amounts, totals. */
+function priced(name: string, top: Cell[][], heads: string[], rows: string[][], foot: string) {
+  const first = top.length + 3, n = 8, last = first + n - 1;   // 1-based: the top rows, a blank row, the headings
+  const items = Array.from({ length: n }, (_, i): Cell[] => {
+    const r = first + i, x = rows[i] ?? [];
+    return [x[0] ?? '', x[1] ?? '', [x[2] ?? '', MONEY], [`=IF(B${r}*C${r}=0,"",B${r}*C${r})`, MONEY]];
+  });
+  return sheetFrom(name, [
+    ...top, [],
+    heads.map((h): Cell => [h, HEAD]),
+    ...items, [],
+    ['', '', ['Subtotal', { align: 'right' }], [`=SUM(D${first}:D${last})`, MONEY]],
+    ['', '', ['Tax rate', { align: 'right' }], ['0.13', { fmt: 'percent' }]],
+    ['', '', ['Tax', { align: 'right' }], [`=D${last + 2}*D${last + 3}`, MONEY]],
+    ['', '', ['Total', { b: true, align: 'right' }], [`=D${last + 2}+D${last + 4}`, { b: true, fmt: 'currency' }]],
+    [], [foot],
+  ], [280, 70, 110, 120]);
+}
+const quote = () => priced('Quote', [
+  [['Quote', { b: true }], '', ['Quote no.', { align: 'right' }], ['Q-0001', { align: 'right' }]],
+  ['Your business name', '', ['Date', { align: 'right' }], ['=TODAY()', { fmt: 'date' }]],
+  ['Street, city, email, phone', '', ['Valid until', { align: 'right' }], ['=D2+30', { fmt: 'date' }]],
+  [], [['Prepared for', B]], ['Client name and address'],
+], ['Description', 'Qty', 'Unit price', 'Amount'], [['Work or item', '1', '500'], ['Materials', '3', '40']], 'Prices are valid until the date above. Reply to accept and we will book the work.');
+const purchaseOrder = () => priced('Purchase order', [
+  [['Purchase order', { b: true }], '', ['PO no.', { align: 'right' }], ['PO-0001', { align: 'right' }]],
+  ['Your company', '', ['Date', { align: 'right' }], ['=TODAY()', { fmt: 'date' }]],
+  ['Billing address', '', ['Deliver by', { align: 'right' }], ['=D2+14', { fmt: 'date' }]],
+  [], [['Supplier', B], '', ['Ship to', B]], ['Supplier name and address', '', 'Delivery address'],
+], ['Item and part number', 'Qty', 'Unit price', 'Amount'], [['Item, part no.', '10', '12.50']], 'Please quote the PO number on the invoice and the delivery note.');
+const receipt = () => priced('Receipt', [
+  [['Receipt', { b: true }], '', ['Receipt no.', { align: 'right' }], ['R-0001', { align: 'right' }]],
+  ['Your business name', '', ['Date paid', { align: 'right' }], ['=TODAY()', { fmt: 'date' }]],
+  ['Street, city, phone', '', ['Paid by', { align: 'right' }], ['Card', { align: 'right' }]],
+  [], [['Received from', B]], ['Customer name'],
+], ['Description', 'Qty', 'Price', 'Amount'], [['Item or service', '1', '45']], 'Thank you. Keep this receipt for your records.');
+
+function timesheet() {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  // times as hours of the day (9 is 9:00, 17.5 is 17:30): plain numbers anyone can type and the sums stay simple
+  const h = (r: number) => `=IF(C${r}="","",ROUND(C${r}-B${r}-D${r}/60,2))`;
+  return sheetFrom('Timesheet', [
+    [['Name', B], 'Your name', ['Week starting', B], ['=TODAY()-WEEKDAY(TODAY(),3)', { fmt: 'date' }]],
+    [['Hourly rate', B], ['25', MONEY]],
+    [],
+    [['Day', HEAD], ['Start (9.5 = 9:30)', HEAD], ['Finish', HEAD], ['Break (min)', HEAD], ['Hours', HEAD]],
+    ...days.map((d, i): Cell[] => [d, i < 5 ? '9' : '', i < 5 ? '17' : '', i < 5 ? '30' : '', h(i + 5)]),
+    [],
+    [['Total hours', B], '', '', '', ['=SUM(E5:E11)', B]],
+    [['Pay', B], '', '', '', ['=E13*B2', { b: true, fmt: 'currency' }]],
+  ], [120, 130, 90, 100, 90], s => { s.freeze = true; });
+}
+
+function expenses() {
+  const cats = ['Travel', 'Meals', 'Lodging', 'Supplies', 'Other'];
+  const rows: Cell[][] = [
+    [['Expense report', { b: true }], '', ['Name', B], 'Your name'],
+    ['', '', ['Period', B], 'Month, year'],
+    [],
+    [['Date', HEAD], ['What', HEAD], ['Category', HEAD], ['Amount', HEAD], ['Receipt', HEAD]],
+    [['=TODAY()-3', { fmt: 'date' }], 'Taxi to client', 'Travel', ['32.40', MONEY], 'yes'],
+    [['=TODAY()-3', { fmt: 'date' }], 'Lunch with client', 'Meals', ['48.00', MONEY], 'yes'],
+  ];
+  while (rows.length < 24) rows.push([['', { fmt: 'date' }], '', '', ['', MONEY]]);
+  rows.push([], [['By category', B]], ...cats.map((c): Cell[] => [c, '', '', [`=SUMIF(C5:C24,"${c}",D5:D24)`, MONEY]]), [['Total', B], '', '', ['=SUM(D5:D24)', { b: true, fmt: 'currency' }]]);
+  return sheetFrom('Expenses', rows, [100, 240, 110, 100, 80], s => { s.freeze = true; });
+}
+
+function project() {
+  const tasks: [string, string, number, number, string][] = [['Agree the goal and scope', 'Me', 0, 3, 'Done'], ['Plan the work', '', 3, 5, 'In progress'], ['Build or do it', '', 8, 15, 'Not started'], ['Check and fix', '', 23, 5, 'Not started'], ['Hand over', '', 28, 2, 'Not started']];
+  const rows: Cell[][] = [[['Task', HEAD], ['Owner', HEAD], ['Start', HEAD], ['End', HEAD], ['Days', HEAD], ['Status', HEAD]]];
+  tasks.forEach(([t, o, st, d, s], i) => rows.push([t, o, [`=TODAY()+${st}`, { fmt: 'date' }], [`=C${i + 2}+${d}`, { fmt: 'date' }], `=D${i + 2}-C${i + 2}`, s]));
+  while (rows.length < 16) rows.push([]);
+  rows.push([], [['Done', B], ['=COUNTIF(F2:F16,"Done")&" of "&COUNTA(A2:A16)', { align: 'left' }]], [['Finishes', B], ['=MAX(D2:D16)', { fmt: 'date', align: 'left' }]]);
+  return sheetFrom('Project plan', rows, [240, 100, 100, 100, 60, 110], s => { s.freeze = true; });
+}
+
+function grocery() {
+  const aisles: [string, string[]][] = [['Fruit and vegetables', ['Bananas', 'Onions', 'Tomatoes']], ['Dairy', ['Milk', 'Yogurt']], ['Bakery', ['Bread']], ['Pantry', ['Rice', 'Lentils', 'Oil']], ['Frozen', []], ['Household', ['Dish soap']]];
+  const rows: Cell[][] = [[['Item', HEAD], ['Qty', HEAD], ['Rough price', HEAD], ['Got it', HEAD]]];
+  for (const [a, items] of aisles) { rows.push([[a, { b: true, fill: '#F6F7F9' }]]); for (const it of [...items, '']) rows.push([it, it ? '1' : '', ['', MONEY], '']); }
+  const end = rows.length;
+  rows.push([], [['Rough total', B], '', [`=SUMPRODUCT(B2:B${end},C2:C${end})`, { b: true, fmt: 'currency' }]], [['Still to get', B], [`=COUNTA(A2:A${end})-${aisles.length}-COUNTIF(D2:D${end},"x")`, { align: 'left' }]], ['Put an x in Got it as you shop.']);
+  return sheetFrom('Grocery list', rows, [220, 60, 110, 70], s => { s.freeze = true; });
+}
+
+function habits() {
+  const days = Array.from({ length: 31 }, (_, i) => String(i + 1)), list = ['Walk 30 minutes', 'Read 20 pages', 'Water 8 glasses', 'No phone after 10 pm', 'Sleep by 11 pm'];
+  const col = (c: number) => { let s = ''; c++; while (c) { s = String.fromCharCode(65 + ((c - 1) % 26)) + s; c = Math.floor((c - 1) / 26); } return s; };
+  return sheetFrom('Habit tracker', [
+    [['Habit', HEAD], ...days.map((d): Cell => [d, { ...HEAD, align: 'center' }]), ['Days done', HEAD]],
+    ...list.map((h, i): Cell[] => [h, ...days.map((): Cell => ''), [`=COUNTIF(B${i + 2}:${col(31)}${i + 2},"x")`, { align: 'center' }]]),
+    [], ['Put an x on each day you kept the habit.'],
+  ], [180, ...days.map(() => 30), 90], s => { s.freeze = true; });
+}
+
+function coverLetterHtml(): string {
+  return [
+    blk('nospacing', 'Your name'), blk('nospacing', 'email@example.com · phone'), blk('normal', 'City'),
+    blk('normal', new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })),
+    blk('nospacing', 'Hiring manager’s name'), blk('normal', 'Company'),
+    blk('normal', 'Dear Hiring manager’s name,'),
+    blk('normal', 'I am applying for the role of Job title. In one sentence, why this company and this role.'),
+    blk('normal', 'What you bring: two or three results from your work that match what the job asks for, with numbers where you have them.'),
+    blk('normal', 'Why you would fit in: something you know about the team or the product, and how you work.'),
+    blk('normal', 'I would welcome the chance to talk. Thank you for your time.'),
+    blk('nospacing', 'Kind regards,'), blk('normal', ''), blk('normal', 'Your name'),
+  ].join('');
+}
+
+function memoHtml(): string {
+  const row = (k: string, v: string) => blk('nospacing', `${k}: ${v}`);
+  return [
+    blk('title', 'Memo'),
+    row('To', 'Names or team'), row('From', 'Your name'), row('Date', new Date().toLocaleDateString()), blk('normal', 'Subject: what this is about, in a few words'),
+    blk('h2', 'The point'), blk('normal', 'What you need the reader to know or do, first.'),
+    blk('h2', 'Background'), blk('normal', 'Only what they need to act on it.'),
+    blk('h2', 'What happens next'), list(['Action, who, by when']),
+  ].join('');
+}
+
+function lessonHtml(): string {
+  const t = document.createElement('template');
+  t.innerHTML = tableHtml(5, 3, 'light');
+  const cells = [['Time', 'What happens', 'Students do'], ['5 min', 'Warm-up question', 'Think and share'], ['15 min', 'Teach the idea with an example', 'Take notes'], ['20 min', 'Practice', 'Work in pairs'], ['5 min', 'Check: exit question', 'Answer on a card']];
+  t.content.querySelectorAll('tr').forEach((tr, r) => tr.querySelectorAll('td').forEach((td, c) => { td.textContent = cells[r][c]; }));
+  t.content.querySelector('table')?.removeAttribute('data-new');
+  return [
+    blk('title', 'Lesson title'),
+    blk('subtitle', `Subject · Grade or level · ${new Date().toLocaleDateString()}`),
+    blk('h1', 'By the end, students can'), list(['First goal, as something they can show', 'Second goal']),
+    blk('h1', 'Materials'), list(['What to print or prepare', 'Links or files']),
+    blk('h1', 'Steps'), t.innerHTML,
+    blk('h1', 'Checking learning'), blk('normal', 'How you will know each goal was met.'),
+    blk('h1', 'Notes for next time'), blk('normal', ''),
+  ].join('');
+}
+
+function certificate(): DPage[] {
+  const W = 842, H = 595, p = emptyPage();
+  p.boxes.push(box({ text: '', x: W / 2, y: H / 2, w: W - 60, h: H - 60, color: '#A6321F' }), box({ text: '', x: W / 2, y: H / 2, w: W - 80, h: H - 80, color: '#D9B9AF' }));
+  p.frames.push(
+    frame(80, 90, W - 160, text('Certificate of achievement', 34, '#16181D', 'center', 700)),
+    frame(80, 160, W - 160, text('This is presented to', 15, '#5B6270', 'center')),
+    frame(80, 205, W - 160, text('Full Name', 40, '#A6321F', 'center', 700), 50),
+    frame(120, 280, W - 240, text('for what they did: completing the course, an outstanding year, or a job well done.', 15, '#3F4652', 'center'), 44),
+    frame(120, 440, 220, text(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }), 13, '#16181D', 'center')),
+    frame(120, 468, 220, text('Date', 11, '#5B6270', 'center')),
+    frame(W - 340, 468, 220, text('Signature, name and title', 11, '#5B6270', 'center')),
+  );
+  p.ink.push({ id: id('K:'), col: '#9AA1AD', kind: 'pen', straight: true, pts: [[130, 462, 1], [330, 462, 1]] }, { id: id('K:'), col: '#9AA1AD', kind: 'pen', straight: true, pts: [[W - 330, 462, 1], [W - 130, 462, 1]] });
+  return [p];
+}
+
 export async function useTemplate(t: TemplateId) {
   const nf = await import('./newfile');
   const { toast } = await import('../app/dom');
@@ -270,6 +438,18 @@ export async function useTemplate(t: TemplateId) {
   if (t === 'guide') await nf.newPresentation(guide(), { w: 960, h: 540 }, 'Guide.pdf');
   if (t === 'infographic') await nf.newPresentation(infographic(), { w: 595, h: 842 }, 'Infographic.pdf');
   if (t === 'clickable') { await nf.newPresentation(clickable(), { w: 960, h: 540 }, 'Clickable presentation.pdf'); toast('Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.'); }
+  if (t === 'quote') { await quote(); toast('Quote: fill in the items; amounts and the total work themselves out.'); }
+  if (t === 'po') { await purchaseOrder(); toast('Purchase order: fill in the items; amounts and the total work themselves out.'); }
+  if (t === 'receipt') { await receipt(); toast('Receipt: fill in what was paid for; the total works itself out.'); }
+  if (t === 'timesheet') { await timesheet(); toast('Timesheet: change the start and finish times; hours and pay follow.'); }
+  if (t === 'expenses') { await expenses(); toast('Expense report: add a row per expense; the totals by category follow.'); }
+  if (t === 'project') { await project(); toast('Project plan: change the dates and status; the days, count and finish date follow.'); }
+  if (t === 'grocery') { await grocery(); toast('Grocery list: put an x in Got it as you shop.'); }
+  if (t === 'habits') { await habits(); toast('Habit tracker: put an x on each day you kept a habit.'); }
+  if (t === 'cover-letter') { await nf.newDocument(undefined, coverLetterHtml(), 'Cover letter.pdf'); toast(`Cover letter. ${tip}`); }
+  if (t === 'memo') { await nf.newDocument(undefined, memoHtml(), 'Memo.pdf'); toast(`Memo. ${tip}`); }
+  if (t === 'lesson') { await nf.newDocument(undefined, lessonHtml(), 'Lesson plan.pdf'); toast(`Lesson plan. ${tip}`); }
+  if (t === 'certificate') { await nf.newPresentation(certificate(), { w: 842, h: 595 }, 'Certificate.pdf'); toast('Certificate: click the name and the lines to change them; Save as › PDF to print.'); }
   if (t === 'dashboard') { await dashboard(); toast('Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.'); }
 }
 

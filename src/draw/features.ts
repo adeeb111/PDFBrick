@@ -177,14 +177,26 @@ export const TEMPLATES = [
   { id: 'mpls', label: 'MPLS path', hint: 'PE, P, P, PE with CE ends' },
   { id: 'mobile-core', label: '4G / 5G core', hint: 'UE, RAN, core and data network' },
   { id: 'ptp', label: 'PTP tree', hint: 'Grandmaster, boundary and slave clocks' },
+  { id: 'hub-spoke', label: 'Hub-and-spoke WAN', hint: 'Head office, data centre and four branches' },
+  { id: 'dual-homed', label: 'Dual-homed site', hint: 'Two routers, two providers, one LAN' },
+  { id: 'wifi-floor', label: 'Wi-Fi floor plan', hint: 'Rooms, access points and their coverage' },
+  { id: 'flowchart', label: 'Flowchart', hint: 'Start, steps, a yes/no question and the end' },
+  { id: 'org-chart', label: 'Org chart', hint: 'A lead, three managers and their teams' },
+  { id: 'mind-map', label: 'Mind map', hint: 'An idea in the middle with six branches' },
+  { id: 'timeline', label: 'Timeline', hint: 'Five dated milestones along a line' },
+  { id: 'swot', label: 'SWOT', hint: 'Strengths, weaknesses, opportunities and threats' },
 ] as const;
 export type TemplateId = typeof TEMPLATES[number]['id'];
 
+const BRANCH = ['#1F5FD6', '#1E8E5A', '#B7791F', '#6B47D6', '#0F7B74', '#C4320A'];
 /** Builds a template centred on cx,cy. Returns a page fragment to merge with pasteClip. */
 export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD6'): Clip {
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };
   const box = (text: string, x: number, y: number, shape: Shape = 'router', w = 96, h = 38) => { const b: DBox = { id: uid('DB:'), text, shape, x: cx + x, y: cy + y, w, h, color }; p.boxes.push(b); return b; };
   const link = (a: DBox, b: DBox, extra: Partial<DLink> = {}) => p.links.push({ id: uid('DL:'), a: a.id, b: b.id, color: '#16181D', width: 1.5, curve: '', ...extra });
+  const dev = (text: string, icon: string, x: number, y: number) => { const b: DBox = { id: uid('DB:'), text, shape: 'box', icon, x: cx + x, y: cy + y, w: 44, h: 44, color }; p.boxes.push(b); return b; };
+  const note = (text: string, x: number, y: number, size = 12) => p.texts.push({ id: uid('DT:'), text, x: cx + x, y: cy + y, size, color: '#5B6270', b: true });
+  const tinted = (o: Partial<DBox> & { text: string; x: number; y: number; w: number; h: number }) => { const b: DBox = { id: uid('DB:'), shape: 'box', color, ...o, x: cx + o.x, y: cy + o.y }; p.boxes.push(b); return b; };
   if (id === 'ring') {
     const n = 6, R = 150, rs = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2 - Math.PI / 2; return box(`R${i + 1}`, Math.cos(a) * R * 1.4, Math.sin(a) * R); });
     rs.forEach((r, i) => link(r, rs[(i + 1) % n]));
@@ -206,6 +218,54 @@ export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD
     const bc = [box('Boundary clock 1', -150, 0, 'router', 130, 38), box('Boundary clock 2', 150, 0, 'router', 130, 38)];
     bc.forEach(b => link(gm, b, { curve: 'elbow', arrow: 'to' }));
     [[-230, 0], [-70, 0], [70, 1], [230, 1]].forEach(([x, k], i) => link(bc[k], box(`Slave ${i + 1}`, x, 120, 'box', 80, 34), { curve: 'elbow', arrow: 'to' }));
+  } else if (id === 'hub-spoke') {
+    const hub = dev('Head office', 'building', 0, -40), dc = dev('Data centre', 'rack', 0, -210), wan = dev('WAN', 'cloud', 0, 80);
+    link(dc, hub, { label: 'Dark fibre' }); link(hub, wan, { label: '1 Gb/s' });
+    [-270, -90, 90, 270].forEach((x, i) => link(wan, dev(`Branch ${i + 1}`, 'house', x, 170), { curve: 'elbow', label: i === 3 ? 'LTE backup' : '100 Mb/s', dash: i === 3 ? 'dash' : undefined }));
+  } else if (id === 'dual-homed') {
+    const isp = [dev('Provider A', 'internet', -160, -170), dev('Provider B', 'internet', 160, -170)];
+    const r = [dev('Router 1', 'cpe', -160, -50), dev('Router 2', 'cpe', 160, -50)], fw = dev('Firewall', 'firewall', 0, 50), sw = dev('Core switch', 'switch', 0, 150);
+    link(isp[0], r[0], { label: 'BGP' }); link(isp[1], r[1], { label: 'BGP' }); link(r[0], r[1], { dash: 'dash', label: 'VRRP' });
+    r.forEach(x => link(x, fw, { curve: 'elbow' })); link(fw, sw);
+    [-180, -60, 60, 180].forEach((x, i) => link(sw, dev(['Users', 'Servers', 'Printers', 'Wi-Fi'][i], ['users', 'server', 'pc', 'wifi'][i], x, 250), { curve: 'elbow' }));
+  } else if (id === 'wifi-floor') {
+    const rooms: [string, number, number, number, number][] = [['Reception', -240, -90, 200, 140], ['Open office', 0, -90, 260, 140], ['Meeting room', 230, -90, 180, 140], ['Kitchen', -240, 80, 200, 160], ['Desks', 0, 80, 260, 160], ['Server room', 230, 80, 180, 160]];
+    rooms.forEach(([t, x, y, w, h]) => { tinted({ text: '', x, y, w, h, color: '#9AA1AD' }); note(t, x - w / 2 + 8, y - h / 2 + 16, 10); });
+    [[-200, -60], [20, -40], [-150, 120], [60, 140]].forEach(([x, y], i) => {
+      p.boxes.push({ id: uid('DB:'), text: '', shape: 'circle', x: cx + x, y: cy + y, w: 210, h: 170, color: '#1E8E5A', fill: '#E8F5EE' });
+      dev(`AP ${i + 1}`, 'wifi', x, y);
+    });
+    note('Green circles: about where each access point reaches. Move them over your own floor plan picture.', -330, 200, 10);
+  } else if (id === 'flowchart') {
+    const st = tinted({ text: 'Start', shape: 'circle', x: 0, y: -210, w: 110, h: 46 }), a = tinted({ text: 'Do the first step', x: 0, y: -120, w: 170, h: 46 });
+    const q = tinted({ text: 'Is it done?', x: 0, y: -20, w: 150, h: 58, color: '#B7791F' }), fix = tinted({ text: 'Fix what is missing', x: 230, y: -20, w: 170, h: 46 });
+    const b = tinted({ text: 'Do the next step', x: 0, y: 90, w: 170, h: 46 }), end = tinted({ text: 'End', shape: 'circle', x: 0, y: 180, w: 110, h: 46 });
+    link(st, a, { arrow: 'to' }); link(a, q, { arrow: 'to' }); link(q, b, { arrow: 'to', label: 'Yes' }); link(q, fix, { arrow: 'to', label: 'No' }); link(fix, a, { arrow: 'to', curve: 'elbow' }); link(b, end, { arrow: 'to' });
+  } else if (id === 'org-chart') {
+    const lead = tinted({ text: 'Name\nDirector', x: 0, y: -160, w: 150, h: 52 });
+    [-250, 0, 250].forEach((x, i) => {
+      const m = tinted({ text: `Name\n${['Operations', 'Engineering', 'Sales'][i]} manager`, x, y: -40, w: 170, h: 52 });
+      link(lead, m, { curve: 'elbow' });
+      [0, 1].forEach(k => link(m, tinted({ text: 'Name\nRole', x: x - 50 + k * 100, y: 80, w: 90, h: 48, color: '#5B6270' }), { curve: 'elbow' }));
+    });
+  } else if (id === 'mind-map') {
+    const mid = tinted({ text: 'The big idea', shape: 'circle', x: 0, y: 0, w: 170, h: 90, fs: 15 });
+    ['Why', 'Who', 'What', 'How', 'When', 'Risks'].forEach((t, i) => {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2, b = tinted({ text: t, x: Math.cos(a) * 290, y: Math.sin(a) * 180, w: 120, h: 42, color: BRANCH[i] });
+      link(mid, b, { color: BRANCH[i], width: 2 });
+    });
+  } else if (id === 'timeline') {
+    p.ink.push({ id: uid('K:'), col: '#9AA1AD', kind: 'pen', straight: true, pts: [[cx - 360, cy, 3], [cx + 360, cy, 3]] });
+    ['Jan', 'Mar', 'Jun', 'Sep', 'Dec'].forEach((m, i) => {
+      const x = -300 + i * 150, up = i % 2 === 0;
+      const dot: DBox = { id: uid('DB:'), text: '', shape: 'circle', x: cx + x, y: cy, w: 16, h: 16, color, fill: color };
+      p.boxes.push(dot);
+      link(dot, tinted({ text: `${m}\nWhat happened`, x, y: up ? -80 : 80, w: 130, h: 52 }), { color: '#9AA1AD', width: 1 });
+    });
+  } else if (id === 'swot') {
+    const q: [string, string, number, number, string, string][] = [['Strengths', 'What we do well', -150, -110, '#1E8E5A', '#E8F5EE'], ['Weaknesses', 'Where we fall short', 150, -110, '#B7791F', '#FBF2E2'], ['Opportunities', 'What could help us', -150, 110, '#1F5FD6', '#EAF1FD'], ['Threats', 'What could hurt us', 150, 110, '#C4320A', '#FCEDE8']];
+    for (const [t, sub, x, y, c, f] of q) { tinted({ text: `${t}\n${sub}`, x, y, w: 290, h: 210, color: c, fill: f, fs: 14 }); }
+    note('Internal', -330, -110, 11); note('External', -330, 110, 11);
   }
   return { kind: 'pdfbrick-drawing', page: p };
 }

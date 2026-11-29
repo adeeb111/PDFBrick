@@ -1,4 +1,5 @@
 // Workflow Studio: build a chain of steps once, run it on any number of files.
+import { backCrumb } from '../app/nav';
 import { PDFDocument } from 'pdf-lib';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast, download, readFiles } from '../app/dom';
@@ -31,7 +32,7 @@ export function openStudio() {
   const get = () => flows.find(f => f.id === cur);
   const draw = () => {
     const f = get();
-    el.innerHTML = `<header><b>Workflow Studio</b><span class="hint">Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.</span><div class="spacer"></div><button class="secondary press" data-runlog>Run log</button><button class="secondary press" data-close>Close</button></header>
+    el.innerHTML = `<header>${backCrumb('Workflow Studio')}<span class="hint">Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.</span><div class="spacer"></div><button class="secondary press" data-runlog>Run log</button><button class="secondary press" data-close>Close</button></header>
       <div class="sbody">
         <nav class="flows" aria-label="Workflows">${flows.map(w => `<button data-flow="${w.id}" aria-current="${w.id === cur}">${esc(w.name)}<small>${w.steps.length} step${w.steps.length === 1 ? '' : 's'}</small></button>`).join('')}
           <button class="secondary press" data-new>New workflow</button></nav>
