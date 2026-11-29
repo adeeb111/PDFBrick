@@ -16,7 +16,7 @@ describe('project inside a PDF', () => {
     expect(shown.getPageCount()).toBe(2);                         // any reader sees both files' pages
     expect(shown.getPage(1).getWidth()).toBe(500);
     expect(carriesProject(pdf)).toBe(true);
-    const back = await projectInPdf(pdf);
+    const back = (await projectInPdf(pdf)) as { name: string; bytes: Uint8Array };
     expect(back?.name).toBe('Trip.brick');
     const m = readManifest(JSON.parse(strFromU8(unzipSync(back!.bytes)['manifest.json'])));
     expect(typeof m === 'object' && m.docs.length).toBe(2);
@@ -93,6 +93,6 @@ describe('embedded project detection (review)', () => {
     expect(carriesProject(pdf)).toBe(true);                 // the mark is there…
     expect(await projectInPdf(pdf)).toBeNull();             // …but it is not a project: opened as a plain PDF
     const newer = zipSync({ 'manifest.json': strToU8('{"kind":"project","v":9}') });
-    expect(await projectInPdf(await projectPdf('New', newer, [page], ''))).toBeNull();
+    expect(await projectInPdf(await projectPdf('New', newer, [page], ''))).toEqual({ note: 'it holds a project saved by a newer PDFBrick (project version 9). It opens here as a plain PDF; update PDFBrick to open the whole project.' });
   });
 });
