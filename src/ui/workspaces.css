@@ -8,6 +8,7 @@
 .tb-flow { display: flex; align-items: center; gap: 8px; }
 .tb-head .seg button { height: 28px; display: flex; align-items: center; justify-content: center; }
 .tb-sections { display: flex; flex-direction: column; gap: 26px; }
+.tb-qhint { margin: 0 0 -12px; }
 .sec { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
 .grid.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .grid.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 16px; }

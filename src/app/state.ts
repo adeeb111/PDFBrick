@@ -14,7 +14,7 @@ export interface AppState {
   zoom: number;
   search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string };
   toolQuery: string;
-  toolView: 'tiles' | 'list';
+  toolView: 'tiles' | 'list' | 'questions';
   favourites: string[];
   recentTools: string[];
   prefs: Prefs;
