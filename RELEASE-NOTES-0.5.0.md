@@ -1,15 +1,9 @@
 Tester build for Windows 10 and 11. Installs per user, no admin rights needed.
 
-Download `PDFBrick_<version>_x64-setup.exe`, or the portable zip if you cannot install. Windows may warn that the
+Download `PDFBrick_0.5.0_x64-setup.exe`, or the portable zip if you cannot install. Windows may warn that the
 publisher is unknown, because the installer is not code-signed yet: choose More info, then Run anyway.
 
-## Fixed in 0.5.1
-- Opening a damaged project lists what cannot be read and asks before opening the rest; Cancel changes nothing
-- Opening a project keeps live items at their saved values and asks before updating them
-- A live item never follows a deleted sheet to a new sheet with the same name; it shows as a broken link instead
-- Saving a project uses less memory
-
-## In 0.5.0
+## New in 0.5.0
 - Views: Everyday, Office, Network engineer, Developer, Student and research, Media and design
 - File Passport: a report of what came in and what was left out of every imported file (Inspect ▸ Imports)
 - Inspect ▸ Sources: where every chart, number and picture came from; live items ask before updating
