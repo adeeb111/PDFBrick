@@ -1,0 +1,61 @@
+// Mail: one message (.eml) or a mailbox (.mbox) as a Write document. Each message gets its subject, who it is from and
+// to, the date, the text (the HTML version cleaned of scripts, links and remote pictures, or the plain one) and its
+// attachments by name and size. A mailbox also gets a list of its messages, and can go to Sheets as one row each.
+import PostalMime from 'postal-mime';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+export const MAX_MESSAGES = 500;
+
+export interface Mail { subject: string; from: string; to: string; cc: string; date: string; when: Date | null; html: string; text: string; attachments: { name: string; type: string; size: number }[] }
+
+type Addr = { name?: string; address?: string; group?: Addr[] };
+const who = (a: Addr | Addr[] | undefined): string => (!a ? '' : (Array.isArray(a) ? a : [a]).map(x => x.group ? who(x.group) : x.name && x.address ? `${x.name} <${x.address}>` : x.address || x.name || '').filter(Boolean).join(', '));
+
+export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
+  const m = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' } as never);
+  const when = m.date ? new Date(m.date) : null;
+  return {
+    subject: m.subject || '(no subject)', from: who(m.from as Addr), to: who(m.to as Addr[]), cc: who(m.cc as Addr[]),
+    date: when && !Number.isNaN(+when) ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : m.date ?? '', when: when && !Number.isNaN(+when) ? when : null,
+    html: m.html ?? '', text: m.text ?? '',
+    attachments: (m.attachments ?? []).filter(a => a.disposition !== 'inline' || !a.contentId).map(a => ({ name: a.filename || '(unnamed)', type: a.mimeType, size: (a.content as ArrayBuffer).byteLength ?? 0 })),
+  };
+}
+
+/** The messages in an mbox: each starts on a line beginning "From " after a blank line (or at the top). */
+export function splitMbox(bytes: Uint8Array): { messages: Uint8Array[]; total: number } {
+  const t = new TextDecoder('latin1').decode(bytes), starts: number[] = [];
+  const re = /(^|\n)From [^\n]*\n/g;
+  for (let m; (m = re.exec(t));) starts.push(m.index + m[1].length);
+  if (!starts.length) throw new Error('no messages in it (an mbox starts each one with a "From " line)');
+  const messages: Uint8Array[] = [];
+  for (let i = 0; i < starts.length && messages.length < MAX_MESSAGES; i++) {
+    const s = t.indexOf('\n', starts[i]) + 1, e = i + 1 < starts.length ? starts[i + 1] : t.length;
+    // ">From " lines were escaped when the mailbox was written
+    const body = t.slice(s, e).replace(/^>(>*From )/gm, '$1');
+    messages.push(Uint8Array.from(body, ch => ch.charCodeAt(0)));
+  }
+  return { messages, total: starts.length };
+}
+
+const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const META = 'font-size:10px;line-height:1.5;margin:0 0 8px;color:#5B6270';
+
+/** Messages as one document's HTML (before Write's styles), with a contents list when there are several. */
+export async function mailHtml(list: Mail[]): Promise<string> {
+  const { sanitizeHtml } = await import('../text/sanitize');
+  const parts: string[] = [];
+  if (list.length > 1) parts.push(`<h1>Messages</h1><table><tr><th>Date</th><th>From</th><th>Subject</th></tr>${list.map(m => `<tr><td>${esc(m.date)}</td><td>${esc(m.from)}</td><td>${esc(m.subject)}</td></tr>`).join('')}</table>`);
+  for (const m of list) {
+    parts.push(`<h${list.length > 1 ? 2 : 1}>${esc(m.subject)}</h${list.length > 1 ? 2 : 1}>`);
+    parts.push(`<p style="${META}">From: ${esc(m.from)}<br>To: ${esc(m.to)}${m.cc ? `<br>Cc: ${esc(m.cc)}` : ''}<br>Date: ${esc(m.date)}</p>`);
+    // the HTML version keeps tables and emphasis; the cleaner drops scripts, styles, links and remote pictures
+    const body = m.html ? sanitizeHtml(m.html.replace(/<(style|head)[\s\S]*?<\/\1>/gi, '')) : '';
+    parts.push(body.replace(/<[^>]+>/g, '').trim() ? body : m.text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''));
+    if (m.attachments.length) parts.push(`<p style="${META}">Attached: ${m.attachments.map(a => `${esc(a.name)} (${kb(a.size)})`).join(', ')}</p>`);
+  }
+  return parts.join('');
+}
+
+export const mailRows = (list: Mail[]) => [['Date', 'From', 'To', 'Subject', 'Attachments'],
+  ...list.map(m => [m.when ? m.when.toISOString().slice(0, 16).replace('T', ' ') : m.date, m.from, m.to, m.subject, m.attachments.map(a => a.name).join(', ')])];

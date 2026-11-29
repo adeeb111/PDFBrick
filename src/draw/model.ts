@@ -31,6 +31,7 @@ export interface DLink {
 }
 export interface DInk {
   id: string; col: string; kind: 'pen' | 'marker' | 'hl' | 'arrow';
+  straight?: boolean;                                      // drawn point to point, not smoothed (CAD lines, area sides)
   pts: [number, number, number][];                         // x, y, width
   lock?: boolean; layer?: 'drawing' | 'notes';
 }

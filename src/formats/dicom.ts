@@ -1,0 +1,117 @@
+// DICOM (medical images): the header read into named fields, and an uncompressed picture (8 or 16 bit, grey or
+// colour) turned into pixels with its window (brightness and contrast). Compressed pictures (JPEG, JPEG 2000, RLE)
+// are not decoded: the fields are still shown. For looking at, not for diagnosis.
+
+export interface DicomTag { tag: string; name: string; vr: string; value: string; patient: boolean }
+export interface DicomImage { w: number; h: number; frames: number; spp: number; bits: number; signed: boolean; data: Uint8Array | Int16Array | Uint16Array;
+  slope: number; intercept: number; center: number; width: number; mono1: boolean; planar: boolean }
+export interface Dicom { tags: DicomTag[]; image: DicomImage | null; why: string }
+
+// the fields people look for; anything else is listed by its number
+const NAMES: Record<string, string> = {
+  '00020010': 'Transfer syntax', '00080016': 'SOP class', '00080020': 'Study date', '00080030': 'Study time', '00080060': 'Modality', '00080070': 'Manufacturer',
+  '00080080': 'Institution', '00080090': 'Referring physician', '00081030': 'Study description', '0008103E': 'Series description', '00081090': 'Model',
+  '00100010': 'Patient name', '00100020': 'Patient ID', '00100030': 'Patient birth date', '00100040': 'Patient sex', '00101010': 'Patient age', '00101020': 'Patient size', '00101030': 'Patient weight',
+  '00180050': 'Slice thickness', '00180015': 'Body part', '00181030': 'Protocol', '0020000D': 'Study UID', '0020000E': 'Series UID', '00200011': 'Series number', '00200013': 'Instance number',
+  '00200032': 'Image position', '00200037': 'Image orientation', '00280002': 'Samples per pixel', '00280004': 'Photometric interpretation', '00280006': 'Planar configuration', '00280008': 'Number of frames',
+  '00280010': 'Rows', '00280011': 'Columns', '00280030': 'Pixel spacing', '00280100': 'Bits allocated', '00280101': 'Bits stored', '00280103': 'Pixel representation',
+  '00281050': 'Window center', '00281051': 'Window width', '00281052': 'Rescale intercept', '00281053': 'Rescale slope', '00080018': 'SOP instance UID',
+};
+const SYNTAX: Record<string, string> = { '1.2.840.10008.1.2': 'Implicit VR little endian', '1.2.840.10008.1.2.1': 'Explicit VR little endian', '1.2.840.10008.1.2.2': 'Explicit VR big endian',
+  '1.2.840.10008.1.2.4.50': 'JPEG baseline', '1.2.840.10008.1.2.4.70': 'JPEG lossless', '1.2.840.10008.1.2.4.90': 'JPEG 2000 lossless', '1.2.840.10008.1.2.4.91': 'JPEG 2000', '1.2.840.10008.1.2.5': 'RLE' };
+/** Group 0010 is the patient; these others name people or places that can identify them too. */
+const PERSONAL = new Set(['00080080', '00080090', '00080081', '00081040', '00081048', '00081050', '00081070', '00321032', '00380010', '00102160', '00101040']);
+const LONG = new Set(['OB', 'OW', 'OF', 'OD', 'OL', 'SQ', 'UC', 'UR', 'UT', 'UN', 'OV', 'SV', 'UV']);
+// implicit VR files carry no types: the ones needed to read values right
+const IMPLICIT: Record<string, string> = { '00280010': 'US', '00280011': 'US', '00280002': 'US', '00280100': 'US', '00280101': 'US', '00280102': 'US', '00280103': 'US', '00280006': 'US', '7FE00010': 'OW' };
+
+export function readDicom(b: Uint8Array): Dicom {
+  if (b.length < 132 || String.fromCharCode(...b.subarray(128, 132)) !== 'DICM') throw new Error('not a DICOM file (no DICM marker)');
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), tags: DicomTag[] = [], raw = new Map<string, { vr: string; off: number; len: number; le: boolean }>();
+  let at = 132, explicit = true, le = true, syntax = '';
+  const txt = (o: number, n: number) => new TextDecoder('latin1').decode(b.subarray(o, o + n)).replace(/[\0 ]+$/, '');
+  while (at + 8 <= b.length) {
+    // the file meta (group 0002) is always explicit little endian; after it, the transfer syntax decides
+    const g0 = dv.getUint16(at, true);
+    if (g0 !== 2 && syntax) { explicit = syntax !== '1.2.840.10008.1.2'; le = syntax !== '1.2.840.10008.1.2.2'; }
+    const g = dv.getUint16(at, le), e = dv.getUint16(at + 2, le), key = (g.toString(16).padStart(4, '0') + e.toString(16).padStart(4, '0')).toUpperCase();
+    let vr = '', len = 0, off = 0;
+    if (g === 0xFFFE) { at += 8; continue; }                       // item markers inside sequences
+    const vr2 = String.fromCharCode(b[at + 4], b[at + 5]);
+    if (explicit && /^[A-Z]{2}$/.test(vr2)) {
+      vr = vr2;
+      if (LONG.has(vr)) { len = dv.getUint32(at + 8, le); off = at + 12; } else { len = dv.getUint16(at + 6, le); off = at + 8; }
+    } else { vr = IMPLICIT[key] ?? 'UN'; len = dv.getUint32(at + 4, le); off = at + 8; }
+    if (len === 0xFFFFFFFF) {
+      // undefined length: a sequence (skipped to its end) or encapsulated (compressed) pixel data
+      if (key === '7FE00010') { raw.set(key, { vr, off, len: b.length - off, le }); break; }
+      let k = off; while (k + 8 <= b.length && !(dv.getUint16(k, le) === 0xFFFE && dv.getUint16(k + 2, le) === 0xE0DD)) k += 2;
+      at = k + 8; continue;
+    }
+    if (off + len > b.length) break;
+    raw.set(key, { vr, off, len, le });
+    if (key === '00020010') syntax = txt(off, len);
+    if (key !== '7FE00010' && vr !== 'SQ' && !(g & 1)) tags.push({ tag: `(${key.slice(0, 4)},${key.slice(4)})`, name: NAMES[key] ?? '', vr, value: show(vr, off, len, le), patient: g === 0x0010 || PERSONAL.has(key) });
+    at = off + len;
+  }
+  function show(vr: string, o: number, n: number, l: boolean): string {
+    const d = new DataView(b.buffer, b.byteOffset + o, n);
+    if (vr === 'US') return Array.from({ length: n / 2 }, (_, i) => d.getUint16(i * 2, l)).join('\\');
+    if (vr === 'SS') return Array.from({ length: n / 2 }, (_, i) => d.getInt16(i * 2, l)).join('\\');
+    if (vr === 'UL') return Array.from({ length: n / 4 }, (_, i) => d.getUint32(i * 4, l)).join('\\');
+    if (vr === 'SL') return Array.from({ length: n / 4 }, (_, i) => d.getInt32(i * 4, l)).join('\\');
+    if (vr === 'FL') return Array.from({ length: n / 4 }, (_, i) => +d.getFloat32(i * 4, l).toPrecision(6)).join('\\');
+    if (vr === 'FD') return Array.from({ length: n / 8 }, (_, i) => +d.getFloat64(i * 8, l).toPrecision(8)).join('\\');
+    if (/^(O[BWFDLV]|UN)$/.test(vr)) return `${n} bytes`;
+    const s = txt(o, Math.min(n, 512));
+    return /[\x00-\x08\x0E-\x1F]/.test(s) ? `${n} bytes` : s + (n > 512 ? '…' : '');
+  }
+  const get = (k: string) => tags.find(t => t.tag === `(${k.slice(0, 4)},${k.slice(4)})`)?.value ?? '';
+  const n = (k: string, d = 0) => { const v = parseFloat(get(k).split('\\')[0]); return Number.isFinite(v) ? v : d; };
+  const syn = tags.find(t => t.tag === '(0002,0010)'); if (syn) syn.value = `${SYNTAX[syn.value] ?? syn.value}`;
+  const px = raw.get('7FE00010');
+  let image: DicomImage | null = null, why = '';
+  if (!px) why = 'There is no picture in this file.';
+  else if (syntax && !/^1\.2\.840\.10008\.1\.2(\.1|\.2)?$/.test(syntax)) why = `The picture is compressed (${SYNTAX[syntax] ?? syntax}); only its fields are shown.`;
+  else {
+    const w = n('00280011'), h = n('00280010'), bits = n('00280100', 16), spp = n('00280002', 1), frames = Math.max(1, n('00280008', 1));
+    const need = w * h * spp * (bits / 8);
+    if (!w || !h || ![8, 16].includes(bits) || px.len < need) why = 'The picture is in a form this does not read.';
+    else {
+      const signed = n('00280103') === 1, slice = b.slice(px.off, px.off + Math.min(px.len, need * frames));
+      let data: Uint8Array | Int16Array | Uint16Array = slice;
+      if (bits === 16) {
+        const c = slice.length >> 1, d2 = new DataView(slice.buffer); const arr = signed ? new Int16Array(c) : new Uint16Array(c);
+        for (let i = 0; i < c; i++) arr[i] = signed ? d2.getInt16(i * 2, px.le) : d2.getUint16(i * 2, px.le);
+        data = arr;
+      }
+      let center = n('00281050', NaN), width = n('00281051', NaN);
+      const slope = n('00281053', 1) || 1, intercept = n('00281052', 0);
+      if (!Number.isFinite(center) || !Number.isFinite(width) || width <= 0) {
+        // no window in the file: the first frame's own range
+        let lo = Infinity, hi = -Infinity; for (let i = 0; i < w * h * spp; i++) { const v = data[i] * slope + intercept; if (v < lo) lo = v; if (v > hi) hi = v; }
+        center = (lo + hi) / 2; width = Math.max(1, hi - lo);
+      }
+      image = { w, h, frames: Math.max(1, Math.min(frames, Math.floor(data.length / (w * h * spp)))), spp, bits, signed, data, slope, intercept, center, width,
+        mono1: get('00280004').trim() === 'MONOCHROME1', planar: n('00280006') === 1 };
+    }
+  }
+  return { tags, image, why };
+}
+
+/** One frame as RGBA pixels, through the window (center and width in the image's own units, as radiology uses them). */
+export function dicomPixels(im: DicomImage, frame = 0, center = im.center, width = im.width): Uint8ClampedArray {
+  const { w, h, spp } = im, out = new Uint8ClampedArray(w * h * 4), base = frame * w * h * spp;
+  const lo = center - width / 2, k = 255 / Math.max(1e-9, width);
+  for (let i = 0; i < w * h; i++) {
+    if (spp >= 3) {
+      for (let c = 0; c < 3; c++) out[i * 4 + c] = im.data[base + (im.planar ? c * w * h + i : i * spp + c)];
+    } else {
+      let v = (im.data[base + i] * im.slope + im.intercept - lo) * k;
+      if (im.mono1) v = 255 - v;
+      out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = v;
+    }
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}

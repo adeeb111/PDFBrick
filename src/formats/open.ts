@@ -4,7 +4,7 @@ import { esc, toast } from '../app/dom';
 import type { Prefs } from '../ui/settings';
 import * as P from './parse';
 
-type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia';
+type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia' | 'packDev';
 const KINDS: { re: RegExp; pack: Pack; open: (f: { name: string; bytes: Uint8Array }, base: string) => Promise<void> }[] = [
   { re: /\.ics$/i, pack: 'packOffice', open: async (f, b) => sheet(`${b} calendar`, P.icsRows(txt(f)), 'events') },
   { re: /\.vcf$/i, pack: 'packOffice', open: async (f, b) => sheet(`${b} contacts`, P.vcfRows(txt(f)), 'contacts') },
@@ -15,9 +15,15 @@ const KINDS: { re: RegExp; pack: Pack; open: (f: { name: string; bytes: Uint8Arr
   { re: /\.(bib|ris)$/i, pack: 'packResearch', open: openRefs },
   { re: /\.(fasta|fa|fna|faa|ffn)$/i, pack: 'packResearch', open: async (f, b) => sheet(`${b} sequences`, P.fastaRows(txt(f)), 'sequences') },
   { re: /\.(srt|vtt)$/i, pack: 'packMedia', open: openSubtitles },
+  { re: /\.(stl|obj|glb)$/i, pack: 'packMedia', open: open3d },
+  { re: /\.dxf$/i, pack: 'packMedia', open: openDxf },
+  { re: /\.(dcm|dicom)$/i, pack: 'packMedia', open: openDicom },
+  { re: /\.ipynb$/i, pack: 'packDev', open: openNotebook },
+  { re: /\.parquet$/i, pack: 'packDev', open: openParquet },
+  { re: /\.(eml|mbox)$/i, pack: 'packOffice', open: openMail },
 ];
-export const SPECIAL = new RegExp(`\\.(ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt)$`, 'i');
-export const PACK_NAMES: Record<Pack, string> = { packOffice: 'Office and everyday', packFinance: 'Finance', packMaps: 'Maps', packResearch: 'Research and science', packMedia: 'Media' };
+export const SPECIAL = new RegExp(`\\.(ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt|stl|obj|glb|dxf|dcm|dicom|ipynb|parquet|eml|mbox)$`, 'i');
+export const PACK_NAMES: Record<Pack, string> = { packOffice: 'Office and everyday', packFinance: 'Finance', packMaps: 'Maps', packResearch: 'Research and science', packMedia: 'Media, 3D and scans', packDev: 'Developer' };
 
 const txt = (f: { bytes: Uint8Array }) => new TextDecoder().decode(f.bytes).replace(/^﻿/, '');
 
@@ -98,4 +104,60 @@ async function openMap(f: { name: string; bytes: Uint8Array }, base: string) {
   await newBlankDrawing();
   const { clip, note } = mapClip(base, shapes);
   await placeClip(clip, note);
+}
+
+// ---------------------------------------------------------------- medium formats
+async function open3d(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { readMesh } = await import('./mesh');
+  const { view3d } = await import('./viewer');
+  await view3d(readMesh(f.name, f.bytes), base);
+}
+
+async function openDxf(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { readDxf } = await import('./dxf');
+  const d = readDxf(txt(f));
+  const { openDrawingPages } = await import('../office/newfile');
+  await openDrawingPages(`${base}.pdf`, [{ w: d.w, h: d.h, page: d.page }]);
+  const n = Object.values(d.counts).reduce((a, b) => a + b, 0) - d.skipped;
+  toast(`${f.name}: ${n} item${n === 1 ? '' : 's'} on ${d.layers.length} layer${d.layers.length === 1 ? '' : 's'} opened in Draw, fitted to the page${d.units ? ` (drawn in ${d.units})` : ''}${d.skipped ? `. ${d.skipped} item${d.skipped === 1 ? '' : 's'} (hatching, dimensions, pictures) left out` : ''}.`);
+}
+
+async function openDicom(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { readDicom } = await import('./dicom');
+  const { viewDicom } = await import('./viewer');
+  await viewDicom(readDicom(f.bytes), base);
+}
+
+async function openNotebook(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { notebookToHtml } = await import('./notebook');
+  const nb = await notebookToHtml(txt(f), base);
+  await doc(base, nb.html, `${nb.title}: ${nb.cells} cells opened as a document, ${nb.code} of them code${nb.pictures ? ` and ${nb.pictures} picture${nb.pictures === 1 ? '' : 's'}` : ''}. Nothing was run.`);
+}
+
+async function openParquet(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { readParquet, MAX_ROWS } = await import('./parquet');
+  const p = await readParquet(f.bytes);
+  if (p.rows.length < 2) throw new Error('no rows in it');
+  const { toDelimited } = await import('../office/sheet-io');
+  const { newSpreadsheet } = await import('../office/newfile');
+  await newSpreadsheet({ name: `${base}.csv`, bytes: new TextEncoder().encode(toDelimited(p.rows)) });
+  toast(p.total > MAX_ROWS ? `The first ${MAX_ROWS.toLocaleString()} of ${p.total.toLocaleString()} rows opened in Sheets (${p.columns} columns).` : `${p.total.toLocaleString()} rows and ${p.columns} columns opened in Sheets.`);
+}
+
+async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
+  const M = await import('./mail');
+  const { styleHtml } = await import('../office/markdown');
+  if (/\.eml$/i.test(f.name)) {
+    const m = await M.readMessage(f.bytes);
+    await doc(base, await styleHtml(await M.mailHtml([m])), `${m.subject}: opened as a document${m.attachments.length ? `, with its ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'} listed` : ''}. Links and remote pictures are left out.`);
+    return;
+  }
+  const { messages, total } = M.splitMbox(f.bytes);
+  const list: Awaited<ReturnType<typeof M.readMessage>>[] = [];
+  for (const raw of messages) { try { list.push(await M.readMessage(raw)); } catch { /* a damaged message is skipped */ } }
+  if (!list.length) throw new Error('no messages could be read');
+  list.sort((a, b) => (a.when?.getTime() ?? 0) - (b.when?.getTime() ?? 0));
+  const more = total > list.length ? ` (the first ${list.length} of ${total})` : '';
+  if (list.length > 60) await sheet(`${base} messages`, M.mailRows(list), `messages${more}`, list.length);
+  else await doc(base, await styleHtml(await M.mailHtml(list)), `${list.length} message${list.length === 1 ? '' : 's'}${more} opened as a document, oldest first, with a list at the top.`);
 }

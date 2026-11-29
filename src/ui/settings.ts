@@ -67,12 +67,12 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
 /** The packs, for Settings. */
 export const PACKS: { key: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia'; label: string; hint: string }[] = [
   { key: 'packNetwork', label: 'Network engineering', hint: 'Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets.' },
-  { key: 'packDev', label: 'Developer', hint: 'Code blocks with colours and Format in Write, Mermaid flowcharts in Draw, and hash, base64 and regex in the Terminal.' },
-  { key: 'packOffice', label: 'Office and everyday', hint: 'Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB books open as documents.' },
+  { key: 'packDev', label: 'Developer', hint: 'Code blocks with colours and Format in Write, Mermaid flowcharts in Draw, hash, base64 and regex in the Terminal. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets.' },
+  { key: 'packOffice', label: 'Office and everyday', hint: 'Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB books and mail (.eml, .mbox) open as documents.' },
   { key: 'packFinance', label: 'Finance', hint: 'Bank exports (.ofx, .qfx, .qif) open in Sheets with money in, out and the total.' },
   { key: 'packMaps', label: 'Maps', hint: 'Routes, places and areas (.gpx, .kml, .geojson) open as drawings, with distance and climb.' },
   { key: 'packResearch', label: 'Research and science', hint: 'References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %.' },
-  { key: 'packMedia', label: 'Media', hint: 'Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos.' },
+  { key: 'packMedia', label: 'Media, 3D and scans', hint: 'Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, and DICOM medical images with their fields.' },
 ];
 
 export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [
