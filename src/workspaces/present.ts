@@ -65,6 +65,7 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   function end() {
     document.removeEventListener('keydown', onKey, true);
     removeEventListener('resize', onResize);
+    document.removeEventListener('fullscreenchange', onFs);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     el.remove();
     state.currentPage = page;
@@ -74,7 +75,8 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   el.addEventListener('pointermove', onMove);
   el.addEventListener('click', onClick);
   addEventListener('resize', onResize);
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && el.isConnected && fsWasOn) end(); });
+  const onFs = () => { if (!document.fullscreenElement && el.isConnected && fsWasOn) end(); };
+  document.addEventListener('fullscreenchange', onFs);
   let fsWasOn = false;
   el.requestFullscreen?.().then(() => { fsWasOn = true; }).catch(() => {});
   el.focus({ preventScroll: true });

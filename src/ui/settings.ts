@@ -69,13 +69,13 @@ export const OPTIONS: { key: keyof Prefs; label: string; hint: string; opts: Opt
 
 /** The packs, for Settings. */
 export const PACKS: { key: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia'; label: string; hint: string }[] = [
-  { key: 'packNetwork', label: 'Network engineering', hint: 'Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets.' },
-  { key: 'packDev', label: 'Developer', hint: 'Code blocks with colours and Format in Write, Mermaid flowcharts in Draw, hash, base64 and regex in the Terminal. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets.' },
-  { key: 'packOffice', label: 'Office and everyday', hint: 'Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB and MOBI books and mail (.eml, .mbox) open as documents.' },
-  { key: 'packFinance', label: 'Finance', hint: 'Bank exports (.ofx, .qfx, .qif) open in Sheets with money in, out and the total.' },
+  { key: 'packNetwork', label: 'Network engineering', hint: 'Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets. Browser network logs (.har) open in Sheets with the timings of every request, and as a waterfall drawing.' },
+  { key: 'packDev', label: 'Developer', hint: 'Code blocks with colours and Format in Write, Mermaid flowcharts in Draw, hash, base64 and regex in the Terminal. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets. GraphML and GEXF graphs open in Draw, laid out as boxes and links.' },
+  { key: 'packOffice', label: 'Office and everyday', hint: 'Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB and MOBI books and mail (.eml, .mbox) open as documents, OPML outlines as nested lists. GEDCOM family trees open in Sheets with the tree drawn.' },
+  { key: 'packFinance', label: 'Finance', hint: 'Bank exports (.ofx, .qfx, .qif) and ISO 20022 CAMT.053 statements open in Sheets with money in, out and the total.' },
   { key: 'packMaps', label: 'Maps', hint: 'Routes, places and areas (.gpx, .kml, .geojson) open as drawings, with distance and climb.' },
   { key: 'packResearch', label: 'Research and science', hint: 'References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %; SPSS (.sav, .zsav) and Stata (.dta) data open in Sheets with their variable and value labels.' },
-  { key: 'packMedia', label: 'Media, 3D and scans', hint: 'Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files.' },
+  { key: 'packMedia', label: 'Media, 3D and scans', hint: 'Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.' },
 ];
 
 export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [

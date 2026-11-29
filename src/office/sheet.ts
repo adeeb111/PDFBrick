@@ -117,7 +117,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 1 && (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) < 50000) forRange((r, c) => { if (!s.cells.get(key(r, c))) return; count++; const v = calc.value(s.name, r, c); if (typeof v === 'number') nums.push(v); });
     el.querySelector('.sstat')!.textContent = count > 1 ? `Count ${count}${nums.length ? ` · Sum ${show(nums.reduce((a, b) => a + b, 0))} · Average ${show(nums.reduce((a, b) => a + b, 0) / nums.length)}` : ''}` : '';
   }
-  grid.addEventListener('scroll', () => requestAnimationFrame(draw));
+  // one redraw a frame however many scroll events arrive in it
+  let queued = 0;
+  grid.addEventListener('scroll', () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); }, { passive: true });
   addEventListener('resize', draw);
 
   // ---- selecting and editing
@@ -335,7 +337,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
       if (k === 'xlsx' && file && !(await import('./losses')).okToSaveSheet(file.bytes, file.name)) return;
-      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` Updated ${n} live item${n === 1 ? '' : 's'}.` : ''} Save the project from its menu at the top.`); return; }
+      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` ${n} live item${n === 1 ? '' : 's'} in your documents can take the new values: the bar at the top asks.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt)); out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }

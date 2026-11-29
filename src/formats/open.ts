@@ -4,8 +4,10 @@ import { esc, toast } from '../app/dom';
 import type { Prefs } from '../ui/settings';
 import * as P from './parse';
 import { newPassport, keepPassport, type Passport } from './passport';
+import { routeOf, formatOf, looksLike, sniff } from './registry';
+import { runReader } from './run-reader';
 
-type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia' | 'packDev';
+type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia' | 'packDev' | 'packNetwork';
 const KINDS: { re: RegExp; kind: string; pack: Pack; open: (f: { name: string; bytes: Uint8Array }, base: string) => Promise<void> }[] = [
   { re: /\.ics$/i, kind: 'Calendar (iCalendar)', pack: 'packOffice', open: async (f, b) => sheet(`${b} calendar`, P.icsRows(txt(f)), 'events') },
   { re: /\.vcf$/i, kind: 'Contacts (vCard)', pack: 'packOffice', open: async (f, b) => sheet(`${b} contacts`, P.vcfRows(txt(f)), 'contacts') },
@@ -26,9 +28,15 @@ const KINDS: { re: RegExp; kind: string; pack: Pack; open: (f: { name: string; b
   { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, kind: 'Camera RAW photo', pack: 'packMedia', open: openRaw },
   { re: /\.(sav|zsav|dta)$/i, kind: 'Statistics data (SPSS or Stata)', pack: 'packResearch', open: openStats },
   { re: /\.(mobi|azw|azw3|prc)$/i, kind: 'MOBI ebook', pack: 'packOffice', open: openMobi },
+  { re: /\.har$/i, kind: 'Browser network log (HAR)', pack: 'packNetwork', open: openHar },
+  { re: /\.(graphml|gexf)$/i, kind: 'Graph (GraphML or GEXF)', pack: 'packDev', open: openGraph },
+  { re: /\.opml$/i, kind: 'Outline (OPML)', pack: 'packOffice', open: openOpml },
+  { re: /\.ged$/i, kind: 'Family tree (GEDCOM)', pack: 'packOffice', open: openGedcom },
+  { re: /\.cbz$/i, kind: 'Comic book (CBZ)', pack: 'packMedia', open: openCbz },
+  { re: /\.(camt|camt053)$/i, kind: 'Bank statement (CAMT.053)', pack: 'packFinance', open: openCamt },
 ];
-export const SPECIAL = new RegExp(`\\.(ics|vcf|epub|ofx|qfx|qif|gpx|kml|geojson|bib|ris|fasta|fa|fna|faa|ffn|srt|vtt|stl|obj|glb|dxf|dcm|dicom|ipynb|parquet|eml|mbox|psd|psb|cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f|sav|zsav|dta|mobi|azw|azw3|prc)$`, 'i');
-export const PACK_NAMES: Record<Pack, string> = { packOffice: 'Office and everyday', packFinance: 'Finance', packMaps: 'Maps', packResearch: 'Research and science', packMedia: 'Media, 3D and scans', packDev: 'Developer' };
+export const SPECIAL = { test: (name: string) => routeOf(name) === 'special' };
+export const PACK_NAMES: Record<Pack, string> = { packOffice: 'Office and everyday', packFinance: 'Finance', packMaps: 'Maps', packResearch: 'Research and science', packMedia: 'Media, 3D and scans', packDev: 'Developer', packNetwork: 'Network' };
 
 const txt = (f: { bytes: Uint8Array }) => new TextDecoder().decode(f.bytes).replace(/^﻿/, '');
 
@@ -48,6 +56,14 @@ export function friendly(e: unknown): string {
   return m.length > 200 ? `${m.slice(0, 200)}…` : m;
 }
 
+/** A file whose contents are not what its name says is refused with what it really looks like (a .pdf named .ofx). */
+export function checkContents(f: { name: string; bytes: Uint8Array }) {
+  const fmt = formatOf(f.name);
+  if (!fmt || looksLike(fmt, f.bytes)) return;
+  const real = sniff(f.bytes);
+  throw new Error(real && real.id !== fmt.id ? `its contents are not ${fmt.name}; it looks like ${real.name} with the wrong name. Rename it to .${real.exts[0]} and open it again` : `its contents are not ${fmt.name} (it may be misnamed or damaged)`);
+}
+
 export async function openSpecial(f: { name: string; bytes: Uint8Array }) {
   const k = KINDS.find(x => x.re.test(f.name));
   if (!k) return;
@@ -57,6 +73,7 @@ export async function openSpecial(f: { name: string; bytes: Uint8Array }) {
   try {
     if (f.bytes.length > MAX_FILE) throw new Error('it is bigger than 1 GB, too big to open here');
     if (!f.bytes.length) throw new Error('the file is empty');
+    checkContents(f);
     await k.open(f, f.name.replace(/\.[^.]+$/, ''));
   } catch (e) { rep.failed = friendly(e); toast(`${f.name} could not be read: ${rep.failed}.`, 'bad'); }
   finally { R = null; keepPassport(rep); }
@@ -141,16 +158,14 @@ async function openMap(f: { name: string; bytes: Uint8Array }, base: string) {
 
 // ---------------------------------------------------------------- medium formats
 async function open3d(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { readMesh } = await import('./mesh');
   const { view3d } = await import('./viewer');
-  const m = readMesh(f.name, f.bytes);
+  const m = await runReader('mesh', f.bytes, f.name);
   into('The 3D viewer (a picture can go into a drawing)'); came(`${(m.tri.length / 3).toLocaleString()} triangles`); left('materials, textures and colours of the model');
   await view3d(m, base);
 }
 
 async function openDxf(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { readDxf } = await import('./dxf');
-  const d = readDxf(txt(f));
+  const d = await runReader('dxf', f.bytes, f.name);
   const { openDrawingPages } = await import('../office/newfile');
   await openDrawingPages(`${base}.pdf`, [{ w: d.w, h: d.h, page: d.page }]);
   const n = Object.values(d.counts).reduce((a, b) => a + b, 0) - d.skipped;
@@ -161,9 +176,8 @@ async function openDxf(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openDicom(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { readDicom } = await import('./dicom');
   const { viewDicom } = await import('./viewer');
-  const d = readDicom(f.bytes);
+  const d = await runReader('dicom', f.bytes, f.name);
   into('The DICOM viewer (looking at, not diagnosis)'); came(`${d.tags.length} fields`, d.image ? `a ${d.image.w} × ${d.image.h} picture${d.image.frames > 1 ? `, ${d.image.frames} frames` : ''}` : '');
   if (!d.image) left(d.why); note('Patient details are hidden unless shown, and never go into the picture or the passport.');
   await viewDicom(d, base);
@@ -177,8 +191,8 @@ async function openNotebook(f: { name: string; bytes: Uint8Array }, base: string
 }
 
 async function openParquet(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { readParquet, MAX_ROWS } = await import('./parquet');
-  const p = await readParquet(f.bytes);
+  const { MAX_ROWS } = await import('./parquet');
+  const p = await runReader('parquet', f.bytes, f.name);
   if (p.rows.length < 2) throw new Error('no rows in it');
   const { toDelimited } = await import('../office/sheet-io');
   const { newSpreadsheet } = await import('../office/newfile');
@@ -192,15 +206,13 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
   const M = await import('./mail');
   const { styleHtml } = await import('../office/markdown');
   if (/\.eml$/i.test(f.name)) {
-    const m = await M.readMessage(f.bytes);
+    const m = await runReader('eml', f.bytes, f.name);
     fact('Subject', m.subject); fact('From', m.from); fact('Date', m.date); left('scripts, links and remote pictures');
     if (m.attachments.length) left(`the attachments themselves (listed by name: ${m.attachments.map(a => a.name).join(', ')})`);
     await doc(base, await styleHtml(await M.mailHtml([m])), `${m.subject}: opened as a document${m.attachments.length ? `, with its ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'} listed` : ''}. Links and remote pictures are left out.`);
     return;
   }
-  const { messages, total } = M.splitMbox(f.bytes);
-  const list: Awaited<ReturnType<typeof M.readMessage>>[] = [];
-  for (const raw of messages) { try { list.push(await M.readMessage(raw)); } catch { /* a damaged message is skipped */ } }
+  const { list, total } = await runReader('mbox', f.bytes, f.name);
   if (!list.length) throw new Error('no messages could be read');
   list.sort((a, b) => (a.when?.getTime() ?? 0) - (b.when?.getTime() ?? 0));
   const more = total > list.length ? ` (the first ${list.length} of ${total})` : '';
@@ -210,8 +222,7 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openPsd(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { readPsd } = await import('./psd');
-  const p = readPsd(f.bytes);
+  const p = await runReader('psd', f.bytes, f.name);
   into('The picture viewer (it can go into a drawing)'); came(p.rgba ? `the flattened picture, ${p.w} × ${p.h}` : '', `${p.layers.length} layer names`); left('the layers as separate pictures, effects and text layers'); if (p.why) left(p.why);
   const { viewPicture } = await import('./viewer');
   await viewPicture(base, p.rgba ? { rgba: p.rgba, w: p.w, h: p.h } : null,
@@ -220,12 +231,11 @@ async function openPsd(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openRaw(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { jpegsIn } = await import('./raw');
-  const { readExif, readTiffExif } = await import('./exif');
-  const found = jpegsIn(f.bytes);
+  const { readExif } = await import('./exif');
+  const { jpegs: found, exif: fromRaw } = await runReader('raw', f.bytes, f.name);
   const jpeg = found[0] ? f.bytes.subarray(found[0].at, found[0].at + found[0].len) : undefined;
   // the camera details: from the RAW file itself when it is TIFF-based, else from its preview
-  const fromRaw = readTiffExif(f.bytes), ex = Object.keys(fromRaw).length ? fromRaw : jpeg ? safe(() => readExif(jpeg)) : null;
+  const ex = Object.keys(fromRaw).length ? fromRaw : jpeg ? safe(() => readExif(jpeg)) : null;
   const facts: [string, string][] = ex ? Object.entries(ex as Record<string, unknown>).filter(([, v]) => typeof v === 'string' || typeof v === 'number').slice(0, 14).map(([k, v]) => [k, String(v)]) : [];
   const { viewPicture } = await import('./viewer');
   into('The picture viewer (it can go into a drawing)'); came(jpeg ? `the camera's preview picture (${found.length} found inside, the largest shown)` : ''); facts.forEach(([k, v]) => fact(k, v));
@@ -237,8 +247,7 @@ async function openRaw(f: { name: string; bytes: Uint8Array }, base: string) {
 const safe = <T,>(fn: () => T): T | null => { try { return fn(); } catch { return null; } };
 
 async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
-  const S = await import('./stats');
-  const d = /\.z?sav$/i.test(f.name) ? S.readSav(f.bytes) : S.readDta(f.bytes);
+  const d = await runReader('stats', f.bytes, f.name);
   if (d.rows.length < 2) throw new Error('no cases in it');
   const io = await import('../office/sheet-io');
   const data = io.newSheet('Data'), vars = io.newSheet('Variables');
@@ -257,9 +266,116 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openMobi(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { readMobi } = await import('./mobi');
   const { styleHtml } = await import('../office/markdown');
-  const m = readMobi(f.bytes);
+  const m = await runReader('mobi', f.bytes, f.name);
   fact('Title', m.title); left('pictures'); if (m.cut) left('the rest of the book (it is very long)');
   await doc(base, await styleHtml(`<h1>${esc(m.title)}</h1>${m.html}`), `${m.title} opened as a document${m.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.`);
+}
+
+// ---------------------------------------------------------------- HAR, graphs, outlines, family trees, comics, CAMT
+async function drawClip(clip: import('../draw/features').Clip, said: string) {
+  const { newBlankDrawing, placeClip } = await import('../workspaces/draw');
+  await newBlankDrawing();
+  await placeClip(clip, said);
+}
+
+async function openHar(f: { name: string; bytes: Uint8Array }, base: string) {
+  const C = await import('./cheap'), D = await import('./cheap-draw');
+  const h = await runReader('har', f.bytes, f.name);
+  if (!h.entries.length) throw new Error('no requests in it');
+  const failed = h.entries.filter(e => !e.status || e.status >= 400).length, slow = [...h.entries].sort((a, b) => b.total - a.total)[0];
+  const bytes = h.entries.reduce((a, e) => a + e.size, 0), hosts = new Set(h.entries.map(e => e.host)).size;
+  fact('Recorded by', h.creator); fact('Pages', h.pages.join(', ')); fact('Requests', h.total); fact('Failed (no answer or 4xx/5xx)', failed);
+  fact('Hosts', hosts); fact('Downloaded', `${(bytes / 1048576).toFixed(2)} MB`); fact('Slowest', `${Math.round(slow.total)} ms: ${slow.host}${slow.path}`.slice(0, 120));
+  left(...h.dropped);
+  if (h.total > h.entries.length) left(`${(h.total - h.entries.length).toLocaleString()} requests after the first ${C.HAR_MAX.toLocaleString()}`);
+  if (h.entries.length > D.WATERFALL_MAX) note(`The waterfall shows the first ${D.WATERFALL_MAX} requests; the sheet has them all.`);
+  await drawClip(D.harWaterfall(`${base}: request waterfall`, h), '');
+  await sheet(`${base} requests`, C.harRows(h), 'requests');
+  into('Sheets (every request) and a drawing (the waterfall)');
+  toast(`${h.entries.length.toLocaleString()} requests opened in Sheets${failed ? `, ${failed} failed` : ''}, with a waterfall drawing behind it.`);
+}
+
+async function openGraph(f: { name: string; bytes: Uint8Array }, base: string) {
+  const C = await import('./cheap'), D = await import('./cheap-draw');
+  const g = await runReader('graph', f.bytes, f.name);
+  if (!g.nodes.length) throw new Error('no nodes in it');
+  const { clip, laid, drawn } = D.graphClip(base, g);
+  fact('Format', g.kind); fact('Nodes', g.nodes.length); fact('Edges', g.edges.length); fact('Direction', g.directed ? 'directed (arrows)' : 'undirected');
+  fact('Layout', laid === 'file' ? 'the positions saved in the file' : laid === 'spring' ? 'laid out by PDFBrick (spring layout)' : 'a circle (too many nodes for a spring layout)');
+  if (drawn < g.nodes.length) left(`${g.nodes.length - drawn} nodes after the first ${drawn}, and their edges`);
+  left('styles of nodes and edges, and attributes other than name and group');
+  await drawClip(clip, '');
+  if (g.nodes.length > C.GRAPH_MAX) left(`nodes after the first ${C.GRAPH_MAX.toLocaleString()} (the file has more)`);
+  into('A drawing'); came(`${drawn} nodes`, `${g.edges.length} edges`);
+  toast(`${g.kind} graph: ${drawn} node${drawn === 1 ? '' : 's'} and ${g.edges.length} edge${g.edges.length === 1 ? '' : 's'} opened in Draw as boxes and links you can move.`);
+}
+
+async function openOpml(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { styleHtml } = await import('../office/markdown');
+  const o = await runReader('opml', f.bytes, f.name);
+  type O = (typeof o.items)[number];
+  const list = (xs: O[]): string => (xs.length ? `<ul>${xs.map(x => `<li>${x.url ? `${esc(x.text || x.url)} <span style="color:#5B6270">(${esc(x.url)})</span>` : esc(x.text)}${x.note ? `<br><span style="color:#5B6270">${esc(x.note)}</span>` : ''}${list(x.kids)}</li>`).join('')}</ul>` : '');
+  fact('Title', o.title); fact('Items', o.count);
+  await doc(base, await styleHtml(`<h1>${esc(o.title)}</h1>${list(o.items)}`), `${o.title}: ${o.count} outline item${o.count === 1 ? '' : 's'} opened as a document with nested lists.`);
+}
+
+async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) {
+  const C = await import('./cheap'), D = await import('./cheap-draw'), io = await import('../office/sheet-io');
+  const g = await runReader('gedcom', f.bytes, f.name);
+  const { people, families } = C.gedcomRows(g);
+  const mk = (name: string, rows: string[][], widths: number[]) => {
+    const s = io.newSheet(name);
+    rows.forEach((r, ri) => r.forEach((v, ci) => { if (v) s.cells.set(io.key(ri, ci), v); }));
+    rows[0].forEach((_, ci) => s.styles.set(io.key(0, ci), { b: true })); widths.forEach((w, c) => s.colW.set(c, w)); s.freeze = true;
+    return s;
+  };
+  const { clip, drawn } = D.treeClip(`${base} family tree`, g);
+  await drawClip(clip, '');
+  (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [mk('People', people, [70, 200, 50, 110, 180, 110, 160, 160, 220]), mk('Families', families, [70, 180, 180, 110, 360])] });
+  fact('Made with', g.source); fact('People', g.people.length); fact('Families', g.families.length);
+  if (drawn < g.people.length) left(`${g.people.length - drawn} people from the tree drawing (all of them are in the sheet)`);
+  left('sources, notes, pictures and events other than birth, death and marriage');
+  note('Family trees name living people: share the file and the sheet with care.');
+  into('Sheets (People and Families) and a drawing (the tree)'); came(`${g.people.length} people`, `${g.families.length} families`);
+  toast(`${g.people.length} people in ${g.families.length} famil${g.families.length === 1 ? 'y' : 'ies'} opened in Sheets, with the tree drawn behind it.`);
+}
+
+async function openCbz(f: { name: string; bytes: Uint8Array }, base: string) {
+  const c = await runReader('cbz', f.bytes, f.name);
+  const { PDFDocument } = await import('pdf-lib');
+  const { toEmbeddable } = await import('../tools/convert/images-to-pdf');
+  const pdf = await PDFDocument.create();
+  const bad: string[] = [];
+  for (const p of c.pages) {
+    try {
+      const e = await toEmbeddable(p.name, p.bytes);
+      const img = e.kind === 'png' ? await pdf.embedPng(e.bytes) : await pdf.embedJpg(e.bytes);
+      // a picture at 96 dpi, held to at most 20 inches on its long side
+      const k = Math.min(0.75, 1440 / Math.max(img.width, img.height)), w = img.width * k, h = img.height * k;
+      pdf.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+    } catch { bad.push(p.name.split('/').pop()!); }
+  }
+  if (!pdf.getPageCount()) throw new Error('none of its pictures could be read');
+  if (c.title) pdf.setTitle(c.title);
+  fact('Title', c.title); fact('Pages', pdf.getPageCount());
+  if (bad.length) left(`${bad.length} pictures that could not be read (${bad.slice(0, 5).join(', ')})`);
+  if (c.skipped.length) left(`other files in the archive (${c.skipped.slice(0, 6).join(', ')})`);
+  const { openFiles } = await import('../app/actions');
+  await openFiles([{ name: `${base}.pdf`, bytes: await pdf.save() }]);
+  into('A PDF'); came(`${pdf.getPageCount()} pages, in name order`);
+  toast(`${c.title || base}: ${pdf.getPageCount()} pages opened as a PDF${bad.length ? `; ${bad.length} picture${bad.length === 1 ? '' : 's'} could not be read` : ''}.`);
+}
+
+async function openCamt(f: { name: string; bytes: Uint8Array }, base: string) {
+  const c = await runReader('camt', f.bytes, f.name);
+  fact('Account', c.account); fact('Statements', c.statements); fact('Period', [c.from, c.to].filter(Boolean).join(' to '));
+  if (c.opening !== null) fact('Opening balance', c.opening.toFixed(2)); if (c.closing !== null) fact('Closing balance', c.closing.toFixed(2));
+  if (c.pending) left(`${c.pending} entries not yet booked (pending)`);
+  left('the full account number (only its last four characters are shown)');
+  if (c.opening !== null && c.closing !== null && c.statements === 1) {
+    const net = c.rows.slice(1).reduce((a, r) => a + Number(r[2]), 0), off = Math.round((c.opening + net - c.closing) * 100) / 100;
+    note(off ? `Opening balance plus the booked entries is ${(c.opening + net).toFixed(2)}, ${Math.abs(off).toFixed(2)} ${off > 0 ? 'more' : 'less'} than the closing balance: entries may be missing from the file.` : 'Opening balance plus the booked entries matches the closing balance.');
+  }
+  await money(base, c.rows, c.currency);
 }

@@ -1,0 +1,29 @@
+// A file's reader run in a worker: the page stays responsive on a big file, a reader that loops on a broken one is
+// stopped after a time limit, and the reader never touches the page. Where workers are not available (the tests),
+// it runs in place.
+import type { ReaderId, ReaderOut } from './readers';
+
+export const READ_LIMIT_MS = 60_000;
+
+export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, name: string, limitMs = READ_LIMIT_MS): Promise<ReaderOut<K>> {
+  if (typeof Worker === 'undefined') {
+    const { READERS } = await import('./readers');
+    return (await (READERS[id] as (b: Uint8Array, n: string) => unknown)(bytes, name)) as ReaderOut<K>;
+  }
+  let w: Worker;
+  try { w = new Worker(new URL('./reader.worker.ts', import.meta.url), { type: 'module' }); }
+  catch { const { READERS } = await import('./readers'); return (await (READERS[id] as (b: Uint8Array, n: string) => unknown)(bytes, name)) as ReaderOut<K>; }
+  return new Promise((resolve, reject) => {
+    const stop = setTimeout(() => { w.terminate(); reject(new Error(`reading it took longer than ${Math.round(limitMs / 1000)} seconds, so it was stopped (the file may be damaged)`)); }, limitMs);
+    w.onmessage = (e: MessageEvent<{ ok: boolean; out?: unknown; message?: string; plain?: boolean }>) => {
+      clearTimeout(stop); w.terminate();
+      if (e.data.ok) resolve(e.data.out as ReaderOut<K>);
+      else reject(e.data.plain ? new RangeError(e.data.message) : new Error(e.data.message));
+    };
+    w.onerror = ev => { clearTimeout(stop); w.terminate(); ev.preventDefault(); reject(new RangeError(ev.message || 'the reader stopped')); };
+    // a copy goes to the worker: the page keeps its own bytes (for the passport and the picture previews)
+    // (the copy is handed over, not cloned again)
+    const copy = bytes.slice();
+    w.postMessage({ id, bytes: copy, name }, [copy.buffer]);
+  });
+}

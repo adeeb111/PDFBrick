@@ -1,0 +1,65 @@
+import { describe, it, expect } from 'vitest';
+import { readNumber, readPaper, paperBook, type OcrWord } from '../src/paper/table';
+
+// synthetic words laid out like a scanned receipt: label on the left, amount on the right, 14 pt lines
+const line = (y: number, cells: [number, string, number?][]): OcrWord[] =>
+  cells.flatMap(([x, text, c]) => text.split(' ').map((s, i, all) => ({ s, x: x + all.slice(0, i).join(' ').length * 6 + (i ? 6 : 0), y, w: s.length * 6, h: 12, c: c ?? 95 })));
+
+describe('Paper to Data', () => {
+  it('reads printed numbers the way people write them', () => {
+    expect(readNumber('$1,234.50')).toMatchObject({ v: 1234.5, money: true, fixed: false });
+    expect(readNumber('(4.00)')?.v).toBe(-4);
+    expect(readNumber('4.00-')?.v).toBe(-4);
+    expect(readNumber('1.234,56')?.v).toBe(1234.56);
+    expect(readNumber('৳ 250')).toMatchObject({ v: 250, money: true });
+    expect(readNumber('1O.5O')).toMatchObject({ v: 10.5, fixed: true });
+    expect(readNumber('Coffee')).toBeNull();
+    expect(readNumber('SOS')).toBeNull();
+  });
+  it('turns a receipt into rows, adds the items up and flags what does not match', () => {
+    const words = [
+      ...line(10, [[10, 'Coffee'], [200, '3.50']]),
+      ...line(30, [[10, 'Bagel'], [200, '2.25']]),
+      ...line(50, [[10, 'Juice'], [200, '4.1O']]),
+      ...line(70, [[10, 'Subtotal'], [200, '9.85']]),
+      ...line(90, [[10, 'HST'], [200, '1.28']]),
+      ...line(110, [[10, 'Total'], [200, '11.13', 60]]),
+    ];
+    const t = readPaper(words);
+    expect(t.rows).toHaveLength(6);
+    expect(t.rows[0]).toEqual(['Coffee', '3.50']);
+    expect(t.kind).toBe('receipt');
+    expect(t.receipt).toMatchObject({ items: [0, 1, 2], sum: 9.85, printed: 9.85, against: 3 });
+    expect(t.flags.map(f => f.why)).toEqual([expect.stringMatching(/letters looked like digits/), expect.stringMatching(/60% sure/)]);
+    const book = paperBook([{ page: 0, t }]);
+    expect(book.map(s => s.name)).toEqual(['Page 1', 'Check these']);
+    expect(book[0].cells.get('7,1')).toBe('=B1+B2+B3');
+    expect(book[0].cells.get('8,1')).toBe('=B4-B8');
+    expect(book[0].styles.get('2,1')?.fill).toBeTruthy();
+    expect(book[1].cells.get('1,1')).toBe('B3');
+  });
+  it('catches a receipt whose items do not add up to the printed total', () => {
+    const t = readPaper([...line(10, [[10, 'Tea'], [200, '2.00']]), ...line(30, [[10, 'Cake'], [200, '3.00']]), ...line(50, [[10, 'Total'], [200, '6.00']])]);
+    expect(t.flags.at(-1)?.why).toMatch(/add up to 5.00, not 6.00/);
+  });
+  it('keeps columns of a printed table apart', () => {
+    const t = readPaper([
+      ...line(10, [[10, 'Site'], [120, 'Uptime'], [220, 'Loss']]),
+      ...line(30, [[10, 'Kanata North'], [120, '99.95'], [220, '0.2']]),
+      ...line(50, [[10, 'Nepean'], [120, '98.10'], [220, '1.4']]),
+    ]);
+    expect(t.rows).toEqual([['Site', 'Uptime', 'Loss'], ['Kanata North', '99.95', '0.2'], ['Nepean', '98.10', '1.4']]);
+    expect(t.kind).toBe('table');
+    expect(t.nums[1]).toEqual([null, 99.95, 0.2]);
+  });
+});
+
+describe('Paper to Data edge cases', () => {
+  it('keeps leading-zero numbers as text and counts discounts as items', () => {
+    expect(readNumber('000123')).toBeNull();
+    expect(readNumber('0.50')?.v).toBe(0.5);
+    const t = readPaper([...line(10, [[10, 'Tea'], [200, '4.00']]), ...line(30, [[10, 'Discount'], [200, '(1.00)']]), ...line(50, [[10, 'Subtotal'], [200, '3.00']]), ...line(70, [[10, 'Total'], [200, '3.00']])]);
+    expect(t.flags).toEqual([]);
+    expect(t.receipt?.items).toEqual([0, 1]);
+  });
+});

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <key id="d0" for="node" attr.name="label" attr.type="string"/>
+  <key id="d1" for="node" attr.name="group" attr.type="string"/>
+  <key id="e0" for="edge" attr.name="label" attr.type="string"/>
+  <graph id="G" edgedefault="undirected">
+    <node id="r1"><data key="d0">PE-1 Kanata</data><data key="d1">core</data></node>
+    <node id="r2"><data key="d0">PE-2 Nepean</data><data key="d1">core</data></node>
+    <node id="r3"><data key="d0">P-1</data><data key="d1">transit</data></node>
+    <node id="r4"><data key="d0">CE &amp; lab</data><data key="d1">edge</data></node>
+    <edge source="r1" target="r3"><data key="e0">10G</data></edge>
+    <edge source="r3" target="r2"><data key="e0">10G</data></edge>
+    <edge source="r2" target="r1"><data key="e0">1G backup</data></edge>
+    <edge source="r4" target="r1"/>
+  </graph>
+</graphml>

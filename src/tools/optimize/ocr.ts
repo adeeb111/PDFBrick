@@ -23,7 +23,7 @@ export async function run(ctx: ToolContext) {
   ctx.toast(`Found ${n} words on ${found.size} page${found.size === 1 ? '' : 's'}. You can now search and copy them.`);
 }
 
-type Words = Map<number, { s: string; x: number; y: number; w: number; h: number }[]>;
+type Words = Map<number, { s: string; x: number; y: number; w: number; h: number; c?: number }[]>;
 
 export async function addTextLayer(bytes: Uint8Array, found: Words) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -34,7 +34,7 @@ export async function addTextLayer(bytes: Uint8Array, found: Words) {
 }
 
 /** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
-export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void): Promise<Words> {
+export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
@@ -51,11 +51,11 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
         c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
         const r = await worker.recognize(c, {}, { blocks: true } as never);
-        const words: { s: string; x: number; y: number; w: number; h: number }[] = [];
+        const words: { s: string; x: number; y: number; w: number; h: number; c?: number }[] = [];
         type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
         const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
         for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words)
-          if (w.text.trim() && w.confidence > 30) words.push({ s: w.text, x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale });
+          if (w.text.trim() && w.confidence > minConf) words.push({ s: w.text, x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
         found.set(i, words);
       }
     });

@@ -4,7 +4,7 @@
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { checkArchive, readManifest } from './manifest';
 import { controller, state, refresh } from '../app/state';
-import { toast, download } from '../app/dom';
+import { toast, download, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import type { DPage, LiveRef } from '../draw/model';
 import { bookToJson, bookFromJson, key, type Sheet } from '../office/sheet-io';
@@ -29,7 +29,10 @@ export async function keepWorkbook(wb: Workbook) {
   const at = p.books.findIndex(b => b.id === wb.id);
   if (at >= 0) p.books[at] = wb; else p.books.push(wb);
   changed();
-  const n = await refreshLive(wb.id);
+  // the documents are not changed behind your back: what would change is counted, and the banner asks
+  const n = await refreshLive(wb.id, false);
+  pending = n ? { book: wb.name, n } : null;
+  liveBanner();
   return n;
 }
 
@@ -52,8 +55,41 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
   return { src: (await chartPng(chartSvg(ref.chart.type, chartData(cells, num), ref.chart.title, ref.chart.w, ref.chart.h))).src };
 }
 
-/** Updates live items in every open document. Returns how many changed. */
-export async function refreshLive(bookId?: string): Promise<number> {
+/** A live item's state against its workbook now: the same, changed (an update waits), or broken (its sheet is gone). */
+export type LiveState = 'fresh' | 'changed' | 'broken' | 'no-project';
+export async function liveState(item: { live?: LiveRef; text?: string; src?: string }): Promise<LiveState> {
+  if (!item.live) return 'fresh';
+  if (!project?.books.some(b => b.id === item.live!.book)) return 'no-project';
+  const v = await liveValue(item.live);
+  if (!v) return 'broken';
+  return (v.text !== undefined && v.text !== item.text) || (v.src !== undefined && v.src !== item.src) ? 'changed' : 'fresh';
+}
+/** Where a live item's value comes from, in words: "Budget › Data › B2:C7". */
+export function liveWhere(ref: LiveRef): string {
+  const wb = project?.books.find(b => b.id === ref.book), sheetName = wb?.book.find(s => ref.sheetId && s.id === ref.sheetId)?.name ?? ref.sheet;
+  const col = (c: number) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+  const a = `${col(ref.range.c)}${ref.range.r + 1}`, b = `${col(ref.range.c2)}${ref.range.r2 + 1}`;
+  return `${wb?.name ?? 'a workbook not in the open project'} › ${sheetName} › ${a === b ? a : `${a}:${b}`}${ref.chart ? ` (${ref.chart.type} chart)` : ''}`;
+}
+
+// updates that wait for a yes: a workbook changed, and items showing it would change with it
+let pending: { book: string; n: number } | null = null;
+export const pendingLive = () => pending;
+function liveBanner() {
+  const slot = document.querySelector<HTMLElement>('.live-slot'); if (!slot) return;
+  slot.innerHTML = pending ? `<div class="banner" role="status">${pending.n} live item${pending.n === 1 ? '' : 's'} in your documents ${pending.n === 1 ? 'has a newer value' : 'have newer values'} from ${esc(pending.book)}.
+    <div class="spacer"></div><button class="secondary press" data-live="review">Review</button><button class="secondary press" data-live="later">Not now</button><button class="primary press" data-live="apply">Update all</button></div>` : '';
+  slot.onclick = async e => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-live]')?.dataset.live;
+    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); toast(`Updated ${n} live item${n === 1 ? '' : 's'}.`); }
+    if (a === 'later') { pending = null; liveBanner(); }
+    if (a === 'review') { const { showSources } = await import('../workspaces/inspect'); showSources(); }
+  };
+}
+
+/** Updates live items in every open document (only those showing one workbook, when given). Returns how many changed;
+ *  with apply false nothing changes and the count is of items that would. */
+export async function refreshLive(bookId?: string, apply = true): Promise<number> {
   let n = 0;
   broken.clear();
   for (const d of controller.list()) for (const [i, p] of drawings.allPages(d.id)) {
@@ -62,12 +98,13 @@ export async function refreshLive(bookId?: string): Promise<number> {
     const vals = new Map<string, { text?: string; src?: string }>();
     for (const it of items) { const v = await liveValue(it.live!); if (v) vals.set(it.id, v); }
     if (!vals.size) continue;
+    if (!apply) { const p2 = drawings.page(d.id, i); for (const t of p2.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) n++; } for (const pic of p2.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) n++; } continue; }
     drawings.change(d.id, i, (q: DPage) => {
       for (const t of q.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) { t.text = v.text; n++; } }
       for (const pic of q.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) { pic.src = v.src; n++; } }
     });
   }
-  if (n) refresh('doc');
+  if (n && apply) { refresh('doc'); if (!bookId) { pending = null; liveBanner(); } changed(); }
   if (broken.size) toast(`Some live items point to a sheet that is not there any more (${[...broken].slice(0, 3).join(', ')}). They keep their last value until the sheet is back or the item is linked again.`, 'bad');
   return n;
 }
@@ -90,7 +127,15 @@ export async function saveProject() {
   const story = await loadStory();
   if (story) { files['story.json'] = strToU8(JSON.stringify(story)); manifest.story = 'story.json'; }
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
-  download(`${p.name}.brick`, zipSync(files, { level: 6 }), 'application/zip');
+  // the project is checked as it will be opened (limits, contents list, every part there) before it is handed over:
+  // a project that would not open again is never saved
+  const zipped = zipSync(files, { level: 6 });
+  const bad = checkArchive(zipped);
+  const back = bad ? null : unzipSync(zipped);
+  const m = back ? readManifest(JSON.parse(strFromU8(back['manifest.json']))) : 'it could not be packed';
+  const missing = typeof m === 'string' ? m : [...m.docs.map(d => d.file), ...m.books.map(b => b.file)].find(f => !back![f]);
+  if (bad || typeof m === 'string' || missing) { toast(`The project was not saved: ${bad ?? (typeof m === 'string' ? m : `${missing} did not pack`)}. Your open files are unchanged.`, 'bad'); return; }
+  download(`${p.name}.brick`, zipped, 'application/zip');
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
   // project download is not the PDF itself being written, and a download can be cancelled
   p.savedAt = Date.now();

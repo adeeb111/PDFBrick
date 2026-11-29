@@ -6,7 +6,7 @@ import { esc, $, toast, download } from '../app/dom';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 
-type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history' | 'imports';
+type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
 let tab: Tab = 'detective';
 let root: HTMLElement;
 let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
@@ -16,7 +16,7 @@ const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '
 export function mountInspect(el: HTMLElement) {
   root = el;
   el.innerHTML = `<div class="tabs" role="tablist" aria-label="Inspect">
-      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="files">Compare files</button><button role="tab" data-tab="packets" data-pack="network">Packets</button><button role="tab" data-tab="history">Time Machine</button><button role="tab" data-tab="imports">Imports</button></div>
+      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="files">Compare files</button><button role="tab" data-tab="packets" data-pack="network">Packets</button><button role="tab" data-tab="history">Time Machine</button><button role="tab" data-tab="imports">Imports</button><button role="tab" data-tab="sources">Sources</button></div>
     <div class="inspect"></div>`;
   el.querySelector('.tabs')!.addEventListener('click', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (t) { tab = t; draw(); } });
   draw();
@@ -37,6 +37,7 @@ function draw() {
   else if (tab === 'files') void import('./compare-files').then(m => m.mountFiles(body));
   else if (tab === 'packets') void import('./packets').then(m => m.mountPackets(body));
   else if (tab === 'imports') void import('./imports').then(m => m.mountImports(body));
+  else if (tab === 'sources') void import('./sources').then(m => m.mountSources(body));
   else history(body);
 }
 
@@ -141,8 +142,9 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
         for (let k = 0; k < data.length; k += 4) if (Math.abs(data[k] - q.data[k]) + Math.abs(data[k + 1] - q.data[k + 1]) + Math.abs(data[k + 2] - q.data[k + 2]) > 60) { data[k] = 255; data[k + 1] = Math.round(data[k + 1] * 0.35); data[k + 2] = Math.round(data[k + 2] * 0.35); }
       });
       g.putImageData(new ImageData(data, px.width, px.height), 0, 0);
-      return URL.createObjectURL(await c.convertToBlob({ type: 'image/png' }));
+      return keepUrl(URL.createObjectURL(await c.convertToBlob({ type: 'image/png' })), 'cmp');
     });
+    freeUrls('cmp');
     const ua = p.a >= 0 ? await img(A.bytes, p.a) : '', ub = p.b >= 0 ? await img(B.bytes, p.b, p.a >= 0 ? { bytes: A.bytes, page: p.a } : undefined) : '';
     view.innerHTML = `<div class="sides"><figure><figcaption>${esc(A.name)}${p.a >= 0 ? ` · page ${p.a + 1}` : ' · (no page)'}</figcaption>${ua ? `<img src="${ua}" alt="">` : '<div class="nopage">Not in this file</div>'}</figure>
       <figure><figcaption>${esc(B.name)}${p.b >= 0 ? ` · page ${p.b + 1}` : ' · (no page)'} <span class="hint">changes in red</span></figcaption>${ub ? `<img src="${ub}" alt="">` : '<div class="nopage">Not in this file</div>'}</figure></div>
@@ -155,6 +157,7 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
 
 // ---------------------------------------------------------------- Time Machine
 function history(body: HTMLElement) {
+  freeUrls('thumb');
   if (!state.activeDoc) { body.innerHTML = '<div class="empty"><div class="drop"><h1>Time Machine</h1><p>Open a PDF. Every change you make is kept as a version you can look at, compare or go back to.</p></div></div>'; return; }
   const d = controller.get(state.activeDoc), cur = controller.current(d.id);
   const revs = [...d.revisions].reverse();
@@ -175,7 +178,7 @@ function history(body: HTMLElement) {
       const url = await renderer.withDoc(r.bytes, async (e, doc) => {
         const px = await renderer.pixels(e, doc, 0, 0.18);
         const c = new OffscreenCanvas(px.width, px.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-        return URL.createObjectURL(await c.convertToBlob({ type: 'image/png' }));
+        return keepUrl(URL.createObjectURL(await c.convertToBlob({ type: 'image/png' })), 'thumb');
       }).catch(() => '');
       if (url) el.src = url;
     }
@@ -186,4 +189,10 @@ function history(body: HTMLElement) {
 export function openTab(t: Tab) { tab = t; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
 
 /** Opens Inspect ▸ Imports (from a toast or the status line). */
+export function showSources() { tab = 'sources'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
 export function showImports() { tab = 'imports'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+
+// page pictures are blob URLs: each set is let go when it is replaced, so comparing many pages does not pile them up
+const urls = { cmp: [] as string[], thumb: [] as string[] };
+function keepUrl(u: string, set: keyof typeof urls) { urls[set].push(u); return u; }
+function freeUrls(set: keyof typeof urls) { urls[set].splice(0).forEach(u => URL.revokeObjectURL(u)); }

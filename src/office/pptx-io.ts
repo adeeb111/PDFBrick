@@ -6,6 +6,9 @@ import { bbOf, uid, emptyPage, type DPage, type DFrame } from '../draw/model';
 import { linkRoute } from '../draw/display';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
+// elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
+// or a namespace given this way); Word and PowerPoint reuse no local name across the namespaces read here
+const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
 
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 const hex6 = (c?: string) => (c ?? '').replace('#', '').toUpperCase().slice(0, 6) || '000000';
@@ -108,7 +111,7 @@ export function packPptx(files: Record<string, string | Uint8Array>, n: number, 
 }
 
 // ---------------------------------------------------------------- .pptx → slides
-const A = 'http://schemas.openxmlformats.org/drawingml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[] } {
   const z = unzipSync(bytes);
@@ -119,7 +122,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   const size = { w: Number(sz?.getAttribute('cx') ?? 12192000) / 12700, h: Number(sz?.getAttribute('cy') ?? 6858000) / 12700 };
   const relMap = (doc: Document) => new Map([...doc.getElementsByTagName('Relationship')].map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
   const pr = relMap(prels);
-  const ids = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId').map(e => e.getAttributeNS(R, 'id') ?? e.getAttribute('r:id'));
+  const ids = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId').map(e => e.getAttributeNS(R, 'id') || e.getAttribute('r:id'));
+  // the slide order straight from the text too: some XML parsers drop prefixed attributes such as r:id
+  if (!ids.some(Boolean)) ids.splice(0, ids.length, ...[...read('ppt/presentation.xml').matchAll(/<(?:\w+:)?sldId\b[^>]*?\br:id="([^"]+)"/g)].map(m => m[1]));
   const slides: DPage[] = [];
   for (const rid of ids) {
     const target = pr.get(rid ?? ''); if (!target) continue;
@@ -127,7 +132,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const rels = relMap(xml(path.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels')));
     const page = emptyPage();
     const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; if (!d || !/\.(png|jpe?g)$/i.test(p)) return null; let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${/png$/i.test(p) ? 'png' : 'jpeg'};base64,${btoa(b)}`; };
-    const first = (el: Element, name: string) => el.getElementsByTagNameNS(A, name)[0] ?? null;
+    const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
     const color = (el: Element | null) => { const c = el ? first(el, 'srgbClr') : null; return c ? `#${c.getAttribute('val')}` : undefined; };
     // background colour
     const bgFill = [...s.getElementsByTagName('*')].find(e => e.localName === 'bgPr');
@@ -147,7 +152,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           const ky = ce && Number(ce.getAttribute('cy')) ? (H / k[1]) / (Number(ce.getAttribute('cy')) / 12700) * k[1] : k[1];
           walk(el, (a, b) => [px + (a - cx) * kx, py + (b - cy) * ky], [kx, ky]);
         } else if (ln === 'pic') {
-          const blip = first(el, 'blip'), src = media(blip?.getAttributeNS(R, 'embed') ?? null);
+          const blip = first(el, 'blip'), src = media(blip?.getAttributeNS(R, 'embed') || blip?.getAttribute('r:embed') || null);
           if (src) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src });
         } else if (ln === 'sp') {
           const spPr = [...el.children].find(c => c.localName === 'spPr');
@@ -163,7 +168,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
         } else if (ln === 'graphicFrame') {
           const tbl = first(el, 'tbl');
           if (tbl) {
-            const rows = [...tbl.getElementsByTagNameNS(A, 'tr')].map(tr => `<tr>${[...tr.getElementsByTagNameNS(A, 'tc')].map(tc => `<td style="border:0.75px solid #8E95A1;padding:2px 5px">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`).join('')}</tr>`).join('');
+            const rows = [...byLocal(tbl, 'tr')].map(tr => `<tr>${[...byLocal(tr, 'tc')].map(tc => `<td style="border:0.75px solid #8E95A1;padding:2px 5px">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`).join('')}</tr>`).join('');
             page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
           }
         }
@@ -178,25 +183,25 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
 
 function txHtml(tb: Element): string {
   const out: string[] = [];
-  for (const p of tb.getElementsByTagNameNS(A, 'p')) {
-    const ppr = p.getElementsByTagNameNS(A, 'pPr')[0];
-    const algn = ppr?.getAttribute('algn'), bullet = ppr && (ppr.getElementsByTagNameNS(A, 'buChar')[0] || ppr.getElementsByTagNameNS(A, 'buAutoNum')[0]);
+  for (const p of byLocal(tb, 'p')) {
+    const ppr = byLocal(p, 'pPr')[0];
+    const algn = ppr?.getAttribute('algn'), bullet = ppr && (byLocal(ppr, 'buChar')[0] || byLocal(ppr, 'buAutoNum')[0]);
     let inner = '';
     for (const c of p.children) {
       if (c.localName === 'br') { inner += '<br>'; continue; }
       if (c.localName !== 'r' && c.localName !== 'fld') continue;
-      const rpr = c.getElementsByTagNameNS(A, 'rPr')[0], t = c.getElementsByTagNameNS(A, 't')[0]?.textContent ?? '';
+      const rpr = byLocal(c, 'rPr')[0], t = byLocal(c, 't')[0]?.textContent ?? '';
       const st: string[] = [];
       if (rpr?.getAttribute('sz')) st.push(`font-size:${Number(rpr.getAttribute('sz')) / 100}px`);
       if (rpr?.getAttribute('b') === '1') st.push('font-weight:700');
       if (rpr?.getAttribute('i') === '1') st.push('font-style:italic');
       if (rpr?.getAttribute('u') && rpr.getAttribute('u') !== 'none') st.push('text-decoration-line:underline');
-      const col = rpr?.getElementsByTagNameNS(A, 'srgbClr')[0]?.getAttribute('val'); if (col) st.push(`color:#${col}`);
-      const font = rpr?.getElementsByTagNameNS(A, 'latin')[0]?.getAttribute('typeface'); if (font && !font.startsWith('+')) st.push(`font-family:${cssStack(font)}`);
+      const col = (rpr ? byLocal(rpr, 'srgbClr')[0] : undefined)?.getAttribute('val'); if (col) st.push(`color:#${col}`);
+      const font = (rpr ? byLocal(rpr, 'latin')[0] : undefined)?.getAttribute('typeface'); if (font && !font.startsWith('+')) st.push(`font-family:${cssStack(font)}`);
       const e = t.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]!));
       inner += st.length ? `<span style="${st.join(';')}">${e}</span>` : e;
     }
-    const end = p.getElementsByTagNameNS(A, 'endParaRPr')[0]?.getAttribute('sz');
+    const end = byLocal(p, 'endParaRPr')[0]?.getAttribute('sz');
     const style = `margin:0;line-height:1.1;${end && !inner ? `font-size:${Number(end) / 100}px;` : 'font-size:18px;'}${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : ''}`;
     out.push(bullet ? `<ul style="margin:0;padding-left:22px"><li style="${style}">${inner || '<br>'}</li></ul>` : `<p style="${style}">${inner || '<br>'}</p>`);
   }
