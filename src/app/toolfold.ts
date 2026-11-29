@@ -42,6 +42,7 @@ export function wireToolFold(app: HTMLElement) {
   }, true);
   document.addEventListener('keydown', e => {
     if (e.key === 'F1' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setFolded(app, !folded(app)); return; }
-    if (e.key === 'Escape' && app.classList.contains('tb-peek') && !document.querySelector(`${ROW} .menu:not([hidden])`)) peek(app, false);
+    // an open menu in the row takes Escape first; the row slides away on the next one
+    if (e.key === 'Escape' && app.classList.contains('tb-peek') && !document.querySelector(ROW.split(',').map(r => `${r.trim()} .menu:not([hidden])`).join(', '))) peek(app, false);
   });
 }

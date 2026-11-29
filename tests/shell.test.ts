@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Shell } from '../src/terminal/sh';
+import { Shell, shellEscape, shellUnescape } from '../src/terminal/sh';
 import '../src/terminal/builtins';
 import { Folders } from '../src/terminal/vfs';
 
@@ -148,5 +148,17 @@ describe('shell', () => {
     expect(await fs.write('/home/d/e.txt', 'e')).toBe(true);
     fs.load('[1,2]'); fs.load('nonsense'); fs.load('null');
     expect(await fs.read('/home/new.txt')).toBe('n');
+  });
+
+  it('a completed file name with shell characters is read as one name', async () => {
+    const { run, fs } = make();
+    for (const n of ['Quarter;1.txt', 'a*b.txt', 'my file.txt', "it's (draft) & $x.txt", 'q?[1].txt', '#tag.txt']) {
+      await fs.write(`/home/${n}`, `${n}\n`);
+      const r = await run(`cat ${shellEscape(n)}`);
+      expect(r.err).toBe(''); expect(r.out).toBe(`${n}\n`);
+      expect(shellUnescape(shellEscape(n))).toBe(n);
+    }
+    await fs.write('/home/aXb.txt', 'other\n');
+    expect((await run(`cat ${shellEscape('a*b.txt')}`)).out).toBe('a*b.txt\n');   // the * is not a pattern
   });
 });

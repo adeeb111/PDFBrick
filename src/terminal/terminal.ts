@@ -11,7 +11,7 @@ import { drawings } from '../draw/store';
 import { findTools } from '../tools/registry';
 import { parseSed, regexMatches, commonStart } from './parse';
 import { replaceInPage } from '../text/replace';
-import { Shell, BUILTINS, ShError, type Io, type AppCmd } from './sh';
+import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd } from './sh';
 import './builtins';
 import { Folders, type OpenFiles } from './vfs';
 
@@ -331,19 +331,21 @@ export async function runLine(line: string) { if (!panel) toggleTerminal(true); 
 
 async function complete(p: Pane) {
   const v = p.input.value.slice(0, p.input.selectionStart ?? p.input.value.length), rest = p.input.value.slice(v.length);
-  const m = /(^|[\s|;&(])((?:[^\s|;&()"']|\\ )*)$/.exec(v)!; const word = m[2], before = v.slice(0, v.length - word.length);
-  const first = !/\S/.test(before.replace(/.*[|;&(]/, ''));
+  // the word being typed: anything up to the last unescaped space or separator (a\;b is one word)
+  const m = /(^|[\s|;&(<>])((?:\\.|[^\s|;&()<>"'\\])*)$/.exec(v)!; const word = m[2], before = v.slice(0, v.length - word.length);
+  const typed = shellUnescape(word), first = !/\S/.test(before.replace(/.*[|;&(]/, ''));
   let pool: string[];
   if (first && !word.includes('/')) pool = [...new Set([...Object.keys(BUILTINS), ...Object.keys(app).filter(k => app[k].help), ...p.sh.funcs.keys(), ...p.sh.aliases.keys()])];
   else {
-    const raw = word.replace(/\\ /g, ' '), cut = raw.lastIndexOf('/'), dir = cut >= 0 ? raw.slice(0, cut + 1) : '';
+    const cut = typed.lastIndexOf('/'), dir = cut >= 0 ? typed.slice(0, cut + 1) : '';
     const names = (await p.sh.fs.list(p.sh.path(dir || '.'))) ?? [];
     pool = names.map(n => dir + n);
   }
-  const hits = pool.filter(h => h.toLowerCase().startsWith(word.replace(/\\ /g, ' ').toLowerCase())).sort();
-  const put = (s: string, done: boolean) => { const q = s.replace(/ /g, '\\ '); p.input.value = before + q + (done && !s.endsWith('/') ? ' ' : '') + rest; const at = (before + q).length + (done && !s.endsWith('/') ? 1 : 0); p.input.setSelectionRange(at, at); };
+  const hits = pool.filter(h => h.toLowerCase().startsWith(typed.toLowerCase())).sort();
+  // names go in escaped (Quarter;1.txt becomes Quarter\;1.txt), so the shell reads them as one file name
+  const put = (s: string, done: boolean) => { const q = shellEscape(s), end = done && !s.endsWith('/') ? ' ' : ''; p.input.value = before + q + end + rest; const at = (before + q + end).length; p.input.setSelectionRange(at, at); };
   if (hits.length === 1) put(hits[0], true);
-  else if (hits.length > 1) { const c = commonStart(hits); if (c.length > word.replace(/\\ /g, ' ').length) put(c, false); else write(p, hits.map(h => h.split('/').filter(Boolean).pop() + (h.endsWith('/') ? '/' : '')).join('  ') + '\n', 'dim'); }
+  else if (hits.length > 1) { const c = commonStart(hits); if (c.length > typed.length) put(c, false); else write(p, hits.map(h => h.split('/').filter(Boolean).pop() + (h.endsWith('/') ? '/' : '')).join('  ') + '\n', 'dim'); }
 }
 
 function wirePane(p: Pane) {
