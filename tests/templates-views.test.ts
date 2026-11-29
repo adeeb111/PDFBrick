@@ -9,10 +9,10 @@ describe('view templates', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const t of VIEW_TEMPLATES) {
       expect(PACK_KEYS).toContain(t.pack);
-      expect(['Write', 'Sheets', 'Slides']).toContain(t.where);
+      expect(['Write', 'Sheets', 'Slides', 'Draw']).toContain(t.where);
     }
   });
   it('give every file kind something to pick', () => {
-    for (const w of ['Write', 'Sheets', 'Slides']) expect(VIEW_TEMPLATES.filter(t => t.where === w).length).toBeGreaterThan(2);
+    for (const w of ['Write', 'Sheets', 'Slides', 'Draw']) expect(VIEW_TEMPLATES.filter(t => t.where === w).length).toBeGreaterThan(2);
   });
 });

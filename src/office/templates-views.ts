@@ -8,6 +8,25 @@ import { STYLES, tableHtml } from '../text/word';
 import { blk, list, sheetFrom, B, HEAD, MONEY, type Cell } from './templates';
 import type { PackKey } from '../ui/views';
 import { DECK_TEMPLATES } from './templates-decks';
+import { TEMPLATES as DRAW_TEMPLATES, type TemplateId as DiagramId } from '../draw/features';
+
+/** Diagrams open as a new drawing (A4 landscape) in Draw. Those with a pack show first in that pack's views; the rest
+ *  are for everyone. */
+export const DIAGRAMS: { id: DiagramId; pack: PackKey | null; label: string; hint: string }[] = ([
+  ['flowchart', null], ['org-chart', null], ['mind-map', null], ['timeline', null], ['swot', null], ['fishbone', null],
+  ['ring', 'packNetwork'], ['spine-leaf', 'packNetwork'], ['mpls', 'packNetwork'], ['mobile-core', 'packNetwork'], ['ptp', 'packNetwork'], ['hub-spoke', 'packNetwork'], ['dual-homed', 'packNetwork'], ['wifi-floor', 'packNetwork'],
+  ['architecture', 'packDev'], ['sequence', 'packDev'], ['pipeline', 'packDev'], ['state-machine', 'packDev'], ['er', 'packDev'],
+  ['dashboard', 'packOffice'], ['process-map', 'packOffice'], ['roadmap', 'packOffice'], ['journey', 'packOffice'],
+  ['funnel', 'packFinance'], ['canvas', 'packFinance'],
+  ['experiment', 'packResearch'], ['storyboard', 'packMedia'],
+] as [DiagramId, PackKey | null][]).map(([id, pack]) => { const t = DRAW_TEMPLATES.find(x => x.id === id)!; return { id, pack, label: t.label, hint: t.hint }; });
+const GROUP: Partial<Record<PackKey, string>> = { packNetwork: 'Network and operations', packDev: 'Software', packOffice: 'Office', packFinance: 'Money', packResearch: 'Study and research', packMedia: 'Media' };
+
+export async function openDiagram(id: DiagramId, label: string) {
+  const { template } = await import('../draw/features');
+  const W = 842, H = 595;
+  await (await import('./newfile')).openDrawingPages(`${label}.pdf`, [{ w: W, h: H, page: template(id, W / 2, H / 2).page }]);
+}
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const today = () => new Date().toLocaleDateString();
@@ -26,7 +45,7 @@ const field = (k: string, v: string) => blk('nospacing', `${k}: ${v}`);
 /** A paragraph that starts a new page. */
 const newPage = (id: string, text: string) => blk(id, text).replace(/^<(\w+) /, '<$1 data-break="1" ');
 
-export interface ViewTemplate { id: string; pack: PackKey; group: string; label: string; where: 'Write' | 'Sheets' | 'Slides'; hint: string; make: () => Promise<void> }
+export interface ViewTemplate { id: string; pack: PackKey; group: string; label: string; where: 'Write' | 'Sheets' | 'Slides' | 'Draw'; hint: string; make: () => Promise<void> }
 const doc = (html: () => string, file: string) => async () => { await (await import('./newfile')).newDocument(undefined, html(), file); };
 
 // ---------------------------------------------------------------- network and operations
@@ -370,4 +389,5 @@ export const VIEW_TEMPLATES: ViewTemplate[] = [
   { id: 'content-calendar', pack: 'packMedia', group: 'Media', label: 'Content calendar', where: 'Sheets', hint: 'Date, platform, topic, format and status, with counts', make: contentCalendar },
   { id: 'shot-list', pack: 'packMedia', group: 'Media', label: 'Shot list', where: 'Sheets', hint: 'Shots by scene with angle, lens, place and a done count', make: shotList },
   ...DECK_TEMPLATES.map(t => ({ ...t, where: 'Slides' as const })),
+  ...DIAGRAMS.filter(d => d.pack).map(d => ({ id: `dg-${d.id}`, pack: d.pack!, group: GROUP[d.pack!] ?? 'Diagrams', label: d.label, where: 'Draw' as const, hint: d.hint, make: () => openDiagram(d.id, d.label) })),
 ];

@@ -185,6 +185,20 @@ export const TEMPLATES = [
   { id: 'mind-map', label: 'Mind map', hint: 'An idea in the middle with six branches' },
   { id: 'timeline', label: 'Timeline', hint: 'Five dated milestones along a line' },
   { id: 'swot', label: 'SWOT', hint: 'Strengths, weaknesses, opportunities and threats' },
+  { id: 'fishbone', label: 'Cause and effect (fishbone)', hint: 'The problem at the head, causes on six bones' },
+  { id: 'sequence', label: 'Sequence diagram', hint: 'User, app, API and database, with the calls between them' },
+  { id: 'architecture', label: 'System architecture', hint: 'Users, load balancer, services, database, cache and queue' },
+  { id: 'pipeline', label: 'CI/CD pipeline', hint: 'Commit, build, test, review and deploy, with the way back' },
+  { id: 'state-machine', label: 'State machine', hint: 'Draft, submitted, approved or rejected, done' },
+  { id: 'er', label: 'Data model (ER)', hint: 'Customers, orders and items with their fields and links' },
+  { id: 'dashboard', label: 'Dashboard', hint: 'Four headline numbers, a chart spot and a top-five table' },
+  { id: 'process-map', label: 'Process map (swimlanes)', hint: 'Who does which step: customer, sales, operations' },
+  { id: 'roadmap', label: 'Roadmap', hint: 'Four quarters, three workstreams, bars you stretch' },
+  { id: 'funnel', label: 'Sales funnel', hint: 'Leads to customers, with the numbers at each stage' },
+  { id: 'canvas', label: 'Business model canvas', hint: 'The nine blocks: partners to revenue' },
+  { id: 'journey', label: 'Customer journey', hint: 'Five stages: what they do, think and where it hurts' },
+  { id: 'experiment', label: 'Experiment flow', hint: 'Question, hypothesis, method, data, analysis, conclusion' },
+  { id: 'storyboard', label: 'Storyboard', hint: 'Six frames with shot and voice lines' },
 ] as const;
 export type TemplateId = typeof TEMPLATES[number]['id'];
 
@@ -266,6 +280,104 @@ export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD
     const q: [string, string, number, number, string, string][] = [['Strengths', 'What we do well', -150, -110, '#1E8E5A', '#E8F5EE'], ['Weaknesses', 'Where we fall short', 150, -110, '#B7791F', '#FBF2E2'], ['Opportunities', 'What could help us', -150, 110, '#1F5FD6', '#EAF1FD'], ['Threats', 'What could hurt us', 150, 110, '#C4320A', '#FCEDE8']];
     for (const [t, sub, x, y, c, f] of q) { tinted({ text: `${t}\n${sub}`, x, y, w: 290, h: 210, color: c, fill: f, fs: 14 }); }
     note('Internal', -330, -110, 11); note('External', -330, 110, 11);
+  } else if (id === 'fishbone') {
+    const line = (x1: number, y1: number, x2: number, y2: number, col = '#5B6270', w = 2) => p.ink.push({ id: uid('K:'), col, kind: 'pen', straight: true, pts: [[cx + x1, cy + y1, w], [cx + x2, cy + y2, w]] });
+    line(-360, 0, 230, 0, '#3F4652', 3);
+    tinted({ text: 'The problem\n(the effect)', x: 310, y: 0, w: 150, h: 70, color: '#C4320A', fill: '#FCEDE8', fs: 13 });
+    ['People', 'Process', 'Equipment', 'Materials', 'Environment', 'Measurement'].forEach((t, i) => {
+      const x = -250 + (i % 3) * 190, up = i < 3, y = up ? -170 : 170;
+      line(x, y, x + 90, 0);
+      tinted({ text: t, x, y: up ? y - 22 : y + 22, w: 120, h: 34, color: BRANCH[i] });
+      // causes sit left of the bone, where it is still near its box
+      note('• a cause', x - 125, up ? y + 52 : y - 66, 10); note('• another cause', x - 125, up ? y + 92 : y - 26, 10);
+    });
+  } else if (id === 'sequence') {
+    const who = ['User', 'Web app', 'API', 'Database'], xs = [-300, -100, 100, 300];
+    who.forEach((t, i) => { tinted({ text: t, x: xs[i], y: -220, w: 120, h: 40 }); p.ink.push({ id: uid('K:'), col: '#B8BEC8', kind: 'pen', straight: true, pts: [[cx + xs[i], cy - 200, 1], [cx + xs[i], cy + 230, 1]] }); });
+    const msg = (a: number, b: number, y: number, t: string, back = false) => {
+      p.ink.push({ id: uid('K:'), col: back ? '#5B6270' : '#16181D', kind: 'arrow', straight: true, pts: [[cx + xs[a] + (b > a ? 6 : -6), cy + y, 1.5], [cx + xs[b] + (b > a ? -6 : 6), cy + y, 1.5]] });
+      p.texts.push({ id: uid('DT:'), text: t, x: cx + Math.min(xs[a], xs[b]) + 14, y: cy + y - 8, size: 11, color: back ? '#5B6270' : '#16181D' });
+    };
+    msg(0, 1, -150, 'Clicks Sign in'); msg(1, 2, -105, 'POST /login'); msg(2, 3, -60, 'Find user by email');
+    msg(3, 2, -15, 'User row', true); msg(2, 1, 30, '200 OK + token', true); msg(1, 0, 75, 'Shows the dashboard', true);
+    note('Solid: a call. Grey: the answer. Add steps with the Arrow pen (A).', -360, 200, 10);
+  } else if (id === 'architecture') {
+    const users = tinted({ text: 'Users\nbrowser, phone', shape: 'cloud', x: -320, y: 0, w: 130, h: 80, color: '#5B6270' });
+    const lb = tinted({ text: 'Load balancer', x: -150, y: 0, w: 120, h: 44 });
+    const api = [tinted({ text: 'Web / API 1', shape: 'server', x: 10, y: -60, w: 120, h: 44 }), tinted({ text: 'Web / API 2', shape: 'server', x: 10, y: 60, w: 120, h: 44 })];
+    const auth = tinted({ text: 'Auth service', x: 190, y: -150, w: 120, h: 44, color: '#6B47D6' }), orders = tinted({ text: 'Orders service', x: 190, y: 0, w: 130, h: 44, color: '#6B47D6' });
+    const q = tinted({ text: 'Queue', x: 190, y: 150, w: 110, h: 44, color: '#B7791F' }), worker = tinted({ text: 'Worker', x: 340, y: 150, w: 100, h: 44, color: '#B7791F' });
+    const db = tinted({ text: 'Database', shape: 'server', x: 340, y: -40, w: 110, h: 50, color: '#1E8E5A' }), cache = tinted({ text: 'Cache', x: 340, y: -150, w: 100, h: 44, color: '#1E8E5A' });
+    link(users, lb, { arrow: 'to', label: 'HTTPS' }); api.forEach(a => { link(lb, a, { arrow: 'to' }); link(a, auth, { arrow: 'to' }); link(a, orders, { arrow: 'to' }); });
+    link(orders, db, { arrow: 'to' }); link(auth, cache, { arrow: 'to' }); link(orders, q, { arrow: 'to', label: 'jobs' }); link(q, worker, { arrow: 'to' }); link(worker, db, { arrow: 'to' });
+  } else if (id === 'pipeline') {
+    const st = ['Commit', 'Build', 'Unit tests', 'Review', 'Staging', 'Production'].map((t, i) => tinted({ text: t, x: -330 + i * 132, y: -30, w: 110, h: 46, color: i === 5 ? '#1E8E5A' : color }));
+    st.slice(1).forEach((b, i) => link(st[i], b, { arrow: 'to' }));
+    const fail = tinted({ text: 'Fix and push again', x: -66, y: 110, w: 160, h: 44, color: '#C4320A' });
+    link(st[2], fail, { arrow: 'to', label: 'fails', curve: 'elbow' }); link(fail, st[0], { arrow: 'to', curve: 'elbow' });
+    note('Each box: what runs, how long it takes and who is told when it fails.', -360, 200, 10);
+  } else if (id === 'state-machine') {
+    const s = (t: string, x: number, y: number, c = color) => tinted({ text: t, shape: 'circle', x, y, w: 120, h: 60, color: c });
+    const d = s('Draft', -300, 0), sub = s('Submitted', -100, 0), ap = s('Approved', 120, -110, '#1E8E5A'), rj = s('Rejected', 120, 110, '#C4320A'), done = s('Done', 330, -110, '#5B6270');
+    link(d, sub, { arrow: 'to', label: 'submit' }); link(sub, ap, { arrow: 'to', label: 'approve' }); link(sub, rj, { arrow: 'to', label: 'reject' });
+    link(rj, d, { arrow: 'to', label: 'edit', curve: 'elbow' }); link(ap, done, { arrow: 'to', label: 'close' });
+  } else if (id === 'er') {
+    const ent = (t: string, fields: string[], x: number, y: number) => tinted({ text: [t, ...fields].join('\n'), x, y, w: 170, h: 30 + fields.length * 18, fill: '#F7F9FC', fs: 12 });
+    const cu = ent('Customer', ['id  (key)', 'name', 'email'], -270, -40), or = ent('Order', ['id  (key)', 'customer_id', 'date', 'total'], 0, -40);
+    const it = ent('Order item', ['id  (key)', 'order_id', 'product_id', 'quantity'], 270, -40), pr = ent('Product', ['id  (key)', 'name', 'price'], 270, 150);
+    link(cu, or, { arrow: 'to', label: '1 to many' }); link(or, it, { arrow: 'to', label: '1 to many' }); link(pr, it, { arrow: 'to', label: '1 to many' });
+  } else if (id === 'dashboard') {
+    p.texts.push({ id: uid('DT:'), text: 'Monthly dashboard', x: cx - 380, y: cy - 240, size: 22, color: '#16181D', b: true });
+    note('Month · team · updated by', -380, -212, 11);
+    [['$0', 'Revenue'], ['0', 'New customers'], ['0%', 'On time'], ['0', 'Open issues']].forEach(([n, l], i) => tinted({ text: `${n}\n${l}`, x: -285 + i * 190, y: -130, w: 170, h: 84, color: BRANCH[i], fill: '#F7F9FC', fs: 18 }));
+    tinted({ text: 'Chart: in Sheets select the cells ›\nChart › Brick, then Bricks here', x: -95, y: 70, w: 380, h: 220, color: '#9AA1AD', fs: 12 });
+    p.tables.push({ id: uid('DT:'), x: cx + 120, y: cy - 40, cols: [150, 110], rows: [['Top five', 'Value'], ['', ''], ['', ''], ['', ''], ['', ''], ['', '']], header: true, fs: 11 });
+    note('Numbers that update: in Sheets, Live puts a cell here and keeps it current.', -380, 220, 10);
+  } else if (id === 'process-map') {
+    // lanes are drawn lines, not boxes, so the arrows between steps run straight across them
+    const lanes = ['Customer', 'Sales', 'Operations'], top = -200, lh = 140, rule = (y: number) => p.ink.push({ id: uid('K:'), col: '#C8CDD6', kind: 'pen', straight: true, pts: [[cx - 380, cy + y, 1], [cx + 380, cy + y, 1]] });
+    lanes.forEach((t, i) => { rule(top + i * lh); note(t, -375, top + i * lh + 22, 12); });
+    rule(top + lanes.length * lh);
+    p.ink.push({ id: uid('K:'), col: '#C8CDD6', kind: 'pen', straight: true, pts: [[cx - 270, cy + top, 1], [cx - 270, cy + top + lanes.length * lh, 1]] });
+    const mid = (i: number) => top + i * lh + lh / 2;
+    const a = tinted({ text: 'Asks for a quote', x: -170, y: mid(0), w: 140, h: 44 }), b = tinted({ text: 'Prepares the quote', x: -10, y: mid(1), w: 150, h: 44 });
+    const c = tinted({ text: 'Accepts?', x: 110, y: mid(0), w: 110, h: 50, color: '#B7791F' }), d = tinted({ text: 'Delivers', x: 300, y: mid(2), w: 120, h: 44 });
+    const e = tinted({ text: 'Closes the request', x: 300, y: mid(0), w: 150, h: 44, color: '#5B6270' });
+    link(a, b, { arrow: 'to' }); link(b, c, { arrow: 'to' }); link(c, d, { arrow: 'to', label: 'Yes' }); link(c, e, { arrow: 'to', label: 'No' });
+  } else if (id === 'roadmap') {
+    ['Q1', 'Q2', 'Q3', 'Q4'].forEach((q, i) => { tinted({ text: q, x: -190 + i * 170, y: -200, w: 160, h: 34, color: '#5B6270', fill: '#F3F4F6' }); });
+    const rows = ['Product', 'Marketing', 'Operations'];
+    rows.forEach((t, r) => {
+      note(t, -380, -130 + r * 120, 12);
+      const bars: [number, number, string][] = [[0, 1.6, 'Workstream item'], [1.8, 1.2, 'Next item']];
+      for (const [start, len, label] of bars.map(([a, b, l]) => [a + r * 0.4, b, l] as [number, number, string])) tinted({ text: label, x: -275 + start * 170 + (len * 170) / 2, y: -120 + r * 120, w: len * 170 - 8, h: 38, color: BRANCH[r], fill: ['#EAF1FD', '#E8F5EE', '#FBF2E2'][r] });
+    });
+    note('Stretch a bar to change its dates; colour shows the workstream.', -380, 220, 10);
+  } else if (id === 'funnel') {
+    [['Leads', '1,000'], ['Qualified', '400'], ['Proposals', '120'], ['Won', '30']].forEach(([t, n], i) => tinted({ text: `${t}: ${n}`, x: -60, y: -150 + i * 95, w: 520 - i * 110, h: 74, color: BRANCH[i], fill: ['#EAF1FD', '#E8F5EE', '#FBF2E2', '#F1ECFC'][i], fs: 15 }));
+    note('Conversion', 270, -165, 12); ['40%', '30%', '25%'].forEach((c, i) => note(`↓ ${c}`, 270, -110 + i * 95, 12));
+  } else if (id === 'canvas') {
+    const cell = (t: string, x: number, y: number, w: number, h: number) => tinted({ text: t, x, y, w, h, color: '#5B6270', fill: '#FFFFFF', fs: 12 });
+    cell('Key partners', -300, -50, 150, 340); cell('Key activities', -150, -135, 150, 170); cell('Key resources', -150, 35, 150, 170);
+    cell('Value proposition', 0, -50, 150, 340); cell('Customer relationships', 150, -135, 150, 170); cell('Channels', 150, 35, 150, 170);
+    cell('Customer segments', 300, -50, 150, 340); cell('Cost structure', -150, 205, 450, 100); cell('Revenue streams', 225, 205, 300, 100);
+  } else if (id === 'journey') {
+    ['Aware', 'Consider', 'Buy', 'Use', 'Recommend'].forEach((t, i) => {
+      const x = -300 + i * 150;
+      tinted({ text: t, x, y: -200, w: 135, h: 40, color: BRANCH[i] });
+      ['Does', 'Thinks', 'Pain point'].forEach((r, k) => tinted({ text: r === 'Pain point' ? 'Where it hurts' : `${r}…`, x, y: -110 + k * 110, w: 135, h: 90, color: '#C8CDD6', fill: r === 'Pain point' ? '#FCEDE8' : '#FFFFFF', fs: 11 }));
+    });
+  } else if (id === 'experiment') {
+    const st = ['Question', 'Hypothesis', 'Method', 'Data', 'Analysis', 'Conclusion'].map((t, i) => tinted({ text: t, x: -300 + (i % 3) * 300, y: i < 3 ? -90 : 90, w: 170, h: 54, color: BRANCH[i] }));
+    link(st[0], st[1], { arrow: 'to' }); link(st[1], st[2], { arrow: 'to' }); link(st[2], st[5 - 0 - 2], { arrow: 'to', curve: 'elbow' });
+    link(st[3], st[4], { arrow: 'to' }); link(st[4], st[5], { arrow: 'to' });
+    note('Under each box: one line on what you did or found.', -360, 200, 10);
+  } else if (id === 'storyboard') {
+    for (let i = 0; i < 6; i++) {
+      const x = -260 + (i % 3) * 260, y = i < 3 ? -120 : 120;
+      tinted({ text: `Frame ${i + 1}`, x, y: y - 20, w: 220, h: 124, color: '#9AA1AD', fill: '#F7F9FC', fs: 11 });
+      note('Shot: …   Voice: …', x - 110, y + 60, 10);
+    }
   }
   return { kind: 'pdfbrick-drawing', page: p };
 }

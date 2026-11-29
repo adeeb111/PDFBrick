@@ -453,8 +453,8 @@ export async function useTemplate(t: TemplateId) {
   if (t === 'dashboard') { await dashboard(); toast('Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.'); }
 }
 
-export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides';
-const KINDS: [TplKind, string][] = [['all', 'All'], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint']];
+export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides' | 'Draw';
+const KINDS: [TplKind, string][] = [['all', 'All'], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint'], ['Draw', 'Diagrams']];
 let lastKind: TplKind = 'all';
 
 /** The template gallery, drawn into `host`: a row of file kinds (All, Word, Excel, PowerPoint), the view's own
@@ -462,7 +462,9 @@ let lastKind: TplKind = 'all';
  *  students…), then Everyday and Work. "Everything" lists every view's templates. Used on the start screen's Templates
  *  page and in the New menu's dialog. */
 export async function templateGallery(host: HTMLElement, o: { all?: boolean; kind?: TplKind; title?: string; lead?: string; picked?: () => void; focus?: string }) {
-  const [{ VIEW_TEMPLATES }, { state }, { viewOf }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views')]);
+  const [{ VIEW_TEMPLATES, DIAGRAMS, openDiagram }, { state }, { viewOf }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views')]);
+  // diagrams for everyone, led by the one-click dashboard made from a spreadsheet
+  const general = [{ id: 'dash-data', label: 'Dashboard from your data', hint: 'Pick a spreadsheet or CSV: totals, charts and a top-five table in one click', where: 'Draw' }, ...DIAGRAMS.filter(d => !d.pack).map(d => ({ id: `dg-${d.id}`, label: d.label, hint: d.hint, where: 'Draw' }))];
   const all = !!o.all, kind = o.kind ?? lastKind;
   lastKind = kind;
   const on = (t: { pack: string }) => all || (state.prefs as unknown as Record<string, string>)[t.pack] === 'on';
@@ -474,6 +476,7 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
   const sections = [
     ...[...new Set(mine.map(t => t.group))].map(g => [g, mine.filter(t => t.group === g)] as const),
     ...(['Everyday', 'Work'] as const).map(g => [g, TEMPLATES.filter(t => t.group === g && fits(t))] as const),
+    ['Diagrams', general.filter(fits)] as const,
   ].filter(([, ts]) => ts.length);
   const radios = (cls: string, label: string, opts: [string, string, boolean][]) => `<div class="${cls}" role="radiogroup" aria-label="${label}">${opts.map(([v, l, c]) => `<button role="radio" aria-checked="${c}" tabindex="${c ? 0 : -1}" data-v="${v}">${l}</button>`).join('')}</div>`;
   host.innerHTML = `<div class="tplhead">${o.lead ?? ''}<h2>${o.title ?? 'Start from a template'}</h2>
@@ -499,7 +502,9 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
     if (!t) return;
     o.picked?.();
     const v = VIEW_TEMPLATES.find(x => x.id === t);
-    void (v ? v.make() : useTemplate(t as TemplateId));
+    if (t === 'dash-data') { void import('./dashboard').then(m => m.dashboardFromFile()); return; }
+    const dg = !v && t.startsWith('dg-') ? DIAGRAMS.find(d => `dg-${d.id}` === t) : undefined;
+    void (v ? v.make() : dg ? openDiagram(dg.id, dg.label) : useTemplate(t as TemplateId));
   };
   host.querySelector<HTMLElement>(o.focus ?? '[data-tpl]')?.focus();
 }

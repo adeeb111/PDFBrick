@@ -1,0 +1,100 @@
+// The thinking behind "Dashboard from your data" (dashboard.ts), with no window needed so it can be tested: read a
+// table, find the column that holds the main amount, a date column and a column of categories, and work out the
+// headline numbers, the amount by month, the amount by category and the five biggest rows. Excel makes people build
+// this by hand with pivot tables and charts; here it is one click, and the person changes what they like after.
+
+export interface Series { name: string; labels: string[]; values: number[] }
+export interface Dash {
+  rows: number;
+  amount: string;                                   // the main amount's column name
+  money: boolean;                                   // its values carried a currency sign
+  kpis: { label: string; value: number; money?: boolean; count?: boolean }[];
+  byMonth?: Series; byCat?: Series; byCat2?: Series;
+  catName?: string; cat2Name?: string;
+  top: { label: string; value: number }[];
+  topBy: string;                                    // the column the top rows are named by
+}
+
+const NUM = /^[-+(]?\s*[$€£¥₹]?\s*[\d,]*\.?\d+\s*%?\)?$/;
+const toNum = (v: string): number | null => {
+  const t = v.trim(); if (!t || !NUM.test(t)) return null;
+  const n = Number(t.replace(/[$€£¥₹,%\s()+]/g, ''));
+  return Number.isFinite(n) ? (/^\(.*\)$/.test(t) || t.startsWith('-') ? -Math.abs(n) : n) : null;
+};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A date as year and month, from 2026-03-14, 2026/03, 14/03/2026, 3/14/2026, Mar 2026 or an Excel day number. */
+function month(v: string, excelHeader: boolean): [number, number] | null {
+  const t = v.trim();
+  let m = /^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?(?:[ T].*)?$/.exec(t);
+  if (m) return [+m[1], +m[2]];
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t);
+  if (m) { const a = +m[1], b = +m[2]; return [+m[3], a > 12 ? b : a]; }        // day first when it must be
+  m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(t);
+  if (m) { const k = MONTHS.findIndex(x => x.toLowerCase() === m![1].toLowerCase()); return k >= 0 ? [+m[2], k + 1] : null; }
+  if (excelHeader && /^\d{5}(\.\d+)?$/.test(t)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 86400000); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; }
+  return null;
+}
+
+export function analyse(grid: string[][]): Dash | { error: string } {
+  const rows = grid.map(r => r.map(c => (c ?? '').toString())).filter(r => r.some(c => c.trim()));
+  if (rows.length < 3) return { error: 'There need to be a heading row and at least two rows of data.' };
+  const head = rows[0].map((h, i) => h.trim() || `Column ${i + 1}`), data = rows.slice(1);
+  const col = (i: number) => data.map(r => r[i] ?? '');
+  const filled = (i: number) => col(i).filter(v => v.trim());
+  const share = (i: number, ok: (v: string) => boolean) => { const f = filled(i); return f.length ? f.filter(ok).length / f.length : 0; };
+  const idLike = (h: string) => /(^|\s|_)(id|no|number|#|code|zip|postal|phone|year)$/i.test(h.trim());
+  const dateHead = (h: string) => /date|month|day|period|time|when/i.test(h);
+
+  const dateCol = head.findIndex((h, i) => share(i, v => !!month(v, dateHead(h))) >= 0.7 && (dateHead(h) || share(i, v => toNum(v) === null) > 0.5));
+  const nums = head.map((_h, i) => i).filter(i => i !== dateCol && !idLike(head[i]) && share(i, v => toNum(v) !== null) >= 0.7 && filled(i).length >= 2);
+  if (!nums.length) return { error: 'No column of numbers was found to add up.' };
+  const prefer = /amount|total|revenue|sales|income|cost|spend|expense|price|value|profit|paid|balance|qty|quantity|hours/i;
+  const main = nums.find(i => prefer.test(head[i])) ?? nums[0];
+  const texts = head.map((_h, i) => i).filter(i => i !== dateCol && !nums.includes(i) && filled(i).length >= 2);
+  const distinct = (i: number) => new Set(filled(i).map(v => v.trim().toLowerCase())).size;
+  // a category repeats: fewer kinds than rows, more than one kind
+  const cats = texts.filter(i => { const d = distinct(i); return d >= 2 && d <= Math.max(2, Math.min(40, filled(i).length * 0.8)); }).sort((a, b) => distinct(a) - distinct(b));
+  const val = (r: string[], i: number) => toNum(r[i] ?? '') ?? 0;
+  const money = filled(main).some(v => /[$€£¥₹]/.test(v));
+
+  const sum = (i: number) => data.reduce((t, r) => t + val(r, i), 0);
+  const kpis: Dash['kpis'] = [{ label: `Total ${head[main].toLowerCase()}`, value: sum(main), money }, { label: 'Rows', value: data.length, count: true }];
+  kpis.push({ label: `Average ${head[main].toLowerCase()}`, value: sum(main) / Math.max(1, filled(main).length), money });
+  const other = nums.find(i => i !== main);
+  if (other !== undefined) kpis.push({ label: `Total ${head[other].toLowerCase()}`, value: sum(other), money: filled(other).some(v => /[$€£¥₹]/.test(v)) });
+  else if (cats[0] !== undefined) kpis.push({ label: `${head[cats[0]]} (kinds)`, value: distinct(cats[0]), count: true });
+
+  const group = (i: number, limit = 8): Series => {
+    const m = new Map<string, { label: string; v: number }>();
+    for (const r of data) { const k = (r[i] ?? '').trim(); if (!k) continue; const e = m.get(k.toLowerCase()) ?? { label: k, v: 0 }; e.v += val(r, main); m.set(k.toLowerCase(), e); }
+    const all = [...m.values()].sort((a, b) => b.v - a.v);
+    const keep = all.slice(0, limit), rest = all.slice(limit).reduce((t, e) => t + e.v, 0);
+    if (all.length > limit) keep.push({ label: 'Other', v: rest });
+    return { name: head[main], labels: keep.map(e => e.label), values: keep.map(e => Math.round(e.v * 100) / 100) };
+  };
+
+  let byMonth: Series | undefined;
+  if (dateCol >= 0) {
+    const m = new Map<string, number>();
+    for (const r of data) { const ym = month(r[dateCol] ?? '', dateHead(head[dateCol])); if (ym) { const k = `${ym[0]}-${String(ym[1]).padStart(2, '0')}`; m.set(k, (m.get(k) ?? 0) + val(r, main)); } }
+    const keys = [...m.keys()].sort().slice(-24);
+    if (keys.length >= 2) byMonth = { name: head[main], labels: keys.map(k => `${MONTHS[+k.slice(5) - 1]} ${k.slice(2, 4)}`), values: keys.map(k => Math.round(m.get(k)! * 100) / 100) };
+  }
+  const byCat = cats[0] !== undefined ? group(cats[0]) : undefined;
+  const byCat2 = cats[1] !== undefined ? group(cats[1], 6) : undefined;
+
+  const nameCol = texts.find(i => !cats.includes(i)) ?? cats[cats.length - 1] ?? texts[0];
+  const top = [...data].sort((a, b) => val(b, main) - val(a, main)).slice(0, 5)
+    .map(r => ({ label: (nameCol !== undefined ? r[nameCol] : '')?.trim() || (dateCol >= 0 ? r[dateCol] : '') || '—', value: val(r, main) }));
+  return { rows: data.length, amount: head[main], money, kpis, byMonth, byCat, byCat2, catName: cats[0] !== undefined ? head[cats[0]] : undefined, cat2Name: cats[1] !== undefined ? head[cats[1]] : undefined, top, topBy: nameCol !== undefined ? head[nameCol] : '' };
+}
+
+/** 1234567.8 as "1.23M", 12345 as "12,345", with the currency sign when the column had one. */
+export function compact(v: number, money = false, count = false): string {
+  const sign = v < 0 ? '-' : '', a = Math.abs(v), cur = money ? '$' : '';
+  if (count) return `${sign}${Math.round(a).toLocaleString('en-US')}`;
+  if (a >= 1e6) return `${sign}${cur}${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2)}M`;
+  if (a >= 1e5) return `${sign}${cur}${(a / 1e3).toFixed(0)}k`;
+  return `${sign}${cur}${a.toLocaleString('en-US', { maximumFractionDigits: a < 100 ? 2 : 0 })}`;
+}

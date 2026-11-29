@@ -59,6 +59,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <button class="rb wide press" data-c="sum" title="AutoSum">Σ Sum</button>
         <button class="rb wide press" data-c="live" title="A live value: put this cell on any page; it updates when the workbook changes (projects)">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}Live</button>
         <button class="rb wide press" data-c="chart" title="Chart the selected cells">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button>
+        <button class="rb wide press" data-c="dashboard" title="A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows">${ic('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><rect x="3" y="11" width="8" height="10" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/>')}Dashboard</button>
         <button class="rb wide press" data-c="usedin" title="Where this workbook's values and charts are used in your documents">${ic('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-3.8M8.3 13l7.4 3.8"/>')}Used in</button></div>
       <div class="sgroup">
         <button class="rb wide press" data-c="rowins" title="Insert row above">+ Row</button><button class="rb wide press" data-c="colins" title="Insert column left">+ Column</button>
@@ -293,6 +294,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       (sheet().charts ??= []).push({ id: `C${Date.now().toString(36)}`, type: 'bar', title: '', range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 }, x: colX(g.c2 + 1) + 16, y: g.r1 * ROW_H, w: 440, h: 260 });
     }
     else if (c === 'usedin') usedInMenu();
+    else if (c === 'dashboard') {
+      commit();
+      // the dashboard opens as a drawing behind this window; Show it closes Sheets (asking first if it is unsaved)
+      void import('./dashboard').then(async m => { if (await m.dashboardFromBook({ name: `${name}.xlsx`, book }, cur, true)) toast('Dashboard made. It is open behind Sheets.', 'ok', { label: 'Show it', run: () => el.querySelector<HTMLElement>('[data-c="close"]')?.click() }); });
+    }
     else if (c === 'live') {
       if (!inProject()) { toast('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.'); return; }
       const ref = { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
