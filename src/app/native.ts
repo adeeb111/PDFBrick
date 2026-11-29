@@ -41,10 +41,12 @@ export async function pickNative(multiple: boolean): Promise<Picked[] | null> {
 const enc = (s: string) => encodeURIComponent(s);
 
 /** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. */
-export async function saveToPath(path: string, bytes: Uint8Array): Promise<void> {
+export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false): Promise<void> {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('save_to', bytes, { headers: { 'x-path': enc(path) } });
+  await invoke('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}) } });
 }
+/** The error Save gives when another program changed the file after PDFBrick opened it. */
+export const changedElsewhere = (e: unknown) => String((e as Error)?.message ?? e).startsWith('CHANGED:');
 
 /** The native Save as dialog. Returns the chosen path, or null when the person cancelled. */
 export async function saveAsPath(name: string, bytes: Uint8Array): Promise<string | null> {

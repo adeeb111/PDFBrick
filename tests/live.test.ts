@@ -72,4 +72,18 @@ describe('Opening a damaged project', () => {
     expect(currentProject()?.name).toBe('Lab');
     expect(currentProject()?.books.map(b => b.name)).toEqual(['Costs']);
   });
+
+  it('reads each document before opening: one that only starts like a PDF is listed as damaged', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const { openProject, currentProject, keepWorkbook: keep, closeProject: close } = await import('../src/project/project');
+    const { bookToJson } = await import('../src/office/sheet-io');
+    close(); await keep({ id: 'CUR', name: 'Current', book: [newSheet('A')] });
+    const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: 'Lab', docs: [{ file: 'docs/1.pdf', name: 'cut.pdf' }], books: [{ id: 'W2', name: 'Costs', file: 'books/W2.json' }], story: '' };
+    const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'docs/1.pdf': strToU8('%PDF-1.7\n1 0 obj << /Type /Catalog'), 'books/W2.json': strToU8(JSON.stringify(bookToJson([newSheet('Costs')]))) });
+    const asked: string[] = [];
+    globalThis.confirm = (q?: string) => { asked.push(String(q)); return false; };
+    await openProject({ name: 'Lab.brick', bytes: brick });
+    expect(asked[0]).toMatch(/cut\.pdf \(damaged\)/);
+    expect(currentProject()?.name).toBe('Current');
+  });
 });

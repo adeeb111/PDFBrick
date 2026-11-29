@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'fs';
 import { PDFDocument } from 'pdf-lib';
 import { asPdf } from '../src/workflow/inputs';
+
+// the bundled fonts and the subsetter, read from disk as the app fetches them (every test here may need them)
+beforeAll(async () => {
+  const { setSubsetWasm } = await import('../src/text/embed');
+  const w = fs.readFileSync('node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm');
+  setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer);
+  globalThis.fetch = (async (u: string) => new Response(fs.readFileSync(`public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;
+});
 
 describe('Workflow Studio takes any file', () => {
   it('turns a config file into monospaced PDF pages', async () => {
@@ -11,6 +19,16 @@ describe('Workflow Studio takes any file', () => {
     if (typeof r === 'string') throw new Error(r);
     expect(r.name).toBe('pe1.pdf');
     expect((await PDFDocument.load(r.bytes)).getPageCount()).toBeGreaterThan(5);
+  });
+  it('keeps characters in any language (Bengali, Arabic, dashes) instead of question marks', async () => {
+    const { textToPdf } = await import('../src/workflow/inputs');
+    const bytes = await textToPdf('নোট.txt', 'সাইট ১২ — টাওয়ার\nمرحبا\nplain line');
+    const doc = await PDFDocument.load(bytes);
+    const { PDFDict, PDFName } = await import('pdf-lib');
+    const fonts = doc.context.enumerateIndirectObjects().map(([, o]) => (o instanceof PDFDict ? String(o.get(PDFName.of('BaseFont')) ?? '') : '')).join(' ');
+    expect(fonts).toMatch(/NotoSansBengali/);
+    expect(fonts).toMatch(/NotoSansArabic/);
+    expect(doc.getPageCount()).toBe(1);
   });
   it('makes a picture a page, keeps a PDF as it is, and names what it cannot take', async () => {
     const jpg = await asPdf({ name: 'photo.jpg', bytes: new Uint8Array(fs.readFileSync('tests/fixtures/photo.jpg')) });

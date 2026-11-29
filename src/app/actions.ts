@@ -10,7 +10,7 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName } from './native';
+import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere } from './native';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -117,7 +117,18 @@ function desktopWriter(docId: string, ask: boolean): AtomicWriter {
       const copy = bytes.slice();
       await check(copy);
       const path = ask ? undefined : savedAt.get(docId);
-      if (path) return saveToPath(path, copy);
+      if (path) {
+        try { return await saveToPath(path, copy); }
+        catch (e) {
+          if (!changedElsewhere(e)) throw e;
+          // another program saved over it since it was opened here: never overwrite that without asking
+          const v = await askForm(`${baseName(path)} was changed outside PDFBrick`, [
+            { k: 'select', id: 'how', label: 'What to do', value: 'copy', options: [['copy', 'Save my version as a new file (recommended)'], ['over', 'Overwrite: the other changes are lost']] },
+          ], 'Save', 'Another program saved this file after you opened it here. Saving now would replace those changes with yours.');
+          if (!v) throw new SaveCancelled();
+          if (v.how === 'over') return saveToPath(path, copy, true);
+        }
+      }
       const chosen = await saveAsPath(name, copy);
       if (!chosen) throw new SaveCancelled();
       savedAt.set(docId, chosen);

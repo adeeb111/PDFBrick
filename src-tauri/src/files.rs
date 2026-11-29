@@ -3,21 +3,49 @@
 // Also adds or removes PDFBrick's entries in Explorer's right-click menu, for this user only
 // (HKEY_CURRENT_USER), so no admin rights are needed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 
-/// PDFs the person opened (or saved with Save as) in this session: the only files Save may write back to.
-static SAVABLE: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+/// PDFs the person opened (or saved with Save as) in this session: the only files Save may write back to. Each keeps
+/// the size and modified time it had when PDFBrick last read or wrote it, so a change made by another program since
+/// then is noticed before Save would overwrite it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Stamp { len: u64, modified: Option<std::time::SystemTime> }
+fn stamp(p: &Path) -> Option<Stamp> {
+    let m = std::fs::metadata(p).ok()?;
+    Some(Stamp { len: m.len(), modified: m.modified().ok() })
+}
+static SAVABLE: Mutex<Option<HashMap<PathBuf, Option<Stamp>>>> = Mutex::new(None);
+/// Files being saved right now: a second save of the same file waits its turn by being refused.
+static SAVING: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
 fn allow_save(p: &Path) {
     if let Ok(c) = std::fs::canonicalize(p) {
-        SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(c);
+        let st = stamp(&c);
+        SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(c, st);
     }
 }
-fn may_save(p: &Path) -> Option<PathBuf> {
+fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
     let c = std::fs::canonicalize(p).ok()?;
-    SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.contains(&c).then_some(c)
+    let st = *SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&c)?;
+    Some((c, st))
+}
+/// Held while one file is written; dropping it lets the next save of that file in.
+struct SaveLock(PathBuf);
+impl SaveLock {
+    fn take(p: &Path) -> Result<Self, String> {
+        let mut g = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+        if !g.get_or_insert_with(HashSet::new).insert(p.to_path_buf()) {
+            return Err("This file is already being saved. Try again in a moment.".into());
+        }
+        Ok(SaveLock(p.to_path_buf()))
+    }
+}
+impl Drop for SaveLock {
+    fn drop(&mut self) {
+        if let Some(g) = SAVING.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { g.remove(&self.0); }
+    }
 }
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
@@ -201,9 +229,14 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let dir = target.parent().ok_or("The folder was not found.")?;
     let name = target.file_name().ok_or("No file name.")?.to_string_lossy().to_string();
-    let temp = dir.join(format!(".{name}.pdfbrick-saving"));
+    // a name no other save uses, created only if it does not exist yet (never an existing file)
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let temp = dir.join(format!(".{name}.{}-{nanos:x}-{}.pdfbrick-saving", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let mut created = false;
     let result = (|| -> Result<(), String> {
-        let mut f = std::fs::File::create(&temp).map_err(|e| format!("The folder could not be written to: {e}"))?;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| format!("The folder could not be written to: {e}"))?;
+        created = true;
         f.write_all(bytes).map_err(|e| format!("Writing failed (is the disk full?): {e}"))?;
         f.sync_all().map_err(|e| format!("Writing failed: {e}"))?;
         drop(f);
@@ -220,7 +253,7 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
             }
         })
     })();
-    if result.is_err() {
+    if result.is_err() && created {
         let _ = std::fs::remove_file(&temp);
     }
     result
@@ -230,11 +263,20 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
 #[tauri::command]
 pub fn save_to(request: Request<'_>) -> Result<(), String> {
     let path = header_path(&request)?;
-    let target = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
+    let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
     if ext_of(&target.to_string_lossy()) != "pdf" {
         return Err("Only PDF files are saved in place.".into());
     }
-    write_atomic(&target, &pdf_body(&request)?)
+    let bytes = pdf_body(&request)?;
+    let _lock = SaveLock::take(&target)?;
+    // changed by another program since PDFBrick read it: the page asks before overwriting ("CHANGED:" marks this)
+    let force = request.headers().get("x-force").is_some_and(|v| v == "1");
+    if !force && was.is_some() && stamp(&target) != was {
+        return Err("CHANGED: The file was changed by another program after PDFBrick opened it.".into());
+    }
+    write_atomic(&target, &bytes)?;
+    allow_save(&target);
+    Ok(())
 }
 
 /// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
@@ -248,7 +290,10 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
     if ext_of(&path.to_string_lossy()) != "pdf" {
         path.set_extension("pdf");
     }
-    write_atomic(&path, &bytes)?;
+    {
+        let _lock = SaveLock::take(&path)?;
+        write_atomic(&path, &bytes)?;
+    }
     allow_save(&path);
     Ok(Some(path.to_string_lossy().to_string()))
 }
@@ -272,6 +317,12 @@ mod save_tests {
         write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 new %%EOF");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "the temporary file is gone");
+        // a file left by an earlier crashed save is never written over or removed
+        let stale = dir.join(".a.pdf.pdfbrick-saving");
+        std::fs::write(&stale, b"keep").unwrap();
+        write_atomic(&target, b"%PDF-1.7 again %%EOF").unwrap();
+        assert_eq!(std::fs::read(&stale).unwrap(), b"keep");
+        std::fs::remove_file(&stale).unwrap();
         // a folder that cannot be written keeps the original untouched
         assert!(write_atomic(&dir.join("missing").join("b.pdf"), b"%PDF-").is_err());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -287,6 +338,15 @@ mod save_tests {
         allow_save(&a);
         assert!(may_save(&a).is_some());
         assert!(may_save(&b).is_none());
+        // another program changes it: the stamp no longer matches
+        let (_, was) = may_save(&a).unwrap();
+        std::fs::write(&a, b"changed elsewhere").unwrap();
+        assert_ne!(stamp(&a), was);
+        // one save at a time per file
+        let l = SaveLock::take(&a).unwrap();
+        assert!(SaveLock::take(&a).is_err());
+        drop(l);
+        assert!(SaveLock::take(&a).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

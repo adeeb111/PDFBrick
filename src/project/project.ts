@@ -197,11 +197,17 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
   }
   // a document must at least be a PDF: the bytes start %PDF (a part renamed docs/1.pdf is not trusted on its name)
   const isPdf = (b: Uint8Array) => b.length > 8 && new TextDecoder('latin1').decode(b.subarray(0, 1024)).includes('%PDF-');
-  const docs = m.docs.filter(d => {
-    if (!z[d.file]) { problems.push(`${d.name} (missing)`); return false; }
-    if (!isPdf(z[d.file])) { problems.push(`${d.name} (damaged)`); return false; }
-    return true;
-  }).map(d => ({ name: d.name, bytes: z[d.file] }));
+  // each document is read as a PDF now, before anything changes, so a damaged one is listed in the question below
+  // rather than failing after the project has replaced the open one
+  const { PDFDocument } = await import('pdf-lib');
+  const docs: { name: string; bytes: Uint8Array }[] = [];
+  for (const d of m.docs) {
+    if (!z[d.file]) { problems.push(`${d.name} (missing)`); continue; }
+    if (!isPdf(z[d.file])) { problems.push(`${d.name} (damaged)`); continue; }
+    try { if (!(await PDFDocument.load(z[d.file], { ignoreEncryption: true, updateMetadata: false })).getPageCount()) throw new Error('no pages'); }
+    catch { problems.push(`${d.name} (damaged)`); continue; }
+    docs.push({ name: d.name, bytes: z[d.file] });
+  }
   const S = await import('../story/model');
   let story: ReturnType<typeof S.cleanStory> | null = null;
   if (m.story) {
