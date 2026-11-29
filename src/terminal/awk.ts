@@ -1,6 +1,6 @@
 // awk for the Terminal: patterns and actions, BEGIN and END, fields ($0 $1 … $NF), NR NF FNR FS OFS RS ORS, -F and -v,
 // variables and arrays (for (k in a), delete, in), if/else, while, do, for, next, exit, print and printf (with > file
-// and >> file), the usual operators with ~ and !~, getline-free, and the string and number functions people reach for:
+// and >> file), the usual operators with ~ and !~, no getline (it is reported, not skipped), and the string and number functions people reach for:
 // length substr index split sub gsub match sprintf tolower toupper int sqrt exp log sin cos atan2 rand srand.
 
 export class AwkError extends Error {}
@@ -117,7 +117,7 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
     if (eat('exit')) return { k: 'exit', e: peek() && peek()!.t !== 'nl' && !is('}') ? expr() : undefined };
     if (eat('break')) return { k: 'break' };
     if (eat('continue')) return { k: 'continue' };
-    if (eat('getline')) return { k: 'getline' };
+    if (is('getline')) throw new AwkError('getline is not supported here yet (read the input with the main rules instead)');
     if (eat('delete')) { const n = t[i++].v; if (eat('[')) { const idx = [expr()]; while (eat(',')) idx.push(expr()); need(']'); return { k: 'delete', n, i: idx }; } return { k: 'delete', n }; }
     if (eat('return')) { return { k: 'exit', e: peek() && peek()!.t !== 'nl' && !is('}') ? expr() : undefined, ret: true } as S; }
     return { k: 'expr', e: expr() };
@@ -156,13 +156,14 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
 }
 
 class Next {}
-class ExitAwk { constructor(public code: number) {} }
+class ExitAwk { constructor(public code: number, public given = true) {} }
 class Ret { constructor(public v: V) {} }
 class Brk {}
 class Cont {}
 
 const num = (v: V): number => (typeof v === 'number' ? v : (Number(/^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/i.exec(v)?.[0] ?? 0)));
-const str = (v: V, fmt = '%.6g'): string => (typeof v === 'string' ? v : Number.isInteger(v) ? String(v) : sprintf(fmt, [v]));
+// a field that looks like a number is a String object marked numeric (a "strnum"): its text is kept as typed
+const str = (v: V, fmt = '%.6g'): string => (typeof v === 'string' ? v : typeof v === 'object' ? String(v) : Number.isInteger(v) ? String(v) : sprintf(fmt, [v]));
 const looksNum = (s: string) => /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i.test(s);
 
 export function sprintf(fmt: string, args: V[]): string {
@@ -256,7 +257,8 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       case 'post': { const v = num(lv(e.a)); lv(e.a, v + (e.op === '++' ? 1 : -1)); return v; }
       case 'assign': {
         const b = ev(e.b);
-        if (e.op === '=') { const v = typeof b === 'number' ? b : String(b); lv(e.a, isNumLike(b) && typeof b !== 'number' ? String(b) : v); return v; }
+        // x = $1 keeps what $1 is: a number-looking field stays comparable as a number (x > 2 with x = "10" from input)
+        if (e.op === '=') { lv(e.a, b); return b; }
         const a = num(lv(e.a)), y = num(b), op = e.op[0];
         const v = op === '+' ? a + y : op === '-' ? a - y : op === '*' ? a * y : op === '/' ? (y ? a / y : (() => { throw new AwkError('division by zero'); })()) : op === '%' ? a % y : a ** y;
         lv(e.a, v); return v;
@@ -339,7 +341,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       case 'for': if (s.init) exec(s.init); while (!s.c || truthy(ev(s.c))) { tick(); try { exec(s.body); } catch (e) { if (e instanceof Brk) break; if (!(e instanceof Cont)) throw e; } if (s.step) exec(s.step); } return;
       case 'forin': for (const k of [...arr(s.arr).keys()]) { tick(); lv({ k: 'var', n: s.v }, k); try { exec(s.body); } catch (e) { if (e instanceof Brk) break; if (e instanceof Cont) continue; throw e; } } return;
       case 'next': throw new Next();
-      case 'exit': if ((s as { ret?: boolean }).ret) throw new Ret(s.e ? ev(s.e) : ''); throw new ExitAwk(s.e ? Math.trunc(num(ev(s.e))) : 0);
+      case 'exit': if ((s as { ret?: boolean }).ret) throw new Ret(s.e ? ev(s.e) : ''); throw new ExitAwk(s.e ? Math.trunc(num(ev(s.e))) : 0, !!s.e);
       case 'break': throw new Brk();
       case 'continue': throw new Cont();
       case 'delete': if (s.i) arr(s.n).delete(key(s.i)); else arr(s.n).clear(); return;
@@ -347,7 +349,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     }
   };
 
-  let code = 0;
+  let code = 0, inEnd = false;
   try {
     for (const r of rules.filter(r => r.begin)) run(r.body!);
     const main = rules.filter(r => !r.begin && !r.end);
@@ -372,9 +374,15 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
         }
       }
     }
+    inEnd = true;
     for (const r of rules.filter(r => r.end)) run(r.body!);
   } catch (e) {
-    if (e instanceof ExitAwk) { code = e.code; try { for (const r of rules.filter(r => r.end)) run(r.body!); } catch (e2) { if (!(e2 instanceof ExitAwk)) throw e2; } }
+    // exit outside END: END still runs, once; exit inside END ends everything. A later exit with a code replaces the
+    // earlier code; a bare exit keeps it (as gawk does)
+    if (e instanceof ExitAwk) {
+      if (e.given || !inEnd) code = e.code;
+      if (!inEnd) { inEnd = true; try { for (const r of rules.filter(r => r.end)) run(r.body!); } catch (e2) { if (!(e2 instanceof ExitAwk)) throw e2; if (e2.given) code = e2.code; } }
+    }
     else if (e instanceof Brk || e instanceof Cont || e instanceof Next) { /* outside a loop: nothing */ }
     else throw e;
   }
