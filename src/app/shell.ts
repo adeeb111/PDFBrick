@@ -183,7 +183,7 @@ async function toggleProjectMenu(app: HTMLElement) {
   m.innerHTML = `${p.books.map(b => `<button role="menuitem" data-book="${esc(b.id)}"><b>${esc(b.name)}</b><span>Workbook: open it; Save as › Keep in project updates live items</span></button>`).join('')}
     <button role="menuitem" data-p="story"><b>Story</b><span>The project's story</span></button>
     <button role="menuitem" data-p="save"><b>Save project</b><span>.brick: every open file, the workbooks and the story</span></button>
-    <button role="menuitem" data-p="savepdf"><b>Save project inside a PDF</b><span>One PDF anyone can read; PDFBrick opens it as the whole project</span></button>
+    <button role="menuitem" data-p="savepdf"><b>Save project inside a PDF</b><span>One PDF anyone can read (forms filled in, not fillable); PDFBrick opens it as the whole project</span></button>
     <button role="menuitem" data-p="close"><b>Close project</b><span>Open files stay open</span></button>`;
   m.hidden = false; btn.setAttribute('aria-expanded', 'true');
   (m.querySelector('button') as HTMLElement).focus();

@@ -304,7 +304,7 @@ function saveAsMenu(anchor: HTMLElement) {
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx'], ['project', 'PDFBrick project', '.brick: every open file, workbook and the story'], ['projectpdf', 'Project inside a PDF', 'one PDF anyone can read; PDFBrick opens the whole project']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
+  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx'], ['project', 'PDFBrick project', '.brick: every open file, workbook and the story'], ['projectpdf', 'Project inside a PDF', 'one PDF anyone can read (forms filled in); PDFBrick opens the whole project']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
