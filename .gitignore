@@ -7,3 +7,4 @@ src-tauri/gen/
 site/app/
 bench/results.md
 bench/results.json
+src-tauri/windows/card/

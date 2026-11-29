@@ -1,5 +1,113 @@
+; PDFBrick's installer hooks, included by its installer template (installer.nsi) near the top.
+
+; ---------------------------------------------------------------- the setup card (instead of the wizard)
+; Pictures made by make_card.py into card/ before the build (the Windows build runs it); one per screen scale.
+!define PDFBRICK_CARDS "${__FILEDIR__}\card"
+Var PdfbrickCardWnd
+
+; Shows the card, centred on the main screen, on top, with no taskbar button: a STATIC window holding the picture
+; for this screen's scale, its corners rounded by a window region. kind: install or remove.
+!macro PDFBRICK_CARD_SHOW kind
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\c100.bmp" "${PDFBRICK_CARDS}\${kind}100.bmp"
+  File "/oname=$PLUGINSDIR\c125.bmp" "${PDFBRICK_CARDS}\${kind}125.bmp"
+  File "/oname=$PLUGINSDIR\c150.bmp" "${PDFBRICK_CARDS}\${kind}150.bmp"
+  File "/oname=$PLUGINSDIR\c200.bmp" "${PDFBRICK_CARDS}\${kind}200.bmp"
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  Push $8
+  ; the screen's scale: 96 dpi is 100 %
+  System::Call 'user32::GetDC(p 0) p .r1'
+  System::Call 'gdi32::GetDeviceCaps(p r1, i 88) i .r0'
+  System::Call 'user32::ReleaseDC(p 0, p r1)'
+  StrCpy $2 "100"
+  StrCpy $3 440
+  StrCpy $4 150
+  IntCmp $0 112 0 +4 0
+    StrCpy $2 "125"
+    StrCpy $3 550
+    StrCpy $4 187
+  IntCmp $0 136 0 +4 0
+    StrCpy $2 "150"
+    StrCpy $3 660
+    StrCpy $4 225
+  IntCmp $0 168 0 +4 0
+    StrCpy $2 "200"
+    StrCpy $3 880
+    StrCpy $4 300
+  System::Call 'user32::GetSystemMetrics(i 0) i .r5'
+  System::Call 'user32::GetSystemMetrics(i 1) i .r6'
+  IntOp $5 $5 - $3
+  IntOp $5 $5 / 2
+  IntOp $6 $6 - $4
+  IntOp $6 $6 / 2
+  ; WS_EX_TOPMOST | WS_EX_TOOLWINDOW; WS_POPUP | WS_VISIBLE | SS_BITMAP
+  System::Call 'user32::CreateWindowExW(i 0x88, w "STATIC", w "PDFBrick setup", i 0x9000000E, i r5, i r6, i r3, i r4, p 0, p 0, p 0, p 0) p .r7'
+  StrCpy $PdfbrickCardWnd $7
+  ${If} $7 != 0
+    System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\c$2.bmp", i 0, i 0, i 0, i 0x10) p .r8'
+    System::Call 'user32::SendMessageW(p r7, i 0x172, p 0, p r8)'
+    IntOp $0 $3 + 1
+    IntOp $1 $4 + 1
+    IntOp $2 $3 / 16
+    System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i r0, i r1, i r2, i r2) p .r0'
+    System::Call 'user32::SetWindowRgn(p r7, p r0, i 1)'
+    System::Call 'user32::UpdateWindow(p r7)'
+  ${EndIf}
+  Pop $8
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
+!macro PDFBRICK_CARD_HIDE
+  ${If} $PdfbrickCardWnd != ""
+  ${AndIf} $PdfbrickCardWnd != 0
+    System::Call 'user32::DestroyWindow(p $PdfbrickCardWnd)'
+    StrCpy $PdfbrickCardWnd ""
+  ${EndIf}
+!macroend
+
+; Behind the card a running PDFBrick would be closed without asking (Tauri's quiet mode does that), losing unsaved
+; work: it is asked here first, and nothing goes on until PDFBrick is closed or the person cancels.
+!macro PDFBRICK_WAIT_FOR_APP verb
+  ${If} $PdfbrickCard = 1
+    Push $0
+    ${Do}
+      nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
+      Pop $0
+      ${If} $0 <> 0
+        ${Break}
+      ${EndIf}
+      ; the card steps aside for the question (SW_HIDE) and comes back after Retry (SW_SHOWNA)
+      System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 0)'
+      MessageBox MB_ICONINFORMATION|MB_RETRYCANCEL "PDFBrick is open.$\n$\nSave your work and close PDFBrick, then press Retry to ${verb}." /SD IDCANCEL IDRETRY +3
+      Pop $0
+      Abort
+      System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 8)'
+    ${Loop}
+    Pop $0
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREINSTALL
+  !insertmacro PDFBRICK_WAIT_FOR_APP "carry on installing"
+!macroend
+
 ; Removes the right-click menu entries PDFBrick added for this user.
 !macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro PDFBRICK_WAIT_FOR_APP "carry on removing it"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.docx\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\PDFBrick.open"
