@@ -80,4 +80,18 @@ describe('photos on a map', () => {
     expect(sub).toMatch(/2\d\.\d+ km from first to last|21\.\d km/);   // about 21 km, not 38,000
     expect(sub).not.toMatch(/\d{4,} km/);
   });
+
+  it('reads a PNG chunk by chunk', () => {
+    const tiff = tiffOf(jpeg);
+    const chunk = (type: string, data: Uint8Array) => { const o = new Uint8Array(12 + data.length), v = new DataView(o.buffer); v.setUint32(0, data.length); o.set(new TextEncoder().encode(type), 4); o.set(data, 8); return o; };
+    const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), ihdr = chunk('IHDR', new Uint8Array(13)), end = chunk('IEND', new Uint8Array(0));
+    const lat = (b: Uint8Array) => placeOf(readPhotoExif(b).Place)?.[0];
+    expect(lat(cat(sig, ihdr, chunk('eXIf', tiff), end))).toBeCloseTo(-33.8568, 3);
+    // a comment that says eXIf before the real chunk
+    expect(lat(cat(sig, ihdr, chunk('tEXt', new TextEncoder().encode('Comment\0see the eXIf chunk')), chunk('eXIf', tiff), end))).toBeCloseTo(-33.8568, 3);
+    // the chunk after more than a megabyte of picture data
+    expect(lat(cat(sig, ihdr, chunk('IDAT', new Uint8Array(1_200_000)), chunk('eXIf', tiff), end))).toBeCloseTo(-33.8568, 3);
+    // cut short: no place, no error
+    expect(readPhotoExif(cat(sig, ihdr, chunk('IDAT', new Uint8Array(100))).subarray(0, 40))).toEqual({});
+  });
 });

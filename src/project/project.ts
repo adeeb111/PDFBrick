@@ -186,13 +186,40 @@ export async function saveProject() {
   savedNote(b, 'Project saved');
 }
 
+/** The cover title as a picture drawn with this computer's fonts (any script, emoji), wrapped to the page width. */
+async function coverTitle(title: string, maxWidth: number): Promise<{ png: Uint8Array; w: number; h: number } | null> {
+  if (typeof document === 'undefined') return null;
+  const S = 3, size = 18, lineH = 24, c = document.createElement('canvas'), g = c.getContext('2d');
+  if (!g) return null;
+  const font = `600 ${size * S}px "Noto Sans", "Segoe UI", system-ui, "Microsoft YaHei", "Segoe UI Emoji", sans-serif`;
+  await document.fonts?.load(font, title).catch(() => undefined);
+  g.font = font;
+  const max = maxWidth * S, lines: string[] = [];
+  let cur = '';
+  // wrapped by what the screen measures; a run without spaces (Chinese, Japanese) breaks between characters
+  for (const ch of [...title]) {
+    const next = cur + ch;
+    if (g.measureText(next).width <= max || !cur) { cur = next; continue; }
+    const sp = cur.lastIndexOf(' ');
+    if (sp > 0 && ch !== ' ') { lines.push(cur.slice(0, sp)); cur = cur.slice(sp + 1) + ch; } else { lines.push(cur.trimEnd()); cur = ch.trimStart(); }
+  }
+  if (cur) lines.push(cur);
+  const shown = lines.slice(0, 4);
+  if (lines.length > 4) shown[3] = `${shown[3].slice(0, -1)}…`;
+  c.width = Math.ceil(Math.max(...shown.map(l => g.measureText(l).width), 1)); c.height = shown.length * lineH * S;
+  g.font = font; g.fillStyle = '#16181D'; g.textBaseline = 'top';
+  shown.forEach((l, i) => g.fillText(l, 0, i * lineH * S + 2 * S));
+  const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+  return blob ? { png: new Uint8Array(await blob.arrayBuffer()), w: c.width / S, h: c.height / S } : null;
+}
+
 export async function saveProjectPdf() {
   const b = await buildBrick(); if (!b) return;
   const { progress } = await import('../app/progress');
   const pg = progress(`Putting ${b.name} into one PDF…`, false);
   try {
     const { projectPdf } = await import('./manifest');
-    download(`${b.name}.pdf`, await projectPdf(b.name, b.zipped, b.order.map(f => b.files[f]), `${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and a story' : ''}`), 'application/pdf');
+    download(`${b.name}.pdf`, await projectPdf(b.name, b.zipped, b.order.map(f => b.files[f]), `${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and a story' : ''}`, coverTitle), 'application/pdf');
   } catch (e) { toast(`The project PDF was not made: ${(e as Error).message}. Your open files are unchanged.`, 'bad'); return; }
   finally { pg.done(); }
   savedNote(b, 'Project saved inside a PDF');
