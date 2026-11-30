@@ -30,7 +30,8 @@ export const usedTypes = (p: DPage) => LINK_TYPES.filter(t => p.links.some(l => 
 export function styled(l: DLink): { color?: string; width?: number; dash?: DLink['dash']; double?: boolean; curved?: boolean } {
   const t = linkType(l.lt);
   if (!t) return { color: l.color, width: l.width, dash: l.dash };
-  return { color: l.color || t.color, width: t.width, dash: t.dash, double: t.double, curved: t.curved && l.curve !== 'elbow' };
+  // what the user set on this one line wins over its type's look
+  return { color: l.color || t.color, width: l.width ?? t.width, dash: l.dash || t.dash, double: t.double, curved: t.curved && l.curve !== 'elbow' };
 }
 
 /** A straight path bowed into a gentle curve (TopoDraw's curvedCW, roundness .22), as points a PDF can draw too. */

@@ -62,11 +62,11 @@ export async function drawLook(page: DPage, W: number, H: number, look: Look, sc
   const rnd = seeded(`${W}x${H}:${look.id}`);
   const jit = (v: number) => v + rnd() * look.wobble * 2;
   // a line drawn as a hand would: two light passes that do not quite agree
-  const line = (pts: Pt[], colour: string, w: number, dash?: string) => {
+  const line = (pts: Pt[], colour: string, w: number, dash?: string, alpha = 1) => {
     c.strokeStyle = colour; c.lineCap = 'round'; c.lineJoin = 'round';
     c.setLineDash(dash === 'dash' ? [7, 5] : dash === 'dot' ? [1.5, 4] : []);
     for (let pass = 0; pass < 2; pass++) {
-      c.lineWidth = Math.max(0.6, w * look.w * (pass ? 0.7 : 1)); c.globalAlpha = pass ? 0.55 : 0.92;
+      c.lineWidth = Math.max(0.6, w * look.w * (pass ? 0.7 : 1)); c.globalAlpha = alpha * (pass ? 0.55 : 0.92);
       c.beginPath();
       // long straight runs get a gentle bow, like a ruler-free hand
       pts.forEach((p, i) => {
@@ -96,12 +96,13 @@ export async function drawLook(page: DPage, W: number, H: number, look: Look, sc
         line(pts, ink(p.stroke), p.sw);
       }
     } else if (p.t === 'ellipse') {
-      const f = look.colour === 'fill' ? soft(p.stroke, 0.18) : look.colour === 'keep' ? soft(p.fill, 0.35) : null;
+      const f = look.colour === 'fill' ? soft(p.fill && p.fill !== '#FFFFFF' ? p.fill : p.stroke, 0.18) : look.colour === 'keep' ? soft(p.fill, 0.35) : null;
       if (f) { c.fillStyle = f; c.beginPath(); c.ellipse(p.cx, p.cy, p.rx, p.ry, 0, 0, Math.PI * 2); c.fill(); }
       const pts = Array.from({ length: 41 }, (_, k) => ({ x: p.cx + Math.cos((k / 40) * Math.PI * 2 + 0.3) * p.rx, y: p.cy + Math.sin((k / 40) * Math.PI * 2 + 0.3) * p.ry }));
       line(pts, ink(p.stroke), p.sw);
     } else if (p.t === 'poly') {
-      if (p.alpha && p.alpha < 0.5) { c.globalAlpha = p.alpha; line(p.pts, ink(p.stroke), p.sw); c.globalAlpha = 1; continue; }
+      // see-through strokes (highlighter, fading arcs) keep their own opacity through both passes
+      if (p.alpha && p.alpha < 1) { line(p.pts, ink(p.stroke), p.sw, p.dash, p.alpha); c.globalAlpha = 1; continue; }
       if (p.stroke === '#FFFFFF') { line(p.pts, css(look.paper), p.sw); continue; }   // the middle of a double line
       const col = ink(p.stroke);
       line(p.pts, col, Math.min(p.sw, 4), p.dash);

@@ -31,12 +31,14 @@ export class DrawStore {
     return p ? normalizePage(p) : emptyPage();
   }
 
+  /** The drawing undo and redo steps, kept with a flatten so undoing it brings them back. */
+  history(docId: string) { const d = this.docs.get(docId); return { undo: [...(d?.undo ?? [])], redo: [...(d?.redo ?? [])] }; }
   allPages(docId: string): Map<number, DPage> { return this.docs.get(docId)?.pages ?? new Map(); }
 
   /** Replaces all drawings of a document (when a PDF with an embedded drawing opens). */
-  load(docId: string, pages: Map<number, DPage>) {
+  load(docId: string, pages: Map<number, DPage>, history?: { undo: string[]; redo: string[] }) {
     const d = this.doc(docId);
-    d.pages = pages; d.undo = []; d.redo = []; d.dirty = false;
+    d.pages = pages; d.undo = history ? [...history.undo] : []; d.redo = history ? [...history.redo] : []; d.dirty = false;
     this.emit();
   }
 
@@ -83,6 +85,10 @@ export class DrawStore {
     if (!d) return;
     const next = new Map<number, DPage>();
     for (const [i, p] of d.pages) if (map[i] >= 0) next.set(map[i], p);
+    // a box that jumps to a page follows that page too (map covers the pages that have drawings; others shift alike)
+    // (go is a page number, counted from 1)
+    const moved = (g: number) => map[g] ?? g;
+    for (const p of next.values()) for (const b of p.boxes) if (typeof b.go === 'number' && b.go >= 1) { const g = moved(b.go - 1); if (g < 0) delete b.go; else b.go = g + 1; }
     d.pages = next; this.emit();
   }
 

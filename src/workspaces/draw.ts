@@ -479,6 +479,8 @@ function movedCopy(src: DPage, dx: number, dy: number): DPage {
   for (const t of p.tables) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
   for (const i of p.pics) if (ui.sel.has(i.id) && !i.lock) { i.x += dx; i.y += dy; }
   for (const f of p.frames) if (ui.sel.has(f.id) && !f.lock) { f.x += dx; f.y += dy; }
+  // covers (made by Edit PDF text) move like anything else
+  for (const v of p.covers ?? []) if (ui.sel.has(v.id)) { v.x += dx; v.y += dy; }
   return p;
 }
 
@@ -909,6 +911,7 @@ function deleteSelected() {
     q.tables = q.tables.filter(t => !s.has(t.id) || t.lock);
     q.pics = q.pics.filter(i => !s.has(i.id) || i.lock);
     q.frames = q.frames.filter(i => !s.has(i.id) || i.lock);
+    q.covers = (q.covers ?? []).filter(i => !s.has(i.id));
   });
   ui.sel.clear();
 }
@@ -1103,7 +1106,9 @@ async function addBlankPage() {
   });
   // drawings after the insert point move down one page
   const map: number[] = [];
-  for (const i of drawings.allPages(id).keys()) map[i] = i >= at ? i + 1 : i;
+  // every page (not only those with drawings), so page-jump boxes can follow the page they point at
+  for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
+  for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
   drawings.remap(id, map);
   state.currentPage = at;
   void loadBackground();

@@ -61,7 +61,8 @@ export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: str
     return { error: 'The picture could not be read.' };
   } finally { await ocr?.done().catch(() => undefined); }
   if (!plan.boxes.length && !plan.lines.length && !plan.texts.length) return { error: 'Nothing to build was found. Boxes and lines on a plain background read best.' };
-  const s = pic.w / cv.width, X = (v: number) => pic.x + v * s, Y = (v: number) => pic.y + v * s;
+  // the picture may be stretched more one way than the other: each direction has its own scale
+  const sx = pic.w / cv.width, sy = pic.h / cv.height, s = Math.min(sx, sy), X = (v: number) => pic.x + v * sx, Y = (v: number) => pic.y + v * sy;
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };
   for (const z of plan.zones) {
     // four straight sides: one five-point pen stroke would be smoothed into a rounded blob
@@ -73,14 +74,15 @@ export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: str
   for (const b of plan.boxes) {
     const id = uid('DB:');
     ids.set(b.key, id);
-    p.boxes.push({ id, text: b.text, shape: b.shape === 'ellipse' ? 'circle' : 'box', x: X(b.x + b.w / 2), y: Y(b.y + b.h / 2), w: b.w * s, h: b.h * s, color: hex(b.line, '#1F5FD6'), fill: hex(b.fill, '#FFFFFF'), fs: b.sz ? Math.max(7, Math.min(18, b.sz * s)) : undefined });
+    p.boxes.push({ id, text: b.text, shape: b.shape === 'ellipse' ? 'circle' : 'box', x: X(b.x + b.w / 2), y: Y(b.y + b.h / 2), w: b.w * sx, h: b.h * sy, color: hex(b.line, '#1F5FD6'), fill: hex(b.fill, '#FFFFFF'), fs: b.sz ? Math.max(7, Math.min(18, b.sz * s)) : undefined });
   }
   for (const l of plan.links) {
     const a = ids.get(l.a), b = ids.get(l.b);
     if (!a || !b) continue;
     p.links.push({ id: uid('DL:'), a, b, color: hex(l.color, '#16181D'), width: 1.5, curve: '', dash: l.dash === 'dash' ? 'dash' : '', arrow: l.arrow === 'to' ? 'to' : l.arrow === 'from' ? 'from' : l.arrow ? 'both' : '', ...(l.label ? { label: l.label } : {}) });
   }
-  for (const l of plan.lines) p.ink.push({ id: uid('K:'), col: hex(l.color, '#16181D'), kind: l.arrow ? 'arrow' : 'pen', pts: [[X(l.a[0]), Y(l.a[1]), 1.5], [X(l.b[0]), Y(l.b[1]), 1.5]] });
+  // a free line's arrow points the way the picture shows it: an arrow at the start is drawn from the other end
+  for (const l of plan.lines) { const back = l.arrow === 'from'; const a = back ? l.b : l.a, b = back ? l.a : l.b; p.ink.push({ id: uid('K:'), col: hex(l.color, '#16181D'), kind: l.arrow ? 'arrow' : 'pen', pts: [[X(a[0]), Y(a[1]), 1.5], [X(b[0]), Y(b[1]), 1.5]] }); }
   for (const t of plan.texts) p.texts.push({ id: uid('DT:'), text: t.text, x: X(t.x), y: Y(t.y + t.h * 0.8), size: Math.max(7, Math.min(18, t.sz * s)), color: '#16181D' });
   const parts = [p.boxes.length && `${p.boxes.length} box${p.boxes.length === 1 ? '' : 'es'}`, p.links.length && `${p.links.length} line${p.links.length === 1 ? '' : 's'} between them`,
     plan.lines.length && `${plan.lines.length} other line${plan.lines.length === 1 ? '' : 's'}`, plan.zones.length && `${plan.zones.length} area${plan.zones.length === 1 ? '' : 's'}`, plan.texts.length && `${plan.texts.length} text${plan.texts.length === 1 ? '' : 's'}`].filter(Boolean);

@@ -35,7 +35,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         await (await import('../office/newfile')).openDrawingPages(f.name.replace(/\.vsdx$/i, '.pdf'), pages);
         const P = await import('../formats/passport'), rep = P.newPassport(f, 'Visio drawing');
         rep.into = 'A drawing'; rep.imported.push(`${pages.length} page${pages.length === 1 ? '' : 's'}: ${pages.map(p => p.name).slice(0, 10).join(', ')}`, `${pages.reduce((n, p) => n + p.page.boxes.length, 0)} shapes and ${pages.reduce((n, p) => n + p.page.links.length, 0)} connectors`);
-        if (skipped) rep.left.push(`${skipped} pictures in EMF or TIFF`);
+        if (skipped) rep.left.push(`${skipped} pictures in EMF, TIFF or other formats this does not read`);
         rep.left.push(...visioNotes);
         if (visioNotes.length) toast(`${f.name}: not everything came in (${visioNotes.join('; ')}).`, 'bad');
         P.keepPassport(rep);
