@@ -14,6 +14,7 @@ import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
 import type { Finding } from '../print/doctor';
 import type { Coverage, InkPrices } from '../print/ink';
+import { MARKS } from '../ui/marks';
 
 const KEY = 'pdfbrick.print';
 const MM = 72 / 25.4;
@@ -167,7 +168,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
           <div class="pflags">${job.colored ? CHK('white', o.white, 'White paper (no page colour)') : ''}${CHK('cutGuides', o.cutGuides, 'Cutting guides')}${CHK('borders', o.borders, 'Borders')}</div>
           ${LINE('Header', `<input name="header" placeholder="Example: {file} · {date}" autocomplete="off">`)}
           ${LINE('Footer', `<input name="footer" placeholder="Example: Sheet {sheet} of {sheets}" autocomplete="off">`)}
-          ${LINE('Watermark', `<input name="watermark" placeholder="Example: CONFIDENTIAL" autocomplete="off">`)}
+          ${LINE('Watermark', `<input name="watermark" placeholder="Pick one or type your own" autocomplete="off">`)}
+          <div class="pwm" role="group" aria-label="Ready-made watermarks">${MARKS.map(([t, c]) => `<button type="button" class="pwmchip press" data-wm="${t}" style="--wm:${c}" aria-pressed="false">${t.charAt(0) + t.slice(1).toLowerCase()}</button>`).join('')}</div>
         </fieldset>
         <fieldset><legend>Quality</legend>
           ${LINE('Quality', SEL('quality', o.quality!, [['draft', 'Draft'], ['normal', 'Normal'], ['high', 'High']]))}
@@ -491,6 +493,15 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     // what the checks depend on: the pages and how they sit on the paper (not copies, printer or text marks)
     if (!['copies', 'duplex', 'collate', 'printer', 'header', 'footer', 'watermark', 'quality'].includes(n)) { clearTimeout(checkTimer); checkTimer = window.setTimeout(() => void check(), 900); }
   };
+  // a ready-made watermark fills the box (pressed again, it clears); the box typed by hand unpresses them
+  const wmBox = form.querySelector<HTMLInputElement>('[name="watermark"]')!;
+  const wmSync = () => form.querySelectorAll<HTMLElement>('[data-wm]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.wm === wmBox.value.trim().toUpperCase())));
+  form.querySelector('.pwm')!.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wm]'); if (!b) return;
+    wmBox.value = b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.wm!;
+    wmBox.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  wmBox.addEventListener('input', wmSync);
   form.addEventListener('input', changed);
   form.addEventListener('change', changed);
   wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-unskip]')) { o.skip = []; update(); void check(); } });
@@ -513,7 +524,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     const p = P.presets().find(x => x.name === v);
     if (!p) return;
     write({ ...p.opts, printer: p.printer });
-    update(); void check();
+    update(); wmSync(); void check();
   });
 
   // ---------------------------------------------------------------- finishing

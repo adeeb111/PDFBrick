@@ -5,6 +5,7 @@
 import { PDFDocument, PDFName, StandardFonts, rgb, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFFont, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import type { PrintOpts, Sheet } from '../app/print-layout';
 import { flattenForPrint } from './annots';
+import { markColour } from '../ui/marks';
 
 const INK = rgb(0, 0, 0), SOFT = rgb(0.55, 0.55, 0.55), LIGHT = rgb(0.78, 0.78, 0.78);
 
@@ -133,6 +134,6 @@ function texts(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFF
     const w = bold.widthOfTextAtSize(s, size2), a = Math.atan2(sh.h, sh.w);
     // centred along the sheet's diagonal
     const cx = sh.w / 2 - (Math.cos(a) * w) / 2 + (Math.sin(a) * size2) / 3, cy = sh.h / 2 - (Math.sin(a) * w) / 2 - (Math.cos(a) * size2) / 3;
-    page.drawText(s, { x: cx, y: cy, size: size2, font: bold, color: rgb(0.5, 0.5, 0.5), opacity: 0.18, rotate: degrees((a * 180) / Math.PI) });
+    page.drawText(s, { x: cx, y: cy, size: size2, font: bold, color: rgb(...markColour(o.watermark)), opacity: 0.18, rotate: degrees((a * 180) / Math.PI) });
   }
 }

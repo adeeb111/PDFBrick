@@ -1,7 +1,8 @@
 // Starting points. Work: a report, a step-by-step guide, an infographic, a dashboard, a clickable presentation, a
 // quote, a purchase order, a timesheet, an expense report, a project plan and a memo. Everyday: an invoice, a budget,
 // a weekly planner, a to-do list, a month calendar, a resume, a letter, meeting notes, a receipt, a grocery list, a
-// habit tracker, a cover letter, a certificate and a lesson plan. Each opens in the editor it belongs to (Write, Slides, Sheets), ready to change; sums are live formulas.
+// habit tracker, a cover letter, a certificate and a lesson plan. Posters and flyers (templates-posters.ts): an event
+// poster, a sale flyer, a notice, a lost sign, a menu, a workshop flyer, business cards and a folded card. Each opens in the editor it belongs to (Write, Slides, Sheets), ready to change; sums are live formulas.
 import { STYLES, tableHtml } from '../text/word';
 import type { DPage, DBox, DFrame } from '../draw/model';
 import { emptyPage } from '../draw/model';
@@ -40,8 +41,17 @@ export const TEMPLATES = [
   { id: 'expenses', group: 'Work', label: 'Expense report', where: 'Sheets', hint: 'Date, what, category and amount; totals by category' },
   { id: 'project', group: 'Work', label: 'Project plan', where: 'Sheets', hint: 'Tasks with owners, start and end dates, days and status' },
   { id: 'memo', group: 'Work', label: 'Memo', where: 'Write', hint: 'To, from, date, subject, then the point first' },
+  { id: 'poster-event', group: 'Posters and flyers', label: 'Event poster', where: 'Slides', hint: 'A big photo, the name, when and where' },
+  { id: 'flyer-sale', group: 'Posters and flyers', label: 'Sale flyer', where: 'Slides', hint: 'A big offer, a product photo and the dates' },
+  { id: 'notice', group: 'Posters and flyers', label: 'Notice', where: 'Slides', hint: 'For a building, office or school wall' },
+  { id: 'lost-sign', group: 'Posters and flyers', label: 'Lost sign', where: 'Slides', hint: 'A photo and tear-off strips with your number' },
+  { id: 'menu', group: 'Posters and flyers', label: 'Menu', where: 'Slides', hint: 'Sections, dishes and prices lined up' },
+  { id: 'workshop', group: 'Posters and flyers', label: 'Workshop flyer', where: 'Slides', hint: 'With a QR code to sign up' },
+  { id: 'business-cards', group: 'Posters and flyers', label: 'Business cards', where: 'Slides', hint: 'Ten to a sheet, ready to cut' },
+  { id: 'folded-card', group: 'Posters and flyers', label: 'Folded card', where: 'Slides', hint: 'Thank you or invitation, folded in half' },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]['id'];
+const POSTER_IDS = Object.fromEntries(TEMPLATES.filter(t => t.group === 'Posters and flyers').map(t => [t.id, true]));
 
 function reportHtml(): string {
   const t = document.createElement('template');
@@ -447,6 +457,13 @@ export async function useTemplate(t: TemplateId) {
   if (t === 'grocery') { await grocery(); toast('Grocery list: put an x in Got it as you shop.'); }
   if (t === 'habits') { await habits(); toast('Habit tracker: put an x on each day you kept a habit.'); }
   if (t === 'cover-letter') { await nf.newDocument(undefined, coverLetterHtml(), 'Cover letter.pdf'); toast(`Cover letter. ${tip}`); }
+  if (t in POSTER_IDS) {
+    const { POSTERS } = await import('./templates-posters'), d = POSTERS[t as keyof typeof POSTERS];
+    await nf.newPresentation(d.make(), d.size, `${d.name}.pdf`);
+    const { printActive } = await import('../app/print');
+    toast(`${d.name}: click any text to change it; paste a picture onto a photo spot.`, 'ok', { label: 'Print', run: () => void printActive() });
+    return;
+  }
   if (t === 'memo') { await nf.newDocument(undefined, memoHtml(), 'Memo.pdf'); toast(`Memo. ${tip}`); }
   if (t === 'lesson') { await nf.newDocument(undefined, lessonHtml(), 'Lesson plan.pdf'); toast(`Lesson plan. ${tip}`); }
   if (t === 'certificate') { await nf.newPresentation(certificate(), { w: 842, h: 595 }, 'Certificate.pdf'); toast('Certificate: click the name and the lines to change them; Save as › PDF to print.'); }
@@ -475,7 +492,7 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
   const item = (id: string, label: string, hint: string, where: string) => `<button class="pitem" data-tpl="${id}"><b>${label}</b><small>${hint}. Opens in ${where}.</small></button>`;
   const sections = [
     ...[...new Set(mine.map(t => t.group))].map(g => [g, mine.filter(t => t.group === g)] as const),
-    ...(['Everyday', 'Work'] as const).map(g => [g, TEMPLATES.filter(t => t.group === g && fits(t))] as const),
+    ...(['Everyday', 'Posters and flyers', 'Work'] as const).map(g => [g, TEMPLATES.filter(t => t.group === g && fits(t))] as const),
     ['Diagrams', general.filter(fits)] as const,
   ].filter(([, ts]) => ts.length);
   const radios = (cls: string, label: string, opts: [string, string, boolean][]) => `<div class="${cls}" role="radiogroup" aria-label="${label}">${opts.map(([v, l, c]) => `<button role="radio" aria-checked="${c}" tabindex="${c ? 0 : -1}" data-v="${v}">${l}</button>`).join('')}</div>`;

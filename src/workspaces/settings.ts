@@ -1,11 +1,12 @@
 import { state, refresh } from '../app/state';
 import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, type Prefs } from '../ui/settings';
 import { icons } from '../ui/icons';
-import { VIEWS, viewOf, switchView, resetView, changed } from '../ui/views';
+import { VIEWS, viewOf, switchView, resetView, changed, VIEW_ICON } from '../ui/views';
 import { toast } from '../app/dom';
 import { controller } from '../app/state';
 import { SHORTCUTS } from '../app/shortcuts';
 import { OCR_LANGS } from '../tools/optimize/ocr-langs';
+import { row } from '../ui/rows';
 
 let root: HTMLElement;
 // one page, read top to bottom; the list on the left goes to each part
@@ -97,7 +98,7 @@ function draw() {
 
       <h1 class="packs-h" id="set-view">View</h1>
       <p class="hint packs-hint">What PDFBrick puts first for the work you do: its packs, and the order of the start tiles and tabs. Nothing in the core is hidden. Also at the top of the window.</p>
-      <div class="viewcards" role="radiogroup" aria-label="View">${VIEWS.map(v => `<button role="radio" class="viewcard" data-setview="${v.id}" aria-checked="${v.id === state.prefs.view}"><b>${v.name}</b><span>${v.hint}</span></button>`).join('')}</div>
+      <div class="viewcards" role="radiogroup" aria-label="View">${VIEWS.map(v => `<button role="radio" class="viewcard" data-setview="${v.id}" aria-checked="${v.id === state.prefs.view}">${row(VIEW_ICON[v.id] ?? 'everyday', v.name, v.hint)}</button>`).join('')}</div>
       <h1 class="packs-h">Packs for your work</h1>
       <p class="hint packs-hint">Everything else in PDFBrick is the same for everyone. Packs add tools for one kind of work; turn on the ones you use. Changes here are kept with the ${viewOf(state.prefs.view).name} view.${changed(state.prefs) ? ' <button class="lnk" data-viewreset>Put them back as this view starts</button>' : ''}</p>
       <div class="packs">${PACKS.map(k => `<div class="pack"><div><p class="lbl">${k.label}</p><p class="hint">${k.hint}</p></div>

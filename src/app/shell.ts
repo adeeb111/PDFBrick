@@ -13,11 +13,10 @@ import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
 import { mountStart } from './start';
 import { applyPrefs, savePrefs, isDark, PACKS } from '../ui/settings';
-import { VIEWS, viewOf, switchView } from '../ui/views';
+import { VIEWS, VIEW_ICON, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
-const VIEW_ICON: Record<string, string> = { everything: 'everything', everyday: 'everyday', office: 'office', engineer: 'network', developer: 'code', research: 'research', creator: 'media' };
 
 const TABS: { id: Workspace; label: string }[] = [
   { id: 'home', label: 'Home' }, { id: 'edit', label: 'Edit' }, { id: 'draw', label: 'Draw' },

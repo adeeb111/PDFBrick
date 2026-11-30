@@ -3,6 +3,7 @@
 import { hooks } from '../app/hooks';
 import { GLYPH } from '../draw/glyphs';
 import { deviceGroups, deviceName as nameOf, viewHasFewer } from '../draw/device-sets';
+import { row } from '../ui/rows';
 const deviceName = (id: string) => nameOf(id, state.prefs);
 import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
@@ -85,17 +86,17 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="picture" title="Insert a picture or icon (or paste one)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button>
       <button class="tool press" data-act="chart" title="Chart from Excel: pick a spreadsheet, the cells and the kind of chart"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>Chart</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>Templates</button>
-        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}"><b>${t.label}</b><span>${t.hint}</span></button>`).join('')}<button role="menuitem" data-pack="dev" data-mermaid><b>From Mermaid text…</b><span>A flowchart (graph TD) becomes boxes and links</span></button>${kitMenu()}</div></div>
+        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}">${row(t.icon, t.label, t.hint)}</button>`).join('')}<button role="menuitem" data-pack="dev" data-mermaid>${row('code', 'From Mermaid text…', 'A flowchart becomes boxes and links')}</button>${kitMenu()}</div></div>
       <div class="menuwrap"><button class="tool press" data-act="menu-bricks" aria-haspopup="menu" aria-expanded="false" title="Your saved bricks: draw once, use on any page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>Bricks</button>
         <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
       <div class="sep"></div>
       <button class="tool press" data-act="blank">${icons.plus}Blank page</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-export" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>Export</button>
         <div class="menu" role="menu" data-menu="export" hidden>
-          <button role="menuitem" data-export="svg"><b>SVG picture</b><span>Sharp at any size</span></button>
-          <button role="menuitem" data-export="png"><b>PNG picture</b><span>For chat and email</span></button>
-          <button role="menuitem" data-export="drawio"><b>draw.io file</b><span>Opens in diagrams.net and Visio importers</span></button>
-          <button role="menuitem" data-look><b>Picture in a look…</b><span>Pencil, Whiteboard, Blueprint, Chalkboard and more</span></button></div></div>
+          <button role="menuitem" data-export="svg">${row('picture', 'SVG picture', 'Sharp at any size')}</button>
+          <button role="menuitem" data-export="png">${row('picture', 'PNG picture', 'For chat and email')}</button>
+          <button role="menuitem" data-export="drawio">${row('project', 'draw.io file', 'Opens in diagrams.net')}</button>
+          <button role="menuitem" data-look>${row('draw', 'Picture in a look…', 'Pencil, whiteboard, blueprint')}</button></div></div>
       <button class="tool press" data-act="present" title="Present this page (Tab hides notes, arrows change page, Esc ends)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>Present</button>
     </div>
     <div class="body">
