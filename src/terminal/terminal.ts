@@ -14,7 +14,9 @@ import { parseSed, regexMatches, commonStart } from './parse';
 import { replaceInPage } from '../text/replace';
 import { Shell, BUILTINS, ShError, shellEscape, shellUnescape, type Io, type AppCmd } from './sh';
 import './builtins';
-import { Folders, type OpenFiles } from './vfs';
+import { Folders, type OpenFiles, type Mounted } from './vfs';
+import { mounts, mountNamed, listMount, readMount, writeMount } from './mounts';
+import { registerToolCommands, flagsFor } from './toolcmds';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
 type Layout = { dock: 'bottom' | 'right'; h: number; w: number; split: boolean };
@@ -62,7 +64,16 @@ const openFiles: OpenFiles = {
   dirty(name) { const id = fileNames().get(name); return !!id && (controller.isDirty(id) || drawings.isDirty(id)); },
 };
 // a save the computer will not keep throws, so the change is undone and the command says so
-const fs = new Folders(openFiles, data => { localStorage.setItem(FKEY, data); });
+/** A PDF in a mounted folder, as its pages' text (like /files), so grep and wc work on it. */
+const pdfText = (b: Uint8Array) => renderer.withDoc(b, async (e, doc) => { const out: string[] = []; for (const p of doc.pages.slice(0, 500)) out.push((await e.getPageTextRuns(doc, p).toPromise()).runs.map(r => r.text).join(' ').replace(/\s+$/, '') + '\n'); return out.join('\f'); });
+const mounted: Mounted = {
+  names: () => mounts().map(m => m.name),
+  async files(name) { const m = mountNamed(name); if (!m) return null; try { return (await listMount(m)).map(f => f.name); } catch { return null; } },
+  async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b) : new TextDecoder().decode(b); } catch { return null; } },
+  async write(name, file, text) { const m = mountNamed(name); return m ? writeMount(m, file, new TextEncoder().encode(text)) : null; },
+  writable: name => !!mountNamed(name)?.write,
+};
+const fs = new Folders(openFiles, data => { localStorage.setItem(FKEY, data); }, mounted);
 try { fs.load(localStorage.getItem(FKEY)); } catch { /* none */ }
 if (!fs.home.size || !fs.home.has('/home/readme.txt')) void fs.write('/home/readme.txt', 'This is ~, the Terminal\'s own folder. Files you make here stay on this computer.\n/files holds the open documents as text (read-only).\nTry:  ls /files   grep -i total /files/*   help\n');
 
@@ -92,12 +103,15 @@ def('open', 'open [name]', 'Shows an open file, or chooses files to open.', asyn
   if (!a.length) { const { openFiles: pick } = await import('../app/actions'); await pick(); return 0; }
   const [id] = docsNamed(a, sh); const { switchDoc } = await import('../app/actions'); switchDoc(id); io.out(`showing ${controller.get(id).name}\n`); return 0;
 });
-def('info', 'info [file]', 'Name, pages, size and whether it is saved.', async (a, io, sh) => {
+def('info', 'info [file] [--json]', 'Name, pages, size and whether it is saved (--json: one line of JSON each, for scripts).', async (a, io, sh) => {
+  const json = a.includes('--json'); a = a.filter(x => x !== '--json');
+  if (json) { for (const id of a.length ? docsNamed(a, sh) : [active()]) { const d = controller.get(id), r = controller.current(id); io.out(JSON.stringify({ name: d.name, pages: r.pageCount, bytes: r.bytes.length, saved: !(controller.isDirty(id) || drawings.isDirty(id)) }) + '\n'); } return 0; }
   for (const id of a.length ? docsNamed(a, sh) : [active()]) { const d = controller.get(id), r = controller.current(id); io.out(`${d.name}\n  ${plural(r.pageCount, 'page')}, ${(r.bytes.length / 1048576).toFixed(2)} MB, ${controller.isDirty(id) || drawings.isDirty(id) ? 'not saved' : 'saved'}\n`); }
   return 0;
 });
-def('pages', 'pages', 'How many pages the file in view has, and their size.', async (_a, io) => {
+def('pages', 'pages [--json]', 'How many pages the file in view has, and their size (--json: each page\'s size in mm and turn).', async (a, io) => {
   const id = active(), r = controller.current(id), l = await renderer.sync(id, r.id, r.bytes), sizes = new Map<string, number>();
+  if (a.includes('--json')) { l.doc.pages.forEach((p, i) => io.out(JSON.stringify({ page: i + 1, width_mm: Math.round(p.size.width / 72 * 254) / 10, height_mm: Math.round(p.size.height / 72 * 254) / 10, rotation: p.rotation * 90 }) + '\n')); return 0; }
   for (const p of l.doc.pages) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
   io.out(`${plural(r.pageCount, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}\n`); return 0;
 });
@@ -204,11 +218,15 @@ def('seddoc', '', '', async (a, io) => {
   io.err(inPdf ? `found ${plural(inPdf, 'match')} in the PDF's own text; that text is changed a line at a time in Edit (click a line and type)\n` : 'not found\n');
   return 1;
 });
+// every tool by name, run, tools, mount and umount (toolcmds.ts); after the commands above, so they keep their names
+registerToolCommands(def, name => name in app, fileNames, () => state.activeDoc);
 
 // ---------------------------------------------------------------- panel
 interface Pane { el: HTMLElement; sh: Shell; out: HTMLElement; input: HTMLInputElement; busy: boolean; hpos: number }
 let panel: HTMLElement | null = null;
 const panes: Pane[] = [];
+/** A dim line in the Terminal, if it is open (the command a window just did). */
+export function note(text: string) { const p = panes[0]; if (p) write(p, `# ${text}\n`, 'dim'); }
 
 const promptLine = (sh: Shell) => `${sh.cwd === '/home' ? '~' : sh.cwd.replace(/^\/home\//, '~/')}$`;
 const ICON = {
@@ -341,7 +359,9 @@ async function complete(p: Pane) {
   const m = /(^|[\s|;&(<>])((?:\\.|[^\s|;&()<>"'\\])*)$/.exec(v)!; const word = m[2], before = v.slice(0, v.length - word.length);
   const typed = shellUnescape(word), first = !/\S/.test(before.replace(/.*[|;&(]/, ''));
   let pool: string[];
+  const cmdWord = before.replace(/.*[|;&(]/, '').trim().split(/\s+/)[0] ?? '';
   if (first && !word.includes('/')) pool = [...new Set([...Object.keys(BUILTINS), ...Object.keys(app).filter(k => app[k].help), ...p.sh.funcs.keys(), ...p.sh.aliases.keys()])];
+  else if (word.startsWith('--')) pool = await flagsFor(cmdWord === 'run' ? before.trim().split(/\s+/)[1] ?? '' : cmdWord, state.activeDoc);
   else {
     const cut = typed.lastIndexOf('/'), dir = cut >= 0 ? typed.slice(0, cut + 1) : '';
     const names = (await p.sh.fs.list(p.sh.path(dir || '.'))) ?? [];

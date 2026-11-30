@@ -59,7 +59,10 @@ export function removeWatch(flowId: string) {
   store(rest);
   if (!rest.length) stop();
   // the desktop app forgets folders no other watch uses, so they can no longer be read or written
-  if (gone) for (const d of [gone.inDir, gone.outDir]) if (!rest.some(r => norm(r.inDir) === norm(d) || norm(r.outDir) === norm(d))) void invoke('forget_watch_folder', { path: d }).catch(() => undefined);
+  // (nor one the Terminal has mounted: terminal/mounts.ts)
+  if (gone) void import('../terminal/mounts').then(({ mountedPath }) => {
+    for (const d of [gone.inDir, gone.outDir]) if (!rest.some(r => norm(r.inDir) === norm(d) || norm(r.outDir) === norm(d)) && !mountedPath(d)) void invoke('forget_watch_folder', { path: d }).catch(() => undefined);
+  });
 }
 
 export function start() {

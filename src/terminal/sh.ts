@@ -26,6 +26,21 @@ export interface Io { stdin: string | null; out(s: string): void; err(s: string)
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
 
 export class ShError extends Error {}
+
+/** The nearest name, for "Did you mean…?": at most two letters off (one for short names), else none. */
+export function closest(word: string, names: string[]): string | null {
+  const w = word.toLowerCase(); let best: string | null = null, bestD = w.length <= 4 ? 2 : 3;
+  for (const n of new Set(names)) {
+    const x = n.toLowerCase(); if (Math.abs(x.length - w.length) >= bestD) continue;
+    const row = Array.from({ length: x.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= w.length; i++) {
+      let prev = row[0]; row[0] = i;
+      for (let j = 1; j <= x.length; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (w[i - 1] === x[j - 1] ? 0 : 1)); prev = t; }
+    }
+    if (row[x.length] < bestD) { bestD = row[x.length]; best = n; }
+  }
+  return best;
+}
 class Exit { constructor(public code: number) {} }
 class Flow { constructor(public kind: 'break' | 'continue' | 'return', public n = 1, public code = 0) {} }
 
@@ -370,7 +385,8 @@ export class Shell {
     if (b) { try { return await b(args, io, this); } catch (e) { if (e instanceof Exit || e instanceof Flow || (e instanceof ShError && /^(\^C|stopped)/.test(e.message))) throw e; io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
     const a = this.app[name];
     if (a) { try { return await a.cmd(args, io, this); } catch (e) { io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
-    io.err(`${name}: command not found. Type help to see the commands.\n`);
+    const near = closest(name, [...Object.keys(BUILTINS), ...Object.keys(this.app), ...this.funcs.keys()]);
+    io.err(`${name}: command not found.${near ? ` Did you mean ${near}?` : ''} Type help to see the commands.\n`);
     return 127;
   }
 

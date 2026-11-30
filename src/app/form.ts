@@ -82,13 +82,18 @@ export function parsePages(s: string, total: number): number[] {
 // that answer later, so code reading the answer at once always saw "yes" (an unsaved file closed without asking).
 // tests/no-window-dialogs.test.ts keeps them out.
 const firstSentence = (s: string) => { const m = /^(.{8,90}?[.?!])\s+([\s\S]+)$/.exec(s.trim()); return m ? [m[1], m[2]] : [s.trim(), '']; };
+/** A tool run without its window (terminal/unattended.ts): questions are answered here instead of shown. */
+let unattended: { yes: boolean; say(q: string): void; no(): void } | null = null;
+export function unattendedAnswers(u: typeof unattended) { unattended = u; }
 /** Yes or no in the app's own dialog. The first sentence is the title, the rest the text under it. */
 export async function ask(question: string, ok = 'OK'): Promise<boolean> {
+  if (unattended) { unattended.say(question); if (!unattended.yes) unattended.no(); return unattended.yes; }
   const [title, rest] = firstSentence(question);
   return !!(await askForm(title, [], ok, rest));
 }
 /** One line of text in the app's own dialog; null when cancelled. */
 export async function askText(label: string, value = ''): Promise<string | null> {
+  if (unattended) { unattended.say(`${label} (cannot be typed here)`); unattended.no(); return null; }
   const v = await askForm(label, [{ k: 'text', id: 'v', label, value }], 'OK');
   return v ? String(v.v ?? '') : null;
 }

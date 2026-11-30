@@ -115,8 +115,9 @@ export function switchDoc(id: string) {
   refresh('chrome', 'doc', 'search', 'status');
 }
 
-export async function closeDoc(id: string) {
-  if ((controller.isDirty(id) || drawings.isDirty(id)) && !await ask(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
+/** force: no question (a copy the Terminal made for a moment, closed again). */
+export async function closeDoc(id: string, force = false) {
+  if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
   controller.close(id);
   drawings.close(id);
   savedAt.delete(id);
@@ -244,10 +245,16 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
   });
 }
 
-function context(): ToolContext {
+function context(toolId?: string): ToolContext {
   return {
     controller, docId: state.activeDoc, selection: state.selection, currentPage: state.currentPage,
-    pickPdfs, askNumber, download, toast, form: askForm, pickFiles, saveFiles, report, renderer,
+    pickPdfs, askNumber, download, toast, pickFiles, saveFiles, report, renderer,
+    // with the Terminal open, a window's settings are also shown as the command that does the same (learn by doing)
+    async form(title, fields, ok, intro) {
+      const v = await askForm(title, fields, ok, intro);
+      if (v && toolId && document.querySelector('.term-head')) void import('../terminal/unattended').then(u => import('../terminal/terminal').then(t => t.note(`same as: ${u.commandFor(toolId, fields, v)}`)));
+      return v;
+    },
     goto: ws => { state.workspace = ws; refresh('chrome', 'workspace', 'status'); },
     docName: () => (state.activeDoc ? controller.get(state.activeDoc).name : 'document.pdf'),
     openAsNew: async (name, bytes) => openFiles([{ name, bytes }]).then(() => { const d = controller.list().at(-1); if (d) controller.get(d.id).savedRevisionId = null; }),
@@ -287,7 +294,7 @@ export async function runTool(id: string, op?: Operation) {
     state.recentTools = [id, ...state.recentTools.filter(x => x !== id)].slice(0, 5);
     saveUi();
     const mod = await def.load();
-    await mod.run(context());
+    await mod.run(context(id));
   } catch (e) {
     toast((e as Error).message, 'bad');
   }
