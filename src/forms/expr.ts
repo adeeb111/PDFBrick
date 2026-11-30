@@ -128,9 +128,18 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
 
 /** Works out every calculated field, in an order where each one's inputs come first. A loop (A uses B, B uses A)
  *  is reported, not run. */
+/** Limits for formulas that come inside a PDF from anyone: enough for any real form, small enough that a crafted file
+ *  cannot freeze the app or run it out of stack. */
+export const LIMITS = { formulas: 500, length: 2000 };
+
 export function calculate(formulas: Record<string, string>, values: Record<string, string>): { values: Record<string, string>; errors: Record<string, string> } {
   const out = { ...values }, errors: Record<string, string> = {}, trees = new Map<string, Node>();
-  for (const [f, src] of Object.entries(formulas)) { try { trees.set(f, parse(src)); } catch (e) { errors[f] = (e as Error).message; } }
+  for (const [n, [f, src]] of Object.entries(formulas).entries()) {
+    if (n >= LIMITS.formulas) { errors[f] = `Not worked out: this form has more than ${LIMITS.formulas} formulas.`; continue; }
+    if (src.length > LIMITS.length) { errors[f] = `Too long to work out (over ${LIMITS.length} characters).`; continue; }
+    /* very deep brackets run the parser out of stack; that is an error for this field, not a crash */
+    try { trees.set(f, parse(src)); } catch (e) { errors[f] = e instanceof RangeError ? 'Too deeply nested to work out.' : (e as Error).message; }
+  }
   const order: string[] = [], state = new Map<string, 1 | 2>();
   const visit = (f: string, path: string[]) => {
     if (state.get(f) === 2 || !trees.has(f)) return;

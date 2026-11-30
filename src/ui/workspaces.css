@@ -1310,6 +1310,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .slist li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .slist li span { color: var(--muted); font-size: 12px; }
 /* collected passages */
+.cprivate { margin: 0 0 10px; font-size: 12px; }
 .cgroup h3 { margin: 6px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .cgroup h3 span { margin-left: 6px; font-weight: 400; color: var(--muted); }
 .clip { padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
@@ -1441,3 +1442,11 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .capregion canvas { position: absolute; inset: 0; opacity: .75; }
 .capregion .caphint { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, .75); color: #FFF; font-size: 13px; pointer-events: none; }
 .capregion .capsel { position: absolute; border: 2px solid #4C8DFF; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); pointer-events: none; }
+
+/* Studios picker on the start screen: one line each, no cards */
+.studiosdlg { width: min(520px, 94vw); }
+.stlist { list-style: none; margin: 8px 0 12px; padding: 0; }
+.stitem { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.stitem:hover, .stitem:focus-visible { background: var(--hover, rgba(0,0,0,.05)); }
+.stitem b { font-weight: 600; font-size: 14px; }
+.stitem span { font-size: 12.5px; color: var(--muted); }

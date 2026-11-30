@@ -614,11 +614,15 @@ async function showQueue(printer: string) {
   wrap.innerHTML = `<div class="dialog pqueue" role="dialog" aria-modal="true" aria-label="Print queue"><h2>${esc(printer)}</h2><ul class="pjobs"><li class="hint">Reading the queue…</li></ul><div class="row"><button type="button" class="secondary press" data-r>Refresh</button><button type="button" class="primary press" data-c>Close</button></div></div>`;
   document.body.append(wrap);
   const ul = wrap.querySelector('.pjobs')!;
+  let busy = false;
   const fill = async () => {
+    /* the 3-second refresh never overlaps a slow read (a network printer) */
+    if (busy) return; busy = true;
     try {
       const list = await jobs(printer);
       ul.innerHTML = list.length ? list.map(j => `<li><div><b>${esc(j.document || 'Untitled')}</b><span>${esc(j.status)}${j.pages ? ` · ${j.printed} of ${j.pages} pages` : ''}</span></div>${j.mine ? `<button type="button" class="secondary press sm" data-cancel="${j.id}">Cancel</button>` : ''}</li>`).join('') : '<li class="hint">Nothing waiting.</li>';
     } catch (e) { ul.innerHTML = `<li class="hint">${esc((e as Error).message ?? e)}</li>`; }
+    finally { busy = false; }
   };
   const close = () => { clearInterval(t); wrap.remove(); removeEventListener('keydown', keys, true); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
@@ -628,7 +632,7 @@ async function showQueue(printer: string) {
     if (t2 === wrap || t2.closest('[data-c]')) { close(); return; }
     if (t2.closest('[data-r]')) { void fill(); return; }
     const c = t2.closest<HTMLElement>('[data-cancel]');
-    if (c) { c.setAttribute('disabled', ''); try { await cancelJob(printer, Number(c.dataset.cancel)); toast('Job cancelled.'); } catch (err) { toast(String((err as Error).message ?? err), 'bad'); } void fill(); }
+    if (c) { c.setAttribute('disabled', ''); try { await cancelJob(printer, Number(c.dataset.cancel)); toast('Cancelled. A page already at the printer may still come out.'); } catch (err) { toast(String((err as Error).message ?? err), 'bad'); } void fill(); }
   });
   const t = setInterval(() => void fill(), 3000);
   await fill();

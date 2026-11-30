@@ -108,6 +108,32 @@ mod win {
 
     fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() }
 
+    /// A buffer for Windows to fill with structs: u64-backed so the structs read from it are properly aligned (a plain
+    /// byte vector is not, and reading a JOB_INFO_1W out of one is undefined behaviour).
+    struct Aligned(Vec<u64>, usize);
+    impl Aligned {
+        fn new(bytes: u32) -> Self { Aligned(vec![0u64; (bytes as usize).div_ceil(8).max(1)], bytes as usize) }
+        fn bytes(&mut self) -> &mut [u8] { unsafe { std::slice::from_raw_parts_mut(self.0.as_mut_ptr() as *mut u8, self.1) } }
+        fn ptr(&self) -> *const u8 { self.0.as_ptr() as *const u8 }
+    }
+
+    /// Calls an Enum*W function that is asked for its size first, again with a bigger buffer if the list grew in between
+    /// (a job was added to the queue, a printer connected).
+    fn enumerate(mut call: impl FnMut(Option<&mut [u8]>, &mut u32, &mut u32) -> windows::core::Result<()>) -> Result<(Aligned, u32), String> {
+        let (mut need, mut count) = (0u32, 0u32);
+        let _ = call(None, &mut need, &mut count);
+        for _ in 0..4 {
+            if need == 0 { return Ok((Aligned::new(0), 0)); }
+            let mut buf = Aligned::new(need + 1024);
+            match call(Some(buf.bytes()), &mut need, &mut count) {
+                Ok(()) => return Ok((buf, count)),
+                Err(e) if e.code() == windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER.to_hresult() => continue,
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Err("The list kept changing while it was being read. Try again.".into())
+    }
+
     unsafe fn read(p: PWSTR) -> String { if p.is_null() { String::new() } else { p.to_string().unwrap_or_default() } }
 
     fn default_name() -> String {
@@ -143,12 +169,8 @@ mod win {
 
     pub fn printers() -> Result<Vec<Printer>, String> {
         let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
-        let (mut need, mut count) = (0u32, 0u32);
-        unsafe { let _ = EnumPrintersW(flags, PCWSTR::null(), 4, None, &mut need, &mut count); }
-        if need == 0 { return Ok(vec![]); }
-        let mut buf = vec![0u8; need as usize];
-        unsafe { EnumPrintersW(flags, PCWSTR::null(), 4, Some(&mut buf), &mut need, &mut count).map_err(|e| e.to_string())?; }
-        let infos = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const PRINTER_INFO_4W, count as usize) };
+        let (buf, count) = enumerate(|b, need, count| unsafe { EnumPrintersW(flags, PCWSTR::null(), 4, b, need, count) })?;
+        let infos = unsafe { std::slice::from_raw_parts(buf.ptr() as *const PRINTER_INFO_4W, count as usize) };
         let def = default_name();
         let mut out = vec![];
         for info in infos {
@@ -189,13 +211,9 @@ mod win {
 
     pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
         let h = open(printer)?;
-        let (mut need, mut count) = (0u32, 0u32);
-        unsafe { let _ = EnumJobsW(h.0, 0, 256, 1, None, &mut need, &mut count); }
-        if need == 0 { return Ok(vec![]); }
-        let mut buf = vec![0u8; need as usize];
-        unsafe { EnumJobsW(h.0, 0, 256, 1, Some(&mut buf), &mut need, &mut count).map_err(|e| e.to_string())?; }
+        let (buf, count) = enumerate(|b, need, count| unsafe { EnumJobsW(h.0, 0, 256, 1, b, need, count) })?;
         let me = std::env::var("USERNAME").unwrap_or_default().to_lowercase();
-        let list = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const JOB_INFO_1W, count as usize) };
+        let list = unsafe { std::slice::from_raw_parts(buf.ptr() as *const JOB_INFO_1W, count as usize) };
         Ok(list.iter().map(|j| unsafe { Job {
             id: j.JobId,
             document: read(j.pDocument),
@@ -210,7 +228,10 @@ mod win {
     pub fn cancel(printer: &str, id: u32) -> Result<(), String> {
         let h = open(printer)?;
         let ok = unsafe { SetJobW(h.0, id, 0, None, JOB_CONTROL_DELETE) };
-        if ok.as_bool() { Ok(()) } else { Err("Windows did not let this job be cancelled (it may belong to someone else, or have finished).".into()) }
+        if ok.as_bool() { return Ok(()); }
+        // a job that finished (or was cancelled elsewhere) while the list was open is not an error
+        if jobs(printer).map(|l| !l.iter().any(|j| j.id == id)).unwrap_or(false) { return Ok(()); }
+        Err("Windows did not let this job be cancelled. It may belong to someone else; the printer's manager can cancel it.".into())
     }
 
     pub async fn print(app: tauri::AppHandle, bytes: Vec<u8>, s: Settings) -> Result<String, String> {

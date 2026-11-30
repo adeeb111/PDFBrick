@@ -2,9 +2,10 @@
 // collections and a small cover. Files stay where they are; the library only remembers them (and, in the desktop
 // app, where they are, so a book opens again with one click).
 import { controller, renderer } from '../app/state';
-import { all, put, remove, keysFor, findBook, type Book } from './store';
+import { all, put, change, remove, keysFor, findBook, placeFrom, type Book } from './store';
 
-interface Session { book: Book | null; ready: Promise<Book | null>; timer: number; lastMove: number }
+/** `known`: the library had this book before this session, so its saved place (even page 1) is the real one. */
+interface Session { book: Book | null; ready: Promise<Book | null>; timer: number; lastMove: number; known: boolean }
 const sessions = new Map<string, Session>();
 const ACTIVE = 5 * 60_000; /* page turns closer together than this count as reading time */
 
@@ -12,7 +13,7 @@ const ACTIVE = 5 * 60_000; /* page turns closer together than this count as read
 export function session(docId: string): Promise<Book | null> {
   const had = sessions.get(docId);
   if (had) return had.ready;
-  const s: Session = { book: null, ready: Promise.resolve(null), timer: 0, lastMove: Date.now() };
+  const s: Session = { book: null, ready: Promise.resolve(null), timer: 0, lastMove: Date.now(), known: false };
   s.ready = (async () => {
     const d = controller.list().find(x => x.id === docId); if (!d) return null;
     // the bytes as opened, so highlighting and saving while reading do not make it a different book
@@ -21,6 +22,7 @@ export function session(docId: string): Promise<Book | null> {
     const { pathOf } = await import('../app/actions');
     let b = await findBook(keys);
     const now = Date.now();
+    s.known = !!b;
     if (!b) b = { fid: keys[0], keys, name: d.name, pages: first.pageCount, page: 0, furthest: 0, opened: now, updated: now, minutes: 0, collections: [] };
     else b = { ...b, keys: [...new Set([...b.keys, ...keys])], name: d.name, pages: first.pageCount, opened: now };
     b.path = pathOf(docId) ?? b.path;
@@ -43,7 +45,7 @@ async function cover(docId: string, b: Book) {
     const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
     c.getContext('2d')!.drawImage(img, 0, 0);
     b.cover = c.toDataURL('image/jpeg', 0.7);
-    await put('books', b);
+    await update(b.fid, { cover: b.cover });
   } catch { /* a shelf without a cover */ }
 }
 
@@ -57,23 +59,35 @@ export function remember(docId: string, page: number, sentence?: number) {
   const gap = now - s.lastMove; s.lastMove = now;
   s.timer = window.setTimeout(async () => {
     const b = s.book ?? await s.ready; if (!b) return;
-    const moved = page !== b.page;
-    b.page = Math.max(0, page);
-    if (sentence !== undefined) b.sentence = sentence; else if (moved) delete b.sentence;
-    b.furthest = Math.max(b.furthest, page);
-    if (gap < ACTIVE) b.minutes += gap / 60_000;
-    b.updated = now;
-    await put('books', b);
+    // changed in one transaction against the stored record, so a collection or favourite set in the library
+    // meanwhile is kept
+    const saved = await change<Book>('books', b.fid, cur => {
+      const x = { ...(cur ?? b) };
+      const moved = page !== x.page;
+      x.page = Math.max(0, page);
+      if (sentence !== undefined) x.sentence = sentence; else if (moved) delete x.sentence;
+      x.furthest = Math.max(x.furthest, page);
+      if (gap < ACTIVE) x.minutes += gap / 60_000;
+      x.updated = now;
+      return x;
+    });
+    if (saved) s.book = saved;
+    s.known = true;
   }, 500);
 }
 
 export async function placeOf(docId: string): Promise<{ page: number; sentence?: number } | null> {
   const b = await session(docId);
-  return b && b.page > 0 ? { page: b.page, sentence: b.sentence } : null;
+  return placeFrom(b, !!sessions.get(docId)?.known);
 }
 
 export const books = () => all<Book>('books');
-export async function update(b: Book) { await put('books', b); }
+/** Changes some of a book's fields without touching the rest (a page turn saved meanwhile is kept). */
+export async function update(fid: string, patch: Partial<Book>) {
+  const saved = await change<Book>('books', fid, cur => cur && { ...cur, ...patch });
+  if (saved) for (const s of sessions.values()) if (s.book?.fid === fid) s.book = saved;
+  return saved;
+}
 export async function forgetBook(fid: string) { await remove('books', fid); }
 /** A closed document: a save still waiting on its timer goes ahead. */
 export function forgetSession(docId: string) { sessions.delete(docId); }

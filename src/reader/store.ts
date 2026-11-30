@@ -63,9 +63,37 @@ export async function put<T>(store: Store, v: T): Promise<boolean> {
     t.oncomplete = () => res(true); t.onerror = () => res(false); t.onabort = () => res(false);
   });
 }
+/** Reads a record, changes it and writes it back in one transaction, so two writers (a page turn and a collection
+ *  edit, or two windows) never overwrite each other's fields with an old copy. */
+export async function change<T>(store: Store, key: string, fn: (v: T | undefined) => T | undefined): Promise<T | undefined> {
+  const d = await db(); if (!d) return undefined;
+  return new Promise(res => {
+    const t = d.transaction(store, 'readwrite'), os = t.objectStore(store);
+    let out: T | undefined;
+    const r = os.get(key);
+    r.onsuccess = () => {
+      const was = valid[store](r.result) ? r.result as T : undefined;
+      out = fn(was);
+      if (out !== undefined) os.put(out);
+    };
+    t.oncomplete = () => res(out); t.onerror = () => res(undefined); t.onabort = () => res(undefined);
+  });
+}
 export async function remove(store: Store, key: string): Promise<void> {
   const d = await db(); if (!d) return;
   await new Promise<void>(res => { const t = d.transaction(store, 'readwrite'); t.objectStore(store).delete(key); t.oncomplete = () => res(); t.onerror = () => res(); });
+}
+
+/** Where to open a book. A book the library already knew answers with its own place, page 1 (0) included; only a
+ *  book it has never seen (and has not moved in yet) falls back to places saved before the library existed. */
+export function placeFrom(b: Book | null, known: boolean): { page: number; sentence?: number } | null {
+  return b && (known || b.page > 0) ? { page: b.page, sentence: b.sentence } : null;
+}
+
+/** Empties one store (the person's own "remove all"). */
+export async function clear(store: Store): Promise<void> {
+  const d = await db(); if (!d) return;
+  await new Promise<void>(res => { const t = d.transaction(store, 'readwrite'); t.objectStore(store).clear(); t.oncomplete = () => res(); t.onerror = () => res(); });
 }
 
 /** The keys a file can be found by, strongest first: its permanent PDF ID, a fingerprint of its bytes, name and

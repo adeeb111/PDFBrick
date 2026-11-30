@@ -84,12 +84,12 @@ export async function showLibrary() {
     const card = t.closest<HTMLElement>('[data-fid]'), b = card && list.find(x => x.fid === card.dataset.fid);
     if (!b) return;
     if (t.closest('[data-open]')) { close(); await openBook(b); return; }
-    if (t.closest('[data-fav]')) { b.fav = !b.fav; await update(b); draw(); return; }
+    if (t.closest('[data-fav]')) { b.fav = !b.fav; await update(b.fid, { fav: b.fav }); draw(); return; }
     if (t.closest('[data-col]')) {
       const v = prompt('Collections for this book, separated by commas (for example: Networking, Exam prep)', b.collections.join(', '));
       if (v === null) return;
       b.collections = [...new Set(v.split(',').map(s => s.trim()).filter(Boolean).map(s => s.slice(0, 40)))].slice(0, 12);
-      await update(b); draw(); return;
+      await update(b.fid, { collections: b.collections }); draw(); return;
     }
     if (t.closest('[data-del]') && confirm(`Remove ${b.name} from the library? The file itself is not touched.`)) { await forgetBook(b.fid); list = list.filter(x => x !== b); draw(); }
   });
