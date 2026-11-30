@@ -273,7 +273,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (!sources.has(key)) sources.set(key, printSource(bytes, [...Array(total).keys()], o.marks));
     return sources.get(key)!;
   };
-  const optsKey = () => JSON.stringify({ ...o, copies: 0, duplex: 0, collate: 0, printer: 0, quality: 0, gray: 0 });
+  /* Grayscale is part of the key: the print-ready PDF itself is greyed (core/gray.ts), not only the printer's setting */
+  const optsKey = () => JSON.stringify({ ...o, copies: 0, duplex: 0, collate: 0, printer: 0, quality: 0 });
   let full: { key: string; pdf: Promise<Uint8Array> } | null = null;
   const fullPdf = () => {
     const key = optsKey();
@@ -320,7 +321,6 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     }
     if (me !== drawn) return;
     img.src = url;
-    img.style.filter = o.gray ? 'grayscale(1)' : '';
   };
 
   // ---------------------------------------------------------------- estimate (paper counted, ink measured)
