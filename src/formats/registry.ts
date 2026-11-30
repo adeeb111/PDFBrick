@@ -25,7 +25,7 @@ export interface Format {
 
 const zip = ['504b0304'];
 export const FORMATS: Format[] = [
-  { id: 'pdf', name: 'PDF', exts: ['pdf'], into: 'PDF', route: 'pdf', what: 'Edit, sign, redact, compress, OCR and 40 more tools', magic: ['25504446'] },
+  { id: 'pdf', name: 'PDF', exts: ['pdf'], into: 'PDF', route: 'pdf', what: 'Edit, sign, redact, compress, OCR and every other tool here', magic: ['25504446'] },
   { id: 'docx', name: 'Word', exts: ['docx'], into: 'Write', route: 'office', what: 'Opens as a document; saves back to Word or PDF', magic: zip },
   { id: 'pptx', name: 'PowerPoint', exts: ['pptx'], into: 'Slides', route: 'office', what: 'Opens as slides; saves back to PowerPoint or PDF', magic: zip },
   { id: 'xlsx', name: 'Excel', exts: ['xlsx', 'xlsm'], into: 'Sheets', route: 'office', what: 'Formulas, styles and charts; saves back to Excel', magic: zip },

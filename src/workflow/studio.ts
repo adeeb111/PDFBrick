@@ -143,6 +143,11 @@ export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8
   // every file a PDF first: pictures, workbooks, Office files and plain text are turned into pages
   const { asPdf } = await import('./inputs');
   let files: { name: string; bytes: Uint8Array }[] = [];
+  // in the browser, Word and PowerPoint files cannot be turned into PDFs (that needs Office on a PC): said once, up front
+  if (!('__TAURI_INTERNALS__' in window)) {
+    const office = inputs.filter(x => /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i.test(x.name));
+    if (office.length) { log(`${office.length} Word or PowerPoint file${office.length === 1 ? ' is' : 's are'} left out: turning them into PDFs needs the PDFBrick Windows app.`); inputs = inputs.filter(x => !office.includes(x)); }
+  }
   for (const x of inputs) {
     const r = await asPdf(x);
     if (typeof r === 'string') { log(r); continue; }
