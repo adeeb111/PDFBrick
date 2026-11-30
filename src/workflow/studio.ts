@@ -4,24 +4,10 @@ import { PDFDocument } from 'pdf-lib';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast, download, readFiles } from '../app/dom';
 import { askForm } from '../app/form';
-import { STEPS, EXAMPLES, type Workflow, type Params } from './steps';
+import { STEPS, sessionPasswords, type Workflow, type Params } from './steps';
 
-const KEY = 'pdfbrick.workflows';
-// ready-made workflows added in a later version are offered once (appended); one the person deleted stays deleted
-const OFFERED = 'pdfbrick.workflows.offered';
-/** The saved workflows (with any new ready-made ones offered once). */
-export const loadFlows = (): Workflow[] => load();
-const load = (): Workflow[] => {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!Array.isArray(v)) { localStorage.setItem(OFFERED, JSON.stringify(EXAMPLES.map(e => e.id))); return structuredClone(EXAMPLES); }
-    const offered: string[] = JSON.parse(localStorage.getItem(OFFERED) || '["ex-share","ex-archive","ex-confidential"]');
-    const fresh = EXAMPLES.filter(e => !offered.includes(e.id) && !v.some((w: Workflow) => w.id === e.id));
-    if (fresh.length) localStorage.setItem(OFFERED, JSON.stringify([...offered, ...fresh.map(e => e.id)]));
-    return [...v, ...structuredClone(fresh)];
-  } catch { return structuredClone(EXAMPLES); }
-};
-const save = (w: Workflow[]) => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { toast('Workflows could not be saved on this computer.', 'bad'); } };
+import { load, save } from './store';
+export { loadFlows } from './store';
 
 export function openStudio() {
   let flows = load(), cur = flows[0]?.id ?? '';
@@ -71,7 +57,10 @@ export function openStudio() {
     if (ds.up !== undefined && i > 0) [f.steps[i - 1], f.steps[i]] = [f.steps[i], f.steps[i - 1]];
     if (ds.down !== undefined && i < f.steps.length - 1) [f.steps[i + 1], f.steps[i]] = [f.steps[i], f.steps[i + 1]];
     if (ds.rm !== undefined) f.steps.splice(i, 1);
-    if (ds.edit !== undefined) { const s = f.steps[i], d = STEPS.find(x => x.id === s.step)!; const v = await askForm(d.label, d.fields(s.params), 'Save'); if (v) s.params = { ...s.params, ...v } as Params; }
+    if (ds.edit !== undefined) {
+      const s = f.steps[i], d = STEPS.find(x => x.id === s.step)!; const v = await askForm(d.label, d.fields(s.params), 'Save');
+      if (v) { const { pw, ...rest } = v as Record<string, unknown>; if (typeof pw === 'string' && pw) sessionPasswords.set(f.id, pw); s.params = { ...s.params, ...rest } as Params; }
+    }
     if (ds.up !== undefined || ds.down !== undefined || ds.rm !== undefined || ds.edit !== undefined) { save(flows); draw(); return; }
     if (ds.run) {
       if (!f.steps.length) { toast('Add a step first.'); return; }
@@ -180,7 +169,7 @@ export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8
     const next = [];
     for (const x of files) {
       log(`${x.name}: ${d.label}…`);
-      try { next.push({ name: x.name, from: x.from, bytes: await d.run!(x.bytes, s.params, { renderer, name: x.name, log }) }); }
+      try { next.push({ name: x.name, from: x.from, bytes: await d.run!(x.bytes, s.params, { renderer, name: x.name, log, flowId: f.id }) }); }
       catch (e) { log(`${x.name}: stopped at "${d.label}": ${(e as Error).message}`); if (x.from) fail(x.from, `stopped at "${d.label}": ${(e as Error).message}`); else failed.set('', `stopped at "${d.label}": ${(e as Error).message}`); }
     }
     files = next;
@@ -189,6 +178,12 @@ export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8
 }
 
 async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean) {
+  // run by hand: an Add password step with no password yet this session asks for it now (kept in memory only)
+  if (f.steps.some(s => s.step === 'protect') && !sessionPasswords.get(f.id)) {
+    const v = await askForm(`${f.name}: password`, [{ k: 'text', id: 'pw', label: 'Password to open the results', value: '', password: true }, { k: 'note', text: 'Kept only until PDFBrick closes; never saved with the workflow.' }], 'Run');
+    if (!v || !String(v.pw ?? '')) { log('Not run: the Add password step needs a password.'); return; }
+    sessionPasswords.set(f.id, String(v.pw));
+  }
   const started = Date.now();
   log(`— ${f.name}: ${inputs.length} file${inputs.length === 1 ? '' : 's'} —`);
   const lines: string[] = [];

@@ -105,6 +105,26 @@ export async function faceFor(text: string, family: string, bold: boolean, itali
   return loadFace(family, bold, italic).then(f => f ?? loadFace('Noto Sans', bold, italic));
 }
 
+/**
+ * The text cut into runs, each with a face that has its letters: the asked-for family where it can, a fallback only
+ * for the letters it lacks (Latin text with one Chinese word keeps its own font for the Latin part).
+ */
+export async function facesFor(text: string, family: string, bold: boolean, italic: boolean): Promise<{ s: string; at: number; face: LoadedFace }[]> {
+  const one = await faceFor(text, family, bold, italic);
+  const cover = (f: LoadedFace | null, s: string) => !!f && [...s].every(c => { const cp = c.codePointAt(0)!; return cp <= 32 || (cp >= 0x200B && cp <= 0x200F) || f.fk.hasGlyphForCodePoint(cp); });
+  if (!one || cover(one, text)) return one ? [{ s: text, at: 0, face: one }] : [];
+  const faces: LoadedFace[] = [];
+  for (const f of [family, ...FALLBACK]) { const lf = await loadFace(f, bold, italic); if (lf) faces.push(lf); }
+  const out: { s: string; at: number; face: LoadedFace }[] = [];
+  let at = 0;
+  for (const g of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
+    const face = faces.find(f => cover(f, g.segment)) ?? one, last = out[out.length - 1];
+    if (last && last.face === face) last.s += g.segment; else out.push({ s: g.segment, at, face });
+    at += g.segment.length;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- TrueType collections (.ttc)
 const isCollection = (b: Uint8Array) => b[0] === 0x74 && b[1] === 0x74 && b[2] === 0x63 && b[3] === 0x66; // 'ttcf'
 

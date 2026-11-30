@@ -48,7 +48,7 @@ def main(out, version, png=False):
     for name, (line, done) in CARDS.items():
         for pct in (100, 125, 150, 200):
             im = card(pct / 100.0, version, line, done)
-            im.save(os.path.join(out, "%s%d.%s" % (name, pct, "png" if png else "bmp")))
+            im.save(os.path.join(out, f"{name}{pct}.{'png' if png else 'bmp'}"))
 
 
 if __name__ == "__main__":

@@ -97,3 +97,24 @@ describe('embedded project detection (review)', () => {
     expect(await projectInPdf(await projectPdf('New', newer, [page], ''))).toEqual({ note: 'it holds a project saved by a newer PDFBrick (project version 9). It opens here as a plain PDF; update PDFBrick to open the whole project.' });
   });
 });
+
+describe('project PDF keeps what the files carry', () => {
+  it("keeps each file's bookmarks (under one for the file) and its attached files", async () => {
+    const { PDFName, PDFHexString } = await import('pdf-lib');
+    const d = await PDFDocument.create(); d.addPage([300, 400]); d.addPage([300, 400]);
+    // one bookmark "Results" going to page 2
+    const ctx = d.context, root = ctx.obj({ Type: 'Outlines' }), rootRef = ctx.register(root);
+    const item = ctx.obj({}); item.set(PDFName.of('Title'), PDFHexString.fromText('Results')); item.set(PDFName.of('Parent'), rootRef); item.set(PDFName.of('Dest'), ctx.obj([d.getPage(1).ref, PDFName.of('Fit')]));
+    const itemRef = ctx.register(item); root.set(PDFName.of('First'), itemRef); root.set(PDFName.of('Last'), itemRef); d.catalog.set(PDFName.of('Outlines'), rootRef);
+    await d.attach(new TextEncoder().encode('a,b\n1,2'), 'data.csv', { mimeType: 'text/csv' });
+    const a = await onePage(200), b = await d.save();
+    const brick = zipSync({ 'manifest.json': strToU8('{"kind":"project","v":1,"name":"P","docs":[],"books":[]}') });
+    const pdf = await projectPdf('P', brick, [a, b], '0 workbooks', undefined, ['docs/Cover.pdf', 'docs/Report.pdf']);
+    const t = new TextDecoder('latin1').decode(pdf);
+    const hex = (s: string) => `<FEFF${[...s].map(c => c.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()).join('')}>`;
+    expect(t).toContain(hex('Cover')); expect(t).toContain(hex('Report')); expect(t).toContain(hex('Results'));
+    expect(t).toContain('Report - data.csv');
+    const back = (await projectInPdf(pdf)) as { name: string };
+    expect(back?.name).toBe('P.brick');
+  });
+});

@@ -1,13 +1,24 @@
 # Synthetic captures (every address and value made up) and the expected header lines from topogram's capread.
-import struct, json, sys, types
-src = open(sys.argv[1]).read()  # topogram's src/py/65z_capread.py (private; only needed to remake expected.json)
-code = src.split("CAPREAD_SRC = r'''",1)[1].split("'''\n_CAPREAD",1)[0]
-CR = types.ModuleType('capread'); exec(code, CR.__dict__)
+import json
+import struct
+import sys
+import types
+from pathlib import Path
+
+# topogram's src/py/65z_capread.py (private; only needed to remake expected.json). The developer passes that one file
+# by hand; anything else is refused, so this never runs code from a path it was not meant for.
+SRC = Path(sys.argv[1])
+if SRC.name != '65z_capread.py' or "CAPREAD_SRC = r'''" not in SRC.read_text():
+    sys.exit('Pass topogram\'s src/py/65z_capread.py')
+code = SRC.read_text().split("CAPREAD_SRC = r'''",1)[1].split("'''\n_CAPREAD",1)[0]
+CR = types.ModuleType('capread')
+# the developer's own reader, checked by name above
+exec(code, CR.__dict__)  # noqa: S102  # nosec B102
 
 def mac(s): return bytes(int(x,16) for x in s.split(':'))
 def ip4(s): return bytes(int(x) for x in s.split('.'))
 def csum(h):
-    s=sum(struct.unpack('>%dH'%(len(h)//2),h))
+    s=sum(struct.unpack(f'>{len(h)//2}H',h))
     while s>>16: s=(s&0xffff)+(s>>16)
     return (~s)&0xffff
 def ipv4(src,dst,proto,pl,ttl=64,frag=0,ident=1):
@@ -42,7 +53,7 @@ vx=struct.pack('>II',0x08000000,5000<<8)+eth(0x0800,ipv4('192.0.2.1','192.0.2.2'
 F.append(eth(0x0800,ipv4('10.2.2.1','10.2.2.2',17,udp(40000,4789,vx))))
 F.append(eth(0x0800,ipv4('10.0.0.1','10.0.0.2',17,udp(1,2,b'x'*10),frag=0x2000|0,ident=9)))
 F.append(eth(0x0800,ipv4('10.0.0.1','10.0.0.2',17,b'x'*20,frag=3,ident=9)))
-F.append(eth(0x0800,ipv4('10.0.0.1','10.0.0.2',89,struct.pack('>BBH4s4sHH',2,1,44,ip4('1.1.1.1'),ip4('0.0.0.0'),0,0)+b'\0'*24)))
+F.append(eth(0x0800,ipv4('10.0.0.1','10.0.0.2',89,struct.pack('>BBH4s4sHH',2,1,44,ip4('1.1.1.1'),ip4('0.0.0.0'),0,0)+b'\0'*24)))  # nosec B104
 F.append(eth(0x0800,ipv4('10.0.0.1','10.0.0.2',47,struct.pack('>HH',0x2000,0x0800)+struct.pack('>I',42)+ipv4('1.0.0.1','1.0.0.2',6,tcp(1,2,0x04)))))
 F.append(eth(0x0800,ipv4('10.0.0.1','10.0.0.2',50,struct.pack('>II',0x1001,5)+b'e'*16)))
 F.append(eth(0x0800,ipv4('10.0.0.1','10.0.0.2',132,struct.pack('>HHII',36412,36412,0,0)+struct.pack('>BBH',0,3,16)+b'd'*12)))
@@ -68,9 +79,9 @@ def pcapng(fr):
         ts=(1790000000+k)*1000000+250
         out+=blk(6,struct.pack('<IIIII',0,ts>>32,ts&0xffffffff,len(f),len(f))+pad(f))
     return out
-open('./syn.pcap','wb').write(pcap(F))
-open('./syn.pcapng','wb').write(pcapng(F))
-open('./cut.pcap','wb').write(pcap(F[:3])[:-7])
+Path('./syn.pcap').write_bytes(pcap(F))
+Path('./syn.pcapng').write_bytes(pcapng(F))
+Path('./cut.pcap').write_bytes(pcap(F[:3])[:-7])
 def expect(path):
     out=[]
     with open(path,'rb') as f:
@@ -79,5 +90,5 @@ def expect(path):
                 line,s,d,p=CR.headers(r.fr,r.link,r.meta.get('fcs') or 0); out.append({'t':r.t,'line':line,'src':s,'dst':d,'proto':p,'bad':r.meta.get('bad','')})
             elif r[0] in ('damaged','note'): out.append({'k':r[0],'why':r[1]})
     return out
-json.dump({n:expect('./'+n) for n in ['syn.pcap','syn.pcapng','cut.pcap']},open('./expected.json','w'),indent=0,ensure_ascii=False)
+Path('./expected.json').write_text(json.dumps({n:expect('./'+n) for n in ['syn.pcap','syn.pcapng','cut.pcap']},indent=0,ensure_ascii=False))
 print(len(F))

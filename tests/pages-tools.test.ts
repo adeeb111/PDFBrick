@@ -33,9 +33,11 @@ describe('forms', () => {
     expect((await T.formFields(r.bytes)).map(f => f.value)).toEqual(['Jane Doe', 'yes', 'Quebec']);
   });
   it('finds blanks in text and makes fields of them', async () => {
-    const blanks = T.findBlanks([{ text: 'Name: __________', x: 60, y: 100, w: 160, h: 12 }, { text: '☐ I agree', x: 60, y: 130, w: 90, h: 12 }], 0);
+    // "Name: __________" set in 12 pt Helvetica: the label is 38.7 pt wide and the line 66.7 pt
+    const blanks = T.findBlanks([{ text: 'Name: __________', x: 60, y: 100, w: 105.4, h: 12 }, { text: '☐ I agree', x: 60, y: 130, w: 90, h: 12 }], 0);
     expect(blanks.map(b => b.kind)).toEqual(['text', 'check']);
-    expect(blanks[0].x).toBeCloseTo(60 + 6 * 10);
+    expect(blanks[0].x).toBeCloseTo(60 + 38.7, 0);
+    expect(blanks[0].w).toBeCloseTo(66.7, 0);
     const r = await T.addFields(await pdf(1), blanks);
     expect(r.added).toBe(2);
     expect((await T.formFields(r.bytes)).map(f => f.kind)).toEqual(['text', 'check']);
@@ -93,5 +95,21 @@ describe('contents, repeats, counting', () => {
     expect(c.words).toBe(8);
     expect(c.empty).toBe(1);
     expect(c.minutes).toBe(1);
+  });
+});
+
+describe('dark copy and comments', () => {
+  it('draws comments into the page (so they turn dark with it) and keeps links', async () => {
+    const { PDFDocument, PDFName, PDFArray } = await import('pdf-lib');
+    const d = await PDFDocument.create(), page = d.addPage([300, 300]), ctx = d.context;
+    const ap = ctx.register(ctx.stream('0 0 1 rg 0 0 50 20 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 50, 20] }));
+    const note = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'FreeText', Rect: [100, 100, 150, 120], AP: { N: ap }, Contents: 'Note' }));
+    const link = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [10, 10, 40, 20] }));
+    page.node.set(PDFName.of('Annots'), ctx.obj([note, link]));
+    const out = await PDFDocument.load(await T.darkCopy(await d.save()));
+    const annots = out.getPage(0).node.lookup(PDFName.of('Annots'));
+    expect(annots instanceof PDFArray ? annots.size() : 0).toBe(1);        // the link stays
+    const xo = out.getPage(0).node.Resources()?.lookup(PDFName.of('XObject'));
+    expect(String(xo)).toMatch(/Annot/);                                   // the comment is drawn in the page
   });
 });

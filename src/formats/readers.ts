@@ -13,6 +13,7 @@ import { readMessage, splitMbox } from './mail';
 import { readHar, readGraph, readOpml, readGedcom, readCamt } from './cheap';
 import { readCbz } from './cbz';
 import { decodeText } from './registry';
+import { readCapture } from '../packets/capture';
 
 const txt = (b: Uint8Array) => decodeText(b);
 
@@ -32,6 +33,7 @@ export const READERS = {
   gedcom: (b: Uint8Array) => readGedcom(txt(b)),
   camt: (b: Uint8Array) => readCamt(txt(b)),
   cbz: (b: Uint8Array) => readCbz(b),
+  capture: (b: Uint8Array, name: string) => readCapture(name, b),
   mbox: async (b: Uint8Array) => {
     const { messages, total } = splitMbox(b), list = [];
     for (const raw of messages) { try { list.push(await readMessage(raw)); } catch { /* a damaged message is counted as missing */ } }

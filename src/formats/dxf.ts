@@ -81,7 +81,8 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
     for (let k = 0; k <= n; k++) { const a = ((a0 + ((a1 - a0) * k) / n) * Math.PI) / 180; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return o; };
   const emit = (list: Ent[], T: (x: number, y: number) => [number, number], s: number, depth: number, inherit?: string) => {
     for (const e of list) {
-      const col = colOf(e, inherit); counts[e.type] = (counts[e.type] ?? 0) + 1; if (str(e, 8)) layers.add(str(e, 8));
+      // counted as the file has them: a block placed ten times is ten INSERTs, not ten copies of each line inside it
+      const col = colOf(e, inherit); if (!depth) counts[e.type] = (counts[e.type] ?? 0) + 1; if (str(e, 8)) layers.add(str(e, 8));
       // a coordinate that is not a number leaves that one shape out (and is counted), never the drawing's size
       const t = (pts: [number, number][], closed = false) => { if (!pts.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))) { damaged++; return; } shapes.push({ pts: pts.map(p => T(p[0], p[1])), col, closed }); };
       switch (e.type) {

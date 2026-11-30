@@ -30,3 +30,21 @@ describe('formula review fixes', () => {
     expect(String(calc.value('S', 5, 1))).toBe('#DIV/0!');
   });
 });
+
+describe('formulas across sheets and with names', () => {
+  const book = (sheets: Record<string, Record<string, string>>, names?: Record<string, string>) => {
+    const order = Object.keys(sheets);
+    return new Calc({ raw: (s, r, c) => sheets[s]?.[`${r},${c}`] ?? '', sheets: () => order, names: () => names });
+  };
+  it('adds the same cell through several sheets', () => {
+    const c = book({ Jan: { '0,0': '1' }, Feb: { '0,0': '2' }, Mar: { '0,0': '4' }, Sum: { '0,0': '=SUM(Jan:Mar!A1)', '1,0': "=SUM('Jan':'Feb'!A1:A3)" } });
+    expect(c.value('Sum', 0, 0)).toBe(7);
+    expect(c.value('Sum', 1, 0)).toBe(3);
+  });
+  it('reads defined names, and a name that points at itself is an error', () => {
+    const c = book({ S: { '0,0': '10', '1,0': '20', '2,0': '=SUM(Sales)*Rate', '3,0': '=Loop', '4,0': '=Nope' } }, { SALES: 'S!$A$1:$A$2', RATE: '0.5', LOOP: 'Loop+1' });
+    expect(c.value('S', 2, 0)).toBe(15);
+    expect(String(c.value('S', 3, 0))).toBe('#NAME?');
+    expect(String(c.value('S', 4, 0))).toBe('#NAME?');
+  });
+});

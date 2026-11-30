@@ -126,7 +126,6 @@ export async function closeDoc(id: string) {
 
 /** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
 const savedAt = new Map<string, string>();
-export const savePathOf = (docId: string) => savedAt.get(docId);
 
 class SaveCancelled extends Error {}
 

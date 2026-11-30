@@ -128,3 +128,54 @@ describe('PowerPoint tables in text frames', () => {
     expect(back.frames.some(f => f.html.includes('<table') && f.html.includes('Wide'))).toBe(true);
   });
 });
+
+describe('Excel workbook details', () => {
+  it('keeps hidden sheets, frozen rows and columns, and defined names through a save and reopen', () => {
+    const a = newSheet('Data'), b = newSheet('Lists');
+    a.cells.set(key(0, 0), '5'); a.freeze = true; a.split = { rows: 2, cols: 1 };
+    b.hidden = true;
+    a.names = { RATE: '0.2', ITEMS: 'Lists!$A$1:$A$9' }; b.names = { RATE: '0.2', ITEMS: 'Lists!$A$1:$A$9' };
+    const back = readXlsx(writeXlsx([a, b], 'T'));
+    expect(back[1].hidden).toBe(true);
+    expect(back[0].hidden).toBeFalsy();
+    expect(back[0].freeze).toBe(true);
+    expect(back[0].split).toEqual({ rows: 2, cols: 1 });
+    expect(back[0].names).toEqual({ RATE: '0.2', ITEMS: 'Lists!$A$1:$A$9' });
+    expect(back[1].names?.RATE).toBe('0.2');
+  });
+});
+
+describe('PowerPoint pictures of other kinds', () => {
+  it('carries GIF pictures along and counts EMF ones it cannot show; a turned picture is noted', async () => {
+    const { zipSync, strFromU8, strToU8 } = await import('fflate');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const s = emptyPage(); s.pics.push({ id: 'DP:1', x: 10, y: 10, w: 100, h: 50, src: png }, { id: 'DP:2', x: 200, y: 10, w: 100, h: 50, src: png });
+    const z = unzipSync(slidesToPptx([s], { w: 960, h: 540 }, 'Deck'));
+    const rels = Object.keys(z).find(k => /slides\/_rels\/slide1\.xml\.rels$/.test(k))!;
+    const media = Object.keys(z).filter(k => /ppt\/media\//.test(k)).sort();
+    let r = strFromU8(z[rels]);
+    const gif = media[0].replace(/\.\w+$/, '.gif'), emf = media[1].replace(/\.\w+$/, '.emf');
+    z[gif] = z[media[0]]; z[emf] = z[media[1]]; delete z[media[0]]; delete z[media[1]];
+    r = r.replace(media[0].split('/').pop()!, gif.split('/').pop()!).replace(media[1].split('/').pop()!, emf.split('/').pop()!);
+    z[rels] = strToU8(r);
+    const slide = Object.keys(z).find(k => /ppt\/slides\/slide1\.xml$/.test(k))!;
+    z[slide] = strToU8(strFromU8(z[slide]).replace('<a:xfrm>', '<a:xfrm rot="5400000">'));
+    const back = pptxToSlides(zipSync(z));
+    expect(back.slides[0].pics.length).toBe(1);
+    expect(back.slides[0].pics[0].src).toMatch(/^data:image\/gif;base64,/);
+    expect(back.unreadable).toBe(1);
+    expect([...back.turns.values()]).toEqual([90]);
+  });
+});
+
+describe('Word tabs and small capitals', () => {
+  it('a tab stays a tab and small capitals stay small capitals, both ways', () => {
+    const docx = htmlToDocx('<p>Name\tValue <span style="font-variant-caps:small-caps">Nokia Canada</span></p>', { w: 595, h: 842, margin: 72 }, 'T');
+    const xml = new TextDecoder().decode(unzipSync(docx)['word/document.xml']);
+    expect(xml).toContain('<w:tab/>');
+    expect(xml).toContain('<w:smallCaps/>');
+    const back = docxToHtml(docx).html;
+    expect(back).toContain('\t');
+    expect(back).toMatch(/font-variant-caps:\s*small-caps/);
+  });
+});

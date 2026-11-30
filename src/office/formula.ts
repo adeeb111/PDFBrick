@@ -15,6 +15,8 @@ export interface Book {
   extent?(sheet: string): { rows: number; cols: number };
   /** true when the cell is formatted as Text: its raw input is shown as typed (00123 stays 00123) */
   text?(sheet: string, r: number, c: number): boolean;
+  /** Excel's defined names usable from a sheet: name (upper case) → what it stands for (Sheet1!$A$1:$A$9, 0.2) */
+  names?(sheet: string): Record<string, string> | undefined;
 }
 
 // ---------------------------------------------------------------- addresses
@@ -29,20 +31,23 @@ export function parseRef(s: string): { r: number; c: number } | null {
 }
 
 // ---------------------------------------------------------------- tokens and parser
-type Tok = { t: 'num'; v: number } | { t: 'str'; v: string } | { t: 'ref'; v: string; sheet?: string } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'bool'; v: boolean } | { t: 'err'; v: string };
+type Tok = { t: 'num'; v: number } | { t: 'str'; v: string } | { t: 'ref'; v: string; sheet?: string; sheet2?: string } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'bool'; v: boolean } | { t: 'err'; v: string };
 function lex(s: string): Tok[] {
   const out: Tok[] = []; let i = 0;
   while (i < s.length) {
     const c = s[i];
     if (/\s/.test(c)) { i++; continue; }
     if (c === '"') { let j = i + 1, v = ''; while (j < s.length) { if (s[j] === '"' && s[j + 1] === '"') { v += '"'; j += 2; } else if (s[j] === '"') break; else v += s[j++]; } if (j >= s.length) throw ERR.val; out.push({ t: 'str', v }); i = j + 1; continue; }
-    if (/[0-9.]/.test(c)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i))!; out.push({ t: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
+    if (/[0-9.]/.test(c)) { const m = /^(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i))!; out.push({ t: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
     if (c === '#') { const m = /^#[A-Z0-9/]+[!?]?/.exec(s.slice(i)); out.push({ t: 'err', v: m?.[0] ?? '#VALUE!' }); i += m?.[0].length ?? 1; continue; }
     const two = s.slice(i, i + 2);
     if (two === '<=' || two === '>=' || two === '<>') { out.push({ t: 'op', v: two }); i += 2; continue; }
     if ('+-*/^&=<>(),:%;'.includes(c)) { out.push({ t: 'op', v: c === ';' ? ',' : c }); i++; continue; }
+    // a range through several sheets: Jan:Mar!B2 or 'Q1 a':'Q1 c'!B2 (the same cells on each sheet from the first to the last)
+    const d3 = /^(?:'((?:[^']|''){1,62})'|([A-Za-z_][\w.]*)):(?:'((?:[^']|''){1,62})'|([A-Za-z_][\w.]*))!(\$?[A-Za-z]{1,3}\$?\d+)/.exec(s.slice(i));
+    if (d3) { out.push({ t: 'ref', v: d3[5], sheet: (d3[1] ?? d3[2]).replace(/''/g, "'"), sheet2: (d3[3] ?? d3[4]).replace(/''/g, "'") }); i += d3[0].length; continue; }
     // sheet-qualified reference: 'My sheet'!A1 or Sheet2!A1
-    let m = /^'((?:[^']|'')+)'!(\$?[A-Za-z]{1,3}\$?\d+)/.exec(s.slice(i)) ?? /^([A-Za-z_][\w.]*)!(\$?[A-Za-z]{1,3}\$?\d+)/.exec(s.slice(i));
+    let m = /^'((?:[^']|''){1,62})'!(\$?[A-Za-z]{1,3}\$?\d+)/.exec(s.slice(i)) ?? /^([A-Za-z_][\w.]*)!(\$?[A-Za-z]{1,3}\$?\d+)/.exec(s.slice(i));
     if (m) { out.push({ t: 'ref', v: m[2], sheet: m[1].replace(/''/g, "'") }); i += m[0].length; continue; }
     m = /^\$?[A-Za-z]{1,3}\$?\d+(?![\w(])/.exec(s.slice(i));
     if (m) { out.push({ t: 'ref', v: m[0] }); i += m[0].length; continue; }
@@ -53,7 +58,7 @@ function lex(s: string): Tok[] {
   return out;
 }
 
-type Node = { k: 'lit'; v: Val } | { k: 'ref'; r: number; c: number; sheet?: string } | { k: 'range'; a: { r: number; c: number }; b: { r: number; c: number }; sheet?: string; whole?: 'col' | 'row' } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node } | { k: 'un'; op: string; a: Node };
+type Node = { k: 'lit'; v: Val } | { k: 'ref'; r: number; c: number; sheet?: string } | { k: 'range'; a: { r: number; c: number }; b: { r: number; c: number }; sheet?: string; sheet2?: string; whole?: 'col' | 'row' } | { k: 'nm'; name: string } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node } | { k: 'un'; op: string; a: Node };
 
 export function parse(src: string): Node {
   const t = lex(src); let i = 0;
@@ -87,11 +92,13 @@ export function parse(src: string): Node {
     if (tk.t === 'ref') {
       const a = parseRef(tk.v);
       if (!a) throw ERR.ref;
-      if (isOp(':')) { next(); const e = next(); const b = e?.t === 'ref' ? parseRef(e.v) : null; if (!b) throw ERR.ref; return { k: 'range', a, b, sheet: tk.sheet }; }
+      if (isOp(':')) { next(); const e = next(); const b = e?.t === 'ref' ? parseRef(e.v) : null; if (!b) throw ERR.ref; return { k: 'range', a, b, sheet: tk.sheet, sheet2: tk.sheet2 }; }
+      if (tk.sheet2) return { k: 'range', a, b: a, sheet: tk.sheet, sheet2: tk.sheet2 };
       return { k: 'ref', ...a, sheet: tk.sheet };
     }
     if (tk.t === 'name') {
-      if (!isOp('(')) throw ERR.name;
+      // a name with no brackets after it is one of the workbook's defined names, worked out when the formula runs
+      if (!isOp('(')) return { k: 'nm', name: tk.v };
       next();
       const args: Node[] = [];
       if (!isOp(')')) { do { args.push(isOp(',') || isOp(')') ? { k: 'lit', v: null } : expr()); } while (isOp(',') && next()); }
@@ -140,6 +147,8 @@ export const MAX_RANGE_CELLS = 2_000_000;
 export class Calc {
   private cache = new Map<string, Val>();
   private busy = new Set<string>();
+  /** names being worked out (a name that stands for itself is an error, not a hang) and their parsed forms */
+  private naming = new Set<string>();
   private parsed = new Map<string, Node | Err>();
   constructor(private book: Book) {}
   reset() { this.cache.clear(); }
@@ -171,6 +180,14 @@ export class Calc {
   }
 
   private range(n: Extract<Node, { k: 'range' }>, sheet: string): Val[][] {
+    // through several sheets: the same cells of every sheet from the first named to the last, in tab order
+    if (n.sheet2 !== undefined) {
+      const all = this.book.sheets(), a = this.sheetName(n.sheet, sheet), b = this.sheetName(n.sheet2, sheet);
+      if (a === null || b === null) throw ERR.ref;
+      const i = all.indexOf(a), j = all.indexOf(b), out: Val[][] = [];
+      for (let k = Math.min(i, j); k <= Math.max(i, j); k++) out.push(...this.range({ ...n, sheet: all[k], sheet2: undefined }, sheet));
+      return out;
+    }
     const s = this.sheetName(n.sheet, sheet);
     if (s === null) throw ERR.ref;
     // a whole column or row reaches as far as the sheet's cells do
@@ -188,6 +205,15 @@ export class Calc {
       case 'lit': return n.v;
       case 'ref': { const s = this.sheetName(n.sheet, sheet); if (s === null) return ERR.ref; return this.value(s, n.r, n.c); }
       case 'range': return this.range(n, sheet) as unknown as Val;
+      case 'nm': {
+        const to = this.book.names?.(sheet)?.[n.name];
+        if (to === undefined || this.naming.has(n.name) || this.naming.size > 20) return ERR.name;
+        let p = this.parsed.get(`=${to.replace(/^=/, '')}`);
+        if (!p) { try { p = parse(to.replace(/^=/, '')); } catch (e) { p = e instanceof Err ? e : ERR.name; } this.parsed.set(`=${to.replace(/^=/, '')}`, p); }
+        if (p instanceof Err) return p;
+        this.naming.add(n.name);
+        try { return this.eval(p, sheet); } finally { this.naming.delete(n.name); }
+      }
       case 'un': { const a = num(this.eval(n.a, sheet)); return a instanceof Err ? a : n.op === '-' ? -a : a; }
       case 'bin': {
         const A = this.eval(n.a, sheet), B = this.eval(n.b, sheet);

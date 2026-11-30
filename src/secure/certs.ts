@@ -96,6 +96,8 @@ export interface CmsCheck {
   hash: string; signer: Cert | null; chain: Cert[];
   digestOk: boolean; signatureOk: boolean | null; signingTime: Date | null;
   issuedByIncluded: boolean | null; selfSigned: boolean; problem?: string;
+  /** a broken hash (SHA-1) somewhere in the signature or the signer's certificate: the signature is not trusted */
+  weak?: string;
 }
 
 export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<CmsCheck> {
@@ -119,6 +121,7 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
     signer = chain.find(c => c.serial === want && c.issuerDer === issDer) ?? signer;
   }
   const out: CmsCheck = { hash, signer, chain, digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false };
+  if (hashOid === '1.2.840.113549.2.5') { out.problem = 'It uses MD5, a broken hash anyone can forge, so it cannot be trusted'; out.weak = 'MD5'; return out; }
   if (!hash) { out.problem = 'It uses a digest PDFBrick does not know'; return out; }
   const md = await digest(hash, signed);
   let toVerify: Uint8Array;
@@ -140,6 +143,9 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
   out.signatureOk = await verifyWith(signer, SIG_HASH[sigAlg] ?? hash, sig, toVerify, sigAlg);
   if (!attrs && out.signatureOk === false) out.digestOk = false;
   out.selfSigned = signer.subjectDer === signer.issuerDer;
+  // SHA-1 can be forged: a signature (or signer certificate) made with it is checked, but never shown as trusted
+  const weak = [hash === 'SHA-1' && 'the document hash', SIG_HASH[sigAlg] === 'SHA-1' && 'the signature', SIG_HASH[signer.sigAlg] === 'SHA-1' && 'the signer\u2019s certificate'].filter(Boolean);
+  if (weak.length) out.weak = `SHA-1 in ${weak.join(', ')}`;
   const parent = chain.find(c => c !== signer && c.subjectDer === signer!.issuerDer);
   if (parent) out.issuedByIncluded = await verifyWith(parent, SIG_HASH[signer.sigAlg] ?? 'SHA-256', signer.sig, signer.tbs, signer.sigAlg);
   return out;

@@ -31,7 +31,7 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const sheet = inView && used(inView).rows > 2 ? inView : [...got.book].sort((a, b) => used(b).rows * used(b).cols - used(a).rows * used(a).cols)[0];
   const u = sheet ? used(sheet) : { rows: 0, cols: 0 };
   if (!sheet || !u.rows) { toast(`${got.name} has no cells with values.`, 'bad'); return false; }
-  const calc = new Calc({ raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
+  const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
   const grid: string[][] = [];
   for (let r = 0; r < Math.min(u.rows, 20000); r++) { const row: string[] = []; for (let c = 0; c < Math.min(u.cols, 60); c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)))) : ''); grid.push(row); }
   const d = analyse(grid);

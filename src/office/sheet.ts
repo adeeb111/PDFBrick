@@ -43,7 +43,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const UNDO_CHARS = 48_000_000;
   const sizeOf = (st: string[][]) => { let n = 0; const seen = new Set<string>(); for (const step of st) for (const t of step) if (!seen.has(t)) { seen.add(t); n += t.length; } return n; };
   const sheet = () => book[cur];
-  const calc = new Calc({ raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text' });
   const snap = (): string[] => {
     const prev = undo.at(-1) ?? [];
     return book.map((s, i) => { const t = JSON.stringify({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] }); return prev[i] === t ? prev[i] : prev.find(x => x === t) ?? t; });
@@ -169,7 +169,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     el.querySelector('[data-c="i"]')!.setAttribute('aria-pressed', String(!!st0?.i));
     drawCharts();
     el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(s.freeze));
-    el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab" data-sheet="${i}" aria-current="${i === cur}">${esc(b.name)}</button>`).join('');
+    el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab${b.hidden ? ' hid' : ''}" data-sheet="${i}" aria-current="${i === cur}"${b.hidden ? ' title="Hidden in Excel; it stays hidden when saved"' : ''}>${esc(b.name)}</button>`).join('');
     // status: sum / average / count of the selection, like Excel's status bar
     const nums: number[] = []; let count = 0;
     if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 1 && (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) < 50000) forRange((r, c) => { if (!s.cells.get(key(r, c))) return; count++; const v = calc.value(s.name, r, c); if (typeof v === 'number') nums.push(v); });
@@ -302,9 +302,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const png = await chartPng(svgOf(ch));
       const { saveBrick } = await import('../draw/bricks');
       const pic = { id: `DI:${Date.now().toString(36)}`, x: 40, y: 40, w: ch.w * 0.75, h: ch.h * 0.75, src: png.src,
-        ...(inProject() ? { live: { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { ...ch.range }, chart: { type: ch.type, title: ch.title, w: ch.w, h: ch.h } } } : {}) };
+        // the link to this workbook is kept even before it is in a project: once it is kept in one, the brick is live
+        live: { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { ...ch.range }, chart: { type: ch.type, title: ch.title, w: ch.w, h: ch.h } } };
       await saveBrick(ch.title || `Chart from ${name}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [pic], frames: [], covers: [] } });
-      toast(inProject() ? 'Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.' : 'Saved as a brick. In Draw, add it from Bricks to any document or slide.');
+      toast(inProject() ? 'Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.' : 'Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.');
       return;
     }
     commit();
@@ -386,6 +387,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     // formulas on the other sheets that point at this one move too
     for (const o of book) if (o !== s) for (const [k, v] of o.cells) if (typeof v === 'string' && v.startsWith('=')) o.cells.set(k, fix(v, o.name));
+    // defined names that point at this sheet move too (they are written as Sheet!$A$1 and read from any sheet)
+    for (const o of book) if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = fix(`=${v}`, o.name).slice(1);
     // and the charts drawn from this sheet's cells
     for (const ch of s.charts ?? []) {
       const g = ch.range, lo = isRow ? g.r : g.c, hi = isRow ? g.r2 : g.c2;
@@ -474,7 +477,7 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
   else { const text = decodeText(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
-  const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   return sheetsToPdf(book, calc);
 }
 

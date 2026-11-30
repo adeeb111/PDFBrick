@@ -1,10 +1,14 @@
 # Synthetic 5G core capture: PFCP on N4 and the SBI (HTTP/2 + JSON) between an AMF and an SMF. Invented addresses
 # (192.0.2.0/24, documentation range) and a test SUPI (MCC 001, MNC 01). Run: python3 make5g.py
-import struct, json, hpack
+import json
+import struct
+
+import hpack
+
 
 def csum(b):
     if len(b) % 2: b += b'\0'
-    s = sum(struct.unpack('!%dH' % (len(b) // 2), b)); s = (s >> 16) + (s & 0xffff); s += s >> 16
+    s = sum(struct.unpack(f'!{len(b) // 2}H', b)); s = (s >> 16) + (s & 0xffff); s += s >> 16
     return (~s) & 0xffff
 def ip(src, dst, proto, payload):
     a = bytes(map(int, src.split('.'))); z = bytes(map(int, dst.split('.')))
@@ -49,6 +53,5 @@ s2c(frame(1, 4, 5, err) + frame(0, 1, 5, json.dumps({'title': 'Not Found', 'stat
 
 with open('core5g.pcap', 'wb') as f:
     f.write(struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1))
-    for n, p in enumerate(pkts):
-        f.write(struct.pack('<IIII', 1764000000 + n, 0, len(p), len(p)) + p)
+    f.writelines(struct.pack('<IIII', 1764000000 + n, 0, len(p), len(p)) + p for n, p in enumerate(pkts))
 print(len(pkts), 'packets')

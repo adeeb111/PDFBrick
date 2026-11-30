@@ -73,25 +73,40 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
 
 interface Seg { x0: number; x1: number; y0: number; y1: number; text: string; conf: number }
 
+/**
+ * Words on one row: a word joins the row when its middle is near the row's middle, measured against the row's usual
+ * word height. The row does not grow with each word, so one tall word (a bracket, a capital in a bigger font) does
+ * not pull the next row in, and tight rows stay apart.
+ */
 function lines(words: OcrWord[]): OcrWord[][] {
   const ws = words.filter(w => w.s.trim()).sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2));
-  const out: { y0: number; y1: number; ws: OcrWord[] }[] = [];
+  const out: { mids: number[]; hs: number[]; ws: OcrWord[] }[] = [];
   for (const w of ws) {
-    const l = out.at(-1);
-    const ov = l ? Math.min(l.y1, w.y + w.h) - Math.max(l.y0, w.y) : -1;
-    if (l && ov > 0.5 * Math.min(l.y1 - l.y0, w.h)) { l.ws.push(w); l.y0 = Math.min(l.y0, w.y); l.y1 = Math.max(l.y1, w.y + w.h); }
-    else out.push({ y0: w.y, y1: w.y + w.h, ws: [w] });
+    const l = out.at(-1), mid = w.y + w.h / 2;
+    if (l) {
+      const lm = median(l.mids), lh = median(l.hs);
+      if (Math.abs(mid - lm) < 0.5 * lh) { l.ws.push(w); l.mids.push(mid); l.hs.push(w.h); continue; }
+    }
+    out.push({ mids: [mid], hs: [w.h], ws: [w] });
   }
   return out.map(l => l.ws.sort((a, b) => a.x - b.x));
 }
 
-/** Words close together are one cell; a gap wider than about two letters starts the next one. */
-function segments(line: OcrWord[]): Seg[] {
+/**
+ * Words close together are one cell. What counts as close is learnt from the line itself: about two and a half of
+ * its usual word spaces, within sensible bounds of the letter height, so widely spaced writing stays one cell and
+ * narrow columns with small gaps between them still come apart.
+ */
+function segments(line: OcrWord[], colStart: (x: number, h: number) => boolean = () => false, pageSpace?: number): Seg[] {
   const segs: Seg[] = [];
   const h = median(line.map(w => w.h));
+  const gaps = line.slice(1).map((w, i) => w.x - (line[i].x + line[i].w)).filter(g => g > 0).sort((a, b) => a - b);
+  const space = pageSpace ?? (gaps.length >= 3 ? gaps[Math.floor(gaps.length * 0.25)] : h * 0.35);
+  const cut = Math.max(h * 0.6, Math.min(h * 3, space * 2.5));
   for (const w of line) {
     const s = segs.at(-1);
-    if (s && w.x - s.x1 < h * 1.1) { s.text += ` ${w.s}`; s.x1 = w.x + w.w; s.y0 = Math.min(s.y0, w.y); s.y1 = Math.max(s.y1, w.y + w.h); s.conf = Math.min(s.conf, w.c ?? 100); }
+    // a smaller gap still starts a cell where other rows start one too (a narrow column of numbers)
+    if (s && w.x - s.x1 < cut && !(w.x - s.x1 > h * 0.3 && colStart(w.x, h))) { s.text += ` ${w.s}`; s.x1 = w.x + w.w; s.y0 = Math.min(s.y0, w.y); s.y1 = Math.max(s.y1, w.y + w.h); s.conf = Math.min(s.conf, w.c ?? 100); }
     else segs.push({ x0: w.x, x1: w.x + w.w, y0: w.y, y1: w.y + w.h, text: w.s, conf: w.c ?? 100 });
   }
   return segs;
@@ -99,7 +114,22 @@ function segments(line: OcrWord[]): Seg[] {
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 
 export function readPaper(words: OcrWord[]): PaperTable {
-  const segLines = lines(words).map(segments).filter(s => s.length);
+  const ls = lines(words);
+  // where words start, row by row: a place where words start in several rows (and after a gap) is a column's edge
+  // sorted by x, so each question looks only at the starts near x (a page of a few thousand words stays quick)
+  const starts = ls.flatMap((l, li) => l.flatMap((w, i) => (i > 0 && w.x - (l[i - 1].x + l[i - 1].w) > 0 ? [{ x: w.x, li }] : []))).sort((a, b) => a.x - b.x);
+  const need = Math.max(3, ls.length * 0.4);
+  const colStart = (x: number, h: number) => {
+    let lo = 0, hi = starts.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (starts[m].x <= x - h * 0.5) lo = m + 1; else hi = m; }
+    const rows = new Set<number>();
+    for (let k = lo; k < starts.length && starts[k].x < x + h * 0.5; k++) rows.add(starts[k].li);
+    return rows.size >= need;
+  };
+  // the usual word space on this page (gaps before a column's edge left out), so a short row is judged like the rest
+  const pageGaps = ls.flatMap(l => l.slice(1).map((w, i) => ({ g: w.x - (l[i].x + l[i].w), x: w.x, h: w.h }))).filter(p => p.g > 0 && !colStart(p.x, p.h)).map(p => p.g).sort((a, b) => a - b);
+  const pageSpace = pageGaps.length >= 3 ? pageGaps[Math.floor(pageGaps.length * 0.25)] : undefined;
+  const segLines = ls.map(l => segments(l, colStart, pageSpace)).filter(s => s.length);
   // columns are the x-ranges that cells of several lines share
   const cols: { x0: number; x1: number }[] = [];
   // narrow cells first, so the columns are found before long ones; a long cell that reaches across two columns (a

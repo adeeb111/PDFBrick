@@ -2,15 +2,39 @@
 // plain text items, notes, box labels and table cells. Tags and styling are never touched.
 import type { DPage } from '../draw/model';
 
-/** Replaces text inside rich text, node by node, so tags and styles stay as they are. */
+/**
+ * Replaces text inside rich text so tags and styles stay as they are. The text of each paragraph (or cell, list
+ * item, heading) is searched as one, so a word that is part bold and part plain is still found, and counted once;
+ * the new words take the style of where the match starts.
+ */
+const BLOCK = /^(P|LI|H[1-6]|TD|TH|DIV|BLOCKQUOTE|PRE|BODY|DT|DD|CAPTION|FIGCAPTION)$/;
 export function replaceInHtml(html: string, find: RegExp, rep: string): { html: string; n: number } {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
-  let n = 0;
+  const groups = new Map<Element, Text[]>();
   const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-    const before = t.nodeValue ?? '';
-    const after = before.replace(find, () => { n++; return rep; });
-    if (after !== before) t.nodeValue = after;
+  for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+    let blk = t.parentElement!; while (blk !== doc.body && !BLOCK.test(blk.tagName)) blk = blk.parentElement!;
+    const g = groups.get(blk) ?? []; g.push(t); groups.set(blk, g);
+  }
+  let n = 0;
+  for (const nodes of groups.values()) {
+    const vals = nodes.map(t => t.nodeValue ?? ''), starts: number[] = [];
+    let acc = 0; for (const v of vals) { starts.push(acc); acc += v.length; }
+    const joined = vals.join(''), hits: [number, number][] = [];
+    const re = new RegExp(find.source, find.flags);
+    if (re.global) { for (const m of joined.matchAll(re)) hits.push([m.index!, m.index! + m[0].length]); }
+    else { const m = re.exec(joined); if (m) hits.push([m.index, m.index + m[0].length]); }
+    if (!hits.length) continue;
+    n += hits.length;
+    const at = (pos: number, end: boolean) => { for (let k = vals.length - 1; k >= 0; k--) if (end ? starts[k] < pos || (pos === 0 && k === 0) : starts[k] <= pos) return k; return 0; };
+    for (const [s0, e0] of hits.reverse()) {
+      const ns = at(s0, false), ne = e0 > s0 ? at(e0, true) : ns;
+      if (ns === ne) { const v = vals[ns], o = starts[ns]; vals[ns] = v.slice(0, s0 - o) + rep + v.slice(e0 - o); continue; }
+      vals[ns] = vals[ns].slice(0, s0 - starts[ns]) + rep;
+      for (let k = ns + 1; k < ne; k++) vals[k] = '';
+      vals[ne] = vals[ne].slice(e0 - starts[ne]);
+    }
+    nodes.forEach((t, k) => { if (t.nodeValue !== vals[k]) t.nodeValue = vals[k]; });
   }
   return { html: doc.body.innerHTML, n };
 }

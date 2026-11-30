@@ -162,7 +162,7 @@ export function packPptx(files: Record<string, string | Uint8Array>, n: number, 
 // ---------------------------------------------------------------- .pptx → slides
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number } {
+export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; turns: Map<string, number> } {
   const z = safeUnzip(bytes);
   if (!z['ppt/presentation.xml']) throw new Error('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file');
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
@@ -184,7 +184,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   // the slide order straight from the text too: some XML parsers drop prefixed attributes such as r:id
   if (!ids.some(Boolean)) ids.splice(0, ids.length, ...[...read('ppt/presentation.xml').matchAll(/<(?:\w+:)?sldId\b[^>]*?\br:id="([^"]+)"/g)].map(m => m[1]));
   const slides: DPage[] = [];
-  let missing = 0;
+  let missing = 0, unreadable = 0;
+  const turns = new Map<string, number>();
   for (const rid of ids) {
     // a slide listed but missing from the file is counted, not silently dropped or shown blank
     const target = pr.get(rid ?? ''); if (!target) { missing++; continue; }
@@ -194,7 +195,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const s = xml(path);
     const rels = relMap(xml(path.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels')));
     const page = emptyPage();
-    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; if (!d || !/\.(png|jpe?g)$/i.test(p)) return null; let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${/png$/i.test(p) ? 'png' : 'jpeg'};base64,${btoa(b)}`; };
+    // PNG and JPEG are used as they are; GIF, BMP, WebP and SVG are carried along and turned into PNG afterwards
+    // (picturesToPng); pictures a browser cannot read (EMF, WMF, TIFF) are counted as left out
+    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (!d || !kind) { if (d) unreadable++; return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${kind};base64,${btoa(b)}`; };
     const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
     const color = (el: Element | null) => { const v = el ? colourOf(el) : null; return v ? `#${v}` : undefined; };
     // background colour
@@ -216,7 +219,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           walk(el, (a, b) => [px + (a - cx) * kx, py + (b - cy) * ky], [kx, ky]);
         } else if (ln === 'pic') {
           const blip = first(el, 'blip'), src = media(blip?.getAttributeNS(R, 'embed') || blip?.getAttribute('r:embed') || null);
-          if (src) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src });
+          // a turned picture keeps its turn: it is turned when it is made into PNG (the page has no turned pictures)
+          const rot = Number(first(el, 'xfrm')?.getAttribute('rot') ?? 0) / 60000;
+          if (src) { const id = uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src }); if (rot % 360) turns.set(id, rot % 360); }
         } else if (ln === 'cxnSp' || (ln === 'sp' && /^(line|straightConnector\d*)$/.test(first(el, 'prstGeom')?.getAttribute('prst') ?? ''))) {
           // a line or connector (PDFBrick writes its arrows this way): a straight line, with its arrow head
           const xf = first(el, 'xfrm'), line = first(el, 'ln');
@@ -273,7 +278,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     if (tree) walk(tree, (a, b) => [a, b], [1, 1]);
     slides.push(page);
   }
-  return { size, slides, missing };
+  return { size, slides, missing, unreadable, turns };
 }
 
 /** The theme's colours of the presentation being read (set by pptxToSlides). */
@@ -321,4 +326,32 @@ function txHtml(tb: Element, defaultSize = 18): string {
   }
   if (open) html += open.startsWith('ol') ? '</ol>' : '</ul>';
   return sanitizeHtml(html);
+}
+
+/**
+ * Pictures from a PowerPoint file made ready for the page: GIF, BMP, WebP and SVG become PNG, and a turned picture
+ * is drawn turned, in a box that holds it turned, around the same middle. Returns how many could not be read.
+ */
+export async function picturesToPng(slides: DPage[], turns: Map<string, number>): Promise<number> {
+  let lost = 0;
+  for (const p of slides) {
+    const keep: typeof p.pics = [];
+    for (const pic of p.pics) {
+      const turn = turns.get(pic.id) ?? 0;
+      if (/^data:image\/(png|jpeg);base64,/.test(pic.src) && !turn) { keep.push(pic); continue; }
+      try {
+        const im = new Image(); im.src = pic.src; await im.decode();
+        const a = (turn * Math.PI) / 180, cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a));
+        // drawn at the size it has on the slide (at most 2000 px a side), turned about its middle
+        const k = Math.min(2, 2000 / Math.max(pic.w, pic.h, 1)), w = pic.w * k, h = pic.h * k;
+        const W = Math.ceil(w * cos + h * sin), H = Math.ceil(w * sin + h * cos);
+        const c = document.createElement('canvas'); c.width = Math.max(1, W); c.height = Math.max(1, H);
+        const g = c.getContext('2d')!; g.translate(W / 2, H / 2); g.rotate(a); g.drawImage(im, -w / 2, -h / 2, w, h);
+        const mx = pic.x + pic.w / 2, my = pic.y + pic.h / 2, bw = W / k, bh = H / k;
+        keep.push({ ...pic, src: c.toDataURL('image/png'), x: mx - bw / 2, y: my - bh / 2, w: bw, h: bh });
+      } catch { lost++; }
+    }
+    p.pics = keep;
+  }
+  return lost;
 }

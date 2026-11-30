@@ -1,6 +1,11 @@
 # Synthetic test files for the medium formats. No real people, patients or mail: every name and value is made up.
 # python3 make.py  (needs pyarrow and pydicom; the outputs are committed, so the tests do not)
-import json, struct, os, datetime
+import datetime
+import json
+import os
+import struct
+from pathlib import Path
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 P = lambda n: os.path.join(HERE, n)
 
@@ -10,12 +15,11 @@ cube = [((0,0,0),(1,0,0),(1,1,0)),((0,0,0),(1,1,0),(0,1,0)),((0,0,1),(1,1,1),(1,
         ((0,0,0),(0,1,0),(0,1,1)),((0,0,0),(0,1,1),(0,0,1)),((1,0,0),(1,0,1),(1,1,1)),((1,0,0),(1,1,1),(1,1,0))]
 with open(P('cube.stl'), 'w') as f:
     f.write('solid cube\n')
-    for t in cube:
-        f.write(' facet normal 0 0 0\n  outer loop\n' + ''.join(f'   vertex {a} {b} {c}\n' for a, b, c in t) + '  endloop\n endfacet\n')
+    f.writelines(' facet normal 0 0 0\n  outer loop\n' + ''.join(f'   vertex {a} {b} {c}\n' for a, b, c in t) + '  endloop\n endfacet\n' for t in cube)
     f.write('endsolid cube\n')
 with open(P('cube-bin.stl'), 'wb') as f:
     f.write(b'binary cube'.ljust(80, b' ') + struct.pack('<I', len(cube)))
-    for t in cube: f.write(struct.pack('<3f', 0, 0, 0) + b''.join(struct.pack('<3f', *v) for v in t) + b'\0\0')
+    f.writelines(struct.pack('<3f', 0, 0, 0) + b''.join(struct.pack('<3f', *v) for v in t) + b'\0\0' for t in cube)
 with open(P('tetra.obj'), 'w') as f:
     f.write('# a tetrahedron\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nvn 0 0 1\nf 1//1 3//1 2//1\nf 1 2 4\nf 1 4 3\nf 2 3 4\n')
 pos = sorted({v for t in cube for v in t}); idx = [pos.index(v) for t in cube for v in t]
@@ -42,11 +46,12 @@ d += g(0,'ARC') + g(8,'DOORS') + g(10,0) + g(20,1000) + g(40,800) + g(50,0) + g(
 d += g(0,'TEXT') + g(8,'TEXT') + g(10,1500) + g(20,2500) + g(40,200) + g(1,'Meeting room')
 d += g(0,'MTEXT') + g(8,'TEXT') + g(10,200) + g(20,200) + g(40,150) + g(1,'Scale 1:50\\PDrawn by A. Planner')
 d += g(0,'ENDSEC') + g(0,'EOF')
-open(P('plan.dxf'), 'w').write(d)
+Path(P('plan.dxf')).write_text(d)
 
 # Jupyter: markdown, code with text and table outputs, and a tiny picture
 png = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'+'1f15c4890000000d49444154789c63f8cfc0f01f0005000201'+'a5b3a1a50000000049454e44ae426082')
 import base64
+
 nb = {"nbformat": 4, "nbformat_minor": 5, "metadata": {"kernelspec": {"language": "python", "name": "python3"}}, "cells": [
   {"cell_type": "markdown", "metadata": {}, "source": ["# Link latency\n", "Round-trip times from the **test lab**."]},
   {"cell_type": "code", "metadata": {}, "execution_count": 1, "source": ["rtt = [12.1, 11.8, 13.4]\n", "print(sum(rtt) / len(rtt))"],
@@ -55,10 +60,12 @@ nb = {"nbformat": 4, "nbformat_minor": 5, "metadata": {"kernelspec": {"language"
    "outputs": [{"output_type": "display_data", "metadata": {}, "data": {"image/png": base64.b64encode(png).decode(), "text/plain": ["<Figure>"]}}]},
   {"cell_type": "code", "metadata": {}, "execution_count": 3, "source": "1/0",
    "outputs": [{"output_type": "error", "ename": "ZeroDivisionError", "evalue": "division by zero", "traceback": ["\u001b[0;31mZeroDivisionError\u001b[0m: division by zero"]}]}]}
-json.dump(nb, open(P('latency.ipynb'), 'w'), indent=1)
+Path(P('latency.ipynb')).write_text(json.dumps(nb, indent=1))
 
 # Parquet: 3 columns of made-up router readings, snappy-compressed, and the same gzip-compressed
-import pyarrow as pa, pyarrow.parquet as pq
+import pyarrow as pa
+import pyarrow.parquet as pq
+
 t = pa.table({"router": ["PE1", "PE2", "P1", "SAR-A"], "cpu": [12.5, 40.0, 7.25, 55.5], "up": [True, True, False, True],
               "seen": [datetime.date(2026, 11, d) for d in (1, 2, 3, 4)]})
 pq.write_table(t, P('routers.parquet'), compression='snappy')
@@ -92,7 +99,7 @@ Content-Transfer-Encoding: base64
 U3RlcCAxOiB0ZXN0Lg==
 --b1--
 """
-open(P('note.eml'), 'w', newline='\r\n').write(eml)
+Path(P('note.eml')).write_text(eml, newline='\r\n')
 mbox = """From alex@example.com Mon Nov  2 09:30:00 2026
 From: Alex Example <alex@example.com>
 To: Sam Sample <sam@example.org>
@@ -112,12 +119,17 @@ Content-Transfer-Encoding: quoted-printable
 
 Body two, caf=C3=A9.
 """
-open(P('inbox.mbox'), 'w').write(mbox)
+Path(P('inbox.mbox')).write_text(mbox)
 
 # DICOM: a 64 x 48 16-bit gradient with a made-up patient (the tests check those fields can be left out)
 import numpy as np
 from pydicom.dataset import Dataset, FileMetaDataset
-from pydicom.uid import ExplicitVRLittleEndian, generate_uid, SecondaryCaptureImageStorage
+from pydicom.uid import (
+    ExplicitVRLittleEndian,
+    SecondaryCaptureImageStorage,
+    generate_uid,
+)
+
 meta = FileMetaDataset(); meta.MediaStorageSOPClassUID = SecondaryCaptureImageStorage; meta.MediaStorageSOPInstanceUID = generate_uid(); meta.TransferSyntaxUID = ExplicitVRLittleEndian
 ds = Dataset(); ds.file_meta = meta; ds.is_little_endian = True; ds.is_implicit_VR = False
 ds.PatientName = "Test^Synthetic"; ds.PatientID = "SYN-0001"; ds.PatientBirthDate = "19700101"; ds.Modality = "OT"; ds.StudyDescription = "Synthetic gradient"

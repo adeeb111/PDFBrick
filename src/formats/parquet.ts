@@ -5,9 +5,10 @@ import { parquetMetadata, parquetSchema, parquetReadObjects } from 'hyparquet';
 export const MAX_ROWS = 20000;
 export interface ParquetRows { rows: string[][]; total: number; columns: number }
 
-const cell = (v: unknown): string => {
+// a DATE column is shown as a date; a timestamp keeps its time, midnight included (the schema says which it is)
+const cell = (v: unknown, dateOnly = false): string => {
   if (v == null) return '';
-  if (v instanceof Date) return Number.isNaN(+v) ? '' : v.toISOString().replace(/T00:00:00\.000Z$/, '').replace(/\.000Z$/, 'Z');
+  if (v instanceof Date) return Number.isNaN(+v) ? '' : dateOnly ? v.toISOString().slice(0, 10) : v.toISOString().replace(/\.000Z$/, 'Z');
   if (typeof v === 'bigint') return v.toString();
   if (v instanceof Uint8Array) return `${v.length} bytes`;
   if (typeof v === 'object') { try { return JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x)); } catch { return String(v); } }
@@ -18,7 +19,8 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(bytes.length - 4)) !== 'PAR1') throw new Error('not a Parquet file');
   const metadata = parquetMetadata(file), total = Number(metadata.num_rows);
-  const names = parquetSchema(metadata).children.map(c => c.element.name);
+  const kids = parquetSchema(metadata).children, names = kids.map(c => c.element.name);
+  const dateOnly = kids.map(c => { const e = c.element as { converted_type?: string; logical_type?: { type?: string } }; return e.logical_type?.type === 'DATE' || e.converted_type === 'DATE'; });
   const { gunzipSync } = await import('fflate');
   const { decompress } = await import('fzstd');
   const compressors = {
@@ -26,5 +28,5 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
     ZSTD: (input: Uint8Array) => decompress(input),
   };
   const objs = await parquetReadObjects({ file, metadata, rowEnd: Math.min(total, MAX_ROWS), compressors: compressors as never }) as Record<string, unknown>[];
-  return { rows: [names, ...objs.map(o => names.map(n => cell(o[n])))], total, columns: names.length };
+  return { rows: [names, ...objs.map(o => names.map((n, i) => cell(o[n], dateOnly[i])))], total, columns: names.length };
 }

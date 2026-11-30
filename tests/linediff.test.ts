@@ -24,3 +24,17 @@ describe('line compare', () => {
     expect(diffWords(['a', 'b', 'c'], ['a', 'x', 'y', 'c'])).toEqual([{ k: 'same', s: 'a' }, { k: 'del', s: 'b' }, { k: 'add', s: 'x y' }, { k: 'same', s: 'c' }]);
   });
 });
+
+describe('long files with changes spread through them', () => {
+  it('are matched line for line, not reported as all removed and added', () => {
+    const a = Array.from({ length: 50_000 }, (_, i) => `line ${i}`);
+    const b = a.slice();
+    for (let i = 100; i < 50_000; i += 5000) b[i] = `changed ${i}`;
+    b.splice(30_000, 0, 'inserted');
+    const t = tally(lineRows(a, b));
+    expect(t.changed).toBe(10);
+    expect(t.added).toBe(1);
+    expect(t.removed).toBe(0);
+    expect(t.same).toBe(50_000 - 10);
+  });
+});

@@ -5,6 +5,9 @@ const isTauri = () => '__TAURI_INTERNALS__' in window;
 /** Converts with Microsoft Office or LibreOffice already on the PC (both run offline). */
 export async function convertWithOffice(name: string, bytes: Uint8Array): Promise<Uint8Array> {
   if (!isTauri()) throw new Error('Office files are converted by the desktop app, using Microsoft Office or LibreOffice on your PC.');
+  // a web page is made self-contained first, so Office fetches nothing while converting it (no web, no local network,
+  // no files on this PC named in the page)
+  if (/\.html?$/i.test(name)) bytes = offlineHtml(bytes);
   const { invoke } = await import('@tauri-apps/api/core');
   try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', { name, bytes: Array.from(bytes) })); }
   catch (e) { throw new Error(`${name} was not converted: ${String(e)}. Microsoft Office or LibreOffice must be installed.`); }
@@ -20,4 +23,32 @@ export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,
     try { await ctx.openAsNew(f.name.replace(/\.[^.]+$/, '.pdf'), await convertWithOffice(f.name, f.bytes)); }
     catch (e) { ctx.toast((e as Error).message, 'bad'); }
   }
+}
+
+/**
+ * A web page with everything that would make Office reach out taken away: scripts, frames, linked styles and fonts,
+ * pictures from the web or from file paths (their alt text is kept), redirects, forms, CSS url() and @import. Pictures
+ * already inside the page (data:) stay. Links stay as links when they are web or mail links; they open nothing by
+ * being converted.
+ */
+export function offlineHtml(bytes: Uint8Array): Uint8Array {
+  const text = new TextDecoder().decode(bytes);
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  doc.querySelectorAll('script, noscript, iframe, frame, frameset, object, embed, applet, link, base, form, portal, meta[http-equiv]').forEach(e => e.remove());
+  const inside = (v: string) => /^\s*data:image\/(png|jpe?g|gif|webp|svg\+xml|bmp);/i.test(v) || /^\s*#/.test(v);
+  const css = (t: string) => t.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (m, _q, u: string) => (inside(u) ? m : 'none'));
+  for (const el of doc.querySelectorAll<HTMLElement>('*')) {
+    for (const a of [...el.attributes]) {
+      const n = a.name.toLowerCase(), v = a.value;
+      if (n.startsWith('on')) { el.removeAttribute(a.name); continue; }
+      if (n === 'style') { el.setAttribute('style', css(v)); continue; }
+      if (n === 'href' && el.tagName === 'A') { if (!/^\s*(https?:|mailto:|#)/i.test(v)) el.removeAttribute(a.name); continue; }
+      if (['src', 'srcset', 'href', 'background', 'poster', 'data', 'xlink:href', 'action', 'formaction', 'lowsrc', 'dynsrc', 'longdesc', 'cite'].includes(n) && !inside(v)) {
+        if (el.tagName === 'IMG' && n === 'src') el.replaceWith(doc.createTextNode(el.getAttribute('alt') ?? ''));
+        else el.removeAttribute(a.name);
+      }
+    }
+  }
+  doc.querySelectorAll('style').forEach(st => { st.textContent = css(st.textContent ?? ''); });
+  return new TextEncoder().encode(`<!DOCTYPE html>\n${doc.documentElement.outerHTML}`);
 }
