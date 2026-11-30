@@ -1,0 +1,61 @@
+// Form answers in and out: JSON (name to answer), CSV (field names as the header row, one row of answers; Excel opens
+// it), and XFDF (the XML form-data file other PDF programs read and write).
+
+export type Answers = Record<string, string>;
+
+const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export function toJson(a: Answers) { return JSON.stringify(a, null, 2); }
+export function toCsv(rows: Answers[]) {
+  const names = [...new Set(rows.flatMap(r => Object.keys(r)))];
+  const cell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  return [names.map(cell).join(','), ...rows.map(r => names.map(n => cell(r[n] ?? '')).join(','))].join('\r\n');
+}
+export function toXfdf(a: Answers, file = '') {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">\n  <fields>\n${Object.entries(a).map(([k, v]) => `    <field name="${xmlEsc(k)}"><value>${xmlEsc(v)}</value></field>`).join('\n')}\n  </fields>\n${file ? `  <f href="${xmlEsc(file)}"/>\n` : ''}</xfdf>\n`;
+}
+
+/** CSV text into rows of cells (quotes, doubled quotes and line breaks inside quotes handled). */
+export function csvRows(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
+    if (c === '"') q = true;
+    else if (c === ',' || c === '\t') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+
+/** Answers from a JSON, CSV (first row of answers) or XFDF file. */
+export function readAnswers(name: string, bytes: Uint8Array): Answers {
+  const text = new TextDecoder().decode(bytes).replace(/^﻿/, '');
+  if (/\.json$/i.test(name)) {
+    const v = JSON.parse(text);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('The JSON file should hold field names and answers, like {"Name": "Adeeb"}.');
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x == null ? '' : String(x)]));
+  }
+  if (/\.(xfdf|xml)$/i.test(name)) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('The XFDF file could not be read.');
+    const out: Answers = {};
+    // nested fields make dotted names (person.name), as in the PDF itself
+    const walk = (el: Element, prefix: string) => {
+      for (const f of [...el.children].filter(c => c.localName === 'field')) {
+        const n = prefix ? `${prefix}.${f.getAttribute('name') ?? ''}` : f.getAttribute('name') ?? '';
+        const v = [...f.children].find(c => c.localName === 'value');
+        if (v) out[n] = v.textContent ?? '';
+        walk(f, n);
+      }
+    };
+    const fields = [...doc.getElementsByTagNameNS('*', 'fields')][0];
+    if (fields) walk(fields, '');
+    return out;
+  }
+  const rows = csvRows(text);
+  if (rows.length < 2) throw new Error('The CSV file needs a header row of field names and a row of answers.');
+  return Object.fromEntries(rows[0].map((h, i) => [h.trim(), rows[1][i] ?? '']).filter(([h]) => h));
+}

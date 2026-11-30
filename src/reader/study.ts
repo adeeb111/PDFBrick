@@ -1,0 +1,147 @@
+// Study cards made while reading: a question and answer, or a sentence with words hidden (fill the gap). Reviews are
+// spaced (the SM-2 method used by most flashcard programs): a card answered easily comes back days or weeks later, one
+// forgotten comes back the same session. Each card remembers the book and page it came from. The deck can be printed
+// as cut-out cards, two-sided, through Print Studio.
+import { esc, toast } from '../app/dom';
+import { all, put, remove, type Card } from './store';
+
+const DAY = 86_400_000;
+const uid = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export type Grade = 0 | 1 | 2 | 3; /* again, hard, good, easy */
+
+/** The next review of a card after an answer (pure, so it can be tested). */
+export function schedule(c: Card, g: Grade, now = Date.now()): Card {
+  let { interval, ease, reps } = c;
+  if (g === 0) { reps = 0; interval = 0; ease = Math.max(1.3, ease - 0.2); }
+  else {
+    if (g === 1) { interval = Math.max(1, interval * 1.2); ease = Math.max(1.3, ease - 0.15); }
+    else if (reps === 0) interval = g === 3 ? 3 : 1;
+    else if (reps === 1) interval = g === 3 ? 6 : 3;
+    else interval = interval * ease * (g === 3 ? 1.3 : 1);
+    if (g === 3) ease += 0.15;
+    reps++;
+  }
+  // forgotten cards return in ten minutes; the rest on the day they are due
+  return { ...c, interval, ease, reps, due: g === 0 ? now + 10 * 60_000 : now + Math.round(interval) * DAY };
+}
+
+export const cards = () => all<Card>('cards');
+
+/** A card from selected text: the person writes the question (the selection is the answer), or hides words in it. */
+export async function cardFrom(text: string, source: Card['source']) {
+  const { askForm } = await import('../app/form');
+  const quote = text.replace(/\s+/g, ' ').trim().slice(0, 600);
+  const decks = [...new Set((await cards()).map(c => c.deck))];
+  const v = await askForm('Study card', [
+    { k: 'select', id: 'kind', label: 'Kind', value: 'qa', options: [['qa', 'Question, with the selection as the answer'], ['gap', 'Fill the gap: hide words in the selection']] },
+    { k: 'text', id: 'q', label: 'Question (or the words to hide, separated by commas)', value: '' },
+    { k: 'area', id: 'a', label: 'Answer', value: quote, rows: 3 },
+    { k: 'text', id: 'deck', label: `Deck${decks.length ? ` (yours: ${decks.slice(0, 4).join(', ')})` : ''}`, value: decks[0] ?? (source?.name.replace(/\.pdf$/i, '') ?? 'My cards') },
+  ], 'Make card');
+  if (!v) return;
+  const answer = String(v.a ?? '').trim(), q = String(v.q ?? '').trim(), deck = String(v.deck ?? '').trim().slice(0, 60) || 'My cards';
+  let front = q, back = answer;
+  if (v.kind === 'gap') {
+    const words = q.split(',').map(w => w.trim()).filter(Boolean);
+    if (!words.length) { toast('Type the words to hide, separated by commas.', 'bad'); return; }
+    front = words.reduce((s, w) => s.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '_____'), answer);
+    if (front === answer) { toast('Those words are not in the text.', 'bad'); return; }
+  }
+  if (!front || !back) { toast('A card needs a question and an answer.', 'bad'); return; }
+  const now = Date.now();
+  const ok = await put<Card>('cards', { id: uid(), front: front.slice(0, 600), back: back.slice(0, 1200), deck, source, due: now, interval: 0, ease: 2.5, reps: 0, created: now });
+  toast(ok ? `Card added to ${deck}.` : 'The card could not be kept on this computer.', ok ? 'ok' : 'bad', ok ? { label: 'Review', run: () => void review(deck) } : undefined);
+}
+
+/** The review window: due cards one at a time, the answer on request, and four grades. */
+export async function review(deckWanted?: string) {
+  if (document.querySelector('.studydlg')) return;
+  let list = await cards(), deck = deckWanted ?? 'all', showing: Card | null = null, flipped = false, done = 0;
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog studydlg" role="dialog" aria-modal="true" aria-label="Study cards"><div class="lhead"><h2>Study cards</h2><select data-deck aria-label="Deck"></select><button class="iconbtn press" data-x aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="stbody"></div></div>`;
+  document.body.append(wrap);
+  const body = wrap.querySelector<HTMLElement>('.stbody')!, sel = wrap.querySelector<HTMLSelectElement>('[data-deck]')!;
+  const inDeck = () => list.filter(c => deck === 'all' || c.deck === deck);
+  const fmt = (days: number) => (days < 1 ? '10 min' : days < 30 ? `${Math.round(days)} d` : `${Math.round(days / 30)} mo`);
+  const draw = () => {
+    const decks = [...new Set(list.map(c => c.deck))].sort();
+    sel.innerHTML = [['all', `All decks (${list.length})`], ...decks.map(d => [d, `${d} (${list.filter(c => c.deck === d).length})`])].map(([v, l]) => `<option value="${esc(v)}"${v === deck ? ' selected' : ''}>${esc(l)}</option>`).join('');
+    const now = Date.now(), cs = inDeck();
+    const due = cs.filter(c => c.due <= now).sort((a, b) => a.due - b.due), fresh = cs.filter(c => c.reps === 0).length, known = cs.filter(c => c.interval >= 21).length;
+    const n = Math.max(1, cs.length);
+    // the deck at a glance: learned for three weeks or more, being learned, new
+    const head = cs.length ? `<div class="sstat"><span class="lsplit"><i class="ldone" style="width:${(known / n) * 100}%"></i><i class="lreading" style="width:${((cs.length - known - fresh) / n) * 100}%"></i></span>
+      <div class="lkey"><span><i class="ldone"></i>${known} learned</span><span><i class="lreading"></i>${cs.length - known - fresh} learning</span><span><i></i>${fresh} new</span><span class="sdue"><b>${due.length}</b> due now${done ? ` · ${done} done this session` : ''}</span></div></div>` : '';
+    showing = due[0] ?? null;
+    if (!cs.length) { body.innerHTML = `<p class="hint">No cards yet. Select text while reading and choose Card.</p>`; return; }
+    if (!showing) {
+      const next = cs.reduce((m, c) => Math.min(m, c.due), Infinity);
+      body.innerHTML = `${head}<div class="scard done"><b>Nothing due.</b><span>The next card is due ${new Date(next).toLocaleString()}.</span></div><div class="row"><button class="secondary press" data-print>Print as cards</button><button class="secondary press" data-manage>See every card</button></div>`;
+      return;
+    }
+    const c = showing, src = c.source ? `<span class="ssrc">${esc(c.source.name)} · page ${c.source.page + 1}</span>` : '';
+    const ivl = ([0, 1, 2, 3] as Grade[]).map(g => { const x = schedule(c, g); return g === 0 ? '10 min' : fmt(x.interval); });
+    body.innerHTML = `${head}<div class="scard" aria-live="polite"><span class="sdeck">${esc(c.deck)}</span><p class="sfront">${esc(c.front)}</p>${flipped ? `<hr><p class="sback">${esc(c.back)}</p>${src}` : ''}</div>
+      ${flipped ? `<div class="sgrades">${(['Again', 'Hard', 'Good', 'Easy'] as const).map((l, g) => `<button class="${g === 2 ? 'primary' : 'secondary'} press" data-g="${g}"><b>${l}</b><span>${ivl[g]}</span></button>`).join('')}</div>`
+        : `<div class="row"><button class="primary press" data-flip>Show answer</button></div>`}
+      <p class="hint">Space shows the answer; 1 to 4 grade it.</p>`;
+    body.querySelector<HTMLElement>(flipped ? '[data-g="2"]' : '[data-flip]')?.focus();
+  };
+  const grade = async (g: Grade) => { if (!showing || !flipped) return; const next = schedule(showing, g); await put('cards', next); list = list.map(x => (x.id === next.id ? next : x)); flipped = false; done++; draw(); };
+  const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if ((e.target as HTMLElement).closest('select, input, textarea')) return;
+    if (e.key === ' ' && showing && !flipped) { e.preventDefault(); flipped = true; draw(); }
+    if (flipped && /^[1-4]$/.test(e.key)) { e.preventDefault(); void grade((Number(e.key) - 1) as Grade); }
+  };
+  addEventListener('keydown', keys, true);
+  sel.addEventListener('change', () => { deck = sel.value; flipped = false; draw(); });
+  wrap.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    if (t === wrap || t.closest('[data-x]')) { close(); return; }
+    if (t.closest('[data-flip]')) { flipped = true; draw(); return; }
+    const g = t.closest<HTMLElement>('[data-g]'); if (g) { void grade(Number(g.dataset.g) as Grade); return; }
+    if (t.closest('[data-print]')) { close(); await printCards(inDeck()); return; }
+    if (t.closest('[data-manage]')) { manage(body, inDeck(), async id => { await remove('cards', id); list = list.filter(c => c.id !== id); }); }
+  });
+  draw();
+}
+
+function manage(body: HTMLElement, cs: Card[], del: (id: string) => Promise<void>) {
+  body.innerHTML = `<ul class="slist">${cs.map(c => `<li><div><b>${esc(c.front)}</b><span>${esc(c.back.slice(0, 120))}</span></div><button class="linkbtn" data-del="${esc(c.id)}">Delete</button></li>`).join('')}</ul>`;
+  body.onclick = async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-del]'); if (b && confirm('Delete this card?')) { await del(b.dataset.del!); b.closest('li')?.remove(); } };
+}
+
+/** The deck as business-card-sized cards: fronts, then backs mirrored so they line up when printed two-sided. */
+export async function printCards(cs: Card[]) {
+  if (!cs.length) { toast('No cards to print.', 'bad'); return; }
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 252, H = 144, plain = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  const wrapText = (s: string, f: typeof font, size: number, width: number) => {
+    const lines: string[] = []; let cur = '';
+    for (const w of plain(s).split(/\s+/)) { const t = cur ? `${cur} ${w}` : w; if (f.widthOfTextAtSize(t, size) > width && cur) { lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur); return lines;
+  };
+  const face = (text: string, small: string, isFront: boolean) => {
+    const p = doc.addPage([W, H]);
+    let size = 12, lines = wrapText(text, isFront ? bold : font, size, W - 28);
+    while (lines.length * size * 1.25 > H - 36 && size > 6) { size -= 0.5; lines = wrapText(text, isFront ? bold : font, size, W - 28); }
+    const top = H / 2 + (lines.length * size * 1.25) / 2 - size;
+    lines.forEach((l, k) => { const w = (isFront ? bold : font).widthOfTextAtSize(l, size); p.drawText(l, { x: (W - w) / 2, y: top - k * size * 1.25, size, font: isFront ? bold : font, color: rgb(0.1, 0.1, 0.12) }); });
+    if (small) p.drawText(plain(small).slice(0, 60), { x: 10, y: 8, size: 6, font, color: rgb(0.5, 0.5, 0.5) });
+  };
+  // ten cards a sheet (two across, five down): each sheet's backs swap left and right, as the paper flips on its long edge
+  for (let k = 0; k < cs.length; k += 10) {
+    const chunk = cs.slice(k, k + 10);
+    chunk.forEach(c => face(c.front, c.deck, true));
+    // a part sheet is filled out with blanks, so its backs start on a sheet of their own
+    for (let b = chunk.length; b < 10; b++) doc.addPage([W, H]);
+    for (let r = 0; r < 5; r++) for (const col of [1, 0]) { const c = chunk[r * 2 + col]; if (c) face(c.back, c.source ? `${c.source.name}, p. ${c.source.page + 1}` : '', false); else if (r * 2 + (1 - col) < chunk.length) doc.addPage([W, H]); }
+  }
+  const { printBytes } = await import('../app/print');
+  await printBytes(`Study cards (${cs.length})`, await doc.save(), { handling: 'labels', label: 'avery-8371', labelRun: 'sequence', duplex: 'long', cutGuides: true });
+}

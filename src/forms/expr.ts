@@ -1,0 +1,151 @@
+// Formulas for form fields: calculated totals, and conditions for showing a field. A small language of its own, read
+// and worked out here, never run as code, so a form cannot do anything but arithmetic and comparison:
+//   Qty * Price            [Unit price] * 1.13        SUM(Line1, Line2, Line3)
+//   IF(Total > 1000, Total * 0.05, 0)                ROUND(Subtotal * 0.13, 2)
+// Field names with spaces go in square brackets. Numbers may be typed with $ and thousands commas.
+
+type Node =
+  | { t: 'num'; v: number } | { t: 'str'; v: string } | { t: 'ref'; name: string }
+  | { t: 'un'; op: '-' | '+'; a: Node } | { t: 'bin'; op: string; a: Node; b: Node } | { t: 'call'; fn: string; args: Node[] };
+type Tok = { k: 'num'; v: number } | { k: 'str'; v: string } | { k: 'id'; v: string } | { k: 'op'; v: string };
+
+export class FormulaError extends Error {}
+
+function lex(src: string): Tok[] {
+  const out: Tok[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (/[0-9.]/.test(c)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i)); if (!m) throw new FormulaError(`Not a number at "${src.slice(i, i + 8)}"`); out.push({ k: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
+    if (c === '"') { const end = src.indexOf('"', i + 1); if (end < 0) throw new FormulaError('A text in quotes is not closed.'); out.push({ k: 'str', v: src.slice(i + 1, end) }); i = end + 1; continue; }
+    if (c === '[') { const end = src.indexOf(']', i + 1); if (end < 0) throw new FormulaError('A [field name] is not closed.'); out.push({ k: 'id', v: src.slice(i + 1, end).trim() }); i = end + 1; continue; }
+    if (/[A-Za-z_]/.test(c)) { const m = /^[A-Za-z_][\w.]*/.exec(src.slice(i))!; out.push({ k: 'id', v: m[0] }); i += m[0].length; continue; }
+    const two = src.slice(i, i + 2);
+    if (['<=', '>=', '<>', '!='].includes(two)) { out.push({ k: 'op', v: two === '!=' ? '<>' : two }); i += 2; continue; }
+    if ('+-*/^(),<>=&%'.includes(c)) { out.push({ k: 'op', v: c }); i++; continue; }
+    throw new FormulaError(`"${c}" cannot be used in a formula.`);
+  }
+  return out;
+}
+
+const FNS = new Set(['SUM', 'AVG', 'AVERAGE', 'MIN', 'MAX', 'ROUND', 'ABS', 'IF', 'AND', 'OR', 'NOT', 'COUNT', 'PRODUCT']);
+
+/** Reads a formula. Throws FormulaError with a plain message when it cannot. */
+export function parse(src: string): Node {
+  const toks = lex(src);
+  let p = 0;
+  const peek = () => toks[p], eat = (v?: string) => { const t = toks[p]; if (!t || (v !== undefined && !(t.k === 'op' && t.v === v))) throw new FormulaError(v ? `Expected "${v}".` : 'The formula ends too soon.'); p++; return t; };
+  const isOp = (v: string) => peek()?.k === 'op' && (peek() as { v: string }).v === v;
+  const compare = (): Node => {
+    let a = concat();
+    while (peek()?.k === 'op' && ['=', '<>', '<', '>', '<=', '>='].includes((peek() as { v: string }).v)) { const op = (eat() as { v: string }).v; a = { t: 'bin', op, a, b: concat() }; }
+    return a;
+  };
+  const concat = (): Node => { let a = add(); while (isOp('&')) { eat(); a = { t: 'bin', op: '&', a, b: add() }; } return a; };
+  const add = (): Node => { let a = mul(); while (isOp('+') || isOp('-')) { const op = (eat() as { v: string }).v; a = { t: 'bin', op, a, b: mul() }; } return a; };
+  const mul = (): Node => { let a = pow(); while (isOp('*') || isOp('/')) { const op = (eat() as { v: string }).v; a = { t: 'bin', op, a, b: pow() }; } return a; };
+  const pow = (): Node => { const a = unary(); if (isOp('^')) { eat(); return { t: 'bin', op: '^', a, b: pow() }; } return a; };
+  const unary = (): Node => { if (isOp('-') || isOp('+')) { const op = (eat() as { v: string }).v as '-' | '+'; return { t: 'un', op, a: unary() }; } return postfix(); };
+  const postfix = (): Node => { const a = atom(); if (isOp('%')) { eat(); return { t: 'bin', op: '/', a, b: { t: 'num', v: 100 } }; } return a; };
+  const atom = (): Node => {
+    const t = peek(); if (!t) throw new FormulaError('The formula ends too soon.');
+    if (t.k === 'num') { p++; return { t: 'num', v: t.v }; }
+    if (t.k === 'str') { p++; return { t: 'str', v: t.v }; }
+    if (t.k === 'op' && t.v === '(') { p++; const e = compare(); eat(')'); return e; }
+    if (t.k === 'id') {
+      p++;
+      if (isOp('(')) {
+        const fn = t.v.toUpperCase();
+        if (!FNS.has(fn)) throw new FormulaError(`${t.v} is not a formula function. These are: ${[...FNS].join(', ')}.`);
+        eat('('); const args: Node[] = [];
+        if (!isOp(')')) { args.push(compare()); while (isOp(',')) { eat(); args.push(compare()); } }
+        eat(')');
+        return { t: 'call', fn, args };
+      }
+      if (/^(true|false)$/i.test(t.v)) return { t: 'num', v: /^true$/i.test(t.v) ? 1 : 0 };
+      return { t: 'ref', name: t.v };
+    }
+    throw new FormulaError(`"${(t as { v: string }).v}" is out of place.`);
+  };
+  const e = compare();
+  if (p < toks.length) throw new FormulaError(`"${(toks[p] as { v: string | number }).v}" is out of place.`);
+  return e;
+}
+
+/** The field names a formula reads. */
+export function refs(n: Node, out = new Set<string>()): Set<string> {
+  if (n.t === 'ref') out.add(n.name);
+  else if (n.t === 'un') refs(n.a, out);
+  else if (n.t === 'bin') { refs(n.a, out); refs(n.b, out); }
+  else if (n.t === 'call') n.args.forEach(a => refs(a, out));
+  return out;
+}
+
+/** A typed answer as a number: "$1,250.50" is 1250.5; empty or text is 0. */
+export const toNum = (v: string | number) => (typeof v === 'number' ? v : Number(String(v).replace(/[$€£¥,\s]/g, '').replace(/^\((.*)\)$/, '-$1')) || 0);
+
+export function evaluate(n: Node, get: (name: string) => string): number | string {
+  const num = (x: Node) => toNum(evaluate(x, get));
+  switch (n.t) {
+    case 'num': return n.v;
+    case 'str': return n.v;
+    case 'ref': return get(n.name);
+    case 'un': return n.op === '-' ? -num(n.a) : num(n.a);
+    case 'bin': {
+      if (n.op === '&') return `${evaluate(n.a, get)}${evaluate(n.b, get)}`;
+      if (['=', '<>', '<', '>', '<=', '>='].includes(n.op)) {
+        const a = evaluate(n.a, get), b = evaluate(n.b, get);
+        // numbers compare as numbers; otherwise as text, ignoring case
+        const numeric = [a, b].every(x => typeof x === 'number' || (String(x).trim() !== '' && !Number.isNaN(toNum(x)) && /^[\s$€£¥(+-]*[\d.,]+\)?\s*$/.test(String(x))));
+        const [x, y] = numeric ? [toNum(a), toNum(b)] : [String(a).trim().toLowerCase(), String(b).trim().toLowerCase()];
+        const r = n.op === '=' ? x === y : n.op === '<>' ? x !== y : n.op === '<' ? x < y : n.op === '>' ? x > y : n.op === '<=' ? x <= y : x >= y;
+        return r ? 1 : 0;
+      }
+      const a = num(n.a), b = num(n.b);
+      return n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? (b === 0 ? 0 : a / b) : a ** b;
+    }
+    case 'call': {
+      const vs = () => n.args.map(num);
+      switch (n.fn) {
+        case 'SUM': return vs().reduce((s, x) => s + x, 0);
+        case 'PRODUCT': return vs().reduce((s, x) => s * x, 1);
+        case 'AVG': case 'AVERAGE': { const v = vs(); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0; }
+        case 'MIN': return Math.min(...vs());
+        case 'MAX': return Math.max(...vs());
+        case 'COUNT': return n.args.filter(a => String(evaluate(a, get)).trim() !== '').length;
+        case 'ROUND': { const [x, d = 0] = vs(); const k = 10 ** Math.max(0, Math.min(10, Math.round(d))); return Math.round(x * k) / k; }
+        case 'ABS': return Math.abs(vs()[0] ?? 0);
+        case 'IF': return toNum(evaluate(n.args[0], get)) ? evaluate(n.args[1], get) : (n.args[2] ? evaluate(n.args[2], get) : '');
+        case 'AND': return vs().every(Boolean) ? 1 : 0;
+        case 'OR': return vs().some(Boolean) ? 1 : 0;
+        case 'NOT': return vs()[0] ? 0 : 1;
+      }
+    }
+  }
+  return 0;
+}
+
+/** Works out every calculated field, in an order where each one's inputs come first. A loop (A uses B, B uses A)
+ *  is reported, not run. */
+export function calculate(formulas: Record<string, string>, values: Record<string, string>): { values: Record<string, string>; errors: Record<string, string> } {
+  const out = { ...values }, errors: Record<string, string> = {}, trees = new Map<string, Node>();
+  for (const [f, src] of Object.entries(formulas)) { try { trees.set(f, parse(src)); } catch (e) { errors[f] = (e as Error).message; } }
+  const order: string[] = [], state = new Map<string, 1 | 2>();
+  const visit = (f: string, path: string[]) => {
+    if (state.get(f) === 2 || !trees.has(f)) return;
+    if (state.get(f) === 1) { errors[f] = `Goes round in a loop: ${[...path, f].join(' → ')}.`; return; }
+    state.set(f, 1);
+    for (const r of refs(trees.get(f)!)) visit(r, [...path, f]);
+    state.set(f, 2); order.push(f);
+  };
+  for (const f of trees.keys()) visit(f, []);
+  const lower = new Map(Object.keys(out).map(k => [k.toLowerCase(), k]));
+  const get = (name: string) => out[name] ?? out[lower.get(name.toLowerCase()) ?? ''] ?? '';
+  for (const f of order) {
+    if (errors[f]) continue;
+    const v = evaluate(trees.get(f)!, get);
+    out[f] = typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6) : v;
+  }
+  return { values: out, errors };
+}

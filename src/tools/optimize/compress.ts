@@ -77,5 +77,8 @@ export async function run(ctx: ToolContext) {
   let images = 0;
   await ctx.controller.apply(id, { kind: 'compress', label: 'Compressed', async run(bytes) { const r = await compress(bytes, String(v.level)); images = r.images; return r.out.length < bytes.length ? r.out : bytes; } });
   const after = ctx.controller.current(id).bytes.length;
-  ctx.toast(after < before ? `${kb(before)} → ${kb(after)} (${Math.round((1 - after / before) * 100)}% smaller, ${images} picture${images === 1 ? '' : 's'} re-encoded). Save to keep it.` : 'This file is already compact; nothing more could be saved.');
+  if (after >= before) { ctx.toast('This file is already compact; nothing more could be saved.'); return; }
+  const { showResult } = await import('../../ui/result');
+  showResult(`${Math.round((1 - after / before) * 100)}% smaller`, [{ label: 'Before', value: before, text: kb(before), tone: 'ghost' }, { label: 'After', value: after, text: kb(after) }],
+    `${images} picture${images === 1 ? '' : 's'} re-encoded. Save to keep it.`);
 }

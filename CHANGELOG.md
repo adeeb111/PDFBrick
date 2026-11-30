@@ -11,39 +11,66 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
 ## 0.6.0 (2026-11-29)
 
-### New
-- Brick Graph: Used in, in Sheets, lists every document and page that shows the workbook; Inspect ▸ Sources can list every open document
-- Compare files reads any format PDFBrick opens: workbooks cell by cell, drawings and Visio files box by box (moves are not changes), statements, graphs, family trees, Photoshop layers, photo details, DICOM fields, 3D models
-- Workflow Studio takes any file in: pictures, workbooks, Word and PowerPoint (with Office or LibreOffice), and text files become PDFs first
-- Packet captures: PFCP (N4) and the 5G service-based interface (HTTP/2 with its header table, the service, path, status and key JSON fields)
-- A first-run welcome that picks a view, and Learn PDFBrick: nine short lessons, each with a button that does it
-- A file whose name says one format and contents another is offered as what it is; CAMT.053 statements, graphs, outlines and maps saved as .xml open by their contents
-- Paper to Data keeps the receipt's currency (€, £, ৳, ₹, ¥)
-- Benchmarks: big synthetic files through every reader against speed and memory budgets, run in every Windows build
+Everything since 0.5.0, grouped by what it is for.
+
+### Reading and review
+- PDFs open in a reading view: a simpler bar, contents, working links, back to the last page read, page tints, page layouts
+- Highlight and note while reading; read aloud; a Read button wherever a PDF shows; zoom and hand tool
+- PDFBrick can be the default PDF app on Windows; a full print window
+- Locked PDFs open (after the password); find and replace finds words that are part bold and part plain
+
+### Making documents
+- Templates page on Home with Word, Excel and PowerPoint tabs: document, slide and drawing templates for each View
+- Finishing touches for any document: logo, drawing, marks, page colour, password; Print
+- Diagrams tab: diagrams for each View, and one-click dashboards from data
 - Make searchable (OCR) reads 21 languages; each is downloaded once, when first used, in PDFBrick Web
-- Settings: one page with every choice, including keys, memory and what is kept on this computer
+- Paper to Data keeps the receipt's currency (€, £, ৳, ₹, ¥)
 - Draw: diamond and slanted boxes, wrapped box text, curved lines that bow apart; Visio text, colours and line weights
 - Sheets: whole columns and rows (SUM(A:A)), ranges through sheets (Jan:Mar!B2) and Excel's defined names; hidden sheets and frozen panes kept
 - PowerPoint: tables in text boxes become real PowerPoint tables with their cell formatting; GIF, BMP, WebP and SVG pictures, and turned pictures, come in
 - Word: column widths both ways, more picture types, theme colours, tabs and small capitals
-- Workflow Studio: Stamp, Flatten form fields, Remove comments, Fit to paper, Add blank pages, Booklet, Reverse and Dark copy steps
-- A project inside a PDF keeps each file's bookmarks and attached files
+
+### Projects and sources
+- Brick Graph: Used in, in Sheets, lists every document and page that shows the workbook; Inspect ▸ Sources can list every open document
+- A project can live inside a PDF, keeping each file's bookmarks and attached files; a newer project in a PDF is noted
+- Opening a project keeps live items at their saved values and asks before updating them; it asks before a project's story replaces yours
+- A live item never follows a deleted sheet to a new sheet with the same name; it shows as a broken link instead
+- Opening a damaged project lists what cannot be read and asks before opening the rest; Cancel changes nothing
+- Saving a project packs it in a worker with less memory, so the window stays usable
+
+### Network
+- Packet captures: PFCP (N4) and the 5G service-based interface (HTTP/2 with its header table, the service, path, status and key JSON fields)
+- Wireshark display filters and colouring rules
+- Device icons follow the View; ready network pieces in Draw
+
+### Files and tools
+- Compare files reads any format PDFBrick opens: workbooks cell by cell, drawings and Visio files box by box (moves are not changes), statements, graphs, family trees, Photoshop layers, photo details, DICOM fields, 3D models
+- 30 more tools, among them certificate signing and checking, watched folders and Photos on a map
+- Tools by question, a ? tip on every tile and tool, and "Try it in your browser"
+- Workflow Studio takes any file in (pictures, workbooks, Word and PowerPoint, text become PDFs first) and has 18 steps, including Stamp, Flatten form fields, Remove comments, Fit to paper, Add blank pages, Booklet, Reverse and Dark copy
+- A file whose name says one format and contents another is offered as what it is; CAMT.053 statements, graphs, outlines and maps saved as .xml open by their contents
+- One search box for tools, files and text; next steps after each tool; progress and Cancel on long work; safe save, flatten and continue
+- Terminal becomes a shell with text tools (grep, sed, awk, sort and more) working on files in its own ~
+
+### App, setup and website
+- A first-run welcome that picks a view, and Learn PDFBrick: short lessons, each with a button that does it
+- Settings: one page with every choice, including keys, memory and what is kept on this computer
+- Back and Forward; the tool row folds away
+- Setup without the wizard: a small card while it installs; one download, PDFBrick-Setup.exe
+- Report a problem fills in the bug form with the build's identity
+- Benchmarks: big synthetic files through every reader against speed and memory budgets, run in every Windows build
+- Website: the tool grid is the home page and opens each tool in the browser app; questions answered; works offline once opened
 
 ### Fixed
 - Excel files are read with the light XML reader: a 100,000-cell sheet now takes about a tenth of the time and a twentieth of the memory
-- Saving a project packs it in a worker, so the window stays usable
-- Thin boxes (waterfall bars, legend keys) keep square ends
-- Opening a damaged project lists what cannot be read and asks before opening the rest; Cancel changes nothing
-- Opening a project keeps live items at their saved values and asks before updating them
-- A live item never follows a deleted sheet to a new sheet with the same name; it shows as a broken link instead
-- Saving a project uses less memory
-- Releases work like AdeeboMeter: pushes to main and dev-* make tester builds only; publishing a release attaches the files and sets its title and notes from RELEASE-NOTES-<version>.md
 - Thirteen review rounds (about 630 findings) worked through: each fix has a test, and findings that were wrong are recorded as such
 - Signatures made with SHA-1 or MD5 are shown as not trusted; the signer's name and reason are read from the signature itself
 - The Add password step of a workflow keeps its password in memory only, never with the saved workflow
 - Web pages are made self-contained before Office converts them, so the conversion fetches nothing
-- Find and replace finds words that are part bold and part plain; long files are compared line by line
+- Long files are compared line by line
 - Less memory and less waiting: one copy of each PDF in the page renderer, pictures decoded at their final size, page text and thumbnails reused
+- Thin boxes (waterfall bars, legend keys) keep square ends
+- Releases work like AdeeboMeter: pushes to main and dev-* make tester builds only; publishing a release attaches the files and sets its title and notes from RELEASE-NOTES-<version>.md
 
 ## 0.5.0 (2026-11-28)
 

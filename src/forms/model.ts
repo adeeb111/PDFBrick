@@ -1,0 +1,160 @@
+// A form's fields as Form Studio sees them (where each sits, what kind it is), its rules (calculations, what each
+// field accepts, when it shows), and the edits Form Studio saves. Rules are kept inside the PDF under PDFBrick's own
+// key, so they travel with the file; other readers ignore them. When asked, simple totals are also written as the
+// standard calculation readers like Acrobat understand (SUM, AVG, MIN, MAX, PRODUCT of fields), never other code.
+import { PDFDocument, PDFName, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFSignature, PDFDict, PDFArray, PDFRef, rgb, type PDFField, type PDFPage } from 'pdf-lib';
+import { parse, refs, toNum } from './expr';
+
+export type Kind = 'text' | 'multiline' | 'number' | 'date' | 'check' | 'choice' | 'radio' | 'sign';
+export interface Rule {
+  calc?: string; required?: boolean;
+  accept?: 'any' | 'number' | 'date' | 'email' | 'phone' | 'pattern'; min?: number; max?: number; pattern?: string;
+  showIf?: string; decimals?: number;
+}
+export type Rules = Record<string, Rule>;
+export interface FieldGeo { name: string; kind: Kind; page: number; x: number; y: number; w: number; h: number; options: string[]; value: string; readOnly: boolean; required: boolean }
+
+const KEY = PDFName.of('PDFBrickForm');
+
+export async function load(bytes: Uint8Array) { return PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }); }
+
+export function readRules(doc: PDFDocument): Rules {
+  const v = doc.catalog.lookup(KEY);
+  const s = v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : '';
+  try { const r = JSON.parse(s || '{}'); return r && typeof r === 'object' ? r as Rules : {}; } catch { return {}; }
+}
+function writeRules(doc: PDFDocument, rules: Rules) {
+  const clean = Object.fromEntries(Object.entries(rules).filter(([, r]) => r && Object.values(r).some(v => v !== undefined && v !== '' && v !== false && v !== 'any')));
+  if (Object.keys(clean).length) doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify(clean))); else doc.catalog.delete(KEY);
+}
+
+const kindOf = (f: PDFField, rule?: Rule): Kind =>
+  f instanceof PDFCheckBox ? 'check' : f instanceof PDFRadioGroup ? 'radio' : f instanceof PDFDropdown || f instanceof PDFOptionList ? 'choice' : f instanceof PDFSignature ? 'sign'
+    : f instanceof PDFTextField ? (rule?.accept === 'number' ? 'number' : rule?.accept === 'date' ? 'date' : f.isMultiline() ? 'multiline' : 'text') : 'text';
+
+/** Every field's first box, in page points from the page's top left (as the page shows, before any turning). */
+export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
+  const pages = doc.getPages(), refOf = new Map(pages.map((p, i) => [p.ref.toString(), i]));
+  const out: FieldGeo[] = [];
+  for (const f of doc.getForm().getFields()) {
+    const w = f.acroField.getWidgets()[0];
+    if (!w) continue;
+    const pref = w.P()?.toString();
+    let page = pref !== undefined ? refOf.get(pref) ?? -1 : -1;
+    // a widget without a page reference: found by looking through the pages' annotation lists
+    if (page < 0) page = pages.findIndex(p => p.node.Annots()?.asArray().some(a => a instanceof PDFRef && f.acroField.getWidgets().some(x => doc.context.lookup(a) === x.dict)));
+    if (page < 0) continue;
+    const r = w.getRectangle(), H = pages[page].getHeight();
+    const name = f.getName(), rule = rules[name];
+    let value = '', options: string[] = [];
+    if (f instanceof PDFTextField) value = f.getText() ?? '';
+    else if (f instanceof PDFCheckBox) value = f.isChecked() ? 'yes' : '';
+    else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { value = f.getSelected()[0] ?? ''; options = f.getOptions(); }
+    else if (f instanceof PDFRadioGroup) { value = f.getSelected() ?? ''; options = f.getOptions(); }
+    out.push({ name, kind: kindOf(f, rule), page, x: r.x, y: H - r.y - r.height, w: r.width, h: r.height, options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
+  }
+  return out;
+}
+
+export interface Edits {
+  add: { name: string; kind: Kind; page: number; x: number; y: number; w: number; h: number; options?: string[] }[];
+  remove: string[];
+  change: { name: string; rename?: string; rect?: { x: number; y: number; w: number; h: number }; options?: string[]; readOnly?: boolean }[];
+  rules: Rules;
+  /** also write SUM/AVG/MIN/MAX/PRODUCT totals as standard reader calculations */
+  readerTotals: boolean;
+}
+
+const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => ({ x: r.x, y: page.getHeight() - r.y - r.h, width: r.w, height: r.h });
+
+export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Array> {
+  const doc = await load(bytes), form = doc.getForm();
+  const byName = (n: string) => form.getFields().find(f => f.getName() === n);
+  for (const n of e.remove) { const f = byName(n); if (f) form.removeField(f); }
+  const rules: Rules = { ...e.rules };
+  for (const c of e.change) {
+    const f = byName(c.name); if (!f) continue;
+    if (c.rect) { const w = f.acroField.getWidgets()[0], pg = doc.getPages().find(p => w?.P() && p.ref === w.P()) ?? doc.getPage(0); w?.setRectangle(box(pg, c.rect)); }
+    if (c.options && (f instanceof PDFDropdown || f instanceof PDFOptionList)) f.setOptions(c.options.filter(Boolean));
+    if (c.readOnly !== undefined) { if (c.readOnly) f.enableReadOnly(); else f.disableReadOnly(); }
+    if (c.rename && c.rename !== c.name && !byName(c.rename)) { f.acroField.setPartialName(c.rename); if (rules[c.name]) { rules[c.rename] = rules[c.name]; delete rules[c.name]; } }
+  }
+  for (const a of e.add) {
+    if (a.page < 0 || a.page >= doc.getPageCount() || a.w < 4 || a.h < 4 || byName(a.name)) continue;
+    const page = doc.getPage(a.page), r = box(page, a), border = { borderColor: rgb(0.36, 0.38, 0.44), borderWidth: 1 };
+    if (a.kind === 'check') form.createCheckBox(a.name).addToPage(page, { ...r, ...border });
+    else if (a.kind === 'choice') { const d = form.createDropdown(a.name); d.setOptions((a.options ?? []).filter(Boolean)); d.addToPage(page, { ...r, ...border }); }
+    else { const t = form.createTextField(a.name); if (a.kind === 'multiline') t.enableMultiline(); t.addToPage(page, { ...r, borderWidth: 0.6, borderColor: rgb(0.7, 0.72, 0.76) }); t.setFontSize(a.kind === 'multiline' ? 10 : Math.max(6, Math.min(12, a.h * 0.62))); }
+  }
+  // required: the PDF's own flag too, so other readers ask for it
+  for (const f of form.getFields()) { const r = rules[f.getName()]; if (r?.required) f.enableRequired(); else if (r && !r.required) f.disableRequired(); }
+  // a calculated field is worked out, not typed
+  for (const [n, r] of Object.entries(rules)) if (r.calc) byName(n)?.enableReadOnly();
+  writeRules(doc, rules);
+  readerScripts(doc, rules, e.readerTotals);
+  return doc.save();
+}
+
+/** SUM(A, B, C) or A + B + C, and the same with AVG, MIN, MAX, PRODUCT: the totals other readers can work out
+ *  themselves. Anything else stays a PDFBrick rule (worked out when the form is filled in PDFBrick). */
+export function simpleTotal(src: string): { fn: 'SUM' | 'AVG' | 'MIN' | 'MAX' | 'PRD'; fields: string[] } | null {
+  const s = src.trim();
+  const m = /^(SUM|AVG|AVERAGE|MIN|MAX|PRODUCT)\s*\((.*)\)$/i.exec(s);
+  const names = (list: string) => list.split(',').map(x => x.trim().replace(/^\[(.*)\]$/, '$1')).filter(Boolean);
+  if (m) { const fn = m[1].toUpperCase(); return { fn: fn === 'AVERAGE' ? 'AVG' : fn === 'PRODUCT' ? 'PRD' : fn as 'SUM', fields: names(m[2]) }; }
+  if (/^(\[[^\]]+\]|[A-Za-z_][\w.]*)(\s*\+\s*(\[[^\]]+\]|[A-Za-z_][\w.]*))+$/.test(s)) return { fn: 'SUM', fields: names(s.replace(/\+/g, ',')) };
+  return null;
+}
+
+function readerScripts(doc: PDFDocument, rules: Rules, on: boolean) {
+  const form = doc.getForm(), acro = form.acroForm.dict, ctx = doc.context;
+  const order: PDFRef[] = [];
+  for (const f of form.getFields()) {
+    const d = f.acroField.dict, r = rules[f.getName()], t = on && r?.calc ? simpleTotal(r.calc) : null;
+    const aa = d.lookup(PDFName.of('AA'));
+    // only the calculation PDFBrick wrote before is replaced; a form's own scripts are left as they are
+    if (aa instanceof PDFDict && aa.get(PDFName.of('C')) && (aa.lookup(PDFName.of('C')) as PDFDict | undefined)?.get(PDFName.of('PDFBrick'))) aa.delete(PDFName.of('C'));
+    if (!t) continue;
+    const js = `AFSimple_Calculate("${t.fn}", new Array(${t.fields.map(n => JSON.stringify(n)).join(', ')}));`;
+    const action = ctx.obj({ S: 'JavaScript', JS: PDFString.of(js), PDFBrick: true });
+    const holder = aa instanceof PDFDict ? aa : ctx.obj({});
+    holder.set(PDFName.of('C'), action);
+    d.set(PDFName.of('AA'), holder);
+    order.push(f.acroField.ref);
+  }
+  if (order.length) acro.set(PDFName.of('CO'), ctx.obj(order)); else if (acro.lookup(PDFName.of('CO')) instanceof PDFArray && !on) acro.delete(PDFName.of('CO'));
+}
+
+/** What is wrong with an answer, or null. */
+export function check(rule: Rule | undefined, value: string): string | null {
+  const v = value.trim();
+  if (!rule) return null;
+  if (!v) return rule.required ? 'Needs an answer.' : null;
+  switch (rule.accept) {
+    case 'number': {
+      if (!/^[\s$€£¥(+-]*[\d.,]+\)?\s*$/.test(v)) return 'Must be a number.';
+      const n = toNum(v);
+      if (rule.min !== undefined && n < rule.min) return `At least ${rule.min}.`;
+      if (rule.max !== undefined && n > rule.max) return `At most ${rule.max}.`;
+      return null;
+    }
+    case 'date': return Number.isNaN(Date.parse(v)) && !/^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(v) ? 'Must be a date, like 2026-11-30.' : null;
+    case 'email': return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : 'Must be an email address.';
+    case 'phone': return /^[+()\d\s.-]{7,}$/.test(v) ? null : 'Must be a phone number.';
+    case 'pattern': try { return new RegExp(`^(?:${rule.pattern ?? '.*'})$`).test(v) ? null : 'Does not match the expected form.'; } catch { return null; }
+  }
+  if (rule.max !== undefined && v.length > rule.max) return `At most ${rule.max} characters.`;
+  return null;
+}
+
+/** Checks a rule's formulas can be read; the message for the first that cannot. */
+export function formulaProblem(r: Rule, names: string[]): string | null {
+  for (const [what, src] of [['Calculation', r.calc], ['Show when', r.showIf]] as const) {
+    if (!src?.trim()) continue;
+    try {
+      const unknown = [...refs(parse(src))].filter(n => !names.some(x => x.toLowerCase() === n.toLowerCase()));
+      if (unknown.length) return `${what}: no field called ${unknown.join(', ')}.`;
+    } catch (e) { return `${what}: ${(e as Error).message}`; }
+  }
+  return null;
+}

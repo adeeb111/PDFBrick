@@ -1,5 +1,8 @@
-// Scan paper with the phone's camera (PDFBrick Web) or from pictures (any browser): drag the
-// four corners to the page's edges, choose a look, and the pages become a PDF.
+// Scan Studio: scan paper with a scanner on this PC (Windows app), the phone's camera (PDFBrick Web) or from pictures
+// (any browser). The page's edges are found by themselves (drag the four corners to correct them); several receipts or
+// photos on one picture can be split into pages of their own; choose a look, and the pages become a PDF. On the way
+// it can drop pages scanned twice, start a new document at each sheet with a QR code on it, and make the text
+// searchable (OCR), all on this computer.
 import { backCrumb } from '../app/nav';
 import { toast } from '../app/dom';
 
@@ -60,10 +63,36 @@ function pickPhotos(): Promise<File[]> {
   });
 }
 
-async function load(f: File): Promise<Shot> {
+const margins = (img: ImageBitmap, m = 0.04): Pt[] => [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
+
+async function load(f: Blob): Promise<Shot> {
   const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
-  const m = 0.04;
-  return { img, look: 'bw', turn: 0, quad: [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }] };
+  // the page's own edges when it stands out from what is around it; otherwise a little in from the picture's edge
+  const { findPage } = await import('../scan/detect');
+  return { img, look: 'bw', turn: 0, quad: findPage(img) ?? margins(img) };
+}
+
+/** One page from the scanner (Windows app): Windows' own scan window opens. null when cancelled. */
+async function fromScanner(): Promise<Blob | null> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  try { return new Blob([await invoke<ArrayBuffer>('scan_page')], { type: 'image/jpeg' }); }
+  catch (e) { const m = String((e as Error)?.message ?? e); if (m !== 'CANCELLED') toast(m, 'bad'); return null; }
+}
+
+/** Where the pages come from: the scanner, pictures, or the phone. */
+export async function openScanStudio() {
+  const { isTauri } = await import('../app/native');
+  if (!isTauri()) { await openScanner(); return; }
+  const { askForm } = await import('../app/form');
+  const v = await askForm('Scan Studio', [
+    { k: 'select', id: 'from', label: 'Scan from', value: 'scanner', options: [['scanner', 'The scanner on this PC'], ['pictures', 'Pictures or photos already taken'], ['phone', 'My phone (PDFBrick Web, on the same Wi-Fi)']] },
+    { k: 'note', text: 'Pages are straightened and cleaned here, then become one PDF. Nothing leaves this PC.' },
+  ], 'Start');
+  if (!v) return;
+  if (v.from === 'phone') { (await import('./link')).showWebLink(); return; }
+  if (v.from === 'pictures') { await openScanner(); return; }
+  const first = await fromScanner();
+  if (first) await openScanner([first]);
 }
 
 /** A finished page as a JPEG, at most 2400 px on its long side. */
@@ -81,10 +110,12 @@ async function render(s: Shot): Promise<Blob> {
   return turned.convertToBlob({ type: 'image/jpeg', quality: s.look === 'bw' ? 0.8 : 0.85 });
 }
 
-export async function openScanner() {
-  const first = await pickPhotos(); if (!first.length) return;
+export async function openScanner(given?: Blob[]) {
+  const { isTauri } = await import('../app/native');
+  const desktop = isTauri();
+  const first = given ?? await pickPhotos(); if (!first.length) return;
   const shots: Shot[] = [];
-  for (const f of first) try { shots.push(await load(f)); } catch { toast(`${f.name} could not be read as a picture.`, 'bad'); }
+  for (const f of first) try { shots.push(await load(f)); } catch { toast(`${(f as File).name ?? 'The scan'} could not be read as a picture.`, 'bad'); }
   if (!shots.length) return;
   let cur = 0;
   const el = document.createElement('div');
@@ -96,7 +127,10 @@ export async function openScanner() {
       <div class="seg mini" role="radiogroup" aria-label="Look"><button role="radio" data-look="colour">Colour</button><button role="radio" data-look="grey">Grey</button><button role="radio" data-look="bw">Document</button></div>
       <button class="secondary press" data-a="turn" title="Turn the page">Turn</button>
       <button class="secondary press" data-a="del" title="Remove this page">Remove</button>
-      <button class="secondary press" data-a="more">Add page</button>
+      <button class="secondary press" data-a="edges" title="Find the page's edges again">Find edges</button>
+      <button class="secondary press" data-a="split" title="Several receipts, cards or photos on one picture: one page each">Split items</button>
+      <button class="secondary press" data-a="more">Add pictures</button>
+      ${desktop ? '<button class="secondary press" data-a="scanner">Scan another page</button>' : ''}
       <div class="sc-pages"></div>
     </footer>`;
   document.body.append(el);
@@ -142,22 +176,82 @@ export async function openScanner() {
     if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(`The page will be turned ${shots[cur].turn * 90}°.`); }
     if (a === 'del') { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
     if (a === 'more') { for (const f of await pickPhotos()) try { shots.push(await load(f)); } catch { /* skip */ } cur = shots.length - 1; draw(); }
+    if (a === 'scanner') { const b = await fromScanner(); if (b) { shots.push(await load(b)); cur = shots.length - 1; draw(); } }
+    if (a === 'edges') { const { findPage } = await import('../scan/detect'); const q = findPage(shots[cur].img); shots[cur].quad = q ?? margins(shots[cur].img); draw(); if (!q) toast('No page edges stand out from the background here; drag the corners.'); }
+    if (a === 'split') {
+      const { findItems } = await import('../scan/detect');
+      const s = shots[cur], items = findItems(s.img);
+      if (!items.length) { toast('Only one item was found on this picture.'); return; }
+      // each item becomes a picture of its own, so pages can be turned and removed one by one
+      const parts: Shot[] = [];
+      for (const q of items) { const x = q[0].x, y = q[0].y, w = q[1].x - x, h = q[3].y - y; const img = await createImageBitmap(s.img, Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); parts.push({ img, look: s.look, turn: 0, quad: margins(img, 0) }); }
+      shots.splice(cur, 1, ...parts); s.img.close(); draw();
+      toast(`Split into ${parts.length} pages.`);
+    }
     if (a === 'make') {
+      const { askForm } = await import('../app/form');
+      const o = await askForm(`Make a PDF of ${shots.length} page${shots.length === 1 ? '' : 's'}`, [
+        { k: 'check', id: 'dupes', label: 'Leave out pages scanned twice', value: true },
+        { k: 'check', id: 'qr', label: 'Start a new document at each sheet with a QR code (separator sheets are left out)', value: false },
+        { k: 'check', id: 'ocr', label: 'Make the text searchable (OCR, English; takes a little while)', value: false },
+      ], 'Make PDF');
+      if (!o) return;
       const btn = t.closest<HTMLButtonElement>('button')!; btn.disabled = true; btn.textContent = 'Making…';
       try {
         const { PDFDocument } = await import('pdf-lib');
-        const doc = await PDFDocument.create();
+        const D = await import('../scan/detect'), { qrModules } = await import('../print/doctor');
+        // each page drawn once; its look checked for repeats and separator sheets
+        const pages: { blob: Blob; qr: boolean; sep: boolean }[] = [], prints: import('../scan/detect').Print[] = [];
+        let dropped = 0;
         for (const s of shots) {
-          const jpg = await doc.embedJpg(new Uint8Array(await (await render(s)).arrayBuffer()));
-          const W = 595.28, H = (jpg.height / jpg.width) * W; /* a page as wide as A4 */
-          doc.addPage([W, H]).drawImage(jpg, { x: 0, y: 0, width: W, height: H });
+          const blob = await render(s);
+          if (o.dupes || o.qr) {
+            const bm = await createImageBitmap(blob), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d', { willReadFrequently: true })!;
+            g.drawImage(bm, 0, 0); bm.close();
+            const px = g.getImageData(0, 0, c.width, c.height);
+            if (o.dupes) { const f = D.fingerprint(px); if (prints.some(p => D.same(p, f))) { dropped++; continue; } prints.push(f); }
+            if (o.qr && qrModules(px.data, px.width, px.height).length) {
+              // a sheet that is little more than its code is a separator: it starts the next document and is not kept
+              let ink = 0; for (let i = 0; i < px.data.length; i += 16) if (px.data[i] < 128) ink++;
+              const isSep = ink / (px.data.length / 16) < 0.06;
+              pages.push({ blob, qr: true, sep: isSep });
+              continue;
+            }
+          }
+          pages.push({ blob, qr: false, sep: false });
+        }
+        // documents: a new one starts at each QR sheet (the sheet itself kept only if it holds more than its code)
+        const groups: Blob[][] = [[]];
+        for (const p of pages) {
+          if (p.qr && groups[groups.length - 1].length) groups.push([]);
+          if (!p.sep) groups[groups.length - 1].push(p.blob);
+        }
+        const docs = groups.filter(g2 => g2.length);
+        if (!docs.length) { btn.disabled = false; btn.textContent = 'Make PDF'; toast('Every page was left out.', 'bad'); return; }
+        const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
+        const files: { name: string; bytes: Uint8Array }[] = [];
+        for (const [n, group] of docs.entries()) {
+          const doc = await PDFDocument.create();
+          for (const b of group) {
+            const jpg = await doc.embedJpg(new Uint8Array(await b.arrayBuffer()));
+            const W = 595.28, H = (jpg.height / jpg.width) * W; /* a page as wide as A4 */
+            doc.addPage([W, H]).drawImage(jpg, { x: 0, y: 0, width: W, height: H });
+          }
+          let bytes = await doc.save();
+          if (o.ocr) {
+            btn.textContent = `Reading text${docs.length > 1 ? ` (${n + 1} of ${docs.length})` : ''}…`;
+            const { recognise, addTextLayer } = await import('../tools/optimize/ocr');
+            const { renderer } = await import('../app/state');
+            bytes = await addTextLayer(bytes, await recognise(renderer, bytes, 'eng', null, false));
+          }
+          files.push({ name: `Scan ${stamp}${docs.length > 1 ? ` (${n + 1})` : ''}.pdf`, bytes });
         }
         const { openFiles } = await import('../app/actions');
-        const name = `Scan ${new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.pdf`;
-        await openFiles([{ name, bytes: await doc.save() }]);
-        const { controller } = await import('../app/state'); const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
+        await openFiles(files);
+        const { controller } = await import('../app/state'); for (const d of controller.list().slice(-files.length)) d.savedRevisionId = null;
         close();
-        toast(`${shots.length} page${shots.length === 1 ? '' : 's'} scanned. Save or share it from Home.`);
+        const kept = docs.reduce((s2, g2) => s2 + g2.length, 0);
+        toast(`${kept} page${kept === 1 ? '' : 's'} scanned${docs.length > 1 ? ` into ${docs.length} documents` : ''}${dropped ? `; ${dropped} scanned twice left out` : ''}. Save or share from Home.`);
       } catch (err) { btn.disabled = false; btn.textContent = 'Make PDF'; toast(`The PDF could not be made: ${(err as Error).message}`, 'bad'); }
     }
   });

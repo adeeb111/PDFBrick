@@ -10,7 +10,7 @@ const inv = (m: M): M => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d
 const apply = (m: M, x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] });
 
 export interface PlacedImage { name: string; ref: PDFRef | null; x: number; y: number; w: number; h: number; filter: string; pxW: number; pxH: number }
-export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number }
+export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number; thinStrokes: number }
 
 type Tok = ({ t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'other' }) & { at?: number; end?: number };
 
@@ -49,15 +49,15 @@ const lookupDict = (doc: PDFDocument, o: unknown): PDFDict | undefined => { cons
 
 /** Reads one page. Image boxes come back in displayed page space (top-left origin, y down, points). */
 export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
-  const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0 };
+  const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0, thinStrokes: 0 };
   const toDisplay = inv(displayMatrix(page));
   const { width: W, height: H } = page.getSize(), rot = page.getRotation().angle % 180 !== 0;
   const DW = rot ? H : W, DH = rot ? W : H;
   const resources = page.node.Resources();
   const run = (src: string, res: PDFDict | undefined, ctm0: M, depth: number) => {
     let ctm = ctm0;
-    const stack: { ctm: M; tr: number; white: boolean }[] = [];
-    let tr = 0, white = false;
+    const stack: { ctm: M; tr: number; white: boolean; lw: number }[] = [];
+    let tr = 0, white = false, lw = 1;
     const nums: number[] = [];
     let lastName = '';
     for (const tk of tokens(src)) {
@@ -66,8 +66,11 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
       if (tk.t === 'other') { continue; }
       out.ops++;
       const op = tk.v, a = nums.splice(0);
-      if (op === 'q') stack.push({ ctm, tr, white });
-      else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, tr, white } = s); }
+      if (op === 'q') stack.push({ ctm, tr, white, lw });
+      else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, tr, white, lw } = s); }
+      else if (op === 'w' && a.length) lw = a[a.length - 1];
+      // a stroke thinner than a quarter point on the page (0 is the thinnest the printer can make) may vanish or break
+      else if (op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*') { if (lw * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])) < 0.25) out.thinStrokes++; }
       else if (op === 'cm' && a.length >= 6) ctm = mul(a.slice(-6) as M, ctm);
       else if (op === 'Tr' && a.length) tr = a[a.length - 1];
       else if (op === 'g' || op === 'rg' || op === 'k') white = op === 'k' ? a.every(v => v === 0) : a.length > 0 && a.every(v => v >= 0.97);

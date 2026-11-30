@@ -1,0 +1,94 @@
+// What PDFBrick keeps about reading, on this computer only: the library (each book's place, progress, collections and
+// a small cover), study cards, and passages collected for a Research Board. It lives in the browser's own database
+// (IndexedDB), versioned, and every record read back is checked before it is used, so a damaged entry is skipped rather
+// than breaking the reader.
+//
+// A book is known by more than its file name, so two books called "Notes.pdf" never share a bookmark: the PDF's own
+// permanent ID when it has one, a fingerprint of its bytes, and (for files read before this) name and page count.
+// Highlighting and saving changes the bytes but not the PDF's ID, so the place is kept.
+
+const DB = 'pdfbrick-reader', VERSION = 1;
+
+export interface Book {
+  fid: string; keys: string[]; name: string; path?: string; pages: number;
+  /** where reading stopped: page, and sentence within it for read aloud */
+  page: number; sentence?: number;
+  /** furthest page reached, for the progress bar */
+  furthest: number;
+  opened: number; updated: number; minutes: number;
+  collections: string[]; fav?: boolean; cover?: string; author?: string;
+}
+export interface Card { id: string; front: string; back: string; deck: string; source?: { name: string; page: number; fid?: string }; due: number; interval: number; ease: number; reps: number; created: number }
+export interface Clip { id: string; text: string; note?: string; source: { name: string; page: number; fid?: string; path?: string }; created: number; boxes?: { x: number; y: number; w: number; h: number }[] }
+
+type Store = 'books' | 'cards' | 'clips';
+let opening: Promise<IDBDatabase | null> | null = null;
+
+function db(): Promise<IDBDatabase | null> {
+  if (opening) return opening;
+  opening = new Promise(res => {
+    if (typeof indexedDB === 'undefined') { res(null); return; }
+    const r = indexedDB.open(DB, VERSION);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'fid' });
+      if (!d.objectStoreNames.contains('cards')) d.createObjectStore('cards', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('clips')) d.createObjectStore('clips', { keyPath: 'id' });
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => res(null);
+    r.onblocked = () => res(null);
+  });
+  return opening;
+}
+
+const valid: Record<Store, (x: unknown) => boolean> = {
+  books: x => !!x && typeof (x as Book).fid === 'string' && Array.isArray((x as Book).keys) && typeof (x as Book).name === 'string' && Number.isFinite((x as Book).page),
+  cards: x => !!x && typeof (x as Card).id === 'string' && typeof (x as Card).front === 'string' && typeof (x as Card).back === 'string' && Number.isFinite((x as Card).due),
+  clips: x => !!x && typeof (x as Clip).id === 'string' && typeof (x as Clip).text === 'string' && !!(x as Clip).source,
+};
+
+export async function all<T>(store: Store): Promise<T[]> {
+  const d = await db(); if (!d) return [];
+  return new Promise(res => {
+    const r = d.transaction(store).objectStore(store).getAll();
+    r.onsuccess = () => res((r.result as unknown[]).filter(valid[store]) as T[]);
+    r.onerror = () => res([]);
+  });
+}
+export async function put<T>(store: Store, v: T): Promise<boolean> {
+  const d = await db(); if (!d) return false;
+  return new Promise(res => {
+    const t = d.transaction(store, 'readwrite'); t.objectStore(store).put(v);
+    t.oncomplete = () => res(true); t.onerror = () => res(false); t.onabort = () => res(false);
+  });
+}
+export async function remove(store: Store, key: string): Promise<void> {
+  const d = await db(); if (!d) return;
+  await new Promise<void>(res => { const t = d.transaction(store, 'readwrite'); t.objectStore(store).delete(key); t.oncomplete = () => res(); t.onerror = () => res(); });
+}
+
+/** The keys a file can be found by, strongest first: its permanent PDF ID, a fingerprint of its bytes, name and
+ *  page count. */
+export async function keysFor(bytes: Uint8Array, name: string, pages: number): Promise<string[]> {
+  const keys: string[] = [];
+  // the trailer (or cross-reference stream) near the end holds /ID [<first> <second>]; the first never changes
+  const tail = new TextDecoder('latin1').decode(bytes.subarray(Math.max(0, bytes.length - 65536)));
+  const id = [...tail.matchAll(/\/ID\s*\[\s*<([0-9A-Fa-f]{8,64})>/g)].pop()?.[1];
+  if (id && !/^0+$/.test(id)) keys.push(`id:${id.toLowerCase()}`);
+  try {
+    // first and last 64 KB and the length: quick on large books, and different for different files
+    const head = bytes.subarray(0, 65536), end = bytes.subarray(Math.max(0, bytes.length - 65536));
+    const buf = new Uint8Array(head.length + end.length + 8); buf.set(head); buf.set(end, head.length); new DataView(buf.buffer).setFloat64(head.length + end.length, bytes.length);
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    keys.push(`fp:${[...h.slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('')}`);
+  } catch { /* no crypto here: the other keys still work */ }
+  keys.push(`nm:${name}|${pages}`);
+  return keys;
+}
+
+export async function findBook(keys: string[]): Promise<Book | null> {
+  const books = await all<Book>('books');
+  for (const k of keys) { const b = books.find(x => x.keys.includes(k)); if (b) return b; }
+  return null;
+}

@@ -1,0 +1,233 @@
+// Screenshot Studio: take screenshots (the whole screen, a window or a browser tab, after a delay if wanted, then the
+// part that matters), or paste them (Windows + Shift + S, then Ctrl+V here). Mark them up with boxes, arrows and
+// numbered steps, black out what is private, read their text (OCR), and make them into a numbered how-to document,
+// pictures, or a drawing. Nothing leaves this computer.
+import { toast, esc, download } from '../app/dom';
+
+type Mark = { k: 'box' | 'arrow' | 'black'; x: number; y: number; x2: number; y2: number } | { k: 'num'; x: number; y: number; n: number };
+interface Shot { id: string; img: ImageBitmap; caption: string; marks: Mark[] }
+type Tool = 'box' | 'arrow' | 'num' | 'black';
+const ACCENT = '#D93B2B'; /* markup red, the usual colour for screenshot callouts */
+
+/** One frame of the screen, window or tab the person picks, after the delay. null when cancelled or not possible. */
+async function grab(delay: number): Promise<ImageBitmap | null> {
+  if (!navigator.mediaDevices?.getDisplayMedia) { toast('Screen capture is not available here. Take a screenshot with Windows + Shift + S, then press Ctrl+V in Screenshot Studio.', 'bad'); return null; }
+  let stream: MediaStream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false }); }
+  catch { return null; }
+  try {
+    for (let s = delay; s > 0; s--) { toast(`Taking the screenshot in ${s}…`); await new Promise(r => setTimeout(r, 1000)); }
+    const v = document.createElement('video'); v.srcObject = stream; v.muted = true; await v.play();
+    await new Promise(r => setTimeout(r, 250)); /* the first frame can be blank */
+    return await createImageBitmap(v);
+  } finally { stream.getTracks().forEach(t => t.stop()); }
+}
+
+/** The part of a picture the person drags over (full screen, over the frozen frame). Enter or a click without a drag
+ *  keeps all of it; Esc cancels. */
+function pickRegion(img: ImageBitmap): Promise<ImageBitmap | null> {
+  return new Promise(resolve => {
+    const el = document.createElement('div');
+    el.className = 'capregion'; el.tabIndex = -1;
+    const c = document.createElement('canvas'); el.append(c);
+    el.insertAdjacentHTML('beforeend', '<p class="caphint">Drag over the part to keep. Enter keeps all of it; Esc cancels.</p><div class="capsel" hidden></div>');
+    document.body.append(el); el.focus();
+    const k = Math.min(innerWidth / img.width, innerHeight / img.height), ox = (innerWidth - img.width * k) / 2, oy = (innerHeight - img.height * k) / 2;
+    c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; c.style.width = `${innerWidth}px`; c.style.height = `${innerHeight}px`;
+    const g = c.getContext('2d')!; g.scale(devicePixelRatio, devicePixelRatio); g.drawImage(img, ox, oy, img.width * k, img.height * k);
+    const sel = el.querySelector<HTMLElement>('.capsel')!;
+    let from: { x: number; y: number } | null = null;
+    const done = (v: ImageBitmap | null) => { el.remove(); resolve(v); };
+    el.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); if (e.key === 'Enter') done(img); });
+    el.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); sel.hidden = false; Object.assign(sel.style, { left: `${e.clientX}px`, top: `${e.clientY}px`, width: '0', height: '0' }); });
+    el.addEventListener('pointermove', e => { if (!from) return; Object.assign(sel.style, { left: `${Math.min(e.clientX, from.x)}px`, top: `${Math.min(e.clientY, from.y)}px`, width: `${Math.abs(e.clientX - from.x)}px`, height: `${Math.abs(e.clientY - from.y)}px` }); });
+    el.addEventListener('pointerup', async e => {
+      if (!from) return;
+      const x0 = (Math.min(e.clientX, from.x) - ox) / k, y0 = (Math.min(e.clientY, from.y) - oy) / k, w = Math.abs(e.clientX - from.x) / k, h = Math.abs(e.clientY - from.y) / k;
+      from = null;
+      if (w < 8 || h < 8) { done(img); return; }
+      const x = Math.max(0, x0), y = Math.max(0, y0);
+      done(await createImageBitmap(img, Math.round(x), Math.round(y), Math.round(Math.min(img.width - x, w)), Math.round(Math.min(img.height - y, h))));
+    });
+  });
+}
+
+/** The shot with its marks drawn in, as a canvas at full size. */
+function flatten(s: Shot): OffscreenCanvas {
+  const c = new OffscreenCanvas(s.img.width, s.img.height), g = c.getContext('2d')!;
+  g.drawImage(s.img, 0, 0);
+  const lw = Math.max(2, Math.round(Math.min(s.img.width, s.img.height) / 220));
+  for (const m of s.marks) {
+    g.lineWidth = lw; g.strokeStyle = ACCENT; g.fillStyle = ACCENT;
+    if (m.k === 'black') { g.fillStyle = '#000'; g.fillRect(Math.min(m.x, m.x2), Math.min(m.y, m.y2), Math.abs(m.x2 - m.x), Math.abs(m.y2 - m.y)); }
+    else if (m.k === 'box') { g.strokeRect(Math.min(m.x, m.x2), Math.min(m.y, m.y2), Math.abs(m.x2 - m.x), Math.abs(m.y2 - m.y)); }
+    else if (m.k === 'arrow') {
+      const a = Math.atan2(m.y2 - m.y, m.x2 - m.x), head = lw * 5;
+      g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(m.x2 - Math.cos(a) * head * 0.6, m.y2 - Math.sin(a) * head * 0.6); g.stroke();
+      g.beginPath(); g.moveTo(m.x2, m.y2); g.lineTo(m.x2 - head * Math.cos(a - 0.45), m.y2 - head * Math.sin(a - 0.45)); g.lineTo(m.x2 - head * Math.cos(a + 0.45), m.y2 - head * Math.sin(a + 0.45)); g.closePath(); g.fill();
+    } else if (m.k === 'num') {
+      const r = lw * 6;
+      g.beginPath(); g.arc(m.x, m.y, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#FFF'; g.font = `600 ${Math.round(r * 1.1)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(m.n), m.x, m.y + 1);
+    }
+  }
+  return c;
+}
+
+export async function openScreenshotStudio() {
+  if (document.querySelector('.capdlg')) return;
+  const shots: Shot[] = [];
+  let cur = -1, tool: Tool = 'box', delay = 0;
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog capdlg" role="dialog" aria-modal="true" aria-label="Screenshot Studio">
+    <div class="fhead"><h2>Screenshot Studio</h2><span class="grow"></span>
+      <select data-delay aria-label="Delay"><option value="0">No delay</option><option value="3">After 3 seconds</option><option value="5">After 5 seconds</option><option value="10">After 10 seconds</option></select>
+      <button class="primary press" data-take>Take a screenshot</button></div>
+    <p class="hint">Pick a screen, window or tab, then drag over the part to keep. Or take one with Windows + Shift + S and press Ctrl+V here.</p>
+    <div class="capbody"><nav class="captray" aria-label="Screenshots"></nav>
+      <div class="capmain"><div class="captools" role="radiogroup" aria-label="Mark up">${([['box', 'Box'], ['arrow', 'Arrow'], ['num', 'Step number'], ['black', 'Black out']] as [Tool, string][]).map(([v, l]) => `<label><input type="radio" name="captool" value="${v}"${v === tool ? ' checked' : ''}><span>${l}</span></label>`).join('')}<button class="secondary press" data-undo>Undo mark</button><button class="secondary press" data-ocr>Copy its text</button><button class="secondary press" data-del>Remove</button></div>
+        <div class="capstage"><canvas></canvas><p class="hint capempty">No screenshots yet.</p></div>
+        <label class="fl">Caption<input data-caption placeholder="What this step shows, for the how-to document" autocomplete="off"></label></div></div>
+    <div class="row ffoot"><span class="grow"></span><button class="secondary press" data-png>Save as pictures</button><button class="secondary press" data-draw>Open in Draw</button><button class="secondary press" data-x>Close</button><button class="primary press" data-doc>Make a how-to document</button></div>
+  </div>`;
+  document.body.append(wrap);
+  const $ = <T extends Element = HTMLElement>(s: string) => wrap.querySelector<T>(s)!;
+  const canvas = $<HTMLCanvasElement>('.capstage canvas'), stage = $('.capstage');
+  let view = { k: 1, ox: 0, oy: 0 };
+  const add = (img: ImageBitmap) => { shots.push({ id: Math.random().toString(36).slice(2), img, caption: '', marks: [] }); cur = shots.length - 1; draw(); $<HTMLInputElement>('[data-caption]').focus(); };
+  const draw = () => {
+    $('.captray').innerHTML = shots.map((s, i) => `<button class="${i === cur ? 'on' : ''}" data-i="${i}" aria-label="Screenshot ${i + 1}"><b>${i + 1}</b><span>${esc(s.caption || `${s.img.width} × ${s.img.height}`)}</span></button>`).join('');
+    $('.capempty').hidden = shots.length > 0; canvas.hidden = !shots.length;
+    $<HTMLInputElement>('[data-caption]').value = shots[cur]?.caption ?? '';
+    const s = shots[cur]; if (!s) return;
+    const box = stage.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    canvas.width = box.width * dpr; canvas.height = box.height * dpr; canvas.style.width = `${box.width}px`; canvas.style.height = `${box.height}px`;
+    const k = Math.min(box.width / s.img.width, box.height / s.img.height, 1.5);
+    view = { k, ox: (box.width - s.img.width * k) / 2, oy: (box.height - s.img.height * k) / 2 };
+    const g = canvas.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, box.width, box.height);
+    g.drawImage(flatten(s), view.ox, view.oy, s.img.width * k, s.img.height * k);
+  };
+  const at = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left - view.ox) / view.k, y: (e.clientY - r.top - view.oy) / view.k }; };
+  let start: { x: number; y: number } | null = null;
+  canvas.addEventListener('pointerdown', e => {
+    const s = shots[cur]; if (!s) return;
+    const p = at(e);
+    if (tool === 'num') { s.marks.push({ k: 'num', x: p.x, y: p.y, n: s.marks.filter(m => m.k === 'num').length + 1 }); draw(); return; }
+    start = p; canvas.setPointerCapture(e.pointerId);
+    s.marks.push({ k: tool, x: p.x, y: p.y, x2: p.x, y2: p.y });
+  });
+  canvas.addEventListener('pointermove', e => { const s = shots[cur]; if (!start || !s) return; const m = s.marks[s.marks.length - 1] as { x2: number; y2: number }, p = at(e); m.x2 = p.x; m.y2 = p.y; draw(); });
+  canvas.addEventListener('pointerup', () => { const s = shots[cur]; if (start && s) { const m = s.marks[s.marks.length - 1] as { x: number; y: number; x2: number; y2: number }; if (Math.hypot(m.x2 - m.x, m.y2 - m.y) < 4) s.marks.pop(); draw(); } start = null; });
+  wrap.querySelector('.captools')!.addEventListener('change', e => { tool = (e.target as HTMLInputElement).value as Tool; });
+  $<HTMLSelectElement>('[data-delay]').addEventListener('change', e => { delay = Number((e.target as HTMLSelectElement).value); });
+  $<HTMLInputElement>('[data-caption]').addEventListener('input', e => { const s = shots[cur]; if (s) { s.caption = (e.target as HTMLInputElement).value; wrap.querySelector(`.captray [data-i="${cur}"] span`)!.textContent = s.caption || `${s.img.width} × ${s.img.height}`; } });
+  // pasted pictures (Windows + Shift + S puts the screenshot on the clipboard)
+  const paste = async (e: ClipboardEvent) => {
+    if ((e.target as HTMLElement).closest?.('input, textarea')) return;
+    const item = [...(e.clipboardData?.items ?? [])].find(i => i.type.startsWith('image/'));
+    const f = item?.getAsFile(); if (!f) return;
+    e.preventDefault(); add(await createImageBitmap(f));
+  };
+  addEventListener('paste', paste);
+  const close = () => { shots.forEach(s => s.img.close()); wrap.remove(); removeEventListener('paste', paste); removeEventListener('keydown', keys, true); removeEventListener('resize', draw); };
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.capregion')) { e.preventDefault(); close(); } };
+  addEventListener('keydown', keys, true); addEventListener('resize', draw);
+
+  wrap.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    const i = t.closest<HTMLElement>('.captray [data-i]')?.dataset.i; if (i) { cur = Number(i); draw(); return; }
+    if (t.closest('[data-x]')) { close(); return; }
+    if (t.closest('[data-take]')) {
+      wrap.hidden = true;
+      const frame = await grab(delay);
+      const part = frame && await pickRegion(frame);
+      wrap.hidden = false;
+      if (part) add(part); if (frame && part !== frame) frame.close();
+      return;
+    }
+    const s = shots[cur];
+    if (t.closest('[data-undo]') && s) { s.marks.pop(); draw(); return; }
+    if (t.closest('[data-del]') && s) { shots.splice(cur, 1)[0].img.close(); cur = Math.min(cur, shots.length - 1); draw(); return; }
+    if (t.closest('[data-ocr]') && s) {
+      toast('Reading the text…');
+      const text = await ocrText(s);
+      if (!text) { toast('No text was found in this screenshot.', 'bad'); return; }
+      await navigator.clipboard.writeText(text).then(() => toast('Text copied.'), () => toast('The text could not be put on the clipboard.', 'bad'));
+      return;
+    }
+    if (!shots.length) { if (t.closest('[data-png], [data-draw], [data-doc]')) toast('Take or paste a screenshot first.'); return; }
+    if (t.closest('[data-png]')) {
+      const files = await Promise.all(shots.map(async (x, n) => ({ name: `${String(n + 1).padStart(2, '0')} ${(x.caption || 'Screenshot').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60)}.png`, bytes: new Uint8Array(await (await flatten(x).convertToBlob({ type: 'image/png' })).arrayBuffer()) })));
+      if (files.length === 1) download(files[0].name, files[0].bytes, 'image/png');
+      else { const { zipSync } = await import('fflate'); download('Screenshots.zip', zipSync(Object.fromEntries(files.map(f => [f.name, f.bytes]))), 'application/zip'); }
+      return;
+    }
+    if (t.closest('[data-draw]')) { const d = await toDrawing(shots); close(); await d(); return; }
+    if (t.closest('[data-doc]')) { const bytes = await howTo(shots); const { openFiles } = await import('../app/actions'); close(); await openFiles([{ name: 'How-to.pdf', bytes }]); toast('How-to document made: each screenshot is a numbered step with its caption.'); }
+  });
+  draw();
+}
+
+/** The screenshot's words, read on this computer. */
+async function ocrText(s: Shot): Promise<string> {
+  const { PDFDocument } = await import('pdf-lib');
+  const doc = await PDFDocument.create(), png = await doc.embedPng(new Uint8Array(await (await flatten(s).convertToBlob({ type: 'image/png' })).arrayBuffer()));
+  // drawn at 72 per inch so OCR reads the pixels as they are
+  doc.addPage([s.img.width, s.img.height]).drawImage(png, { x: 0, y: 0, width: s.img.width, height: s.img.height });
+  const { recognise } = await import('../tools/optimize/ocr'), { renderer } = await import('../app/state');
+  const words = (await recognise(renderer, await doc.save(), 'eng', null, false)).get(0) ?? [];
+  // words back into lines by their height on the picture
+  const lines: { y: number; h: number; w: typeof words }[] = [];
+  for (const w of [...words].sort((a, b) => a.y - b.y || a.x - b.x)) { const l = lines.find(q => Math.abs(q.y - w.y) < Math.max(q.h, w.h) * 0.6); if (l) l.w.push(w); else lines.push({ y: w.y, h: w.h, w: [w] }); }
+  return lines.map(l => l.w.sort((a, b) => a.x - b.x).map(w => w.s).join(' ')).join('\n');
+}
+
+/** A how-to document: a title page line, then each screenshot as "Step n" with its caption, the picture fitted under
+ *  it, two to a page when they are wide and short. */
+async function howTo(shots: Shot[]): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 595.28, H = 841.89, M = 54, plain = (t: string) => t.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  let page = doc.addPage([W, H]), y = H - M;
+  page.drawText('How-to', { x: M, y: y - 20, size: 22, font: bold, color: rgb(0.1, 0.1, 0.12) });
+  page.drawText(plain(`${shots.length} step${shots.length === 1 ? '' : 's'} · ${new Date().toLocaleDateString()}`), { x: M, y: y - 40, size: 10, font, color: rgb(0.45, 0.45, 0.5) });
+  y -= 70;
+  for (const [n, s] of shots.entries()) {
+    const png = await doc.embedPng(new Uint8Array(await (await flatten(s).convertToBlob({ type: 'image/png' })).arrayBuffer()));
+    const maxW = W - 2 * M, k = Math.min(maxW / png.width, (H - 2 * M - 60) / png.height, 1), iw = png.width * k, ih = png.height * k;
+    const cap = plain(s.caption.trim());
+    const capLines: string[] = []; let line = '';
+    for (const w of cap.split(/\s+/).filter(Boolean)) { const t = line ? `${line} ${w}` : w; if (font.widthOfTextAtSize(t, 11) > maxW && line) { capLines.push(line); line = w; } else line = t; }
+    if (line) capLines.push(line);
+    const need = 22 + capLines.length * 15 + ih + 30;
+    if (y - need < M) { page = doc.addPage([W, H]); y = H - M; }
+    page.drawText(`Step ${n + 1}`, { x: M, y: y - 14, size: 14, font: bold, color: rgb(0.85, 0.23, 0.17) });
+    y -= 24;
+    for (const l of capLines) { page.drawText(l, { x: M, y: y - 11, size: 11, font, color: rgb(0.12, 0.12, 0.15) }); y -= 15; }
+    y -= 6;
+    page.drawRectangle({ x: M - 0.5, y: y - ih - 0.5, width: iw + 1, height: ih + 1, borderColor: rgb(0.8, 0.82, 0.85), borderWidth: 0.6 });
+    page.drawImage(png, { x: M, y: y - ih, width: iw, height: ih });
+    y -= ih + 30;
+  }
+  return doc.save();
+}
+
+/** The screenshots on a new drawing, each with its caption under it, to mark up further with Draw's own tools. */
+async function toDrawing(shots: Shot[]) {
+  const pics = await Promise.all(shots.map(async s => ({ s, url: await new Promise<string>(res => { void flatten(s).convertToBlob({ type: 'image/png' }).then(b => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(b); }); }) })));
+  return async () => {
+    const { emptyPage } = await import('../draw/model');
+    const { placeClip, newBlankDrawing } = await import('../workspaces/draw');
+    const page = emptyPage();
+    let y = 40;
+    for (const [n, { s, url }] of pics.entries()) {
+      const w = Math.min(500, s.img.width * 0.5), h = (s.img.height / s.img.width) * w;
+      page.pics.push({ id: `P:cap${n}${Date.now().toString(36)}`, src: url, x: 50, y, w, h });
+      page.texts.push({ id: `T:cap${n}${Date.now().toString(36)}`, text: `${n + 1}. ${s.caption}`, x: 50, y: y + h + 8, size: 11 });
+      y += h + 40;
+    }
+    await newBlankDrawing();
+    await placeClip({ kind: 'pdfbrick-drawing', page }, `${shots.length} screenshot${shots.length === 1 ? '' : 's'} on a new drawing. Draw's tools mark them up further.`);
+  };
+}

@@ -122,12 +122,17 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
     return list;
   }));
   const changed = pairs.filter(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
-  out.innerHTML = `<div class="cmpgrid"><nav class="cmplist" aria-label="Pages">${pairs.map((p, i) => `<button data-i="${i}" class="${p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0 ? 'chg' : ''}">${p.a < 0 ? `<b>Added</b> page ${p.b + 1}` : p.b < 0 ? `<b>Removed</b> page ${p.a + 1}` : `Page ${p.a + 1}${p.a !== p.b ? ` → ${p.b + 1}` : ''}`}<small>${p.a < 0 || p.b < 0 ? '' : p.changes ? `${p.changes} text change${p.changes === 1 ? '' : 's'}` : p.visual > 0.0005 ? 'Looks different' : 'Same'}</small></button>`).join('')}</nav>
+  // how much each page changed, for the strip and the bars: an added or removed page counts as all of it
+  const amount = (p: PagePair) => (p.a < 0 || p.b < 0 ? 1 : Math.min(1, p.changes / 20 + p.visual * 8));
+  const most = Math.max(0.05, ...pairs.map(amount));
+  const strip = pairs.length > 1 ? `<div class="cmpstrip" role="list" aria-label="How much each page changed">${pairs.map((p, i) => `<button role="listitem" data-i="${i}" class="${p.a < 0 ? 'add' : p.b < 0 ? 'del' : ''}" title="${p.a < 0 ? `Added page ${p.b + 1}` : p.b < 0 ? `Removed page ${p.a + 1}` : `Page ${p.a + 1}: ${p.changes ? `${p.changes} text change${p.changes === 1 ? '' : 's'}` : p.visual > 0.0005 ? 'looks different' : 'same'}`}"><i style="height:${amount(p) ? Math.max(8, (amount(p) / most) * 100) : 0}%"></i></button>`).join('')}</div>` : '';
+  out.innerHTML = `${strip}<div class="cmpgrid"><nav class="cmplist" aria-label="Pages">${pairs.map((p, i) => `<button data-i="${i}" class="${p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0 ? 'chg' : ''}">${p.a < 0 ? `<b>Added</b> page ${p.b + 1}` : p.b < 0 ? `<b>Removed</b> page ${p.a + 1}` : `Page ${p.a + 1}${p.a !== p.b ? ` → ${p.b + 1}` : ''}`}<small>${p.a < 0 || p.b < 0 ? '' : p.changes ? `${p.changes} text change${p.changes === 1 ? '' : 's'}` : p.visual > 0.0005 ? 'Looks different' : 'Same'}</small>${amount(p) ? `<span class="cmpamt"><i style="width:${(amount(p) / most) * 100}%"></i></span>` : ''}</button>`).join('')}</nav>
     <div class="cmpview"><p class="hint">${changed.length ? `${changed.length} of ${pairs.length} pages differ. Pick a page.` : 'No differences found in text or appearance.'}</p></div></div>`;
   const view = $('.cmpview', out)!;
   const show = async (i: number) => {
     const p = pairs[i];
     out.querySelectorAll('.cmplist button').forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
+    out.querySelectorAll('.cmpstrip button').forEach((b, k) => b.classList.toggle('on', k === i));
     const img = async (bytes: Uint8Array, page: number, other?: { bytes: Uint8Array; page: number }) => renderer.withDoc(bytes, async (e, doc) => {
       const px = await renderer.pixels(e, doc, page, 1);
       const c = new OffscreenCanvas(px.width, px.height), g = c.getContext('2d')!;
@@ -147,7 +152,7 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
       <figure><figcaption>${esc(B.name)}${p.b >= 0 ? ` · page ${p.b + 1}` : ' · (no page)'} <span class="hint">changes in red</span></figcaption>${ub ? `<img src="${ub}" alt="">` : '<div class="nopage">Not in this file</div>'}</figure></div>
       <div class="textdiff" aria-label="Text changes">${p.parts.length ? p.parts.map(x => x.k === 'same' ? `<span>${esc(x.s.length > 300 ? x.s.slice(0, 120) + ' … ' + x.s.slice(-120) : x.s)}</span>` : `<${x.k === 'add' ? 'ins' : 'del'}>${esc(x.s)}</${x.k === 'add' ? 'ins' : 'del'}>`).join(' ') : '<span class="hint">No text on this page.</span>'}</div>`;
   };
-  out.querySelector('.cmplist')!.addEventListener('click', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i; if (i != null) void show(Number(i)); });
+  for (const el of out.querySelectorAll('.cmplist, .cmpstrip')) el.addEventListener('click', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i; if (i != null) void show(Number(i)); });
   const first = pairs.findIndex(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
   if (first >= 0) void show(first);
 }
