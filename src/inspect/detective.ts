@@ -37,7 +37,8 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   out.push({ id: 'overview', title: 'Overview', findings: ov });
 
   // ---- revisions (incremental saves)
-  const eofs = [...raw.matchAll(/%%EOF/g)].length;
+  // a save ends with startxref, its offset and %%EOF: counted together, so %%EOF inside a stream is not a save
+  const eofs = Math.max(1, [...raw.matchAll(/startxref\s+\d+\s+%%EOF/g)].length);
   const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Saved ${eofs} times on top of itself` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
   // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
   const { checkSignatures } = await import('../secure/sign-pdf');

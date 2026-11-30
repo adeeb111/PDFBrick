@@ -21,9 +21,25 @@ export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ n
     }
     if (SHEET.test(f.name)) return { name: pdfName, bytes: await (await import('../office/sheet')).spreadsheetToPdf(f) };
     if (OFFICE.test(f.name)) return { name: pdfName, bytes: await (await import('../tools/convert/office-to-pdf')).convertWithOffice(f.name, f.bytes) };
-    if (TEXT.test(f.name) || !f.bytes.subarray(0, 8000).includes(0)) return { name: pdfName, bytes: await textToPdf(f.name, new TextDecoder().decode(f.bytes)) };
+    // text by its name first, then by what it is: UTF-16 (with its byte-order mark) or the whole file valid UTF-8 with
+    // no control bytes; anything else is not turned into a page of garbled characters
+    const text = asText(f.bytes, TEXT.test(f.name));
+    if (text !== null) return { name: pdfName, bytes: await textToPdf(f.name, text) };
   } catch (e) { return `${f.name} could not be made into a PDF: ${(e as Error).message}`; }
   return `${f.name} is not a kind of file a workflow can turn into a PDF. Open it in PDFBrick first, then run the workflow on the open files.`;
+}
+
+/** The bytes as text, or null when they are not text. `named`: the file's name says text, so any bytes are decoded. */
+export function asText(b: Uint8Array, named: boolean): string | null {
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b.subarray(2));
+  if (named) return new TextDecoder().decode(b);
+  if (b.includes(0)) return null;
+  let t: string;
+  try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return null; }
+  // control characters other than tab, line ends and form feed mean a binary file
+  const ctl = (t.match(/[\x01-\x08\x0e-\x1f\x7f]/g) ?? []).length;
+  return ctl > t.length / 1000 + 2 ? null : t;
 }
 
 /** Plain text as A4 pages in a monospaced font, the file name on top, lines wrapped, page numbers at the foot. Text in

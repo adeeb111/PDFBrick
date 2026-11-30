@@ -215,7 +215,9 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     if (l instanceof Map) return l;
     let a = A.get(n); if (!a) { a = new Map(); A.set(n, a); } return a;
   };
-  const key = (idx: N[]) => idx.map(e => str(ev(e))).join(str(G.get('SUBSEP')!));
+  // a number turned into text (joined to a string, or an array index) follows CONVFMT
+  const cstr = (v: V) => str(v, str(G.get('CONVFMT')!));
+  const key = (idx: N[]) => idx.map(e => cstr(ev(e))).join(str(G.get('SUBSEP')!));
   const getVar = (n: string): V => { const l = locals[locals.length - 1]; if (l?.has(n)) { const v = l.get(n)!; return v instanceof Map ? '' : v; } if (n === 'NF') return fields.length; return G.get(n) ?? ''; };
   const setVar = (n: string, v: V) => {
     const l = locals[locals.length - 1]; if (l?.has(n)) { l.set(n, v); return; }
@@ -250,7 +252,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       case 'idx': { const a = arr(e.n), k = key(e.i); if (!a.has(k)) a.set(k, ''); return a.get(k)!; }
       case 'in': return +arr(e.arr).has(key(e.key));
       case 'match': { const s = String(ev(e.a)), r = re(e.re).test(s); return +(e.not ? !r : r); }
-      case 'concat': return str(ev(e.a)) + str(ev(e.b));
+      case 'concat': return cstr(ev(e.a)) + cstr(ev(e.b));
       case 'cond': return truthy(ev(e.c)) ? ev(e.a) : ev(e.b);
       case 'un': { const v = ev(e.a); return e.op === '!' ? +!truthy(v) : e.op === '-' ? -num(String(v) === v ? v : v) : num(v); }
       case 'pre': { const v = num(lv(e.a)) + (e.op === '++' ? 1 : -1); lv(e.a, v); return v; }

@@ -20,7 +20,9 @@ export function toMarkdown(d: RDoc, title = ''): string {
       if (b.kind === 'para') {
         const text = inline(b.spans);
         if (!text) continue;
-        if (b.heading) out.push(`${'#'.repeat(Math.min(6, b.heading + (title ? 1 : 0)))} ${text.replace(/^\*+|\*+$/g, '')}`, '');
+        // headings keep their own level (the title is a heading of its own on top); only bold markers wrapping the
+        // whole heading are taken off (*nix and 2 * 3 stay as written)
+        if (b.heading) out.push(`${'#'.repeat(Math.min(6, b.heading))} ${text.replace(/^\*\*(.+)\*\*$/, '$1')}`, '');
         else if (b.list) out.push(`- ${text.replace(/^([•·▪◦‣\-–]|\d+[.)])\s*/, '')}`);
         else out.push(text, '');
       } else if (b.kind === 'table' && b.rows.length) {

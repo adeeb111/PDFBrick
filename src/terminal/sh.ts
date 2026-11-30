@@ -19,7 +19,9 @@ export interface Vfs {
   /** Why a write here was not made, in words (optional). */
   whyNot?(path: string): string;
 }
-export interface Io { stdin: string | null; out(s: string): void; err(s: string): void }
+/** `feed` is what is left of the input for `read`: shared by every command fed from one pipe or `< file`, so each
+ *  `read` in a `while read` loop takes the next line. */
+export interface Io { stdin: string | null; out(s: string): void; err(s: string): void; feed?: { rest: string } }
 /** A command the app adds (the PDF ones). Returns the exit code. */
 export type AppCmd = (args: string[], io: Io, sh: Shell) => Promise<number>;
 
@@ -230,7 +232,7 @@ export class Shell {
     const top = this.depth === 0;
     if (!top && this.depth >= 64) throw new ShError('stopped: scripts run each other too deeply');
     if (top) { this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0; }
-    const guarded: Io = top ? { stdin: io.stdin, out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
+    const guarded: Io = top ? { stdin: io.stdin, feed: io.feed ?? (io.stdin !== null ? { rest: io.stdin } : undefined), out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
     if (top) this.errOut = guarded.err;
     this.depth++;
     try { this.last = await this.exec(parse(src), guarded); }
@@ -271,7 +273,7 @@ export class Shell {
         for (let k = 0; k < n.parts.length; k++) {
           const lastOne = k === n.parts.length - 1;
           let buf = '';
-          r = await this.exec(n.parts[k], { stdin: input, out: lastOne ? io.out : s => { buf += s; }, err: io.err });
+          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; }, err: io.err });
           input = buf;
         }
         return n.not ? (r === 0 ? 1 : 0) : r;
@@ -322,12 +324,12 @@ export class Shell {
 
   private async withRedirs(rs: Redir[], io: Io, fn: (io: Io) => Promise<number>): Promise<number> {
     if (!rs.length) return fn(io);
-    let stdin = io.stdin, out = io.out, err = io.err;
+    let stdin = io.stdin, out = io.out, err = io.err, feed = io.feed;
     const files: { path: string; append: boolean; buf: string[] }[] = [];
     for (const r of rs) {
       if (r.op === '2>&1') { err = out; continue; }
       const target = (await this.words([r.to], false)).join(' ');
-      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) { io.err(`${target}: no such file\n`); return 1; } stdin = t; continue; }   // a failed command: || and if can still recover
+      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) { io.err(`${target}: no such file\n`); return 1; } stdin = t; feed = { rest: t }; continue; }   // a failed command: || and if can still recover
       if (target === '/dev/null') { if (r.op === '>' || r.op === '>>') out = () => undefined; else if (r.op === '&>') out = err = () => undefined; else err = () => undefined; continue; }
       const f = { path: this.path(target), append: r.op === '>>' || r.op === '2>>', buf: [] as string[] };
       files.push(f);
@@ -335,7 +337,7 @@ export class Shell {
       if (r.op === '>' || r.op === '>>') out = sink; else if (r.op === '&>') out = err = sink; else err = sink;
     }
     let code = 1;
-    try { code = await fn({ stdin, out, err }); }
+    try { code = await fn({ stdin, out, err, feed }); }
     finally {
       for (const f of files) if (!(await this.fs.write(f.path, f.buf.join(''), f.append))) { io.err(`${f.path}: not written: ${this.fs.whyNot?.(f.path) ?? (f.path.startsWith('/home') ? 'no such folder, or ~ is full' : 'read-only here (write to ~, your own folder)')}\n`); code = 1; }
     }

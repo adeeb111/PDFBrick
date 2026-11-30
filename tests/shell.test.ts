@@ -162,3 +162,37 @@ describe('shell', () => {
     expect((await run(`cat ${shellEscape('a*b.txt')}`)).out).toBe('a*b.txt\n');   // the * is not a pattern
   });
 });
+
+describe('shell review fixes', () => {
+  it('reads files line by line, handles CRLF and basic grep patterns', async () => {
+    const { run } = make();
+    await run('printf "a 1\\nb 2\\nc 3\\n" > t.txt');
+    expect((await run('while read x y; do echo "$y$x"; done < t.txt')).out).toBe('1a\n2b\n3c\n');
+    expect((await run('printf "one\\ntwo\\n" | while read l; do echo "<$l>"; done')).out).toBe('<one>\n<two>\n');
+    expect((await run('printf "foo\\r\\nbar\\r\\n" | grep -x foo')).out).toBe('foo\n');
+    expect((await run('printf "x (total) y\\ntotal\\n" | grep "(total)"')).out).toBe('x (total) y\n');
+    expect((await run('printf "a|b\\na\\n" | grep "a|b"')).out).toBe('a|b\n');
+    expect((await run('printf "a\\nb\\nc\\n" | egrep "a|b"')).out).toBe('a\nb\n');
+    expect((await run('printf "ab\\nac\\n" | grep "a\\(b\\|c\\)"')).out).toBe('ab\nac\n');
+  });
+});
+
+describe('shell review fixes (2)', () => {
+  it('sort keys, sed 3g, seq, rm, uniq, cut, mkdir, xargs, wc, awk CONVFMT', async () => {
+    const { run } = make();
+    expect((await run('printf "a b y\\na b x\\nb a z\\n" | sort -k 2,2 -s')).out).toBe('b a z\na b y\na b x\n');
+    expect((await run('printf "x2 b\\nx1 a\\n" | sort -k 1.2')).out).toBe('x1 a\nx2 b\n');
+    expect((await run('echo aaaaa | sed "s/a/b/3g"')).out).toBe('aabbb\n');
+    expect((await run('seq 5 1')).out).toBe('');
+    await run('mkdir e');
+    expect((await run('rm e')).code).toBe(1);
+    expect((await run('printf "a\\na\\nb\\n" > u.txt; uniq u.txt v.txt; cat v.txt')).out).toBe('a\nb\n');
+    expect((await run('echo "a:b:c" | cut -d : -f 1,3 --output-delimiter ,')).out).toBe('a,c\n');
+    expect((await run('mkdir no/such')).code).toBe(1);
+    expect((await run('mkdir -p no/such && ls no')).out).toBe('such/\n');
+    expect((await run('echo "\'my file\' other" | xargs -n 1 echo')).out).toBe('my file\nother\n');
+    expect((await run('printf "é" | wc -c')).out.trim()).toBe('2');
+    expect((await run('printf "é" | wc -m')).out.trim()).toBe('1');
+    expect((await run('awk \'BEGIN { CONVFMT = "%.2f"; x = 1.234; print "" x }\'')).out).toBe('1.23\n');
+  });
+});

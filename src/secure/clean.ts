@@ -28,6 +28,8 @@ function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean): s
       const re = /\b(BDC|BMC|EMC)\b/g; re.lastIndex = j;
       let m: RegExpExecArray | null;
       while (depth && (m = re.exec(s))) { if (m[1] === 'EMC') depth--; else depth++; j = re.lastIndex; }
+      // a layer that is never closed (a damaged stream) is left in place: the rest of the page is not cut with it
+      if (depth) { const end = s.indexOf('\u0000', k + 4); out += `/OC /${s.slice(k + 4, end)} BDC`; i = end + 1; continue; }
       i = j;
     }
     s = out;
@@ -100,8 +102,6 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     drop(cat, 'Metadata', 'XMP metadata (including edit history)');
     drop(cat, 'PieceInfo', 'Private application data');
     for (const p of doc.getPages()) { p.node.delete(PDFName.of('PieceInfo')); p.node.delete(PDFName.of('Metadata')); }
-    const r = crypto.getRandomValues(new Uint8Array(16)), h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join(''));
-    ctx.trailerInfo.ID = ctx.obj([h, h]);
   }
   if (o.scripts) {
     let n = 0;
@@ -167,8 +167,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   if (o.pdfbrick) { for (const k of DATA_KEYS) drop(cat, k, 'PDFBrick editable drawing data (the drawings stay on the pages)'); for (const k of ART_KEYS) cat.delete(PDFName.of(k)); }
   const gone = collectGarbage(doc);
   if (gone) removed.push(`${gone} unused object${gone === 1 ? '' : 's'}, including earlier versions of changed content`);
-  removed.push('Earlier saved versions (the file is written fresh, in one piece)');
-  doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick');
+  // the file is written fresh with a new document ID, so it cannot be matched to the original by its ID
+  const r = crypto.getRandomValues(new Uint8Array(16)), h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join(''));
+  ctx.trailerInfo.ID = ctx.obj([h, h]);
+  removed.push('Earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)');
+  // the programs named in the properties are left as they were unless properties are removed
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
   return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed };
 }

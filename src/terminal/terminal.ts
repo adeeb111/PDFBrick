@@ -59,6 +59,7 @@ const openFiles: OpenFiles = {
   size(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes.length : 0; },
   time() { return Date.now(); },
   bytes(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes : null; },
+  dirty(name) { const id = fileNames().get(name); return !!id && (controller.isDirty(id) || drawings.isDirty(id)); },
 };
 // a save the computer will not keep throws, so the change is undone and the command says so
 const fs = new Folders(openFiles, data => { localStorage.setItem(FKEY, data); });

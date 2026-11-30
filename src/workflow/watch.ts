@@ -36,11 +36,12 @@ export function loopProblem(w: Watch, others: Watch[]): string {
   if (inside(w.inDir, w.outDir)) return 'The watched folder is inside the results folder. Pick folders side by side.';
   // follow results into other watches: in -> out -> (a watch on that out) -> its out ...
   const all = [...others.filter(o => o.flowId !== w.flowId), w];
-  const next = (dir: string) => all.filter(o => norm(o.inDir) === norm(dir)).map(o => o.outDir);
+  // a watch on the results folder, on a folder inside it or around it counts: folders that overlap are one place
+  const next = (dir: string) => all.filter(o => norm(o.inDir) === norm(dir) || inside(o.inDir, dir) || inside(dir, o.inDir)).map(o => o.outDir);
   const seen = new Set<string>(), todo = [w.outDir];
   while (todo.length) {
     const d = todo.pop()!;
-    if (norm(d) === norm(w.inDir)) return 'Another watched folder\u2019s results lead back into this one, so files would run in circles.';
+    if (norm(d) === norm(w.inDir) || inside(d, w.inDir) || inside(w.inDir, d)) return 'Another watched folder\u2019s results lead back into this one, so files would run in circles.';
     if (seen.has(norm(d))) continue;
     seen.add(norm(d)); todo.push(...next(d));
   }
@@ -102,6 +103,9 @@ async function tick() {
       if (!f) continue;
       let files: { name: string; size: number; modified: number; busy?: boolean }[];
       try { files = await invoke('list_watch_folder', { path: w.inDir }); } catch { continue; }
+      // files no longer in the folder are forgotten (the list of what was seen does not grow forever)
+      const here = new Set(files.map(x => `${w.inDir}\u0000${x.name}`));
+      for (const k of [...last.keys()]) if (k.startsWith(`${w.inDir}\u0000`) && !here.has(k)) last.delete(k);
       for (const x of files) {
         if (x.name.startsWith('~$')) continue; // Office's lock files
         const key = `${w.inDir}\u0000${x.name}`, before = last.get(key);
@@ -114,7 +118,7 @@ async function tick() {
   } finally { busy = false; }
 }
 
-async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflow, i: { name: string; bytes: Uint8Array }[], log: (s: string) => void) => Promise<{ name: string; bytes: Uint8Array }[]>, logRun: (e: import('./runlog').RunEntry) => void, already = false) {
+async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflow, i: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed?: Map<string, string>) => Promise<{ name: string; bytes: Uint8Array }[]>, logRun: (e: import('./runlog').RunEntry) => void, already = false) {
   const t0 = Date.now(), notes: string[] = [];
   // take it: once in Processing it is not picked up again, whatever happens next
   let taken = name;
@@ -125,8 +129,10 @@ async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflo
   record({ inDir: w.inDir, name: taken, stage: 'processing', outputs: [] }, w.inDir, taken);
   try {
     const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_watch_file', { path: w.inDir, name: taken, sub: 'Processing' }));
-    const out = await runSteps(f, [{ name: taken, bytes }], s => notes.push(s));
-    if (!out.length) throw new Error(notes.filter(n => /stopped|not|could/i.test(n)).pop() ?? 'Nothing came out of the steps');
+    const failed = new Map<string, string>();
+    const out = await runSteps(f, [{ name: taken, bytes }], s => notes.push(s), failed);
+    // one file per run: if it stopped anywhere it goes to Problems, whatever else came out
+    if (failed.size || !out.length) throw new Error([...failed.values()][0] ?? notes.slice(-1)[0] ?? 'Nothing came out of the steps');
     const made: string[] = [];
     for (const o of out) made.push(await invoke<string>('write_watch_file', undefined, o.bytes, { 'x-folder': encodeURIComponent(w.outDir), 'x-name': encodeURIComponent(o.name.replace(/(\.pdf)?$/i, '.pdf')) }));
     record({ inDir: w.inDir, name: taken, stage: 'written', outputs: made }, w.inDir, taken);

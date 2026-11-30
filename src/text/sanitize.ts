@@ -38,7 +38,8 @@ function clean(el: Element) {
       clean(child); continue;
     }
     if (tag === 'IMG' && !/^data:image\/(png|jpeg);base64,/.test(child.getAttribute('src') || '')) { child.remove(); continue; }
-    for (const a of [...child.attributes]) if (!ATTRS.has(a.name.toLowerCase())) child.removeAttribute(a.name);
+    // src and alt belong to pictures only
+    for (const a of [...child.attributes]) { const n = a.name.toLowerCase(); if (!ATTRS.has(n) || ((n === 'src' || n === 'alt') && tag !== 'IMG')) child.removeAttribute(a.name); }
     keepStyles(child as HTMLElement);
     clean(child);
   }

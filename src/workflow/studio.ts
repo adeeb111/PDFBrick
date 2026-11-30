@@ -139,25 +139,30 @@ function pick(): Promise<{ name: string; bytes: Uint8Array }[]> {
 }
 
 /** Runs the steps on the files and returns the results, without saving them anywhere (the caller decides). */
-export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void): Promise<{ name: string; bytes: Uint8Array }[]> {
+/** Runs the steps. Each input that cannot go through is named in `failed` with why (by its own name), never just left
+ *  out: a merge with a file missing does not happen at all. */
+export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed = new Map<string, string>()): Promise<{ name: string; bytes: Uint8Array }[]> {
   // every file a PDF first: pictures, workbooks, Office files and plain text are turned into pages
   const { asPdf } = await import('./inputs');
-  let files: { name: string; bytes: Uint8Array }[] = [];
+  let files: { name: string; bytes: Uint8Array; from: string }[] = [];
+  const fail = (from: string, why: string) => { if (!failed.has(from)) failed.set(from, why); };
   // in the browser, Word and PowerPoint files cannot be turned into PDFs (that needs Office on a PC): said once, up front
   if (!('__TAURI_INTERNALS__' in window)) {
     const office = inputs.filter(x => /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i.test(x.name));
-    if (office.length) { log(`${office.length} Word or PowerPoint file${office.length === 1 ? ' is' : 's are'} left out: turning them into PDFs needs the PDFBrick Windows app.`); inputs = inputs.filter(x => !office.includes(x)); }
+    if (office.length) { log(`${office.length} Word or PowerPoint file${office.length === 1 ? ' is' : 's are'} left out: turning them into PDFs needs the PDFBrick Windows app.`); office.forEach(x => fail(x.name, 'needs the PDFBrick Windows app')); inputs = inputs.filter(x => !office.includes(x)); }
   }
   for (const x of inputs) {
     const r = await asPdf(x);
-    if (typeof r === 'string') { log(r); continue; }
+    if (typeof r === 'string') { log(r); fail(x.name, r); continue; }
     if (r.name !== x.name) log(`${x.name}: made into ${r.name}`);
-    files.push({ ...r });
+    files.push({ ...r, from: x.name });
   }
   if (!files.length) { log('Nothing to run the steps on.'); return []; }
   for (const s of f.steps) {
     const d = STEPS.find(x => x.id === s.step)!;
     if (d.id === 'merge') {
+      // a merge with a file missing would look complete: it is not made, and the files that stopped are named
+      if (failed.size) { log(`Not merged: ${[...failed.keys()].slice(0, 5).join(', ')}${failed.size > 5 ? ` and ${failed.size - 5} more` : ''} did not get this far. Fix ${failed.size === 1 ? 'it' : 'them'} or leave ${failed.size === 1 ? 'it' : 'them'} out, then run again.`); return []; }
       const out = await PDFDocument.create();
       const marks: { title: string; page: number; level: number }[] = [];
       for (const x of files) {
@@ -168,31 +173,33 @@ export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8
       let merged = await out.save();
       // a bookmark at the first page of each file, so the merged PDF can be found through
       if (s.params.marks && marks.length > 1) { const { writeMarks } = await import('../tools/_bookmarks'); merged = await writeMarks(renderer, merged, marks); }
-      files = [{ name: `${String(s.params.name || 'Combined')}.pdf`, bytes: merged }];
+      files = [{ name: `${String(s.params.name || 'Combined')}.pdf`, bytes: merged, from: '' }];
       log(`Merged into ${files[0].name}`);
       continue;
     }
     const next = [];
     for (const x of files) {
       log(`${x.name}: ${d.label}…`);
-      try { next.push({ name: x.name, bytes: await d.run!(x.bytes, s.params, { renderer, name: x.name, log }) }); }
-      catch (e) { log(`${x.name}: stopped at "${d.label}": ${(e as Error).message}`); }
+      try { next.push({ name: x.name, from: x.from, bytes: await d.run!(x.bytes, s.params, { renderer, name: x.name, log }) }); }
+      catch (e) { log(`${x.name}: stopped at "${d.label}": ${(e as Error).message}`); if (x.from) fail(x.from, `stopped at "${d.label}": ${(e as Error).message}`); else failed.set('', `stopped at "${d.label}": ${(e as Error).message}`); }
     }
     files = next;
   }
-  return files;
+  return files.map(({ name, bytes }) => ({ name, bytes }));
 }
 
 async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean) {
   const started = Date.now();
   log(`— ${f.name}: ${inputs.length} file${inputs.length === 1 ? '' : 's'} —`);
   const lines: string[] = [];
-  const files = await runSteps(f, inputs, s => { lines.push(s); log(s); });
+  const failed = new Map<string, string>();
+  const files = await runSteps(f, inputs, s => { lines.push(s); log(s); }, failed);
   const { logRun } = await import('./runlog');
   // one line in the run log per input file
   for (const x of inputs) {
-    const problem = lines.find(l => l.startsWith(`${x.name}:`) && /stopped|not|could/i.test(l));
-    logRun({ at: Date.now(), flow: f.name, file: x.name, ok: !problem && files.length > 0, result: problem ?? 'Done', outputs: files.length === 1 && inputs.length > 1 ? [files[0].name] : files.filter(o => o.name.replace(/\.[^.]+$/, '') === x.name.replace(/\.[^.]+$/, '')).map(o => o.name), ms: Date.now() - started, source: 'manual' });
+    // a file is Done only when it went through every step (a step after a merge that stops is everyone's problem)
+    const problem = failed.get(x.name) ?? failed.get('') ?? (files.length ? undefined : lines.at(-1));
+    logRun({ at: Date.now(), flow: f.name, file: x.name, ok: !problem, result: problem ? `${x.name}: ${problem}` : 'Done', outputs: files.length === 1 && inputs.length > 1 ? [files[0].name] : files.filter(o => o.name.replace(/\.[^.]+$/, '') === x.name.replace(/\.[^.]+$/, '')).map(o => o.name), ms: Date.now() - started, source: 'manual' });
   }
   if (!files.length) { log('Nothing left to save.'); return; }
   if (openRes) {
@@ -202,7 +209,11 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
   } else if (files.length === 1) download(files[0].name.replace(/(\.pdf)?$/i, '-done.pdf'), files[0].bytes);
   else {
     const { zipSync } = await import('fflate');
-    download(`${f.name}.zip`, zipSync(Object.fromEntries(files.map(x => [x.name.replace(/(\.pdf)?$/i, '.pdf'), x.bytes])), { level: 0 }), 'application/zip');
+    // two results with one name (a.docx and a.pdf both become a.pdf) are both kept: the second is a (2).pdf
+    const named = new Map<string, Uint8Array>();
+    const taken = new Set<string>();   // Windows sees A.pdf and a.pdf as one name
+    for (const x of files) { const base = x.name.replace(/(\.pdf)?$/i, ''); let n = `${base}.pdf`; for (let k = 2; taken.has(n.toLowerCase()); k++) n = `${base} (${k}).pdf`; taken.add(n.toLowerCase()); named.set(n, x.bytes); }
+    download(`${f.name}.zip`, zipSync(Object.fromEntries(named), { level: 0 }), 'application/zip');
   }
   log(`Done in ${Math.round((Date.now() - started) / 100) / 10} s.`);
 }

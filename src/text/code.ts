@@ -18,7 +18,8 @@ const esc = (s: string) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;'
 export async function codeHtml(text: string, lang = 'auto'): Promise<{ html: string; lang: string }> {
   const hljs = (await import('highlight.js/lib/common')).default;
   // obvious cases first; the guesser can mistake JSON for Python
-  if (lang === 'auto') { try { JSON.parse(text); if (/^\s*[[{]/.test(text)) lang = 'json'; } catch { if (/^\s*<[!?a-zA-Z]/.test(text)) lang = /<html|<!doctype html|<div|<p[\s>]/i.test(text) ? 'html' : 'xml'; } }
+  // JSON only when it starts like JSON and parses (the parse is skipped for anything else); markup by its first tag
+  if (lang === 'auto') { if (/^\s*[[{]/.test(text)) { try { JSON.parse(text); lang = 'json'; } catch { /* not JSON */ } } else if (/^\s*<[!?a-zA-Z]/.test(text)) lang = /<html|<!doctype html|<div|<p[\s>]/i.test(text) ? 'html' : 'xml'; }
   let res: { value: string; language?: string };
   try { res = lang !== 'auto' && hljs.getLanguage(lang) ? hljs.highlight(text, { language: lang, ignoreIllegals: true }) : hljs.highlightAuto(text); }
   catch { res = { value: esc(text) }; }

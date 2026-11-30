@@ -50,7 +50,7 @@ describe('Wireshark display filters', () => {
   it('reads Wireshark colouring rules', () => {
     const { rules, skipped } = readColourRules('# comment\n@Bad TCP@tcp.analysis.flags && !tcp.analysis.window_update@[4718,10030,11796][63479,34695,34695]\n@BGP@bgp@[65535,65535,0][0,0,0]\n@Broken@ip.addr ==@[0,0,0][0,0,0]\n!@Off@udp@[0,0,0][0,0,0]\n');
     expect(rules.map(r => r.name)).toEqual(['Bad TCP', 'BGP']);
-    expect(skipped).toEqual(['Broken']);
+    expect(skipped).toEqual(['Broken', 'Off (off)']);
     expect(rules[1].bg).toBe('#ffff00');
     expect(rows.filter(r => rules.find(x => x.test(fieldsOf(r)))?.name === 'BGP').map(r => r.n)).toEqual([1, 2]);
   });

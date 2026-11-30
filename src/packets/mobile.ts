@@ -199,6 +199,7 @@ const plmn = (b: Uint8Array): [string, string] => [`${b[0] & 0xf}${b[0] >> 4}${b
 const causeText = (t: Record<number, string>, v: number, what: string) => `${what} cause #${v}${t[v] ? ` (${t[v]})` : ''}`;
 const apn = (v: Uint8Array) => { const out: string[] = []; let i = 0; while (i < v.length) { const ln = v[i]; out.push(new TextDecoder('latin1').decode(v.subarray(i + 1, i + 1 + ln))); i += 1 + ln; } return out.join('.').slice(0, 100); };
 const u16 = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
+const hex4 = (b: Uint8Array) => [...b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 function identity5g(v: Uint8Array): string {
   if (!v.length) return '';
@@ -208,12 +209,16 @@ function identity5g(v: Uint8Array): string {
     return scheme === 0 ? `${type} (null scheme: IMSI ${mcc}${mnc}${bcd(v.subarray(8))})` : `${type} (concealed, protection scheme ${scheme})`;
   }
   if (t === 3 || t === 5) { let dig = String(v[0] >> 4) + bcd(v.subarray(1)); if (!(v[0] & 8) && t === 5 && dig.length > 16) dig = dig.slice(0, -1); return `${type} ${dig}`; }
+  // 5G-GUTI: network, AMF region / set / pointer, 5G-TMSI
+  if (t === 2 && v.length >= 11) { const [mcc, mnc] = plmn(v.subarray(1, 4)); return `${type} ${mcc}-${mnc}, AMF region ${v[4]} set ${(v[5] << 2) | (v[6] >> 6)} pointer ${v[6] & 63}, 5G-TMSI 0x${hex4(v.subarray(7, 11))}`; }
   return type;
 }
 function identityEps(v: Uint8Array): string {
   if (!v.length) return '';
   const t = v[0] & 7, type = ({ 1: 'IMSI', 3: 'IMEI', 6: 'GUTI' } as Record<number, string>)[t] ?? `type ${t}`;
   if (t === 1 || t === 3) { let dig = String(v[0] >> 4) + bcd(v.subarray(1)); if (!(v[0] & 8) && v.length > 1 && v[v.length - 1] >> 4 === 0xf) dig = dig.slice(0, -1); return `${type} ${dig}`; }
+  // GUTI: network, MME group and code, M-TMSI
+  if (t === 6 && v.length >= 11) { const [mcc, mnc] = plmn(v.subarray(1, 4)); return `${type} ${mcc}-${mnc}, MME group 0x${u16(v, 4).toString(16).padStart(4, '0')} code 0x${v[6].toString(16).padStart(2, '0')}, M-TMSI 0x${hex4(v.subarray(7, 11))}`; }
   return type;
 }
 
@@ -398,7 +403,7 @@ export interface Gtp { name: string; teid?: number; seq: number; cause?: string;
 export function gtpv2(b: Uint8Array): Gtp[] {
   const out: Gtp[] = [];
   let o = 0;
-  while (o + 8 <= b.length && out.length < 4) {
+  while (o + 8 <= b.length && out.length < 8) {
     const fl = b[o], mt = b[o + 1], ln = u16(b, o + 2);
     if (fl >> 5 !== 2 || o + 4 + ln > b.length || ln < 4) { if (!out.length) throw new MobileError('not GTPv2'); break; }
     let h = o + 4;
@@ -409,6 +414,8 @@ export function gtpv2(b: Uint8Array): Gtp[] {
     out.push(d);
     if (!(fl & 0x10)) break;
     o += 4 + ln;
+    // more piggybacked messages than are read: said, not dropped in silence
+    if (out.length === 8 && o + 8 <= b.length) { out.push({ name: 'more piggybacked messages (not read)', seq: 0, ebi: [], fteids: [], bearerCauses: [] }); break; }
   }
   return out;
 }
@@ -445,11 +452,12 @@ export function diameterOk(b: Uint8Array) {
 export function diameterLine(b: Uint8Array): string {
   const ln = be(b.subarray(1, 4)), req = !!(b[4] & 0x80), code = be(b.subarray(5, 8)), app = be(b.subarray(8, 12));
   const A = new Map<string, string>();
+  let bad = false;
   const avps = (v: Uint8Array, depth: number) => {
     let i = 0;
     while (i + 8 <= v.length) {
       const c = be(v.subarray(i, i + 4)), fl = v[i + 4], l = be(v.subarray(i + 5, i + 8));
-      if (l < 8) break;
+      if (l < 8) { bad = true; break; }
       const x = v.subarray(i + (fl & 0x80 ? 12 : 8), i + l);
       i += (l + 3) & ~3;
       if ([1413, 1414, 1415, 1416].includes(c)) A.set('authentication vector', 'present (values not read)');
@@ -464,7 +472,9 @@ export function diameterLine(b: Uint8Array): string {
   };
   avps(b.subarray(20, ln), 0);
   const head = `Diameter ${T.G4_DIA_CMD[code] ?? `command ${code}`} ${req ? 'Request' : 'Answer'}${b[4] & 0x20 ? ' (error bit)' : ''} · ${T.G4_DIA_APP[app] ?? `application ${app}`}`;
-  return [head, ...[...A].map(([k, v]) => `${k} ${v}`)].join(' · ');
+  // a damaged AVP or a message cut short by the capture is said, so a missing Result-Code is not taken as absent
+  const notes = [...(bad ? ['an AVP is damaged; the ones after it were not read'] : []), ...(b.length < ln ? [`cut short (${b.length} of ${ln} bytes captured)`] : [])];
+  return [head, ...[...A].map(([k, v]) => `${k} ${v}`), ...notes].join(' · ');
 }
 
 // ---------------------------------------------------------------- one line per message, for the Packets view
