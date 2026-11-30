@@ -1,3 +1,4 @@
+import { ask } from '../../app/form';
 import { deletePages } from '../../core/ops';
 import type { ToolContext } from '../types';
 import { requireDoc } from './_shared';
@@ -21,7 +22,7 @@ export async function run(ctx: ToolContext) {
   });
   if (!blank.length) { ctx.toast('No blank pages found.'); return; }
   if (blank.length === rev.pageCount) { ctx.toast('Every page looks blank, so nothing was removed. Try a lower setting.', 'bad'); return; }
-  if (!confirm(`Remove ${blank.length} blank page${blank.length === 1 ? '' : 's'}: ${blank.map(i => i + 1).join(', ')}?`)) return;
+  if (!await ask(`Remove ${blank.length} blank page${blank.length === 1 ? '' : 's'}: ${blank.map(i => i + 1).join(', ')}?`)) return;
   await ctx.controller.apply(id, deletePages(blank));
   const { showResult } = await import('../../ui/result'), all = rev.pageCount, left = all - blank.length;
   showResult(`${blank.length} blank page${blank.length === 1 ? '' : 's'} removed`, [{ label: 'Before', value: all, text: `${all} pages`, tone: 'ghost' }, { label: 'After', value: left, text: `${left} page${left === 1 ? '' : 's'}` }], 'Undo brings them back.');

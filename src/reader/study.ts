@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // Study cards made while reading: a question and answer, or a sentence with words hidden (fill the gap). Reviews are
 // spaced (the SM-2 method used by most flashcard programs): a card answered easily comes back days or weeks later, one
 // forgotten comes back the same session. Each card remembers the book and page it came from. The deck can be printed
@@ -112,7 +113,7 @@ export async function review(deckWanted?: string) {
 
 function manage(body: HTMLElement, cs: Card[], del: (id: string) => Promise<void>) {
   body.innerHTML = `<ul class="slist">${cs.map(c => `<li><div><b>${esc(c.front)}</b><span>${esc(c.back.slice(0, 120))}</span></div><button class="linkbtn" data-del="${esc(c.id)}">Delete</button></li>`).join('')}</ul>`;
-  body.onclick = async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-del]'); if (b && confirm('Delete this card?')) { await del(b.dataset.del!); b.closest('li')?.remove(); } };
+  body.onclick = async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-del]'); if (b && await ask('Delete this card?')) { await del(b.dataset.del!); b.closest('li')?.remove(); } };
 }
 
 /** The deck as business-card-sized cards: fronts, then backs mirrored so they line up when printed two-sided. */

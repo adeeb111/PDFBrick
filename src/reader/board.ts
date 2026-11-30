@@ -1,3 +1,4 @@
+import { ask, askText } from '../app/form';
 // Collected passages and the Research Board. Text selected while reading can be collected with where it came from
 // (book, page, and the exact spot). The collection lists them by book with a way back to each page; the Research
 // Board puts them on a Draw canvas, one card a passage grouped by book, to move about, connect with lines and write
@@ -60,13 +61,13 @@ export async function showClips() {
     if (t === wrap || t.closest('[data-x]')) { close(); return; }
     if (t.closest('[data-board]')) { if (!list.length) return; close(); await toBoard(list); return; }
     if (t.closest('[data-clear]')) {
-      if (!confirm(`Remove all ${list.length} collected passage${list.length === 1 ? '' : 's'}? Research Boards already made are not changed.`)) return;
+      if (!await ask(`Remove all ${list.length} collected passage${list.length === 1 ? '' : 's'}? Research Boards already made are not changed.`)) return;
       await clear('clips'); list = []; draw(); return;
     }
     const el = t.closest<HTMLElement>('[data-id]'), c = el && list.find(x => x.id === el.dataset.id);
     if (!c) return;
     if (t.closest('[data-go]')) { close(); await goTo(c); return; }
-    if (t.closest('[data-note]')) { const v = prompt('Your note on this passage', c.note ?? ''); if (v === null) return; c.note = v.trim().slice(0, 300) || undefined; await put('clips', c); draw(); return; }
+    if (t.closest('[data-note]')) { const v = await askText('Your note on this passage', c.note ?? ''); if (v === null) return; c.note = v.trim().slice(0, 300) || undefined; await put('clips', c); draw(); return; }
     if (t.closest('[data-del]')) { await remove('clips', c.id); list = list.filter(x => x !== c); draw(); }
   });
 }

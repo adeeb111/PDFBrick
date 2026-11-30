@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // The Rebuild tools: PDF → Word, PowerPoint, Excel, run offline.
 import type { ToolContext } from '../tools/types';
 import { requireDoc, baseName } from '../tools/organize/_shared';
@@ -35,7 +36,7 @@ export async function rebuild(ctx: ToolContext, target: 'word' | 'ppt') {
   const d = await extract(ctx.renderer, bytes, { pictures: mode === 'flow' || (isPpt && mode !== 'exact'), pageImages: mode === 'exact' }, (i, n) => { if (n > 5 && i % 5 === 0) ctx.toast(`Reading page ${i + 1} of ${n}…`); });
   if (mode === 'flow' && !d.pages.some(p => p.blocks.some(b => b.kind !== 'pic'))) {
     // a file of pictures only is rarely what was wanted: ask before making it
-    if (!confirm('No text was found in this PDF (it may be a scan), so the file would hold pictures only. Run Make searchable (OCR) first for editable text.\n\nMake the pictures-only file anyway?')) return;
+    if (!await ask('No text was found in this PDF (it may be a scan), so the file would hold pictures only. Run Make searchable (OCR) first for editable text.\n\nMake the pictures-only file anyway?')) return;
   }
   const backgrounds = mode === 'layout' ? await pageImages(ctx, await stripText(bytes), isPpt ? 150 : 150) : undefined;
   const orig = v.orig ? bytes : undefined, title = baseName(ctx.docName());

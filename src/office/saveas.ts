@@ -15,7 +15,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   const { saveActive, runTool } = await import('../app/actions');
   const pages = drawings.allPages(id), flow = flowFrame(pages.get(0));
   if (kind === 'pdf') return void saveActive(true);
-  if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!okToSave(id, controller.get(id).name)) return; }
+  if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, controller.get(id).name))) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
     const { htmlToDocx, picturesForWord } = await import('./docx-io');

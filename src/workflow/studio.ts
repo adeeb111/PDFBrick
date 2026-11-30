@@ -3,7 +3,7 @@ import { backCrumb } from '../app/nav';
 import { PDFDocument } from 'pdf-lib';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast, download, readFiles } from '../app/dom';
-import { askForm } from '../app/form';
+import { askForm, ask } from '../app/form';
 import { STEPS, sessionPasswords, type Workflow, type Params } from './steps';
 
 import { load, save } from './store';
@@ -52,7 +52,7 @@ export function openStudio() {
     if (!f) return;
     if (ds.watch !== undefined) { await setUpWatch(f); draw(); return; }
     if (ds.unwatch !== undefined) { const W = await import('./watch'); W.removeWatch(f.id); draw(); return; }
-    if (ds.del !== undefined && confirm(`Delete the workflow "${f.name}"?`)) { flows = flows.filter(w => w !== f); cur = flows[0]?.id ?? ''; save(flows); draw(); return; }
+    if (ds.del !== undefined && await ask(`Delete the workflow "${f.name}"?`)) { flows = flows.filter(w => w !== f); cur = flows[0]?.id ?? ''; save(flows); draw(); return; }
     const i = Number(ds.edit ?? ds.up ?? ds.down ?? ds.rm);
     if (ds.up !== undefined && i > 0) [f.steps[i - 1], f.steps[i]] = [f.steps[i], f.steps[i - 1]];
     if (ds.down !== undefined && i < f.steps.length - 1) [f.steps[i + 1], f.steps[i]] = [f.steps[i], f.steps[i + 1]];
@@ -112,7 +112,7 @@ async function showRunLog() {
     const t = e.target as HTMLElement;
     if (t === wrap || t.closest('[data-x]')) close();
     if (t.closest('[data-csv]')) download(`PDFBrick run log ${new Date().toISOString().slice(0, 10)}.csv`, new TextEncoder().encode('\ufeff' + runLogCsv()), 'text/csv');
-    if (t.closest('[data-clear]') && confirm('Clear the run log?')) { clearRunLog(); close(); void showRunLog(); }
+    if (t.closest('[data-clear]')) void ask('Clear the run log?').then(yes => { if (yes) { clearRunLog(); close(); void showRunLog(); } });
   });
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   wrap.querySelector<HTMLElement>('[data-x]')?.focus();

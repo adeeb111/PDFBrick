@@ -1,3 +1,4 @@
+import { ask, askText } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
 import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
@@ -310,7 +311,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     commit();
     if (k === 'del') sheet().charts = sheet().charts!.filter(x => x !== ch);
-    else if (k === 'title') { const t = prompt('Chart title', ch.title); if (t === null) return; ch.title = t.slice(0, 120); }
+    else if (k === 'title') { const t = await askText('Chart title', ch.title); if (t === null) return; ch.title = t.slice(0, 120); }
     else ch.type = k as ChartType;
     draw();
   });
@@ -327,7 +328,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   });
 
   // ---- toolbar
-  function act(c: string, v?: string) {
+  async function act(c: string, v?: string) {
     const st0 = sheet().styles.get(key(sel.r, sel.c)) ?? {};
     if (c === 'undo' && undo.length) { redo.push(snap()); restore(undo.pop()!); }
     else if (c === 'redo' && redo.length) { undo.push(snap()); restore(redo.pop()!); }
@@ -372,7 +373,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return;
     }
     else if (c === 'saveas') return void saveMenu();
-    else if (c === 'close') { if (dirty && !confirm(`Close ${name} without saving? Use Save as to keep it.`)) return; el.remove(); removeEventListener('resize', draw); return; }
+    else if (c === 'close') { if (dirty && !await ask(`Close ${name} without saving? Use Save as to keep it.`)) return; el.remove(); removeEventListener('resize', draw); return; }
     draw();
   }
   /** Inserts or removes a row/column and moves cells, styles and formula references with them. */
@@ -407,7 +408,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
   el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || 'Spreadsheet'; });
   el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); } if (b.dataset.c) act(b.dataset.c); });
-  el.querySelector('footer')!.addEventListener('dblclick', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return; const n = prompt('Sheet name', book[Number(b.dataset.sheet)].name)?.trim(); if (n && !book.some(x => x.name === n)) { commit(); book[Number(b.dataset.sheet)].name = n; draw(); } });
+  el.querySelector('footer')!.addEventListener('dblclick', async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return; const n = (await askText('Sheet name', book[Number(b.dataset.sheet)].name))?.trim(); if (n && !book.some(x => x.name === n)) { commit(); book[Number(b.dataset.sheet)].name = n; draw(); } });
 
   // Brick Graph: from the workbook, everything that shows it, and a way to each
   async function usedInMenu() {
@@ -427,7 +428,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     m.addEventListener('click', async e => {
       const i = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')?.dataset.u; if (i === undefined) return;
       const u = uses[Number(i)]; close();
-      if (dirty && !confirm(`Leave ${name} to show it? Changes not kept in the project stay here only until you close the sheet.`)) return;
+      if (dirty && !await ask(`Leave ${name} to show it? Changes not kept in the project stay here only until you close the sheet.`)) return;
       el.remove(); removeEventListener('resize', draw);
       const { state, refresh } = await import('../app/state');
       const { drawings } = await import('../draw/store');
@@ -450,7 +451,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     m.addEventListener('click', async e => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
-      if (k === 'xlsx' && file && !(await import('./losses')).okToSaveSheet(file.bytes, file.name)) return;
+      if (k === 'xlsx' && file && !(await (await import('./losses')).okToSaveSheet(file.bytes, file.name))) return;
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` ${n} live item${n === 1 ? '' : 's'} in your documents can take the new values: the bar at the top asks.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
