@@ -3,23 +3,28 @@
 
 export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array }
 
-const DB = 'pdfbrick-recovery', STORE = 'docs';
+const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
+/** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
+export interface RecoveryMeta { key: string; name: string; at: number; size: number }
 
 function db(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'key' });
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'key' });
+      if (!r.result.objectStoreNames.contains(META)) r.result.createObjectStore(META, { keyPath: 'key' });
+    };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T> {
   const d = await db();
   return new Promise((resolve, reject) => {
-    const t = d.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
-    t.oncomplete = () => { d.close(); resolve(req.result); };
+    const t = d.transaction(stores, mode);
+    const req = fn(t);
+    t.oncomplete = () => { d.close(); resolve(req ? req.result : (undefined as T)); };
     t.onerror = () => { d.close(); reject(t.error); };
   });
 }
@@ -31,9 +36,24 @@ export const recovery = {
   /** False when the copy could not be kept (too large, storage full or blocked), so the caller can say so. */
   async put(e: RecoveryEntry): Promise<boolean> {
     if (e.bytes.byteLength > MAX_RECOVERY_BYTES) return false;
-    try { await tx('readwrite', s => s.put(e)); return true; } catch { return false; }
+    try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength }); }); return true; } catch { return false; }
   },
-  async remove(key: string) { try { await tx('readwrite', s => s.delete(key)); } catch { /* ignore */ } },
-  async all(): Promise<RecoveryEntry[]> { try { return await tx('readonly', s => s.getAll()); } catch { return []; } },
-  async clear() { try { await tx('readwrite', s => s.clear()); } catch { /* ignore */ } },
+  async remove(key: string) { try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).delete(key); t.objectStore(META).delete(key); }); } catch { /* ignore */ } },
+  /** The copies kept, without their bytes. Copies kept by an older PDFBrick (before the list) are listed once by reading them. */
+  async list(): Promise<RecoveryMeta[]> {
+    try {
+      const meta = await tx<RecoveryMeta[]>([META], 'readonly', t => t.objectStore(META).getAll());
+      const keys = await tx<IDBValidKey[]>([STORE], 'readonly', t => t.objectStore(STORE).getAllKeys());
+      if (keys.length === meta.length) return meta;
+      const have = new Set(meta.map(m => m.key)), out = [...meta];
+      for (const k of keys) {
+        if (have.has(String(k))) continue;
+        const e = await this.get(String(k));
+        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength }); await tx([META], 'readwrite', t => t.objectStore(META).put(out[out.length - 1])); }
+      }
+      return out;
+    } catch { return []; }
+  },
+  async get(key: string): Promise<RecoveryEntry | null> { try { return (await tx<RecoveryEntry | undefined>([STORE], 'readonly', t => t.objectStore(STORE).get(key))) ?? null; } catch { return null; } },
+  async clear() { try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).clear(); t.objectStore(META).clear(); }); } catch { /* ignore */ } },
 };

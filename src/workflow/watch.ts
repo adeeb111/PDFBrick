@@ -13,7 +13,8 @@ const journal = (): Step[] => { try { const v = JSON.parse(localStorage.getItem(
 const note = (j: Step[]) => { try { localStorage.setItem(JOURNAL, JSON.stringify(j)); } catch { /* best effort */ } };
 const record = (st: Step | null, inDir: string, name: string) => note([...journal().filter(x => !(x.inDir === inDir && x.name === name)), ...(st ? [st] : [])]);
 
-const KEY = 'pdfbrick.watches', EVERY = 4000;
+// every 4 s while files are arriving; quiet folders are looked at less often, up to every 20 s
+const KEY = 'pdfbrick.watches', EVERY = 4000, QUIET = 20_000;
 export const watches = (): Watch[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 const store = (w: Watch[]) => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { /* kept for this session only */ } };
 
@@ -63,7 +64,9 @@ export function removeWatch(flowId: string) {
 
 export function start() {
   if (timer || !watches().length) return;
-  timer = window.setInterval(() => void tick(), EVERY);
+  let wait = EVERY;
+  const next = () => { timer = window.setTimeout(async () => { const busyFolder = await tick(); wait = busyFolder ? EVERY : Math.min(QUIET, wait * 1.5); if (timer) next(); }, wait); };
+  next();
   void resume();
 }
 
@@ -90,11 +93,13 @@ async function resume() {
     }
   } finally { busy = false; }
 }
-export function stop() { clearInterval(timer); timer = 0; }
+export function stop() { clearTimeout(timer); timer = 0; }
 
-async function tick() {
-  if (busy) return;
+/** True when a watched folder has files in it (something is arriving or waiting). */
+async function tick(): Promise<boolean> {
+  if (busy) return true;
   busy = true;
+  let any = false;
   try {
     const [{ loadFlows, runSteps }, { logRun }] = await Promise.all([import('./studio'), import('./runlog')]);
     const flows: Workflow[] = loadFlows();
@@ -108,6 +113,7 @@ async function tick() {
       for (const k of [...last.keys()]) if (k.startsWith(`${w.inDir}\u0000`) && !here.has(k)) last.delete(k);
       for (const x of files) {
         if (x.name.startsWith('~$')) continue; // Office's lock files
+        any = true;
         const key = `${w.inDir}\u0000${x.name}`, before = last.get(key);
         last.set(key, { size: x.size, modified: x.modified });
         if (!before || before.size !== x.size || before.modified !== x.modified || x.busy) continue; // still arriving
@@ -116,6 +122,7 @@ async function tick() {
       }
     }
   } finally { busy = false; }
+  return any;
 }
 
 async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflow, i: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed?: Map<string, string>) => Promise<{ name: string; bytes: Uint8Array }[]>, logRun: (e: import('./runlog').RunEntry) => void, already = false) {

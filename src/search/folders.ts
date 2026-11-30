@@ -16,9 +16,15 @@ function db(): Promise<IDBDatabase> {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
-async function all(): Promise<Entry[]> { const d = await db(); return new Promise(res => { const q = d.transaction(STORE).objectStore(STORE).getAll(); q.onsuccess = () => res(q.result as Entry[]); q.onerror = () => res([]); }); }
-async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); }
-async function drop(path: string) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).delete(path); }
+// the index is read from storage once and kept while the window is open; adding or dropping a file updates both, so a
+// search does not read the whole index again on every key pressed
+let cache: Promise<Entry[]> | null = null;
+async function all(): Promise<Entry[]> {
+  cache ??= db().then(d => new Promise<Entry[]>(res => { const q = d.transaction(STORE).objectStore(STORE).getAll(); q.onsuccess = () => res(q.result as Entry[]); q.onerror = () => res([]); })).catch(() => { cache = null; return []; });
+  return cache;
+}
+async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
+async function drop(path: string) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).delete(path); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === path); if (i >= 0) l.splice(i, 1); } }
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;

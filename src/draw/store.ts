@@ -24,6 +24,21 @@ export class DrawStore {
 
   private snapshot(d: DocDrawings) { return JSON.stringify([...d.pages]); }
   private restoreSnap(d: DocDrawings, s: string) { d.pages = new Map(JSON.parse(s) as [number, DPage][]); }
+  /** An undo step for one page only (most changes touch one page): {"i":3,"p":{…}} rather than every page. A step that
+   *  is a list ([…]) is the whole drawing, as older files and captured states keep it. */
+  private snapPage(d: DocDrawings, i: number) { return JSON.stringify({ i, p: d.pages.get(i) ?? null }); }
+  /** Puts a step back and gives the step that undoes that. */
+  private apply(d: DocDrawings, s: string): string {
+    if (s.startsWith('{')) {
+      const { i, p } = JSON.parse(s) as { i: number; p: DPage | null };
+      const inverse = this.snapPage(d, i);
+      if (p) d.pages.set(i, p); else d.pages.delete(i);
+      return inverse;
+    }
+    const inverse = this.snapshot(d);
+    this.restoreSnap(d, s);
+    return inverse;
+  }
 
   /** Read-only view of a page (empty if never drawn on). */
   page(docId: string, index: number): DPage {
@@ -45,7 +60,7 @@ export class DrawStore {
   /** Applies one change as one undo step. */
   change(docId: string, index: number, fn: (p: DPage) => void) {
     const d = this.doc(docId);
-    d.undo.push(this.snapshot(d));
+    d.undo.push(this.snapPage(d, index));
     // at most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps)
     let size = d.undo.reduce((n, u) => n + u.length, 0);
     while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) size -= d.undo.shift()!.length;
@@ -63,16 +78,14 @@ export class DrawStore {
   undo(docId: string) {
     const d = this.docs.get(docId);
     if (!d?.undo.length) return false;
-    d.redo.push(this.snapshot(d));
-    this.restoreSnap(d, d.undo.pop()!);
+    d.redo.push(this.apply(d, d.undo.pop()!));
     d.dirty = true; this.emit(); return true;
   }
 
   redo(docId: string) {
     const d = this.docs.get(docId);
     if (!d?.redo.length) return false;
-    d.undo.push(this.snapshot(d));
-    this.restoreSnap(d, d.redo.pop()!);
+    d.undo.push(this.apply(d, d.redo.pop()!));
     d.dirty = true; this.emit(); return true;
   }
 

@@ -10,13 +10,15 @@ let runId = 0;
 const MAX_HITS = 2000;
 const MAX_REGEX_MS = 4000;
 
-export async function runSearch() {
+/** `only`: one document changed; its hits are found again and the other documents' hits are kept as they are. */
+export async function runSearch(only?: string) {
   const s = state.search;
   const my = ++runId;
+  const kept = only ? s.hits.filter(h => h.docId !== only) : [];
   s.open = true; s.error = ''; s.hits = []; s.active = -1;
   if (!s.query.trim()) { s.running = false; refresh('search'); return; }
   s.running = true; refresh('search');
-  const hits: SearchHit[] = [];
+  const hits: SearchHit[] = [...kept];
   try {
     let re: RegExp | null = null;
     if (s.regex) {
@@ -25,7 +27,7 @@ export async function runSearch() {
       catch { throw new Error('That regular expression is not valid.'); }
     }
     const started = Date.now();
-    for (const d of controller.list()) {
+    for (const d of controller.list().filter(x => !only || x.id === only)) {
       const rev = controller.current(d.id);
       await renderer.sync(d.id, rev.id, rev.bytes);
       if (re) {
@@ -75,6 +77,8 @@ export async function runSearch() {
     if (my === runId) s.error = (e as Error).message;
   }
   if (my !== runId) return;
+  // in the order of the open documents, as a full search lists them
+  if (only) { const order = new Map(controller.list().map((d, i) => [d.id, i])); hits.sort((a, b) => (order.get(a.docId) ?? 0) - (order.get(b.docId) ?? 0)); }
   s.hits = hits; s.running = false;
   if (hits.length) s.active = 0;
   refresh('search', 'status');

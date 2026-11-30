@@ -46,6 +46,9 @@ const READBAR = `<div class="readbar" role="toolbar" aria-label="Reading">
 const toolBtn = (id: string, icon: string, label: string, extra = '') =>
   `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
 
+/** Leaving Home: its page watchers let go of the pages (they would keep them in memory until Home comes back). */
+export function unmountHome() { observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; }
+
 export function mountHome(el: HTMLElement) {
   root = el;
   shownKey = ''; // a fresh view has no pages drawn yet
