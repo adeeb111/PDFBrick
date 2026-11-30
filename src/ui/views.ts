@@ -28,6 +28,8 @@ export const VIEWS: View[] = [
     tiles: ['story', 'draw', 'slides', 'templates', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect'], tabs: [T.home, T.draw, T.edit, T.tools, T.inspect] },
 ];
 
+/** Each view's icon in the menus and cards (names from ui/rows.ts). */
+export const VIEW_ICON: Record<string, string> = { everything: 'everything', everyday: 'everyday', office: 'office', engineer: 'network', developer: 'code', research: 'research', creator: 'media' };
 export const viewOf = (id: string | undefined) => VIEWS.find(v => v.id === id) ?? VIEWS.find(v => v.id === 'everyday')!;
 export type PackState = Partial<Record<PackKey, 'on' | 'off'>>;
 export const packsOf = (p: Prefs): PackState => Object.fromEntries(PACK_KEYS.map(k => [k, p[k]])) as PackState;

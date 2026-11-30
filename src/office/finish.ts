@@ -6,6 +6,7 @@ import { drawings } from '../draw/store';
 import { toast, esc } from '../app/dom';
 import type { DPic } from '../draw/model';
 import { row, leadIn } from '../ui/rows';
+import { MARKS } from '../ui/marks';
 
 const LOGO = 'pdfbrick.logo';
 const remembered = () => { try { return localStorage.getItem(LOGO); } catch { return null; } };
@@ -96,14 +97,6 @@ export async function addDrawing(anchor: HTMLElement) {
   });
 }
 
-const MARKS: [string, string, string][] = [
-  ['CONFIDENTIAL', '#A6321F', 'Across every page, faint'],
-  ['INTERNAL ONLY', '#A6321F', 'Not for customers or the public'],
-  ['DO NOT COPY', '#A6321F', 'Across every page, faint'],
-  ['DRAFT', '#5B6270', 'Not final yet'],
-  ['SAMPLE', '#5B6270', 'An example, not a real record'],
-  ['COPY', '#5B6270', 'Not the original'],
-];
 
 /** Confidential, Draft and the like across every page (a faint diagonal watermark), or the full watermark, stamp and
  *  header and footer tools for anything else. Marks go into the pages, so they are best added when the text is done. */
