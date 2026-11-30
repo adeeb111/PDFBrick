@@ -230,7 +230,9 @@ function trackNow(viewer: HTMLElement) {
 }
 
 function markCurrentThumb() {
-  root.querySelectorAll('.thumb').forEach(t => t.setAttribute('aria-current', String(Number((t as HTMLElement).dataset.i) === state.currentPage)));
+  // only the two thumbnails whose state changes are written: setting every one on each page turn changed 200+ elements
+  // per scroll step in a long file
+  root.querySelectorAll<HTMLElement>('.thumb').forEach(t => { const v = String(Number(t.dataset.i) === state.currentPage); if (t.getAttribute('aria-current') !== v) t.setAttribute('aria-current', v); });
 }
 
 /** Rebuilds page lists when the document, revision or zoom changes; otherwise updates marks only. */
