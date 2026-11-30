@@ -6,7 +6,7 @@ import { unlockForOpen } from './unlock';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
 import type { Operation, AtomicWriter } from '../core/controller';
-import { recovery, type RecoveryEntry } from '../core/recovery';
+import { recovery, type RecoveryMeta } from '../core/recovery';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
@@ -289,11 +289,13 @@ export function wireController() {
       toast(`${d.name} is too large to keep a crash copy of, so save it now and then.`, 'bad');
     });
   };
+  const searchTimers = new Map<string, number>();
   controller.on(e => {
     if (e.type === 'changed') {
       refresh('chrome', 'doc', 'status');
       // Hits point into the old revision; search again so boxes match the new pages.
-      if (state.search.open && state.search.query) void runSearch();
+      // only the changed document is searched again, a moment after the last change (not on every step of a burst)
+      if (state.search.open && state.search.query) { clearTimeout(searchTimers.get(e.docId)); searchTimers.set(e.docId, window.setTimeout(() => { if (controller.list().some(x => x.id === e.docId)) void runSearch(e.docId); }, 300)); }
       // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too
       const now = Date.now(), first = firstChange.get(e.docId) ?? now;
       firstChange.set(e.docId, first);
@@ -305,9 +307,10 @@ export function wireController() {
 }
 
 export async function checkRecovery() {
-  const all = await recovery.all();
+  // only the list of copies is read at start (not every copy's bytes)
+  const all = await recovery.list();
   // copies older than two weeks are dropped, and of several copies of one file only the newest is offered
-  const old = Date.now() - 14 * 864e5, newest = new Map<string, RecoveryEntry>();
+  const old = Date.now() - 14 * 864e5, newest = new Map<string, RecoveryMeta>();
   for (const e of all) {
     if (e.at < old) { await recovery.remove(e.key); continue; }
     const have = newest.get(e.name);
@@ -320,10 +323,13 @@ export async function checkRecovery() {
 }
 
 export async function restoreRecovered() {
-  const entries = await recovery.all();
+  const list = await recovery.list();
   state.recoveryOffer = [];
   let kept = 0;
-  for (const e of entries) {
+  // one copy read and opened at a time
+  for (const m of list) {
+    const e = await recovery.get(m.key);
+    if (!e) continue;
     // a copy is forgotten only once it is open again, so one that fails is still offered next time
     const before = controller.list().length;
     try { await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }

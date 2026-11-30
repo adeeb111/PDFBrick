@@ -37,6 +37,9 @@ export interface ControllerLimits {
   maxRevisions: number;
   /** Byte budget for all revisions of one document. */
   maxRevisionBytes: number;
+  /** Byte budget for the revisions of every open document together (undo history beyond it is let go, oldest
+   *  first, in the document being changed). */
+  maxTotalBytes?: number;
   /** An operation taking longer than this is abandoned. */
   operationTimeoutMs: number;
 }
@@ -44,9 +47,13 @@ export interface ControllerLimits {
 /** The largest PDF that can be opened. */
 export const MAX_OPEN_BYTES = 512 * 1024 * 1024;
 
+// a PC with little memory keeps less undo history (navigator.deviceMemory is in GB, and only some browsers give it)
+const MEM_GB = typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory ?? 8 : 8;
+const MB = 1024 * 1024;
 export const DEFAULT_LIMITS: ControllerLimits = {
   maxRevisions: 30,
-  maxRevisionBytes: 300 * 1024 * 1024,
+  maxRevisionBytes: (MEM_GB <= 4 ? 80 : 150) * MB,
+  maxTotalBytes: (MEM_GB <= 4 ? 200 : 400) * MB,
   operationTimeoutMs: 120_000,
 };
 
@@ -215,9 +222,11 @@ export class DocumentController {
 
   private trim(d: OpenDocument) {
     const total = () => d.revisions.reduce((s, r) => s + r.bytes.byteLength, 0);
+    const all = () => [...this.docs.values()].reduce((s, o) => s + o.revisions.reduce((t, r) => t + r.bytes.byteLength, 0), 0);
+    const over = () => total() > this.limits.maxRevisionBytes || (this.limits.maxTotalBytes !== undefined && all() > this.limits.maxTotalBytes);
     // Keep the original (index 0) and the current one; drop the oldest in between.
     // The revision that matches the file on disk is kept too, so undo can always go back to what was saved.
-    while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || total() > this.limits.maxRevisionBytes)) {
+    while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || over())) {
       const k = d.revisions.findIndex((r, i) => i > 0 && i < d.cursor && r.id !== d.savedRevisionId);
       if (k < 0) break;
       d.revisions.splice(k, 1);

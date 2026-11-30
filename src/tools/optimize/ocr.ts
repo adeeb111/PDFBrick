@@ -47,6 +47,8 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
   const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
   const found: Words = new Map();
   const key = `ocr-${Math.random().toString(36).slice(2)}`;
+  // one canvas for every page
+  const c = typeof document !== 'undefined' ? document.createElement('canvas') : (null as unknown as HTMLCanvasElement);
   try {
     await renderer.sync(key, 0, bytes);
     await renderer.withDoc(bytes, async (e, doc) => {
@@ -57,10 +59,22 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         // number or a running head (a few words) is read
         if (skip && (await renderer.pageText(key, i)).replace(/\s+/g, '').length > 80) continue;
         progress?.(i, k, list.length);
-        const scale = 300 / 72, px = await renderer.pixels(e, doc, i, scale);
-        const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
-        c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-        const r = await worker.recognize(c, {}, { blocks: true } as never);
+        // 300 dpi, but a very large page (a poster) is read at most 12 megapixels, not hundreds
+        const sz = doc.pages[i].size, scale = Math.min(300 / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
+        {
+          const px = await renderer.pixels(e, doc, i, scale);
+          c.width = px.width; c.height = px.height;
+          // the rendered pixels are used where they are, not copied again
+          const raw = px.data as ArrayBufferView, data = raw instanceof Uint8ClampedArray ? raw : new Uint8ClampedArray(raw.buffer as ArrayBuffer, raw.byteOffset, raw.byteLength);
+          c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0);
+        }
+        // Stop works during a page too: the reader is shut down and the page abandoned
+        const stopped = new Promise<never>((_, rej) => signal?.addEventListener('abort', () => rej(new Error('stopped')), { once: true }));
+        let r: Awaited<ReturnType<typeof worker.recognize>>;
+        try { r = await (signal ? Promise.race([worker.recognize(c, {}, { blocks: true } as never), stopped]) : worker.recognize(c, {}, { blocks: true } as never)); }
+        catch (err) { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } throw err; }
+        // the window gets a moment between pages
+        await new Promise(res => setTimeout(res, 0));
         const words: { s: string; x: number; y: number; w: number; h: number; c?: number }[] = [];
         type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
         const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];

@@ -2,7 +2,7 @@ import { state, controller, refresh, onRefresh, type Workspace } from './state';
 import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered } from './actions';
-import { mountHome, updateHome } from '../workspaces/home';
+import { mountHome, unmountHome, updateHome } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
 import { mountSettings } from '../workspaces/settings';
 import { mountPlaceholder } from '../workspaces/placeholder';
@@ -262,6 +262,7 @@ function mountWorkspace(app: HTMLElement) {
   old.replaceWith(el);
   if (mounted === 'draw') unmountDraw();
   if (mounted === 'edit') unmountEdit();
+  if (mounted === 'home' && state.workspace !== 'home') unmountHome();
   // leaving Edit or Draw by any way (Settings, a link, a lesson): what was drawn goes into the PDF, as with the tabs
   const leaving = mounted === 'edit' || mounted === 'draw', id = state.activeDoc;
   if (leaving && state.workspace !== mounted && id && drawings.isDirty(id)) void import('../draw/commit').then(m => m.commitDrawings(id, 'editable', true));
