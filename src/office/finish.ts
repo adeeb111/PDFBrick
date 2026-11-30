@@ -114,7 +114,7 @@ export function addMark(anchor: HTMLElement) {
     await controller.apply(id, { kind: 'watermark', label: `${text} on every page`, run: bytes => applyWatermark(bytes, { kind: 'text', text, size: text.length > 10 ? 54 : 72, color, opacity: 18, layout: 'diagonal' }, null) });
     refresh('doc', 'pages');
     const flow = drawings.page(id, 0).frames.some(f => f.flow);
-    toast(`${text.charAt(0) + text.slice(1).toLowerCase()} is on every page${flow ? ': you see it on Home and when printed, not while typing' : ''}. Undo takes it away.`);
+    toast(`${text.charAt(0) + text.slice(1).toLowerCase()} is on every page${flow ? ': you see it on the File tab and when printed, not while typing' : ''}. Undo takes it away.`);
   });
 }
 

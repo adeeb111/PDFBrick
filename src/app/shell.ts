@@ -22,7 +22,7 @@ import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
 
 const TABS: { id: Workspace; label: string }[] = [
-  { id: 'home', label: 'Home' }, { id: 'edit', label: 'Edit' }, { id: 'draw', label: 'Draw' },
+  { id: 'home', label: 'File' }, { id: 'edit', label: 'Edit' }, { id: 'draw', label: 'Draw' },
   { id: 'tools', label: 'Tools' }, { id: 'inspect', label: 'Inspect' },
 ];
 
@@ -221,7 +221,7 @@ export function mountShell(app: HTMLElement) {
   void import('./native').then(n => { if (n.isTauri()) void import('./pins').then(m => m.openPinned()); });
 }
 
-/** The Home tab: the start screen, with the open files left in their tabs. Drawings go into the PDF first, as
+/** The house tab: the start screen, with the open files left in their tabs. Drawings go into the PDF first, as
  *  when leaving Edit or Draw any other way. */
 function showStart() {
   if (state.atStart && state.workspace === 'home') return;

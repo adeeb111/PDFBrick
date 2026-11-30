@@ -9,7 +9,7 @@ export interface SearchHit { docId: string; page: number; before: string; match:
 export interface AppState {
   workspace: Workspace;
   activeDoc: string | null;
-  /** The start screen is shown (the Home tab) while files stay open in their tabs. */
+  /** The start screen is shown (the house tab) while files stay open in their tabs. */
   atStart: boolean;
   currentPage: number;
   selection: number[];
