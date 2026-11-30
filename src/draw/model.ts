@@ -3,7 +3,8 @@
 // Units are PDF points of the displayed page, origin top left.
 import { sanitizeHtml } from '../text/sanitize';
 
-export type Shape = 'box' | 'circle' | 'router' | 'server' | 'switch' | 'cloud' | 'stamp';
+/** diamond: a decision; slant: input or output (a parallelogram), as flowcharts use them. */
+export type Shape = 'box' | 'circle' | 'router' | 'server' | 'switch' | 'cloud' | 'stamp' | 'diamond' | 'slant';
 export interface Port { u: number; v: number }           // spot on a box edge, -1..1 across and down
 
 export interface DBox {

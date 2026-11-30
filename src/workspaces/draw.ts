@@ -435,7 +435,9 @@ function wirePointer() {
       p.texts.forEach(t => inside(t.x, t.y) && ui.sel.add(t.id));
       p.notes.forEach(n => inside(n.x, n.y) && ui.sel.add(n.id));
       p.ink.forEach(k => k.pts.every(q => inside(q[0], q[1])) && ui.sel.add(k.id));
-      [...p.tables, ...p.pics].forEach(x => { const a = anchorOf(p, x.id); if (a && inside(a.x, a.y)) ui.sel.add(x.id); });
+      [...p.tables, ...p.pics, ...(p.frames ?? [])].forEach(x => { const a = anchorOf(p, x.id); if (a && inside(a.x, a.y)) ui.sel.add(x.id); });
+      // links between boxes that are in the frame come with them
+      p.links.forEach(l => ui.sel.has(l.a) && ui.sel.has(l.b) && ui.sel.add(l.id));
       d.el.remove(); paint(); panel();
     } else if (d.k === 'link') {
       d.el.remove();
@@ -650,7 +652,7 @@ const active = () => state.workspace === 'draw' && !!state.activeDoc && root?.is
 function onCopy(e: ClipboardEvent) {
   if (!active() || typingIn(e.target) || !ui.sel.size) return;
   e.preventDefault();
-  ui.clip = copyItems(page(), ui.sel); ui.pasteN = 0;
+  ui.clip = { ...copyItems(page(), ui.sel), from: `${state.activeDoc}#${pageIndex()}` }; ui.pasteN = 0;
   // other apps get the words; PDFBrick keeps the items themselves
   ui.clipText = clipWords(ui.clip);
   e.clipboardData?.setData('text/plain', ui.clipText);
@@ -673,7 +675,7 @@ async function onPaste(e: ClipboardEvent) {
   if (ui.clip && text === ui.clipText) {
     const n = ++ui.pasteN, clip = ui.clip;
     let ids: string[] = [];
-    change(q => { ids = pasteClip(q, clip, 16 * n, 16 * n); });
+    change(q => { ids = pasteClip(q, clip, 16 * n, 16 * n, `${state.activeDoc}#${pageIndex()}`); });
     ui.sel = new Set(ids); paint(); panel();
     return;
   }
@@ -917,7 +919,8 @@ function onKey(e: KeyboardEvent) {
   // Keyboard only: Tab picks the next item on the canvas, arrows move it (Shift: 10 at a time).
   const onCanvas = !!$('.drawstage', root)?.contains(document.activeElement);
   if (e.key === 'Tab' && onCanvas) {
-    const p = page(), ids = [...p.boxes, ...p.texts, ...p.notes, ...p.tables, ...p.pics, ...p.ink].map(x => x.id);
+    // every kind of item is reached by Tab: links, text frames and covers too
+    const p = page(), ids = [...p.boxes, ...p.links, ...p.texts, ...p.notes, ...p.tables, ...p.pics, ...(p.frames ?? []), ...(p.covers ?? []), ...p.ink].map(x => x.id);
     if (!ids.length) return;
     e.preventDefault();
     const at = ids.indexOf([...ui.sel][0] ?? ''), next = ids[(at + (e.shiftKey ? -1 : 1) + ids.length) % ids.length];

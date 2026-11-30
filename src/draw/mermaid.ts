@@ -44,8 +44,10 @@ export function parseMermaid(src: string): MGraph {
     if (!n) { n = { id, label: id, shape: 'box' }; byId.set(id, n); g.nodes.push(n); }
     if (shape) {
       const inner = shape.replace(/^(\(\(|\[\(|\(\[|\[\[|\{\{|\[|\(|\{|>)/, '').replace(/(\)\)|\)\]|\]\)|\]\]|\}\}|\]|\)|\})$/, '');
-      n.label = unquote(inner);
-      n.shape = shape.startsWith('((') ? 'circle' : shape.startsWith('[(') ? 'server' : 'box';
+      const slant = /^\[[/\\]/.test(shape);
+      n.label = unquote(slant ? inner.replace(/^[/\\]|[/\\]$/g, '') : inner);
+      // {decision} and {{hexagon}} are diamonds, [/in or out/] a slanted box; [[subroutine]] stays a box
+      n.shape = shape.startsWith('((') ? 'circle' : shape.startsWith('[(') ? 'server' : shape.startsWith('{') ? 'diamond' : slant ? 'slant' : 'box';
     }
     return n;
   };

@@ -12,7 +12,7 @@ describe('Mermaid flowcharts', () => {
   it('reads boxes, shapes, labels and link kinds', () => {
     const g = parseMermaid(src);
     expect(g.dir).toBe('TD');
-    expect(g.nodes.map(n => [n.id, n.label, n.shape])).toEqual([['A', 'Customer router', 'box'], ['B', 'Policy ok?', 'box'], ['C', 'Accept', 'circle'], ['D', 'Log server', 'server'], ['E', 'Done\nreport', 'box']]);
+    expect(g.nodes.map(n => [n.id, n.label, n.shape])).toEqual([['A', 'Customer router', 'box'], ['B', 'Policy ok?', 'diamond'], ['C', 'Accept', 'circle'], ['D', 'Log server', 'server'], ['E', 'Done\nreport', 'box']]);
     expect(g.edges).toHaveLength(6);
     expect(g.edges[0]).toMatchObject({ a: 'A', b: 'B', label: 'BGP', arrow: 'to' });
     expect(g.edges[1]).toMatchObject({ a: 'B', b: 'C', label: 'yes' });

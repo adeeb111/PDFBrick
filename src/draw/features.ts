@@ -22,7 +22,8 @@ export function anchorOf(p: DPage, id: string): Pt | null {
 }
 
 // ---------------------------------------------------------------- clipboard
-export interface Clip { kind: 'pdfbrick-drawing'; page: DPage }
+/** `from`: the document and page it was copied on: a box that jumps to a page keeps that only when pasted back there. */
+export interface Clip { kind: 'pdfbrick-drawing'; page: DPage; from?: string }
 
 export function copyItems(p: DPage, sel: Set<string>): Clip {
   const pick = <T extends { id: string }>(a: T[]) => structuredClone(a.filter(x => sel.has(x.id)));
@@ -38,10 +39,10 @@ export function copyItems(p: DPage, sel: Set<string>): Clip {
 }
 
 /** Adds a copy of the clip to the page with new ids, offset by dx/dy. Returns the new ids. */
-export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number): string[] {
+export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number, here?: string): string[] {
   const c = structuredClone(clip.page), map = new Map<string, string>(), out: string[] = [];
   const re = <T extends { id: string }>(x: T, pre: Parameters<typeof uid>[0]) => { const n = uid(pre); map.set(x.id, n); out.push(n); x.id = n; return x; };
-  for (const b of c.boxes) { re(b, 'DB:'); b.x += dx; b.y += dy; delete b.lock; p.boxes.push(b); }
+  for (const b of c.boxes) { re(b, 'DB:'); b.x += dx; b.y += dy; delete b.lock; if (!here || clip.from !== here) delete b.go; p.boxes.push(b); }
   for (const t of c.texts) { re(t, 'DT:'); t.x += dx; t.y += dy; p.texts.push(t); }
   for (const n of c.notes) { re(n, 'DN:'); n.x += dx; n.y += dy; p.notes.push(n); }
   // DR292: highlighter and arrow strokes keep their kind when copied
@@ -134,6 +135,8 @@ export function lassoPick(p: DPage, poly: Pt[]): Set<string> {
     const o = bbOf(outer);
     for (const b of p.boxes) if (!b.lock && b.x > o.left && b.x < o.right && b.y > o.top && b.y < o.bottom) sel.add(b.id);
   }
+  // a link between two picked boxes is picked with them
+  for (const l of p.links) if (sel.has(l.a) && sel.has(l.b)) sel.add(l.id);
   return sel;
 }
 
@@ -156,6 +159,9 @@ export function formatOf(p: DPage, id: string): Fmt | null {
   const l = p.links.find(x => x.id === id); if (l) return { color: l.color, dash: l.dash, arrow: l.arrow, width: l.width };
   const t = p.texts.find(x => x.id === id); if (t) return { color: t.color, fs: t.size, b: t.b };
   const k = p.ink.find(x => x.id === id); if (k) return { color: k.col };
+  // tables carry their text size; text frames their fill and border colour
+  const tb = p.tables.find(x => x.id === id); if (tb) return { fs: tb.fs };
+  const fr = (p.frames ?? []).find(x => x.id === id); if (fr) return { fill: fr.fill, color: fr.border };
   return null;
 }
 /** Applies a copied format to the target. Locked items are left alone (DR292). */
@@ -169,6 +175,10 @@ export function applyFormat(p: DPage, id: string, f: Fmt): boolean {
   if (t) { Object.assign(t, { color: f.color ?? t.color, size: f.fs ?? t.size, b: f.b ?? t.b }); return true; }
   const k = p.ink.find(x => x.id === id);
   if (k) { if (f.color) k.col = f.color; return true; }
+  const tb = p.tables.find(x => x.id === id);
+  if (tb) { if (f.fs) tb.fs = f.fs; return true; }
+  const fr = (p.frames ?? []).find(x => x.id === id);
+  if (fr) { if (f.fill) fr.fill = f.fill; if (f.color) fr.border = f.color; return true; }
   return false;
 }
 
@@ -386,17 +396,26 @@ export function template(id: TemplateId, cx: number, cy: number, color = '#1F5FD
 
 // ---------------------------------------------------------------- exports (visible items only)
 /** Bounds of what is drawn, including stroke width (DR292: exported SVGs were cut at the edge). */
+// how wide text is: measured where a canvas is at hand, else counted (wide letters a full em, bold a little wider),
+// so an exported picture's edges never cut a label off
+let meter: CanvasRenderingContext2D | null | undefined;
+function textW(t: string, size: number, bold = false): number {
+  if (meter === undefined) meter = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+  if (meter) { meter.font = `${bold ? 600 : 400} ${size}px "Noto Sans", "Segoe UI", sans-serif`; return meter.measureText(t).width * 1.04; }
+  return [...t].reduce((n, ch) => n + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch) ? 1 : 0.62), 0) * size * (bold ? 1.08 : 1);
+}
+
 export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   const add = (x: number, y: number, pad = 0) => { x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad); x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad); };
   for (const pr of toPrims(p, opts)) {
     if (pr.t === 'frame') { add(pr.x, pr.y); add(pr.x + pr.w, pr.y + pr.h); continue; }
-    if (pr.t === 'run') { add(pr.x, pr.y - pr.size); add(pr.x + pr.s.length * pr.size * 0.55, pr.y + pr.size * 0.3); continue; }
+    if (pr.t === 'run') { add(pr.x, pr.y - pr.size); add(pr.x + textW(pr.s, pr.size), pr.y + pr.size * 0.3); continue; }
     if (pr.t === 'rect' || pr.t === 'image') { const sw = pr.t === 'rect' ? pr.sw : 0; add(pr.x, pr.y, sw); add(pr.x + pr.w, pr.y + pr.h, sw); }
     else if (pr.t === 'glyph') { add(pr.x, pr.y); add(pr.x + pr.size, pr.y + pr.size); }
     else if (pr.t === 'ellipse') { add(pr.cx - pr.rx, pr.cy - pr.ry, pr.sw); add(pr.cx + pr.rx, pr.cy + pr.ry, pr.sw); }
     else if (pr.t === 'poly') pr.pts.forEach(q => add(q.x, q.y, pr.sw / 2 + (pr.arrowEnd || pr.arrowStart ? 8 : 0)));
-    else { const w = pr.s.length * pr.size * 0.6; add(pr.anchor === 'middle' ? pr.x - w / 2 : pr.x, pr.y - pr.size); add(pr.anchor === 'middle' ? pr.x + w / 2 : pr.x + w, pr.y + pr.size * 0.3); }
+    else { const w = textW(pr.s, pr.size, pr.bold); add(pr.anchor === 'middle' ? pr.x - w / 2 : pr.x, pr.y - pr.size); add(pr.anchor === 'middle' ? pr.x + w / 2 : pr.x + w, pr.y + pr.size * 0.3); }
   }
   if (!Number.isFinite(x1)) return null;
   const m = 8;
@@ -416,11 +435,11 @@ const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean }, name = 'PDFBrick drawing'): string {
   const on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing);
   const cells: string[] = [];
-  const shapeStyle: Record<string, string> = { box: 'rounded=1;', circle: 'ellipse;', router: 'rounded=1;arcSize=40;', server: 'shape=process;', switch: 'shape=process;', cloud: 'ellipse;shape=cloud;', stamp: 'ellipse;' };
+  const shapeStyle: Record<string, string> = { box: 'rounded=1;', circle: 'ellipse;', router: 'rounded=1;arcSize=40;', server: 'shape=process;', switch: 'shape=process;', cloud: 'ellipse;shape=cloud;', stamp: 'ellipse;', diamond: 'rhombus;', slant: 'shape=parallelogram;perimeter=parallelogramPerimeter;' };
   for (const b of p.boxes) if (on(b.layer)) cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="${shapeStyle[b.shape] || ''}whiteSpace=wrap;html=0;strokeColor=${b.color || '#1F5FD6'};fillColor=${b.fill || '#FFFFFF'};fontStyle=${b.b === false ? 0 : 1};" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
   if (opts.drawing) for (const l of p.links) cells.push(`<mxCell id="${xmlEsc(l.id)}" value="${xmlEsc(l.label || '')}" style="${l.curve === 'elbow' ? 'edgeStyle=orthogonalEdgeStyle;' : ''}endArrow=${l.arrow === 'to' || l.arrow === 'both' ? 'block' : 'none'};startArrow=${l.arrow === 'from' || l.arrow === 'both' ? 'block' : 'none'};${l.dash ? 'dashed=1;' : ''}strokeColor=${l.color || '#16181D'};" edge="1" parent="1" source="${xmlEsc(l.a)}" target="${xmlEsc(l.b)}"><mxGeometry relative="1" as="geometry"/></mxCell>`);
   for (const t of p.texts) if (on(t.layer)) cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(t.text)}" style="text;align=left;verticalAlign=top;fontSize=${t.size || 12};${t.mono ? 'fontFamily=Courier New;' : ''}${t.b ? 'fontStyle=1;' : ''}" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y - (t.size || 12)}" width="${Math.max(40, Math.max(...t.text.split('\n').map(s => s.length)) * (t.size || 12) * 0.6)}" height="${t.text.split('\n').length * (t.size || 12) * 1.3}" as="geometry"/></mxCell>`);
-  if (opts.notes) for (const n of p.notes) cells.push(`<mxCell id="${xmlEsc(n.id)}" value="${xmlEsc(n.text)}" style="shape=note;whiteSpace=wrap;fillColor=#FFF4C2;strokeColor=#E2C94A;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="160" height="60" as="geometry"/></mxCell>`);
+  if (opts.notes) for (const n of p.notes) cells.push(`<mxCell id="${xmlEsc(n.id)}" value="${xmlEsc(n.text)}" style="shape=note;whiteSpace=wrap;fillColor=#FFF4C2;strokeColor=#E2C94A;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="160" height="${Math.max(60, 16 + 16 * n.text.split('\n').reduce((k, l) => k + Math.max(1, Math.ceil(l.length / 26)), 0))}" as="geometry"/></mxCell>`);   // as tall as its wrapped lines
   for (const t of p.tables) if (on(t.layer)) {
     const s = tableSize(t), html = `<table border="1" style="border-collapse:collapse">${t.rows.map((r, i) => `<tr>${r.map(c => `<${t.header && i === 0 ? 'th' : 'td'}>${c.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</${t.header && i === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('')}</table>`;
     cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(html)}" style="text;html=1;overflow=fill;" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y}" width="${s.w}" height="${s.h}" as="geometry"/></mxCell>`);
