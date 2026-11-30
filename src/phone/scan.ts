@@ -251,7 +251,7 @@ export async function openScanner(given?: Blob[]) {
         const { controller } = await import('../app/state'); for (const d of controller.list().slice(-files.length)) d.savedRevisionId = null;
         close();
         const kept = docs.reduce((s2, g2) => s2 + g2.length, 0);
-        toast(`${kept} page${kept === 1 ? '' : 's'} scanned${docs.length > 1 ? ` into ${docs.length} documents` : ''}${dropped ? `; ${dropped} scanned twice left out` : ''}. Save or share from Home.`);
+        toast(`${kept} page${kept === 1 ? '' : 's'} scanned${docs.length > 1 ? ` into ${docs.length} documents` : ''}${dropped ? `; ${dropped} scanned twice left out` : ''}. Save or share it from the File tab.`);
       } catch (err) { btn.disabled = false; btn.textContent = 'Make PDF'; toast(`The PDF could not be made: ${(err as Error).message}`, 'bad'); }
     }
   });
