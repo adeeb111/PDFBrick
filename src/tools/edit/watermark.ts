@@ -16,6 +16,7 @@ export async function run(ctx: ToolContext) {
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total },
   ], 'Add watermark');
   if (!v) return;
+  if (v.kind === 'text' && !String(v.text ?? '').trim()) { ctx.toast('Type the watermark text first.', 'bad'); return; }
   let pic: Uint8Array | null = null, picName = '';
   if (v.kind === 'image') { const f = (await ctx.pickFiles('image/png,image/jpeg', false))[0]; if (!f) return; pic = f.bytes; picName = f.name; }
   const pages = parsePages(String(v.pages), total);
@@ -34,8 +35,17 @@ export async function applyWatermark(bytes: Uint8Array, v: Record<string, unknow
         if (img) {
           const k = Math.min((w * 0.5) / img.width, (h * 0.5) / img.height), iw = img.width * k, ih = img.height * k;
           const at = v.layout === 'top' ? { x: (w - iw) / 2, y: h - ih - 30 } : v.layout === 'bottom' ? { x: (w - iw) / 2, y: 30 } : { x: (w - iw) / 2, y: (h - ih) / 2 };
-          // image positions are in PDF space; for rotated pages the page's own rotation is applied by readers
-          page.drawImage(img, { x: at.x, y: at.y, width: iw, height: ih, opacity: op, rotate: degrees(v.layout === 'diagonal' ? 0 : 0) });
+          // image positions are in PDF space; for rotated pages the page's own rotation is applied by readers.
+          // Diagonal turns the picture along the page's diagonal about its centre (pdf-lib turns about the corner).
+          if (v.layout === 'tile') {
+            // smaller copies in rows across the page
+            const t = Math.min((w * 0.22) / img.width, (h * 0.22) / img.height), tw = img.width * t, th = img.height * t, gx = tw * 0.6, gy = th * 0.8;
+            for (let y = gy / 2; y < h; y += th + gy) for (let x = gx / 2; x < w; x += tw + gx) page.drawImage(img, { x, y, width: tw, height: th, opacity: op });
+          } else if (v.layout === 'diagonal') {
+            const a = Math.atan2(h, w), cx = w / 2, cy = h / 2;
+            const x = cx - (iw / 2) * Math.cos(a) + (ih / 2) * Math.sin(a), y = cy - (iw / 2) * Math.sin(a) - (ih / 2) * Math.cos(a);
+            page.drawImage(img, { x, y, width: iw, height: ih, opacity: op, rotate: degrees((a * 180) / Math.PI) });
+          } else page.drawImage(img, { x: at.x, y: at.y, width: iw, height: ih, opacity: op });
           continue;
         }
         const base = { s: String(v.text), size, color: String(v.color), opacity: op, anchor: 'middle' as const, bold: true };

@@ -12,8 +12,16 @@ export async function run(ctx: ToolContext) {
   for (const f of files) {
     try {
       const fixed = await ctx.renderer.withDoc(f.bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise()));
-      const check = await PDFDocument.load(fixed, { updateMetadata: false });
-      await ctx.openAsNew(f.name.replace(/(\.pdf)?$/i, '-repaired.pdf'), await check.save());
+      const name = f.name.replace(/(\.pdf)?$/i, '-repaired.pdf');
+      let check: PDFDocument;
+      try { check = await PDFDocument.load(fixed, { updateMetadata: false }); }
+      catch {
+        // the page renderer fixed it, but the editor still cannot read it: the fixed copy is still worth having
+        ctx.download(name, fixed);
+        ctx.toast(`${f.name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.`);
+        continue;
+      }
+      await ctx.openAsNew(name, await check.save());
       ctx.toast(`${f.name}: repaired copy opened as a new tab (${check.getPageCount()} pages).`);
     } catch (e) { ctx.toast(`${f.name} could not be repaired: ${(e as Error).message}`, 'bad'); }
   }

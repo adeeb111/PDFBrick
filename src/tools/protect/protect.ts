@@ -16,11 +16,13 @@ export async function run(ctx: ToolContext) {
   ], 'Save protected copy');
   if (!v) return;
   if (v.user !== v.again) { ctx.toast('The two passwords are different. Nothing was saved.', 'bad'); return; }
+  if (String(v.user).length < 6) { ctx.toast('Use a password of at least 6 characters; a shorter one can be guessed in moments. Nothing was saved.', 'bad'); return; }
   let flags = P.ExtractForAccessibility;
   if (v.print) flags |= P.Print | P.PrintHighQuality;
   if (v.copy) flags |= P.CopyContents;
   if (v.edit) flags |= P.ModifyContents | P.ModifyAnnotations | P.FillForms | P.AssembleDocument;
-  const owner = String(v.owner) || crypto.randomUUID();
+  // no owner password given: the open password also unlocks the permissions, so they can be changed later
+  const owner = String(v.owner) || String(v.user);
   const out = await ctx.renderer.withDoc(ctx.controller.current(id).bytes, async (e, doc) => {
     const ok = await e.setDocumentEncryption(doc, String(v.user), owner, flags).toPromise();
     if (!ok) throw new Error('Encryption failed.');

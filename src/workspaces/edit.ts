@@ -10,9 +10,10 @@ import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
 import { flowFrame, PAPER } from '../office/flow';
 import { sanitizeHtml } from '../text/sanitize';
-import { listFamilies, defaultFamily, cssStack, installFontFaces, type FontFamily } from '../text/fonts';
+import { defaultFamily, cssStack, installFontFaces, type FontFamily } from '../text/fonts';
 import * as W from '../text/word';
 import { replaceInPage, literal } from '../text/replace';
+import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
@@ -354,25 +355,11 @@ function wireStage() {
   });
 }
 
-interface Line { text: string; x: number; y: number; w: number; h: number; size: number; family: string; bold: boolean; italic: boolean; color: string }
 
 /** Shows the page's own text as clickable lines. */
 async function showPickable() {
   const pl = $('.picklayer', root)!;
-  const runs = await renderer.textRuns(`${docId()}#base`, state.currentPage);
-  const lines: Line[] = [];
-  for (const r of runs) {
-    if (!r.text.trim()) continue;
-    const fam = mapFont(r.font.familyName || r.font.name, r.font.monospaced), c = r.color;
-    const run: Line = { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold: r.font.weight >= 600 || /bold/i.test(r.font.name), italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
-    const last = lines[lines.length - 1];
-    // runs on the same line with the same size join into one line
-    if (last && Math.abs(last.y + last.h / 2 - (run.y + run.h / 2)) < run.size * 0.3 && Math.abs(last.size - run.size) < 0.6 && run.x - (last.x + last.w) < run.size * 1.5 && run.x >= last.x) {
-      const gap = run.x - (last.x + last.w);
-      last.text += (gap > run.size * 0.15 && !last.text.endsWith(' ') && !run.text.startsWith(' ') ? ' ' : '') + run.text;
-      last.w = run.x + run.w - last.x; last.h = Math.max(last.h, run.h);
-    } else lines.push(run);
-  }
+  const lines = await pageLines(`${docId()}#base`, state.currentPage);
   pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="Click to change this text"></button>`).join('');
   pl.hidden = false;
   pl.onclick = e => {
@@ -386,13 +373,10 @@ async function showPickable() {
 /** Covers a line of the PDF's text and puts an editable copy on top in the closest font. */
 function replaceLine(l: Line) {
   const fill = sampleBackground(l);
-  const pad = l.size * 0.12;
   const coverId = uid('CV:');
-  const style = `margin:0;line-height:1;font-family:${cssStack(l.family)};font-size:${+l.size.toFixed(2)}px;color:${l.color};${l.bold ? 'font-weight:700;' : ''}${l.italic ? 'font-style:italic;' : ''}white-space:pre-wrap`;
-  // with line-height 1 the baseline sits about 0.82 of the size below the top for most fonts
-  const top = l.y + l.h - l.size * 0.22 - l.size * 0.82;
-  change(q => q.covers.push({ id: coverId, x: l.x - pad, y: l.y - pad, w: l.w + 2 * pad, h: l.h + 2 * pad, fill }));
-  const id = newFrame(l.x, top, Math.max(l.w * 1.15 + 6, 40), `<p data-style="pdf" style="${style}">${esc(l.text)}</p>`);
+  const c = lineCopy(l, fill);
+  change(q => q.covers.push({ ...c.cover, id: coverId }));
+  const id = newFrame(c.frame.x, c.frame.y, c.frame.w, c.frame.html);
   toast('The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.');
   void id;
 }
@@ -408,21 +392,6 @@ function sampleBackground(l: Line): string {
     const avg = [0, 1, 2].map(i => Math.round(cols.reduce((a, v) => a + v[i], 0) / cols.length));
     return '#' + avg.map(v => v.toString(16).padStart(2, '0')).join('');
   } catch { return '#FFFFFF'; }
-}
-
-const FONT_ALIASES: Record<string, string> = {
-  arialmt: 'Arial', arial: 'Arial', helvetica: 'Arial', helveticaneue: 'Arial', timesnewromanpsmt: 'Times New Roman', timesnewroman: 'Times New Roman', times: 'Times New Roman', 'times-roman': 'Times New Roman',
-  courier: 'Courier New', couriernewpsmt: 'Courier New', calibri: 'Calibri', cambria: 'Cambria', verdana: 'Verdana', tahoma: 'Tahoma', georgia: 'Georgia', segoeui: 'Segoe UI', consolas: 'Consolas',
-};
-let familiesCache: FontFamily[] = [];
-void listFamilies().then(f => { familiesCache = f; });
-function mapFont(name: string, mono: boolean): string {
-  const clean = name.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light).*$/i, '').replace(/(MT|PS|PSMT)$/, '').trim();
-  const key = clean.toLowerCase().replace(/[\s_]/g, '');
-  const want = FONT_ALIASES[key] ?? clean;
-  const hit = familiesCache.find(f => f.family.toLowerCase() === want.toLowerCase()) ?? familiesCache.find(f => f.family.toLowerCase().replace(/\s/g, '') === key);
-  if (hit) return hit.family;
-  return mono ? 'Noto Sans Mono' : /times|serif|roman|garamond|georgia|cambria|minion|book/i.test(clean) ? 'Noto Serif' : 'Noto Sans';
 }
 
 // ---------------------------------------------------------------- ribbon
@@ -564,7 +533,7 @@ function popHtml(kind: string): string {
   const swatches = (list: string[], none?: string) => `${none ? `<button class="pitem" data-v="">${none}</button>` : ''}<div class="swgrid">${list.map(c => `<button class="sw" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>`;
   switch (kind) {
     case 'family': {
-      const fam = familiesCache;
+      const fam = knownFamilies();
       const item = (f: FontFamily) => `<button class="pitem font" data-v="${esc(f.family)}"><span style="font-family:${esc(cssStack(f.family))}">${esc(f.family)}</span>${f.note ? `<small>${esc(f.note)}</small>` : ''}</button>`;
       const recent = recentFonts.map(r => fam.find(f => f.family === r)).filter(Boolean) as FontFamily[];
       return `<input class="psearch" placeholder="Find a font" aria-label="Find a font"><div class="plist">

@@ -43,12 +43,12 @@ export const STEPS: StepDef[] = [
     run: async (b, p) => (await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never)).out },
   { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => 'Make a PDF/A-2b copy', fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
     run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(`${c.name}: PDF/A note: ${x}`)); return r.out; } },
-  { id: 'protect', label: 'Add password', defaults: { pw: '', print: true, copy: false }, summary: p => `Password protect${p.pw ? '' : ' (password not set!)'}`,
+  { id: 'protect', label: 'Add password', defaults: { pw: '', print: true, copy: true }, summary: p => `Password protect${p.pw ? '' : ' (password not set!)'}`,
     fields: p => [{ k: 'text', id: 'pw', label: 'Password to open', value: String(p.pw), password: true }, { k: 'check', id: 'print', label: 'Allow printing', value: !!p.print }, { k: 'check', id: 'copy', label: 'Allow copying', value: !!p.copy }, { k: 'note', text: 'The password is kept in this computer’s settings with the workflow.' }],
     run: async (b, p, c) => {
       if (!p.pw) throw new Error('The Add password step has no password.');
       const flags = P.ExtractForAccessibility | (p.print ? P.Print | P.PrintHighQuality : 0) | (p.copy ? P.CopyContents : 0);
-      return c.renderer.withDoc(b, async (e, d) => { await e.setDocumentEncryption(d, String(p.pw), crypto.randomUUID(), flags).toPromise(); return new Uint8Array(await e.saveAsCopy(d).toPromise()); });
+      return c.renderer.withDoc(b, async (e, d) => { await e.setDocumentEncryption(d, String(p.pw), String(p.pw), flags).toPromise(); return new Uint8Array(await e.saveAsCopy(d).toPromise()); });
     } },
   { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => `Merge into “${p.name}.pdf”${p.marks ? ', a bookmark per file' : ''}`, fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
 ];

@@ -21,7 +21,8 @@ export async function run(ctx: ToolContext) {
       const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.putImageData(new ImageData(new Uint8ClampedArray(d), px.width, px.height), 0, 0);
       const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.85));
-      const jpg = await out.embedJpg(new Uint8Array(await blob!.arrayBuffer()));
+      if (!blob) throw new Error(`Page ${i + 1} is too large to turn into a picture at this resolution. Choose a lower one`);
+      const jpg = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
       const w = px.width / scale, h = px.height / scale;
       out.addPage([w, h]).drawImage(jpg, { x: 0, y: 0, width: w, height: h });
     }

@@ -33,7 +33,10 @@ export async function rebuild(ctx: ToolContext, target: 'word' | 'ppt') {
   const mode = String(v.mode) as 'flow' | 'layout' | 'exact';
   ctx.toast('Reading the PDF…');
   const d = await extract(ctx.renderer, bytes, { pictures: mode === 'flow' || (isPpt && mode !== 'exact'), pageImages: mode === 'exact' }, (i, n) => { if (n > 5 && i % 5 === 0) ctx.toast(`Reading page ${i + 1} of ${n}…`); });
-  if (mode === 'flow' && !d.pages.some(p => p.blocks.some(b => b.kind !== 'pic'))) ctx.toast('No text was found (a scan?). The result has the pictures only; run OCR first for editable text.', 'bad');
+  if (mode === 'flow' && !d.pages.some(p => p.blocks.some(b => b.kind !== 'pic'))) {
+    // a file of pictures only is rarely what was wanted: ask before making it
+    if (!confirm('No text was found in this PDF (it may be a scan), so the file would hold pictures only. Run Make searchable (OCR) first for editable text.\n\nMake the pictures-only file anyway?')) return;
+  }
   const backgrounds = mode === 'layout' ? await pageImages(ctx, await stripText(bytes), isPpt ? 150 : 150) : undefined;
   const orig = v.orig ? bytes : undefined, title = baseName(ctx.docName());
   const out = isPpt ? buildPptx(d, mode, title, orig, backgrounds) : buildDocx(d, mode, title, orig, backgrounds);

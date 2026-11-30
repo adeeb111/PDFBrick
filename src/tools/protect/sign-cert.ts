@@ -26,7 +26,7 @@ export async function run(ctx: ToolContext) {
   }
   // drawings still being edited are saved into the file first, so they are part of what is signed
   const [{ drawings }, { commitDrawings }] = await Promise.all([import('../../draw/store'), import('../../draw/commit')]);
-  if (drawings.isDirty(id) && !(await commitDrawings(id, 'editable', true))) return;
+  if (drawings.isDirty(id) && !(await commitDrawings(id, 'editable', true))) { ctx.toast('Not signed: the drawings and text boxes could not be put into the PDF first.', 'bad'); return; }
   const { signPdf } = await import('../../secure/sign-pdf');
   try {
     await ctx.controller.apply(id, {

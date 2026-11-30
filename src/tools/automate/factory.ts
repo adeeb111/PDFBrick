@@ -7,7 +7,7 @@ import { saveDrawingsOp } from '../../draw/pdf';
 import { layoutPages } from '../../text/layout';
 import { flowFrame, documentOp, PAPER } from '../../office/flow';
 import { replaceInPage } from '../../text/replace';
-import type { DPage } from '../../draw/model';
+import { emptyPage, type DPage } from '../../draw/model';
 
 const SLOT = /\{\{\s*([^{}]+?)\s*\}\}/g;
 const MAX_ROWS = 2000;
@@ -59,11 +59,30 @@ export function fill(pages: Map<number, DPage>, head: string[], row: string[]): 
 
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 
+/** A plain PDF as a template: each line of its own text holding a {{placeholder}} becomes an editable copy over the
+ *  original (white cover, closest font), so the same filling works as for typed text boxes. */
+async function fromPdfText(ctx: ToolContext, id: string): Promise<Map<number, DPage>> {
+  const { pageLines, lineCopy } = await import('../../text/pdf-lines');
+  const rev = ctx.controller.current(id), key = `${id}#factory`, out = new Map<number, DPage>();
+  await ctx.renderer.sync(key, rev.id, rev.bytes);
+  try {
+    for (let i = 0; i < rev.pageCount; i++) {
+      const lines = (await pageLines(key, i)).filter(l => { SLOT.lastIndex = 0; return SLOT.test(l.text); });
+      if (!lines.length) continue;
+      const p = emptyPage();
+      for (const l of lines) { const c = lineCopy(l); p.covers.push(c.cover); p.frames.push(c.frame); }
+      out.set(i, p);
+    }
+  } finally { await ctx.renderer.close(key); }
+  return out;
+}
+
 export async function run(ctx: ToolContext) {
   const id = ctx.docId!;
-  const pages = drawings.allPages(id), slots = placeholders(pages);
+  let pages = drawings.allPages(id), slots = placeholders(pages);
+  if (!slots.length) { pages = await fromPdfText(ctx, id); slots = placeholders(pages); }
   if (!slots.length) {
-    ctx.toast('Type placeholders like {{Name}} or {{Amount}} into the document or a text box first. Each one must match a column name in your spreadsheet.', 'bad');
+    ctx.toast('No placeholders found. Type them like {{Name}} or {{Amount}} into the document, a text box, or the PDF itself; each must match a column name in your spreadsheet.', 'bad');
     return;
   }
   const [file] = await ctx.pickFiles('.xlsx,.xlsm,.csv,.tsv', false);
@@ -80,7 +99,7 @@ export async function run(ctx: ToolContext) {
   const base = ctx.controller.current(id).bytes, flow = flowFrame(pages.get(0));
   const paper = flow ? (() => { const [w, h] = PAPER[flow.flow!.paper ?? 'a4']; return { w, h }; })() : null;
   const files: { name: string; bytes: Uint8Array }[] = [];
-  const nameCol = head.indexOf(String(v.name)), used = new Map<string, number>();
+  const nameCol = v.name ? head.indexOf(String(v.name)) : -1, used = new Map<string, number>();
   ctx.toast(`Making ${Math.min(rows.length, MAX_ROWS)} files…`);
   for (const [i, row] of rows.slice(0, MAX_ROWS).entries()) {
     const filled = fill(pages, head, row);

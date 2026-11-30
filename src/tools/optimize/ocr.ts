@@ -10,7 +10,7 @@ export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('Make searchable (OCR)', [
     { k: 'select', id: 'lang', label: 'Language of the text', value: 'eng', options: [['eng', 'English'], ['ben', 'Bengali'], ['eng+ben', 'English and Bengali']] },
-    { k: 'check', id: 'skip', label: 'Skip pages that already have text', value: true },
+    { k: 'check', id: 'skip', label: 'Skip pages that already have any text', value: true },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total: rev.pageCount },
     { k: 'note', text: 'Runs on this computer; nothing is uploaded. About 2–6 seconds a page.' },
   ], 'Read pages');
@@ -51,7 +51,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
       const list = pages ?? doc.pages.map((_, i) => i);
       for (const [k, i] of list.entries()) {
         if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
-        if (skip && (await renderer.pageText(key, i)).trim().length > 20) continue;
+        if (skip && (await renderer.pageText(key, i)).trim().length > 0) continue; // any real text: an OCR layer on top would double it
         progress?.(i, k, list.length);
         const scale = 300 / 72, px = await renderer.pixels(e, doc, i, scale);
         const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;

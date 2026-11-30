@@ -13,5 +13,6 @@ export async function run(ctx: ToolContext) {
       } else await ctx.openAsNew(`${base}.pdf`, await (await import('../../workflow/inputs')).textToPdf(f.name, text));
     } catch (e) { ctx.toast(`${f.name}: ${(e as Error).message}`, 'bad'); }
   }
-  if (files.length) ctx.toast(`${files.length} file${files.length === 1 ? '' : 's'} opened as PDF${files.length === 1 ? '' : 's'}.`);
+  const md = files.filter(f => /\.(md|markdown)$/i.test(f.name)).length;
+  if (files.length) ctx.toast(`${files.length} file${files.length === 1 ? '' : 's'} opened as PDF${files.length === 1 ? '' : 's'}.${md ? ' Markdown opens as a document you can still edit; Save or Export makes the PDF.' : ''}`);
 }

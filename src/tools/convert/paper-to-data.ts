@@ -16,7 +16,8 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: 'Reads receipts, statements and printed tables into a sheet. Anything the reader is unsure of is marked for you to check. Nothing is uploaded.' },
   ], 'Read into a sheet');
   if (!v) return;
-  const pages = parsePages(String(v.pages), rev.pageCount) ?? [ctx.currentPage];
+  // an empty Pages box means the page in view, as the form suggests, not the whole file
+  const pages = String(v.pages).trim() ? parsePages(String(v.pages), rev.pageCount) : [ctx.currentPage];
   const { progress, Cancelled } = await import('../../app/progress');
   const pg = progress('Reading the paper…');
   let found: Awaited<ReturnType<typeof recognise>>;

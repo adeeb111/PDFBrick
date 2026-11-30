@@ -29,6 +29,7 @@ export async function run(ctx: ToolContext) {
       if (x2 >= 0) boxes.set(i, { l: x1 / sc, t: y1 / sc, r: (x2 + 1) / sc, b: (y2 + 1) / sc });
     }
   });
+  const tooSmall: number[] = [];
   await ctx.controller.apply(id, {
     kind: 'crop', label: `Cropped ${pages.length} page${pages.length === 1 ? '' : 's'}`,
     async run(bytes) {
@@ -50,11 +51,12 @@ export async function run(ctx: ToolContext) {
         } else {
           l = mb.x + Number(v.left) * MM; r = mb.x + mb.width - Number(v.right) * MM; b = mb.y + Number(v.bottom) * MM; t = mb.y + mb.height - Number(v.top) * MM;
         }
-        if (r - l < 10 || t - b < 10) throw new Error(`Page ${i + 1} would be cropped to nothing. Use smaller margins.`);
+        // a page the margins would crop to nothing is left as it is and named; the others are still cropped
+        if (r - l < 10 || t - b < 10) { tooSmall.push(i + 1); continue; }
         p.setCropBox(l, b, r - l, t - b);
       }
       return doc.save();
     },
   });
-  ctx.toast('Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.');
+  ctx.toast(`Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.${tooSmall.length ? ` Not cropped, the margins would leave nothing: page${tooSmall.length === 1 ? '' : 's'} ${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}.` : ''}`, tooSmall.length ? 'bad' : undefined);
 }

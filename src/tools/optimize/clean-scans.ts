@@ -12,7 +12,7 @@ export async function run(ctx: ToolContext) {
     { k: 'check', id: 'gray', label: 'Make black and white (smaller, sharper text)', value: false },
     { k: 'select', id: 'dpi', label: 'Resolution', value: '200', options: [['150', '150 dpi'], ['200', '200 dpi'], ['300', '300 dpi']] },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total: rev.pageCount },
-    { k: 'note', text: 'Cleaned pages are pictures. Run Make searchable (OCR) afterwards to search their text again.' },
+    { k: 'note', text: 'Cleaned pages become pictures: links, comments and form fields on them are removed, and their text can no longer be searched. Run Make searchable (OCR) afterwards to search it again.' },
   ], 'Clean pages');
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount), scale = Number(v.dpi) / 72;

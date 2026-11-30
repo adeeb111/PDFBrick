@@ -27,10 +27,10 @@ export async function run(ctx: ToolContext) {
   const pages = parsePages(String(v.pages), rev.pageCount), name = ctx.docName();
   await ctx.controller.apply(id, { kind: 'header-footer', label: 'Added header and footer', run: async b => {
     const doc = await PDFDocument.load(b, { updateMetadata: false }), st = new Stamper(doc), size = Number(v.size), date = new Date().toLocaleDateString();
-    const fill = (s: string, k: number) => s.replace(/\{page\}/g, String(k + 1)).replace(/\{pages\}/g, String(pages.length)).replace(/\{date\}/g, date).replace(/\{file\}/g, name.replace(/\.pdf$/i, '')).replace(/\{title\}/g, doc.getTitle() || name.replace(/\.pdf$/i, ''));
-    for (const [k, i] of pages.entries()) {
+    const fill = (s: string, i: number) => s.replace(/\{page\}/g, String(i + 1)).replace(/\{pages\}/g, String(doc.getPageCount())).replace(/\{date\}/g, date).replace(/\{file\}/g, name.replace(/\.pdf$/i, '')).replace(/\{title\}/g, doc.getTitle() || name.replace(/\.pdf$/i, ''));
+    for (const i of pages) {
       const page = doc.getPage(i), { w, h } = Stamper.size(page);
-      const stamps = (['hl', 'hc', 'hr', 'fl', 'fc', 'fr'] as const).filter(f => String(v[f]).trim()).map(f => ({ s: fill(String(v[f]), k), size, color: String(v.color), ...place(`${f[0] === 'h' ? 't' : 'b'}${f[1] === 'l' ? 'l' : f[1] === 'r' ? 'r' : 'c'}`, w, h, Number(v.margin), size) }));
+      const stamps = (['hl', 'hc', 'hr', 'fl', 'fc', 'fr'] as const).filter(f => String(v[f]).trim()).map(f => ({ s: fill(String(v[f]), i), size, color: String(v.color), ...place(`${f[0] === 'h' ? 't' : 'b'}${f[1] === 'l' ? 'l' : f[1] === 'r' ? 'r' : 'c'}`, w, h, Number(v.margin), size) }));
       if (stamps.length) await st.draw(page, stamps);
     }
     await st.finish();

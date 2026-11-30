@@ -4,11 +4,17 @@
 import { PDFDocument, PDFName, PDFArray, PDFNull, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, BlendMode, rgb, type PDFPage } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
+import { displayMatrix } from '../draw/pdf';
 
 const load = (b: Uint8Array) => PDFDocument.load(b, { updateMetadata: false });
 const hex = (c: string) => { const n = parseInt(c.replace('#', ''), 16) || 0; return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
-/** A box given in displayed space (y down) as PDF space, for an unturned page. */
-const toPdf = (page: PDFPage, x: number, y: number, w: number, h: number) => { const mb = page.getMediaBox(); return { x: mb.x + x, y: mb.y + mb.height - y - h, width: w, height: h }; };
+/** A box given in displayed space (y down, as the page is shown, turned or not) as a box in PDF space. */
+const toPdf = (page: PDFPage, x: number, y: number, w: number, h: number) => {
+  const [a, b, c, d, e, f] = displayMatrix(page);
+  const pts = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([u, v]) => [u * a + v * c + e, u * b + v * d + f]);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+};
 
 // ---------------------------------------------------------------- forms
 export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean };
@@ -137,10 +143,11 @@ export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; 
   if (boxes.length !== doc.getPageCount()) throw new OperationError('The crop boxes do not match the pages of this file; open it again and retry.');
   let cropped = 0;
   doc.getPages().forEach((page, i) => {
-    const b = boxes[i]; if (!b || page.getRotation().angle % 360 !== 0) return;
-    const mb = page.getMediaBox();
-    const x = Math.max(0, b.x - margin), y = Math.max(0, b.y - margin), w = Math.min(mb.width - x, b.w + margin * 2), h = Math.min(mb.height - y, b.h + margin * 2);
-    if (w < 36 || h < 36 || (w > mb.width - 4 && h > mb.height - 4)) return;
+    // the box is in the page as shown, turned pages included; toPdf turns it back
+    const b = boxes[i]; if (!b) return;
+    const { w: SW, h: SH } = Stamper.size(page);
+    const x = Math.max(0, b.x - margin), y = Math.max(0, b.y - margin), w = Math.min(SW - x, b.w + margin * 2), h = Math.min(SH - y, b.h + margin * 2);
+    if (w < 36 || h < 36 || (w > SW - 4 && h > SH - 4)) return;
     const r = toPdf(page, x, y, w, h);
     page.setCropBox(r.x, r.y, r.width, r.height);
     cropped++;

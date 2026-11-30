@@ -28,7 +28,7 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: `${found.length} heading${found.length === 1 ? '' : 's'} found, such as “${found[0].title}”.` },
   ], 'Add contents');
   if (!v) return;
-  const entries = found.filter(e => e.level < Number(v.depth)).slice(0, 400);
+  const wanted = found.filter(e => e.level < Number(v.depth)), entries = wanted.slice(0, 400);
   await ctx.controller.apply(id, { kind: 'toc', label: 'Added a table of contents', run: b => addToc(b, entries, String(v.title).trim() || 'Contents') });
-  ctx.toast(`Contents added at the start with ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}; click one to go there.`);
+  ctx.toast(`Contents added at the start with ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}; click one to go there.${wanted.length > 400 ? ` Only the first 400 of ${wanted.length} headings fit; choose fewer levels for the rest.` : ''}`);
 }

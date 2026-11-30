@@ -5,7 +5,7 @@ export async function run(ctx: ToolContext) {
   const files = await ctx.pickFiles('application/pdf,.pdf', true);
   for (const f of files) {
     const v = await ctx.form(`Unlock ${f.name}`, [{ k: 'text', id: 'pw', label: 'Password', value: '', password: true }, { k: 'note', text: 'Leave empty if the file opens without a password but blocks printing or copying.' }], 'Unlock');
-    if (!v) return;
+    if (!v) continue; // skipping one file leaves the others in the batch
     try {
       const out = await ctx.renderer.withDoc(f.bytes, async (e, doc) => {
         await e.removeEncryption(doc).toPromise();
@@ -13,6 +13,10 @@ export async function run(ctx: ToolContext) {
       }, String(v.pw) || undefined);
       await ctx.openAsNew(f.name.replace(/(\.pdf)?$/i, '-unlocked.pdf'), out);
       ctx.toast(`${f.name}: unlocked copy opened as a new tab.`);
-    } catch { ctx.toast(`${f.name}: that password did not open the file.`, 'bad'); }
+    } catch (e) {
+      // only a password problem is blamed on the password
+      const msg = String((e as Error)?.message ?? e);
+      ctx.toast(/password/i.test(msg) || String(v.pw) ? `${f.name}: that password did not open the file.` : `${f.name} could not be read as a PDF: ${msg}`, 'bad');
+    }
   }
 }
