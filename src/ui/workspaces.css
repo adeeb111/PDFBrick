@@ -1461,7 +1461,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .rt b { font-weight: 600; font-size: 13px; color: var(--text); }
 .rt.rt > span { font-size: 12px; color: var(--muted); line-height: 1.35; }
 .menu button:has(> .ri) { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
-.menu button:has(> .ri)[aria-checked="true"] .ri.ri, .viewmenu button:has(> .ri)[aria-checked="true"] .ri.ri { background: var(--accent); color: #fff; }
+.menu button:has(> .ri)[aria-checked="true"] .ri.ri, .viewmenu button:has(> .ri)[aria-checked="true"] .ri.ri { background: var(--accent); color: var(--on-accent); }
 .viewmenu button:has(> .ri) { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
 .viewmenu button:has(> .ri)::before { display: none; }
 
@@ -1474,4 +1474,4 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .viewcard:has(> .ri) { flex-direction: row; align-items: center; gap: 12px; }
 .viewcard .ri.ri { width: 36px; height: 36px; border-radius: 9px; }
 .viewcard .ri .ico { width: 20px; height: 20px; }
-.viewcard[aria-checked="true"] .ri.ri { background: var(--accent); color: #fff; }
+.viewcard[aria-checked="true"] .ri.ri { background: var(--accent); color: var(--on-accent); }

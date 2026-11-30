@@ -4,6 +4,8 @@
   --text: #16181D; --text-2: #3F4652; --muted: #5B6270; --track: #EEF1F5; --hover: #EEF1F5;
   --canvas: #E9ECF0; --page-shadow: 0 2px 10px rgba(16,24,40,.12);
   --accent: #1F5FD6; --accent-hover: #1A52BA; --accent-tint: #EAF1FD; --accent-text: #1F5FD6;
+  /* text and icons on an accent fill: white on the dark accents of light mode, near-black on the light ones of dark mode */
+  --on-accent: #FFF;
   --hit: #FFE7A3; --hit-ring: #F0B400; --good: #1E8E5A; --warn: #B54708; --bad: #C4320A;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -17,6 +19,7 @@
   --text: #ECEEF2; --text-2: #C9CED6; --muted: #A3AAB6; --track: #2A2E35; --hover: #2A2E35;
   --canvas: #24282F; --page-shadow: 0 2px 10px rgba(0,0,0,.5);
   --accent: #5B8DEF; --accent-hover: #74A0F2; --accent-tint: #22304A; --accent-text: #8FB3F7;
+  --on-accent: #0E1420;
   --hit: #6B5A1E; --hit-ring: #E0B341;
   color-scheme: dark;
 }
@@ -125,7 +128,7 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 .drop.over { border-color: var(--accent); background: var(--accent-tint); }
 .drop h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .drop p { margin: 0; color: var(--muted); }
-.primary { height: 36px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: #FFF; font-weight: 600; }
+.primary { height: 36px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .secondary { height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-weight: 500; }
 
 .banner { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--accent-tint); color: var(--text); border-bottom: 1px solid var(--line); flex: none; }
