@@ -225,17 +225,24 @@ export class Shell {
 
   /** Runs a line (or a script). Output goes to io; returns the exit code. */
   async run(src: string, io: Io): Promise<number> {
-    this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0;
-    const guarded: Io = { stdin: io.stdin, out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) };
-    this.errOut = guarded.err;
+    // a script run from a script (source, sh) shares the line's step, time and output budget: resetting it there let
+    // a file that sources itself run forever
+    const top = this.depth === 0;
+    if (!top && this.depth >= 64) throw new ShError('stopped: scripts run each other too deeply');
+    if (top) { this.stop = false; this.steps = 0; this.started = Date.now(); this.written = 0; }
+    const guarded: Io = top ? { stdin: io.stdin, out: s => this.emit(s, io.out), err: s => this.emit(s, io.err) } : io;
+    if (top) this.errOut = guarded.err;
+    this.depth++;
     try { this.last = await this.exec(parse(src), guarded); }
     catch (e) {
       if (e instanceof Exit) { this.last = e.code; return e.code; }
       if (e instanceof Flow) { this.last = e.code; return e.code; }
+      if (!top && e instanceof ShError && /^stopped|^\^C/.test(e.message)) throw e;   // a stop ends the whole line
       guarded.err(`${(e as Error).message}\n`); this.last = e instanceof ShError ? 2 : 1;
-    }
+    } finally { this.depth--; }
     return this.last;
   }
+  private depth = 0;
   private emit(s: string, to: (s: string) => void) {
     this.written += s.length;
     if (this.written > LIMITS.output) throw new ShError('stopped: more than 4 MB of output');

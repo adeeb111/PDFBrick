@@ -4,10 +4,11 @@ import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './cha
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
 import { Calc, show, addr, colName, parseRef, ERR, Err, type Val } from './formula';
-import { newSheet, key, unkey, used, parseDelimited, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
+import { newSheet, key, unkey, used, parseDelimited, guessSeparator, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { backCrumb } from '../app/nav';
+import { decodeText } from '../formats/registry';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96, ROWS = 1000, COLS = 52;
 
@@ -21,7 +22,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     try {
       const notes: string[] = [];
       if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
-      else { const text = new TextDecoder().decode(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); parseDelimited(text, /\.tsv$/i.test(file.name) || (text.split('\t').length > text.split(',').length) ? '\t' : ',', notes).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+      else { const text = decodeText(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); parseDelimited(text, guessSeparator(text, file.name), notes).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
       if (!book.length) book = [newSheet('Sheet1')];
       if (notes.length) toast(`${file.name} opened, but check it: ${notes.slice(0, 3).join(' ')}${notes.length > 3 ? ` (and ${notes.length - 3} more)` : ''}`, 'bad');
     } catch (e) { toast(`${file.name} could not be read: ${(e as Error).message}`, 'bad'); return; }
@@ -207,7 +208,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!mod && !e.altKey && k.length === 1) { e.preventDefault(); startEdit(k); }
   });
   // copy and paste as tab-separated text (works with Excel, Sheets, Word tables)
-  grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = range(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt, sheet().styles.get(key(r, c))?.cur)); rows.push(row); } e.clipboardData?.setData('text/plain', toDelimited(rows, '\t')); });
+  grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = range(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
+        // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
+        // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
+        let t = show(v, fmt === 'date' ? 'date' : 'general');
+        if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+        row.push(t); } rows.push(row); } e.clipboardData?.setData('text/plain', toDelimited(rows, '\t')); });
   grid.addEventListener('cut', e => { if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault(); commit(); forRange((r, c) => setCell(r, c, '')); draw(); });
   grid.addEventListener('paste', e => {
     if (editing) return; e.preventDefault();
@@ -383,7 +389,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` ${n} live item${n === 1 ? '' : 's'} in your documents can take the new values: the bar at the top asks.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(show(calc.value(sheet().name, r, c), sheet().styles.get(key(r, c))?.fmt, sheet().styles.get(key(r, c))?.cur)); out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
+      if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
+        // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
+        // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
+        let t = show(v, fmt === 'date' ? 'date' : 'general');
+        if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+        row.push(t); } out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
       if (k === 'pdf' || k === 'open') {
         const pdf = await sheetsToPdf(book, calc);
         if (k === 'pdf') download(`${name}.pdf`, pdf);
@@ -400,7 +411,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }): Promise<Uint8Array> {
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
-  else { const text = new TextDecoder().decode(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, /\.tsv$/i.test(file.name) || (text.split('\t').length > text.split(',').length) ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+  else { const text = decodeText(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
   const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   return sheetsToPdf(book, calc);
 }

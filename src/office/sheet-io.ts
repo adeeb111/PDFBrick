@@ -1,5 +1,6 @@
 // Spreadsheet files: .xlsx (values, formulas, basic formatting, column widths) and CSV/TSV.
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
 import { colName, colIndex, parseRef, literal, type NumFmt } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
@@ -26,6 +27,22 @@ export function used(s: Sheet) {
 // ---------------------------------------------------------------- CSV / TSV
 /** Line breaks inside quotes are kept exactly as written (CRLF stays CRLF). Damage — a quote never closed, or text
  *  after a closing quote — is still read as best it can be, and described in `problems` when that list is given. */
+/** The separator of a CSV or TSV: tab, comma or semicolon (Excel's export in much of Europe), by which one splits the
+ *  first lines most evenly, counting only outside quotes. */
+export function guessSeparator(text: string, name = ''): string {
+  if (/\.tsv$/i.test(name)) return '\t';
+  const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 20);
+  let best = ',', bestScore = -1;
+  for (const sep of ['\t', ',', ';']) {
+    const counts = lines.map(l => { let n = 0, q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) n++; } return n; });
+    if (!counts.length || counts[0] === 0) continue;
+    // the same count on most lines is what a real separator gives
+    const same = counts.filter(c => c === counts[0]).length / counts.length, score = same * 1000 + counts[0];
+    if (score > bestScore) { best = sep; bestScore = score; }
+  }
+  return best;
+}
+
 export function parseDelimited(text: string, sep: string, problems?: string[]): string[][] {
   const rows: string[][] = []; let row: string[] = [], cell = '', q = false, quoted = false, after = false, line = 1, opened = 0;
   const t = text.replace(/^﻿/, '');
@@ -70,7 +87,8 @@ function currencyOf(code: string): string | undefined {
 
 export function readXlsx(bytes: Uint8Array): Sheet[] {
   readNotes.length = 0;
-  const z = unzipSync(bytes);
+  const z = safeUnzip(bytes);
+  if (!z['xl/workbook.xml']) throw new Error('it has no workbook part (xl/workbook.xml): it is damaged or not an Excel file');
   // read with the small XML reader rather than a full DOM: a 100,000-cell sheet is a flat list of <c> elements, and
   // a DOM for it costs many times the memory (and every lookup through it walks the whole tree)
   const xml = (p: string) => (z[p] ? parseXml(strFromU8(z[p])) : parseXml('<x/>'));

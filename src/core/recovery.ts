@@ -24,8 +24,15 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   });
 }
 
+/** Copies above this size are not attempted: they would not fit in the browser's storage. */
+export const MAX_RECOVERY_BYTES = 200 * 1024 * 1024;
+
 export const recovery = {
-  async put(e: RecoveryEntry) { try { await tx('readwrite', s => s.put(e)); } catch { /* storage full or blocked: not fatal */ } },
+  /** False when the copy could not be kept (too large, storage full or blocked), so the caller can say so. */
+  async put(e: RecoveryEntry): Promise<boolean> {
+    if (e.bytes.byteLength > MAX_RECOVERY_BYTES) return false;
+    try { await tx('readwrite', s => s.put(e)); return true; } catch { return false; }
+  },
   async remove(key: string) { try { await tx('readwrite', s => s.delete(key)); } catch { /* ignore */ } },
   async all(): Promise<RecoveryEntry[]> { try { return await tx('readonly', s => s.getAll()); } catch { return []; } },
   async clear() { try { await tx('readwrite', s => s.clear()); } catch { /* ignore */ } },

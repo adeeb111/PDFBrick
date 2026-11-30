@@ -242,7 +242,7 @@ function renderChrome(app: HTMLElement) {
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const slot = $('.banner-slot', app)!;
   slot.innerHTML = state.recoveryOffer.length
-    ? `<div class="banner" role="alert">PDFBrick closed before ${state.recoveryOffer.map(r => esc(r.name)).join(', ')} ${state.recoveryOffer.length === 1 ? 'was' : 'were'} saved.
+    ? `<div class="banner" role="alert">PDFBrick closed before ${state.recoveryOffer.map(r => `${esc(r.name)} (${new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join(', ')} ${state.recoveryOffer.length === 1 ? 'was' : 'were'} saved.
         <div class="spacer"></div><button class="secondary press" data-act="discard">Discard</button><button class="primary press" data-act="restore">Restore</button></div>` : '';
 }
 

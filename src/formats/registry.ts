@@ -83,7 +83,7 @@ export function decodeText(b: Uint8Array): string {
   const enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : 'utf-8';
   return new TextDecoder(enc).decode(b).replace(/^\uFEFF/, '');
 }
-export const formatOf = (name: string) => { const e = name.toLowerCase().split('.').pop() ?? ''; return FORMATS.find(f => f.exts.includes(e)); };
+export const formatOf = (name: string) => { const dot = name.lastIndexOf('.'), e = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''; return FORMATS.find(f => f.exts.includes(e)); };
 export const routeOf = (name: string): Route | null => formatOf(name)?.route ?? null;
 
 const hex = (b: Uint8Array, n: number) => Array.from(b.subarray(0, n), x => x.toString(16).padStart(2, '0')).join('');

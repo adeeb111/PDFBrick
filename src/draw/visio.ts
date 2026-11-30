@@ -1,10 +1,11 @@
 // Visio drawings (.vsdx) into Draw: every page becomes a page of a drawing, its shapes boxes (a router, switch, server…
 // by its master's name gets that device's icon), its connectors lines between them, its texts and pictures kept. Ported
 // from topogram's TopoDraw (readVsdx, src/page/27b_diagram_import.part) with Adeeb's permission. Read here, nothing sent.
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { uid, type DBox, type DPage } from './model';
 
-const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
+const xml = (s: string) => parseSafeXml(s);
 // by local name, whatever the namespace prefix (some XML parsers do not match '*' namespaces)
 const all = (root: Document | Element, name: string) => Array.from(root.getElementsByTagName('*')).filter(e => e.localName === name);
 const kids = (el: Element | null, name: string) => (el ? Array.from(el.children).filter(c => c.localName === name) : []);
@@ -34,7 +35,7 @@ export interface VisioPage { name: string; w: number; h: number; page: DPage; sk
 
 export function readVsdx(bytes: Uint8Array): VisioPage[] {
   let z: Record<string, Uint8Array>;
-  try { z = unzipSync(bytes); } catch { throw new Error('not a .vsdx file (an older .vsd? Save it as .vsdx in Visio)'); }
+  try { z = safeUnzip(bytes); } catch { throw new Error('not a .vsdx file (an older .vsd? Save it as .vsdx in Visio)'); }
   const text = (p: string | null) => (p && z[p] ? strFromU8(z[p]) : '');
   const rels = (p: string) => { const out: Record<string, string> = {}; const d = text(p); if (d) for (const r of (all(xml(d), 'Relationship'))) out[r.getAttribute('Id') ?? ''] = r.getAttribute('Target') ?? ''; return out; };
   const cell = (sh: Element | null, n: string) => kids(sh, 'Cell').find(c => c.getAttribute('N') === n)?.getAttribute('V') ?? null;
@@ -59,7 +60,9 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     const boxes: (Omit<DBox, 'x' | 'y'> & Up & { key: string })[] = [], texts: { text: string; x: number; y: number; w: number; h: number }[] = [];
     const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: boolean; arrow: '' | 'to' | 'from' | 'both' }> = {};
     let skipped = 0;
-    const walk = (shapes: Element | null, ox: number, oy: number, mParent: { name: string; sh: Element | null } | null) => {
+    const walk = (shapes: Element | null, ox: number, oy: number, mParent: { name: string; sh: Element | null } | null, depth = 0) => {
+      // groups inside groups past any real drawing's depth: a crafted file, refused before the stack overflows
+      if (depth > 40) throw new Error('its groups are nested too deeply');
       for (const sh of kids(shapes, 'Shape')) {
         const M = masters[sh.getAttribute('Master') ?? ''] ?? mParent, ms = M?.sh ?? null;
         const c = (n: string) => cell(sh, n) ?? cell(ms, n), num = (n: string, d: number) => { const v = parseFloat(c(n) ?? ''); return isNaN(v) ? d : v; };
@@ -78,7 +81,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
           else skipped++;
           continue;
         }
-        if (sh.getAttribute('Type') === 'Group' && kid(sh, 'Shapes')) { walk(kid(sh, 'Shapes'), left, bottom, M); if (label) texts.push({ text: label, x: left, y: bottom + h, w, h }); continue; }
+        if (sh.getAttribute('Type') === 'Group' && kid(sh, 'Shapes')) { walk(kid(sh, 'Shapes'), left, bottom, M, depth + 1); if (label) texts.push({ text: label, x: left, y: bottom + h, w, h }); continue; }
         const fill = c('FillPattern') === '0' ? null : col(c('FillForegnd'));
         if (!fill && !lineCol) { if (label) texts.push({ text: label, x: left, y: bottom + h, w, h }); continue; }
         if (!label && !fill && w * h < 0.02) continue;

@@ -197,7 +197,10 @@ async function openNotebook(f: { name: string; bytes: Uint8Array }, base: string
   const { notebookToHtml } = await import('./notebook');
   const nb = await notebookToHtml(txt(f), base);
   fact('Language', nb.lang); note('Nothing in the notebook was run.');
-  await doc(base, nb.html, `${nb.title}: ${nb.cells} cells opened as a document, ${nb.code} of them code${nb.pictures ? ` and ${nb.pictures} picture${nb.pictures === 1 ? '' : 's'}` : ''}. Nothing was run.`);
+  if (nb.shown < nb.cells) left(`${nb.cells - nb.shown} cells after the first ${nb.shown}`);
+  // cleaned once more as a whole, as EPUB is: nothing from the file reaches the page unchecked
+  const { sanitizeHtml } = await import('../text/sanitize');
+  await doc(base, sanitizeHtml(nb.html), `${nb.title}: ${nb.shown < nb.cells ? `the first ${nb.shown} of ${nb.cells}` : nb.cells} cells opened as a document, ${nb.code} of them code${nb.pictures ? ` and ${nb.pictures} picture${nb.pictures === 1 ? '' : 's'}` : ''}. Nothing was run.`);
 }
 
 async function openParquet(f: { name: string; bytes: Uint8Array }, base: string) {

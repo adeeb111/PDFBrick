@@ -32,9 +32,60 @@ function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean): s
     }
     s = out;
   }
-  if (hiddenText) s = s.replace(/\bBT\b[\s\S]*?\bET\b/g, block => (/(^|\s)[37]\s+Tr\b/.test(block) ? '' : block));
+  if (hiddenText) s = withoutInvisibleText(s);
   return s;
 }
+
+/** Removes only the text that is drawn invisibly (render mode 3 or 7), wherever the mode was set: the mode is part of
+ *  the graphics state, so it can be set before BT and is saved and restored by q and Q. Visible text in the same
+ *  block stays (an earlier version dropped whole BT…ET blocks, taking visible words with it, and missed `3 Tr` set
+ *  before BT and `3.0 Tr`). */
+export function withoutInvisibleText(src: string): string {
+  const out: string[] = [];
+  let i = 0, opStart = 0, tr = 0;
+  const stack: number[] = [];
+  const operands: string[] = [];
+  const ws = (c: string) => c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '\f' || c === '\0';
+  const delim = (c: string) => ws(c) || '()<>[]{}/%'.includes(c);
+  let kept = 0;   // where the part not yet copied starts
+  while (i < src.length) {
+    const c = src[i];
+    if (ws(c)) { i++; continue; }
+    if (c === '%') { while (i < src.length && src[i] !== '\n' && src[i] !== '\r') i++; continue; }
+    const tokStart = i;
+    if (c === '(') { let depth = 0; for (; i < src.length; i++) { const d = src[i]; if (d === '\\') { i++; continue; } if (d === '(') depth++; else if (d === ')' && --depth === 0) { i++; break; } } operands.push(''); }
+    else if (c === '<' && src[i + 1] === '<') { i += 2; operands.push('<<'); }
+    else if (c === '>' && src[i + 1] === '>') { i += 2; operands.push('>>'); }
+    else if (c === '<') { const e = src.indexOf('>', i); i = e < 0 ? src.length : e + 1; operands.push(''); }
+    else if (c === '[' || c === ']' || c === '{' || c === '}') { i++; operands.push(c); }
+    else if (c === '/') { i++; while (i < src.length && !delim(src[i])) i++; operands.push(src.slice(tokStart, i)); }
+    else {
+      while (i < src.length && !delim(src[i])) i++;
+      const w = src.slice(tokStart, i);
+      if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { operands.push(w); if (operands.length === 1) opStart = tokStart; continue; }
+      // an operator
+      if (operands.length === 0) opStart = tokStart;
+      if (w === 'BI') {   // inline image: skip to EI standing on its own, never reading the picture as operators
+        const m = /\sEI(?=[\s]|$)/g; m.lastIndex = i; const r = m.exec(src); i = r ? r.index + 3 : src.length;
+      } else if (w === 'q') stack.push(tr);
+      else if (w === 'Q') tr = stack.pop() ?? 0;
+      else if (w === 'Tr') tr = Math.round(Number(operands[operands.length - 1] ?? 0));
+      else if ((w === 'Tj' || w === 'TJ' || w === "'" || w === '"') && (tr === 3 || tr === 7)) {
+        // drop the operator and its operands; ' and " also move to the next line, which is kept as T*
+        out.push(src.slice(kept, opStart));
+        out.push(w === "'" || w === '"' ? ' T* ' : ' ');
+        kept = i;
+      }
+      operands.length = 0; opStart = i;
+      continue;
+    }
+    if (operands.length === 1) opStart = tokStart;
+  }
+  out.push(src.slice(kept));
+  return out.join('');
+}
+
+const RISKY = new Set(['/JavaScript', '/Launch', '/SubmitForm', '/ImportData', '/GoToE', '/GoToR', '/Movie', '/Sound', '/RichMediaExecute', '/Rendition']);
 
 export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[] }> {
   let input = bytes;
@@ -60,11 +111,18 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     for (const [, obj] of ctx.enumerateIndirectObjects()) {
       if (!(obj instanceof PDFDict)) continue;
       const a = obj.lookup(PDFName.of('A'));
-      if (a instanceof PDFDict && ['/JavaScript', '/Launch', '/SubmitForm', '/ImportData'].includes(a.get(PDFName.of('S'))?.toString() ?? '')) { obj.delete(PDFName.of('A')); n++; }
+      const S = a instanceof PDFDict ? a.get(PDFName.of('S'))?.toString() ?? '' : '';
+      // actions that run code, open other files (embedded or on disk), play media or send data; a link to a
+      // javascript: address counts as code
+      const uri = a instanceof PDFDict ? a.lookup(PDFName.of('URI'))?.toString() ?? '' : '';
+      if (a instanceof PDFDict && (RISKY.has(S) || (S === '/URI' && /^\(?\s*javascript:/i.test(uri.replace(/^<|>$/g, ''))))) { obj.delete(PDFName.of('A')); n++; }
       if (obj.get(PDFName.of('AA'))) { obj.delete(PDFName.of('AA')); n++; }
       if (obj.get(PDFName.of('JS'))) { obj.delete(PDFName.of('JS')); n++; }
     }
-    if (n) removed.push(`${n} script or launch action${n === 1 ? '' : 's'}`);
+    // XFA forms carry their own scripts
+    const af = cat.lookup(PDFName.of('AcroForm'));
+    if (af instanceof PDFDict && af.get(PDFName.of('XFA'))) { af.delete(PDFName.of('XFA')); n++; }
+    if (n) removed.push(`${n} script, launch or media action${n === 1 ? '' : 's'}`);
   }
   if (o.attachments) {
     const names = cat.lookup(PDFName.of('Names'));

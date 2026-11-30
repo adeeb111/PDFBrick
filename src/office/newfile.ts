@@ -22,8 +22,26 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   refresh('chrome', 'doc', 'workspace', 'status');
 }
 
+/** A picture as a PNG data URL, drawn at about twice its size on the page (an empty string when it cannot be read). */
+async function toPng(src: string, w: number, h: number): Promise<string> {
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const k = Math.min(4, 2000 / Math.max(w, h, 1)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  } catch { return ''; }
+}
+
 /** Opens drawing pages (from Visio, say) as a new drawing in Draw, each page its own size. */
 export async function openDrawingPages(name: string, pages: { w: number; h: number; page: DPage }[]) {
+  // pictures in other formats (GIF, BMP, SVG from Visio) become PNG, the only kinds a page keeps, and every page goes
+  // through the same checks as a drawing read from a file
+  const { sanitizePage } = await import('../draw/model');
+  for (const p of pages) {
+    for (const pic of p.page.pics) if (!/^data:image\/(png|jpeg);base64,/.test(pic.src)) pic.src = await toPng(pic.src, pic.w, pic.h);
+    p.page = sanitizePage(p.page);
+  }
   const doc = await PDFDocument.create();
   for (const p of pages) doc.addPage([Math.max(72, Math.min(14400, p.w)), Math.max(72, Math.min(14400, p.h))]);
   await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
@@ -78,11 +96,11 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin); keep();
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
-      await newDocument(undefined, await markdownToHtml(new TextDecoder().decode(f.bytes)), `${base}.pdf`);
+      await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`);
     } else if (/\.json$/i.test(f.name)) {
       const { jsonRows } = await import('./json-table');
       const { toDelimited } = await import('./sheet-io');
-      await newSpreadsheet({ name: `${base}.csv`, bytes: new TextEncoder().encode(toDelimited(jsonRows(new TextDecoder().decode(f.bytes)))) });
+      await newSpreadsheet({ name: `${base}.csv`, bytes: new TextEncoder().encode(toDelimited(jsonRows((await import('../formats/registry')).decodeText(f.bytes)))) });
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);

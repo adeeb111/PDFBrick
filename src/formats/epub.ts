@@ -1,13 +1,14 @@
 // EPUB books into a Write document: the chapters in reading order (the spine), headings, paragraphs, lists and quotes.
 // Pictures are left out (named in their place) so a long book stays light; scripts and styles are never kept.
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { safeUnzip, parseSafeXml } from './zip';
 
 const MAX_TEXT = 3_000_000;
 
 export function epubToHtml(bytes: Uint8Array): { title: string; html: string; chapters: number; cut: boolean } {
-  const z = unzipSync(bytes);
+  const z = safeUnzip(bytes);
   const text = (p: string) => (z[p] ? strFromU8(z[p]) : '');
-  const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
+  const xml = (s: string) => parseSafeXml(s);
   const opfPath = /full-path="([^"]+)"/.exec(text('META-INF/container.xml'))?.[1];
   if (!opfPath || !z[opfPath]) throw new Error('This EPUB has no package file, so its chapters cannot be found.');
   const opf = xml(text(opfPath)), base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';

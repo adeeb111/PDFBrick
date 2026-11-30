@@ -2,6 +2,9 @@ import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFRef, decodePDFRawStre
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 
+/** 100 megapixels: far beyond any real picture in a PDF. */
+const MAX_PIXELS = 100_000_000;
+
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const doc = await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false });
@@ -9,7 +12,9 @@ export async function run(ctx: ToolContext) {
   let skipped = 0, n = 0;
   for (const [, obj] of doc.context.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
-    const d = obj.dict, W = (d.get(PDFName.of('Width')) as PDFNumber).asNumber(), H = (d.get(PDFName.of('Height')) as PDFNumber).asNumber();
+    const d = obj.dict, W = (d.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber?.() ?? 0, H = (d.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
+    // a picture without a size is damaged: skipped and counted, never the end of the whole export
+    if (!(W > 0 && H > 0 && Number.isInteger(W) && Number.isInteger(H))) { skipped++; continue; }
     if (W * H < 64 * 64) continue; // tiny bits of decoration
     const f = d.get(PDFName.of('Filter'))?.toString();
     const name = `${baseName(ctx.docName())}-image${String(++n).padStart(3, '0')}`;
@@ -20,8 +25,19 @@ export async function run(ctx: ToolContext) {
       const comps = cs?.toString() === '/DeviceGray' ? 1 : cs?.toString() === '/DeviceRGB' ? 3 : 0;
       const bpc = (d.get(PDFName.of('BitsPerComponent')) as PDFNumber | undefined)?.asNumber();
       if (!comps || bpc !== 8) { skipped++; continue; }
-      const raw = decodePDFRawStream(obj).decode(), rgba = new Uint8ClampedArray(W * H * 4);
-      for (let i = 0; i < W * H; i++) { const s = i * comps; rgba.set(comps === 3 ? [raw[s], raw[s + 1], raw[s + 2], 255] : [raw[s], raw[s], raw[s], 255], i * 4); }
+      // a size the file claims is only believed when the picture data really holds that many pixels (and is not
+      // absurd), so a crafted file cannot make the app try to allocate gigabytes
+      if (W * H > MAX_PIXELS) { skipped++; continue; }
+      const raw = decodePDFRawStream(obj).decode();
+      if (raw.length < W * H * comps) { skipped++; continue; }
+      // a soft mask (transparency) of the same size becomes the alpha, so cut-out logos stay cut out
+      let alpha: Uint8Array | null = null;
+      const sm = d.get(PDFName.of('SMask')), smo = sm instanceof PDFRef ? doc.context.lookup(sm) : null;
+      if (smo instanceof PDFRawStream && (smo.dict.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber?.() === W && (smo.dict.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber?.() === H) {
+        try { const a = decodePDFRawStream(smo).decode(); if (a.length >= W * H) alpha = a; } catch { /* drawn opaque */ }
+      }
+      const rgba = new Uint8ClampedArray(W * H * 4);
+      for (let i = 0; i < W * H; i++) { const s = i * comps, o = i * 4; rgba[o] = raw[s]; rgba[o + 1] = raw[comps === 3 ? s + 1 : s]; rgba[o + 2] = raw[comps === 3 ? s + 2 : s]; rgba[o + 3] = alpha ? alpha[i] : 255; }
       const c = new OffscreenCanvas(W, H); c.getContext('2d')!.putImageData(new ImageData(rgba, W, H), 0, 0);
       files.push({ name: `${name}.png`, bytes: new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()) });
     } catch { skipped++; }

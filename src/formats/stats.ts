@@ -76,9 +76,12 @@ export function readSav(b: Uint8Array): StatData {
     if (!(nblocks > 0 && nblocks < 100000)) throw new Error('its packed data is damaged');
     const parts: Uint8Array[] = []; let total = 0;
     for (let k = 0; k < nblocks; k++) {
-      const e = ztrail + 24 + k * 24, cofs = Number(d.getBigInt64(e + 8, le)), clen = i32(e + 20);
-      const part = unzlibSync(b.subarray(cofs, cofs + clen)); parts.push(part); total += part.length;
-      if (total > 512 * 1024 * 1024) throw new Error('it unpacks to more than 512 MB');
+      const e = ztrail + 24 + k * 24, cofs = Number(d.getBigInt64(e + 8, le)), usize = i32(e + 16), clen = i32(e + 20);
+      // each block says how big it unpacks to: checked first, and the block is unpacked into exactly that much room,
+      // so one small block cannot balloon before the total is looked at
+      if (!(usize >= 0 && clen >= 0)) throw new Error('its packed data is damaged');
+      if (total + usize > 512 * 1024 * 1024) throw new Error('it unpacks to more than 512 MB');
+      const part = unzlibSync(b.subarray(cofs, cofs + clen), { out: new Uint8Array(usize) }); parts.push(part); total += part.length;
     }
     const all = new Uint8Array(total); let o = 0; for (const x of parts) { all.set(x, o); o += x.length; }
     b = all; at = 0;

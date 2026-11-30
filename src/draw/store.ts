@@ -74,6 +74,8 @@ export class DrawStore {
 
   isDirty(docId: string) { return !!this.docs.get(docId)?.dirty; }
   markSaved(docId: string) { const d = this.docs.get(docId); if (d) { d.dirty = false; this.emit(); } }
+  /** The drawings are no longer in the PDF (an undo went past the commit that put them there). */
+  markUnsaved(docId: string) { const d = this.docs.get(docId); if (d && !d.dirty) { d.dirty = true; this.emit(); } }
 
   /** After pages are removed or reordered, drawings follow their pages. `map[old] = new` or -1. */
   remap(docId: string, map: number[]) {

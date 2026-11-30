@@ -28,9 +28,11 @@ function* tokens(s: string): Generator<Tok> {
     if (c === '[' || c === ']' || c === '{' || c === '}') { i++; yield { t: 'other' }; continue; }
     if (c === '/') { let j = i + 1; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++; yield { t: 'name', v: s.slice(i + 1, j) }; i = j; continue; }
     let j = i; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++;
+    // a stray ')' or '>' is not a token: step over it, or the scan would never move on
+    if (j === i) { i++; yield { t: 'other' }; continue; }
     const w = s.slice(i, j); i = j;
     if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { yield { t: 'num', v: parseFloat(w) }; continue; }
-    if (w === 'BI') { const end = s.indexOf('EI', i); i = end < 0 ? n : end + 2; yield { t: 'op', v: 'BI', at: j - 2, end: i }; continue; }
+    if (w === 'BI') { const m = /\sEI(?=[\s%/[\]<>(){}]|$)/g; m.lastIndex = i; const f = m.exec(s); const end = f ? f.index + 1 : -1; i = end < 0 ? n : end + 2; yield { t: 'op', v: 'BI', at: j - 2, end: i }; continue; }
     yield { t: 'op', v: w, at: j - w.length, end: j };
   }
 }
@@ -103,7 +105,8 @@ export function withoutTextBlocks(src: string): string {
     if (tk.v === 'BT' && bt < 0) bt = tk.at!;
     else if (tk.v === 'ET' && bt >= 0) { out += src.slice(from, bt); from = tk.end!; bt = -1; }
   }
-  return out + src.slice(from);
+  // a BT with no ET (a cut-off stream) is dropped to the end, not kept
+  return out + src.slice(from, bt >= 0 ? bt : undefined);
 }
 
 /** A copy of the PDF where pages (and their form XObjects) draw no text. Used for look-alike backgrounds. */

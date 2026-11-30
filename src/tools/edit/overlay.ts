@@ -13,6 +13,7 @@ export async function run(ctx: ToolContext) {
   ], 'Overlay');
   if (!v) return;
   const { overlay } = await import('../../core/pages-more');
-  await ctx.controller.apply(id, { kind: 'overlay', label: `Overlaid ${over.name}`, run: b => overlay(b, over.bytes, { behind: v.where === 'behind', matchPages: v.which === 'match', opacity: Number(v.opacity) / 100 }) });
-  ctx.toast('Overlay added. Undo takes it off.');
+  let bare = 0;
+  await ctx.controller.apply(id, { kind: 'overlay', label: `Overlaid ${over.name}`, run: b => overlay(b, over.bytes, { behind: v.where === 'behind', matchPages: v.which === 'match', opacity: Number(v.opacity) / 100, skipped: n => { bare = n; } }) });
+  ctx.toast(bare ? `Overlay added. ${over.name} has fewer pages, so the last ${bare === 1 ? 'page was' : `${bare} pages were`} left as they were. Undo takes it off.` : 'Overlay added. Undo takes it off.');
 }

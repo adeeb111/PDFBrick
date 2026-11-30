@@ -1,6 +1,7 @@
 // TopoDraw page model, ported from Topogram's TopoDraw (data model in the TopoDraw feature spec).
 // The JSON shape matches TopoDraw's ED.dg page so drawings can move between the two apps.
 // Units are PDF points of the displayed page, origin top left.
+import { sanitizeHtml } from '../text/sanitize';
 
 export type Shape = 'box' | 'circle' | 'router' | 'server' | 'switch' | 'cloud' | 'stamp';
 export interface Port { u: number; v: number }           // spot on a box edge, -1..1 across and down
@@ -71,27 +72,48 @@ const cleanOrigin = <T extends { origin?: Origin }>(x: T): T => {
   return { ...x, origin: ok ? { file: (o.file as string).slice(0, 200), ...(typeof o.where === 'string' ? { where: o.where.slice(0, 200) } : {}), at: Number(o.at) } : undefined };
 };
 
-/** Light validation of JSON read from a file, so a damaged drawing cannot break the editor. */
+const HEX = /^#[0-9a-f]{6}$/i;
+/** A colour from a file: only #rrggbb gets through (anything else could break out of an SVG attribute). */
+const colour = <T>(x: T, ...keys: string[]): T => { const o = { ...x } as Record<string, unknown>; for (const k of keys) if (o[k] !== undefined && !(typeof o[k] === 'string' && HEX.test(o[k] as string))) delete o[k]; return o as T; };
+const clamp = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
+/** The most of each kind of item one page may hold: a file asking for more is cut, not drawn until the app freezes. */
+export const PAGE_MAX_ITEMS = 20000, INK_MAX_POINTS = 20000;
+/** Rich text from a file goes through the same cleaner as pasted text; without a DOM (tests) the dangerous parts are cut. */
+function cleanFrameHtml(html: string): string {
+  if (typeof DOMParser !== 'undefined') return sanitizeHtml(html);
+  return html.replace(/<(script|style|iframe|object|embed|svg|math|template)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<(script|iframe|object|embed|svg|math)\b[^>]*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:/gi, '');
+}
+
+/** Light validation of JSON read from a file, so a damaged or crafted drawing cannot break the editor or run anything:
+ *  rich text is cleaned, colours must be #rrggbb, sizes are kept positive and sane, and lists are capped. */
 export function sanitizePage(raw: unknown): DPage {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const arr = <T>(k: string, ok: (x: Record<string, unknown>) => boolean) =>
-    (Array.isArray(r[k]) ? (r[k] as unknown[]) : []).filter((x): x is T => !!x && typeof x === 'object' && ok(x as Record<string, unknown>)) as T[];
+    (Array.isArray(r[k]) ? (r[k] as unknown[]).slice(0, PAGE_MAX_ITEMS) : []).filter((x): x is T => !!x && typeof x === 'object' && ok(x as Record<string, unknown>)) as T[];
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
   const str = (v: unknown) => typeof v === 'string';
-  const boxes = arr<DBox>('boxes', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h));
+  const pos = (v: unknown) => num(v) && (v as number) > 0;
+  const size = <T extends { fs?: number; size?: number }>(x: T): T => ({ ...x, ...(x.fs !== undefined ? { fs: clamp(x.fs, 4, 400) } : {}), ...(x.size !== undefined ? { size: clamp(x.size, 4, 400) } : {}) });
+  const port = (q: unknown) => { const o = q as { u?: unknown; v?: unknown } | undefined; return o && num(o.u) && num(o.v) ? { u: clamp(o.u, -1, 1)!, v: clamp(o.v, -1, 1)! } : undefined; };
+  const boxes = arr<DBox>('boxes', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h));
   const ids = new Set(boxes.map(b => b.id));
   return {
     ...(typeof r.title === 'string' && r.title.trim() ? { title: r.title.slice(0, 60) } : {}),
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
-    boxes: boxes.map(b => cleanOrigin({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape })),
-    texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin({ ...t, text: String(t.text ?? '') })),
+    boxes: boxes.map(b => cleanOrigin(size(colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape }, 'color', 'fill')))),
+    texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color')))),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
-    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l : { ...l, lt: undefined })),
-    tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols)).map(t => cleanOrigin({ ...t, rows: t.rows.map(r => (Array.isArray(r) ? r : []).map(c => String(c ?? ''))), cols: t.cols.map(w => (Number.isFinite(w) ? Number(w) : 80)), header: !!t.header })),
-    pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin),
-    frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && typeof x.html === 'string').map(f => ({ ...f, h: Number.isFinite(f.h) ? f.h : 20 })),
-    covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && num(x.w) && num(x.h)).map(c => ({ ...c, fill: /^#[0-9a-f]{6}$/i.test(c.fill) ? c.fill : '#FFFFFF' })),
-    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => ({ ...k, pts: k.pts.filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], p[2] ?? 2] as [number, number, number]) })),
+    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}) }, 'color')),
+    // every row as wide as the column list, so no cell is drawn outside the table
+    tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols) && (x.cols as unknown[]).length > 0).map(t => {
+      const cols = t.cols.slice(0, TABLE_MAX_COLS).map(w => (Number.isFinite(w) && w > 0 ? Number(w) : 80));
+      return cleanOrigin(size({ ...t, cols, rows: t.rows.slice(0, TABLE_MAX_ROWS).map(r => { const row = (Array.isArray(r) ? r : []).slice(0, cols.length).map(c => String(c ?? '')); while (row.length < cols.length) row.push(''); return row; }), header: !!t.header }));
+    }),
+    pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin),
+    frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20 }, 'fill', 'border')),
+    covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h)).map(c => ({ ...c, fill: HEX.test(c.fill) ? c.fill : '#FFFFFF' })),
+    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => colour({ ...k, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) })),
   };
 }
 

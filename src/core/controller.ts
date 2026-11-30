@@ -41,6 +41,9 @@ export interface ControllerLimits {
   operationTimeoutMs: number;
 }
 
+/** The largest PDF that can be opened. */
+export const MAX_OPEN_BYTES = 512 * 1024 * 1024;
+
 export const DEFAULT_LIMITS: ControllerLimits = {
   maxRevisions: 30,
   maxRevisionBytes: 300 * 1024 * 1024,
@@ -113,6 +116,8 @@ export class DocumentController {
   }
 
   async open(name: string, bytes: Uint8Array, fromDisk = true): Promise<string> {
+    // one limit wherever a file comes from (picker, recovery, project, terminal): larger ones would not fit in memory
+    if (bytes.byteLength > MAX_OPEN_BYTES) throw new OperationError(`${name} is larger than ${Math.round(MAX_OPEN_BYTES / 1048576)} MB, more than PDFBrick can open.`);
     const copy = bytes.slice();
     const pageCount = await validatePdf(copy);
     const id = `doc${this.nextDoc++}`;
@@ -133,12 +138,18 @@ export class DocumentController {
     const d = this.get(docId);
     if (this.busy.has(docId)) throw new OperationError('Another change to this document is still running.');
     this.busy.add(docId);
+    let running: Promise<Uint8Array> | null = null;
     try {
       const base = d.revisions[d.cursor];
-      const out = await withTimeout(op.run(base.bytes.slice()), this.limits.operationTimeoutMs, op.label);
+      running = op.run(base.bytes.slice());
+      const out = await withTimeout(running, this.limits.operationTimeoutMs, op.label);
+      running = null;
       const pageCount = await validatePdf(out);
       // The document may have been closed while the operation ran.
       if (!this.docs.has(docId)) throw new OperationError('The document was closed before the change finished.');
+      // undo and redo wait for a change to finish, but a change must never land on a different revision than the
+      // one it started from
+      if (d.revisions[d.cursor] !== base) throw new OperationError('The document changed while this was running, so it was not applied.');
       const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount };
       d.revisions = d.revisions.slice(0, d.cursor + 1); // drop the redo branch
       d.revisions.push(rev);
@@ -151,16 +162,21 @@ export class DocumentController {
       this.emit({ type: 'failed', docId, message });
       throw e instanceof OperationError ? e : new OperationError(message);
     } finally {
-      this.busy.delete(docId);
+      // a timed-out change keeps the document busy until it really stops, so a second one cannot start beside it
+      if (running) { const r = running; void r.then(() => this.busy.delete(docId), () => this.busy.delete(docId)); }
+      else this.busy.delete(docId);
     }
   }
+
+  /** True while a change is running on the document: undo, redo and restore wait for it. */
+  isBusy(docId: string) { return this.busy.has(docId); }
 
   canUndo(docId: string) { return this.get(docId).cursor > 0; }
   canRedo(docId: string) { const d = this.get(docId); return d.cursor < d.revisions.length - 1; }
 
   undo(docId: string) {
     const d = this.get(docId);
-    if (d.cursor === 0) return false;
+    if (d.cursor === 0 || this.busy.has(docId)) return false;
     d.cursor--;
     this.emit({ type: 'changed', docId });
     return true;
@@ -168,7 +184,7 @@ export class DocumentController {
 
   redo(docId: string) {
     const d = this.get(docId);
-    if (d.cursor >= d.revisions.length - 1) return false;
+    if (d.cursor >= d.revisions.length - 1 || this.busy.has(docId)) return false;
     d.cursor++;
     this.emit({ type: 'changed', docId });
     return true;
@@ -179,6 +195,7 @@ export class DocumentController {
     const d = this.get(docId);
     const i = d.revisions.findIndex(r => r.id === revisionId);
     if (i < 0) throw new OperationError('That version is no longer kept.');
+    if (this.busy.has(docId)) throw new OperationError('A change is still running on this document; try again when it finishes.');
     d.cursor = i;
     this.emit({ type: 'changed', docId });
   }
@@ -199,8 +216,11 @@ export class DocumentController {
   private trim(d: OpenDocument) {
     const total = () => d.revisions.reduce((s, r) => s + r.bytes.byteLength, 0);
     // Keep the original (index 0) and the current one; drop the oldest in between.
+    // The revision that matches the file on disk is kept too, so undo can always go back to what was saved.
     while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || total() > this.limits.maxRevisionBytes)) {
-      d.revisions.splice(1, 1);
+      const k = d.revisions.findIndex((r, i) => i > 0 && i < d.cursor && r.id !== d.savedRevisionId);
+      if (k < 0) break;
+      d.revisions.splice(k, 1);
       d.cursor--;
     }
   }

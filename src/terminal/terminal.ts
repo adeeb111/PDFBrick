@@ -8,6 +8,7 @@ import { parsePages } from '../app/form';
 import { state, controller, renderer, refresh } from '../app/state';
 import { rotate, deletePages, reverse, extract } from '../core/ops';
 import { drawings } from '../draw/store';
+import { isEmpty } from '../draw/model';
 import { findTools } from '../tools/registry';
 import { parseSed, regexMatches, commonStart } from './parse';
 import { replaceInPage } from '../text/replace';
@@ -99,6 +100,11 @@ def('pages', 'pages', 'How many pages the file in view has, and their size.', as
   for (const p of l.doc.pages) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
   io.out(`${plural(r.pageCount, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}\n`); return 0;
 });
+/** Delete and reverse move pages: editable drawings are kept per page, so they would land on the wrong ones. */
+function noDrawings(id: string, what: string) {
+  if ([...drawings.allPages(id).values()].some(p => !isEmpty(p)))
+    throw new ShError(`this file has drawings you can still edit; ${what} would put them on the wrong pages. Flatten them in Draw first, or use the Pages tool, which offers to.`);
+}
 def('rotate', 'rotate pages 90|180|270', 'Turns pages of the file in view clockwise.', async (a, io) => {
   const id = active(), deg = Number(a[1]);
   if (![90, 180, 270].includes(deg)) throw new ShError('say how far: 90, 180 or 270, for example rotate 3-5 90');
@@ -107,6 +113,7 @@ def('rotate', 'rotate pages 90|180|270', 'Turns pages of the file in view clockw
 def('delete', 'delete pages', 'Removes pages from the file in view (undo brings them back).', async (a, io) => {
   const id = active(), p = pagesOf(a[0], id);
   if (p.length >= controller.current(id).pageCount) throw new ShError('that would remove every page');
+  noDrawings(id, 'removing pages');
   await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}; undo brings them back\n`); return 0;
 });
 def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
@@ -117,7 +124,7 @@ def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it 
   const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
   io.out(`copied ${plural(p.length, 'page')} into ${name}\n`); return 0;
 });
-def('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
+def('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
 def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * and ?) into a new file.', async (a, io, sh) => {
   const o = a.indexOf('-o'), name = o >= 0 ? a[o + 1] : '', words = a.filter((_, i) => i !== o && i !== o + 1);
   if (!name) throw new ShError('name the new file with -o, for example merge *.pdf -o all.pdf');

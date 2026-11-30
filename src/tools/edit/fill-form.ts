@@ -17,7 +17,8 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const values: Record<string, string> = {};
   shown.forEach((f, i) => { const a = v[`f${i}`]; values[f.name] = f.kind === 'check' ? (a ? 'yes' : '') : String(a ?? ''); });
-  let n = 0;
-  await ctx.controller.apply(id, { kind: 'fill-form', label: 'Filled in the form', run: async b => { const r = await fillForm(b, values); n = r.changed; return r.bytes; } });
-  ctx.toast(n ? `Filled in ${n} field${n === 1 ? '' : 's'}. Undo takes the answers back out.` : 'Nothing changed: the answers were already there.');
+  let n = 0, skipped: string[] = [];
+  await ctx.controller.apply(id, { kind: 'fill-form', label: 'Filled in the form', run: async b => { const r = await fillForm(b, values); n = r.changed; skipped = r.skipped; return r.bytes; } });
+  const left = skipped.length ? ` Not filled, the field could not take the answer: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.` : '';
+  ctx.toast((n ? `Filled in ${n} field${n === 1 ? '' : 's'}. Undo takes the answers back out.` : 'Nothing changed: the answers were already there.') + left, skipped.length ? 'bad' : undefined);
 }
