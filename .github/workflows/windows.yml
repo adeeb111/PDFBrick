@@ -64,16 +64,17 @@ jobs:
       - name: The one file people download
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
+          # its own folder: dist/ also holds the web app's build, which must never be attached to a release
+          New-Item -ItemType Directory -Force release-files | Out-Null
           $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
           if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
-          Copy-Item $setup[0].FullName dist/PDFBrick-Setup.exe
+          Copy-Item $setup[0].FullName release-files/PDFBrick-Setup.exe
           $v = node -p "require('./package.json').version"
-          if (Test-Path "RELEASE-NOTES-$v.md") { Copy-Item "RELEASE-NOTES-$v.md" dist/ }
+          if (Test-Path "RELEASE-NOTES-$v.md") { Copy-Item "RELEASE-NOTES-$v.md" release-files/ }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: pdfbrick-windows
-          path: dist/*
+          path: release-files/*
   release:
     needs: build
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '')
@@ -84,7 +85,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: pdfbrick-windows
-          path: dist
+          path: release-files
       - name: Attach to the release
         shell: pwsh
         env:
@@ -97,6 +98,6 @@ jobs:
           $ver = $tag.TrimStart("v")
           # the notes travel with the build: their file name carries the app's own version, so a tag that does not
           # match package.json stops here instead of attaching a wrongly numbered installer
-          if (-not (Test-Path "dist/RELEASE-NOTES-$ver.md")) { throw "tag $tag does not match the version in package.json, or RELEASE-NOTES-$ver.md is missing" }
-          gh release upload $tag (Get-ChildItem dist -File | Where-Object Name -notlike "RELEASE-NOTES-*").FullName --clobber
-          gh release edit $tag --title "PDFBrick $ver (testers)" --notes-file "dist/RELEASE-NOTES-$ver.md" --prerelease
+          if (-not (Test-Path "release-files/RELEASE-NOTES-$ver.md")) { throw "tag $tag does not match the version in package.json, or RELEASE-NOTES-$ver.md is missing" }
+          gh release upload $tag (Get-ChildItem release-files -File | Where-Object Name -notlike "RELEASE-NOTES-*").FullName --clobber
+          gh release edit $tag --title "PDFBrick $ver (testers)" --notes-file "release-files/RELEASE-NOTES-$ver.md" --prerelease

@@ -9,3 +9,4 @@ bench/results.md
 bench/results.json
 src-tauri/windows/card/
 __pycache__/
+release-files/
