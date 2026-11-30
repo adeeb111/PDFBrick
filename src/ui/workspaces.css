@@ -1468,6 +1468,8 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 /* Print Studio: ready-made watermarks as small chips under the box, each in its own colour */
 .pwm { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
 .pwmchip { padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--wm) 35%, var(--line)); border-radius: 999px; background: none; color: color-mix(in srgb, var(--wm) 75%, var(--text)); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 120ms ease; }
+/* dark mode: the dark print colours lean on the light text colour, so the chip text stays readable (about 5.6:1) */
+:root[data-theme="dark"] .pwmchip { color: color-mix(in srgb, var(--wm) 55%, var(--text)); }
 .pwmchip:hover { background: color-mix(in srgb, var(--wm) 8%, transparent); }
 .pwmchip[aria-pressed="true"] { background: var(--wm); border-color: var(--wm); color: #fff; }
 /* view cards (Settings, first-run welcome) with the view's icon beside its name */
