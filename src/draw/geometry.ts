@@ -158,15 +158,3 @@ export function distToPolyline(p: Pt, pts: [number, number, number][]): number {
   return d;
 }
 
-/** SVG path for a stroke with varying width approximated by its average width. */
-export function strokePath(pts: [number, number, number][]): string {
-  if (!pts.length) return '';
-  if (pts.length < 3) return `M${pts[0][0]} ${pts[0][1]}` + pts.slice(1).map(p => ` L${p[0]} ${p[1]}`).join('');
-  let d = `M${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
-    d += ` Q${pts[i][0]} ${pts[i][1]} ${mx.toFixed(1)} ${my.toFixed(1)}`;
-  }
-  const z = pts[pts.length - 1];
-  return d + ` L${z[0]} ${z[1]}`;
-}

@@ -105,6 +105,9 @@ export async function drawLook(page: DPage, W: number, H: number, look: Look, sc
       if (p.alpha && p.alpha < 1) { line(p.pts, ink(p.stroke), p.sw, p.dash, p.alpha); c.globalAlpha = 1; continue; }
       if (p.stroke === '#FFFFFF') { line(p.pts, css(look.paper), p.sw); continue; }   // the middle of a double line
       const col = ink(p.stroke);
+      // a filled outline (a diamond) is coloured the way boxes are in this look
+      const pf = p.fill ? (look.colour === 'fill' ? soft(p.fill !== '#FFFFFF' ? p.fill : p.stroke, 0.18) : look.colour === 'keep' ? soft(p.fill, 0.35) : null) : null;
+      if (pf) { c.beginPath(); p.pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.closePath(); c.fillStyle = pf; c.fill(); }
       line(p.pts, col, Math.min(p.sw, 4), p.dash);
       if (p.arrowEnd && p.pts.length > 1) head(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], col, Math.min(p.sw, 3));
       if (p.arrowStart && p.pts.length > 1) head(p.pts[1], p.pts[0], col, Math.min(p.sw, 3));
@@ -133,9 +136,19 @@ export async function drawLook(page: DPage, W: number, H: number, look: Look, sc
     } else if (p.t === 'frame') {
       // rich text: its words, line by line, in the hand
       const t = document.createElement('div'); t.innerHTML = p.html;
-      const lines = (t.innerText || t.textContent || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 60);
+      // wrapped to the frame's width (never squeezed), as many lines as its height holds, with its fill and border
+      if (p.fill) { c.fillStyle = soft(p.fill, 0.5) ?? css(look.paper); c.fillRect(p.x, p.y, p.w, p.h); }
+      if (p.border) line([{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y }, { x: p.x + p.w, y: p.y + p.h }, { x: p.x, y: p.y + p.h }, { x: p.x, y: p.y }], ink(p.border), 0.8);
       c.font = `${13}px ${HAND}`; c.fillStyle = css(look.lead); c.textAlign = 'left';
-      lines.forEach((l, i) => c.fillText(look.caps ? l.toUpperCase() : l, p.x + 2, p.y + 14 + i * 16, p.w));
+      const wrapped: string[] = [];
+      for (const para of (t.innerText || t.textContent || '').split('\n').map(x => x.trim()).filter(Boolean)) {
+        let cur = '';
+        for (const w of (look.caps ? para.toUpperCase() : para).split(' ')) { const next = cur ? `${cur} ${w}` : w; if (c.measureText(next).width <= p.w - 4 || !cur) cur = next; else { wrapped.push(cur); cur = w; } }
+        if (cur) wrapped.push(cur);
+      }
+      const room = Math.max(1, Math.floor((Math.max(p.h, 16) - 2) / 16));
+      const shown = wrapped.length > room ? [...wrapped.slice(0, room - 1), `${wrapped[room - 1]}…`] : wrapped;
+      shown.forEach((l, i) => c.fillText(l, p.x + 2, p.y + 14 + i * 16));
     }
   }
   return cv;

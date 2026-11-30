@@ -50,11 +50,17 @@ export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: str
     // A name the whole-picture pass missed leaves its letters' holes looking like small shapes, and its box then
     // like an area. Each box with no name and each area is read again on its own, and the plan made once more.
     if (ocr && words) {
-      const again = [...plan.boxes.filter(b => !b.text), ...plan.zones].slice(0, 24);
+      // up to 80 of them, and no longer than 25 s in all (a busy diagram reads its first ones, not just 24)
+      const again = [...plan.boxes.filter(b => !b.text), ...plan.zones].slice(0, 80), until = Date.now() + 25_000;
       let more: CpWord[] = [];
-      for (const r of again) more = more.concat(await ocr.read({ x: r.x + 2, y: r.y + 2, w: Math.max(8, r.w - 4), h: Math.max(8, r.h - 4) }).catch(() => []));
-      more = more.filter(m => !words!.some(w => Math.abs(w.x - m.x) < 6 && Math.abs(w.y - m.y) < 6));
-      if (more.length) { words = words.concat(more); plan = cpPlan(px, cv.width, cv.height, words); }
+      for (const r of again) { if (Date.now() > until) break; more = more.concat(await ocr.read({ x: r.x + 2, y: r.y + 2, w: Math.max(8, r.w - 4), h: Math.max(8, r.h - 4) }).catch(() => [])); }
+      // a close-up read of a word replaces the whole-picture read at the same place when it says something different
+      // (that is what the close-up is for); the same word twice is kept once
+      const near = (w: CpWord, m: CpWord) => Math.abs(w.x - m.x) < 6 && Math.abs(w.y - m.y) < 6;
+      const replaced = new Set<CpWord>();
+      for (const m of more) for (const w of words) if (near(w, m) && w.text !== m.text && m.text.length >= w.text.length) replaced.add(w);
+      more = more.filter(m => !words!.some(w => near(w, m) && !replaced.has(w)));
+      if (more.length) { words = words.filter(w => !replaced.has(w)).concat(more); plan = cpPlan(px, cv.width, cv.height, words); }
     }
   } catch (e) {
     if (/cp-timeout|cp-busy/.test((e as Error).message)) return { error: 'There is too much in this picture to build it (a photo or a busy screenshot?). Crop it to the diagram and try again.' };

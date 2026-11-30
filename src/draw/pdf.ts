@@ -178,7 +178,9 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     if (p.alpha) ops.push(setGraphicsState(gsAlpha(p.alpha)));
     ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
     if (p.dash === 'dash') ops.push(setDashPattern([6, 4], 0)); else if (p.dash === 'dot') ops.push(setDashPattern([1.5, 3], 0));
-    ops.push(moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y)), stroke());
+    // a filled outline (a diamond, a slanted box) is closed and filled under its stroke
+    if (p.fill) ops.push(setFillingRgbColor(...col(hex(p.fill))), moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y)), closePath(), fillAndStroke());
+    else ops.push(moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y)), stroke());
     if (p.dash) ops.push(setDashPattern([], 0));
     const heads = [p.arrowEnd ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null];
     for (const h of heads) if (h) ops.push(moveTo(h[0].x, h[0].y), lineTo(h[1].x, h[1].y), lineTo(h[2].x, h[2].y), stroke());

@@ -31,7 +31,11 @@ export function linkRoute(p: DPage, l: DLink): Route | null {
     return { pts: [{ x: x - r, y }, { x: x - r, y: y - r * 1.6 }, { x: x + r * 1.6, y: y - r * 1.6 }, { x: x + r * 1.6, y: y + r }, { x, y: y + r }], mid: { x: x + r * 1.6, y: y - r * 1.6 }, axis: null };
   }
   if (l.curve === 'elbow') {
-    const obstacles = p.boxes.filter(b => b.id !== A.id && b.id !== B.id).map(bbOf);
+    // routed round boxes, and round tables, pictures and text frames on the page too
+    const rect = (x: number, y: number, w: number, h: number) => ({ left: x, right: x + w, top: y, bottom: y + h });
+    const obstacles = [...p.boxes.filter(b => b.id !== A.id && b.id !== B.id).map(bbOf),
+      ...p.tables.map(t => rect(t.x, t.y, t.cols.reduce((a, c) => a + c, 0), ROW_H(t) * t.rows.length)),
+      ...p.pics.map(i => rect(i.x, i.y, i.w, i.h)), ...(p.frames ?? []).map(f => rect(f.x, f.y, f.w, f.h))];
     return elbowRoute(A, B, l, obstacles);
   }
   return straightRoute(A, B, l);
@@ -45,16 +49,30 @@ function boxPrims(b: DBox): Prim[] {
     const size = Math.min(b.w, b.h), fs = b.fs || 10;
     out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: 4, stroke: 'none', fill: b.fill ?? null, sw: 0 });
     out.push({ t: 'glyph', id: b.id, x: b.x - size / 2, y: b.y - size / 2, size, d: GLYPH[b.icon], hole: GHOLE[b.icon], top: GTOP[b.icon], filled: GFILL.has(b.icon), color: stroke });
-    (b.text || '').split('\n').filter(Boolean).slice(0, 3).forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: INK, bold: b.b ?? true, anchor: 'middle' }));
+    // up to three lines under the icon; a longer name ends its third line with …
+    const nl = (b.text || '').split('\n').filter(Boolean), shown = nl.length > 3 ? [...nl.slice(0, 2), `${nl[2]}…`] : nl;
+    shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: INK, bold: b.b ?? true, anchor: 'middle' }));
     return out;
   }
   if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw });
   else if (b.shape === 'stamp') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw: 2 });
+  else if (b.shape === 'diamond' || b.shape === 'slant') {
+    const l = b.x - b.w / 2, r = b.x + b.w / 2, t = b.y - b.h / 2, d = b.y + b.h / 2, k = Math.min(b.w * 0.18, b.h * 0.6);
+    const pts = b.shape === 'diamond' ? [{ x: b.x, y: t }, { x: r, y: b.y }, { x: b.x, y: d }, { x: l, y: b.y }, { x: b.x, y: t }] : [{ x: l + k, y: t }, { x: r, y: t }, { x: r - k, y: d }, { x: l, y: d }, { x: l + k, y: t }];
+    out.push({ t: 'poly', id: b.id, pts, stroke, sw, fill: fill ?? undefined });
+  }
   // a thin bar (a waterfall, a legend key) keeps square ends: the corner never rounds more than a quarter of a side
   else out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: b.shape === 'router' ? b.h / 2.5 : Math.min(6, b.w / 4, b.h / 4), stroke, fill, sw, double: b.shape === 'router' || b.shape === 'server' || b.shape === 'switch' });
-  const lines = (b.text || '').split('\n').filter((s, _i, a) => s || a.length === 1);
   const size = b.fs || 11;
+  // the text wraps to the box's width, and lines that do not fit its height end in … (never spilling over the
+  // outline onto its neighbours); wide letters (Chinese, Japanese, Korean) count double
+  const em = (t: string) => [...t].reduce((n, ch) => n + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch) ? 1 : 0.56), 0) * size;
+  const room = Math.max(size * 3, b.w - 10);
+  const wrap = (t: string) => { const out: string[] = []; let cur = ''; for (const w of t.split(' ')) { const next = cur ? `${cur} ${w}` : w; if (em(next) <= room || !cur) cur = next; else { out.push(cur); cur = w; } } out.push(cur); return out; };
   const props = Object.entries(b.props || {}).filter(([, v]) => v).slice(0, 3).map(([k, v]) => `${k}: ${v}`);
+  let lines = (b.text || '').split('\n').filter((s, _i, a) => s || a.length === 1).flatMap(wrap);
+  const fit = Math.max(1, Math.floor((b.h - 4) / (size * 1.3)) - props.length);
+  if (lines.length > fit) { lines = lines.slice(0, fit); lines[fit - 1] = `${lines[fit - 1].replace(/.$/u, '')}…`; }
   const all = [...lines, ...props];
   const lh = size * 1.3, top = b.y - ((all.length - 1) * lh) / 2 + size * 0.35;
   all.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: top + i * lh, s, size: i < lines.length ? size : size * 0.85, color: i < lines.length ? (b.shape === 'stamp' ? stroke : INK) : '#5B6270', bold: i < lines.length && (b.b ?? true), anchor: 'middle' }));
@@ -128,7 +146,16 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
       }
       continue;
     }
-    const st = styled(l), pts = st.curved && r.pts.length === 2 ? bow(r.pts[0], r.pts[1]) : r.pts;
+    // a curved link bows gently, at most 40 pt off the line; two curved links between the same boxes bow to opposite
+    // sides (and a third further out), so they never lie on top of each other
+    let bowK = 0;
+    if (styled(l).curved) {
+      const twins = p.links.filter(x => styled(x).curved && ((x.a === l.a && x.b === l.b) || (x.a === l.b && x.b === l.a)));
+      const k = twins.findIndex(x => x.id === l.id), len = r.pts.length === 2 ? Math.hypot(r.pts[1].x - r.pts[0].x, r.pts[1].y - r.pts[0].y) : 1;
+      const base = Math.min(0.16, 80 / Math.max(1, len)) * (1 + Math.floor(k / 2) * 0.8);
+      bowK = (k % 2 ? -base : base) * (l.a === twins[0].a ? 1 : -1);   // measured the same way round for both directions
+    }
+    const st = styled(l), pts = st.curved && r.pts.length === 2 ? bow(r.pts[0], r.pts[1], bowK) : r.pts;
     const arrows = { arrowEnd: l.arrow === 'to' || l.arrow === 'both', arrowStart: l.arrow === 'from' || l.arrow === 'both' };
     if (st.double) {
       // a double line: a band in the type's colour with a white line down its middle
@@ -233,12 +260,13 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
     if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'frame') return `<foreignObject ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${Math.max(p.h, 10)}"><div xmlns="http://www.w3.org/1999/xhtml" class="ork-frame" style="width:${p.w}px;${p.fill ? `background:${p.fill};` : ''}${p.border ? `outline:0.75px solid ${p.border};` : ''}">${p.html}</div></foreignObject>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'run') return `<text ${data} x="${p.x}" y="${p.y}" font-size="${p.size}" fill="${p.color}" font-family="${esc(p.font.split('|')[0])}">${esc(p.s)}</text>`;
-    if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace" xml:space="preserve"' : ''}>${esc(p.s)}</text>`;
+    if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace"' : ''}${p.mono || /\s\s|^\s/.test(p.s) ? ' xml:space="preserve" style="white-space:pre"' : ''}>${esc(p.s)}</text>`;   // spaces kept as typed, as the PDF keeps them
     const dash = p.dash === 'dash' ? ' stroke-dasharray="6 4"' : p.dash === 'dot' ? ' stroke-dasharray="1.5 3"' : '';
     const heads = [p.arrowEnd && p.pts.length > 1 ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart && p.pts.length > 1 ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null]
       .filter(Boolean).map(h => `<path d="${polyPath(h!)}" fill="none" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`).join('');
     // a wide transparent twin makes thin lines easy to click
-    return `<path ${data} d="${polyPath(p.pts, p.smooth)}" fill="none" stroke="transparent" stroke-width="${Math.max(10, p.sw + 8)}" stroke-linecap="round"/>` +
-      `<path d="${polyPath(p.pts, p.smooth)}" fill="none" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${p.alpha ? ` stroke-opacity="${p.alpha}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
+    // a filled shape (a diamond) is clicked anywhere inside it, and its fill hides what is behind
+    return `<path ${data} d="${polyPath(p.pts, p.smooth)}" fill="${p.fill ? 'transparent' : 'none'}" stroke="transparent" stroke-width="${Math.max(10, p.sw + 8)}" stroke-linecap="round"/>` +
+      `<path d="${polyPath(p.pts, p.smooth)}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${p.alpha ? ` stroke-opacity="${p.alpha}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
   }).join('');
 }
