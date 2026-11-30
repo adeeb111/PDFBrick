@@ -11,6 +11,8 @@ export interface Book {
   /** raw input of a cell (formula text starts with "=") */
   raw(sheet: string, r: number, c: number): string;
   sheets(): string[];
+  /** How far a sheet's cells reach, for whole-column and whole-row ranges (A:A, 2:2); 2000 × 200 when not given. */
+  extent?(sheet: string): { rows: number; cols: number };
   /** true when the cell is formatted as Text: its raw input is shown as typed (00123 stays 00123) */
   text?(sheet: string, r: number, c: number): boolean;
 }
@@ -51,7 +53,7 @@ function lex(s: string): Tok[] {
   return out;
 }
 
-type Node = { k: 'lit'; v: Val } | { k: 'ref'; r: number; c: number; sheet?: string } | { k: 'range'; a: { r: number; c: number }; b: { r: number; c: number }; sheet?: string } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node } | { k: 'un'; op: string; a: Node };
+type Node = { k: 'lit'; v: Val } | { k: 'ref'; r: number; c: number; sheet?: string } | { k: 'range'; a: { r: number; c: number }; b: { r: number; c: number }; sheet?: string; whole?: 'col' | 'row' } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node } | { k: 'un'; op: string; a: Node };
 
 export function parse(src: string): Node {
   const t = lex(src); let i = 0;
@@ -76,6 +78,10 @@ export function parse(src: string): Node {
   const primary = (): Node => {
     const tk = next();
     if (!tk) throw ERR.val;
+    // whole rows (2:5) and whole columns (A:C, as names to the reader)
+    const colNo = (x: string) => [...x.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    if (tk.t === 'num' && Number.isInteger(tk.v) && (tk.v as number) >= 1 && isOp(':')) { const save = i; next(); const e = next(); if (e?.t === 'num' && Number.isInteger(e.v) && (e.v as number) >= 1) return { k: 'range', a: { r: (tk.v as number) - 1, c: 0 }, b: { r: (e.v as number) - 1, c: 0 }, whole: 'row' }; i = save; }
+    if (tk.t === 'name' && /^[A-Z]{1,3}$/i.test(tk.v) && isOp(':')) { const save = i; next(); const e = next(); if (e?.t === 'name' && /^[A-Z]{1,3}$/i.test(e.v)) return { k: 'range', a: { r: 0, c: colNo(tk.v) }, b: { r: 0, c: colNo(e.v) }, whole: 'col' }; i = save; }
     if (tk.t === 'num' || tk.t === 'str' || tk.t === 'bool') return { k: 'lit', v: tk.v };
     if (tk.t === 'err') return { k: 'lit', v: new Err(tk.v) };
     if (tk.t === 'ref') {
@@ -113,6 +119,8 @@ export function literal(raw: string): Val {
   if (/^-?(\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(t) && Number.isFinite(Number(t))) return Number(t);
   if (/^-?\d+(\.\d+)?%$/.test(t)) return Number(t.slice(0, -1)) / 100;
   if (/^(true|false)$/i.test(t)) return /^true$/i.test(t);
+  // an error value as Excel writes it (a cell kept from an .xlsx: #DIV/0!) is that error, so formulas pass it on
+  const err = Object.values(ERR).find(e => e.code === t.toUpperCase()); if (err) return err;
   // a typed date (2024-01-31, or with a time) is a date: a day number, as in Excel, so =A1+1 is the next day
   const d = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(t);
   if (d) {
@@ -165,6 +173,8 @@ export class Calc {
   private range(n: Extract<Node, { k: 'range' }>, sheet: string): Val[][] {
     const s = this.sheetName(n.sheet, sheet);
     if (s === null) throw ERR.ref;
+    // a whole column or row reaches as far as the sheet's cells do
+    if (n.whole) { const ext = this.book.extent?.(s) ?? { rows: 2000, cols: 200 }; n = n.whole === 'col' ? { ...n, a: { r: 0, c: n.a.c }, b: { r: Math.max(0, ext.rows - 1), c: n.b.c } } : { ...n, a: { r: n.a.r, c: 0 }, b: { r: n.b.r, c: Math.max(0, ext.cols - 1) } }; }
     // a range so big that reading it would freeze the app (=SUM(A1:XFD1048576)) is refused; real sheets in PDFBrick are
     // far smaller than this
     if ((Math.abs(n.a.r - n.b.r) + 1) * (Math.abs(n.a.c - n.b.c) + 1) > MAX_RANGE_CELLS) throw ERR.num;

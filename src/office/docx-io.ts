@@ -22,6 +22,22 @@ const firstFont = (f: string) => f.split(',')[0].trim().replace(/^["']|["']$/g, 
 const HEAD: Record<string, string> = { title: 'Title', subtitle: 'Subtitle', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', quote: 'Quote', intense: 'IntenseQuote', code: 'Code', nospacing: 'NoSpacing' };
 
 // ---------------------------------------------------------------- HTML → .docx
+/** Pictures Word cannot take (WebP, GIF, SVG and others) are turned into PNG first, so none is dropped. */
+export async function picturesForWord(html: string): Promise<string> {
+  if (typeof document === 'undefined' || !/<img/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  for (const img of doc.querySelectorAll('img')) {
+    const src = img.getAttribute('src') || '';
+    if (/^data:image\/(png|jpeg);base64,/.test(src)) continue;
+    try {
+      const el = new Image(); el.crossOrigin = 'anonymous'; el.src = src; await el.decode();
+      const c = document.createElement('canvas'); c.width = el.naturalWidth; c.height = el.naturalHeight;
+      c.getContext('2d')!.drawImage(el, 0, 0); img.setAttribute('src', c.toDataURL('image/png'));
+    } catch { /* a picture that cannot be read (a link that is not reachable) is left out, as before */ }
+  }
+  return doc.body.innerHTML;
+}
+
 export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; numbers?: boolean }, title: string): Uint8Array {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const links: { rid: string; url: string }[] = [];
@@ -106,25 +122,32 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   const table = (t: HTMLTableElement) => {
     const cols = Math.max(...[...t.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0)), 1);
-    const W = page.w - 2 * page.margin, cw = W / cols;
+    const W = page.w - 2 * page.margin;
+    // each column as wide as its cell on the first row says (% or px), the rest shared equally
+    const first = [...(t.rows[0]?.cells ?? [])], set: (number | null)[] = [];
+    for (const c of first) { const w = c.style.width, v = /%$/.test(w) ? (W * parseFloat(w)) / 100 : /px$/.test(w) ? parseFloat(w) * 0.75 : NaN; for (let k = 0; k < c.colSpan; k++) set.push(Number.isFinite(v) ? v / c.colSpan : null); }
+    while (set.length < cols) set.push(null);
+    const known = set.reduce<number>((a, v) => a + (v ?? 0), 0), unknown = set.filter(v => v === null).length;
+    const widths = set.map(v => v ?? Math.max(18, (W - known) / Math.max(1, unknown))), scale = W / widths.reduce((a, b) => a + b, 0);
+    const colW = widths.map(v => v * scale), spanW = (from: number, n: number) => colW.slice(from, from + n).reduce((a, b) => a + b, 0);
     const border = (c: HTMLElement) => { const b = c.style.borderTop || c.style.border; const col = hex(b.replace(/^.*?(rgb|#)/, '$1')); return b && !/none/.test(b) ? `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="${col || '000000'}"/>`).join('')}</w:tcBorders>` : ''; };
     // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
     const below: { left: number; span: number }[] = []; // per grid column: rows still covered from above
-    const cellXml = (c: HTMLTableCellElement) => `<w:tc><w:tcPr><w:tcW w:w="${TW(cw * c.colSpan)}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
-    const cont = (span: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(cw * span)}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
+    const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
+    const cont = (span: number, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, span))}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
     const rows = [...t.rows].map(tr => {
       let out = '', col = 0;
-      const take = () => { while (below[col]?.left > 0) { const b = below[col]; out += cont(b.span); b.left--; col += b.span; } };
+      const take = () => { while (below[col]?.left > 0) { const b = below[col]; out += cont(b.span, col); b.left--; col += b.span; } };
       for (const c of [...tr.cells]) {
         take();
-        out += cellXml(c);
+        out += cellXml(c, col);
         if (c.rowSpan > 1) below[col] = { left: c.rowSpan - 1, span: c.colSpan };
         col += c.colSpan;
       }
       take();
       return `<w:tr>${out}</w:tr>`;
     }).join('');
-    return `<w:tbl><w:tblPr><w:tblW w:w="${TW(W)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${Array.from({ length: cols }, () => `<w:gridCol w:w="${TW(cw)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
+    return `<w:tbl><w:tblPr><w:tblW w:w="${TW(W)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${colW.map(w => `<w:gridCol w:w="${TW(w)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
   };
   const body = blocks(doc.body) || '<w:p/>';
   const footer = page.numbers ? `<w:footerReference w:type="default" r:id="rIdFt"/>` : '';
@@ -168,6 +191,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const kid = (el: Element | null | undefined, name: string) => (el ? [...el.children].find(c => c.localName === name) ?? null : null);
   const kids = (el: Element, name: string) => [...el.children].filter(c => c.localName === name);
   const rel = new Map([...rels.getElementsByTagName('Relationship')].map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
+  // the theme's colours, for text coloured by theme (accent1, text 1…) with no colour of its own written
+  const theme = new Map<string, string>();
+  if (z['word/theme/theme1.xml']) for (const e of new DOMParser().parseFromString(new TextDecoder().decode(z['word/theme/theme1.xml']), 'application/xml').getElementsByTagName('*')) {
+    const c = e.getElementsByTagNameNS('*', 'srgbClr')[0]?.getAttribute('val') ?? e.getElementsByTagNameNS('*', 'sysClr')[0]?.getAttribute('lastClr');
+    if (c && /^(dk1|lt1|dk2|lt2|accent[1-6]|hlink|folHlink)$/.test(e.localName)) theme.set(e.localName, c);
+  }
+  const themeName = (n: string) => ({ text1: 'dk1', dark1: 'dk1', background1: 'lt1', light1: 'lt1', text2: 'dk2', dark2: 'dk2', background2: 'lt2', light2: 'lt2', hyperlink: 'hlink', followedHyperlink: 'folHlink' } as Record<string, string>)[n] ?? n;
   // numbering: numId → level → format
   const absFmt = new Map<string, string[]>();
   for (const a of byLocal(num, 'abstractNum')) absFmt.set(attr(a, 'abstractNumId')!, kids(a, 'lvl').map(l => attr(kid(l, 'numFmt'), 'val') ?? 'decimal'));
@@ -192,10 +222,12 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const rid = blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') || blip?.getAttribute('r:embed');
         const target = rid ? rel.get(rid) : null, data = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : null;
         const ext = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', 'extent')[0];
-        if (data && target && /\.(png|jpe?g)$/i.test(target)) {
+        // pictures a browser shows (PNG, JPEG, GIF, WebP, BMP); EMF and WMF drawings cannot be shown and are left out
+        const kind = target ? (/\.png$/i.test(target) ? 'png' : /\.jpe?g$/i.test(target) ? 'jpeg' : /\.gif$/i.test(target) ? 'gif' : /\.webp$/i.test(target) ? 'webp' : /\.bmp$/i.test(target) ? 'bmp' : '') : '';
+        if (data && target && kind) {
           let b = ''; for (let i = 0; i < data.length; i += 32768) b += String.fromCharCode(...data.subarray(i, i + 32768));
           const w = ext ? Number(ext.getAttribute('cx')) / 12700 : 0;
-          s += `<img src="data:image/${/png$/i.test(target) ? 'png' : 'jpeg'};base64,${btoa(b)}"${w ? ` style="width:${Math.round(w)}px"` : ''}>`;
+          s += `<img src="data:image/${kind};base64,${btoa(b)}"${w ? ` style="width:${Math.round(w)}px"` : ''}>`;
         }
       }
     }
@@ -204,7 +236,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const font = attr(kid(pr, 'rFonts'), 'ascii') ?? attr(kid(pr, 'rFonts'), 'hAnsi');
     if (font) st.push(`font-family:"${font}", "Noto Sans", "Noto Sans Bengali", "Noto Sans Arabic", "Noto Sans Devanagari"`);
     const sz = attr(kid(pr, 'sz'), 'val'); if (sz) st.push(`font-size:${Number(sz) / 2}px`);
-    const col = attr(kid(pr, 'color'), 'val'); if (col && col !== 'auto') st.push(`color:#${col}`);
+    const cEl = kid(pr, 'color'), tc = attr(cEl, 'themeColor'), col0 = attr(cEl, 'val');
+    const col = col0 && col0 !== 'auto' ? col0 : tc ? theme.get(themeName(tc)) : null; if (col) st.push(`color:#${col}`);
     const hl = attr(kid(pr, 'highlight'), 'val'), shd = attr(kid(pr, 'shd'), 'fill');
     if (hl && HL[hl]) st.push(`background-color:${HL[hl]}`); else if (shd && shd !== 'auto') st.push(`background-color:#${shd}`);
     const on = (n: string) => { const e = kid(pr, n); return !!e && attr(e, 'val') !== '0' && attr(e, 'val') !== 'false'; };
@@ -251,10 +284,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     // cells merged down (vMerge): the first carries a rowspan, so the rows below keep their columns
     const trs = kids(t, 'tr'), at = trs.map(tr => { let col = 0; return kids(tr, 'tc').map(tc => { const pr = kid(tc, 'tcPr'), span = Number(attr(kid(pr, 'gridSpan'), 'val') ?? 1), vm = kid(pr, 'vMerge'); const o = { tc, pr, col, span, cont: !!vm && attr(vm, 'val') !== 'restart' }; col += span; return o; }); });
     const down = (ri: number, col: number) => { let n = 1; while (at[ri + n]?.some(c => c.col === col && c.cont)) n++; return n; };
+    // the column widths Word set (tblGrid), as shares of the table on its first row, so narrow columns stay narrow
+    const tg = kid(t, 'tblGrid'), grid = (tg ? kids(tg, 'gridCol') : []).map(g => Number(attr(g, 'w')) || 0), gsum = grid.reduce((a, b) => a + b, 0);
+    const widthOf = (col: number, span: number) => (gsum ? `;width:${+((grid.slice(col, col + span).reduce((a, b) => a + b, 0) / gsum) * 100).toFixed(2)}%` : '');
     return `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       const fill = attr(kid(pr, 'shd'), 'fill'), rs = kid(pr, 'vMerge') ? down(ri, col) : 1;
-      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}">${bodyHtml(tc)}</td>`;
+      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
   const bodyHtml = (parent: Element): string => {

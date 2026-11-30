@@ -1,3 +1,4 @@
+import { newSheet, key } from './sheet-io';
 // JSON into rows and columns for Sheets: a list of records becomes one row each, with nested
 // fields as dotted column names (interfaces.0.name). Anything else becomes key / value rows.
 
@@ -21,6 +22,20 @@ function parseExact(text: string): J {
   return JSON.parse(text, (_k, v, ctx?: { source?: string }) => (typeof v === 'number' && !Number.isSafeInteger(v) && ctx?.source && /^-?\d+$/.test(ctx.source) ? ctx.source : v));
 }
 
+/** Rows as a sheet: a whole number too long to keep exactly, a value written with leading zeros and text that
+ *  starts with = are kept as text (never read as a number or run as a formula). */
+export function jsonSheet(rows: string[][], name: string) {
+  const s = newSheet(name.slice(0, 31) || 'Sheet1');
+  rows.forEach((r, ri) => r.forEach((v, ci) => {
+    if (v === '') return;
+    s.cells.set(key(ri, ci), v);
+    if (/^=/.test(v) || (/^-?\d{16,}$/.test(v) && !Number.isSafeInteger(Number(v))) || /^0\d+$/.test(v)) s.styles.set(key(ri, ci), { fmt: 'text' });
+    if (ri === 0) s.styles.set(key(0, ci), { ...s.styles.get(key(0, ci)), b: true });
+  }));
+  s.freeze = true;
+  return s;
+}
+
 /** The table for a JSON text: header row first. Throws a plain message when it is not JSON. */
 export function jsonRows(text: string): string[][] {
   let v: J;
@@ -41,6 +56,13 @@ export function jsonRows(text: string): string[][] {
     for (const r of recs) for (const k of r.keys()) if (!cols.includes(k)) cols.push(k);
     if (meta) for (const [k, x] of meta) { const c = cols.includes(k) ? `${k} (outside the list)` : k; cols.push(c); recs.forEach(r => r.set(c, x)); }
     return [cols, ...recs.map(r => cols.map(c => r.get(c) ?? ''))];
+  }
+  // a list of lists ([[1, 2], [3, 4]]) is a grid; a first row of words is its header
+  if (Array.isArray(v) && v.length && v.every(x => Array.isArray(x) && x.every(y => !isObj(y) && !Array.isArray(y)))) {
+    const rows = (v as J[][]).map(r => r.map(cell)), width = Math.max(...rows.map(r => r.length));
+    const head = (v[0] as J[]).every(x => typeof x === 'string' && x.trim() !== '' && isNaN(Number(x)));
+    const pad = (r: string[]) => [...r, ...Array(width - r.length).fill('')];
+    return head ? rows.map(pad) : [Array.from({ length: width }, (_, i) => `Column ${i + 1}`), ...rows.map(pad)];
   }
   if (Array.isArray(v)) return [['value'], ...v.map(x => [cell(x)])];
   if (isObj(v)) {

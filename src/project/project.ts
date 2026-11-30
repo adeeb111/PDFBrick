@@ -7,7 +7,7 @@ import { controller, state, refresh } from '../app/state';
 import { toast, download, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import type { DPage, LiveRef } from '../draw/model';
-import { bookToJson, bookFromJson, key, type Sheet } from '../office/sheet-io';
+import { bookToJson, bookFromJson, key, used, type Sheet } from '../office/sheet-io';
 
 export interface Workbook { id: string; name: string; book: Sheet[] }
 export interface Project {
@@ -115,7 +115,7 @@ async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string 
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show, cellFmt } = await import('../office/formula');
-  const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '');
   if (!ref.chart) return { text: cell(ref.range.r, ref.range.c) };
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);

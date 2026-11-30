@@ -6,6 +6,7 @@ import { htmlToDocx, docxToHtml } from '../src/office/docx-io';
 import { slidesToPptx, pptxToSlides } from '../src/office/pptx-io';
 import { newSheet, key, readXlsx, writeXlsx } from '../src/office/sheet-io';
 import { emptyPage } from '../src/draw/model';
+import { unzipSync } from 'fflate';
 
 const textOf = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
 
@@ -106,5 +107,24 @@ describe('Word merged rows back in', () => {
     const d = textOf(docxToHtml(htmlToDocx('<table><tr><td rowspan="2">A</td><td>B</td></tr><tr><td>C</td></tr></table>', { w: 595, h: 842, margin: 72 }, 'D')).html);
     expect(d.querySelector('td')?.getAttribute('rowspan')).toBe('2');
     expect(d.querySelectorAll('tr')[1].querySelectorAll('td').length).toBe(1);
+  });
+});
+
+describe('PowerPoint tables in text frames', () => {
+  it('a table in a frame goes out as a real table with its cell formatting', () => {
+    const s = emptyPage();
+    s.frames.push({ id: 'TF:1', x: 60, y: 80, w: 400, h: 100, html: '<p>Before</p><table><tr><th>Name</th><td style="color:#c0392b;background-color:#eef1f5;width:25%">Red</td></tr><tr><td colspan="2" style="text-align:center">Wide</td></tr></table>' });
+    const bytes = slidesToPptx([s], { w: 960, h: 540 }, 'Deck');
+    const xml = new TextDecoder().decode(unzipSync(bytes)['ppt/slides/slide1.xml']);
+    expect(xml).toContain('<a:tbl>');
+    expect(xml).toContain('Before');
+    expect(xml).not.toMatch(/Name {3}Red/);
+    expect(xml).toMatch(/<a:rPr[^>]* b="1"[^>]*>(<[^>]+>)*<a:t>Name/);
+    expect(xml).toContain('val="C0392B"');
+    expect(xml).toContain('val="EEF1F5"');
+    expect(xml).toContain('gridSpan="2"');
+    expect(xml).toContain('algn="ctr"');
+    const back = pptxToSlides(bytes).slides[0];
+    expect(back.frames.some(f => f.html.includes('<table') && f.html.includes('Wide'))).toBe(true);
   });
 });
