@@ -44,7 +44,7 @@ export async function openCapture(f: { name: string; bytes: Uint8Array }) {
     const { applyPrefs, savePrefs } = await import('../ui/settings');
     state.prefs = { ...state.prefs, packNetwork: 'on' };
     applyPrefs(state.prefs); savePrefs(state.prefs);
-    toast('Turned on the Network engineering pack for packet captures. Settings ▸ Packs turns it off.');
+    toast('Turned on the Network engineering pack for packet captures. Settings ▸ Packs for your work turns it off.');
   }
   if (cap) cap.query = query;
   try { cap = read(f.name, f.bytes); }

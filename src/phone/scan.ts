@@ -139,7 +139,7 @@ export async function openScanner() {
     if (look) { shots[cur].look = look; draw(); }
     if (page) { cur = Number(page); draw(); }
     if (a === 'close') close();
-    if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; toast(`The page will be turned ${shots[cur].turn * 90}°.`); }
+    if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(`The page will be turned ${shots[cur].turn * 90}°.`); }
     if (a === 'del') { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
     if (a === 'more') { for (const f of await pickPhotos()) try { shots.push(await load(f)); } catch { /* skip */ } cur = shots.length - 1; draw(); }
     if (a === 'make') {

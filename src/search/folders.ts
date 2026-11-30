@@ -101,7 +101,7 @@ export async function openFolderSearch() {
   panel = document.createElement('div');
   panel.className = 'dialog-wrap'; panel.innerHTML = `<div class="dialog wide fsearch" role="dialog" aria-modal="true" aria-label="Search folders">
     <div class="fs-head"><h2>Search folders</h2><div class="spacer"></div><button class="iconbtn press" data-x aria-label="Close (Esc)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div class="fs-row"><input class="fs-q" placeholder="192.168.1.1" aria-label="Find"><label class="chk"><input type="checkbox" data-o="regex"> Pattern</label><label class="chk"><input type="checkbox" data-o="case"> Match case</label></div>
+    <div class="fs-row"><input class="fs-q" placeholder="Words, a name or a number to find" aria-label="Find"><label class="chk"><input type="checkbox" data-o="regex"> Pattern</label><label class="chk"><input type="checkbox" data-o="case"> Match case</label></div>
     <div class="fs-folders"></div>
     <p class="hint fs-status" aria-live="polite"></p>
     <div class="fs-results" role="list"></div></div>`;

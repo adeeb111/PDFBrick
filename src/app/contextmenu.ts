@@ -110,6 +110,8 @@ function open(e: MouseEvent) {
   // the browser's own menu stays where people expect it: links and pictures in help pages
   if (target.closest('a[href], [data-native-menu]')) return;
   const list = items(target);
+  // nothing of ours to offer: the browser's own menu shows (the desktop app keeps its window menu-free)
+  if (!list.length && !('__TAURI_INTERNALS__' in window)) { close(); return; }
   e.preventDefault();
   close();
   if (!list.length) return;

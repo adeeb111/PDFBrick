@@ -108,7 +108,7 @@ export async function turnOn(pack: keyof Prefs) {
   state.prefs = { ...state.prefs, [pack]: 'on' };
   applyPrefs(state.prefs); savePrefs(state.prefs);
   const name = (PACK_NAMES as Record<string, string>)[pack] ?? 'the';
-  setTimeout(() => toast(`Turned on the ${name} pack for this kind of file. Settings ▸ Packs turns it off.`), 600);
+  setTimeout(() => toast(`Turned on the ${name} pack for this kind of file. Settings ▸ Packs for your work turns it off.`), 600);
 }
 
 async function sheet(name: string, rows: P.Rows, what: string, count = rows.length - 1) {

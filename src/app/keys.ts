@@ -47,9 +47,11 @@ export function wireKeys() {
     if (e.key === 'Alt') { altAlone = !e.repeat; e.preventDefault(); return; }
     altAlone = false;
     if (!tips) return;
-    e.preventDefault(); e.stopPropagation();
     const el = map.get(e.key.toUpperCase());
     hideTips();
+    // a key that is not a key tip goes on to wherever it was meant for (Escape just closes the tips)
+    if (!el && e.key !== 'Escape') return;
+    e.preventDefault(); e.stopPropagation();
     if (el) { if (el.matches('input')) el.focus(); else el.click(); }
   }, true);
   addEventListener('keyup', e => {

@@ -5,8 +5,8 @@
 // No imports from the app's state: full-screen views import backCrumb, and must stay light to load.
 import type { Workspace } from './state';
 
-/** The full-screen views, newest last in the page. */
-const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact';
+/** The full-screen views and open dialogs, newest last in the page: Back closes (cancels) these first. */
+const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact, .dialog-wrap';
 /** Their own close buttons, which Back presses (so unsaved-work questions still come first). */
 const CLOSE = '[data-c="close"], [data-a="close"], [data-close], [data-x]';
 const MAX = 50;

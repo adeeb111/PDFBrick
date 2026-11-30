@@ -17,6 +17,7 @@ import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable }
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
   TEMPLATES, template, exportSvg, exportDrawio, drawnBounds, anchorOf, tableSize, type Clip, type Fmt, type TemplateId,
+  allItems,
 } from '../draw/features';
 import { present } from './present';
 import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geometry';
@@ -268,7 +269,8 @@ function hitBox(p: DPage, pt: Pt): DBox | undefined {
 
 function wirePointer() {
   // Keep focus where the tool put it (the text being typed), not on the canvas behind it.
-  svg.addEventListener('mousedown', e => e.preventDefault());
+  // (no text selection on the canvas; the canvas itself takes focus, so Tab and the arrows work after a click)
+  svg.addEventListener('mousedown', e => { e.preventDefault(); $('.drawstage', root)?.focus({ preventScroll: true }); });
   // A pen near the screen hovers before it touches; remember when, for palm rejection.
   svg.addEventListener('pointermove', e => { if (e.pointerType === 'pen') penAt = e.timeStamp; }, { passive: true });
   svg.addEventListener('pointerdown', e => {
@@ -893,6 +895,8 @@ function onKey(e: KeyboardEvent) {
   }
   if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
   if (!mod && !typing && e.key.toLowerCase() === 'p') { e.preventDefault(); setTool('device'); return; }
+  // a letter typed while a Draw menu is open is for the menu, not a tool change
+  if (document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
   const t = TOOLS.find(x => x.key === e.key.toLowerCase());
   if (t) { e.preventDefault(); setTool(t.id); }
   if (e.key === '[') ui.width = Math.max(1, ui.width - 1);
@@ -989,6 +993,7 @@ function panel() {
       <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : ui.tool === 'paint' ? (ui.fmt ? 'Click items to paint the picked-up format on. Locked items are skipped. Esc stops.' : 'Click an item to pick up its format.') : 'Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, K wireless, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.'}</p></section>`;
   }
   const dirty = drawings.isDirty(docId());
+  const hasArt = [...drawings.allPages(docId()).values()].some(p => allItems(p).length > 0);
   el.innerHTML = `${props}
     <section><h2>Layers</h2>
       <label class="layer"><input type="checkbox" data-layer="drawing" ${ui.showDrawing ? 'checked' : ''}> Drawing</label>
@@ -997,7 +1002,7 @@ function panel() {
     <section><h2>When saving</h2>
       <div class="seg" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" aria-checked="${ui.mode === 'editable'}">Keep editable</button><button role="radio" data-mode="flatten" aria-checked="${ui.mode === 'flatten'}">Flatten into page</button></div>
       <p class="hint">${ui.mode === 'editable' ? 'Other PDF readers show the drawing as normal vector art; PDFBrick can reopen and change it.' : 'The drawing becomes part of the page for good and can no longer be edited.'}</p>
-      <button class="primary press" data-savedraw ${dirty || ui.mode === 'flatten' ? '' : 'disabled'}>${dirty ? 'Put drawing into the PDF' : 'Drawing is in the PDF'}</button></section>`;
+      <button class="primary press" data-savedraw ${dirty || (ui.mode === 'flatten' && hasArt) ? '' : 'disabled'}>${dirty ? 'Put drawing into the PDF' : ui.mode === 'flatten' && hasArt ? 'Flatten the drawing into the page' : 'Drawing is in the PDF'}</button></section>`;
 }
 
 function wirePanel() {
