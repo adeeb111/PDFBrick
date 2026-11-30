@@ -11,37 +11,44 @@ import { wireHints } from './ui/hint';
 
 document.documentElement.dataset.web = String(!('__TAURI_INTERNALS__' in window));
 applyPrefs(state.prefs);
-// started with a file (double-click, Open with): show that it is opening instead of the start screen
-const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
-if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));
-wireController();
-mountShell(document.getElementById('app')!);
-wireKeys();
-wireContextMenu();
-wireHints();
-// Tab stays inside an open dialog, so keyboard focus never wanders onto the page behind it
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Tab') return;
-  const wraps = document.querySelectorAll<HTMLElement>('.dialog-wrap'), top = wraps[wraps.length - 1];
-  if (!top) return;
-  const f = [...top.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !(x as HTMLButtonElement).disabled && x.offsetParent !== null);
-  if (!f.length) return;
-  const first = f[0], last = f[f.length - 1], at = document.activeElement as HTMLElement | null;
-  if (!top.contains(at)) { e.preventDefault(); first.focus(); }
-  else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
-}, true);
-// links inside documents (kept from Word or Markdown) are never followed: the app would leave itself. The page's own
-// link layer (href="#") does its own thing.
-document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#') e.preventDefault(); }, true);
-// watched folders keep running in the desktop app whenever PDFBrick is open
-if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
-void checkRecovery();
-// a link from the website's tool grid (app/#tool=merge) opens that tool
-void import('./app/deeplink').then(m => m.openFromLink());
-addEventListener('hashchange', () => void import('./app/deeplink').then(m => m.openFromLink()));
+// pdfbrick.exe run TOOL …: no window to see, only the job (app/cli.ts); the documents and their renderer still work
+const cliJob = (window as unknown as { __PDFBRICK_CLI__?: import('./app/cli').CliJob }).__PDFBRICK_CLI__;
+if (cliJob) { wireController(); void import('./app/cli').then(m => m.runCli(cliJob)); }
+else startApp();
 
-// PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).
-if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && (location.protocol === 'https:' || (import.meta.env.PROD && location.hostname === 'localhost'))) {
-  addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}));
+function startApp() {
+  // started with a file (double-click, Open with): show that it is opening instead of the start screen
+  const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
+  if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));
+  wireController();
+  mountShell(document.getElementById('app')!);
+  wireKeys();
+  wireContextMenu();
+  wireHints();
+  // Tab stays inside an open dialog, so keyboard focus never wanders onto the page behind it
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const wraps = document.querySelectorAll<HTMLElement>('.dialog-wrap'), top = wraps[wraps.length - 1];
+    if (!top) return;
+    const f = [...top.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !(x as HTMLButtonElement).disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], at = document.activeElement as HTMLElement | null;
+    if (!top.contains(at)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+  }, true);
+  // links inside documents (kept from Word or Markdown) are never followed: the app would leave itself. The page's own
+  // link layer (href="#") does its own thing.
+  document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#') e.preventDefault(); }, true);
+  // watched folders keep running in the desktop app whenever PDFBrick is open
+  if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
+  void checkRecovery();
+  // a link from the website's tool grid (app/#tool=merge) opens that tool
+  void import('./app/deeplink').then(m => m.openFromLink());
+  addEventListener('hashchange', () => void import('./app/deeplink').then(m => m.openFromLink()));
+
+  // PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).
+  if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && (location.protocol === 'https:' || (import.meta.env.PROD && location.hostname === 'localhost'))) {
+    addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  }
 }
