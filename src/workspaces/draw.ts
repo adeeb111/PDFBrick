@@ -64,8 +64,11 @@ const pageIndex = () => state.currentPage;
 const page = (): DPage => drawings.page(docId(), pageIndex());
 const change = (fn: (p: DPage) => void) => drawings.change(docId(), pageIndex(), fn);
 
+// what was selected belongs to the document it was selected in
+let drawnDoc: string | null = null;
 export function mountDraw(el: HTMLElement) {
   root = el;
+  if (state.activeDoc !== drawnDoc) { ui.sel.clear(); drawnDoc = state.activeDoc; }
   if (!state.activeDoc) {
     el.innerHTML = `<div class="empty"><div class="drop"><h1>Draw</h1><p>Open a PDF to draw on its pages, or start a blank drawing.</p>
       <button class="primary press" data-blank>New blank drawing</button></div></div>`;
@@ -860,6 +863,14 @@ function toggleMenu(name: string, btn: HTMLElement) {
     m.style.left = `${Math.round(Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)))}px`;
   }
   if (open) m.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  // arrow keys, Home and End move through the menu; Esc closes it and goes back to its button
+  m.onkeydown = e => {
+    const items = [...m.querySelectorAll<HTMLElement>('button:not(:disabled), [role="menuitem"]')].filter(x => x.offsetParent !== null);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const go = (i: number) => { e.preventDefault(); e.stopPropagation(); items[(i + items.length) % items.length]?.focus(); };
+    if (e.key === 'ArrowDown') go(at + 1); else if (e.key === 'ArrowUp') go(at - 1); else if (e.key === 'Home') go(0); else if (e.key === 'End') go(items.length - 1);
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenus(); btn.focus(); }
+  };
 }
 function closeMenus() {
   root?.querySelectorAll<HTMLElement>('.menu').forEach(m => (m.hidden = true));
@@ -1095,7 +1106,8 @@ function navLists() {
   const sh = root?.querySelector<HTMLElement>('[data-sheets]'), st = root?.querySelector<HTMLElement>('[data-states]');
   if (!sh || !st || !state.activeDoc) return;
   const n = controller.current(docId()).pageCount;
-  sh.innerHTML = Array.from({ length: Math.min(n, 200) }, (_, i) => `<li><button data-sheet="${i}" aria-current="${i === pageIndex()}" title="Click to open; double-click to rename">${esc(sheetName(i))}</button></li>`).join('');
+  // the first 200 sheets are listed; more are said, and reached with the page arrows
+  sh.innerHTML = Array.from({ length: Math.min(n, 200) }, (_, i) => `<li><button data-sheet="${i}" aria-current="${i === pageIndex()}" title="Click to open; double-click to rename">${esc(sheetName(i))}</button></li>`).join('') + (n > 200 ? `<li class="hint">${n - 200} more pages: use the page arrows</li>` : '');
   const list = drawings.states(docId());
   st.innerHTML = list.length ? [...list].reverse().map(x => `<li><div class="st-thumb">${stateThumb(x.pages)}</div><div class="st-meta"><b title="${esc(x.label)}">${esc(x.label)}</b><small>${new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
       <span><button class="lnk" data-use="${x.id}" title="Make the drawing as it was in this state (Ctrl+Z undoes it)">Use</button><button class="lnk dn-del" data-sdel="${x.id}" aria-label="Delete this state">Delete</button></span></div></li>`).join('')

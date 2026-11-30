@@ -1,7 +1,7 @@
 // Sign: draw a signature with a finger, pen or mouse (or reuse the saved one) and place it on the
 // page in view. It lands as a picture in Draw, where it can be moved and resized.
 import { toast } from './dom';
-import { state, controller, refresh } from './state';
+import { state, controller, refresh, renderer } from './state';
 import { drawings } from '../draw/store';
 
 const KEY = 'pdfbrick.signature';
@@ -53,11 +53,15 @@ export function openSign() {
     g.fillStyle = '#1B2A6B'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, c.width / 2, c.height / 2);
   });
   const close = () => wrap.remove();
-  const place = (sig: { src: string; w: number; h: number }) => {
-    const page = state.currentPage, n = controller.current(id).pageCount;
+  const place = async (sig: { src: string; w: number; h: number }) => {
+    const page = state.currentPage, rev = controller.current(id), n = rev.pageCount;
     if (page >= n) return;
-    const w = 150, h = (sig.h / sig.w) * w;
-    drawings.change(id, page, q => { q.pics.push({ id: `DI:${Date.now().toString(36)}`, x: 300 - w / 2, y: 640, w, h, src: sig.src }); });
+    // in the lower part of the page, centred, and always on it (a small or wide page included)
+    let pw = 595, ph = 842;
+    try { const sz = (await renderer.sync(id, rev.id, rev.bytes)).doc.pages[page]?.size; if (sz) { pw = sz.width; ph = sz.height; } } catch { /* A4 */ }
+    const w = Math.min(150, pw * 0.4), h = (sig.h / sig.w) * w;
+    const x = Math.max(8, pw / 2 - w / 2), y = Math.max(8, Math.min(ph - h - 24, ph * 0.76));
+    drawings.change(id, page, q => { q.pics.push({ id: `DI:${Date.now().toString(36)}`, x, y, w, h, src: sig.src }); });
     close();
     state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc');
     toast('Signature placed. Drag it where it belongs and pull a corner to size it, then save.');
@@ -66,12 +70,12 @@ export function openSign() {
     const t = e.target as HTMLElement;
     if (t.closest('[data-x]') || e.target === wrap) close();
     if (t.closest('[data-clear]')) { g.clearRect(0, 0, c.width, c.height); wrap.querySelector<HTMLInputElement>('[data-type]')!.value = ''; }
-    if (t.closest('[data-saved]') && saved) place(saved);
+    if (t.closest('[data-saved]') && saved) void place(saved);
     if (t.closest('[data-place]')) {
       const sig = trimmed(c);
       if (!sig) { toast('Sign in the box first.'); return; }
       if (wrap.querySelector<HTMLInputElement>('[data-keep]')!.checked) try { localStorage.setItem(KEY, JSON.stringify(sig)); } catch { /* not fatal */ }
-      place(sig);
+      void place(sig);
     }
   });
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });

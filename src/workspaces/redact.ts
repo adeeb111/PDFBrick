@@ -81,7 +81,8 @@ export async function openRedact() {
       if (!re && !q) { toast('Type the words to find, or pick a pattern.'); return; }
       const strings = new Set<string>();
       if (re) for (let i = 0; i < rev.pageCount; i++) for (const m of (await renderer.pageText(key, i)).matchAll(re)) strings.add(m[0].trim());
-      else strings.add(q);
+      // words typed count too, beside the pattern chosen
+      if (q) strings.add(q);
       let n = 0;
       for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) for (const rc of hit.rects) { add(hit.pageIndex, { x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 }); n++; }
       toast(n ? `Marked ${n} place${n === 1 ? '' : 's'}. Check each page before you redact.` : 'Nothing found.');

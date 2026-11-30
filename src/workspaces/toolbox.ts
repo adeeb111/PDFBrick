@@ -42,10 +42,16 @@ export function mountToolbox(el: HTMLElement) {
     if (fav) {
       const id = fav.dataset.fav!;
       state.favourites = state.favourites.includes(id) ? state.favourites.filter(x => x !== id) : [...state.favourites, id];
-      saveUi(); renderSections(); return;
+      // the list is drawn again; the star that was pressed keeps the focus, and the page keeps its place
+      const sc = root.scrollTop, which = fav.closest<HTMLElement>('[data-tool]')?.dataset.tool;
+      saveUi(); renderSections();
+      root.scrollTop = sc;
+      root.querySelector<HTMLElement>(`[data-tool="${CSS.escape(which ?? '')}"] [data-fav], [data-fav="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      return;
     }
     const tile = el.closest<HTMLElement>('[data-tool]');
-    if (tile) void runTool(tile.dataset.tool!).then(() => refresh('workspace'));
+    // the toolbox is drawn again only when the tool took you elsewhere; staying in Tools keeps the scroll and focus
+    if (tile) { const was = state.workspace; void runTool(tile.dataset.tool!).then(() => { if (state.workspace !== was) refresh('workspace'); }); }
   });
 }
 

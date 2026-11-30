@@ -9,7 +9,14 @@ type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
 /** `keep`: the strip stays after the step, for finishing touches done one after another. */
 interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean }
 
-const closed = new Set<string>();
+// a strip closed for a file stays closed for that file next time too (kept by file name, the last 200)
+const CLOSED = 'pdfbrick.next.closed';
+const closedNames = (): string[] => { try { const v = JSON.parse(localStorage.getItem(CLOSED) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const nameOf = (id: string) => { try { return controller.get(id).name; } catch { return id; } };
+const closed = {
+  has: (id: string) => closedNames().includes(nameOf(id)) || closedNames().includes(id),
+  add: (id: string) => { const n = nameOf(id); try { localStorage.setItem(CLOSED, JSON.stringify([...closedNames().filter(x => x !== n), n].slice(-200))); } catch { /* this session only */ } },
+};
 const kinds = new Map<string, Kind>();
 const isOff = () => state.prefs.suggestions === 'off';
 
@@ -62,7 +69,13 @@ async function kindOf(id: string): Promise<Kind> {
   else {
     // a page with no text of its own (just a picture of one) is a scan
     // the renderer may not have this file yet (just opened): load it first, or every new file looks like a scan
-    try { const rev = controller.current(id); await renderer.sync(id, rev.id, rev.bytes); if ((await renderer.pageText(id, 0)).trim().length < 20 && controller.current(id).pageCount <= 50) kind = 'scan'; } catch { /* keep pdf */ }
+    // (the first three pages are looked at, whatever the length: a long scan is still a scan)
+    try {
+      const rev = controller.current(id); await renderer.sync(id, rev.id, rev.bytes);
+      const look = Math.min(3, rev.pageCount);
+      let bare = 0; for (let i = 0; i < look; i++) if ((await renderer.pageText(id, i)).trim().length < 20) bare++;
+      if (look && bare === look) kind = 'scan';
+    } catch { /* keep pdf */ }
   }
   kinds.set(id, kind);
   return kind;

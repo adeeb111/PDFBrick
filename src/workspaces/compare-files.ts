@@ -7,6 +7,11 @@ import { lineRows, tally, MAX_LINES, type Row, type Options } from '../inspect/l
 interface Src { name: string; bytes: Uint8Array; lines: string[]; cut: string[]; drawing: boolean }
 const MAX_FILES = 6, CONTEXT = 3;
 let files: Src[] = [];
+let stepper: { body: HTMLElement; step: (d: number) => void } | null = null;
+document.addEventListener('keydown', e => {
+  if (e.key !== 'F7' || !stepper || !stepper.body.isConnected) return;
+  e.preventDefault(); stepper.step(e.shiftKey ? -1 : 1);
+});
 let base = 0, pick = 1, at = -1;
 const opts: Options = { ignoreSpace: false, ignoreCase: false };
 const expanded = new Set<number>();
@@ -146,7 +151,8 @@ function view(body: HTMLElement) {
     row?.classList.add('cur'); row?.scrollIntoView({ block: 'center' });
   };
   body.querySelectorAll<HTMLElement>('[data-step]').forEach(b => (b.onclick = () => step(Number(b.dataset.step))));
-  body.onkeydown = e => { if (e.key === 'F7') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } };
+  // F7 steps through the changes wherever the focus is, while the comparison is on screen
+  stepper = { body, step };
 }
 
 /** Everything left out of the comparison, in words: lines or values cut short, and files too long to match line by line. */
