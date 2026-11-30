@@ -12,6 +12,7 @@ import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
 import { mountStart } from './start';
+import { ask } from './form';
 import { applyPrefs, savePrefs, isDark, PACKS } from '../ui/settings';
 import { VIEWS, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
@@ -171,8 +172,21 @@ export function mountShell(app: HTMLElement) {
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
   });
 
-  window.addEventListener('beforeunload', e => {
-    if (controller.list().some(d => controller.isDirty(d.id) || drawings.isDirty(d.id))) e.preventDefault();
+  // Unsaved work. In a browser, the browser's own "Leave site?" warning. In the desktop app that warning cannot show, and a
+  // reload (F5) then waited for it forever with the page frozen; closing the window did not ask at all. There, closing
+  // asks in PDFBrick's own window, and a reload goes ahead (crash recovery offers the unsaved files back).
+  const unsaved = () => controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
+  void import('./native').then(n => {
+    if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length) e.preventDefault(); }); return; }
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+      const w = getCurrentWindow();
+      void w.onCloseRequested(async e => {
+        const list = unsaved(); if (!list.length) return;
+        e.preventDefault();
+        const what = list.length === 1 ? `${list[0].name} has` : `${list.length} files have`;
+        if (await ask(`${what} unsaved changes. Close PDFBrick anyway?`, 'Close without saving')) await w.destroy();
+      });
+    });
   });
 
   onRefresh(parts => {
