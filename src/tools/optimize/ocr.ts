@@ -24,6 +24,8 @@ export async function run(ctx: ToolContext) {
   catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. Nothing was changed.'); return; } throw e; }
   pg.done();
   const n = [...found.values()].reduce((a, w) => a + w.length, 0);
+  // no page read at all: each already had text and was skipped (a scan app's own text layer, as Adobe Scan adds)
+  if (!found.size && v.skip) { ctx.toast('These pages already have text, so none was read again. To read them anyway, untick "Skip pages that already have any text".'); return; }
   if (!n) { ctx.toast('No text was found on those pages.'); return; }
   // pages are counted where words were found; the rest are said apart
   const withWords = [...found.values()].filter(w => w.length).length, none = found.size - withWords;
