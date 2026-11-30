@@ -85,7 +85,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       if (k.pts.length < 2) continue;
       const xs = k.pts.map(q => q[0]), ys = k.pts.map(q => q[1]), X = Math.min(...xs), Y = Math.min(...ys), W = Math.max(1, Math.max(...xs) - X), H = Math.max(1, Math.max(...ys) - Y);
       const path = k.pts.map((q, j) => `<a:${j ? 'lnTo' : 'moveTo'}><a:pt x="${EMU(q[0] - X)}" y="${EMU(q[1] - Y)}"/></a:${j ? 'lnTo' : 'moveTo'}>`).join('');
-      sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Ink"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(X, Y, W, H)}<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${EMU(W)}" h="${EMU(H)}" fill="none">${path}</a:path></a:pathLst></a:custGeom><a:noFill/><a:ln w="${EMU(k.kind === 'hl' ? 12 : (k.pts[0][2] || 2))}" cap="rnd"><a:solidFill><a:srgbClr val="${hex6(k.col)}">${k.kind === 'hl' ? '<a:alpha val="35000"/>' : ''}</a:srgbClr></a:solidFill><a:round/></a:ln></p:spPr></p:sp>`;
+      sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Ink"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(X, Y, W, H)}<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${EMU(W)}" h="${EMU(H)}" fill="none">${path}</a:path></a:pathLst></a:custGeom><a:noFill/><a:ln w="${EMU(k.kind === 'hl' ? 12 : (k.pts[0][2] || 2))}" cap="rnd"><a:solidFill><a:srgbClr val="${hex6(k.col)}">${k.kind === 'hl' ? '<a:alpha val="35000"/>' : ''}</a:srgbClr></a:solidFill><a:round/>${k.kind === 'arrow' ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></p:spPr></p:sp>`;
     }
     files[`ppt/slides/slide${i + 1}.xml`] = `${XML}<p:sld ${NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${sp}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
     files[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`;
@@ -132,12 +132,13 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   for (const rid of ids) {
     // a slide listed but missing from the file is counted, not silently dropped or shown blank
     const target = pr.get(rid ?? ''); if (!target) { missing++; continue; }
-    const path = `ppt/${target.replace(/^\.?\//, '')}`;
+    // a target written from the package root (/ppt/slides/slide1.xml) is already a full path
+    const path = target.startsWith('/') ? target.slice(1) : `ppt/${target.replace(/^\.\//, '')}`;
     if (!z[path]) { missing++; continue; }
     const s = xml(path);
     const rels = relMap(xml(path.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels')));
     const page = emptyPage();
-    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; if (!d || !/\.(png|jpe?g)$/i.test(p)) return null; let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${/png$/i.test(p) ? 'png' : 'jpeg'};base64,${btoa(b)}`; };
+    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; if (!d || !/\.(png|jpe?g)$/i.test(p)) return null; let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${/png$/i.test(p) ? 'png' : 'jpeg'};base64,${btoa(b)}`; };
     const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
     const color = (el: Element | null) => { const c = el ? first(el, 'srgbClr') : null; return c ? `#${c.getAttribute('val')}` : undefined; };
     // background colour
@@ -160,6 +161,15 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
         } else if (ln === 'pic') {
           const blip = first(el, 'blip'), src = media(blip?.getAttributeNS(R, 'embed') || blip?.getAttribute('r:embed') || null);
           if (src) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src });
+        } else if (ln === 'cxnSp' || (ln === 'sp' && /^(line|straightConnector\d*)$/.test(first(el, 'prstGeom')?.getAttribute('prst') ?? ''))) {
+          // a line or connector (PDFBrick writes its arrows this way): a straight line, with its arrow head
+          const xf = first(el, 'xfrm'), line = first(el, 'ln');
+          const fh = xf?.getAttribute('flipH') === '1', fv = xf?.getAttribute('flipV') === '1';
+          const w = Math.max(0.5, Number(line?.getAttribute('w') ?? 19050) / 12700);
+          const col = line && !first(line, 'noFill') ? color(line) ?? '#16181D' : '#16181D';
+          const head = first(el, 'tailEnd')?.getAttribute('type'), arrow = !!head && head !== 'none';
+          const a: [number, number, number] = [fh ? px + W : px, fv ? py + H : py, w], z: [number, number, number] = [fh ? px : px + W, fv ? py : py + H, w];
+          page.ink.push({ id: uid('K:'), col, kind: arrow ? 'arrow' : 'pen', straight: true, pts: [a, z] });
         } else if (ln === 'sp') {
           const spPr = [...el.children].find(c => c.localName === 'spPr');
           const fill = spPr ? [...spPr.children].find(c => c.localName === 'solidFill') : null, line = spPr ? [...spPr.children].find(c => c.localName === 'ln') : null;
@@ -167,8 +177,22 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           const tb = [...el.children].find(c => c.localName === 'txBody');
           const html = tb ? txHtml(tb) : '';
           const geom = spPr ? first(spPr, 'prstGeom')?.getAttribute('prst') : null;
+          // a freeform outline with no text (ink drawn here, or a scribble): its points come back as ink
+          const cust = spPr ? first(spPr, 'custGeom') : null;
+          if (cust && !html.replace(/<[^>]+>/g, '').trim()) {
+            const path = first(cust, 'path'), pw = Number(path?.getAttribute('w') ?? 0), ph = Number(path?.getAttribute('h') ?? 0);
+            const lw = Math.max(0.5, Number(line?.getAttribute('w') ?? 12700) / 12700), head = line ? first(line, 'tailEnd')?.getAttribute('type') : null;
+            const pts = path ? [...byLocal(path, 'pt')].map(q => [px + (pw ? Number(q.getAttribute('x')) / pw * W : 0), py + (ph ? Number(q.getAttribute('y')) / ph * H : 0), lw] as [number, number, number]) : [];
+            if (pts.length >= 2 && (lineColor || !bgColor)) { page.ink.push({ id: uid('K:'), col: lineColor ?? '#16181D', kind: head && head !== 'none' ? 'arrow' : 'pen', pts }); continue; }
+          }
           if (geom === 'ellipse' && !html.replace(/<[^>]+>/g, '').trim()) { page.boxes.push({ id: uid('DB:'), text: '', shape: 'circle', x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor, fill: bgColor ?? '#FFFFFF' }); continue; }
           if (bgColor && geom && geom !== 'rect' && !html.replace(/<[^>]+>/g, '').trim()) { page.boxes.push({ id: uid('DB:'), text: '', shape: 'box', x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor, fill: bgColor }); continue; }
+          // an outline with no fill and no text (a frame around something): drawn as its outline, not dropped
+          if (!bgColor && lineColor && !html.replace(/<[^>]+>/g, '').trim() && (!geom || geom === 'rect' || geom === 'roundRect')) {
+            const w = Math.max(0.5, Number(line?.getAttribute('w') ?? 12700) / 12700);
+            page.ink.push({ id: uid('K:'), col: lineColor, kind: 'pen', straight: true, pts: [[px, py, w], [px + W, py, w], [px + W, py + H, w], [px, py + H, w], [px, py, w]] });
+            continue;
+          }
           if (bgColor && !html.replace(/<[^>]+>/g, '').trim()) { page.covers.push({ id: uid('CV:'), x: px, y: py, w: W, h: H, fill: bgColor }); continue; }
           if (html) page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor });
         } else if (ln === 'graphicFrame') {
@@ -209,7 +233,17 @@ function txHtml(tb: Element): string {
     }
     const end = byLocal(p, 'endParaRPr')[0]?.getAttribute('sz');
     const style = `margin:0;line-height:1.1;${end && !inner ? `font-size:${Number(end) / 100}px;` : 'font-size:18px;'}${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : ''}`;
-    out.push(bullet ? `<ul style="margin:0;padding-left:22px"><li style="${style}">${inner || '<br>'}</li></ul>` : `<p style="${style}">${inner || '<br>'}</p>`);
+    // numbered (1., a., i.) or bulleted; consecutive items of one kind make one list
+    const auto = bullet?.localName === 'buAutoNum' ? bullet.getAttribute('type') ?? 'arabicPeriod' : null;
+    const kind = !bullet ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}` : 'ul';
+    out.push(kind ? `\u0000${kind}\u0000<li style="${style}">${inner || '<br>'}</li>` : `<p style="${style}">${inner || '<br>'}</p>`);
   }
-  return sanitizeHtml(out.join(''));
+  let html = '', open = '';
+  for (const part of out) {
+    const m = /^\u0000([^\u0000]+)\u0000/.exec(part), kind = m?.[1] ?? '';
+    if (kind !== open) { if (open) html += open.startsWith('ol') ? '</ol>' : '</ul>'; if (kind) html += kind.startsWith('ol') ? `<ol style="margin:0;padding-left:22px;list-style-type:${kind.slice(3)}">` : '<ul style="margin:0;padding-left:22px">'; open = kind; }
+    html += m ? part.slice(m[0].length) : part;
+  }
+  if (open) html += open.startsWith('ol') ? '</ol>' : '</ul>';
+  return sanitizeHtml(html);
 }

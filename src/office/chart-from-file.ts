@@ -2,7 +2,7 @@
 // drawing or a document. A workbook kept in a project can chart live instead (Sheets ▸ Chart ▸ Brick).
 import { esc, toast, readFiles } from '../app/dom';
 import { chartSvg, chartData, chartPng, type ChartType } from './chart';
-import { Calc, show, addr, parseRef } from './formula';
+import { Calc, show, cellFmt, addr, parseRef } from './formula';
 import { newSheet, key, used, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
 
@@ -46,7 +46,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     const out: string[][] = [];
     for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r) && out.length < 500; r++) {
       const row: string[] = [];
-      for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c) && row.length < 60; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c)) : '');
+      for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c) && row.length < 60; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)))) : '');
       out.push(row);
     }
     return out;

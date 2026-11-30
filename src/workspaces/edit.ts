@@ -8,7 +8,7 @@ import { toPrims, toSvg } from '../draw/display';
 import { uid, type DPage } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
-import { flowFrame, PAPER } from '../office/flow';
+import { flowFrame, flowSize } from '../office/flow';
 import { sanitizeHtml } from '../text/sanitize';
 import { defaultFamily, cssStack, installFontFaces, type FontFamily } from '../text/fonts';
 import * as W from '../text/word';
@@ -304,7 +304,7 @@ function flush(id: string) {
   clearTimeout(commitTimers.get(id)); commitTimers.delete(id);
   const ed = layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
   if (!ed) return;
-  const html = sanitizeHtml(ed.innerHTML), h = ed.offsetHeight;
+  const html = sanitizeHtml(ed.innerHTML, true), h = ed.offsetHeight;
   ed.dataset.src = html;
   const f = page().frames.find(x => x.id === id);
   if (!f || (f.html === html && Math.abs(f.h - h) < 0.5)) return;
@@ -578,7 +578,7 @@ function applyPop(kind: string, v: string) {
     change(q => {
       const f = flowFrame(q); if (!f) return;
       if (kind === 'paper') f.flow!.paper = v as 'a4' | 'letter'; else f.flow!.margin = Number(v);
-      const [w] = PAPER[f.flow!.paper ?? 'a4'], m = f.flow!.margin;
+      const [w] = flowSize(f.flow), m = f.flow!.margin;
       f.x = m; f.y = m; f.w = w - 2 * m;
     });
     if (kind === 'paper') void commitDrawings(docId(), 'editable', true).then(() => loadPage()); else void loadPage();
@@ -725,7 +725,7 @@ function onKey(e: KeyboardEvent) {
 export function appendToDocument(html: string): boolean {
   const id = state.activeDoc;
   if (!id || !flowFrame(drawings.page(id, 0))) return false;
-  drawings.change(id, 0, q => { const f = flowFrame(q); if (f) f.html += sanitizeHtml(html); });
+  drawings.change(id, 0, q => { const f = flowFrame(q); if (f) f.html += sanitizeHtml(html, true); });
   state.workspace = 'edit';
   refresh('chrome', 'workspace', 'doc');
   return true;

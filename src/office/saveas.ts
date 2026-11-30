@@ -4,7 +4,7 @@ import { state, controller, renderer } from '../app/state';
 import { toast, download } from '../app/dom';
 import { drawings } from '../draw/store';
 import { withoutArt } from '../draw/pdf';
-import { flowFrame, PAPER } from './flow';
+import { flowFrame, flowSize } from './flow';
 import { isEmpty } from '../draw/model';
 
 const base = () => controller.get(state.activeDoc!).name.replace(/\.[^.]+$/, '');
@@ -19,7 +19,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
     const { htmlToDocx } = await import('./docx-io');
-    const [w, h] = PAPER[flow.flow!.paper ?? 'a4'];
+    const [w, h] = flowSize(flow.flow);
     download(`${base()}.docx`, htmlToDocx(flow.html, { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     toast('Word file saved to your downloads.');
     return;

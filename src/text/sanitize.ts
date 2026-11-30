@@ -1,7 +1,8 @@
 // Rich text that goes into text boxes (typed, pasted from Word/Excel/web, or read from a PDF)
-// is cleaned to a small, safe set of tags and styles. No scripts, links, events or remote images.
+// is cleaned to a small, safe set of tags and styles. No scripts, events or remote images. Web and mail links are kept
+// as links so they survive Word and Markdown, but they are never followed inside PDFBrick (see main.ts).
 const TAGS = new Set(['P', 'H1', 'H2', 'H3', 'DIV', 'SPAN', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'SUB', 'SUP', 'BR',
-  'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'BLOCKQUOTE', 'PRE', 'CODE', 'IMG', 'FONT', 'COL', 'COLGROUP']);
+  'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'BLOCKQUOTE', 'PRE', 'CODE', 'IMG', 'FONT', 'COL', 'COLGROUP', 'A']);
 const DROP_WITH_CONTENT = new Set(['SCRIPT', 'STYLE', 'TITLE', 'META', 'LINK', 'HEAD', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'XML', 'O:P']);
 const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration-line', 'text-decoration', 'color', 'background-color',
   'text-align', 'line-height', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
@@ -9,12 +10,15 @@ const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-d
   'list-style-type', 'text-transform', 'white-space'];
 const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-shade', 'data-header', 'data-banded', 'colspan', 'rowspan', 'src', 'alt', 'width']);
 
-export function sanitizeHtml(html: string): string {
+/** keepLinks: web and mail links stay (Word and Markdown); everywhere else (mail, the web, PDFs) they become text. */
+export function sanitizeHtml(html: string, keepLinks = false): string {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  links = keepLinks;
   clean(doc.body);
   return doc.body.innerHTML;
 }
 
+let links = false;
 function clean(el: Element) {
   for (const child of [...el.children]) {
     const tag = child.tagName.toUpperCase();
@@ -26,6 +30,12 @@ function clean(el: Element) {
       if (f) span.style.fontFamily = f;
       if (c) span.style.color = c;
       span.append(...child.childNodes); child.replaceWith(span); clean(span); keepStyles(span); continue;
+    }
+    if (tag === 'A') {
+      const href = child.getAttribute('href') ?? '';
+      if (!links || !/^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(href)) { clean(child); child.replaceWith(...child.childNodes); continue; }
+      for (const a of [...child.attributes]) if (a.name.toLowerCase() !== 'href') child.removeAttribute(a.name);
+      clean(child); continue;
     }
     if (tag === 'IMG' && !/^data:image\/(png|jpeg);base64,/.test(child.getAttribute('src') || '')) { child.remove(); continue; }
     for (const a of [...child.attributes]) if (!ATTRS.has(a.name.toLowerCase())) child.removeAttribute(a.name);

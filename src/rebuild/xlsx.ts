@@ -16,7 +16,8 @@ export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
     const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
       const ref = `${col(ci)}${ri + 1}`, st = ri === 0 ? ' s="1"' : '';
       const t = v.trim();
-      if (ri > 0 && NUM.test(t)) { const pct = t.endsWith('%'), n = Number(t.replace(/[,%]/g, '')) / (pct ? 100 : 1); return `<c r="${ref}"${pct ? ' s="2"' : ''}><v>${n}</v></c>`; }
+      // a code with leading zeros (00123) stays text, as it was written
+      if (ri > 0 && NUM.test(t) && !/^-?0\d/.test(t)) { const pct = t.endsWith('%'), n = Number(t.replace(/[,%]/g, '')) / (pct ? 100 : 1); return `<c r="${ref}"${pct ? ' s="2"' : ''}><v>${n}</v></c>`; }
       return t ? `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>` : '';
     }).join('')}</row>`).join('');
     files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData></worksheet>`;

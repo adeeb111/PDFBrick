@@ -5,7 +5,7 @@ import type { ToolContext } from '../types';
 import { drawings } from '../../draw/store';
 import { saveDrawingsOp } from '../../draw/pdf';
 import { layoutPages } from '../../text/layout';
-import { flowFrame, documentOp, PAPER } from '../../office/flow';
+import { flowFrame, documentOp, flowSize } from '../../office/flow';
 import { replaceInPage } from '../../text/replace';
 import { emptyPage, type DPage } from '../../draw/model';
 
@@ -27,7 +27,7 @@ export function placeholders(pages: Map<number, DPage>): string[] {
 /** The rows of a spreadsheet as text: the first row names the columns. */
 export async function readRows(file: { name: string; bytes: Uint8Array }): Promise<{ head: string[]; rows: string[][] }> {
   const io = await import('../../office/sheet-io');
-  const { Calc, show } = await import('../../office/formula');
+  const { Calc, show, cellFmt } = await import('../../office/formula');
   let book;
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = io.readXlsx(file.bytes);
   else {
@@ -39,7 +39,7 @@ export async function readRows(file: { name: string; bytes: Uint8Array }): Promi
   if (!sheet) return { head: [], rows: [] };
   const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(io.key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
   const { rows, cols } = io.used(sheet);
-  const cell = (r: number, c: number) => (sheet.cells.has(io.key(r, c)) ? show(calc.value(sheet.name, r, c), sheet.styles.get(io.key(r, c))?.fmt) : '');
+  const cell = (r: number, c: number) => (sheet.cells.has(io.key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(io.key(r, c)), sheet.styles.get(io.key(r, c))?.fmt)) : '');
   const head = Array.from({ length: cols }, (_, c) => cell(0, c).trim());
   const out: string[][] = [];
   for (let r = 1; r < rows; r++) { const row = head.map((_, c) => cell(r, c)); if (row.some(v => v.trim())) out.push(row); }
@@ -97,7 +97,7 @@ export async function run(ctx: ToolContext) {
   ], 'Make files');
   if (!v) return;
   const base = ctx.controller.current(id).bytes, flow = flowFrame(pages.get(0));
-  const paper = flow ? (() => { const [w, h] = PAPER[flow.flow!.paper ?? 'a4']; return { w, h }; })() : null;
+  const paper = flow ? (() => { const [w, h] = flowSize(flow.flow); return { w, h }; })() : null;
   const files: { name: string; bytes: Uint8Array }[] = [];
   const nameCol = v.name ? head.indexOf(String(v.name)) : -1, used = new Map<string, number>();
   ctx.toast(`Making ${Math.min(rows.length, MAX_ROWS)} files…`);

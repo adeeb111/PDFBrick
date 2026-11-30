@@ -113,8 +113,18 @@ export function literal(raw: string): Val {
   if (/^-?(\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(t) && Number.isFinite(Number(t))) return Number(t);
   if (/^-?\d+(\.\d+)?%$/.test(t)) return Number(t.slice(0, -1)) / 100;
   if (/^(true|false)$/i.test(t)) return /^true$/i.test(t);
+  // a typed date (2024-01-31, or with a time) is a date: a day number, as in Excel, so =A1+1 is the next day
+  const d = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(t);
+  if (d) {
+    const [y, mo, da, h = '0', mi = '0', se = '0'] = d.slice(1).map(x => x ?? '0');
+    const ms = Date.UTC(+y, +mo - 1, +da, +h, +mi, +se), back = new Date(ms);
+    if (back.getUTCMonth() === +mo - 1 && back.getUTCDate() === +da) { const n = (ms - Date.UTC(1899, 11, 30)) / 86400000; return n < 61 ? n - 1 : n; }
+  }
   return raw;
 }
+
+/** Functions that take errors in their ranges as they are (they count them, or ask about them). */
+const ERROR_OK = new Set(['ISERROR', 'ISERR', 'ISNA', 'IFNA', 'IFERROR', 'ERROR.TYPE', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'ROWS', 'COLUMNS', 'AGGREGATE']);
 
 /** The most cells one range may cover. */
 export const MAX_RANGE_CELLS = 2_000_000;
@@ -177,6 +187,9 @@ export class Calc {
           // A blank cell equals "" next to text, 0 next to a number and FALSE next to TRUE/FALSE, as in Excel.
           const blank = (o: Val) => typeof o === 'string' ? '' : typeof o === 'boolean' ? false : 0;
           const a0 = A ?? blank(B), b0 = B ?? blank(A);
+          // different kinds compare by kind, as in Excel: every number < every text < FALSE < TRUE
+          const rank = (o: Val) => (typeof o === 'number' ? 0 : typeof o === 'string' ? 1 : 2);
+          if (rank(a0) !== rank(b0)) { const p = rank(a0), q = rank(b0); return n.op === '=' ? false : n.op === '<>' ? true : n.op === '<' ? p < q : n.op === '>' ? p > q : n.op === '<=' ? p <= q : p >= q; }
           const x = typeof a0 === 'string' && typeof b0 === 'string' ? a0.toLowerCase() : a0, y = typeof a0 === 'string' && typeof b0 === 'string' ? b0.toLowerCase() : b0;
           return n.op === '=' ? x === y : n.op === '<>' ? x !== y : n.op === '<' ? x < y : n.op === '>' ? x > y : n.op === '<=' ? x <= y : x >= y;
         }
@@ -188,12 +201,22 @@ export class Calc {
         return Number.isFinite(out) ? out : ERR.num;
       }
       case 'fn': {
-        if (n.name === 'IF') { const c = this.eval(n.args[0], sheet); if (c instanceof Err) return c; return this.eval(n.args[(c && c !== 0 && c !== '') ? 1 : 2] ?? { k: 'lit', v: false }, sheet); }
+        if (n.name === 'IF') {
+          const c = this.eval(n.args[0], sheet); if (c instanceof Err) return c;
+          // as Excel: text "TRUE"/"FALSE" counts as the truth value, other text is #VALUE!
+          let t: boolean;
+          if (typeof c === 'string') { if (/^true$/i.test(c.trim())) t = true; else if (/^false$/i.test(c.trim())) t = false; else if (c === '') t = false; else return ERR.val; }
+          else t = !!c && c !== 0;
+          return this.eval(n.args[t ? 1 : 2] ?? { k: 'lit', v: false }, sheet);
+        }
         if (n.name === 'IFERROR') { const v = this.eval(n.args[0], sheet); return v instanceof Err ? this.eval(n.args[1] ?? { k: 'lit', v: '' }, sheet) : v; }
         const fn = (F as unknown as Record<string, unknown>)[n.name] ?? (F as unknown as Record<string, Record<string, unknown>>)[n.name.split('.')[0]]?.[n.name.split('.')[1]];
         if (typeof fn !== 'function') return ERR.name;
         const args = n.args.map(a => { const v = this.eval(a, sheet); return v instanceof Err ? v : v; });
-        const bad = args.find(a => a instanceof Err);
+        // an error inside a range counts too (=SUM over a #DIV/0! cell is #DIV/0!, and a sum over itself is circular),
+        // except for the functions made to look at errors or to count
+        const inRange = ERROR_OK.has(n.name) ? undefined : args.find(a => Array.isArray(a)) && (args.flat(2) as unknown[]).find(v => v instanceof Err);
+        const bad = args.find(a => a instanceof Err) ?? inRange;
         if (bad && !['ISERROR', 'ISERR', 'ISNA', 'IFNA', 'ERROR.TYPE'].includes(n.name)) return bad as Err;
         try {
           const r = (fn as (...a: unknown[]) => unknown)(...args.map(a => (a instanceof Err ? new Error(a.code) : a)));
@@ -214,6 +237,10 @@ export const fromExcelDate = (n: number) => new Date(Date.UTC(1899, 11, 30) + Ma
 
 export type NumFmt = 'general' | 'number' | 'currency' | 'percent' | 'date' | 'text';
 /** cur: the currency's ISO code for 'currency' cells (a receipt in euros shows €); none means the app's default. */
+/** The format a cell shows in: its own, or a date for a typed date (2024-01-31) whose format is still General. */
+export const cellFmt = (raw: unknown, fmt?: NumFmt): NumFmt | undefined =>
+  (!fmt || fmt === 'general') && typeof raw === 'string' && /^\s*\d{4}-\d{2}-\d{2}([ T]\d{1,2}:\d{2}(:\d{2})?)?\s*$/.test(raw) ? 'date' : fmt;
+
 export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
   if (v instanceof Err) return v.code;
   if (v === null) return '';
@@ -223,6 +250,8 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
     if (fmt === 'currency') { try { return v.toLocaleString(undefined, { style: 'currency', currency: cur || 'CAD', currencyDisplay: 'narrowSymbol' }); } catch { return v.toLocaleString(undefined, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' }); } }
     if (fmt === 'percent') return `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
     if (fmt === 'date') return fromExcelDate(v).toISOString().slice(0, 10);
+    // a very small number shows in E notation, not as 0
+    if (!Number.isInteger(v) && v !== 0 && Math.abs(v) < 1e-9) return v.toExponential(2).toUpperCase();
     return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e10) / 1e10);
   }
   return v;

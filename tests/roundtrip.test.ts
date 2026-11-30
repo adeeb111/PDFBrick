@@ -62,3 +62,49 @@ describe('PowerPoint round trip', () => {
     expect(words(back.slides[1])).toEqual(expect.arrayContaining(['Core network', 'Edge']));
   });
 });
+
+describe('PowerPoint lines and ink', () => {
+  it('connectors come back as lines with their arrow, and ink as ink', () => {
+    const s = emptyPage();
+    s.boxes.push({ id: 'DB:a', text: 'A', shape: 'box', x: 100, y: 100, w: 80, h: 40 }, { id: 'DB:b', text: 'B', shape: 'box', x: 400, y: 100, w: 80, h: 40 });
+    s.links.push({ id: 'DL:1', a: 'DB:a', b: 'DB:b', arrow: 'to' });
+    s.ink.push({ id: 'K:1', col: '#C0392B', kind: 'pen', pts: [[10, 300, 2], [60, 320, 2], [120, 310, 2]] });
+    const back = pptxToSlides(slidesToPptx([s], { w: 960, h: 540 }, 'Deck')).slides[0];
+    const arrows = back.ink.filter(k => k.kind === 'arrow'), pens = back.ink.filter(k => k.kind === 'pen' && k.col.toUpperCase() === '#C0392B');
+    expect(arrows.length).toBeGreaterThanOrEqual(1);
+    expect(pens.length).toBe(1);
+    expect(pens[0].col.toUpperCase()).toBe('#C0392B');
+    expect(pens[0].pts.length).toBe(3);
+    expect(pens[0].pts[1][0]).toBeCloseTo(60, 0);
+  });
+});
+
+describe('Word links', () => {
+  it('a web link survives a round trip', () => {
+    const d = textOf(docxToHtml(htmlToDocx('<p>See <a href="https://example.org/a?b=1&amp;c=2">the site</a> now</p>', { w: 595, h: 842, margin: 72 }, 'Doc')).html);
+    const a = d.querySelector('a');
+    expect(a?.getAttribute('href')).toBe('https://example.org/a?b=1&c=2');
+    expect(a?.textContent).toBe('the site');
+  });
+});
+
+describe('Word lists and merged rows', () => {
+  it('each numbered list restarts, and a cell spanning rows keeps the columns in place', async () => {
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const b = htmlToDocx('<ol><li>x</li></ol><p>gap</p><ol start="5"><li>y</li></ol><table><tr><td rowspan="2">A</td><td>B</td></tr><tr><td>C</td></tr></table>', { w: 595, h: 842, margin: 72 }, 'D');
+    const z = unzipSync(b), d = strFromU8(z['word/document.xml']), n = strFromU8(z['word/numbering.xml']);
+    const ids = [...d.matchAll(/<w:numId w:val="(\d+)"/g)].map(m => m[1]);
+    expect(new Set(ids).size).toBe(2);
+    expect(n).toContain('<w:startOverride w:val="5"/>');
+    expect((d.match(/<w:vMerge\/>/g) ?? []).length).toBe(1);
+    expect(d).toContain('<w:vMerge w:val="restart"/>');
+  });
+});
+
+describe('Word merged rows back in', () => {
+  it('a cell merged down comes back with its rowspan', () => {
+    const d = textOf(docxToHtml(htmlToDocx('<table><tr><td rowspan="2">A</td><td>B</td></tr><tr><td>C</td></tr></table>', { w: 595, h: 842, margin: 72 }, 'D')).html);
+    expect(d.querySelector('td')?.getAttribute('rowspan')).toBe('2');
+    expect(d.querySelectorAll('tr')[1].querySelectorAll('td').length).toBe(1);
+  });
+});

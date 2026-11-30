@@ -19,6 +19,9 @@ mountShell(document.getElementById('app')!);
 wireKeys();
 wireContextMenu();
 wireHints();
+// links inside documents (kept from Word or Markdown) are never followed: the app would leave itself. The page's own
+// link layer (href="#") does its own thing.
+document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#') e.preventDefault(); }, true);
 // watched folders keep running in the desktop app whenever PDFBrick is open
 if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
 void checkRecovery();
