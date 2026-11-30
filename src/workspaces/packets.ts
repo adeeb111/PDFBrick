@@ -32,6 +32,13 @@ const colourOf = (r: Row) => { if (!coloursOn) return null; let c = colourCache.
 /** Opens a capture file in Inspect ▸ Packets. */
 export async function openCapture(f: { name: string; bytes: Uint8Array }) {
   const { state } = await import('../app/state');
+  // the same checks as every other reader: not empty, not too big, really a capture
+  const { checkContents, MAX_FILE } = await import('../formats/open');
+  try {
+    if (!f.bytes.length) throw new Error('the file is empty');
+    if (f.bytes.length > MAX_FILE) throw new Error('it is bigger than 512 MB, too big to open here');
+    checkContents(f);
+  } catch (e) { toast(`${f.name} could not be read: ${(e as Error).message}.`, 'bad'); return; }
   if (state.prefs.packNetwork !== 'on') {
     // opening a capture is a clear sign of the work: the pack is turned on, and the toast says how to turn it off
     const { applyPrefs, savePrefs } = await import('../ui/settings');
@@ -40,7 +47,8 @@ export async function openCapture(f: { name: string; bytes: Uint8Array }) {
     toast('Turned on the Network engineering pack for packet captures. Settings ▸ Packs turns it off.');
   }
   if (cap) cap.query = query;
-  cap = read(f.name, f.bytes);
+  try { cap = read(f.name, f.bytes); }
+  catch (e) { const { friendly } = await import('../formats/open'); toast(`${f.name} could not be read: ${friendly(e)}.`, 'bad'); return; }
   caps.push(cap);
   if (caps.length > MAX_CAPS) { const gone = caps.shift()!; toast(`${gone.name} was closed: Packets keeps the last ${MAX_CAPS} captures.`); }
   picked = new Set(); anchor = focus = -1; query = '';

@@ -4,6 +4,7 @@ import { READERS, type ReaderId } from './readers';
 self.onmessage = async (e: MessageEvent<{ id: ReaderId; bytes: Uint8Array; name: string }>) => {
   const { id, bytes, name } = e.data;
   try {
+    if (typeof READERS[id] !== 'function') throw new Error(`no reader called ${String(id)}`);
     const out = await (READERS[id] as (b: Uint8Array, n: string) => unknown)(bytes, name);
     (self as unknown as Worker).postMessage({ ok: true, out });
   } catch (err) {

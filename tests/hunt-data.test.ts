@@ -317,3 +317,12 @@ describe('Compare (077, 097–100)', () => {
     expect(differ(x, y)).toBe(true);
   });
 });
+
+describe('graph ids', () => {
+  it('two graphs reusing a node id stay apart', async () => {
+    const { readGraph } = await import('../src/formats/cheap');
+    const g = readGraph('<graphml><graph><node id="n0"/><node id="n1"/><edge source="n0" target="n1"/></graph><graph><node id="n0"/></graph></graphml>');
+    expect(g.nodes.map(n => n.id)).toEqual(['n0', 'n1', '2:n0']);
+    expect(g.edges[0]).toMatchObject({ a: 'n0', b: 'n1' });
+  });
+});

@@ -53,6 +53,8 @@ export function readPsd(b: Uint8Array): Psd {
   const bpc = depth / 8, plane = w * h, chans: Uint8Array[] = [];
   const use = Math.min(ch, mode === 3 ? 3 : mode === 4 ? 4 : 1);
   if (comp === 0) {
+    // a file cut short inside the picture is damage, not black rows
+    if (at + use * plane * bpc > b.length) throw new Error('the file is cut short inside its picture');
     for (let c = 0; c < use; c++) { const p = new Uint8Array(plane); for (let i = 0; i < plane; i++) p[i] = b[at + (c * plane + i) * bpc]; chans.push(p); }
   } else if (comp === 1) {
     // PackBits, one line at a time, with a table of each line's packed length first
@@ -62,7 +64,9 @@ export function readPsd(b: Uint8Array): Psd {
       const p = new Uint8Array(plane * bpc);
       for (let y = 0; y < h; y++) {
         let o = (y * w) * bpc; const end = at + counts[c * h + y];
+        if (end > b.length) throw new Error('the file is cut short inside its picture');
         while (at < end) { const n = (b[at] << 24) >> 24; at++;
+          if (o + (n >= 0 ? n + 1 : 1 - n) > (y + 1) * w * bpc) throw new Error('the picture data is damaged');
           if (n >= 0) { p.set(b.subarray(at, at + n + 1), o); o += n + 1; at += n + 1; }
           else if (n !== -128) { p.fill(b[at], o, o + 1 - n); o += 1 - n; at++; } }
       }

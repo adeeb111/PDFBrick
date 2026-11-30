@@ -5,7 +5,7 @@ import { safeUnzip, parseSafeXml } from './zip';
 
 const MAX_TEXT = 3_000_000;
 
-export function epubToHtml(bytes: Uint8Array): { title: string; html: string; chapters: number; cut: boolean } {
+export function epubToHtml(bytes: Uint8Array): { title: string; html: string; chapters: number; cut: boolean; missing: number } {
   const z = safeUnzip(bytes);
   const text = (p: string) => (z[p] ? strFromU8(z[p]) : '');
   const xml = (s: string) => parseSafeXml(s);
@@ -16,12 +16,15 @@ export function epubToHtml(bytes: Uint8Array): { title: string; html: string; ch
   const title = opf.getElementsByTagName('dc:title')[0]?.textContent?.trim() || opf.getElementsByTagName('title')[0]?.textContent?.trim() || 'Book';
   const items = new Map(Array.from(opf.getElementsByTagName('item')).map(i => [i.getAttribute('id') ?? '', i.getAttribute('href') ?? '']));
   const order = Array.from(opf.getElementsByTagName('itemref')).map(r => items.get(r.getAttribute('idref') ?? '')).filter((h): h is string => !!h);
-  let total = 0, cut = false, chapters = 0;
+  let total = 0, cut = false, chapters = 0, missing = 0;
   const parts: string[] = [];
   for (const href of order) {
-    const path = decodeURIComponent(base + href.split('#')[0]).replace(/[^/]+\/\.\.\//g, '');
+    // a bad %-escape in one name, or a path with several ../, costs that chapter at most, and is counted
+    let path = base + href.split('#')[0];
+    try { path = decodeURIComponent(path); } catch { /* used as written */ }
+    for (let before = ''; before !== path;) { before = path; path = path.replace(/[^/]+\/\.\.\//, ''); }
     const src = text(path);
-    if (!src) continue;
+    if (!src) { missing++; continue; }
     const doc = new DOMParser().parseFromString(src, 'text/html');
     doc.querySelectorAll('script, style, nav[epub\\:type="toc"], svg').forEach(e => e.remove());
     doc.querySelectorAll('img, image').forEach(e => e.replaceWith(doc.createTextNode(e.getAttribute('alt') ? `[picture: ${e.getAttribute('alt')}]` : '')));
@@ -31,5 +34,5 @@ export function epubToHtml(bytes: Uint8Array): { title: string; html: string; ch
     total += body.length; chapters++;
     parts.push(body);
   }
-  return { title, html: parts.join('<p><br></p>'), chapters, cut };
+  return { title, html: parts.join('<p><br></p>'), chapters, cut, missing };
 }

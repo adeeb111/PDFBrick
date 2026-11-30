@@ -9,8 +9,8 @@ import { runReader } from './run-reader';
 
 type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia' | 'packDev' | 'packNetwork';
 const KINDS: { re: RegExp; kind: string; pack: Pack; open: (f: { name: string; bytes: Uint8Array }, base: string) => Promise<void> }[] = [
-  { re: /\.ics$/i, kind: 'Calendar (iCalendar)', pack: 'packOffice', open: async (f, b) => sheet(`${b} calendar`, P.icsRows(txt(f)), 'events') },
-  { re: /\.vcf$/i, kind: 'Contacts (vCard)', pack: 'packOffice', open: async (f, b) => sheet(`${b} contacts`, P.vcfRows(txt(f)), 'contacts') },
+  { re: /\.ics$/i, kind: 'Calendar (iCalendar)', pack: 'packOffice', open: async (f, b) => { left('repeats beyond the first date (the Repeats column says which events repeat), reminders, attendees and time zones'); await sheet(`${b} calendar`, P.icsRows(txt(f)), 'events'); } },
+  { re: /\.vcf$/i, kind: 'Contacts (vCard)', pack: 'packOffice', open: async (f, b) => { left('photos, and notes past their first 300 characters'); await sheet(`${b} contacts`, P.vcfRows(txt(f)), 'contacts'); } },
   { re: /\.epub$/i, kind: 'EPUB ebook', pack: 'packOffice', open: openEpub },
   { re: /\.(ofx|qfx)$/i, kind: 'Bank statement (OFX)', pack: 'packFinance', open: async (f, b) => { const { rows, currency } = P.ofxRows(txt(f)); await money(b, rows, currency); } },
   { re: /\.qif$/i, kind: 'Bank statement (QIF)', pack: 'packFinance', open: async (f, b) => money(b, P.qifRows(txt(f)), '') },
@@ -47,12 +47,16 @@ const came = (...what: string[]) => { R?.imported.push(...what.filter(Boolean));
 const left = (...what: string[]) => { R?.left.push(...what.filter(Boolean)); };
 const fact = (k: string, v: string | number) => { if (R && v !== '' && v != null) R.facts.push([k, String(v)]); };
 const note = (...what: string[]) => { R?.notes.push(...what.filter(Boolean)); };
-export const MAX_FILE = 1024 * 1024 * 1024;
+export const MAX_FILE = 512 * 1024 * 1024;
 
 /** A reader's own message ("no messages in it") is kept; a slip inside a damaged file becomes a plain sentence. */
 export function friendly(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
-  if (e instanceof RangeError || e instanceof TypeError || /out of (range|bounds)|offset|undefined|null|is not a function|Invalid array length/i.test(m)) return 'the file looks damaged or cut short';
+  if (e instanceof RangeError || e instanceof TypeError || /out of (range|bounds)|offset|undefined|null|is not a function|Invalid array length/i.test(m)) {
+    // the person sees a plain sentence; the real error stays in the console, so a bug in a reader can still be found
+    console.warn('[PDFBrick reader]', e);
+    return 'the file looks damaged or cut short';
+  }
   return m.length > 200 ? `${m.slice(0, 200)}…` : m;
 }
 
@@ -64,10 +68,17 @@ export function checkContents(f: { name: string; bytes: Uint8Array }) {
   throw new Error(real && real.id !== fmt.id ? `its contents are not ${fmt.name}; it looks like ${real.name} with the wrong name. Rename it to .${real.exts[0]} and open it again` : `its contents are not ${fmt.name} (it may be misnamed or damaged)`);
 }
 
-export async function openSpecial(f: { name: string; bytes: Uint8Array }) {
+// one file is read at a time: each read has its own Cancel, and big files are not held in memory side by side
+let queue: Promise<void> = Promise.resolve();
+export function openSpecial(f: { name: string; bytes: Uint8Array }): Promise<void> {
+  const run = queue.then(() => openOne(f));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function openOne(f: { name: string; bytes: Uint8Array }) {
   const k = KINDS.find(x => x.re.test(f.name));
   if (!k) return;
-  await turnOn(k.pack);
   R = newPassport(f, k.kind);
   const rep = R;
   // a big file shows what is being read, and can be stopped (the worker is ended; nothing is opened)
@@ -76,9 +87,11 @@ export async function openSpecial(f: { name: string; bytes: Uint8Array }) {
   const pg = progress(`Reading ${f.name}…`);
   readingWith(pg.signal);
   try {
-    if (f.bytes.length > MAX_FILE) throw new Error('it is bigger than 1 GB, too big to open here');
+    if (f.bytes.length > MAX_FILE) throw new Error('it is bigger than 512 MB, too big to open here');
     if (!f.bytes.length) throw new Error('the file is empty');
     checkContents(f);
+    // the pack is turned on only for a file that is really of its kind
+    await turnOn(k.pack);
     await k.open(f, f.name.replace(/\.[^.]+$/, ''));
   } catch (e) {
     if (e instanceof Cancelled) { rep.failed = 'stopped before it was read'; toast(`Stopped reading ${f.name}.`); }
@@ -131,7 +144,8 @@ async function openEpub(f: { name: string; bytes: Uint8Array }, base: string) {
   const b = epubToHtml(f.bytes);
   if (!b.html) throw new Error('no chapters with text');
   fact('Title', b.title); left('pictures'); if (b.cut) left('the rest of the book (it is very long)');
-  await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`), `${b.title}: ${b.chapters} chapter${b.chapters === 1 ? '' : 's'} opened as a document${b.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.`);
+  if (b.missing) left(`${b.missing} chapter${b.missing === 1 ? '' : 's'} listed in the book but missing from the file`);
+  await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`), `${b.title}: ${b.chapters} chapter${b.chapters === 1 ? '' : 's'} opened as a document${b.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.${b.missing ? ` ${b.missing} chapter${b.missing === 1 ? ' is' : 's are'} missing from the file.` : ''}`);
 }
 
 async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
@@ -148,7 +162,7 @@ async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: strin
   left('styling and positions of the subtitles');
   if (!cues.length) throw new Error('no subtitles in it');
   const { styleHtml } = await import('../office/markdown');
-  const rows = cues.map(c => `<tr><td style="white-space:nowrap;color:#5B6270">${esc(c.start)}</td><td>${esc(c.text)}</td></tr>`).join('');
+  const rows = cues.map(c => `<tr><td style="white-space:nowrap;color:#5B6270">${esc(c.start)}</td><td>${esc(c.text).replace(/\n/g, "<br>")}</td></tr>`).join('');
   await doc(`${base} transcript`, await styleHtml(`${h('h1', `${base} transcript`)}<table><tr><th>Time</th><th>Said</th></tr>${rows}</table>`),
     `${cues.length} lines of subtitles opened as a transcript.`);
 }
@@ -161,6 +175,7 @@ async function openMap(f: { name: string; bytes: Uint8Array }, base: string) {
   await newBlankDrawing();
   const { clip, note: said } = mapClip(base, shapes);
   into('A drawing'); came(said.replace(/\.$/, '')); left('a background map (none offline)');
+  if (P.badPoints) left(`${P.badPoints} point${P.badPoints === 1 ? '' : 's'} that are not real places (missing or impossible coordinates); the rest of each route or area is drawn`);
   await placeClip(clip, said);
 }
 
@@ -180,6 +195,7 @@ async function openDxf(f: { name: string; bytes: Uint8Array }, base: string) {
   into('A drawing'); came(`${n} items on ${d.layers.length} layers (${d.layers.slice(0, 10).join(', ')})`); fact('Units', d.units);
   Object.entries(d.counts).forEach(([t, c]) => fact(t, c));
   if (d.skipped) left(`${d.skipped} items: hatching, dimensions, pictures or others not drawn`);
+  if (d.cut) { left('whatever came after the point where the file is cut short (it has no end marker)'); toast(`${f.name} looks cut short: it has no end marker, so items at the end may be missing.`, 'bad'); }
   if (d.damaged) left(`${d.damaged} item${d.damaged === 1 ? '' : 's'} with a coordinate that is not a number (the file is damaged there)`);
   if (d.turned) note(`${d.turned} text${d.turned === 1 ? ' is' : 's are'} turned in the file and drawn level here.`);
   toast(`${f.name}: ${n} item${n === 1 ? '' : 's'} on ${d.layers.length} layer${d.layers.length === 1 ? '' : 's'} opened in Draw, fitted to the page${d.units ? ` (drawn in ${d.units})` : ''}${d.skipped ? `. ${d.skipped} item${d.skipped === 1 ? '' : 's'} (hatching, dimensions, pictures) left out` : ''}.`);
@@ -189,7 +205,9 @@ async function openDicom(f: { name: string; bytes: Uint8Array }, base: string) {
   const { viewDicom } = await import('./viewer');
   const d = await runReader('dicom', f.bytes, f.name);
   into('The DICOM viewer (looking at, not diagnosis)'); came(`${d.tags.length} fields`, d.image ? `a ${d.image.w} × ${d.image.h} picture${d.image.frames > 1 ? `, ${d.image.frames} frames` : ''}` : '');
-  if (!d.image) left(d.why); note('Patient details are hidden unless shown, and never go into the picture or the passport.');
+  if (!d.image) left(d.why);
+  if (d.cut) { left(d.cut); toast(`${f.name} is cut short: ${d.cut}.`, 'bad'); }
+  note('Patient details are hidden unless shown, and never go into the picture or the passport.');
   await viewDicom(d, base);
 }
 
@@ -274,7 +292,9 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [data, vars] });
   const shown = d.rows.length - 1;
   into('Sheets (a Data sheet and a Variables sheet)'); came(`${shown.toLocaleString()} cases`, `${d.vars.length} variables with their labels`); fact('File label', d.label);
-  if (shown < d.total) left(`${(d.total - shown).toLocaleString()} cases after the first ${shown.toLocaleString()}`);
+  // a file cut short has fewer cases than its header claims: that is not the same as the 20,000 limit
+  if (d.cut) { left(`the file ends after ${shown.toLocaleString()} of the ${d.total.toLocaleString()} cases its header lists; the rest are not in the file`); toast(`${f.name} is cut short: only ${shown.toLocaleString()} of ${d.total.toLocaleString()} cases are in it.`, 'bad'); }
+  else if (shown < d.total) left(`${(d.total - shown).toLocaleString()} cases after the first ${shown.toLocaleString()}`);
   toast(`${d.kind} data: ${shown < d.total ? `the first ${shown.toLocaleString()} of ${d.total.toLocaleString()}` : shown.toLocaleString()} cases and ${d.vars.length} variables opened in Sheets. Their labels are on the Variables sheet.`);
 }
 
@@ -303,8 +323,9 @@ async function openHar(f: { name: string; bytes: Uint8Array }, base: string) {
   left(...h.dropped);
   if (h.total > h.entries.length) left(`${(h.total - h.entries.length).toLocaleString()} requests after the first ${C.HAR_MAX.toLocaleString()}`);
   if (h.entries.length > D.WATERFALL_MAX) note(`The waterfall shows the first ${D.WATERFALL_MAX} requests; the sheet has them all.`);
-  await drawClip(D.harWaterfall(`${base}: request waterfall`, h), '');
+  // the sheet first: if the drawing fails, the requests are open and the passport says what is missing
   await sheet(`${base} requests`, C.harRows(h), 'requests');
+  await drawClip(D.harWaterfall(`${base}: request waterfall`, h), '');
   into('Sheets (every request) and a drawing (the waterfall)');
   toast(`${h.entries.length.toLocaleString()} requests opened in Sheets${failed ? `, ${failed} failed` : ''}, with a waterfall drawing behind it.`);
 }
@@ -313,7 +334,8 @@ async function openGraph(f: { name: string; bytes: Uint8Array }, base: string) {
   const C = await import('./cheap'), D = await import('./cheap-draw');
   const g = await runReader('graph', f.bytes, f.name);
   if (!g.nodes.length) throw new Error('no nodes in it');
-  const { clip, laid, drawn } = D.graphClip(base, g);
+  const { clip, laid, drawn, linked } = D.graphClip(base, g);
+  const readCap = C.GRAPH_MAX * 4, cutEdges = g.edges.length > readCap;
   fact('Format', g.kind); fact('Nodes', g.nodes.length); fact('Edges', g.edges.length); fact('Direction', g.directed ? 'directed (arrows)' : 'undirected');
   fact('Layout', laid === 'file' ? 'the positions saved in the file' : laid === 'spring' ? 'laid out by PDFBrick (spring layout)' : 'a circle (too many nodes for a spring layout)');
   if (drawn < g.nodes.length) left(`${g.nodes.length - drawn} nodes after the first ${drawn}, and their edges`);
@@ -321,8 +343,12 @@ async function openGraph(f: { name: string; bytes: Uint8Array }, base: string) {
   left('styles of nodes and edges, and attributes other than name and group');
   await drawClip(clip, '');
   if (g.nodes.length > C.GRAPH_MAX) left(`nodes after the first ${C.GRAPH_MAX.toLocaleString()} (the file has more)`);
-  into('A drawing'); came(`${drawn} nodes`, `${g.edges.length} edges`);
-  toast(`${g.kind} graph: ${drawn} node${drawn === 1 ? '' : 's'} and ${g.edges.length} edge${g.edges.length === 1 ? '' : 's'} opened in Draw as boxes and links you can move.`);
+  // edges are counted as drawn, and the ones that were not are listed
+  if (cutEdges) left(`edges after the first ${readCap.toLocaleString()} (the file has more)`);
+  const readEdges = Math.min(g.edges.length, readCap);
+  if (linked < readEdges) left(`${(readEdges - linked).toLocaleString()} edges that join nodes not drawn, or past the first 4,000 links`);
+  into('A drawing'); came(`${drawn} nodes`, `${linked} edges`);
+  toast(`${g.kind} graph: ${drawn} node${drawn === 1 ? '' : 's'} and ${linked} edge${linked === 1 ? '' : 's'} opened in Draw as boxes and links you can move.`);
 }
 
 async function openOpml(f: { name: string; bytes: Uint8Array }, base: string) {
@@ -346,8 +372,8 @@ async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) 
     return s;
   };
   const { clip, drawn } = D.treeClip(`${base} family tree`, g);
-  await drawClip(clip, '');
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [mk('People', people, [70, 200, 50, 110, 180, 110, 160, 160, 220]), mk('Families', families, [70, 180, 180, 110, 360])] });
+  await drawClip(clip, '');
   fact('Made with', g.source); fact('People', g.people.length); fact('Families', g.families.length);
   if (drawn < g.people.length) left(`${g.people.length - drawn} people from the tree drawing (all of them are in the sheet)`);
   left('sources, notes, pictures and events other than birth, death and marriage');
@@ -388,7 +414,7 @@ async function openCamt(f: { name: string; bytes: Uint8Array }, base: string) {
   if (c.accounts.length > 1) note(`The file holds statements for ${c.accounts.length} accounts (${c.accounts.join(', ')}); each row says its account, and balances are not added across them.`);
   if (c.currencies.length > 1) note(`The amounts are in ${c.currencies.length} currencies (${c.currencies.join(', ')}); each row says its currency, so total them per currency.`);
   if (c.info) left(`${c.info} entr${c.info === 1 ? 'y' : 'ies'} marked for information only (never booked)`);
-  if (c.noAmount) left(`${c.noAmount} entr${c.noAmount === 1 ? 'y' : 'ies'} with no amount in the file`);
+  if (c.noAmount) left(`${c.noAmount} entr${c.noAmount === 1 ? 'y' : 'ies'} with no amount, or no credit or debit mark, in the file (they were not guessed)`);
   if (c.opening !== null) fact('Opening balance', c.opening.toFixed(2)); if (c.closing !== null) fact('Closing balance', c.closing.toFixed(2));
   if (c.pending) left(`${c.pending} entries not yet booked (pending)`);
   left('the full account number (only its last four characters are shown)');

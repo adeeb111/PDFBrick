@@ -16,7 +16,9 @@ function stl(b: Uint8Array, name: string): Mesh {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const n = b.length >= 84 ? dv.getUint32(80, true) : 0;
   // binary when the size matches the triangle count (an ASCII file can start with "solid" either way)
-  if (b.length >= 84 && 84 + n * 50 === b.length) {
+  // an ASCII STL starts "solid" and lists facets; its bytes 80–83 can look like a binary count by chance
+  const ascii = /^\s*solid\b/i.test(new TextDecoder().decode(b.subarray(0, 80))) && /facet\s+normal/i.test(new TextDecoder().decode(b.subarray(0, 1024)));
+  if (!ascii && b.length >= 84 && 84 + n * 50 === b.length) {
     if (n > MAX_TRIS) throw tooBig();
     const pos = new Float32Array(n * 9);
     for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) pos[i * 9 + k] = dv.getFloat32(84 + i * 50 + 12 + k * 4, true);
@@ -63,6 +65,8 @@ function glb(b: Uint8Array, name: string): Mesh {
   const acc = (i: number) => {
     const a = G.accessors[i], bv = G.bufferViews[a.bufferView ?? -1];
     if (!bv) throw new Error('the model uses data this does not read (sparse or compressed)');
+    // a GLB carries one data block; a view of another buffer (an outside file) cannot be read from it
+    if ((bv.buffer ?? 0) !== 0) throw new Error('the model keeps part of its data in another file, which a GLB alone does not hold');
     const comps = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 } as Record<string, number>)[a.type] ?? 1;
     const size = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[a.componentType];
     if (!size) throw new Error('the model uses a number type this does not read');

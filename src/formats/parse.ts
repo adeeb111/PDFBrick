@@ -96,6 +96,9 @@ export function ofxRows(text: string): { rows: Rows; currency: string } {
     out.push([ofxDate(tag(b, 'DTPOSTED')), tag(b, 'NAME') || tag(b, 'PAYEE'), tag(b, 'TRNAMT'), tag(b, 'TRNTYPE').toLowerCase(), tag(b, 'MEMO'), tag(b, 'CHECKNUM')]);
   }
   out.sort((a, b) => a[0].localeCompare(b[0]));
+  // a file cut short inside its last transaction: that one is not in the list, and the file must say so
+  const opened = (text.match(/<STMTTRN>/gi) ?? []).length;
+  if (opened > out.length || (opened && !/<\/BANKTRANLIST>/i.test(text))) throw new Error(`the file is cut short: it ends part-way through its transactions (${out.length} of them could be read). Download the statement again`);
   return { rows: [['Date', 'Payee', 'Amount', 'Type', 'Memo', 'Cheque'], ...out], currency: tag(text, 'CURDEF') };
 }
 
@@ -227,7 +230,7 @@ export function fastaRows(text: string): Rows {
   for (const line of text.replace(/\r/g, '').split('\n')) {
     if (line.startsWith('>')) { flush(); head = line.slice(1).trim(); seq = ''; }
     else if (line.startsWith(';')) continue;
-    else seq += line.replace(/\s+/g, '');
+    else seq += line.replace(/[\s\d]+/g, ''); // position numbers some tools print are not sequence
   }
   flush();
   return [['ID', 'Description', 'Length', 'GC %', 'Starts with'], ...out];
@@ -249,7 +252,7 @@ export function subtitles(text: string): Cue[] {
     if (!m) continue;
     // 00:01.100 → 00:00:01.100; whole seconds stay short (00:00:01,000 → 00:00:01)
     const tidy = (s: string) => s.replace(',', '.').replace(/^(\d{1,2}:\d{2}(?:\.\d+)?)$/, '00:$1').replace(/^(\d):/, '0$1:').replace(/\.0+$/, '');
-    out.push({ start: tidy(m[1]), end: tidy(m[2]), text: decodeEntities(lines.slice(i + 1).join(' ').replace(/<[^>]+>/g, '')).trim() });
+    out.push({ start: tidy(m[1]), end: tidy(m[2]), text: decodeEntities(lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '')).trim() });
   }
   return out;
 }
@@ -258,27 +261,35 @@ export function subtitles(text: string): Cue[] {
 export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [number, number, number?][]; /** an area's holes (a lake in a park) */ holes?: [number, number, number?][][] }  // lon, lat, elevation
 /** A real position: two numbers, and a latitude on the globe. null, text and 95° north are not places. */
 const placeOk = (x: [unknown, unknown, unknown?]) => typeof x[0] === 'number' && typeof x[1] === 'number' && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[1]) <= 90;
+/** Points left out of the last map read because they were not real places; the shapes keep their other points. */
+export let badPoints = 0;
+const keepGood = <T extends [unknown, unknown, unknown?]>(pts: T[]) => { const ok = pts.filter(placeOk); badPoints += pts.length - ok.length; return ok; };
 
 export function gpx(text: string): Shape[] {
   const doc = parseSafeXml(text);
   const pt = (e: Element): [number, number, number?] => { const el = e.getElementsByTagName('ele')[0]; return [Number(e.getAttribute('lon')), Number(e.getAttribute('lat')), el ? Number(el.textContent) : undefined]; };
   const nm = (e: Element) => e.getElementsByTagName('name')[0]?.textContent?.trim() ?? '';
-  const out: Shape[] = [];
+  const out: Shape[] = []; badPoints = 0;
   for (const t of Array.from(doc.getElementsByTagName('trk'))) for (const s of Array.from(t.getElementsByTagName('trkseg'))) out.push({ name: nm(t), kind: 'line', pts: Array.from(s.getElementsByTagName('trkpt')).map(pt) });
   for (const r of Array.from(doc.getElementsByTagName('rte'))) out.push({ name: nm(r), kind: 'line', pts: Array.from(r.getElementsByTagName('rtept')).map(pt) });
   for (const w of Array.from(doc.getElementsByTagName('wpt'))) out.push({ name: nm(w), kind: 'point', pts: [pt(w)] });
-  return out.filter(s => s.pts.length && s.pts.every(p => isFinite(p[0]) && isFinite(p[1])));
+  // one bad point is left out, not the whole track
+  return out.map(s => ({ ...s, pts: keepGood(s.pts) })).filter(s => s.pts.length);
 }
 
 export function kml(text: string): Shape[] {
-  const doc = parseSafeXml(text);
+  const doc = parseSafeXml(text); badPoints = 0;
   const coords = (s: string) => s.trim().split(/\s+/).map(c => { const [lo, la, el] = c.split(',').map(Number); return [lo, la, el] as [number, number, number?]; }).filter(p => isFinite(p[0]) && isFinite(p[1]));
   const out: Shape[] = [];
   for (const pm of Array.from(doc.getElementsByTagName('Placemark'))) {
     const name = pm.getElementsByTagName('name')[0]?.textContent?.trim() ?? '';
     for (const p of Array.from(pm.getElementsByTagName('Point'))) out.push({ name, kind: 'point', pts: coords(p.getElementsByTagName('coordinates')[0]?.textContent ?? '') });
     for (const l of Array.from(pm.getElementsByTagName('LineString'))) out.push({ name, kind: 'line', pts: coords(l.getElementsByTagName('coordinates')[0]?.textContent ?? '') });
-    for (const g of Array.from(pm.getElementsByTagName('Polygon'))) out.push({ name, kind: 'area', pts: coords(g.getElementsByTagName('outerBoundaryIs')[0]?.getElementsByTagName('coordinates')[0]?.textContent ?? '') });
+    for (const g of Array.from(pm.getElementsByTagName('Polygon'))) {
+      // the holes too (a lake in a park), as GeoJSON keeps them
+      const holes = Array.from(g.getElementsByTagName('innerBoundaryIs')).map(h => coords(h.getElementsByTagName('coordinates')[0]?.textContent ?? '')).filter(h => h.length > 2);
+      out.push({ name, kind: 'area', pts: coords(g.getElementsByTagName('outerBoundaryIs')[0]?.getElementsByTagName('coordinates')[0]?.textContent ?? ''), ...(holes.length ? { holes } : {}) });
+    }
   }
   return out.filter(s => s.pts.length);
 }
@@ -298,10 +309,10 @@ export function geojson(text: string): Shape[] {
     else if (g.type === 'MultiPolygon') c.forEach((pg: number[][][]) => out.push({ name, kind: 'area', pts: pg[0].map(p), holes: pg.slice(1).map(r => r.map(p)) }));
     else if (g.type === 'GeometryCollection') (g.geometries as typeof g[]).forEach(x => add(x, name));
   };
-  const j = JSON.parse(text);
+  const j = JSON.parse(text); badPoints = 0;
   const feats = j.type === 'FeatureCollection' ? j.features : j.type === 'Feature' ? [j] : [{ geometry: j, properties: {} }];
   for (const f of feats) add(f.geometry, String(f.properties?.name ?? f.properties?.title ?? ''));
-  return out.filter(s => s.pts.length && s.pts.every(placeOk) && (s.holes ?? []).every(h => h.every(placeOk))).map(s => (s.holes && !s.holes.length ? { name: s.name, kind: s.kind, pts: s.pts } : s));
+  return out.map(s => ({ ...s, pts: keepGood(s.pts), ...(s.holes ? { holes: s.holes.map(h => keepGood(h)).filter(h => h.length > 2) } : {}) })).filter(s => s.pts.length).map(s => (s.holes && !s.holes.length ? { name: s.name, kind: s.kind, pts: s.pts } : s));
 }
 
 /** Great-circle length of a line in km (haversine), and the climb and descent when heights are given. */

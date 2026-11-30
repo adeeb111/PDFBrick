@@ -114,7 +114,7 @@ export function packPptx(files: Record<string, string | Uint8Array>, n: number, 
 // ---------------------------------------------------------------- .pptx → slides
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[] } {
+export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number } {
   const z = safeUnzip(bytes);
   if (!z['ppt/presentation.xml']) throw new Error('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file');
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
@@ -128,9 +128,13 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   // the slide order straight from the text too: some XML parsers drop prefixed attributes such as r:id
   if (!ids.some(Boolean)) ids.splice(0, ids.length, ...[...read('ppt/presentation.xml').matchAll(/<(?:\w+:)?sldId\b[^>]*?\br:id="([^"]+)"/g)].map(m => m[1]));
   const slides: DPage[] = [];
+  let missing = 0;
   for (const rid of ids) {
-    const target = pr.get(rid ?? ''); if (!target) continue;
-    const path = `ppt/${target.replace(/^\.?\//, '')}`, s = xml(path);
+    // a slide listed but missing from the file is counted, not silently dropped or shown blank
+    const target = pr.get(rid ?? ''); if (!target) { missing++; continue; }
+    const path = `ppt/${target.replace(/^\.?\//, '')}`;
+    if (!z[path]) { missing++; continue; }
+    const s = xml(path);
     const rels = relMap(xml(path.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels')));
     const page = emptyPage();
     const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; if (!d || !/\.(png|jpe?g)$/i.test(p)) return null; let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${/png$/i.test(p) ? 'png' : 'jpeg'};base64,${btoa(b)}`; };
@@ -180,7 +184,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     if (tree) walk(tree, (a, b) => [a, b], [1, 1]);
     slides.push(page);
   }
-  return { size, slides };
+  return { size, slides, missing };
 }
 
 function txHtml(tb: Element): string {

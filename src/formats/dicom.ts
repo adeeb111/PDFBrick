@@ -5,7 +5,7 @@
 export interface DicomTag { tag: string; name: string; vr: string; value: string; patient: boolean }
 export interface DicomImage { w: number; h: number; frames: number; spp: number; bits: number; signed: boolean; data: Uint8Array | Int16Array | Uint16Array;
   slope: number; intercept: number; center: number; width: number; mono1: boolean; planar: boolean }
-export interface Dicom { tags: DicomTag[]; image: DicomImage | null; why: string }
+export interface Dicom { tags: DicomTag[]; image: DicomImage | null; why: string; /** set when the file ends part-way: what is missing */ cut?: string }
 
 // the fields people look for; anything else is listed by its number
 const NAMES: Record<string, string> = {
@@ -28,6 +28,7 @@ const IMPLICIT: Record<string, string> = { '00280010': 'US', '00280011': 'US', '
 export function readDicom(b: Uint8Array): Dicom {
   if (b.length < 132 || String.fromCharCode(...b.subarray(128, 132)) !== 'DICM') throw new Error('not a DICOM file (no DICM marker)');
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), tags: DicomTag[] = [], raw = new Map<string, { vr: string; off: number; len: number; le: boolean }>();
+  let cut: string | undefined;
   let at = 132, explicit = true, le = true, syntax = '';
   const txt = (o: number, n: number) => new TextDecoder('latin1').decode(b.subarray(o, o + n)).replace(/[\0 ]+$/, '');
   while (at + 8 <= b.length) {
@@ -46,9 +47,10 @@ export function readDicom(b: Uint8Array): Dicom {
       // undefined length: a sequence (skipped to its end) or encapsulated (compressed) pixel data
       if (key === '7FE00010') { raw.set(key, { vr, off, len: b.length - off, le }); break; }
       let k = off; while (k + 8 <= b.length && !(dv.getUint16(k, le) === 0xFFFE && dv.getUint16(k + 2, le) === 0xE0DD)) k += 2;
+      if (k + 8 > b.length) { cut = 'the file ends inside a sequence of fields; the fields after it are missing'; break; }
       at = k + 8; continue;
     }
-    if (off + len > b.length) break;
+    if (off + len > b.length) { cut = `the file ends part-way through field (${key.slice(0, 4)},${key.slice(4)}); it and any fields after it are missing`; break; }
     raw.set(key, { vr, off, len, le });
     if (key === '00020010') syntax = txt(off, len);
     if (tags.length >= 100_000) throw new Error('it holds more than 100,000 fields: damaged or not a real scan');
@@ -97,7 +99,7 @@ export function readDicom(b: Uint8Array): Dicom {
         mono1: get('00280004').trim() === 'MONOCHROME1', planar: n('00280006') === 1 };
     }
   }
-  return { tags, image, why };
+  return { tags, image, why, cut };
 }
 
 /** One frame as RGBA pixels, through the window (center and width in the image's own units, as radiology uses them). */

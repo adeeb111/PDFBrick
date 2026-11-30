@@ -5,7 +5,7 @@ import { uid, emptyPage, type DPage } from '../draw/model';
 
 type Pair = [number, string];
 interface Ent { type: string; g: Pair[] }
-export interface DxfInfo { page: DPage; w: number; h: number; layers: string[]; counts: Record<string, number>; skipped: number; units: string; /** texts turned in the file, drawn level here */ turned: number; /** shapes left out because a coordinate in them is not a number */ damaged: number }
+export interface DxfInfo { page: DPage; w: number; h: number; layers: string[]; counts: Record<string, number>; skipped: number; units: string; /** texts turned in the file, drawn level here */ turned: number; /** shapes left out because a coordinate in them is not a number */ damaged: number; /** the file ends before its EOF marker */ cut: boolean }
 
 // AutoCAD colour index: the first few named colours, and gray for the rest; 7 (white/black) is drawn dark
 const ACI: Record<number, string> = { 1: '#D62828', 2: '#C9A100', 3: '#2E9E44', 4: '#139EA8', 5: '#1F5FD6', 6: '#B03AA8', 7: '#16181D', 8: '#6B7280', 9: '#9CA3AF' };
@@ -31,6 +31,8 @@ const all = (e: Ent, c: number) => e.g.filter(x => x[0] === c).map(x => parseFlo
 
 export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
   const P = pairs(text);
+  // a whole DXF ends with an EOF marker; without it the file was cut short and its last items may be missing
+  const cut = !P.some(p => p[0] === 0 && p[1].trim() === 'EOF');
   // the sections: HEADER (units), TABLES (layer colours), BLOCKS, ENTITIES
   const layerCol = new Map<string, number>(), blocks = new Map<string, { bx: number; by: number; ents: Ent[] }>();
   let ents: Ent[] = [], units = '';
@@ -128,5 +130,5 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
     if ('pts' in s) page.ink.push({ id: uid('K:'), col: s.col, kind: 'pen', straight: true, pts: s.pts.slice(0, 5000).map(([x, y]) => [X(x), Y(y), 0.8] as [number, number, number]) });
     else page.texts.push({ id: uid('DT:'), text: s.text.slice(0, 2000), x: X(s.x), y: Y(s.y), size: Math.max(5, Math.min(36, s.h * k)), color: s.col });
   }
-  return { page, w: pageW, h: pageH, layers: [...layers].sort(), counts, skipped, units, turned, damaged };
+  return { page, w: pageW, h: pageH, layers: [...layers].sort(), counts, skipped, units, turned, damaged, cut };
 }

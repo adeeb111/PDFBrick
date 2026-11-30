@@ -22,7 +22,7 @@ export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint
   });
   // the file named exactly ComicInfo.xml (OldComicInfo.xml is something else), the one nearest the top first
   const info = Object.entries(files).filter(([n]) => /(^|\/)comicinfo\.xml$/i.test(n)).sort(([a], [b]) => a.split('/').length - b.split('/').length)[0];
-  const title = info ? decodeEntities((/<Title>([^<]{1,200})<\/Title>/i.exec(strFromU8(info[1]))?.[1] ?? '').trim()) : '';
+  const title = info ? decodeEntities((/<(?:\w+:)?Title>([^<]{1,200})<\/(?:\w+:)?Title>/i.exec(strFromU8(info[1]))?.[1] ?? '').trim()) : '';
   const pages = Object.entries(files).filter(([n]) => PAGE.test(n)).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, b]) => ({ name, bytes: b }));
   if (!pages.length) throw new Error('no page pictures in it');
   if (pages.length > MAX_PAGES) throw new Error(`it has more than ${MAX_PAGES} pages`);

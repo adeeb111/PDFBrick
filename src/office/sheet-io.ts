@@ -128,7 +128,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const data = each(d, 'sheetData')[0];
     // shared formulas: the first cell holds the text, the others only its number (si)
     const masters = new Map<string, { f: string; r: number; c: number }>();
-    let lostShared = 0;
+    let lostShared = 0, lostText = 0;
     for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
       const ref = parseRef(c.attrs.r ?? ''); if (!ref) continue;
       const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], v = kids(c, 'v')[0]?.text ?? '';
@@ -138,13 +138,14 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         else { const m = masters.get(fEl.attrs.si); if (m) f = shiftFormula(m.f, ref.r - m.r, ref.c - m.c); else lostShared++; }
       }
       const xs = xfs[Number(c.attrs.s ?? 0)], st: Style = xs ? { ...xs } : {};
-      let val = f ? `=${f}` : t === 's' ? shared[Number(v)] ?? '' : t === 'inlineStr' || t === 'str' ? textOf(c) || v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
+      let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' || t === 'str' ? textOf(c) || v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
       // text that looks like a number (00123, 1e3) stays text: it is marked Text, as Excel shows it
       if (!f && (t === 's' || t === 'inlineStr' || t === 'str') && typeof literal(val) !== 'string') st.fmt = 'text';
       if (!f && shift1904 && st.fmt === 'date' && typeof literal(val) === 'number') val = String(Number(val) + shift1904);
       if (val !== '') s.cells.set(k, val);
       if (Object.keys(st).length) s.styles.set(k, st);
     }
+    if (lostText) readNotes.push(`${s.name}: ${lostText} cell${lostText === 1 ? '' : 's'} pointed at text missing from the file, so ${lostText === 1 ? 'it is' : 'they are'} empty.`);
     if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
     for (const col of each(d, 'col')) { const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS); if (!Number.isFinite(w) || !(lo >= 1)) continue; for (let i = lo; i <= hi && i - lo < 1000; i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
     s.freeze = each(d, 'pane').some(p => p.attrs.state === 'frozen');
