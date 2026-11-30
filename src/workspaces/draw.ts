@@ -27,7 +27,7 @@ import { PDFDocument } from 'pdf-lib';
 
 const PT = 96 / 72;
 type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'device' | 'text' | 'note' | 'table' | 'line' | 'wireless' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint';
-const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
+export const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'select', key: 'v', label: 'Select', svg: '<path d="m4 3 7 17 2-7 7-2z"/>' },
   { id: 'lasso', key: 'q', label: 'Lasso', svg: '<path d="M12 4c5 0 8 2.5 8 5.5S16 15 12 15s-8-2.5-8-5.5S7 4 12 4z" stroke-dasharray="3 2"/><path d="M6 13c-1 2 0 4 2 5"/>' },
   { id: 'box', key: 'b', label: 'Box', svg: '<rect x="4" y="6" width="16" height="12" rx="2"/>' },

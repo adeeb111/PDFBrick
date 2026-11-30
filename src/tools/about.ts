@@ -44,7 +44,7 @@ export const ABOUT: Record<string, string> = {
   pdfa: 'Make a PDF/A copy, the version archives and courts ask for.',
   compress: 'Make the file smaller, to fit an email or an upload limit.',
   repair: 'Rebuild a damaged PDF that will not open properly, as a new copy.',
-  ocr: 'Read the text in scanned pages so you can search, select and copy it.',
+  ocr: 'Read the text in scanned pages so you can search, select and copy it. 21 languages, including Chinese, Hindi, Arabic and Bengali.',
   'clean-scans': 'Straighten crooked pages, whiten the paper and remove shadows.',
   'tables-to-excel': 'Find the tables on the pages and save them in an Excel workbook (one sheet per table) or as CSV files.',
   'extract-images': 'Save every picture inside the PDF as its own file.',

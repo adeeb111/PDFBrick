@@ -1,5 +1,6 @@
 // Workflow Studio steps: each turns PDF bytes into PDF bytes with saved settings, no questions asked.
 import { PDFDocument, degrees } from 'pdf-lib';
+import { langFields, langOf, langName } from '../tools/optimize/ocr-langs';
 import type { Renderer } from '../engine/pdfium';
 import type { Field } from '../app/form';
 import { compress } from '../tools/optimize/compress';
@@ -20,9 +21,9 @@ export interface StepDef {
 export type Params = Record<string, string | number | boolean>;
 
 export const STEPS: StepDef[] = [
-  { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => `Read text (${p.lang === 'ben' ? 'Bengali' : p.lang === 'eng+ben' ? 'English and Bengali' : 'English'})`,
-    fields: p => [{ k: 'select', id: 'lang', label: 'Language', value: String(p.lang), options: [['eng', 'English'], ['ben', 'Bengali'], ['eng+ben', 'English and Bengali']] }],
-    run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, String(p.lang), null, true, (_i, k, n) => c.log(`${c.name}: reading page ${k + 1} of ${n}`))) },
+  { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => `Read text (${langName(langOf(p))})`,
+    fields: p => langFields([p.lang, p.lang2].filter(Boolean).join('+') || 'eng'),
+    run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => c.log(`${c.name}: reading page ${k + 1} of ${n}`))) },
   { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => `Turn ${p.which === 'landscape' ? 'landscape pages' : p.which === 'portrait' ? 'portrait pages' : 'all pages'} ${p.by}°`,
     fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: [['90', '90° right'], ['180', '180°'], ['270', '90° left']] }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
     run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getSize(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },

@@ -23,6 +23,12 @@ async function all(): Promise<Entry[]> {
   cache ??= db().then(d => new Promise<Entry[]>(res => { const q = d.transaction(STORE).objectStore(STORE).getAll(); q.onsuccess = () => res(q.result as Entry[]); q.onerror = () => res([]); })).catch(() => { cache = null; return []; });
   return cache;
 }
+/** Forgets the whole index (Settings ▸ Privacy): the words read from the files go; the folders chosen stay. */
+export async function forgetIndex() {
+  cache = null;
+  try { localStorage.removeItem(META); } catch { /* not kept */ }
+  await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); });
+}
 async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
 async function drop(path: string) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).delete(path); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === path); if (i >= 0) l.splice(i, 1); } }
 
