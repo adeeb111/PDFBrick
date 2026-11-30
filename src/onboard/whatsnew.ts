@@ -7,6 +7,14 @@ const tile = (id: string) => async () => (await import('../app/start')).runTile(
 const tab = (t: 'files' | 'sources') => async () => (await import('../workspaces/inspect')).openTab(t as never);
 
 export const NEWS: Record<string, Item[]> = {
+  '0.7.0': [
+    { title: 'Print Studio', text: 'Eight ways to print, Print Doctor, an ink estimate, and marks that go on the printout only.' },
+    { title: 'A reading library', text: 'Your page is kept per book; read aloud by chapter; study cards and a Research Board.' },
+    { title: 'Forms, scans and screenshots', text: 'Form Studio, Scan Studio and Screenshot Studio. Find them under Studios on the start screen.' },
+    { title: 'Tools from the Terminal', text: 'Every tool by name, folders you grant, and pdfbrick on the command line for scripts.' },
+    { title: 'Posters and flyers', text: 'Eight new templates, every part editable.', try: 'Templates', run: tile('templates') },
+    { title: 'Home and pinned tabs', text: 'The house tab is the start screen. Right-click a tab to pin it: it opens each time PDFBrick starts.' },
+  ],
   '0.6.0': [
     { title: 'Compare anything', text: 'Two versions of a workbook, a drawing, a statement or a config: only what changed, and a report to send.', try: 'Compare files', run: tab('files') },
     { title: 'Where numbers come from', text: 'In Sheets, Used in lists every page that shows the workbook; Inspect ▸ Sources follows them back.', try: 'Sources', run: tab('sources') },
