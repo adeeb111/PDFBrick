@@ -1,6 +1,7 @@
 // Hides the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
 mod files;
 mod index;
 mod watch;
@@ -10,10 +11,17 @@ mod print;
 mod scan;
 
 fn main() {
-    // No tray, no background service, no auto-start: closing the window ends the app.
-    tauri::Builder::default()
+    // pdfbrick run TOOL …, pdfbrick tools, pdfbrick help: a run with no window (cli.rs); anything else is the app
+    let job = match cli::parse(&std::env::args().collect::<Vec<_>>()) {
+        cli::Parsed::App => None,
+        cli::Parsed::Usage(text, code) => if code == 0 { cli::finish(&text, "", 0) } else { cli::finish("", &format!("{text}\n"), code) },
+        cli::Parsed::Run(job) => Some(job),
+    };
+    let mut builder = tauri::Builder::default();
+    if job.is_none() {
+        builder = builder
         // A second launch (right-click on more files, "Open with") hands its files to the
-        // window that is already open, then exits.
+        // window that is already open, then exits. A command-line run stays on its own.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             use tauri::{Emitter, Manager};
             let files = files::file_args(argv.into_iter().skip(1));
@@ -24,11 +32,15 @@ fn main() {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    }
+    // No tray, no background service, no auto-start: closing the window ends the app.
+    builder
         .plugin(tauri_plugin_dialog::init())
         // The window is made here, not in tauri.conf.json, so a file it was started with is known before the
         // page draws: the app shows "Opening …" instead of flashing the start screen first.
-        .setup(|app| {
+        .setup(move |app| {
+            if let Some(job) = job { return cli::setup(app, job); }
             let names: Vec<String> = files::startup_paths()
                 .into_iter()
                 .filter(|a| !a.starts_with("--"))
@@ -44,7 +56,7 @@ fn main() {
                 .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page])
+        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done])
         .run(tauri::generate_context!())
         .expect("PDFBrick failed to start");
 }
