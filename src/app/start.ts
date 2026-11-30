@@ -75,21 +75,22 @@ export function mountStart(el: HTMLElement) {
     <div class="brandblock">
       <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M272 152H600L752 304V872H272Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="30"><path d="M240 316H784M240 470H784"/><path d="M488 128V316M392 316V470M632 316V470"/></g><path d="M600 152V304H752Z" fill="#E8A08A"/><path transform="translate(380 232) scale(0.03077)" d="m-90 2030 45-863a95 95 0 0 0-111-98l-859 151 116-320a65 65 0 0 0-20-73l-941-762 212-99a65 65 0 0 0 34-79l-186-572 542 115a65 65 0 0 0 73-38l105-247 423 454a65 65 0 0 0 111-57l-204-1052 327 189a65 65 0 0 0 91-27l332-652 332 652a65 65 0 0 0 91 27l327-189-204 1052a65 65 0 0 0 111 57l423-454 105 247a65 65 0 0 0 73 38l542-115-186 572a65 65 0 0 0 34 79l212 99-941 762a65 65 0 0 0-20 73l116 320-859-151a95 95 0 0 0-111 98l45 863z" fill="#A6321F"/><rect x="176" y="560" width="672" height="250" rx="44" fill="#2A1410"/><g fill="none" stroke="#FBF3EA" stroke-width="46" stroke-linejoin="round" stroke-linecap="square"><path d="M292 755V615H352A42 42 0 0 1 352 699H292"/><path d="M462 615V755H498A70 70 0 0 0 498 615Z"/><path d="M652 755V615H742M652 688H727"/></g></svg>
       <h1>PDFBrick</h1>
-      <p class="tag">Build anything.</p>
-      <p class="sub">Your documents. Your workspace. Your control.</p>
+      <p class="tag">Read. Create. Understand. Automate. Publish.</p>
+      <p class="sub">On your own computer. Nothing leaves it.</p>
     </div>
     ${welcomeHtml()}
     <div class="tiles" role="group" aria-label="Start something">
       ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<div class="stwrap"><button class="stile" data-tile="${t.id}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>${hintBtn(t.hint, t.label)}</div>`).join('')}
     </div>
     <section class="recent creading" aria-label="Continue reading" hidden></section>
-    <div class="start-links"><button class="lnk tpl-link" data-library>Library</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
+    <div class="start-links"><button class="lnk tpl-link" data-studios>Studios</button><button class="lnk tpl-link" data-library>Library</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
     ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>
       ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
     <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>Drop files here to open them. Nothing leaves this PC.</span></div>
   </div></div>`;
 
   el.querySelector('[data-donate]')!.addEventListener('click', () => openDonate());
+  el.querySelector('[data-studios]')!.addEventListener('click', () => void import('./studios').then(m => m.openStudios()));
   el.querySelector('[data-library]')!.addEventListener('click', () => void import('../reader/shelf').then(m => m.showLibrary()));
   void import('../reader/shelf').then(m => m.continueRow(el.querySelector<HTMLElement>('.creading')!));
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));

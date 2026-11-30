@@ -15,6 +15,14 @@ Read `CLAUDE.md` first; this file adds the state of the work and what is left.
 
 Nothing on `dev-0.7.0` is released. Adeeb tests the tester build on Windows first.
 
+**Since then (not committed yet, waiting for Adeeb's "go"):** the fixes from the outside review of `dev-0.7.0`, the
+Studios picker and the slogan. See "Fixes from the 0.7 review" below. Typecheck and the comment check are clean; only
+the two new test files have been run (10 tests pass). The full `npm test` has not been run on them.
+
+**Slogan (Adeeb chose it):** *Read. Create. Understand. Automate. Publish.* It is the start screen's line under the
+name, the website's title, share card and footer, and the `package.json` description. The website's headline stays
+"Every PDF job, in your browser.": it tells a visitor what to do, and the slogan says what the product is.
+
 ## How Adeeb works (follow these)
 
 - **Show, then wait for "go".** Don't run the test suite, commit, push or publish while a feature is still being worked
@@ -57,6 +65,21 @@ Nothing on `dev-0.7.0` is released. Adeeb tests the tester build on Windows firs
 
 New tools: form-studio, fill-many, compare-forms, print-files, screenshots. That makes 79 tools, and the lessons say 79.
 
+## Fixes from the 0.7 review
+
+An outside review of `dev-0.7.0` listed concerns. What was done about each:
+
+| Concern | Done |
+|---|---|
+| `placeOf()` ignored a saved page 1, so an older pre-library place won | Fixed. The library now answers for any book it already knew (`placeFrom` in `src/reader/store.ts`); only a book it has never seen falls back to the old place. Test: `tests/reader-place.test.ts`. |
+| Library writes overwriting each other | Fixed. `change()` in `store.ts` reads, changes and writes a record in one IndexedDB transaction. Page turns, favourites, collections, covers and "go to passage" each change only their own fields (`library.update(fid, patch)`). |
+| Screenshot blackout must remove the pixels | Already true: every export (pictures, how-to PDF, Draw, OCR) goes through `flatten()`, which paints black into the image. No editable layer is saved. |
+| Form formulas from untrusted PDFs | Loops were already named, not run. Added limits (`LIMITS` in `src/forms/expr.ts`: 500 formulas, 2,000 characters each). Very deep brackets are an error for that field, not a crash. Test: `tests/forms-expr.test.ts`. |
+| Collected passages keep sensitive text | The dialog now says they are kept on this computer as plain text, and has Remove all. |
+| Printer queue and cancel | `print.rs`: the job and printer lists are read into an 8-byte-aligned buffer (a byte vector was undefined behaviour), and read again if the list grew between the two calls. Cancelling a job that already finished is not an error. The queue's 3-second refresh no longer overlaps a slow read. **Needs the Windows CI compile.** |
+| The new studios are hard to find | A Studios link on the start screen, next to Library (`src/app/studios.ts`), lists the 5 studios and 3 reading tools, one line each. Print and Form Studio open a file first. |
+| Print preview matching paper; scanner drivers | Can only be tested on Windows: added to the checklist below. |
+
 ## Not tested yet (Adeeb's Windows checklist)
 
 1. **Native printing:** pick a printer, set copies and two-sided, print. The riskiest part is whether WebView2 prints
@@ -68,6 +91,11 @@ New tools: form-studio, fill-many, compare-forms, print-files, screenshots. That
 4. **Screen capture** in WebView2 (`getDisplayMedia`). Pasting a Windows + Shift + S snip works either way.
 5. **Read aloud** (the test browser had no voices): skipping headers and footers, resume, chapters, sleep timer.
 6. **Library:** progress survives highlighting and saving the book, and two files with the same name stay apart.
+   Read a book to page 9, go back to page 1, close and reopen it: it should open on page 1.
+7. **Queue:** print a long job, open the queue, cancel it; cancel one that has just finished (no error).
+8. **Print to paper vs preview:** print the guide sheet with the ruler at 100% and measure 10 cm. Try one label sheet.
+9. **Scanners:** a WIA flatbed and, if there is one, a feeder or network scanner.
+10. **Studios link** on the start screen: each line opens the right thing.
 
 ## Left from the plan
 
@@ -112,11 +140,32 @@ New tools: form-studio, fill-many, compare-forms, print-files, screenshots. That
 - **Scan, deliberately left:** book dewarping and finger removal (they need models to do well); 1D barcode separation
   (QR only for now).
 
+### From the review's "what next" list (Adeeb has not chosen yet)
+My recommendation, cheapest and most useful first:
+- **Workspace profiles:** largely exist already as Views (`src/ui/views.ts`: Everything, Everyday and others choose the
+  tiles, tabs and packs). The work is adding profession views (student, office, engineer, print shop) and naming them
+  clearly, not a new system.
+- **Parallel Reader:** two documents side by side with linked scrolling. The reader and Compare already have most of
+  the pieces. Medium.
+- **Text reflow:** an optional "Reflow" view of the page's text for small screens and large type. It breaks on complex
+  layouts, so keep the page view the default. Medium.
+- **EPUB reading:** EPUB is zipped HTML. Reading it in the reader is medium work; editing it is not worth it.
+- **Local dictionary:** needs a word list of tens of MB, which matters for an installer already at 55 MB. Ask Adeeb.
+- **Universal Canvas, Project Time Machine, Knowledge Graph, document relationship map, universal clipboard:** these are
+  the 0.9 "universal" items. They need a design talk with Adeeb before any code.
+- **Plugin SDK:** a security decision as much as an engineering one (what can a plugin read or send?). Design first.
+- **Optional local AI:** large models, and a promise ("nothing leaves your computer") to keep. Design first.
+
+### Installer size
+0.5.0 was 22.3 MB and 0.6.1 is 54.8 MB. The growth is believed to be mostly the OCR engine and its language data, but
+that has not been measured. Before 0.7.0 ships, list the biggest files in the bundle. If OCR is most of it, the
+language data could download on first use.
+
 ### Test gaps (unit tests not yet written)
-`src/forms/expr.ts` (parse, evaluate, calculation order, loops), `src/forms/model.ts` (`check`, `simpleTotal`),
+`src/forms/expr.ts` (parse and evaluate in depth; calculation order, loops and limits now have tests), `src/forms/model.ts` (`check`, `simpleTotal`),
 `src/print/ink.ts`, the new `print-layout.ts` modes (labels, photos, handouts, signatures, guide sheet),
 `src/app/aloud-text.ts` (`repeatedLines`, `withoutFurniture`), `src/reader/study.ts` (`schedule`),
-`src/scan/detect.ts` (on synthetic images), `src/print/doctor.ts` (`qrModules`). Only `tests/netmap.test.ts` is new.
+`src/scan/detect.ts` (on synthetic images), `src/print/doctor.ts` (`qrModules`). New so far: `tests/netmap.test.ts`, `tests/reader-place.test.ts`, `tests/forms-expr.test.ts`.
 
 ## Gotchas learned this session
 

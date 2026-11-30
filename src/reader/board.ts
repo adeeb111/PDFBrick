@@ -4,7 +4,7 @@
 // conclusions beside. Every card on the board keeps its source (Inspect ▸ Sources lists it), so a conclusion can
 // always be traced back to the page it rests on.
 import { esc, toast } from '../app/dom';
-import { all, put, remove, type Clip } from './store';
+import { all, put, remove, clear, type Clip } from './store';
 
 const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -32,7 +32,7 @@ async function goTo(c: Clip) {
   if (!b) { toast(`Open ${c.source.name} to go to page ${c.source.page + 1}.`); return; }
   // the book opens where this passage is
   b.page = c.source.page; b.furthest = Math.max(b.furthest, c.source.page);
-  const { update } = await import('./library'); await update(b);
+  const { update } = await import('./library'); await update(b.fid, { page: b.page, furthest: b.furthest });
   await openBook(b);
 }
 
@@ -41,14 +41,15 @@ export async function showClips() {
   let list = (await all<Clip>('clips')).sort((a, b) => a.source.name.localeCompare(b.source.name) || a.source.page - b.source.page);
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog libdlg clipsdlg" role="dialog" aria-modal="true" aria-label="Collected passages"><div class="lhead"><h2>Collected passages</h2><span class="grow"></span><button class="primary press" data-board>Put on a Research Board</button><button class="iconbtn press" data-x aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="cbody"></div></div>`;
+  wrap.innerHTML = `<div class="dialog libdlg clipsdlg" role="dialog" aria-modal="true" aria-label="Collected passages"><div class="lhead"><h2>Collected passages</h2><span class="grow"></span><button class="secondary press" data-clear>Remove all</button><button class="primary press" data-board>Put on a Research Board</button><button class="iconbtn press" data-x aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="cbody"></div></div>`;
   document.body.append(wrap);
   const body = wrap.querySelector<HTMLElement>('.cbody')!;
   const draw = () => {
+    wrap.querySelector<HTMLButtonElement>('[data-clear]')!.hidden = !list.length;
     if (!list.length) { body.innerHTML = '<p class="hint lempty">Select text while reading and choose Collect. Passages from any number of books gather here.</p>'; return; }
     const by = new Map<string, Clip[]>();
     for (const c of list) { const k = c.source.name; by.set(k, [...(by.get(k) ?? []), c]); }
-    body.innerHTML = [...by].map(([name, cs]) => `<section class="cgroup"><h3>${esc(name.replace(/\.pdf$/i, ''))} <span>${cs.length}</span></h3>${cs.map(c => `<div class="clip" data-id="${esc(c.id)}"><p>“${esc(c.text.length > 400 ? `${c.text.slice(0, 400)}…` : c.text)}”</p><span class="cmeta"><button class="linkbtn" data-go>Page ${c.source.page + 1}</button>${c.note ? ` · ${esc(c.note)}` : ''}<button class="linkbtn" data-note>${c.note ? 'Edit note' : 'Add note'}</button><button class="linkbtn" data-del>Remove</button></span></div>`).join('')}</section>`).join('');
+    body.innerHTML = '<p class="hint cprivate">Kept on this computer only, as plain text, even after the book is closed or deleted. Remove what you no longer need.</p>' + [...by].map(([name, cs]) => `<section class="cgroup"><h3>${esc(name.replace(/\.pdf$/i, ''))} <span>${cs.length}</span></h3>${cs.map(c => `<div class="clip" data-id="${esc(c.id)}"><p>“${esc(c.text.length > 400 ? `${c.text.slice(0, 400)}…` : c.text)}”</p><span class="cmeta"><button class="linkbtn" data-go>Page ${c.source.page + 1}</button>${c.note ? ` · ${esc(c.note)}` : ''}<button class="linkbtn" data-note>${c.note ? 'Edit note' : 'Add note'}</button><button class="linkbtn" data-del>Remove</button></span></div>`).join('')}</section>`).join('');
   };
   draw();
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
@@ -58,6 +59,10 @@ export async function showClips() {
     const t = e.target as HTMLElement;
     if (t === wrap || t.closest('[data-x]')) { close(); return; }
     if (t.closest('[data-board]')) { if (!list.length) return; close(); await toBoard(list); return; }
+    if (t.closest('[data-clear]')) {
+      if (!confirm(`Remove all ${list.length} collected passage${list.length === 1 ? '' : 's'}? Research Boards already made are not changed.`)) return;
+      await clear('clips'); list = []; draw(); return;
+    }
     const el = t.closest<HTMLElement>('[data-id]'), c = el && list.find(x => x.id === el.dataset.id);
     if (!c) return;
     if (t.closest('[data-go]')) { close(); await goTo(c); return; }
