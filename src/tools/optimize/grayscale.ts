@@ -2,21 +2,29 @@ import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { PDFDocument } from 'pdf-lib';
 
-/** A black-and-white copy for printing. Pages become grey pictures, so it opens as a new file and the original keeps
- *  its text. */
+/** A black-and-white copy for printing. Grayscale keeps the pages as they are (text, sharp lines, about the same size)
+ *  and takes their colour away; the picture copy flattens every page into a picture, in colour. Either opens as a new
+ *  file. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('Grayscale or picture copy', [
-    { k: 'select', id: 'col', label: 'Colours', value: 'gray', options: [['gray', 'Grayscale (black and white printing)'], ['color', 'Keep colours (flatten everything into pictures)']] },
-    { k: 'select', id: 'dpi', label: 'Quality', value: '150', options: [['100', 'Small file (100 dpi)'], ['150', 'Normal (150 dpi)'], ['300', 'Print quality (300 dpi)']] },
-    { k: 'note', text: 'Each page becomes a picture: text in the copy cannot be selected or searched (run Make searchable on it if needed). The file open now is not changed.' },
+    { k: 'select', id: 'col', label: 'Copy', value: 'gray', options: [['gray', 'Grayscale: text stays text, about the same size'], ['color', 'Pictures: every page flattened, in colour']] },
+    { k: 'select', id: 'dpi', label: 'Picture quality', value: '150', options: [['100', 'Small file (100 dpi)'], ['150', 'Normal (150 dpi)'], ['300', 'Print quality (300 dpi)']] },
+    { k: 'note', text: 'Pictures: text in the copy cannot be selected or searched, and the file is much larger. Comments and form fields keep their colour in the grayscale copy. The file open now is not changed.' },
   ], 'Make copy');
   if (!v) return;
+  if (v.col === 'gray') {
+    const { grayPages } = await import('../../core/gray');
+    const doc = await PDFDocument.load(rev.bytes, { updateMetadata: false, ignoreEncryption: true });
+    grayPages(doc);
+    await ctx.openAsNew(`${baseName(ctx.docName())}-grayscale.pdf`, await doc.save({ useObjectStreams: true }));
+    ctx.toast('Made a grayscale copy. It opened as a new tab.');
+    return;
+  }
   const out = await PDFDocument.create(), scale = Number(v.dpi) / 72;
   await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
     for (let i = 0; i < rev.pageCount; i++) {
       const px = await ctx.renderer.pixels(e, doc, i, scale), d = px.data;
-      if (v.col === 'gray') for (let k = 0; k < d.length; k += 4) { const y = Math.round(0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2]); d[k] = d[k + 1] = d[k + 2] = y; }
       const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
       const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.putImageData(new ImageData(new Uint8ClampedArray(d), px.width, px.height), 0, 0);
@@ -27,6 +35,6 @@ export async function run(ctx: ToolContext) {
       out.addPage([w, h]).drawImage(jpg, { x: 0, y: 0, width: w, height: h });
     }
   });
-  await ctx.openAsNew(`${baseName(ctx.docName())}-${v.col === 'gray' ? 'grayscale' : 'pictures'}.pdf`, await out.save());
-  ctx.toast(`Made a ${v.col === 'gray' ? 'grayscale' : 'picture'} copy. It opened as a new tab.`);
+  await ctx.openAsNew(`${baseName(ctx.docName())}-pictures.pdf`, await out.save());
+  ctx.toast('Made a picture copy. It opened as a new tab.');
 }
