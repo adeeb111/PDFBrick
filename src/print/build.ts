@@ -2,8 +2,8 @@
 // curves and drawings stay vector, so they print as sharp as the printer can make them), and the marks the studio adds:
 // cutting guides, borders, tile names, the poster's assembly guide, lines for notes, headers, footers, a watermark and
 // a calibration ruler. The same file is the preview, what goes to the printer, and what "Save as PDF" keeps.
-import { PDFDocument, PDFName, StandardFonts, rgb, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFFont, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
-import type { PrintOpts, Sheet } from '../app/print-layout';
+import { PDFDocument, PDFName, StandardFonts, BlendMode, rgb, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFFont, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
+import type { PrintOpts, Sheet, Cell, Paint } from '../app/print-layout';
 import { flattenForPrint } from './annots';
 import { markColour } from '../ui/marks';
 
@@ -23,6 +23,16 @@ export async function printSource(bytes: Uint8Array, pages: number[], markups: b
 }
 
 export interface BuildInfo { name: string; date?: Date }
+
+/** Marks for the printout, on the page as placed: highlights blend like a highlighter (text stays dark), a cover is
+ *  solid black, a box is a red outline. They are on this print copy only; the file is not changed. */
+const HIGHLIGHT = { yellow: rgb(1, 0.89, 0.36), green: rgb(0.6, 0.89, 0.55), pink: rgb(1, 0.62, 0.78) };
+function paintMark(page: PDFPage, sh: Sheet, c: Cell, m: Paint) {
+  const w = m.w * c.w, h = m.h * c.h, x = c.x + m.x * c.w, y = sh.h - (c.y + m.y * c.h) - h;
+  if (m.kind === 'cover') page.drawRectangle({ x, y, width: w, height: h, color: rgb(0, 0, 0) });
+  else if (m.kind === 'box') page.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.8, 0.12, 0.1), borderWidth: 1.5 });
+  else page.drawRectangle({ x, y, width: w, height: h, color: HIGHLIGHT[m.kind], blendMode: BlendMode.Multiply });
+}
 
 /** Builds the sheets as a PDF. only: just these sheet numbers (the preview builds the one on screen). */
 export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintOpts, info: BuildInfo, only?: number[]): Promise<Uint8Array> {
@@ -47,6 +57,7 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
       const s = c.w / (r % 180 ? e.height : e.width);
       const [ox, oy] = r === 90 ? [X, Y + c.h] : r === 180 ? [X + c.w, Y + c.h] : r === 270 ? [X + c.w, Y] : [X, Y];
       page.drawPage(e, { x: ox, y: oy, xScale: s, yScale: s, rotate: degrees(-r) });
+      for (const m of o.paint ?? []) if (m.i === c.i) paintMark(page, sh, c, m);
       if (c.clip) page.pushOperators(popGraphicsState());
     }
     marks(page, sh, o, font, bold);
