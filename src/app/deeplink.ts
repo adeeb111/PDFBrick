@@ -4,6 +4,9 @@
 import { esc, readFiles } from './dom';
 import { state } from './state';
 
+/** Tools that need the desktop app. */
+const DESKTOP_ONLY = new Set(['office-to-pdf', 'html-to-pdf']);
+
 export async function openFromLink() {
   const m = /^#tool=([\w-]+)$/.exec(location.hash);
   if (!m) return;
@@ -20,14 +23,33 @@ export async function openFromLink() {
     <header class="ts-head"><span class="ts-ic">${toolIcon(t.icon)}</span><div><h2 id="ts-h">${esc(t.label)}</h2>${ABOUT[t.id] ? `<p>${esc(ABOUT[t.id])}</p>` : ''}</div></header>
     <div class="ts-drop">${pdf ? `<svg class="ico ts-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg><span>${t.id === 'merge' ? 'Drop your PDFs here' : 'Drop a PDF here'}</span><span class="ts-or">or</span>` : ''}
       <button class="primary press" data-go>${pdf ? (t.id === 'merge' ? 'Choose PDFs…' : 'Choose PDF…') : `Start ${esc(t.label)}`}</button></div>
-    <p class="hint">It runs in this browser. Your files are not uploaded.</p>
-    <div class="row"><button class="secondary press" data-x>All of PDFBrick</button></div>
+    <p class="hint">${DESKTOP_ONLY.has(t.id) && !('__TAURI_INTERNALS__' in window) ? 'This tool needs the PDFBrick Windows app, which uses the Office or LibreOffice on your PC.' : 'It runs in this browser. Your files are not uploaded.'}</p>
+    <div class="row">${pdf && state.activeDoc ? '<button class="secondary press" data-open>Use the open file</button>' : ''}<button class="secondary press" data-x>All of PDFBrick</button></div>
   </div>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); removeEventListener('keydown', key, true); document.title = 'PDFBrick'; };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   addEventListener('keydown', key, true);
   const go = async (files?: { name: string; bytes: Uint8Array }[]) => {
+    // the tool works on PDFs: other files dropped here are named, not turned into something else first
+    if (pdf && files) {
+      const other = files.filter(f => !/\.pdf$/i.test(f.name));
+      if (other.length) { const { toast } = await import('./dom'); toast(`${other.map(f => f.name).slice(0, 3).join(', ')}: ${t.label} works on PDF files.`, 'bad'); }
+      files = files.filter(f => /\.pdf$/i.test(f.name));
+      if (!files.length) return;
+    }
+    // Merge: the PDFs given here are the ones combined (the first opens, the others are added to it)
+    if (t.id === 'merge') {
+      const list = files ?? await (await import('./dom')).pickPdfs(true);
+      if (!list.length) return;
+      const before = state.activeDoc;
+      await A.openFiles([list[0]]);
+      if (!state.activeDoc || state.activeDoc === before) return;
+      close();
+      if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); await controller.apply(state.activeDoc, merge(list.slice(1))); }
+      else await A.runTool('merge');
+      return;
+    }
     if (pdf) {
       const before = state.activeDoc;
       await A.openFiles(files);
@@ -40,6 +62,7 @@ export async function openFromLink() {
     const el = e.target as HTMLElement;
     if (el === wrap || el.closest('[data-x]')) { close(); return; }
     if (el.closest('[data-go]')) void go();
+    if (el.closest('[data-open]')) { close(); void A.runTool(t.id); }
   });
   const drop = wrap.querySelector<HTMLElement>('.ts-drop')!;
   if (pdf) {

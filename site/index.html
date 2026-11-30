@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PDFBrick: PDF tools and office basics that run on your PC</title>
-<meta name="description" content="Free, open-source PDF editor for Windows. 74 PDF tools plus blank documents, presentations and spreadsheets. Works offline and installs without admin rights.">
+<title>PDFBrick: free PDF tools and office basics for Windows and the browser</title>
+<meta name="description" content="Free, open-source PDF editor for Windows and the browser. 74 PDF tools plus documents, presentations and spreadsheets. Files stay on your device; the Windows app installs without admin rights.">
 <link rel="canonical" href="https://pdfbrick.com/">
+<meta name="twitter:card" content="summary">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pdfbrick.com/">
 <meta property="og:title" content="PDFBrick">
-<meta property="og:description" content="Every PDF job, done on your own PC. Free, open source, no admin rights needed.">
+<meta property="og:description" content="Every PDF job, done on your own device: the Windows app or PDFBrick Web. Free and open source.">
 <meta property="og:image" content="https://pdfbrick.com/assets/icon-512.png">
 <meta name="theme-color" content="#A6321F">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -127,7 +128,10 @@ footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
   .split, .trust { grid-template-columns: 1fr; gap: 36px; }
   .facts { grid-template-columns: 1fr; gap: 28px; padding: 56px 0 72px; }
   section.block, .wall-sec { padding: 72px 0; }
-  nav.links { display: none; }
+  /* the page links stay on a phone: a row of their own under the name, scrolling sideways */
+  header.top .wrap { flex-wrap: wrap; }
+  header.top nav.links { order: 10; flex: 1 0 100%; margin-left: 0; display: flex; overflow-x: auto; scrollbar-width: none; gap: 18px; white-space: nowrap; }
+  header.top nav.links::-webkit-scrollbar { display: none; }
   header.top .btn.small { margin-left: auto; }
   .shot { margin-top: 44px; }
 }
@@ -193,13 +197,19 @@ section.donate { padding: 8px 0 72px; }
 .hero-tools h1 { max-width: 18ch; font-size: clamp(2.2rem, 4.4vw, 3.9rem); line-height: 1.02; }
 .hero-tools .lede { margin-top: 14px; max-width: 52ch; }
 .toolbar-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin-top: 28px; }
-.tsearch { flex: 1 1 360px; max-width: 600px; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px 0 16px; border-radius: 10px; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--line), 0 1px 2px rgba(35, 38, 43, 0.06); transition: box-shadow 160ms ease; }
+.tsearch { flex: 1 1 360px; min-width: 0; max-width: 600px; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px 0 16px; border-radius: 10px; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--line), 0 1px 2px rgba(35, 38, 43, 0.06); transition: box-shadow 160ms ease; }
 .tsearch:focus-within { box-shadow: inset 0 0 0 2px var(--brick), 0 4px 14px -6px rgba(166, 50, 31, 0.35); }
 .tsearch > svg { width: 20px; height: 20px; fill: none; stroke: var(--ink-2); stroke-width: 1.75; stroke-linecap: round; flex: none; }
 .tsearch input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: 1.05rem; color: var(--ink); outline: none; caret-color: var(--brick); }
 .tsearch input::placeholder { color: #6B7079; }
+/* one clear button in every browser; the WebKit one is turned off below */
+.tsearch .tclear { flex: none; width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--mortar); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.tsearch .tclear[hidden] { display: none; }
+.tsearch .tclear svg { width: 14px; height: 14px; fill: none; stroke: #555A62; stroke-width: 2.2; stroke-linecap: round; }
+.tsearch .tclear:hover svg { stroke: var(--ink); }
+.noscript { margin: 0; padding: 10px 20px; background: var(--mortar); text-align: center; font-size: 0.95rem; }
 /* the browser's own clear button, drawn in the page's ink instead of its default blue */
-.tsearch input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; cursor: pointer; border-radius: 50%;
+.tsearch input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; width: 22px; height: 22px; cursor: pointer; border-radius: 50%;
   background: var(--mortar) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23555A62' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M8 8l8 8M16 8l-8 8'/%3E%3C/svg%3E") center / 14px no-repeat; }
 .toolbar-row .btn.small { padding: 0 18px; align-self: stretch; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .toolbar-row .btn.small:hover { background: var(--ink); color: #fff; }
@@ -224,7 +234,7 @@ section.donate { padding: 8px 0 72px; }
 .wall ul.plain .brick .go { color: #fff; }
 @media (max-width: 640px) {
   .hero-tools { padding-top: 32px; }
-  .toolbar-row .btn.small { display: none; }
+  .toolbar-row .btn.small { padding-inline: 10px; }
   /* the groups in one row that scrolls sideways, so the tools start sooner */
   .hero-tools .groups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -24px; padding-inline: 24px; scroll-padding-inline: 24px; }
   .hero-tools .groups::-webkit-scrollbar { display: none; }
@@ -246,92 +256,93 @@ section.donate { padding: 8px 0 72px; }
 </header>
 
 <main>
+<noscript><p class="noscript">Search, the tool groups and the ? notes need JavaScript. Every tool below still opens with a click.</p></noscript>
 <section class="wall-sec hero-tools" id="tools">
   <div class="wrap">
     <h1>Every PDF job, right in your browser.</h1>
     <p class="lede">Pick a tool and drop your file. It runs on your device: nothing is uploaded, and it is free.</p>
     <div class="toolbar-row">
-      <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="tq" placeholder="Search 74 tools: merge, compress, sign…" aria-label="Search the tools" autocomplete="off"></label>
+      <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="tq" placeholder="Search 74 tools: merge, compress, sign…" aria-label="Search the tools" autocomplete="off"><button type="button" class="tclear" aria-label="Clear the search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg></button></label>
       <a class="btn plain small" href="app/">Open the full app</a>
     </div>
     <div class="groups" role="group" aria-label="Tool groups"></div>
     <div class="wall" id="wall">
       <!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
       <ul class="plain">
-        <li class="brick" data-id="factory" data-g="automate" data-d="Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row."><a class="go" href="app/#tool=factory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h9l3 3v12H8z"/><path d="M4 7v14h11"/><path d="M11 10h6M11 14h4"/></svg><span>Document Factory</span></a></li>
-        <li class="brick" data-id="workflow" data-g="automate" data-d="Chain tools into steps, such as merge then compress then add a password, and run them on many files at once."><a class="go" href="app/#tool=workflow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v5H4zM14 15h6v5h-6zM7 9v4h10v2"/></svg><span>Workflow Studio</span></a></li>
-        <li class="brick" data-id="photo-map" data-g="convert" data-d="Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG, HEIC, camera RAW), joined in the order taken. No background map, so nothing goes online."><a class="go" href="app/#tool=photo-map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg><span>Photos on a map</span></a></li>
-        <li class="brick" data-id="photo-details" data-g="convert" data-d="Camera, lens, exposure, and when and where each photo was taken, as rows in a sheet. Photos are only read."><a class="go" href="app/#tool=photo-details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Photo details</span></a></li>
-        <li class="brick" data-id="merge" data-g="organize" data-d="Join several PDFs into one, in the order you choose."><a class="go" href="app/#tool=merge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6H8zM8 15h8v6H8z"/><path d="M12 9v6"/></svg><span>Merge PDF</span></a></li>
-        <li class="brick" data-id="split" data-g="organize" data-d="Cut one PDF into several smaller files."><a class="go" href="app/#tool=split"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4z"/></svg><span>Split PDF</span></a></li>
-        <li class="brick" data-id="rotate" data-g="organize" data-d="Turn pages a quarter or half turn so they read the right way up."><a class="go" href="app/#tool=rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg><span>Rotate pages</span></a></li>
-        <li class="brick" data-id="remove-pages" data-g="organize" data-d="Delete the pages you pick."><a class="go" href="app/#tool=remove-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Remove pages</span></a></li>
-        <li class="brick" data-id="extract-pages" data-g="organize" data-d="Copy the pages you pick into a new PDF. The original keeps them."><a class="go" href="app/#tool=extract-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M9 14l3 3 3-3"/></svg><span>Extract pages</span></a></li>
-        <li class="brick" data-id="reverse" data-g="organize" data-d="Put the pages in the opposite order, last page first."><a class="go" href="app/#tool=reverse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></svg><span>Reverse page order</span></a></li>
-        <li class="brick" data-id="organize" data-g="organize" data-d="See every page as a thumbnail and drag them into a new order."><a class="go" href="app/#tool=organize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Organize pages</span></a></li>
-        <li class="brick" data-id="remove-blank" data-g="organize" data-d="Find pages with almost no ink, such as empty scanned backs, and remove them."><a class="go" href="app/#tool=remove-blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6" stroke-dasharray="2 2"/></svg><span>Remove blank pages</span></a></li>
-        <li class="brick" data-id="n-up" data-g="organize" data-d="Print two, four or more pages on each sheet of paper."><a class="go" href="app/#tool=n-up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM12 3v18M4 12h16"/></svg><span>Pages per sheet</span></a></li>
-        <li class="brick" data-id="split-bookmarks" data-g="organize" data-d="One file per chapter: the PDF is cut where its bookmarks start."><a class="go" href="app/#tool=split-bookmarks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.5 4v5l1-1 1 1V4M15.5 4v5l1-1 1 1V4"/></svg><span>Split by bookmarks</span></a></li>
-        <li class="brick" data-id="booklet" data-g="organize" data-d="Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet."><a class="go" href="app/#tool=booklet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span>Booklet</span></a></li>
-        <li class="brick" data-id="scale-pages" data-g="organize" data-d="Make every page one paper size, such as A4 or Letter, keeping proportions. Handy for printing a mix of sizes."><a class="go" href="app/#tool=scale-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 16l8-8M12 8h4v4M8 12v4h4"/></svg><span>Fit pages to paper</span></a></li>
-        <li class="brick" data-id="add-blank" data-g="organize" data-d="Insert a blank page at the start, the end, or after every page."><a class="go" href="app/#tool=add-blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10v7M9 13.5h7"/></svg><span>Add blank pages</span></a></li>
-        <li class="brick" data-id="collate" data-g="organize" data-d="Scanned all the fronts, then all the backs? Mix the two files into one, in page order."><a class="go" href="app/#tool=collate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v9H4zM13 11h7v9h-7z"/><path d="M7.5 16v4h3M16.5 8V4h-3"/></svg><span>Mix fronts and backs</span></a></li>
-        <li class="brick" data-id="divide-pages" data-g="organize" data-d="Cut each page into halves or quarters, such as a scanned two-page book spread into two pages."><a class="go" href="app/#tool=divide-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z"/><path d="M12 3v18" stroke-dasharray="2 2"/></svg><span>Divide pages</span></a></li>
-        <li class="brick" data-id="one-page" data-g="organize" data-d="Put every page one under the other on a single long page."><a class="go" href="app/#tool=one-page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v20H7z"/><path d="M7 9h10M7 15h10"/></svg><span>All pages on one page</span></a></li>
-        <li class="brick" data-id="remove-duplicates" data-g="organize" data-d="Find pages that repeat an earlier one, such as a page scanned twice, and remove them."><a class="go" href="app/#tool=remove-duplicates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h11v14H8z"/><path d="M5 17V3h11"/><path d="m11 12 5 5M16 12l-5 5"/></svg><span>Remove repeated pages</span></a></li>
-        <li class="brick" data-id="poster" data-g="organize" data-d="Print one page large across several sheets, overlapping a little to tape together."><a class="go" href="app/#tool=poster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z"/><path d="M12 4v16M3 12h18"/></svg><span>Poster</span></a></li>
-        <li class="brick" data-id="annotate" data-g="edit" data-d="Highlight, comment, draw and add text boxes on the pages."><a class="go" href="app/#tool=annotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/></svg><span>Annotate PDF</span></a></li>
-        <li class="brick" data-id="fill-form" data-g="edit" data-d="Type the answers into a PDF form in one list. The form stays fillable."><a class="go" href="app/#tool=fill-form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h3M13 12h3M8 16h5"/></svg><span>Fill in a form</span></a></li>
-        <li class="brick" data-id="make-fillable" data-g="edit" data-d="Turn blank lines (____) into fields to type in, and empty boxes into tick boxes."><a class="go" href="app/#tool=make-fillable"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 9h8v3H8zM8 15.5h2.5v2.5H8z"/><path d="m12.5 16.6 1 1 2-2"/></svg><span>Make a fillable form</span></a></li>
-        <li class="brick" data-id="sign" data-g="edit" data-d="Sign with your finger, a pen or the mouse, or type your name, then place it on the page."><a class="go" href="app/#tool=sign"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c3-1 4-6 6-6s0 5 2 5 3-3 4-3 1 2 2 2"/><path d="m14 4 5 5-6 6h-5v-5z"/></svg><span>Sign</span></a></li>
-        <li class="brick" data-id="stamp" data-g="edit" data-d="Stamp Approved, Paid, Draft or your own words, with the date, in a corner or the middle."><a class="go" href="app/#tool=stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v5l-1 3h-4L9 8z"/><path d="M5 13h14v4H5zM6 20h12"/></svg><span>Add a stamp</span></a></li>
-        <li class="brick" data-id="watermark" data-g="edit" data-d="Stamp text such as DRAFT or CONFIDENTIAL on the pages: diagonal, centred, tiled, top or bottom."><a class="go" href="app/#tool=watermark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg><span>Add watermark</span></a></li>
-        <li class="brick" data-id="page-numbers" data-g="edit" data-d="Add page numbers in the position and format you choose, such as Page 3 of 10."><a class="go" href="app/#tool=page-numbers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 7l3-3M14 8h6M14 12h6M14 16h4"/></svg><span>Add page numbers</span></a></li>
-        <li class="brick" data-id="header-footer" data-g="edit" data-d="Add text at the top and bottom of pages: left, centre and right, with page numbers, date and file name filled in."><a class="go" href="app/#tool=header-footer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 6h8M8 18h8"/><path d="M8 10.5h8M8 13.5h5" stroke-opacity=".45"/></svg><span>Header and footer</span></a></li>
-        <li class="brick" data-id="page-labels" data-g="edit" data-d="Set what viewers show as page numbers, such as i, ii, iii for the front pages, then 1, 2, 3."><a class="go" href="app/#tool=page-labels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h9l7 7-9 9-7-7z"/><circle cx="8.5" cy="8.5" r="1.3"/></svg><span>Page labels</span></a></li>
-        <li class="brick" data-id="toc" data-g="edit" data-d="A contents page at the start, made from the headings, where each entry jumps to its page."><a class="go" href="app/#tool=toc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2M9 5h11M4 10h2M11 10h9M4 15h2M11 15h9M4 20h2M9 20h11"/></svg><span>Table of contents</span></a></li>
-        <li class="brick" data-id="auto-crop" data-g="edit" data-d="Trim the empty white margins round each page, for reading on a small screen."><a class="go" href="app/#tool=auto-crop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14"/><path d="M3 7h14v14"/><path d="M10 10h4v4h-4z"/></svg><span>Trim white margins</span></a></li>
-        <li class="brick" data-id="crop" data-g="edit" data-d="Trim the edges of pages to hide margins or keep one area."><a class="go" href="app/#tool=crop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg><span>Crop PDF</span></a></li>
-        <li class="brick" data-id="bookmarks" data-g="edit" data-d="Add, rename and reorder the bookmarks that make a contents list."><a class="go" href="app/#tool=bookmarks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Edit bookmarks</span></a></li>
-        <li class="brick" data-id="metadata" data-g="edit" data-d="Change the title, author, subject and keywords stored in the file."><a class="go" href="app/#tool=metadata"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span>Edit metadata</span></a></li>
-        <li class="brick" data-id="bates" data-g="edit" data-d="Number every page of one or many files in sequence, with a prefix, for legal and audit work."><a class="go" href="app/#tool=bates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 15h8M8 11h3"/></svg><span>Bates numbering</span></a></li>
-        <li class="brick" data-id="qr" data-g="edit" data-d="Put a QR code with a link or text on a page, with an optional caption."><a class="go" href="app/#tool=qr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M14 14h3v3M21 14v7h-4"/></svg><span>Add QR code</span></a></li>
-        <li class="brick" data-id="add-picture" data-g="edit" data-d="Put a logo, stamp or scanned signature (PNG or JPEG) on the pages you pick, in a corner or the centre."><a class="go" href="app/#tool=add-picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v10H3z"/><path d="m3 13 3-3 4 4"/><circle cx="11.5" cy="8" r="1.2"/><path d="M19 13v8M15 17h8"/></svg><span>Add picture</span></a></li>
-        <li class="brick" data-id="overlay" data-g="edit" data-d="Put another PDF behind the pages (letterhead, form background) or on top of them (a stamp)."><a class="go" href="app/#tool=overlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11v12H4z"/><path d="M9 4h11v12h-3"/></svg><span>Overlay PDF</span></a></li>
-        <li class="brick" data-id="flatten-forms" data-g="edit" data-d="Turn form fields into ordinary page content: the answers stay and can no longer be changed."><a class="go" href="app/#tool=flatten-forms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM4 13h16v4H4z"/><path d="M7 7h4M7 15h7"/><path d="M3 21h18"/></svg><span>Flatten forms</span></a></li>
-        <li class="brick" data-id="remove-annotations" data-g="edit" data-d="Remove comments, highlights, stamps and drawn marks. Form fields stay, and links can stay."><a class="go" href="app/#tool=remove-annotations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="m9 8 6 5M15 8l-6 5"/></svg><span>Remove comments</span></a></li>
-        <li class="brick" data-id="office-to-pdf" data-g="convert" data-d="Turn Word and PowerPoint files into PDFs. Uses Microsoft Office or LibreOffice on this PC."><a class="go" href="app/#tool=office-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14h6M12 11v6"/></svg><span>Word or PowerPoint to PDF</span></a></li>
-        <li class="brick" data-id="pdf-to-word" data-g="convert" data-d="Make an editable Word file from a PDF."><a class="go" href="app/#tool=pdf-to-word"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m8.5 11 1.5 6 2-4 2 4 1.5-6"/></svg><span>PDF to Word</span></a></li>
-        <li class="brick" data-id="pdf-to-ppt" data-g="convert" data-d="Make a PowerPoint file from a PDF, one slide per page."><a class="go" href="app/#tool=pdf-to-ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M10 17v-6h2.5a2 2 0 0 1 0 4H10"/></svg><span>PDF to PowerPoint</span></a></li>
-        <li class="brick" data-id="paper-to-data" data-g="convert" data-d="A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check."><a class="go" href="app/#tool=paper-to-data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Paper to Data</span></a></li>
-        <li class="brick" data-id="pdf-to-excel" data-g="convert" data-d="Make an Excel workbook from the tables in a PDF."><a class="go" href="app/#tool=pdf-to-excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m9.5 11 5 6M14.5 11l-5 6"/></svg><span>PDF to Excel</span></a></li>
-        <li class="brick" data-id="images-to-pdf" data-g="convert" data-d="Put JPG and PNG pictures into one PDF, one picture per page."><a class="go" href="app/#tool=images-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10v9H3z"/><path d="m3 12 3-3 4 4"/><path d="M16 8h2l3 3v10H11v-4"/></svg><span>Images to PDF</span></a></li>
-        <li class="brick" data-id="pdf-to-images" data-g="convert" data-d="Save each page as a PNG, JPG or WebP picture."><a class="go" href="app/#tool=pdf-to-images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15V3h7l3 3v4"/><path d="M10 13h11v8H10z"/><path d="m10 19 3-3 3 3 2-2 3 3"/></svg><span>PDF to images</span></a></li>
-        <li class="brick" data-id="pdf-to-markdown" data-g="convert" data-d="Save the text as Markdown, keeping headings, lists and tables, or as plain text."><a class="go" href="app/#tool=pdf-to-markdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/></svg><span>PDF to Markdown or text</span></a></li>
-        <li class="brick" data-id="text-to-pdf" data-g="convert" data-d="Turn text and Markdown files into PDFs. Markdown keeps its headings, lists and code."><a class="go" href="app/#tool=text-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h6M12 12v6"/></svg><span>Text or Markdown to PDF</span></a></li>
-        <li class="brick" data-id="dark-copy" data-g="convert" data-d="A copy with light text on dark pages, easier on the eyes at night. Text stays searchable."><a class="go" href="app/#tool=dark-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M15.5 13.5A4 4 0 1 1 10.5 8.5a3 3 0 0 0 5 5z"/></svg><span>Dark reading copy</span></a></li>
-        <li class="brick" data-id="html-to-pdf" data-g="convert" data-d="Turn a saved web page (.html) into a PDF."><a class="go" href="app/#tool=html-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/></svg><span>HTML to PDF</span></a></li>
-        <li class="brick" data-id="pdfa" data-g="convert" data-d="Make a PDF/A copy, the version archives and courts ask for."><a class="go" href="app/#tool=pdfa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM6 8v12h12V8M10 12h4"/></svg><span>PDF/A for archiving</span></a></li>
-        <li class="brick" data-id="compress" data-g="optimize" data-d="Make the file smaller, to fit an email or an upload limit."><a class="go" href="app/#tool=compress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg><span>Compress PDF</span></a></li>
-        <li class="brick" data-id="grayscale" data-g="optimize" data-d="Make a black-and-white copy for printing, or flatten everything into pictures. The copy has no selectable text; the original keeps it."><a class="go" href="app/#tool=grayscale"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:currentColor;stroke:none"/></svg><span>Grayscale or picture copy</span></a></li>
-        <li class="brick" data-id="repair" data-g="optimize" data-d="Rebuild a damaged PDF that will not open properly, as a new copy."><a class="go" href="app/#tool=repair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 0-2-2z"/></svg><span>Repair PDF</span></a></li>
-        <li class="brick" data-id="ocr" data-g="optimize" data-d="Read the text in scanned pages so you can search, select and copy it."><a class="go" href="app/#tool=ocr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8M8 12h8M8 15h5"/></svg><span>Make searchable (OCR)</span></a></li>
-        <li class="brick" data-id="clean-scans" data-g="optimize" data-d="Straighten crooked pages, whiten the paper and remove shadows."><a class="go" href="app/#tool=clean-scans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/></svg><span>Clean up scans</span></a></li>
-        <li class="brick" data-id="tables-to-excel" data-g="optimize" data-d="Find the tables on the pages and save them in an Excel workbook (one sheet per table) or as CSV files."><a class="go" href="app/#tool=tables-to-excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 10h18M3 15h18M10 4v16"/></svg><span>Tables to Excel</span></a></li>
-        <li class="brick" data-id="extract-images" data-g="optimize" data-d="Save every picture inside the PDF as its own file."><a class="go" href="app/#tool=extract-images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v12H3z"/><path d="m3 16 4-4 4 4"/><path d="M19 11V3M16 6l3-3 3 3"/></svg><span>Extract images</span></a></li>
-        <li class="brick" data-id="extract-attachments" data-g="optimize" data-d="Save the files attached inside the PDF."><a class="go" href="app/#tool=extract-attachments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg><span>Extract attachments</span></a></li>
-        <li class="brick" data-id="add-attachments" data-g="optimize" data-d="Carry other files inside the PDF, such as the spreadsheet behind a report."><a class="go" href="app/#tool=add-attachments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3"/></svg><span>Add attachments</span></a></li>
-        <li class="brick" data-id="word-count" data-g="optimize" data-d="Count the words, characters and pages, and see how long it takes to read."><a class="go" href="app/#tool=word-count"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M10 8 9 16M14 8l-1 8M8 10.5h8M8 13.5h8"/></svg><span>Word count</span></a></li>
-        <li class="brick" data-id="page-sizes" data-g="optimize" data-d="List each page's size in millimetres and inches, and its paper name."><a class="go" href="app/#tool=page-sizes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21z"/><path d="m7 11 2 2M10 8l2 2M13 5l2 2"/></svg><span>Page sizes</span></a></li>
-        <li class="brick" data-id="list-links" data-g="optimize" data-d="List every web link in the PDF, with the page it is on."><a class="go" href="app/#tool=list-links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><span>List links</span></a></li>
-        <li class="brick" data-id="redact" data-g="protect" data-d="Black out text for real. The text under the marks is removed, then the file is checked."><a class="go" href="app/#tool=redact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h7M4 18h16"/><path d="M13 9h7v6h-7z" fill="currentColor"/></svg><span>Redact</span></a></li>
-        <li class="brick" data-id="protect" data-g="protect" data-d="Lock the PDF with a password, so only people who know it can open it."><a class="go" href="app/#tool=protect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 12 0v3"/><path d="M5 11h14v10H5z"/></svg><span>Add password</span></a></li>
-        <li class="brick" data-id="sign-cert" data-g="protect" data-d="Sign with your certificate file (.p12 or .pfx). Earlier signatures stay valid. The password is used once and not kept."><a class="go" href="app/#tool=sign-cert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v6"/><path d="M6 3v18h6"/><circle cx="17" cy="17" r="3"/><path d="m15.5 19.5-.5 2.5 2-1 2 1-.5-2.5"/></svg><span>Sign with certificate</span></a></li>
-        <li class="brick" data-id="check-signatures" data-g="protect" data-d="Check each digital signature: whether the file changed after signing, and who signed and issued it."><a class="go" href="app/#tool=check-signatures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v5"/><path d="M6 3v18h7"/><path d="m15 18 2 2 4-4"/></svg><span>Check signatures</span></a></li>
-        <li class="brick" data-id="accessibility" data-g="protect" data-d="Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification."><a class="go" href="app/#tool=accessibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="1.8"/><path d="M5 8.5c4.5 1.5 9.5 1.5 14 0M12 10v4l-3 7M12 14l3 7"/></svg><span>Check accessibility</span></a></li>
-        <li class="brick" data-id="unlock" data-g="protect" data-d="Open a password-protected PDF (you need its password) and save an unlocked copy."><a class="go" href="app/#tool=unlock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 11-3"/><path d="M5 11h14v10H5z"/></svg><span>Remove password</span></a></li>
-        <li class="brick" data-id="secure-export" data-g="protect" data-d="Remove metadata, scripts, attached files, hidden layers and old versions before you send a file."><a class="go" href="app/#tool=secure-export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Secure Export</span></a></li>
-        <li class="brick" data-id="compare" data-g="protect" data-d="Put two versions side by side and mark what changed."><a class="go" href="app/#tool=compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg><span>Compare two PDFs</span></a></li>
+        <li class="brick" data-id="factory" data-g="automate" data-d="Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row." data-k="mail merge letters invoices certificates labels spreadsheet placeholders fill"><a class="go" href="app/#tool=factory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h9l3 3v12H8z"/><path d="M4 7v14h11"/><path d="M11 10h6M11 14h4"/></svg><span>Document Factory</span></a></li>
+        <li class="brick" data-id="workflow" data-g="automate" data-d="Chain tools into steps, such as merge then compress then add a password, and run them on many files at once." data-k="batch automate chain many files action"><a class="go" href="app/#tool=workflow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v5H4zM14 15h6v5h-6zM7 9v4h10v2"/></svg><span>Workflow Studio</span></a></li>
+        <li class="brick" data-id="photo-map" data-g="convert" data-d="Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG; HEIC and camera RAW where the device can read them), joined in the order taken. No background map, so nothing goes online." data-k="gps location where trip raw heic exif places travel"><a class="go" href="app/#tool=photo-map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg><span>Photos on a map</span></a></li>
+        <li class="brick" data-id="photo-details" data-g="convert" data-d="Camera, lens, exposure, and when and where each photo was taken, as rows in a sheet. Photos are only read. Part of the Media pack." data-k="exif camera gps metadata when taken lens"><a class="go" href="app/#tool=photo-details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Photo details</span></a></li>
+        <li class="brick" data-id="merge" data-g="organize" data-d="Join several PDFs into one, in the order you choose." data-k="combine join append"><a class="go" href="app/#tool=merge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6H8zM8 15h8v6H8z"/><path d="M12 9v6"/></svg><span>Merge PDF</span></a></li>
+        <li class="brick" data-id="split" data-g="organize" data-d="Cut one PDF into several smaller files." data-k="separate cut"><a class="go" href="app/#tool=split"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4z"/></svg><span>Split PDF</span></a></li>
+        <li class="brick" data-id="rotate" data-g="organize" data-d="Turn pages a quarter or half turn so they read the right way up." data-k="turn"><a class="go" href="app/#tool=rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg><span>Rotate pages</span></a></li>
+        <li class="brick" data-id="remove-pages" data-g="organize" data-d="Delete the pages you pick." data-k="delete"><a class="go" href="app/#tool=remove-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Remove pages</span></a></li>
+        <li class="brick" data-id="extract-pages" data-g="organize" data-d="Copy the pages you pick into a new PDF. The original keeps them." data-k="copy save pages"><a class="go" href="app/#tool=extract-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M9 14l3 3 3-3"/></svg><span>Extract pages</span></a></li>
+        <li class="brick" data-id="reverse" data-g="organize" data-d="Put the pages in the opposite order, last page first." data-k="backwards"><a class="go" href="app/#tool=reverse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></svg><span>Reverse page order</span></a></li>
+        <li class="brick" data-id="organize" data-g="organize" data-d="See every page as a thumbnail and drag them into a new order." data-k="reorder sort move"><a class="go" href="app/#tool=organize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Organize pages</span></a></li>
+        <li class="brick" data-id="remove-blank" data-g="organize" data-d="Find pages with almost no ink, such as empty scanned backs, and remove them." data-k=""><a class="go" href="app/#tool=remove-blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6" stroke-dasharray="2 2"/></svg><span>Remove blank pages</span></a></li>
+        <li class="brick" data-id="n-up" data-g="organize" data-d="Print two, four or more pages on each sheet of paper." data-k="n-up booklet"><a class="go" href="app/#tool=n-up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM12 3v18M4 12h16"/></svg><span>Pages per sheet</span></a></li>
+        <li class="brick" data-id="split-bookmarks" data-g="organize" data-d="One file per chapter: the PDF is cut where its bookmarks start." data-k=""><a class="go" href="app/#tool=split-bookmarks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.5 4v5l1-1 1 1V4M15.5 4v5l1-1 1 1V4"/></svg><span>Split by bookmarks</span></a></li>
+        <li class="brick" data-id="booklet" data-g="organize" data-d="Pages arranged two to a side in folding order: print on both sides, fold in the middle, and it reads like a booklet." data-k="fold saddle stitch print imposition zine"><a class="go" href="app/#tool=booklet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span>Booklet</span></a></li>
+        <li class="brick" data-id="scale-pages" data-g="organize" data-d="Make every page one paper size, such as A4 or Letter, keeping proportions. Handy for printing a mix of sizes." data-k="resize a4 letter paper size scale"><a class="go" href="app/#tool=scale-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 16l8-8M12 8h4v4M8 12v4h4"/></svg><span>Fit pages to paper</span></a></li>
+        <li class="brick" data-id="add-blank" data-g="organize" data-d="Insert a blank page at the start, the end, or after every page." data-k="insert page empty page duplex double sided"><a class="go" href="app/#tool=add-blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10v7M9 13.5h7"/></svg><span>Add blank pages</span></a></li>
+        <li class="brick" data-id="collate" data-g="organize" data-d="Scanned all the fronts, then all the backs? Mix the two files into one, in page order." data-k="duplex double sided scan interleave alternate collate"><a class="go" href="app/#tool=collate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v9H4zM13 11h7v9h-7z"/><path d="M7.5 16v4h3M16.5 8V4h-3"/></svg><span>Mix fronts and backs</span></a></li>
+        <li class="brick" data-id="divide-pages" data-g="organize" data-d="Cut each page into halves or quarters, such as a scanned two-page book spread into two pages." data-k="split page halves book scan spread cut page"><a class="go" href="app/#tool=divide-pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z"/><path d="M12 3v18" stroke-dasharray="2 2"/></svg><span>Divide pages</span></a></li>
+        <li class="brick" data-id="one-page" data-g="organize" data-d="Put every page one under the other on a single long page." data-k="single page long page combine stack"><a class="go" href="app/#tool=one-page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v20H7z"/><path d="M7 9h10M7 15h10"/></svg><span>All pages on one page</span></a></li>
+        <li class="brick" data-id="remove-duplicates" data-g="organize" data-d="Find pages that repeat an earlier one, such as a page scanned twice, and remove them." data-k="duplicate scanned twice same page double"><a class="go" href="app/#tool=remove-duplicates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h11v14H8z"/><path d="M5 17V3h11"/><path d="m11 12 5 5M16 12l-5 5"/></svg><span>Remove repeated pages</span></a></li>
+        <li class="brick" data-id="poster" data-g="organize" data-d="Print one page large across several sheets, overlapping a little to tape together." data-k="tile large print banner enlarge"><a class="go" href="app/#tool=poster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z"/><path d="M12 4v16M3 12h18"/></svg><span>Poster</span></a></li>
+        <li class="brick" data-id="annotate" data-g="edit" data-d="Highlight, comment, draw and add text boxes on the pages." data-k="highlight comment"><a class="go" href="app/#tool=annotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/></svg><span>Annotate PDF</span></a></li>
+        <li class="brick" data-id="fill-form" data-g="edit" data-d="Type the answers into a PDF form in one list. The form stays fillable." data-k="form fields fillable application tax form answers"><a class="go" href="app/#tool=fill-form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h3M13 12h3M8 16h5"/></svg><span>Fill in a form</span></a></li>
+        <li class="brick" data-id="make-fillable" data-g="edit" data-d="Turn blank lines (____) into fields to type in, and empty boxes into tick boxes." data-k="form fields blanks create form checkbox interactive"><a class="go" href="app/#tool=make-fillable"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 9h8v3H8zM8 15.5h2.5v2.5H8z"/><path d="m12.5 16.6 1 1 2-2"/></svg><span>Make a fillable form</span></a></li>
+        <li class="brick" data-id="sign" data-g="edit" data-d="Sign with your finger, a pen or the mouse, or type your name, then place it on the page." data-k="signature draw type name initials e-sign"><a class="go" href="app/#tool=sign"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c3-1 4-6 6-6s0 5 2 5 3-3 4-3 1 2 2 2"/><path d="m14 4 5 5-6 6h-5v-5z"/></svg><span>Sign</span></a></li>
+        <li class="brick" data-id="stamp" data-g="edit" data-d="Stamp Approved, Paid, Draft or your own words, with the date, in a corner or the middle." data-k="approved paid draft confidential received rubber stamp date"><a class="go" href="app/#tool=stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v5l-1 3h-4L9 8z"/><path d="M5 13h14v4H5zM6 20h12"/></svg><span>Add a stamp</span></a></li>
+        <li class="brick" data-id="watermark" data-g="edit" data-d="Stamp text such as DRAFT or CONFIDENTIAL on the pages: diagonal, centred, tiled, top or bottom." data-k=""><a class="go" href="app/#tool=watermark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg><span>Add watermark</span></a></li>
+        <li class="brick" data-id="page-numbers" data-g="edit" data-d="Add page numbers in the position and format you choose, such as Page 3 of 10." data-k=""><a class="go" href="app/#tool=page-numbers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 7l3-3M14 8h6M14 12h6M14 16h4"/></svg><span>Add page numbers</span></a></li>
+        <li class="brick" data-id="header-footer" data-g="edit" data-d="Add text at the top and bottom of pages: left, centre and right, with page numbers, date and file name filled in." data-k="header footer running head date page x of y"><a class="go" href="app/#tool=header-footer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M8 6h8M8 18h8"/><path d="M8 10.5h8M8 13.5h5" stroke-opacity=".45"/></svg><span>Header and footer</span></a></li>
+        <li class="brick" data-id="page-labels" data-g="edit" data-d="Set what viewers show as page numbers, such as i, ii, iii for the front pages, then 1, 2, 3." data-k="roman numerals numbering prefix front matter"><a class="go" href="app/#tool=page-labels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h9l7 7-9 9-7-7z"/><circle cx="8.5" cy="8.5" r="1.3"/></svg><span>Page labels</span></a></li>
+        <li class="brick" data-id="toc" data-g="edit" data-d="A contents page at the start, made from the headings, where each entry jumps to its page." data-k="contents headings index chapters links"><a class="go" href="app/#tool=toc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2M9 5h11M4 10h2M11 10h9M4 15h2M11 15h9M4 20h2M9 20h11"/></svg><span>Table of contents</span></a></li>
+        <li class="brick" data-id="auto-crop" data-g="edit" data-d="Trim the empty white margins round each page, for reading on a small screen." data-k="auto crop margins whitespace trim e-reader"><a class="go" href="app/#tool=auto-crop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14"/><path d="M3 7h14v14"/><path d="M10 10h4v4h-4z"/></svg><span>Trim white margins</span></a></li>
+        <li class="brick" data-id="crop" data-g="edit" data-d="Trim the edges of pages to hide margins or keep one area." data-k=""><a class="go" href="app/#tool=crop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg><span>Crop PDF</span></a></li>
+        <li class="brick" data-id="bookmarks" data-g="edit" data-d="Add, rename and reorder the bookmarks that make a contents list." data-k=""><a class="go" href="app/#tool=bookmarks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Edit bookmarks</span></a></li>
+        <li class="brick" data-id="metadata" data-g="edit" data-d="Change the title, author, subject and keywords stored in the file." data-k="title author"><a class="go" href="app/#tool=metadata"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span>Edit metadata</span></a></li>
+        <li class="brick" data-id="bates" data-g="edit" data-d="Number every page of one or many files in sequence, with a prefix, for legal and audit work." data-k=""><a class="go" href="app/#tool=bates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 15h8M8 11h3"/></svg><span>Bates numbering</span></a></li>
+        <li class="brick" data-id="qr" data-g="edit" data-d="Put a QR code with a link or text on a page, with an optional caption." data-k=""><a class="go" href="app/#tool=qr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M14 14h3v3M21 14v7h-4"/></svg><span>Add QR code</span></a></li>
+        <li class="brick" data-id="add-picture" data-g="edit" data-d="Put a logo, stamp or scanned signature (PNG or JPEG) on the pages you pick, in a corner or the centre." data-k="logo stamp image signature picture insert image"><a class="go" href="app/#tool=add-picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v10H3z"/><path d="m3 13 3-3 4 4"/><circle cx="11.5" cy="8" r="1.2"/><path d="M19 13v8M15 17h8"/></svg><span>Add picture</span></a></li>
+        <li class="brick" data-id="overlay" data-g="edit" data-d="Put another PDF behind the pages (letterhead, form background) or on top of them (a stamp)." data-k="letterhead background stamp template merge onto"><a class="go" href="app/#tool=overlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11v12H4z"/><path d="M9 4h11v12h-3"/></svg><span>Overlay PDF</span></a></li>
+        <li class="brick" data-id="flatten-forms" data-g="edit" data-d="Turn form fields into ordinary page content: the answers stay and can no longer be changed." data-k="form fields lock answers fillable"><a class="go" href="app/#tool=flatten-forms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM4 13h16v4H4z"/><path d="M7 7h4M7 15h7"/><path d="M3 21h18"/></svg><span>Flatten forms</span></a></li>
+        <li class="brick" data-id="remove-annotations" data-g="edit" data-d="Remove comments, highlights, stamps and drawn marks. Form fields stay, and links can stay." data-k="annotations highlights markup clean"><a class="go" href="app/#tool=remove-annotations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="m9 8 6 5M15 8l-6 5"/></svg><span>Remove comments</span></a></li>
+        <li class="brick" data-id="office-to-pdf" data-g="convert" data-d="Turn Word and PowerPoint files into PDFs. Windows app only: uses Microsoft Office or LibreOffice on the PC." data-k=""><a class="go" href="app/#tool=office-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14h6M12 11v6"/></svg><span>Word or PowerPoint to PDF</span></a></li>
+        <li class="brick" data-id="pdf-to-word" data-g="convert" data-d="Make an editable Word file from a PDF." data-k="docx"><a class="go" href="app/#tool=pdf-to-word"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m8.5 11 1.5 6 2-4 2 4 1.5-6"/></svg><span>PDF to Word</span></a></li>
+        <li class="brick" data-id="pdf-to-ppt" data-g="convert" data-d="Make a PowerPoint file from a PDF, one slide per page." data-k="pptx slides"><a class="go" href="app/#tool=pdf-to-ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M10 17v-6h2.5a2 2 0 0 1 0 4H10"/></svg><span>PDF to PowerPoint</span></a></li>
+        <li class="brick" data-id="paper-to-data" data-g="convert" data-d="A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check." data-k="receipt scan ocr statement printed table spreadsheet expenses"><a class="go" href="app/#tool=paper-to-data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Paper to Data</span></a></li>
+        <li class="brick" data-id="pdf-to-excel" data-g="convert" data-d="Make an Excel workbook from the tables in a PDF." data-k="xlsx spreadsheet tables"><a class="go" href="app/#tool=pdf-to-excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m9.5 11 5 6M14.5 11l-5 6"/></svg><span>PDF to Excel</span></a></li>
+        <li class="brick" data-id="images-to-pdf" data-g="convert" data-d="Put JPG and PNG pictures into one PDF, one picture per page." data-k="jpg png photo"><a class="go" href="app/#tool=images-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10v9H3z"/><path d="m3 12 3-3 4 4"/><path d="M16 8h2l3 3v10H11v-4"/></svg><span>Images to PDF</span></a></li>
+        <li class="brick" data-id="pdf-to-images" data-g="convert" data-d="Save each page as a PNG, JPG or WebP picture." data-k="jpg png"><a class="go" href="app/#tool=pdf-to-images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15V3h7l3 3v4"/><path d="M10 13h11v8H10z"/><path d="m10 19 3-3 3 3 2-2 3 3"/></svg><span>PDF to images</span></a></li>
+        <li class="brick" data-id="pdf-to-markdown" data-g="convert" data-d="Save the text as Markdown, keeping headings, lists and tables, or as plain text." data-k="md txt plain text extract text notes wiki"><a class="go" href="app/#tool=pdf-to-markdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/></svg><span>PDF to Markdown or text</span></a></li>
+        <li class="brick" data-id="text-to-pdf" data-g="convert" data-d="Turn text and Markdown files into PDFs. Markdown keeps its headings, lists and code." data-k="txt md markdown notes log config readme"><a class="go" href="app/#tool=text-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h6M12 12v6"/></svg><span>Text or Markdown to PDF</span></a></li>
+        <li class="brick" data-id="dark-copy" data-g="convert" data-d="A copy with light text on dark pages, easier on the eyes at night. Text stays searchable." data-k="night dark mode invert eyes reading"><a class="go" href="app/#tool=dark-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M15.5 13.5A4 4 0 1 1 10.5 8.5a3 3 0 0 0 5 5z"/></svg><span>Dark reading copy</span></a></li>
+        <li class="brick" data-id="html-to-pdf" data-g="convert" data-d="Turn a saved web page (.html) into a PDF. Windows app only." data-k=""><a class="go" href="app/#tool=html-to-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/></svg><span>HTML to PDF</span></a></li>
+        <li class="brick" data-id="pdfa" data-g="convert" data-d="Make a PDF/A copy, the version archives and courts ask for." data-k=""><a class="go" href="app/#tool=pdfa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM6 8v12h12V8M10 12h4"/></svg><span>PDF/A for archiving</span></a></li>
+        <li class="brick" data-id="compress" data-g="optimize" data-d="Make the file smaller, to fit an email or an upload limit." data-k="smaller reduce size"><a class="go" href="app/#tool=compress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg><span>Compress PDF</span></a></li>
+        <li class="brick" data-id="grayscale" data-g="optimize" data-d="Make a black-and-white copy for printing, or flatten everything into pictures. The copy has no selectable text; the original keeps it." data-k="black and white gray grey print monochrome rasterize flatten"><a class="go" href="app/#tool=grayscale"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:currentColor;stroke:none"/></svg><span>Grayscale or picture copy</span></a></li>
+        <li class="brick" data-id="repair" data-g="optimize" data-d="Rebuild a damaged PDF that will not open properly, as a new copy." data-k="fix broken"><a class="go" href="app/#tool=repair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 0-2-2z"/></svg><span>Repair PDF</span></a></li>
+        <li class="brick" data-id="ocr" data-g="optimize" data-d="Read the text in scanned pages so you can search, select and copy it." data-k="scan text recognition"><a class="go" href="app/#tool=ocr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8M8 12h8M8 15h5"/></svg><span>Make searchable (OCR)</span></a></li>
+        <li class="brick" data-id="clean-scans" data-g="optimize" data-d="Straighten crooked pages, whiten the paper and remove shadows." data-k="deskew shadow"><a class="go" href="app/#tool=clean-scans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/></svg><span>Clean up scans</span></a></li>
+        <li class="brick" data-id="tables-to-excel" data-g="optimize" data-d="Find the tables on the pages and save them in an Excel workbook (one sheet per table) or as CSV files." data-k="csv xlsx"><a class="go" href="app/#tool=tables-to-excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 10h18M3 15h18M10 4v16"/></svg><span>Tables to Excel</span></a></li>
+        <li class="brick" data-id="extract-images" data-g="optimize" data-d="Save every picture inside the PDF as its own file." data-k=""><a class="go" href="app/#tool=extract-images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v12H3z"/><path d="m3 16 4-4 4 4"/><path d="M19 11V3M16 6l3-3 3 3"/></svg><span>Extract images</span></a></li>
+        <li class="brick" data-id="extract-attachments" data-g="optimize" data-d="Save the files attached inside the PDF." data-k=""><a class="go" href="app/#tool=extract-attachments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg><span>Extract attachments</span></a></li>
+        <li class="brick" data-id="add-attachments" data-g="optimize" data-d="Carry other files inside the PDF, such as the spreadsheet behind a report." data-k="attach embed file include file"><a class="go" href="app/#tool=add-attachments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3"/></svg><span>Add attachments</span></a></li>
+        <li class="brick" data-id="word-count" data-g="optimize" data-d="Count the words, characters and pages, and see how long it takes to read." data-k="words characters reading time length statistics"><a class="go" href="app/#tool=word-count"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M10 8 9 16M14 8l-1 8M8 10.5h8M8 13.5h8"/></svg><span>Word count</span></a></li>
+        <li class="brick" data-id="page-sizes" data-g="optimize" data-d="List each page's size in millimetres and inches, and its paper name." data-k="dimensions paper size mm inches"><a class="go" href="app/#tool=page-sizes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21z"/><path d="m7 11 2 2M10 8l2 2M13 5l2 2"/></svg><span>Page sizes</span></a></li>
+        <li class="brick" data-id="list-links" data-g="optimize" data-d="List every web link in the PDF, with the page it is on." data-k="url"><a class="go" href="app/#tool=list-links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><span>List links</span></a></li>
+        <li class="brick" data-id="redact" data-g="protect" data-d="Black out text for real. The text under the marks is removed, then the file is checked." data-k="black out hide remove censor"><a class="go" href="app/#tool=redact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h7M4 18h16"/><path d="M13 9h7v6h-7z" fill="currentColor"/></svg><span>Redact</span></a></li>
+        <li class="brick" data-id="protect" data-g="protect" data-d="Lock the PDF with a password, so only people who know it can open it." data-k="encrypt"><a class="go" href="app/#tool=protect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 12 0v3"/><path d="M5 11h14v10H5z"/></svg><span>Add password</span></a></li>
+        <li class="brick" data-id="sign-cert" data-g="protect" data-d="Sign with your certificate file (.p12 or .pfx). Earlier signatures stay valid. The password is used once and not kept." data-k="digital signature p12 pfx certificate pades e-sign"><a class="go" href="app/#tool=sign-cert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v6"/><path d="M6 3v18h6"/><circle cx="17" cy="17" r="3"/><path d="m15.5 19.5-.5 2.5 2-1 2 1-.5-2.5"/></svg><span>Sign with certificate</span></a></li>
+        <li class="brick" data-id="check-signatures" data-g="protect" data-d="Check each digital signature: whether the file changed after signing, and who signed and issued it." data-k="verify validate digital signature certificate tampered"><a class="go" href="app/#tool=check-signatures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v5"/><path d="M6 3v18h7"/><path d="m15 18 2 2 4-4"/></svg><span>Check signatures</span></a></li>
+        <li class="brick" data-id="accessibility" data-g="protect" data-d="Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification." data-k="screen reader tags alt text pdf/ua wcag section 508"><a class="go" href="app/#tool=accessibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="1.8"/><path d="M5 8.5c4.5 1.5 9.5 1.5 14 0M12 10v4l-3 7M12 14l3 7"/></svg><span>Check accessibility</span></a></li>
+        <li class="brick" data-id="unlock" data-g="protect" data-d="Open a password-protected PDF (you need its password) and save an unlocked copy." data-k="decrypt"><a class="go" href="app/#tool=unlock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11V8a6 6 0 0 1 11-3"/><path d="M5 11h14v10H5z"/></svg><span>Remove password</span></a></li>
+        <li class="brick" data-id="secure-export" data-g="protect" data-d="Remove metadata, scripts, attached files, hidden layers and old versions before you send a file." data-k="sanitize clean metadata share safely"><a class="go" href="app/#tool=secure-export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Secure Export</span></a></li>
+        <li class="brick" data-id="compare" data-g="protect" data-d="Put two versions side by side and mark what changed." data-k="diff difference changes"><a class="go" href="app/#tool=compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg><span>Compare two PDFs</span></a></li>
       </ul>
       <!-- tools:end -->
     </div>
@@ -365,8 +376,9 @@ section.donate { padding: 8px 0 72px; }
       <h2>Start from blank. Save as whatever they asked for.</h2>
       <p>Open a blank document, presentation or spreadsheet from the + button. Write with Word-style fonts, styles, tables and page numbers. Build slides from text boxes, shapes and pictures. Work out totals with formulas.</p>
       <p>Then save it in the format the other person needs. Your own Word, PowerPoint and Excel files open the same way.</p>
-      <ul class="formats" aria-label="Formats you can open and save"><li>PDF</li><li>Word .docx</li><li>PowerPoint .pptx</li><li>Excel .xlsx</li><li>CSV</li></ul>
-      <p class="note">Built for everyday documents. Tracked changes, charts and macros are not supported.</p>
+      <ul class="formats" aria-label="Formats you can open and save"><li>PDF</li><li>Word .docx</li><li>PowerPoint .pptx</li><li>Excel .xlsx</li><li>CSV</li><li>Markdown</li><li>EPUB</li></ul>
+      <p class="note">More than 30 other kinds of file open too; see <a href="#formats">every format</a>.</p>
+      <p class="note">Built for everyday documents. Tracked changes, macros, and charts inside Word and PowerPoint files are not kept; spreadsheet charts are.</p>
     </div>
     <div class="stack">
       <figure class="shot"><img src="assets/doc.webp" width="1800" height="940" alt="Editing a document with a Word-style ribbon: fonts, styles, a table and page settings." loading="lazy"></figure>
@@ -409,7 +421,7 @@ section.donate { padding: 8px 0 72px; }
       <div><h3>Paper to Data</h3><p>A scanned receipt, statement or printed table becomes a spreadsheet. Values the reader was unsure of are marked to check, and a receipt's items are added up against its printed total.</p></div>
       <div><h3>Document Factory</h3><p>Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.</p></div>
       <div><h3>Projects</h3><p>Keep every file, spreadsheet and story of a piece of work together in one .brick file you can save and reopen.</p></div>
-      <div><h3>Search your folders</h3><p>Find a word or an IP address across the PDFs, Word, PowerPoint, Excel and text files in folders you choose, and open the right page.</p></div>
+      <div><h3>Search your folders</h3><p>Find a word or an IP address across the PDFs, Word, PowerPoint, Excel and text files in folders you choose, and open the right page. In the Windows app.</p></div>
       <div><h3>Templates</h3><p>Everyday ones: an invoice and a monthly budget that add themselves up, a weekly planner, a to-do list, a month calendar, a resume, a letter and meeting notes. And for work: a report, a step-by-step guide, an infographic, a dashboard and a presentation with clickable menus.</p></div>
     </div>
   </div>
@@ -418,7 +430,7 @@ section.donate { padding: 8px 0 72px; }
 <section class="block" id="dev">
   <div class="wrap">
     <h2>Packs for your kind of work.</h2>
-    <p>The core is the same for everyone. Pick a view at the top (Everyday, Office, Network engineer, Developer, Student and research, Media and design) and its packs come on, or turn one on in Settings, or just open one of its files and its pack turns itself on. Files it opens, below, lists every format and the pack it belongs to.</p>
+    <p>The core is the same for everyone. Pick a view at the top (Everything, Everyday, Office, Network engineer, Developer, Student and research, Media and design) and its packs come on, or turn one on in Settings, or just open one of its files and its pack turns itself on. Files it opens, below, lists every format and the pack it belongs to.</p>
     <div class="trust">
       <div><h3>Code blocks</h3><p>Paste code or command output into a document. It keeps its spacing, gets colours by language, and Format tidies JSON, XML, JavaScript, CSS and YAML.</p></div>
       <div><h3>Compare anything</h3><p>Put up to six files side by side against a base: configs, logs, PDFs and Word files, every cell of a workbook, the boxes and links of a drawing, a bank statement's entries. Changed words are marked inside each line.</p></div>
@@ -435,10 +447,10 @@ section.donate { padding: 8px 0 72px; }
 <section class="block" id="formats">
   <div class="wrap">
     <h2>Files it opens.</h2>
-    <p>Each turns into something you can edit, not just look at. A file whose contents are not what its name says is refused with what it really is.</p>
+    <p>Each turns into something you can edit, not just look at. A file whose contents are not what its name says is refused with what it really is. “Opens in” is the part of PDFBrick it opens in: PDF, Write, Sheets, Slides, Draw and so on, each with its own tile on the start screen.</p>
       <!-- formats:start (made by npm run formats from src/formats/registry.ts; do not edit by hand) -->
       <div class="fmtwrap"><table class="fmt"><thead><tr><th>Files</th><th>Extensions</th><th>Opens in</th><th>Pack</th><th>What you get</th></tr></thead><tbody>
-        <tr><td>PDF</td><td>.pdf</td><td data-l="Opens in">PDF</td><td data-l="Pack">Core</td><td>Edit, sign, redact, compress, OCR and 40 more tools</td></tr>
+        <tr><td>PDF</td><td>.pdf</td><td data-l="Opens in">PDF</td><td data-l="Pack">Core</td><td>Edit, sign, redact, compress, OCR and every other tool here</td></tr>
         <tr><td>Word</td><td>.docx</td><td data-l="Opens in">Write</td><td data-l="Pack">Core</td><td>Opens as a document; saves back to Word or PDF</td></tr>
         <tr><td>PowerPoint</td><td>.pptx</td><td data-l="Opens in">Slides</td><td data-l="Pack">Core</td><td>Opens as slides; saves back to PowerPoint or PDF</td></tr>
         <tr><td>Excel</td><td>.xlsx .xlsm</td><td data-l="Opens in">Sheets</td><td data-l="Pack">Core</td><td>Formulas, styles and charts; saves back to Excel</td></tr>
@@ -498,7 +510,7 @@ section.donate { padding: 8px 0 72px; }
 <section class="block" id="compare">
   <div class="wrap">
     <h2>On your PC or in your browser.</h2>
-    <p>The same tools two ways. Either way, your files stay on your device.</p>
+    <p>Almost every tool works both ways; the few that need your PC are marked. Either way, your files stay on your device.</p>
     <div class="cmp" role="region" aria-label="Windows app and PDFBrick Web" tabindex="0">
       <table>
         <thead><tr><th scope="col"></th><th scope="col">PDFBrick for Windows</th><th scope="col">PDFBrick Web</th></tr></thead>
@@ -509,6 +521,9 @@ section.donate { padding: 8px 0 72px; }
           <tr><th scope="row">Write, Sheets, Slides and Draw</th><td>Yes</td><td>Yes</td></tr>
           <tr><th scope="row">Save over the file you opened</th><td>Yes, checked before it replaces it</td><td>Downloads a copy</td></tr>
           <tr><th scope="row">Watched folders</th><td>Yes</td><td>No</td></tr>
+          <tr><th scope="row">Search your folders</th><td>Yes</td><td>No</td></tr>
+          <tr><th scope="row">Word, PowerPoint and web pages to PDF</th><td>Yes, with Office or LibreOffice on the PC</td><td>No</td></tr>
+          <tr><th scope="row">Right-click in File Explorer</th><td>Yes</td><td>No</td></tr>
         </tbody>
       </table>
     </div>
@@ -520,7 +535,7 @@ section.donate { padding: 8px 0 72px; }
     <h2>Questions</h2>
     <div class="faq">
       <details><summary>Is it really free?</summary><p>Yes. PDFBrick is open source under the Apache 2.0 licence, with no account, no watermark and no limits.</p></details>
-      <details><summary>Are my files uploaded anywhere?</summary><p>No. The Windows app and PDFBrick Web both work on your device. Nothing is sent to a server, and both keep working without internet.</p></details>
+      <details id="privacy"><summary>Are my files uploaded anywhere?</summary><p>No. The Windows app and PDFBrick Web both work on your device. Nothing is sent to a server, and the site keeps no account, cookies or analytics. The Windows app works without internet; PDFBrick Web keeps working offline once it has been opened in that browser.</p></details>
       <details><summary>Can I install it on a work PC without admin rights?</summary><p>Yes. The installer puts it in your user folder and never asks for an admin password.</p></details>
       <details><summary>Does it work on a Mac, Linux or a phone?</summary><p>The app is for Windows. On a Mac, Linux, a tablet or a phone, use <a href="app/">PDFBrick Web</a> in the browser.</p></details>
       <details><summary>Can it sign with my digital certificate?</summary><p>Yes, with a certificate file (.p12 or .pfx) that uses an RSA key. It can check signatures made with RSA or elliptic-curve keys. Checking happens offline, so PDFBrick tells you who issued a certificate but does not keep a list of trusted authorities.</p></details>
@@ -542,7 +557,7 @@ section.donate { padding: 8px 0 72px; }
     </ol>
     <div class="callout">
       <p>PDFBrick is in early testing. If something does not work, <a href="https://github.com/adeeb111/PDFBrick/issues">tell us on GitHub</a> with what you did and what you expected.</p>
-      <p>Opening Word and PowerPoint files as PDF uses Microsoft Office or LibreOffice if one is installed on the PC. Everything else works on its own.</p>
+      <p>Turning Word, PowerPoint, Excel, OpenDocument and RTF files straight into PDF uses Microsoft Office or LibreOffice if one is installed on the PC. Everything else works on its own.</p>
     </div>
   </div>
 </section>
@@ -567,6 +582,8 @@ section.donate { padding: 8px 0 72px; }
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
     <nav aria-label="Project">
+      <a href="app/">PDFBrick Web</a>
+      <a href="#privacy">Privacy</a>
       <a href="#donate">Donate</a>
       <a href="https://github.com/adeeb111/PDFBrick">Source code</a>
       <a href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">Apache 2.0 licence</a>
@@ -578,7 +595,7 @@ section.donate { padding: 8px 0 72px; }
 <script>
 (() => {
   const wall = document.getElementById('wall');
-  const tools = [...wall.querySelectorAll('li.brick')].map(li => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, g: li.dataset.g }));
+  const tools = [...wall.querySelectorAll('li.brick')].map(li => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, k: li.dataset.k || '', g: li.dataset.g }));
   // the everyday jobs first; the rest in the app's own order
   const FIRST = ['merge', 'split', 'compress', 'pdf-to-word', 'office-to-pdf', 'images-to-pdf', 'pdf-to-images', 'sign', 'fill-form', 'organize', 'rotate', 'ocr', 'protect', 'unlock', 'redact', 'annotate', 'page-numbers', 'watermark', 'pdf-to-excel'];
   const rank = t => { const i = FIRST.indexOf(t.id); return i < 0 ? FIRST.length : i; };
@@ -596,16 +613,21 @@ section.donate { padding: 8px 0 72px; }
   const tone = i => { const v = ((i * 37) % 11) - 5; return `hsl(9 ${69 + v / 2}% ${38.5 + v * 0.45}%)`; };
   const GAP = 6;
   function build() {
+    const had = document.activeElement && wall.contains(document.activeElement) ? document.activeElement.closest('.brick')?.querySelector('a.go')?.getAttribute('href') : null;
+    const wasQ = had && document.activeElement.classList.contains('q');
     // the group chosen, then the words typed (in the name or what it does)
-    const list = tools.filter(t => (!active || t.g === active) && words.every(w => `${t.name} ${t.d}`.toLowerCase().includes(w)));
+    const list = tools.filter(t => (!active || t.g === active) && words.every(w => `${t.name} ${t.d} ${t.k}`.toLowerCase().includes(w)));
     none.hidden = list.length > 0;
+    // each group button counts what the typed words find in it
+    const hit = t => words.every(w => `${t.name} ${t.d} ${t.k}`.toLowerCase().includes(w));
+    groups.querySelectorAll('button').forEach(x => { const g = x.dataset.g; x.querySelector('span').textContent = tools.filter(t => (!g || t.g === g) && hit(t)).length; });
     const cnt = document.getElementById('tcount'); if (cnt) cnt.textContent = words.length || active ? `${list.length} tool${list.length === 1 ? '' : 's'}` : '';
     const W = wall.clientWidth;
-    const per = Math.max(2, Math.floor((W + GAP) / (196 + GAP)));
+    const per = Math.max(W < 300 ? 1 : 2, Math.floor((W + GAP) / (196 + GAP)));
     const b = (W - (per - 1) * GAP) / per;
     const rows = []; let i = 0, r = 0;
     while (i < list.length) {
-      const odd = r % 2 === 1, n = odd ? per - 1 : per;
+      const odd = per > 1 && r % 2 === 1, n = odd ? per - 1 : per;
       const row = list.slice(i, i + n); i += n;
       while (row.length < n) row.push(null);
       rows.push({ odd, row }); r++;
@@ -615,8 +637,9 @@ section.donate { padding: 8px 0 72px; }
       const half = `<div class="brick half" aria-hidden="true" style="flex:0 0 ${b / 2 - GAP / 2}px"></div>`;
       const cells = row.map(t => t ? `<div class="brick" role="listitem" data-g="${t.g}" style="flex:0 0 ${b}px;background:${tone(k++)}"><a class="go" href="app/#tool=${t.id}">${t.icon}<span>${t.name}</span></a>${t.d ? `<button type="button" class="q" data-tip="${attr(t.d)}" aria-label="About ${attr(t.name)}">${Q}</button>` : ''}</div>`
         : `<div class="brick fill" aria-hidden="true" style="flex:0 0 ${b}px"></div>`).join('');
-      return `<div class="course">${odd ? half : ''}${cells}${odd ? half : ''}</div>`;
+      return `<div class="course" role="none">${odd ? half : ''}${cells}${odd ? half : ''}</div>`;
     }).join('');
+    if (had) { const a = [...wall.querySelectorAll('a.go')].find(x => x.getAttribute('href') === had); if (a) (wasQ ? a.parentElement.querySelector('.q') || a : a).focus({ preventScroll: true }); }
     wall.setAttribute('role', 'list'); wall.setAttribute('aria-label', active ? `${names[active]} tools` : 'Tools in PDFBrick');
   }
   build();
@@ -624,9 +647,13 @@ section.donate { padding: 8px 0 72px; }
   // one rebuild a frame while the window is dragged wider or narrower
   let queued = 0;
   addEventListener('resize', () => { if (queued) return; queued = requestAnimationFrame(() => { queued = 0; if (wall.clientWidth !== w) { w = wall.clientWidth; build(); } }); });
-  search.addEventListener('input', () => { words = search.value.toLowerCase().split(/\s+/).filter(Boolean); build(); });
-  // Enter opens the first tool found
-  search.addEventListener('keydown', e => { if (e.key === 'Enter') { const a = wall.querySelector('a.go'); if (a) location.href = a.href; } });
+  // one rebuild a frame however fast the typing; focus stays on the same tool across rebuilds
+  const clear = document.querySelector('.tclear');
+  let typed = 0;
+  search.addEventListener('input', () => { clear.hidden = !search.value; if (typed) return; typed = requestAnimationFrame(() => { typed = 0; words = search.value.toLowerCase().split(/\s+/).filter(Boolean); build(); }); });
+  clear.addEventListener('click', () => { search.value = ''; search.dispatchEvent(new Event('input')); search.focus(); });
+  // Enter opens the tool when only one is found; with more, it moves to the first so arrows and Tab pick one
+  search.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const all = wall.querySelectorAll('a.go'); if (all.length === 1) location.href = all[0].href; else if (all.length) all[0].focus(); else none.animate([{ opacity: 0.4 }, { opacity: 1 }], 200); });
   groups.addEventListener('click', e => {
     const btn = e.target.closest('button'); if (!btn) return;
     active = btn.dataset.g;
@@ -640,6 +667,7 @@ section.donate { padding: 8px 0 72px; }
   const show = q => {
     clearTimeout(timer);
     if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; tip.id = 'tip'; tip.setAttribute('role', 'tooltip'); document.body.append(tip); }
+    tip.hidden = false;
     if (owner) owner.removeAttribute('aria-describedby');
     owner = q; q.setAttribute('aria-describedby', 'tip');
     tip.textContent = q.dataset.tip;
@@ -650,7 +678,7 @@ section.donate { padding: 8px 0 72px; }
     tip.style.transformOrigin = `${r.left + r.width / 2 - left}px ${below ? '0' : '100%'}`;
     requestAnimationFrame(() => tip.classList.add('on'));
   };
-  const hide = () => { clearTimeout(timer); if (!owner) return; if (tip.classList.contains('on')) warm = Date.now() + 500; tip.classList.remove('on'); owner.removeAttribute('aria-describedby'); owner = null; };
+  const hide = () => { clearTimeout(timer); if (!owner) return; if (tip.classList.contains('on')) warm = Date.now() + 500; tip.classList.remove('on'); owner.removeAttribute('aria-describedby'); owner = null; setTimeout(() => { if (!owner) tip.hidden = true; }, 160); };
   const qOf = e => e.target.closest && e.target.closest('.q');
   wall.addEventListener('pointerover', e => { const q = qOf(e); if (!q || e.pointerType !== 'mouse' || q === owner) return; clearTimeout(timer); timer = setTimeout(() => show(q), Date.now() < warm ? 0 : 280); });
   wall.addEventListener('pointerout', e => { const q = qOf(e); if (q && !q.contains(e.relatedTarget)) hide(); });
