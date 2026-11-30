@@ -1,16 +1,12 @@
 // Packets: a capture's packets as header lines (never payloads), to read, filter and copy into a document. The reading
 // is topogram's capture reader (src/packets/capread.ts).
 import { esc, toast, readFiles } from '../app/dom';
-import { records, headers, LINKS } from '../packets/capread';
 import { packetBoxes, boxName, boxKind } from '../packets/boxes';
-import { signalLines } from '../packets/mobile';
-import { pfcpLine, SbiConn } from '../packets/core5g';
 import { fieldsOf, compileFilter, looksLikeFilter, readColourRules, type Fields, type ColourRule } from '../packets/dfilter';
 
-interface Row { n: number; t: number | null; len: number; orig: number; src: string; dst: string; proto: string; layers: string[]; bad: string; dir: string; ifn: number }
-interface Cap { query?: string; name: string; kind: string; link: string; rows: Row[]; notes: string[]; damaged: string; drops: number; comments: number; ifaces: string[]; capped: boolean }
+import { MAX_PACKETS, type Row, type Cap } from '../packets/capture';
 
-const MAX_PACKETS = 300_000, ROW_H = 26;
+const ROW_H = 26;
 let cap: Cap | null = null;
 // several captures opened together stay open; the bar switches between them (each keeps its filter)
 const caps: Cap[] = [];
@@ -47,8 +43,19 @@ export async function openCapture(f: { name: string; bytes: Uint8Array }) {
     toast('Turned on the Network engineering pack for packet captures. Settings ▸ Packs for your work turns it off.');
   }
   if (cap) cap.query = query;
-  try { cap = read(f.name, f.bytes); }
-  catch (e) { const { friendly } = await import('../formats/open'); toast(`${f.name} could not be read: ${friendly(e)}.`, 'bad'); return; }
+  // read in the reader worker (time limit and Cancel, as for every other file kind), then kept like any other file
+  const { runReader } = await import('../formats/run-reader');
+  const { newPassport, keepPassport } = await import('../formats/passport');
+  const rep = newPassport(f, 'Packet capture');
+  try { cap = await runReader('capture', f.bytes, f.name); }
+  catch (e) { const { friendly } = await import('../formats/open'); rep.failed = friendly(e); keepPassport(rep); toast(`${f.name} could not be read: ${friendly(e)}.`, 'bad'); return; }
+  rep.into = 'Inspect ▸ Packets (header lines only, never payloads)';
+  rep.facts.push(['Kind', cap.kind || 'capture'], ['Link', cap.link || '—'], ['Packets', cap.rows.length.toLocaleString()]);
+  rep.imported.push(`${cap.rows.length.toLocaleString()} packet${cap.rows.length === 1 ? '' : 's'} as header lines`);
+  if (cap.capped) rep.left.push(`packets after the first ${MAX_PACKETS.toLocaleString()}`);
+  if (cap.damaged) rep.left.push(cap.damaged);
+  rep.notes.push(...cap.notes.slice(0, 10));
+  keepPassport(rep);
   caps.push(cap);
   if (caps.length > MAX_CAPS) { const gone = caps.shift()!; toast(`${gone.name} was closed: Packets keeps the last ${MAX_CAPS} captures.`); }
   picked = new Set(); anchor = focus = -1; query = '';
@@ -57,36 +64,6 @@ export async function openCapture(f: { name: string; bytes: Uint8Array }) {
   openTab('packets');
 }
 
-function read(name: string, bytes: Uint8Array): Cap {
-  const c: Cap = { name, kind: '', link: '', rows: [], notes: [], damaged: '', drops: 0, comments: 0, ifaces: [], capped: false };
-  const links = new Set<string>();
-  let t0: number | null = null;
-  // SBI: each HTTP/2 connection direction keeps its own header table, and knows its opposite (to name a reply)
-  const conns = new Map<string, SbiConn>();
-  const conn = (k: string) => { let c = conns.get(k); if (!c) { const [a, z] = k.split('>'); c = new SbiConn(conns.get(`${z}>${a}`)); conns.set(k, c); if (conns.size > 2000) conns.delete(conns.keys().next().value!); } return c; };
-  for (const r of records(bytes)) {
-    if (r.k === 'pkt') {
-      if (c.rows.length >= MAX_PACKETS) { c.capped = true; break; }
-      const p = r.p, h = headers(p.fr, p.link, p.meta.fcs);
-      // 4G / 5G signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter): what each message says, under the header lines
-      let sigProto = '';
-      for (const s of h.sig) {
-        const lines = s.kind === 'pfcp' ? [pfcpLine(s.bytes)].filter(Boolean) : s.kind === 'sbi' ? conn(s.conn ?? '').lines(s.bytes) : signalLines(s.kind, s.bytes);
-        if (lines.length && !sigProto) sigProto = ({ s1ap: 'S1AP', ngap: 'NGAP', gtpc: 'GTPv2-C', diameter: 'Diameter', pfcp: 'PFCP', sbi: 'SBI (HTTP/2)' } as const)[s.kind];
-        h.layers.push(...lines);
-      }
-      if (p.t !== null && t0 === null) t0 = p.t;
-      c.rows.push({ n: c.rows.length + 1, t: p.t !== null && t0 !== null ? p.t - t0 : null, len: p.fr.length, orig: p.orig, src: h.src, dst: h.dst, proto: sigProto || h.proto, layers: h.layers, bad: p.meta.bad, dir: p.meta.dir, ifn: p.meta.ifn });
-    } else if (r.k === 'format') c.kind = r.kind;
-    else if (r.k === 'iface') { links.add(LINKS[r.link] ?? `link type ${r.link}`); c.ifaces.push(r.name || r.desc || `interface ${r.ifn}`); }
-    else if (r.k === 'note') { if (c.notes.length < 50) c.notes.push(r.why); }
-    else if (r.k === 'damaged') c.damaged = r.why;
-    else if (r.k === 'drops') c.drops += Number(r.n);
-    else if (r.k === 'comment') c.comments = r.n;
-  }
-  c.link = [...links].join(', ');
-  return c;
-}
 
 const secs = (t: number | null) => (t === null ? '—' : t.toFixed(6));
 const line = (r: Row) => r.layers.join(' › ');

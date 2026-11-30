@@ -53,7 +53,7 @@ async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = (
 }
 
 /** Brings the index up to date. Unchanged files are skipped, so later updates are quick. */
-async function update(status: (s: string) => void, stop: () => boolean) {
+async function update(status: (s: string) => void, stop: () => boolean, full = false) {
   const folders = await invoke<string[]>('search_folders');
   const have = new Map((await all()).map(e => [e.path, e]));
   let done = 0, read = 0;
@@ -65,7 +65,8 @@ async function update(status: (s: string) => void, stop: () => boolean) {
       if (stop()) return;
       done++;
       const old = have.get(f.path);
-      if (old && old.modified === f.modified && old.size === f.size) continue;
+      // times are to the millisecond; Read all again also catches an edit that kept the size and the time
+      if (!full && old && old.modified === f.modified && old.size === f.size) continue;
       try {
         const buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
         const units = /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
@@ -137,16 +138,17 @@ export async function openFolderSearch() {
   const folders = async () => {
     const list = await invoke<string[]>('search_folders'), when = Number(localStorage.getItem(META) || 0);
     p.querySelector('.fs-folders')!.innerHTML = `${list.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(baseName(f))}<button class="iconbtn" data-rm="${esc(f)}" aria-label="Stop searching ${esc(baseName(f))}">×</button></span>`).join('')}
-      <button class="secondary press" data-add>Add folder</button>${list.length ? '<button class="secondary press" data-up>Update index</button>' : ''}`;
+      <button class="secondary press" data-add>Add folder</button>${list.length ? '<button class="secondary press" data-up>Update index</button><button class="secondary press" data-all title="Reads every file again, even ones that look unchanged">Read all again</button>' : ''}`;
     if (!list.length) status('Add a folder to search the files in it. Its text is kept on this PC only.');
     else if (!busy) status(when ? `Indexed ${new Date(when).toLocaleString()}.` : 'Not indexed yet.');
     return list;
   };
-  const reindex = async () => { if (busy) return; busy = true; try { await update(status, () => stop); } finally { busy = false; } };
+  const reindex = async (all = false) => { if (busy) return; busy = true; try { await update(status, () => stop, all); } finally { busy = false; } };
   p.querySelector('.fs-folders')!.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { await folders(); await reindex(); } }
     if (t.closest('[data-up]')) await reindex();
+    if (t.closest('[data-all]')) await reindex(true);
     const rm = t.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await folders(); await reindex(); }
   });
   const run = async () => {

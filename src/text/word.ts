@@ -39,10 +39,13 @@ export function wrapStyle(prop: string, value: string) {
     const s = getSelection() as Selection & { modify?: (a: string, d: string, g: string) => void };
     s.modify?.('move', 'backward', 'word'); s.modify?.('extend', 'forward', 'word');
   }
-  // the browser marks the selection with a sentinel size, then we turn it into the real value
+  // the browser marks the selection with a sentinel size, then we turn it into the real value. Text that already
+  // carried that size is marked first, so only what the browser just wrapped is changed
+  const f = activeFrame()!, SENT = 'font[size="7"], span[style*="xxx-large"]';
+  f.querySelectorAll<HTMLElement>(SENT).forEach(el => { el.dataset.had7 = '1'; });
   exec('fontSize', '7');
-  const f = activeFrame()!;
-  f.querySelectorAll<HTMLElement>('font[size="7"], span[style*="xxx-large"]').forEach(el => {
+  f.querySelectorAll<HTMLElement>(SENT).forEach(el => {
+    if (el.dataset.had7) { delete el.dataset.had7; return; }
     const span = el.tagName === 'FONT' ? document.createElement('span') : el;
     if (el.tagName === 'FONT') { span.append(...el.childNodes); el.replaceWith(span); }
     span.style.removeProperty('font-size');

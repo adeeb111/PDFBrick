@@ -6,7 +6,8 @@ import { esc, toast, download, pickPdfs } from '../app/dom';
 import { askForm, parsePages } from '../app/form';
 import { state, controller, renderer } from '../app/state';
 import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES } from './model';
-import { drawScene, bitmap, forgetBitmaps } from './render';
+import { drawScene, bitmap, forgetBitmaps, videoCuts } from './render';
+import { bookCuts } from './book';
 
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -92,8 +93,8 @@ function render() {
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const meta = (s: Scene) => {
   const kind = s.kind === 'text' ? 'Text' : s.kind === 'page' ? 'PDF page' : 'Picture';
-  if (story.output === 'video') return `${kind} · ${s.seconds} s${s.kind !== 'text' && s.zoom ? ', slow zoom' : ''}`;
-  if (story.output === 'photo') return `${kind} · ${s.kind === 'text' ? 'text page' : s.layout === 'half' ? 'half page' : 'full page'}`;
+  if (story.output === 'video') { const cut = videoCuts(s); return `${kind} · ${s.seconds} s${s.kind !== 'text' && s.zoom ? ', slow zoom' : ''}${cut.length ? ` · ${cut.join(' and ')} shortened to fit` : ''}`; }
+  if (story.output === 'photo') { const cut = bookCuts(s, story.paper, story.scenes[0] === s); return `${kind} · ${s.kind === 'text' ? 'text page' : s.layout === 'half' ? 'half page' : 'full page'}${cut.length ? ` · ${cut.join(' and ')} shortened to fit` : ''}`; }
   return kind;
 };
 

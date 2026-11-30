@@ -334,8 +334,6 @@ async function run(p: Pane, line: string) {
     p.input.focus();
   }
 }
-/** For tests and the Command palette: runs a line in the first pane. */
-export async function runLine(line: string) { if (!panel) toggleTerminal(true); await run(panes[0], line); }
 
 async function complete(p: Pane) {
   const v = p.input.value.slice(0, p.input.selectionStart ?? p.input.value.length), rest = p.input.value.slice(v.length);

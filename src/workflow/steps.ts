@@ -11,7 +11,14 @@ import { applyPageNumbers, POSITIONS } from '../tools/edit/page-numbers';
 import { recognise, addTextLayer } from '../tools/optimize/ocr';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
 
-export interface StepCtx { renderer: Renderer; name: string; log(s: string): void }
+export interface StepCtx { renderer: Renderer; name: string; log(s: string): void; flowId?: string }
+
+/**
+ * Passwords for the Add password step, kept only in memory until PDFBrick closes: never written to this computer's
+ * settings with the workflow. After a restart the workflow asks again when it is run by hand; a watched folder holds
+ * such files back (in Problems) until it has been given.
+ */
+export const sessionPasswords = new Map<string, string>();
 export interface StepDef {
   id: string; label: string; summary: (p: Params) => string;
   fields: (p: Params) => Field[]; defaults: Params;
@@ -44,13 +51,41 @@ export const STEPS: StepDef[] = [
     run: async (b, p) => (await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never)).out },
   { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => 'Make a PDF/A-2b copy', fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
     run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(`${c.name}: PDF/A note: ${x}`)); return r.out; } },
-  { id: 'protect', label: 'Add password', defaults: { pw: '', print: true, copy: true }, summary: p => `Password protect${p.pw ? '' : ' (password not set!)'}`,
-    fields: p => [{ k: 'text', id: 'pw', label: 'Password to open', value: String(p.pw), password: true }, { k: 'check', id: 'print', label: 'Allow printing', value: !!p.print }, { k: 'check', id: 'copy', label: 'Allow copying', value: !!p.copy }, { k: 'note', text: 'The password is kept in this computer’s settings with the workflow.' }],
+  { id: 'protect', label: 'Add password', defaults: { print: true, copy: true }, summary: () => 'Password protect',
+    fields: p => [{ k: 'text', id: 'pw', label: 'Password to open', value: '', password: true }, { k: 'check', id: 'print', label: 'Allow printing', value: !!p.print }, { k: 'check', id: 'copy', label: 'Allow copying', value: !!p.copy }, { k: 'note', text: 'The password is kept only until PDFBrick closes, never saved with the workflow. After a restart you are asked for it again.' }],
     run: async (b, p, c) => {
-      if (!p.pw) throw new Error('The Add password step has no password.');
+      const pw = (c.flowId && sessionPasswords.get(c.flowId)) || '';
+      if (!pw) throw new Error('the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it');
+      p = { ...p, pw };
       const flags = P.ExtractForAccessibility | (p.print ? P.Print | P.PrintHighQuality : 0) | (p.copy ? P.CopyContents : 0);
       return c.renderer.withDoc(b, async (e, d) => { await e.setDocumentEncryption(d, String(p.pw), String(p.pw), flags).toPromise(); return new Uint8Array(await e.saveAsCopy(d).toPromise()); });
     } },
+  // ---- more of the toolbox, each with its settings kept in the workflow
+  { id: 'stamp', label: 'Stamp', defaults: { word: 'Approved', spot: 'tr', sub: '', all: false }, summary: p => `Stamp “${p.word}” on ${p.all ? 'every page' : 'the first page'}`,
+    fields: p => [{ k: 'select', id: 'word', label: 'Stamp', value: String(p.word), options: ['Approved', 'Paid', 'Received', 'Draft', 'Copy', 'Confidential', 'Rejected', 'Void'].map(w => [w, w]) }, { k: 'select', id: 'spot', label: 'Where', value: String(p.spot), options: [['tr', 'Top right'], ['tl', 'Top left'], ['br', 'Bottom right'], ['bl', 'Bottom left'], ['c', 'Centre']] }, { k: 'text', id: 'sub', label: 'Line under it ({date} = today)', value: String(p.sub) }, { k: 'check', id: 'all', label: 'On every page', value: !!p.all }],
+    run: async (b, p) => {
+      const { stamp, STAMPS } = await import('../core/pages-tools');
+      const n = (await PDFDocument.load(b, { updateMetadata: false })).getPageCount();
+      const sub = String(p.sub || '').replace(/\{date\}/g, new Date().toLocaleDateString());
+      return stamp(b, { word: String(p.word), color: STAMPS[String(p.word)] ?? '#5B6270', pages: p.all ? [...Array(n).keys()] : [0], spot: String(p.spot) as 'tr', ...(sub ? { sub } : {}) });
+    } },
+  { id: 'flatten', label: 'Flatten form fields', defaults: {}, summary: () => 'Fix filled-in fields into the pages', fields: () => [{ k: 'note', text: 'Filled values stay visible but can no longer be changed.' }],
+    run: async b => (await (await import('../core/pages-more')).flattenForms(b)).bytes },
+  { id: 'nocomments', label: 'Remove comments', defaults: { links: true }, summary: p => `Remove comments and markup${p.links ? ', keep links' : ''}`, fields: p => [{ k: 'check', id: 'links', label: 'Keep links', value: !!p.links }],
+    run: async (b, p) => (await (await import('../core/pages-more')).removeAnnotations(b, !!p.links)).bytes },
+  { id: 'paper', label: 'Fit to paper size', defaults: { paper: 'a4', margin: 0 }, summary: p => `Fit every page to ${String(p.paper).toUpperCase()}`,
+    fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: [['a4', 'A4'], ['letter', 'Letter'], ['legal', 'Legal'], ['a3', 'A3'], ['a5', 'A5']] }, { k: 'number', id: 'margin', label: 'Margin', value: Number(p.margin), min: 0, max: 72, unit: 'pt' }],
+    run: async (b, p) => (await import('../core/pages-more')).scaleTo(b, String(p.paper), Number(p.margin) || 0) },
+  { id: 'blank', label: 'Add blank pages', defaults: { where: 'end' }, summary: p => `Add a blank page ${p.where === 'each' ? 'after each page' : `at the ${p.where}`}`,
+    fields: p => [{ k: 'select', id: 'where', label: 'Where', value: String(p.where), options: [['start', 'At the start'], ['end', 'At the end'], ['each', 'After each page']] }],
+    run: async (b, p) => (await import('../core/pages-more')).addBlank(b, String(p.where) as 'end') },
+  { id: 'booklet', label: 'Booklet', defaults: { paper: 'a4' }, summary: p => `Booklet on ${String(p.paper).toUpperCase()} (fold in half)`,
+    fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: [['a4', 'A4'], ['letter', 'Letter'], ['a3', 'A3']] }],
+    run: async (b, p) => (await import('../core/pages-more')).booklet(b, String(p.paper)) },
+  { id: 'reverse', label: 'Reverse page order', defaults: {}, summary: () => 'Last page first', fields: () => [],
+    run: async b => { const { reverse } = await import('../core/ops'); return reverse((await PDFDocument.load(b, { updateMetadata: false })).getPageCount()).run(b); } },
+  { id: 'dark', label: 'Dark reading copy', defaults: {}, summary: () => 'Light text on dark pages', fields: () => [{ k: 'note', text: 'Photos come out as negatives.' }],
+    run: async b => (await import('../core/pages-tools')).darkCopy(b) },
   { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => `Merge into “${p.name}.pdf”${p.marks ? ', a bookmark per file' : ''}`, fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
 ];
 

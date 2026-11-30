@@ -1,6 +1,11 @@
 # Synthetic fixtures for HAR, GraphML, GEXF, OPML, GEDCOM, CBZ and CAMT.053. No real data: invented names, example.com
 # hosts, a documentation IBAN.
-import json, zipfile, zlib, struct
+import json
+import struct
+import zipfile
+import zlib
+from pathlib import Path
+
 
 def png(w, h, rgb):
     raw = b''.join(b'\x00' + bytes(rgb) * w for _ in range(h))
@@ -8,20 +13,20 @@ def png(w, h, rgb):
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
 
 entries = []
-t = [('GET', 'https://www.example.com/', 200, 'text/html', 14200, dict(blocked=2, dns=18, connect=22, ssl=31, send=0.4, wait=120, receive=9)),
-     ('GET', 'https://cdn.example.com/app.js?v=3&token=secret', 200, 'application/javascript', 88000, dict(blocked=1, dns=11, connect=15, ssl=20, send=0.2, wait=40, receive=35)),
-     ('GET', 'https://cdn.example.com/logo.png', 304, 'image/png', 0, dict(blocked=5, dns=-1, connect=-1, ssl=-1, send=0.1, wait=22, receive=0.5)),
-     ('POST', 'https://api.example.com/login', 401, 'application/json', 120, dict(blocked=1, dns=9, connect=12, ssl=18, send=1, wait=210, receive=2)),
-     ('GET', 'https://api.example.com/items', 503, 'application/json', 60, dict(blocked=1, dns=-1, connect=-1, ssl=-1, send=0.3, wait=900, receive=1))]
+t = [('GET', 'https://www.example.com/', 200, 'text/html', 14200, {'blocked': 2, 'dns': 18, 'connect': 22, 'ssl': 31, 'send': 0.4, 'wait': 120, 'receive': 9}),
+     ('GET', 'https://cdn.example.com/app.js?v=3&token=secret', 200, 'application/javascript', 88000, {'blocked': 1, 'dns': 11, 'connect': 15, 'ssl': 20, 'send': 0.2, 'wait': 40, 'receive': 35}),
+     ('GET', 'https://cdn.example.com/logo.png', 304, 'image/png', 0, {'blocked': 5, 'dns': -1, 'connect': -1, 'ssl': -1, 'send': 0.1, 'wait': 22, 'receive': 0.5}),
+     ('POST', 'https://api.example.com/login', 401, 'application/json', 120, {'blocked': 1, 'dns': 9, 'connect': 12, 'ssl': 18, 'send': 1, 'wait': 210, 'receive': 2}),
+     ('GET', 'https://api.example.com/items', 503, 'application/json', 60, {'blocked': 1, 'dns': -1, 'connect': -1, 'ssl': -1, 'send': 0.3, 'wait': 900, 'receive': 1})]
 start = [0, 160, 170, 400, 620]
 for (m, u, st, mime, size, tm), s in zip(t, start):
     entries.append({'startedDateTime': f'2026-11-20T10:00:00.{s:03d}Z', 'time': sum(v for v in tm.values() if v > 0),
         'request': {'method': m, 'url': u, 'headers': [{'name': 'Cookie', 'value': 'session=secret'}], **({'postData': {'text': 'user=a&pass=b'}} if m == 'POST' else {})},
         'response': {'status': st, 'httpVersion': 'HTTP/2', 'headers': [], 'content': {'size': size, 'mimeType': mime + '; charset=utf-8', 'text': 'x'}, 'bodySize': size},
         'timings': tm, 'serverIPAddress': '192.0.2.10'})
-open('session.har', 'w').write(json.dumps({'log': {'version': '1.2', 'creator': {'name': 'Firefox', 'version': '133'}, 'pages': [{'title': 'Example shop'}], 'entries': entries}}, indent=1))
+Path('session.har').write_text(json.dumps({'log': {'version': '1.2', 'creator': {'name': 'Firefox', 'version': '133'}, 'pages': [{'title': 'Example shop'}], 'entries': entries}}, indent=1))
 
-open('ring.graphml', 'w').write('''<?xml version="1.0" encoding="UTF-8"?>
+Path('ring.graphml').write_text('''<?xml version="1.0" encoding="UTF-8"?>
 <graphml xmlns="http://graphml.graphdrawing.org/xmlns">
   <key id="d0" for="node" attr.name="label" attr.type="string"/>
   <key id="d1" for="node" attr.name="group" attr.type="string"/>
@@ -38,7 +43,7 @@ open('ring.graphml', 'w').write('''<?xml version="1.0" encoding="UTF-8"?>
   </graph>
 </graphml>''')
 
-open('flows.gexf', 'w').write('''<?xml version="1.0" encoding="UTF-8"?>
+Path('flows.gexf').write_text('''<?xml version="1.0" encoding="UTF-8"?>
 <gexf xmlns="http://gexf.net/1.3" xmlns:viz="http://gexf.net/1.3/viz" version="1.3">
   <graph defaultedgetype="directed">
     <nodes>
@@ -50,14 +55,14 @@ open('flows.gexf', 'w').write('''<?xml version="1.0" encoding="UTF-8"?>
   </graph>
 </gexf>''')
 
-open('plan.opml', 'w').write('''<?xml version="1.0"?>
+Path('plan.opml').write_text('''<?xml version="1.0"?>
 <opml version="2.0"><head><title>Lab rebuild plan</title></head><body>
   <outline text="Week 1"><outline text="Rack the routers" _note="Two per shelf"/><outline text="Cable the ring"/></outline>
   <outline text="Week 2"><outline text="Load configs"><outline text="Check BGP"/></outline></outline>
   <outline text="Reading" ><outline text="Example feed" xmlUrl="https://feeds.example.com/rss"/></outline>
 </body></opml>''')
 
-open('family.ged', 'w').write('''0 HEAD
+Path('family.ged').write_text('''0 HEAD
 1 SOUR Synthetic
 1 GEDC
 2 VERS 5.5.1
@@ -115,7 +120,7 @@ with zipfile.ZipFile('strip.cbz', 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('readme.txt', 'hello')
     z.writestr('__MACOSX/pages/._page1.png', b'junk')
 
-open('statement.camt', 'w').write('''<?xml version="1.0" encoding="UTF-8"?>
+Path('statement.camt').write_text('''<?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
  <BkToCstmrStmt><GrpHdr><MsgId>SYN-1</MsgId></GrpHdr>
   <Stmt><Id>S1</Id>

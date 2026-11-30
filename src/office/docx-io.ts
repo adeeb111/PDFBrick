@@ -44,8 +44,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const restarts: { id: number; abs: number; start: number }[] = [];
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
   let pid = 1;
-  type R = { b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean };
-  const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}</w:rPr>`;
+  type R = { b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
+  const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
     if (t === 'B' || t === 'STRONG' || parseInt(st.fontWeight) >= 600 || st.fontWeight === 'bold') r.b = true;
@@ -60,12 +60,14 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     if (st.fontSize && !Number.isNaN(px(st.fontSize))) r.size = px(st.fontSize);
     if (st.fontFamily) r.font = firstFont(st.fontFamily);
     if (st.textTransform === 'uppercase') r.caps = true;
+    if (st.fontVariantCaps === 'small-caps' || st.fontVariant === 'small-caps') r.small = true;
     return r;
   };
   const runs = (node: Node, r: R): string => {
     let out = '';
     for (const n of node.childNodes) {
-      if (n.nodeType === 3) { const t = (n as Text).data; if (t) out += `<w:r>${rpr(r)}<w:t xml:space="preserve">${x(t)}</w:t></w:r>`; continue; }
+      // a tab character goes back to Word as a real tab (Word lines it up on its tab stops)
+      if (n.nodeType === 3) { const t = (n as Text).data; if (t) out += `<w:r>${rpr(r)}${t.split('\t').map(part => (part ? `<w:t xml:space="preserve">${x(part)}</w:t>` : '')).join('<w:tab/>')}</w:r>`; continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement;
       if (el.tagName === 'BR') { out += '<w:r><w:br/></w:r>'; continue; }
@@ -215,7 +217,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     let s = '';
     for (const c of r.children) {
       if (c.localName === 't') s += esc(c.textContent ?? '');
-      else if (c.localName === 'tab') s += '&emsp;';
+      // a tab stays a tab (kept as written, four spaces wide), not a fixed space
+      else if (c.localName === 'tab') s += '<span style="white-space:pre">\t</span>';
       else if (c.localName === 'br') s += attr(c, 'type') === 'page' ? '' : '<br>';
       else if (c.localName === 'drawing') {
         const blip = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip')[0];
@@ -241,7 +244,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const hl = attr(kid(pr, 'highlight'), 'val'), shd = attr(kid(pr, 'shd'), 'fill');
     if (hl && HL[hl]) st.push(`background-color:${HL[hl]}`); else if (shd && shd !== 'auto') st.push(`background-color:#${shd}`);
     const on = (n: string) => { const e = kid(pr, n); return !!e && attr(e, 'val') !== '0' && attr(e, 'val') !== 'false'; };
-    if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase');
+    if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase'); else if (on('smallCaps')) st.push('font-variant-caps:small-caps');
     const deco = [on('u') && attr(kid(pr, 'u'), 'val') !== 'none' ? 'underline' : '', on('strike') || on('dstrike') ? 'line-through' : ''].filter(Boolean).join(' ');
     if (deco) st.push(`text-decoration-line:${deco}`);
     const va = attr(kid(pr, 'vertAlign'), 'val');

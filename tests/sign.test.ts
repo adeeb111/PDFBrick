@@ -84,3 +84,24 @@ describe('Certificate signing', () => {
     expect(s.digestOk).toBe(false);
   });
 });
+
+describe('Signature display fields', () => {
+  it('reads the name from the signature dictionary itself, not a nested one', async () => {
+    const { enclosingDict } = await import('../src/secure/sign-pdf');
+    const t = '1 0 obj << /Type /Sig /Prop_Build << /App << /Name (Fake App) >> >> /ByteRange [0 10 20 30] /Name (Real Person) >> endobj';
+    const d = enclosingDict(t, t.indexOf('/ByteRange'));
+    expect(d).toContain('/Name (Real Person)');
+    expect(d).not.toContain('Fake App');
+  });
+});
+
+describe('broken hashes', () => {
+  it('a signature made with SHA-1 is checked but never shown as trusted', async () => {
+    const { judge, checks } = await import('../src/secure/sig-words');
+    const base = { name: '', reason: '', location: '', when: '', range: [0, 1, 2, 3], coversAll: true, changedAfter: false, attached: true, mdp: null, hash: 'SHA-1', signer: { subject: 'A', issuer: 'B', notBefore: new Date(0), notAfter: new Date(4e12) } as never, chain: [], digestOk: true, signatureOk: true, signingTime: new Date(), issuedByIncluded: true, selfSigned: false };
+    expect(judge(base).verdict).toBe('ok');
+    const weak = { ...base, weak: 'SHA-1 in the document hash' };
+    expect(judge(weak)).toMatchObject({ verdict: 'bad', result: 'Broken hash (not trusted)' });
+    expect(checks(weak).join('\n')).toMatch(/SHA-1.*broken/);
+  });
+});

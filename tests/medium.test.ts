@@ -112,6 +112,11 @@ describe('Parquet', () => {
     }
     await expect(readParquet(new Uint8Array(40))).rejects.toThrow(/not a Parquet/);
   });
+  it('a timestamp at midnight keeps its time; a date column stays a date', async () => {
+    const p = await readParquet(F('times.parquet'));
+    expect(p.rows[1]).toEqual(['a', '2026-11-01T00:00:00Z', '2026-11-01']);
+    expect(p.rows[2][1]).toBe('2026-11-01T09:30:00Z');
+  });
 });
 
 import { readPsd } from '../src/formats/psd';

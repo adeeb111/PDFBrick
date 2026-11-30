@@ -10,7 +10,6 @@ export type Row =
   | { k: 'add'; b: Side };
 
 export interface Options { ignoreSpace?: boolean; ignoreCase?: boolean }
-export const MAX_LINES = 60_000;
 
 /** Rows comparing `a` (the base) with `b`. Lines are matched by their key under the options. */
 export function lineRows(a: string[], b: string[], o: Options = {}): Row[] {
@@ -23,7 +22,7 @@ export function lineRows(a: string[], b: string[], o: Options = {}): Row[] {
   while (suf < ka.length - pre && suf < kb.length - pre && ka[ka.length - 1 - suf] === kb[kb.length - 1 - suf]) suf++;
   const ma = ka.slice(pre, ka.length - suf), mb = kb.slice(pre, kb.length - suf);
   const same = (s: string) => ({ k: 'same' as const, s });
-  const middle = ma.length + mb.length > 2 * MAX_LINES ? [...ma.map(s => ({ k: 'del' as const, s })), ...mb.map(s => ({ k: 'add' as const, s }))] : myers(ma, mb);
+  const middle = anchored(ma, mb);
   const parts = [...ka.slice(0, pre).map(same), ...middle, ...ka.slice(ka.length - suf).map(same)];
   const rows: Row[] = [];
   let i = 0, j = 0, dels: Side[] = [], adds: Side[] = [];
@@ -42,6 +41,43 @@ export function lineRows(a: string[], b: string[], o: Options = {}): Row[] {
   }
   settle();
   return rows;
+}
+
+/**
+ * A long middle is split at lines that occur exactly once on each side and in the same order (patience diff); only
+ * the stretches between them go to the line-by-line comparison. A big file with changes spread through it is then
+ * matched line for line, instead of being reported as all removed and all added.
+ */
+const SMALL = 1500;
+function anchored(a: string[], b: string[], depth = 0): Part[] {
+  if (a.length + b.length <= SMALL) return myers(a, b);
+  const count = (l: string[]) => { const m = new Map<string, number>(); l.forEach((s, i) => m.set(s, m.has(s) ? -1 : i)); return m; };
+  const ca = count(a), cb = count(b);
+  const pairs: [number, number][] = [];
+  for (const [s, i] of ca) { const j = cb.get(s); if (i >= 0 && j !== undefined && j >= 0) pairs.push([i, j]); }
+  pairs.sort((x, y) => x[0] - y[0]);
+  // the longest run of those pairs that is in order on both sides (patience sorting)
+  const tails: number[] = [], prev = new Array<number>(pairs.length).fill(-1);
+  pairs.forEach(([, j], p) => {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (pairs[tails[mid]][1] < j) lo = mid + 1; else hi = mid; }
+    if (lo) prev[p] = tails[lo - 1];
+    tails[lo] = p;
+  });
+  const chain: [number, number][] = [];
+  for (let p = tails.length ? tails[tails.length - 1] : -1; p >= 0; p = prev[p]) chain.push(pairs[p]);
+  chain.reverse();
+  // no common unique line at all: too different to pair up line by line, so shown as removed and added
+  if (!chain.length || depth > 8) return [...a.map(s => ({ k: 'del' as const, s })), ...b.map(s => ({ k: 'add' as const, s }))];
+  const out: Part[] = [];
+  let i = 0, j = 0;
+  for (const [x, y] of chain) {
+    out.push(...anchored(a.slice(i, x), b.slice(j, y), depth + 1));
+    out.push({ k: 'same', s: a[x] });
+    i = x + 1; j = y + 1;
+  }
+  out.push(...anchored(a.slice(i), b.slice(j), depth + 1));
+  return out;
 }
 
 /** How many lines were added, removed and changed. */

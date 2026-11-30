@@ -4,7 +4,7 @@
 import type { DPage, DFrame } from '../draw/model';
 import type { Prim } from '../draw/display';
 import { toPrims } from '../draw/display';
-import { faceFor, installFontFaces, defaultFamily, cssStack, type LoadedFace } from './fonts';
+import { facesFor, faceFor, installFontFaces, defaultFamily, cssStack, type LoadedFace } from './fonts';
 import { emptyLayout, type TextLayout } from '../draw/pdf';
 
 const WIN_ANSI = /^[\x20-\x7E\xA0-\xFF–—‘’“”•…€]*$/;
@@ -84,11 +84,13 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       const el = n.parentElement!;
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || cs.display === 'none') continue;
-      const size = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight) >= 600, italic = cs.fontStyle !== 'normal';
+      const size0 = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight) >= 600, italic = cs.fontStyle !== 'normal';
       const color = toHex(cs.color) || '#16181D', family = firstFamily(cs.fontFamily);
       const spacing = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) || 0;
       const deco = cs.textDecorationLine;
       const upper = cs.textTransform === 'uppercase', lower = cs.textTransform === 'lowercase';
+      // small capitals: the PDF gets capitals a size smaller, as the page shows them
+      const small = cs.fontVariantCaps === 'small-caps' || cs.fontVariant === 'small-caps';
       const text = n.data;
       for (const s of seg.segment(text)) {
         if (!s.segment.trim()) continue;
@@ -99,7 +101,23 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
         const pieces = rects.length <= 1 ? [{ s: s.segment, r: rects[0] ?? range.getBoundingClientRect() }] : splitByLine(n, s.index, s.segment);
         for (const pc of pieces) {
           if (!pc.r || !pc.s.trim()) continue;
-          const word = upper ? pc.s.toUpperCase() : lower ? pc.s.toLowerCase() : pc.s;
+          const word = upper || small ? pc.s.toUpperCase() : lower ? pc.s.toLowerCase() : pc.s;
+          const size = small && /\p{Ll}/u.test(pc.s) ? size0 * 0.8 : size0;
+          // a word whose letters no single font has is written in runs, each in a font that has them
+          if (pieces.length === 1 && word.length === pc.s.length) {
+            const runs = await facesFor(word, family, bold, italic);
+            if (runs.length > 1) {
+              for (const ru of runs) {
+                const rr = document.createRange(); rr.setStart(n, s.index + ru.at); rr.setEnd(n, s.index + ru.at + ru.s.length);
+                const box = rr.getBoundingClientRect();
+                prims.push({ t: 'run', id: f.id, x: X(box.left), y: Y(baseline(pc.r, ru.face, size)), s: ru.s, size, color, font: addFont(ru.face), spacing });
+              }
+              const y = baseline(pc.r, runs[0].face, size);
+              if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
+              if (deco.includes('line-through')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y - size * 0.3), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
+              continue;
+            }
+          }
           const face = await faceFor(word, family, bold, italic);
           if (!face) continue;
           const y = baseline(pc.r, face, size);

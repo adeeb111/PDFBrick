@@ -37,7 +37,7 @@ export async function readRows(file: { name: string; bytes: Uint8Array }): Promi
   }
   const sheet = book[0];
   if (!sheet) return { head: [], rows: [] };
-  const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(io.key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
+  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(io.key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
   const { rows, cols } = io.used(sheet);
   const cell = (r: number, c: number) => (sheet.cells.has(io.key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(io.key(r, c)), sheet.styles.get(io.key(r, c))?.fmt)) : '');
   const head = Array.from({ length: cols }, (_, c) => cell(0, c).trim());

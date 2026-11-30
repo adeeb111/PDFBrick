@@ -1,6 +1,6 @@
 # Plan
 
-The living plan (architecture, licensing matrix, threat model, budgets, milestones, acceptance criteria, design rules, expansion plan) is kept in the shared doc "PDFBrick — revised plan before implementation". Mockups: "PDFBrick mockups" design canvas.
+This file is the plan's record in the repository: what was planned and where each item stands, checked against the code. The planning was drafted in a shared document ("PDFBrick — revised plan before implementation") and mockups on a design canvas; those were working drafts. Where they and this file differ, this file and the code are what count.
 
 ## Milestone 1 (Core) — status
 
@@ -13,9 +13,9 @@ The living plan (architecture, licensing matrix, threat model, budgets, mileston
 | Toolbox (grouped grid, favourites, last used, find a tool, tiles or list) | Done |
 | Settings: theme, accent, density, text size, animations, page background | Done |
 | Crash recovery (unsaved work kept locally, restore banner) | Done |
-| Tauri 2 shell, per-user installer | Configured, not built |
-| Save to the original file on disk (atomic temp-and-swap) | Next: needs the Tauri file plugin |
-| Prototypes: WebView2 memory budget, phone link through Windows Firewall | Next |
+| Tauri 2 shell, per-user installer | Done: built by the Windows build workflow; installs per user, no admin rights |
+| Save to the original file on disk (atomic temp-and-swap) | Done in the Windows app (save, save as, warns when another program changed the file) |
+| Prototypes: WebView2 memory budget, phone link through Windows Firewall | Done: memory limits scale with the PC's memory. The phone link was done another way: a QR code opens PDFBrick Web on the phone, so nothing on the PC listens and Windows Firewall never asks |
 
 ## Milestone 2 (TopoDraw) — status
 

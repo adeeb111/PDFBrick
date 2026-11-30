@@ -105,11 +105,17 @@ export function fitLines(text: string, font: { encodeText(t: string): unknown; w
 }
 
 /** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
-export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string, cover?: CoverTitle): Promise<Uint8Array> {
-  const { PDFDocument, PDFName, PDFString } = await import('pdf-lib');
+export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string, cover?: CoverTitle, names: string[] = []): Promise<Uint8Array> {
+  const { PDFDocument, PDFName, PDFString } = await lib();
   const out = await PDFDocument.create();
-  for (const d of docs) {
+  // each file's own bookmarks under one for the file, and its attached files, so nothing is lost in the one PDF
+  const marks: Mark[] = [], files: { name: string; bytes: Uint8Array; from: string }[] = [];
+  for (const [di, d] of docs.entries()) {
     const src = await PDFDocument.load(d, { ignoreEncryption: true, updateMetadata: false });
+    const first = out.getPageCount(), label = names[di]?.split('/').pop()?.replace(/\.[^.]+$/, '') || `File ${di + 1}`;
+    const pageAt = new Map(src.getPages().map((pg, i) => [pg.ref.toString(), first + i]));
+    try { marks.push({ title: label, page: first, kids: readOutline(src, pageAt) }); } catch { marks.push({ title: label, page: first, kids: [] }); }
+    try { for (const f of readAttachments(src)) files.push({ ...f, from: label }); } catch { /* a damaged list of attachments: the pages still come */ }
     // form fields are drawn into the pages (filled values stay visible and print in any reader): fields of several
     // files cannot share one form safely (two files may both have a "Name" field). The fillable originals are in
     // the attached project, unchanged.
@@ -136,10 +142,116 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
   out.setTitle(name); out.setCreator('PDFBrick'); out.setProducer('PDFBrick');
   const what = /^0 workbooks?$/.test(extra) || !extra ? '' : extra.replace(/^0 workbooks and /, '');
   out.setSubject(`A PDFBrick project: open this PDF in PDFBrick to get ${what ? `its files and ${what}` : 'its files'} back.`);
+  if (docs.length && out.getPageCount()) writeOutline(out, marks);
+  const used = new Set<string>();
+  for (const f of files) {
+    let nm = `${f.from} - ${f.name}`.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').slice(0, 180), k = 2;
+    while (used.has(nm.toLowerCase())) nm = nm.replace(/( \(\d+\))?(\.[^.]*)?$/, ` (${k++})$2`);
+    used.add(nm.toLowerCase());
+    await out.attach(f.bytes, nm, { description: `Attached to ${f.from}` });
+  }
   // the attachment's name is a file name on Windows too
   await out.attach(brick, `${name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').trim() || 'Project'}.brick`, { mimeType: 'application/zip', description: 'The PDFBrick project (every file, workbook and the story)', creationDate: new Date(), modificationDate: new Date() });
   (out as unknown as { getInfoDict(): { set(k: unknown, v: unknown): void } }).getInfoDict().set(PDFName.of(PROJECT_MARK), PDFString.of('1'));
   return out.save({ useObjectStreams: false });
+}
+
+type Mark = { title: string; page: number; kids: Mark[] };
+type PL = typeof import('pdf-lib');
+let pl: PL | null = null;
+async function lib() { return pl ??= await import('pdf-lib'); }
+
+
+/** A PDF's bookmarks with the page each goes to in the joined PDF (-1 when it goes nowhere in it). */
+function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, number>): Mark[] {
+  const { PDFDict, PDFName, PDFArray, PDFRef, PDFString, PDFHexString } = pl!;
+  const seen = new Set<unknown>();
+  const named = (n: unknown): unknown => {
+    // a named destination: looked up in /Dests (old style) or the /Names /Dests tree
+    const key = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : String(n).replace(/^\//, '');
+    const old = src.catalog.lookup(PDFName.of('Dests')); if (old instanceof PDFDict) { const v = old.lookup(PDFName.of(key)); if (v) return v; }
+    const names = src.catalog.lookup(PDFName.of('Names')), tree = names instanceof PDFDict ? names.lookup(PDFName.of('Dests')) : null;
+    const walk = (node: unknown, depth: number): unknown => {
+      if (!(node instanceof PDFDict) || depth > 20) return null;
+      const arr = node.lookup(PDFName.of('Names'));
+      if (arr instanceof PDFArray) for (let i = 0; i + 1 < arr.size(); i += 2) { const k = arr.lookup(i); if ((k instanceof PDFString || k instanceof PDFHexString) && k.decodeText() === key) return arr.lookup(i + 1); }
+      const kids = node.lookup(PDFName.of('Kids'));
+      if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) { const r = walk(kids.lookup(i), depth + 1); if (r) return r; }
+      return null;
+    };
+    return walk(tree, 0);
+  };
+  const pageOf = (it: import('pdf-lib').PDFDict): number => {
+    let d: unknown = it.lookup(PDFName.of('Dest'));
+    if (!d) { const a = it.lookup(PDFName.of('A')); if (a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/GoTo') d = a.lookup(PDFName.of('D')); }
+    if (d && !(d instanceof PDFArray)) d = named(d);
+    if (d instanceof PDFDict) d = d.lookup(PDFName.of('D'));
+    const p = d instanceof PDFArray ? d.get(0) : null;
+    return p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : -1;
+  };
+  const list = (first: unknown, depth: number): Mark[] => {
+    const out: Mark[] = [];
+    for (let it = first, n = 0; it instanceof PDFDict && !seen.has(it) && n < 5000 && depth < 30; it = it.lookup(PDFName.of('Next')), n++) {
+      seen.add(it);
+      const t = it.lookup(PDFName.of('Title'));
+      out.push({ title: t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '', page: pageOf(it), kids: list(it.lookup(PDFName.of('First')), depth + 1) });
+    }
+    return out;
+  };
+  const root = src.catalog.lookup(PDFName.of('Outlines'));
+  return root instanceof PDFDict ? list(root.lookup(PDFName.of('First')), 0) : [];
+}
+
+/** The files attached to a PDF (its /EmbeddedFiles list), with their names. */
+function readAttachments(src: import('pdf-lib').PDFDocument): { name: string; bytes: Uint8Array }[] {
+  const { PDFDict, PDFName, PDFArray, PDFString, PDFHexString, PDFRawStream, decodePDFRawStream } = pl!;
+  const names = src.catalog.lookup(PDFName.of('Names')), tree = names instanceof PDFDict ? names.lookup(PDFName.of('EmbeddedFiles')) : null;
+  const out: { name: string; bytes: Uint8Array }[] = [];
+  const walk = (node: unknown, depth: number) => {
+    if (!(node instanceof PDFDict) || depth > 20 || out.length >= 200) return;
+    const arr = node.lookup(PDFName.of('Names'));
+    if (arr instanceof PDFArray) for (let i = 0; i + 1 < arr.size(); i += 2) {
+      const spec = arr.lookup(i + 1), k = arr.lookup(i);
+      if (!(spec instanceof PDFDict)) continue;
+      const ef = spec.lookup(PDFName.of('EF')), st = ef instanceof PDFDict ? ef.lookup(PDFName.of('F')) ?? ef.lookup(PDFName.of('UF')) : null;
+      if (!(st instanceof PDFRawStream)) continue;
+      const uf = spec.lookup(PDFName.of('UF')) ?? spec.lookup(PDFName.of('F')) ?? k;
+      const nm = uf instanceof PDFString || uf instanceof PDFHexString ? uf.decodeText() : 'attachment';
+      try { out.push({ name: nm.split(/[\\/]/).pop() || 'attachment', bytes: decodePDFRawStream(st).decode() }); } catch { /* unreadable: left out */ }
+    }
+    const kids = node.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+  };
+  walk(tree, 0);
+  return out;
+}
+
+/** Writes bookmarks into a PDF made here (it has none of its own). */
+function writeOutline(doc: import('pdf-lib').PDFDocument, marks: Mark[]) {
+  const { PDFName, PDFHexString, PDFNumber } = pl!;
+  const ctx = doc.context, pages = doc.getPages();
+  const root = ctx.obj({ Type: 'Outlines' }), rootRef = ctx.register(root);
+  const build = (list: Mark[], parent: import('pdf-lib').PDFRef): { first?: import('pdf-lib').PDFRef; last?: import('pdf-lib').PDFRef; count: number } => {
+    const refs = list.map(() => ctx.nextRef());
+    let count = 0;
+    list.forEach((m, i) => {
+      const d = ctx.obj({});
+      d.set(PDFName.of('Title'), PDFHexString.fromText(m.title || 'Untitled'));
+      d.set(PDFName.of('Parent'), parent);
+      if (i) d.set(PDFName.of('Prev'), refs[i - 1]);
+      if (i < refs.length - 1) d.set(PDFName.of('Next'), refs[i + 1]);
+      if (m.page >= 0 && pages[m.page]) d.set(PDFName.of('Dest'), ctx.obj([pages[m.page].ref, PDFName.of('Fit')]));
+      const k = build(m.kids, refs[i]);
+      if (k.first) { d.set(PDFName.of('First'), k.first); d.set(PDFName.of('Last'), k.last!); d.set(PDFName.of('Count'), PDFNumber.of(-k.count)); }
+      ctx.assign(refs[i], d);
+      count += 1;
+    });
+    return { first: refs[0], last: refs[refs.length - 1], count };
+  };
+  const top = build(marks, rootRef);
+  if (!top.first) return;
+  root.set(PDFName.of('First'), top.first); root.set(PDFName.of('Last'), top.last!); root.set(PDFName.of('Count'), PDFNumber.of(top.count));
+  doc.catalog.set(PDFName.of('Outlines'), rootRef);
 }
 
 /** Whether a PDF carries a PDFBrick project (the marker, searched in the raw bytes from the end, where it is). */

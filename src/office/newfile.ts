@@ -105,8 +105,10 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       // straight into a sheet (not through CSV): a long ID stays exact and text starting = stays text
       (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [jsonSheet(jsonRows((await import('../formats/registry')).decodeText(f.bytes)), base)] });
     } else if (/\.pptx$/i.test(f.name)) {
-      const { pptxToSlides } = await import('./pptx-io');
+      const { pptxToSlides, picturesToPng } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
+      const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns);
+      if (lostPics) rep.left.push(`${lostPics} picture${lostPics === 1 ? '' : 's'} in a format PDFBrick cannot show (such as EMF or WMF drawings)`);
       if (p.missing) { rep.left.push(`${p.missing} slide${p.missing === 1 ? '' : 's'} listed in the file but missing from it`); toast(`${f.name}: ${p.missing} slide${p.missing === 1 ? ' is' : 's are'} missing from the file (it may be damaged); the rest opened.`, 'bad'); }
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
     } else { (await import('./losses')).rememberSheetLosses(f.bytes, lost); await newSpreadsheet(f); }

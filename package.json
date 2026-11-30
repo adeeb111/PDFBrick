@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "formats": "node --experimental-strip-types --no-warnings scripts/formats.ts",
     "sbom": "npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json",
-    "bench": "vitest run --config bench/vitest.config.ts"
+    "bench": "vitest run --config bench/vitest.config.ts",
+    "site": "node scripts/site-check.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {

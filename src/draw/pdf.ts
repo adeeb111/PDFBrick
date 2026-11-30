@@ -351,6 +351,3 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
   };
 }
 
-export async function hasDrawingData(bytes: Uint8Array) {
-  return (await readDrawings(bytes)).size > 0;
-}

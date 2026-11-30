@@ -3,7 +3,7 @@
 import { moveTo, lineTo, appendBezierCurve, closePath, type PDFOperator } from 'pdf-lib';
 
 export function pathOps(d: string): PDFOperator[] {
-  const toks = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? [];
+  const toks = d.match(/[a-zA-Z]|-?(?:\d+(?:\.\d*)?|\.\d+)(?:e-?\d+)?/g) ?? [];
   const ops: PDFOperator[] = [];
   let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0, qx = 0, qy = 0, prev = '';
   const num = () => Number(toks[i++]);

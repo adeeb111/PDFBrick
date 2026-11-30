@@ -6,6 +6,16 @@ import { Stamper, type Stamp } from '../tools/_text';
 
 const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
 
+/** What the photo book shortens in a scene's words (each output has its own room; the editor says so). */
+export function bookCuts(s: Scene, paper: keyof typeof PAPER, first: boolean): string[] {
+  const W = PAPER[paper][0], m = 48, out: string[] = [], over = (t: string, size: number, w: number, bold: boolean, max: number) => lines(t, size, w, bold, 999).length > max;
+  if (s.kind === 'text') {
+    if (over(s.caption || ' ', first ? 30 : 22, W - 2 * m, true, 4)) out.push('heading');
+    if (s.text.trim() && over(s.text, 12, W - 2 * m - 40, false, 30)) out.push('text');
+  } else if (s.caption.trim() && over(s.caption, 11, W - 2 * m, false, 3)) out.push('caption');
+  return out;
+}
+
 let measurer: CanvasRenderingContext2D | null = null;
 function lines(text: string, size: number, width: number, bold = false, max = 8): string[] {
   measurer ??= document.createElement('canvas').getContext('2d')!;

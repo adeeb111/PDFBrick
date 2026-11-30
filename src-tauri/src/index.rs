@@ -98,7 +98,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
         } else if ft.is_file() && ext_ok(&p) {
             if let Ok(m) = e.metadata() {
                 if m.len() <= MAX_BYTES {
-                    let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+                    let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
                     out.push(Found { path: p.to_string_lossy().to_string(), size: m.len(), modified });
                 }
             }

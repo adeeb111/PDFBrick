@@ -115,7 +115,7 @@ async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string 
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show, cellFmt } = await import('../office/formula');
-  const calc = new Calc({ raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ names: (sn: string) => wb.book.find(b => b.name === sn)?.names, raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '');
   if (!ref.chart) return { text: cell(ref.range.r, ref.range.c) };
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
@@ -312,7 +312,7 @@ export async function saveProjectPdf() {
   const pg = progress(`Putting ${b.name} into one PDF…`, false);
   try {
     const { projectPdf } = await import('./manifest');
-    download(`${b.name}.pdf`, await projectPdf(b.name, b.zipped, b.order.map(f => b.files[f]), `${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and a story' : ''}`, coverTitle), 'application/pdf');
+    download(`${b.name}.pdf`, await projectPdf(b.name, b.zipped, b.order.map(f => b.files[f]), `${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and a story' : ''}`, coverTitle, b.order), 'application/pdf');
   } catch (e) { toast(`The project PDF was not made: ${(e as Error).message}. Your open files are unchanged.`, 'bad'); return; }
   finally { pg.done(); }
   savedNote(b, 'Project saved inside a PDF');

@@ -1,7 +1,7 @@
 // The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
 // filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
-import { PDFDocument, PDFName, PDFArray, PDFNull, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, BlendMode, rgb, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFNull, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
@@ -80,14 +80,23 @@ export async function addFields(bytes: Uint8Array, fields: NewField[]): Promise<
 
 /** Blanks in a page's text: runs of underscores become text fields, and ☐ or [ ] become tick boxes. Runs are the
  *  PDF engine's text runs (text, box in displayed space). */
+// where a blank starts inside a run of text is worked out from a proportional font's letter widths (scaled to the
+// run's real width), not as if every letter were the same width: "Name: ____" puts the field over the line
+let helv: StandardFontEmbedder | null = null;
+const widthOf = (t: string) => {
+  helv ??= StandardFontEmbedder.for(StandardFonts.Helvetica as unknown as Parameters<typeof StandardFontEmbedder.for>[0]);
+  let w = 0;
+  for (const ch of t) { try { w += helv.widthOfTextAtSize(ch, 1); } catch { w += 0.6; } }   // a letter Helvetica lacks: about 0.6 em
+  return w;
+};
 export function findBlanks(runs: { text: string; x: number; y: number; w: number; h: number }[], page: number): NewField[] {
   const out: NewField[] = [];
   for (const r of runs) {
-    const n = [...r.text].length || 1, cw = r.w / n;
+    const total = widthOf(r.text) || 1, k = r.w / total;
     for (const m of r.text.matchAll(/_{4,}|☐|□|\[ \]/g)) {
-      const at = [...r.text.slice(0, m.index)].length, len = [...m[0]].length;
-      if (m[0].startsWith('_')) out.push({ page, kind: 'text', x: r.x + at * cw, y: r.y - 2, w: len * cw, h: r.h + 2 });
-      else { const s = Math.max(8, Math.min(r.h, 14)); out.push({ page, kind: 'check', x: r.x + at * cw, y: r.y + (r.h - s) / 2, w: s, h: s }); }
+      const x = r.x + widthOf(r.text.slice(0, m.index)) * k, w = widthOf(m[0]) * k;
+      if (m[0].startsWith('_')) out.push({ page, kind: 'text', x, y: r.y - 2, w, h: r.h + 2 });
+      else { const s = Math.max(8, Math.min(r.h, 14)); out.push({ page, kind: 'check', x, y: r.y + (r.h - s) / 2, w: s, h: s }); }
     }
   }
   return out;
@@ -123,6 +132,10 @@ export async function stamp(bytes: Uint8Array, opt: { word: string; color: strin
  *  white) by a white layer in "difference" mode over each page. Text stays text: it can still be searched and copied. */
 export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
   const doc = await load(bytes);
+  // form fields and comments sit on top of the page and would stay light: they are drawn into the page first, so
+  // they turn dark with it (links stay links). This is a reading copy; the original keeps them as they are.
+  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay on top */ }
+  for (const page of doc.getPages()) bakeAnnotations(doc, page);
   for (const page of doc.getPages()) {
     const mb = page.getMediaBox();
     // the paper is painted white first, under everything: a page's own background is see-through, and "difference"
@@ -135,6 +148,42 @@ export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
     page.drawRectangle({ x: mb.x, y: mb.y, width: mb.width, height: mb.height, color: rgb(0.91, 0.91, 0.92), blendMode: BlendMode.Difference });
   }
   return doc.save();
+}
+
+/** Draws a page's comments, stamps and drawings (their own appearance) into the page, and takes them off the top. */
+function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
+  const annots = page.node.lookup(PDFName.of('Annots'));
+  if (!(annots instanceof PDFArray)) return;
+  const keep: unknown[] = [], ops: string[] = [];
+  for (const ref of annots.asArray()) {
+    const a = doc.context.lookup(ref);
+    const sub = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() : '';
+    // links stay links; a form field that could not be flattened stays a field (its form still points at it)
+    if (!(a instanceof PDFDict) || sub === '/Link' || sub === '/Popup' || sub === '/Widget') { keep.push(ref); continue; }
+    const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
+    if (flags & 2) continue;                                       // hidden: not shown, so not drawn
+    const ap = a.lookup(PDFName.of('AP')), n0 = ap instanceof PDFDict ? ap.get(PDFName.of('N')) : undefined;
+    let nRef = n0, n = n0 ? doc.context.lookup(n0) : undefined;
+    if (n instanceof PDFDict && !(n instanceof PDFStream)) { const as = a.get(PDFName.of('AS')); nRef = as instanceof PDFName ? n.get(as) : undefined; n = nRef ? doc.context.lookup(nRef) : undefined; }
+    const rect = a.lookup(PDFName.of('Rect'));
+    if (!(n instanceof PDFStream) || !(nRef instanceof PDFRef) || !(rect instanceof PDFArray) || rect.size() !== 4) { keep.push(ref); continue; }
+    const num = (arr: unknown, i: number, d: number) => (arr instanceof PDFArray ? (arr.lookup(i) as PDFNumber | undefined)?.asNumber?.() ?? d : d);
+    const [r0, r1, r2, r3] = [0, 1, 2, 3].map(i => num(rect, i, 0)), rx0 = Math.min(r0, r2), ry0 = Math.min(r1, r3), rx1 = Math.max(r0, r2), ry1 = Math.max(r1, r3);
+    const bb = n.dict.lookup(PDFName.of('BBox')), m = n.dict.lookup(PDFName.of('Matrix'));
+    const M = [0, 1, 2, 3, 4, 5].map(i => num(m, i, [1, 0, 0, 1, 0, 0][i]));
+    const corners = [[num(bb, 0, 0), num(bb, 1, 0)], [num(bb, 2, 1), num(bb, 1, 0)], [num(bb, 0, 0), num(bb, 3, 1)], [num(bb, 2, 1), num(bb, 3, 1)]].map(([x, y]) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]]);
+    const bx0 = Math.min(...corners.map(c => c[0])), by0 = Math.min(...corners.map(c => c[1])), bx1 = Math.max(...corners.map(c => c[0])), by1 = Math.max(...corners.map(c => c[1]));
+    if (!(bx1 > bx0 && by1 > by0)) continue;
+    const sx = (rx1 - rx0) / (bx1 - bx0), sy = (ry1 - ry0) / (by1 - by0), f = (v: number) => (Number.isFinite(v) ? +v.toFixed(4) : 0);
+    const name = page.node.newXObject('Annot', nRef);
+    ops.push(`q ${f(sx)} 0 0 ${f(sy)} ${f(rx0 - bx0 * sx)} ${f(ry0 - by0 * sy)} cm ${name.toString()} Do Q`);
+  }
+  if (!ops.length) return;
+  const now = page.node.get(PDFName.of('Contents')), list = now instanceof PDFArray ? now.asArray() : now ? [now] : [];
+  // the page's own drawing is closed off first (q … Q), so a state it leaves behind does not move the comments
+  const st = (t: string) => doc.context.register(doc.context.stream(t));
+  page.node.set(PDFName.of('Contents'), doc.context.obj([st('q\n'), ...list, st('\nQ\n'), st(`${ops.join('\n')}\n`)]));
+  if (keep.length) page.node.set(PDFName.of('Annots'), doc.context.obj(keep as never[])); else page.node.delete(PDFName.of('Annots'));
 }
 
 // ---------------------------------------------------------------- cropping

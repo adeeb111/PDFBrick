@@ -8,3 +8,4 @@ site/app/
 bench/results.md
 bench/results.json
 src-tauri/windows/card/
+__pycache__/

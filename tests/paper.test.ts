@@ -102,3 +102,23 @@ describe('Paper to Data receipts (review fixes)', () => {
     expect(t.flags).toEqual([]);
   });
 });
+
+describe('rows and cells from tight or uneven writing', () => {
+  const W = (s: string, x: number, y: number, h = 12, w = s.length * 7) => ({ s, x, y, w, h });
+  it('a tall word does not pull the next row in', () => {
+    const t = readPaper([W('Router', 10, 100), W('(PE1)', 80, 96, 22), W('12', 200, 100), W('Switch', 10, 115), W('4', 200, 115)]);
+    expect(t.rows.length).toBe(2);
+    expect(t.rows[1].join('|')).toMatch(/Switch/);
+  });
+  it('widely spaced words stay one cell; narrow columns still come apart', () => {
+    // words with big spaces in one description, then two narrow number columns 9 px apart
+    const line = (y: number, words: [string, number][], a: string, b: string) => [...words.map(([s, x]) => W(s, x, y)), W(a, 220, y, 12, 14), W(b, 243, y, 12, 14)];
+    const t = readPaper([
+      ...line(100, [['Fibre', 10], ['patch', 70], ['cord', 130]], '12', '34'),
+      ...line(116, [['SFP', 10], ['optic', 52], ['10G', 118]], '56', '78'),
+      ...line(132, [['Rack', 10], ['shelf', 64]], '90', '11'),
+    ]);
+    expect(t.rows[0].filter(Boolean)).toEqual(['Fibre patch cord', '12', '34']);
+    expect(t.rows[2].filter(Boolean)).toEqual(['Rack shelf', '90', '11']);
+  });
+});

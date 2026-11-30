@@ -2,7 +2,7 @@
 import { controller, renderer } from '../app/state';
 import { esc, toast, readFiles } from '../app/dom';
 import { textUnits } from '../search/extract';
-import { lineRows, tally, MAX_LINES, type Row, type Options } from '../inspect/linediff';
+import { lineRows, tally, type Row, type Options } from '../inspect/linediff';
 
 interface Src { name: string; bytes: Uint8Array; lines: string[]; cut: string[]; drawing: boolean }
 const MAX_FILES = 6, CONTEXT = 3;
@@ -166,11 +166,9 @@ function view(body: HTMLElement) {
   stepper = { body, step };
 }
 
-/** Everything left out of the comparison, in words: lines or values cut short, and files too long to match line by line. */
+/** Everything left out of the comparison, in words: lines or values cut short. */
 function incomplete(): string[] {
-  const out = files.flatMap(f => f.cut);
-  for (const [i, f] of files.entries()) if (i !== base && files[base].lines.length + f.lines.length > 2 * MAX_LINES) out.push(`${files[base].name} and ${f.name} are too long to match line by line, so every line shows as removed and added`);
-  return out;
+  return files.flatMap(f => f.cut);
 }
 
 /** Index of the first row of each run of changed rows. */

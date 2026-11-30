@@ -22,7 +22,8 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     if (d.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
     const W = (d.get(PDFName.of('Width')) as PDFNumber)?.asNumber(), H = (d.get(PDFName.of('Height')) as PDFNumber)?.asNumber();
     const bpc = (d.get(PDFName.of('BitsPerComponent')) as PDFNumber | undefined)?.asNumber();
-    if (!W || !H || W * H < 40000 || d.get(PDFName.of('ImageMask')) || d.get(PDFName.of('Decode')) || d.get(PDFName.of('Mask'))) continue;
+    // a size beyond any real picture (100 megapixels) is a damaged or hostile file: that picture is left as it is
+    if (!W || !H || W * H < 40000 || W * H > 100_000_000 || d.get(PDFName.of('ImageMask')) || d.get(PDFName.of('Decode')) || d.get(PDFName.of('Mask'))) continue;
     const filter = d.get(PDFName.of('Filter'));
     const f = filter instanceof PDFArray ? (filter.size() === 1 ? filter.get(0).toString() : 'multi') : filter?.toString();
     const cs = colorComponents(d, ctx);

@@ -1,6 +1,6 @@
 // Signing a PDF with a certificate, and checking the signatures in one. Signing appends to the file (an incremental
 // update), so what was there before, including earlier signatures, stays byte for byte as it was. Offline.
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFNumber, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, type PDFObject } from 'pdf-lib';
 import { checkCms, signCms, type Identity, type CmsCheck } from './certs';
 
 const enc = new TextEncoder();
@@ -184,10 +184,21 @@ export interface SigReport extends CmsCheck {
 }
 
 /** The signatures the document itself declares: each signature field's value, and the certifying (DocMDP) one. */
-async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | null>; unread: number } | null> {
+type Shown = { name: string; reason: string; location: string; when: string };
+async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | null>; unread: number; shown: Map<string, Shown> } | null> {
   try {
     const doc = await PDFDocument.load(b, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false });
     const ctx = doc.context, ranges = new Map<string, number | null>();
+    // the name, reason, place and date of every signature dictionary, read by the PDF parser (nested dictionaries and
+    // all), keyed by its byte range: what is shown is the signature's own entry, never a neighbour's
+    const shown = new Map<string, Shown>();
+    const txt = (d: PDFDict, k: string) => { const v = d.lookup(PDFName.of(k)); return v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : ''; };
+    for (const [, o] of ctx.enumerateIndirectObjects()) {
+      if (!(o instanceof PDFDict)) continue;
+      const br = o.lookup(PDFName.of('ByteRange'));
+      if (!(br instanceof PDFArray) || br.size() !== 4 || !br.asArray().every(n => n instanceof PDFNumber)) continue;
+      shown.set(br.asArray().map(n => (n as PDFNumber).asNumber()).join(' '), { name: txt(o, 'Name'), reason: txt(o, 'Reason'), location: txt(o, 'Location'), when: txt(o, 'M') });
+    }
     const perms = doc.catalog.lookup(PDFName.of('Perms')), mdpSig = perms instanceof PDFDict ? perms.lookup(PDFName.of('DocMDP')) : undefined;
     let unread = 0;
     const seen = new Set<PDFDict>();
@@ -210,7 +221,7 @@ async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | n
       }
       ranges.set(key, p);
     }
-    return { ranges, unread };
+    return { ranges, unread, shown };
   } catch { return null; }
 }
 
@@ -223,14 +234,14 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
     if (r[0] !== 0 || r[1] >= r[2] || r[2] + r[3] > b.length) continue;
     const gap = t.slice(r[1], r[2]).replace(/[<>\s]/g, '');
     const cms = Uint8Array.from(gap.match(/../g) ?? [], h => parseInt(h, 16));
-    // the rest of the signature dictionary (name, reason, date), for showing only
-    const start = t.lastIndexOf('<<', m.index), end = t.indexOf('>>', r[2]);
-    const dict = t.slice(Math.max(0, start), end > 0 ? end : r[2]);
-    const field = (k: string) => { const f = dict.match(new RegExp(`/${k}\\s*(\\((?:\\\\.|[^\\\\)])*\\)|<[0-9A-Fa-f\\s]*>)`)); return f ? pdfText(f[1]) : ''; };
     const key = r.join(' ');
+    // name, reason, place and date come from the parsed signature dictionary; when the file cannot be parsed, from the
+    // innermost dictionary round this byte range only (balanced << >>), so a nested or neighbouring entry is not taken
+    const dict = known?.shown.get(key) ? '' : enclosingDict(t, m.index!);
+    const field = (k: keyof Shown, pk: string) => { const v = known?.shown.get(key); if (v) return v[k]; const f = dict.match(new RegExp(`/${pk}\\s*(\\((?:\\\\.|[^\\\\)])*\\)|<[0-9A-Fa-f\\s]*>)`)); return f ? pdfText(f[1]) : ''; };
     if (found.has(key)) continue;
     found.add(key);
-    const base = { name: field('Name'), reason: field('Reason'), location: field('Location'), when: field('M'), range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length,
+    const base = { name: field('name', 'Name'), reason: field('reason', 'Reason'), location: field('location', 'Location'), when: field('when', 'M'), range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length,
       attached: known ? known.ranges.has(key) : null, mdp: known?.ranges.get(key) ?? null };
     try { out.push({ ...base, ...(await checkCms(cms, [b.subarray(0, r[1]), b.subarray(r[2], r[2] + r[3])])) }); }
     catch (e) { out.push({ ...base, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: `It could not be read (${(e as Error).message})` }); }
@@ -238,6 +249,23 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
   // fields that say they are signed, but whose signature was not found in the file's bytes as written
   const missing = known ? [...known.ranges.keys()].filter(k => !found.has(k)).length + known.unread : 0;
   for (let i = 0; i < missing; i++) out.push({ name: '', reason: '', location: '', when: '', range: [], coversAll: false, changedAfter: false, attached: true, mdp: null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: 'A signature field holds a signature PDFBrick could not read (malformed or stored in an unusual way)' });
+  return out;
+}
+
+/** The dictionary that directly holds position `at`, with nested dictionaries inside it blanked out. */
+export function enclosingDict(t: string, at: number): string {
+  let depth = 0, start = -1;
+  for (let i = at; i > 1 && i > at - 200_000; i--) {
+    if (t[i] === '>' && t[i - 1] === '>') { depth++; i--; }
+    else if (t[i] === '<' && t[i - 1] === '<') { if (depth === 0) { start = i - 1; break; } depth--; i--; }
+  }
+  if (start < 0) return '';
+  let d = 0, out = '';
+  for (let i = start; i < t.length && i < start + 400_000; i++) {
+    if (t[i] === '<' && t[i + 1] === '<') { d++; i++; if (d === 1) out += '<<'; continue; }
+    if (t[i] === '>' && t[i + 1] === '>') { d--; i++; if (d === 0) { out += '>>'; break; } continue; }
+    if (d === 1) out += t[i];
+  }
   return out;
 }
 

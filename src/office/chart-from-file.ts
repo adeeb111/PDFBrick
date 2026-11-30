@@ -38,7 +38,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
   if (!got) return null;
   const sheets = got.book.filter(s => used(s).rows);
   if (!sheets.length) { toast(`${got.name} has no cells with values.`, 'bad'); return null; }
-  const calc = new Calc({ raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
+  const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
   const whole = (s: Sheet) => { const u = used(s); return `A1:${addr(u.rows - 1, u.cols - 1)}`; };
   let sheet = sheets[0], type: ChartType = 'bar', range = whole(sheet), title = got.name.replace(/\.[^.]+$/, '');
   const W = 560, H = 320;

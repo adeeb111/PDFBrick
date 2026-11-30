@@ -11,7 +11,7 @@ export function runLog(): RunEntry[] {
   return cache;
 }
 const flush = () => { if (pending) { clearTimeout(pending); pending = 0; } if (!cache) return; try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* full: the log is a convenience, the run still happened */ } };
-if (typeof addEventListener === 'function') addEventListener('pagehide', flush);
+if (typeof addEventListener === 'function') { addEventListener('pagehide', flush); addEventListener('beforeunload', flush); }
 export function logRun(e: RunEntry) {
   cache = [e, ...runLog()].slice(0, MAX);
   if (!pending) pending = setTimeout(flush, 1500) as unknown as number;

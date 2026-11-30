@@ -30,7 +30,7 @@ function lex(src: string): T[] {
     if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
     if (c === '#') { while (i < src.length && src[i] !== '\n') i++; continue; }
     if (c === '\n' || c === ';') { out.push({ t: 'nl', v: c }); i++; continue; }
-    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] ?? ''))) { const m = /^(0x[0-9a-f]+|(\d+\.?\d*|\.\d+)(e[+-]?\d+)?)/i.exec(src.slice(i))!; out.push({ t: 'num', v: m[0] }); i += m[0].length; continue; }
+    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] ?? ''))) { const m = /^(0x[0-9a-f]+|(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?)/i.exec(src.slice(i))!; out.push({ t: 'num', v: m[0] }); i += m[0].length; continue; }
     if (c === '"') { let s = '', k = i + 1; for (; k < src.length && src[k] !== '"'; k++) { if (src[k] === '\\') { const e = src[++k]; s += e === 'n' ? '\n' : e === 't' ? '\t' : e === 'r' ? '\r' : e === '\\' ? '\\' : e === '"' ? '"' : e === '/' ? '/' : `\\${e}`; } else s += src[k]; } if (k >= src.length) throw new AwkError('a string is not closed'); out.push({ t: 'str', v: s }); i = k + 1; continue; }
     if (c === '/' && regexOk()) { let s = '', k = i + 1; for (; k < src.length && src[k] !== '/'; k++) { if (src[k] === '\\' && src[k + 1] === '/') { s += '/'; k++; } else s += src[k]; } if (k >= src.length) throw new AwkError('a /regex/ is not closed'); out.push({ t: 're', v: s }); i = k + 1; continue; }
     const m = /^[A-Za-z_]\w*/.exec(src.slice(i));
@@ -161,10 +161,10 @@ class Ret { constructor(public v: V) {} }
 class Brk {}
 class Cont {}
 
-const num = (v: V): number => (typeof v === 'number' ? v : (Number(/^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/i.exec(v)?.[0] ?? 0)));
+const num = (v: V): number => (typeof v === 'number' ? v : (Number(/^\s*[-+]?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?/i.exec(v)?.[0] ?? 0)));
 // a field that looks like a number is a String object marked numeric (a "strnum"): its text is kept as typed
 const str = (v: V, fmt = '%.6g'): string => (typeof v === 'string' ? v : typeof v === 'object' ? String(v) : Number.isInteger(v) ? String(v) : sprintf(fmt, [v]));
-const looksNum = (s: string) => /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i.test(s);
+const looksNum = (s: string) => /^\s*[-+]?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?\s*$/i.test(s);
 
 export function sprintf(fmt: string, args: V[]): string {
   let k = 0;

@@ -8,7 +8,15 @@ import { parseXml, all, kids, type El } from '../formats/xmlite';
 import type { Chart } from './chart';
 
 export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string }
-export interface Sheet { /** stays the same when the sheet is renamed: live items find their sheet by it */ id?: string; name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[] }
+export interface Sheet {
+  /** stays the same when the sheet is renamed: live items find their sheet by it */ id?: string; name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[];
+  /** names usable in this sheet's formulas (Excel's defined names): name → what it stands for, such as Sheet1!$A$1:$A$9 */
+  names?: Record<string, string>;
+  /** hidden in Excel: its tab is shown greyed, and it stays hidden when saved */
+  hidden?: boolean;
+  /** frozen rows and columns as Excel had them (freeze shows the first row; these are written back as they were) */
+  split?: { rows: number; cols: number };
+}
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
 export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -68,7 +76,7 @@ export function toDelimited(rows: string[][], sep = ','): string {
 /** Moves the relative references in a formula by a number of rows and columns ($-fixed parts stay put), for
  *  shared formulas: Excel writes the formula once and the cells below just say "same as B1". */
 export function shiftFormula(f: string, dr: number, dc: number): string {
-  return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\w(!])/g, (all, str, sh, cAbs, col, rAbs, row, at, src: string) => {
+  return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|''){1,62}'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\w(!])/g, (all, str, sh, cAbs, col, rAbs, row, at, src: string) => {
     if (str) return str;
     if (/[\w.]/.test(src[at - 1] ?? '')) return all; // part of a longer name such as LOG10
     const c = cAbs ? colIndex(col) : colIndex(col) + dc, r = rAbs ? Number(row) : Number(row) + dr;
@@ -86,7 +94,7 @@ export function shiftRefs(f: string, o: { target: string; home: string; row: boo
     if (n < o.at) return n;
     return end ? n - 1 : n; // the removed row: a range's start stays (the next row moves up), its end steps back
   };
-  return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?(?![\w(!])/g,
+  return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|''){1,62}'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?(?![\w(!])/g,
     (all, str, sh, cA, col, rA, row, cB, col2, rB, row2, at, src: string) => {
       if (str) return str;
       if (/[\w.]/.test(src[at - 1] ?? '')) return all; // part of a longer name such as LOG10
@@ -146,11 +154,12 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (cur) s.cur = cur;
     return s;
   });
-  return each(wb, 'sheet').map(sh => {
+  const out = each(wb, 'sheet').map(sh => {
     // r:id: the reader keeps names without their prefix, so it is "id" (the plain sheetId is a different attribute)
     const target = rel.get(sh.attrs.id ?? '') ?? '';
     const d = xml(`xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`);
     const s = newSheet(sh.attrs.name ?? 'Sheet');
+    if (sh.attrs.state === 'hidden' || sh.attrs.state === 'veryHidden') s.hidden = true;
     const data = each(d, 'sheetData')[0];
     // shared formulas: the first cell holds the text, the others only its number (si)
     const masters = new Map<string, { f: string; r: number; c: number }>();
@@ -174,14 +183,43 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (lostText) readNotes.push(`${s.name}: ${lostText} cell${lostText === 1 ? '' : 's'} pointed at text missing from the file, so ${lostText === 1 ? 'it is' : 'they are'} empty.`);
     if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
     for (const col of each(d, 'col')) { const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS); if (!Number.isFinite(w) || !(lo >= 1)) continue; for (let i = lo; i <= hi && i - lo < 1000; i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
-    s.freeze = each(d, 'pane').some(p => p.attrs.state === 'frozen');
+    const pane = each(d, 'pane').find(p => p.attrs.state === 'frozen');
+    s.freeze = !!pane;
+    if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
     return s;
   });
+  // defined names: a workbook-wide one goes to every sheet, one for one sheet (localSheetId) to that sheet only
+  const defs = each(wb, 'definedName').filter(n => n.attrs.name && !/^_xlnm\./i.test(n.attrs.name) && n.text.trim()).slice(0, 2000);
+  for (const n of defs) {
+    const nm = n.attrs.name!.toUpperCase(), to = n.text.trim().slice(0, 1000), only = n.attrs.localSheetId;
+    for (const [i, sh] of out.entries()) if (only === undefined || Number(only) === i) (sh.names ??= {})[nm] = to;
+  }
+  return out;
 }
 
 const curFmt = (cur: string) => `#,##0.00 [$${cur}]`;
 
 // ---------------------------------------------------------------- .xlsx out
+/** The frozen-pane part of a sheet: the first row, or the rows and columns Excel had frozen. */
+function paneXml(split?: { rows: number; cols: number }) {
+  const rows = split?.rows ?? 1, cols = split?.cols ?? 0;
+  if (!rows && !cols) return '';
+  const col = (n: number) => { let t = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) t = String.fromCharCode(65 + ((n - 1) % 26)) + t; return t; };
+  const pane = rows && cols ? 'bottomRight' : rows ? 'bottomLeft' : 'topRight';
+  return `<pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${col(cols)}${rows + 1}" activePane="${pane}" state="frozen"/>`;
+}
+/** Defined names: one every sheet has the same is written once for the workbook, the rest for their own sheet. */
+function namesXml(sheets: Sheet[]) {
+  const all = new Set(sheets.flatMap(s => Object.keys(s.names ?? {})));
+  const out: string[] = [];
+  for (const n of [...all].sort()) {
+    const vals = sheets.map(s => s.names?.[n]);
+    if (vals.every(v => v !== undefined && v === vals[0])) out.push(`<definedName name="${x(n)}">${x(vals[0]!)}</definedName>`);
+    else vals.forEach((v, i) => { if (v !== undefined) out.push(`<definedName name="${x(n)}" localSheetId="${i}">${x(v)}</definedName>`); });
+  }
+  return out.length ? `<definedNames>${out.join('')}</definedNames>` : '';
+}
+
 export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown): Uint8Array {
   const styleKeys: string[] = [''];
   const styleId = (s?: Style) => { if (!s) return 0; const k = JSON.stringify(s); let i = styleKeys.indexOf(k); if (i < 0) { styleKeys.push(k); i = styleKeys.length - 1; } return i; };
@@ -208,7 +246,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       (byRow.get(r) ?? byRow.set(r, []).get(r)!).push(cell);
     }
     const colsXml = [...s.colW].sort((a, b) => a[0] - b[0]).map(([c, w]) => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, (w - 5) / 7).toFixed(2)}" customWidth="1"/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}">${cs.join('')}</row>`).join('')}</sheetData></worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}">${cs.join('')}</row>`).join('')}</sheetData></worksheet>`;
   });
   // styles: one font, fill and format entry per used style
   const st = styleKeys.map(k => (k ? JSON.parse(k) as Style : {}));
@@ -228,7 +266,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     while (names.some(x => x.toLowerCase() === n.toLowerCase())) { const tag = ` (${++k})`; n = base.slice(0, 31 - tag.length) + tag; }
     names.push(n);
   }
-  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((_, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}" r:id="rIdS${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
+  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && sheets.some(o => !o.hidden) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
@@ -238,7 +276,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [] }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.split ? { split: s.split } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -264,6 +302,14 @@ export function bookFromJson(raw: unknown): Sheet[] {
     // a width for a column that cannot exist is left out, never moved onto column A
     if (Array.isArray(x?.colW)) for (const c of x.colW.slice(0, MAX_COLS)) if (Array.isArray(c) && Number.isInteger(c[0]) && c[0] >= 0 && c[0] < MAX_COLS) s.colW.set(c[0], Math.min(800, Math.max(20, Number(c[1]) || 96)));
     s.freeze = !!x?.freeze;
+    if (x?.hidden === true) s.hidden = true;
+    const sp = x?.split as { rows?: unknown; cols?: unknown } | undefined;
+    if (sp && typeof sp === 'object') s.split = { rows: int(sp.rows, 1000), cols: int(sp.cols, 200) };
+    if (x?.names && typeof x.names === 'object' && !Array.isArray(x.names)) {
+      const nm: Record<string, string> = {};
+      for (const [k, v] of Object.entries(x.names as Record<string, unknown>).slice(0, 2000)) if (/^[A-Z_\\][A-Z0-9_.\\]{0,254}$/i.test(k) && typeof v === 'string') nm[k.toUpperCase()] = v.slice(0, 1000);
+      if (Object.keys(nm).length) s.names = nm;
+    }
     if (Array.isArray(x?.charts)) s.charts = x.charts.slice(0, 50).map((c: Record<string, unknown>) => ({
       id: str(c?.id, 40) || `C${Math.random().toString(36).slice(2, 8)}`, type: c?.type === 'line' || c?.type === 'pie' ? c.type : 'bar', title: str(c?.title, 120),
       range: { r: int((c?.range as Record<string, unknown>)?.r, 999), c: int((c?.range as Record<string, unknown>)?.c, 51), r2: int((c?.range as Record<string, unknown>)?.r2, 999), c2: int((c?.range as Record<string, unknown>)?.c2, 51) },

@@ -16,6 +16,7 @@ export function checks(s: SigReport): string[] {
     lines.push(`Certificate dates: ${!at ? 'signing time not given' : at < c.notBefore || at > c.notAfter ? 'not valid when signed' : 'valid when signed'}${new Date() > c.notAfter ? `, expired ${c.notAfter.toLocaleDateString()}` : `, valid until ${c.notAfter.toLocaleDateString()}`}`);
     lines.push(`Issuer: ${s.selfSigned ? 'self-signed (it vouches for itself)' : `${c.issuer}${s.issuedByIncluded === false ? ' (its certificate in the file does not match)' : ''}`}; not checked against trusted authorities`);
   }
+  if (s.weak) lines.push(`Hash: ${s.weak}, which is broken (it can be forged), so this signature is not trusted`);
   lines.push('Revocation: not checked (that needs the internet)');
   lines.push('Trusted timestamp: none checked');
   if (s.attached === false) lines.push('Not part of the document\u2019s signature fields: these bytes only look like a signature');
@@ -26,11 +27,13 @@ export function checks(s: SigReport): string[] {
 
 export function judge(s: SigReport): { verdict: Verdict; result: string; meaning: string } {
   const lines = checks(s).join('\n');
+  if (s.weak && s.problem) return { verdict: 'bad', result: 'Broken hash', meaning: `${s.problem}.` };
   if (s.problem && !s.signer) return { verdict: 'warn', result: 'Cannot check', meaning: `${s.problem}.` };
   if (!s.digestOk || s.signatureOk === false) return { verdict: 'bad', result: 'Not valid', meaning: lines };
   if (s.signatureOk === null) return { verdict: 'warn', result: 'Cannot check', meaning: `It uses a kind of key or signature PDFBrick cannot check yet.\n${lines}` };
   if (s.attached === false) return { verdict: 'warn', result: 'Not attached', meaning: lines };
   if (s.changedAfter && s.mdp === 1) return { verdict: 'bad', result: 'Changed against the signer\u2019s rule', meaning: lines };
+  if (s.weak) return { verdict: 'bad', result: 'Broken hash (not trusted)', meaning: lines };
   const c = s.signer, at = s.signingTime ?? new Date();
   const notes = !s.signingTime || (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || s.issuedByIncluded === false || s.changedAfter || (c && new Date() > c.notAfter);
   return { verdict: notes ? 'warn' : 'ok', result: notes ? 'Intact, with notes' : 'Intact', meaning: lines };

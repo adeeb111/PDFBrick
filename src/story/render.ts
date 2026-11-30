@@ -14,7 +14,8 @@ const KEEP = 24;
 export function bitmap(src: string): Promise<ImageBitmap> {
   let p = images.get(src);
   if (p) { images.delete(src); images.set(src, p); }   // most recent last
-  else if (images.size >= KEEP) { const [old, q] = images.entries().next().value!; images.delete(old); void q.then(b => b.close()).catch(() => {}); }
+  // the oldest is let go, not closed: a thumbnail still drawing with it must not find it closed (the browser frees it)
+  else if (images.size >= KEEP) images.delete(images.keys().next().value!);
   // a picture that fails to decode is tried again next time, not remembered as failed
   if (!p) { p = fetch(src).then(r => r.blob()).then(b => createImageBitmap(b)); images.set(src, p); p.catch(() => { if (images.get(src) === p) images.delete(src); }); }
   return p;
@@ -38,6 +39,25 @@ export function wrap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingConte
 }
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/**
+ * What the video leaves out of a scene's words: each output has its own room (a video frame holds less than a
+ * printed page, the scrolling page holds all of it), so the editor says where a scene's words are shortened.
+ */
+let meas: OffscreenCanvasRenderingContext2D | null = null;
+export function videoCuts(s: Scene): string[] {
+  const out: string[] = [];
+  if (typeof OffscreenCanvas === 'undefined') return out;
+  meas ??= new OffscreenCanvas(1, 1).getContext('2d');
+  if (!meas) return out;
+  const W = 1920, H = 1080;
+  const over = (text: string, font: string, width: number, max: number) => { meas!.font = font; return wrap(meas!, text, width, 99).length > max; };
+  if (s.kind === 'text') {
+    if (over(s.caption || ' ', `600 ${Math.round(H * 0.075)}px ${FONT}`, W * 0.78, 3)) out.push('heading');
+    if (s.text.trim() && over(s.text, `400 ${Math.round(H * 0.034)}px ${FONT}`, W * 0.66, 6)) out.push('text');
+  } else if (s.caption.trim() && over(s.caption, `500 ${Math.round(H * 0.034)}px ${FONT}`, W * 0.7, 2)) out.push('caption');
+  return out;
+}
 
 /**
  * Paints a scene. `t` runs 0→1 through the scene's time (for the slow zoom). `img` is the
