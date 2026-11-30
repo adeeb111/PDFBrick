@@ -55,7 +55,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (pr.carriesProject(f.bytes)) {
         const brick = await pr.projectInPdf(f.bytes);
         if (brick && 'note' in brick) toast(`${f.name}: ${brick.note}`);
-        else if (brick && confirm(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick); continue; }
+        else if (brick && confirm(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick, { inPdf: f.name }); continue; }
       }
     }
     try {
@@ -119,6 +119,8 @@ export async function closeDoc(id: string) {
   await renderer.close(`${id}#base`);
   await recovery.remove(rkey(id));
   void import('../workspaces/home').then(m => m.forgetHomeDoc(id));
+  void import('./reader').then(m => m.forget(id));
+  void import('../reader/library').then(m => m.forgetSession(id));
   state.search.hits = state.search.hits.filter(h => h.docId !== id);
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   refresh('chrome', 'doc', 'search', 'status');
@@ -126,6 +128,8 @@ export async function closeDoc(id: string) {
 
 /** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
 const savedAt = new Map<string, string>();
+/** Where an open PDF lives on disk (the desktop app), for the reading library. */
+export const pathOf = (id: string) => savedAt.get(id);
 
 class SaveCancelled extends Error {}
 
@@ -181,7 +185,7 @@ export async function saveActive(as = false) {
   }
 }
 
-function pickFiles(accept: string, multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
+export function pickFiles(accept: string, multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = accept; input.multiple = multiple;
@@ -205,12 +209,22 @@ async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string
 }
 const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', json: 'application/json' } as Record<string, string>)[n.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
 
+/** A count column (every row a number, not an identifier like a page number) gets a bar behind each number, so the
+ *  biggest stand out without reading every figure. The column's largest value is the full bar. */
+const numOf = (c: string) => (/^\s*-?[\d,]+(\.\d+)?\s*(%|KB|MB|GB|kB|B)?\s*$/.test(c) ? Number(c.replace(/[^\d.-]/g, '')) : NaN);
+const barCell = (c: string, max: number) => `<span class="rbarcell"><i style="width:${Math.max(1, (numOf(c) / max) * 100)}%"></i><span>${esc(c)}</span></span>`;
+
 function report(title: string, columns: string[], rows: string[][], note = ''): Promise<void> {
+  const bars = columns.map((h, j) => {
+    if (j === 0 || rows.length < 2 || /page|row|#|^no\.?$|year|id$/i.test(h)) return null;
+    const v = rows.map(r => numOf(r[j] ?? ''));
+    return v.every(x => Number.isFinite(x) && x >= 0) && Math.max(...v) > 0 ? Math.max(...v) : null;
+  });
   return new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
     wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${note ? `<p class="hint">${esc(note)}</p>` : ''}
-      <div style="max-height:55vh;overflow:auto">${rows.length ? `<table><thead><tr>${columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="hint">Nothing found.</p>'}</div>
+      <div style="max-height:55vh;overflow:auto">${rows.length ? `<table><thead><tr>${columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, j) => `<td>${bars[j] ? barCell(c, bars[j]!) : esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="hint">Nothing found.</p>'}</div>
       <div class="row">${rows.length ? '<button class="secondary press" data-csv>Save as CSV</button>' : ''}<button class="primary press" data-x>Close</button></div></div>`;
     document.body.append(wrap);
     const done = () => { wrap.remove(); resolve(); };

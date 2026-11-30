@@ -1,0 +1,197 @@
+// Print Doctor: before anything goes to the printer, the job is checked for what usually goes wrong on paper. Each
+// finding says what it found and where, and most offer a fix. A fix only changes how this job prints (the print-ready
+// copy), never the file: the original stays exactly as it is.
+import { PDFDocument, PDFName, PDFDict, PDFArray } from 'pdf-lib';
+import type { Renderer } from '../engine/pdfium';
+import { scanPage } from '../core/content';
+import type { PrintOpts, Sheet } from '../app/print-layout';
+
+export type Level = 'ok' | 'note' | 'warn';
+export interface Finding { id: string; level: Level; title: string; detail: string; pages?: number[]; fix?: { label: string; apply: (o: PrintOpts) => PrintOpts } }
+
+const STANDARD = /^(Times|Helvetica|Courier|Symbol|ZapfDingbats|Arial|TimesNewRoman|CourierNew)/i;
+const MM = 72 / 25.4;
+const list = (pages: number[], max = 8) => pages.slice(0, max).map(i => i + 1).join(', ') + (pages.length > max ? ` and ${pages.length - max} more` : '');
+/** "Page 2 looks" or "Pages 2, 5 look": the page numbers with the verb that agrees. */
+const pg = (pages: number[], one: string, many: string) => `${pages.length === 1 ? 'Page' : 'Pages'} ${list(pages)} ${pages.length === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Ink on a rendered page: how much of it is covered, and the box around everything drawn (fractions of the page). */
+function inkOf(d: Uint8ClampedArray, w: number, h: number) {
+  let cover = 0, dark = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = (y * w + x) * 4, a = d[k + 3] / 255, l = 1 - ((0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2]) / 255) * a - (1 - a);
+    cover += l;
+    if (l > 0.6) dark++;
+    if (l > 0.04) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  const n = w * h || 1;
+  return { cover: cover / n, dark: dark / n, box: x1 < 0 ? null : { x: x0 / w, y: y0 / h, w: (x1 - x0 + 1) / w, h: (y1 - y0 + 1) / h } };
+}
+
+/** QR codes found by their three square finder marks (dark, light, dark three wide, light, dark: 1:1:3:1:1). Returns
+ *  the size of one module (the smallest square) in pixels for each code found. */
+export function qrModules(d: Uint8ClampedArray, w: number, h: number): number[] {
+  const dark = (x: number, y: number) => { const k = (y * w + x) * 4; return d[k + 3] > 127 && d[k] + d[k + 1] + d[k + 2] < 384; };
+  const fits = (r: number[]) => {
+    const tot = r.reduce((a, b) => a + b, 0); if (tot < 10) return 0;
+    const m = tot / 7, ok = (v: number, want: number) => Math.abs(v - want * m) <= Math.max(1, m * want * 0.5);
+    return ok(r[0], 1) && ok(r[1], 1) && ok(r[2], 3) && ok(r[3], 1) && ok(r[4], 1) ? m : 0;
+  };
+  const vertical = (x: number, cy: number, m: number) => {
+    // the same pattern up and down through the centre: confirms a square mark, not stripes
+    const runs = [0, 0, 0, 0, 0];
+    let y = cy; while (y >= 0 && dark(x, y)) { runs[2]++; y--; }
+    while (y >= 0 && !dark(x, y)) { runs[1]++; y--; }
+    while (y >= 0 && dark(x, y)) { runs[0]++; y--; }
+    y = cy + 1; while (y < h && dark(x, y)) { runs[2]++; y++; }
+    while (y < h && !dark(x, y)) { runs[3]++; y++; }
+    while (y < h && dark(x, y)) { runs[4]++; y++; }
+    const v = fits(runs); return v && Math.abs(v - m) < m * 0.5 ? v : 0;
+  };
+  const marks: { x: number; y: number; m: number }[] = [];
+  for (let y = 0; y < h; y += 1) {
+    const runs: number[] = []; let cur = dark(0, y), len = 0;
+    for (let x = 0; x <= w; x++) {
+      const v = x < w ? dark(x, y) : !cur;
+      if (v === cur) { len++; continue; }
+      runs.push(len); len = 1; cur = v;
+      // the last five runs ending on a dark one
+      if (!v && runs.length >= 5) {
+        const r = runs.slice(-5), m = fits(r);
+        if (m) {
+          const cx = Math.round(x - r[4] - r[3] - r[2] / 2);
+          const mv = vertical(cx, y, m);
+          if (mv && !marks.some(p => Math.abs(p.x - cx) < m * 4 && Math.abs(p.y - y) < m * 4)) marks.push({ x: cx, y, m: (m + mv) / 2 });
+        }
+      }
+    }
+  }
+  // three marks of the same module size make one code
+  const codes: number[] = [], used = new Set<number>();
+  for (let a = 0; a < marks.length; a++) {
+    if (used.has(a)) continue;
+    const near = marks.map((p, k) => ({ p, k })).filter(({ p, k }) => k !== a && !used.has(k) && Math.abs(p.m - marks[a].m) < marks[a].m * 0.3 && Math.hypot(p.x - marks[a].x, p.y - marks[a].y) < marks[a].m * 180);
+    if (near.length >= 2) { used.add(a); near.slice(0, 2).forEach(n => used.add(n.k)); codes.push((marks[a].m + near[0].p.m + near[1].p.m) / 3); }
+  }
+  return codes;
+}
+
+export interface DoctorInput { bytes: Uint8Array; sizes: { w: number; h: number }[]; pages: number[]; sheets: Sheet[]; o: PrintOpts; colored: boolean; renderer: Renderer }
+
+export async function examine(inp: DoctorInput, progress?: (done: number, of: number) => void): Promise<Finding[]> {
+  const { bytes, sizes, pages, sheets, o } = inp;
+  const out: Finding[] = [];
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  const all = doc.getPages();
+  // each page's largest printed scale (a page can sit on several sheets: labels, tiles)
+  const printed = new Map<number, number>();
+  for (const sh of sheets) for (const c of sh.cells) printed.set(c.i, Math.max(printed.get(c.i) ?? 0, c.w / sizes[c.i].w));
+  const want = [...new Set(pages)];
+
+  // ---- paper: pages bigger than the paper, or turned the other way
+  const fitsPaper = o.handling === 'scale' || o.handling === 'engineering';
+  if (fitsPaper) {
+    const over = sheets.flatMap(sh => sh.cells.filter(c => !c.clip && (c.x < -0.5 || c.y < -0.5 || c.x + c.w > sh.w + 0.5 || c.y + c.h > sh.h + 0.5)).map(c => c.i));
+    if (over.length) out.push({ id: 'size', level: 'warn', title: `${plural(new Set(over).size, 'page')} larger than the paper`, detail: `${pg([...new Set(over)], 'will be', 'will be')} cut off at the paper's edge.`, pages: [...new Set(over)], fix: { label: 'Fit to the paper', apply: x => ({ ...x, handling: 'scale', sizing: 'fit' }) } });
+    else out.push({ id: 'size', level: 'ok', title: 'Every page fits the paper', detail: '' });
+    const small = want.filter(i => (printed.get(i) ?? 1) < 0.7);
+    if (small.length && o.sizing !== 'custom') out.push({ id: 'small', level: 'note', title: `${plural(small.length, 'page')} printed below 70%`, detail: `${pg(small, 'shrinks', 'shrink')} to fit: small text may be hard to read. Larger paper keeps ${small.length === 1 ? 'it' : 'them'} full size.`, pages: small });
+  }
+  if (o.orient !== 'auto') {
+    const wrong = sheets.flatMap(sh => sh.cells.filter(c => (sizes[c.i].w > sizes[c.i].h) !== (sh.w > sh.h) && o.handling === 'scale').map(c => c.i));
+    if (wrong.length) out.push({ id: 'orient', level: 'note', title: `${plural(new Set(wrong).size, 'page')} turned against the paper`, detail: `${pg([...new Set(wrong)], 'prints', 'print')} smaller than ${wrong.length === 1 ? 'it' : 'they'} could.`, fix: { label: 'Turn the paper to suit each page', apply: x => ({ ...x, orient: 'auto' }) } });
+  }
+
+  // ---- fonts, pictures and thin lines, read from the file
+  const fonts = new Set<string>(), missing = new Set<string>();
+  const lowPics: number[] = [], softPics: number[] = []; let thin = 0; const thinPages: number[] = [];
+  for (const i of want) {
+    const p = all[i]; if (!p) continue;
+    const s = scanPage(doc, p);
+    const k = printed.get(i) ?? 1;
+    for (const im of s.images) {
+      if (!im.pxW || !im.w || im.w < 36) continue; /* tiny marks and icons do not matter */
+      const dpi = (im.pxW / (im.w * k)) * 72;
+      if (dpi < 100) lowPics.push(i); else if (dpi < 150) softPics.push(i);
+    }
+    if (s.thinStrokes) { thin += s.thinStrokes; thinPages.push(i); }
+    const res = p.node.Resources(), fd = res?.lookup(PDFName.of('Font'));
+    if (fd instanceof PDFDict) for (const key of fd.keys()) {
+      const f = fd.lookup(key);
+      if (!(f instanceof PDFDict)) continue;
+      const base = f.get(PDFName.of('BaseFont'))?.toString().slice(1).replace(/^[A-Z]{6}\+/, '') ?? key.toString().slice(1);
+      fonts.add(base);
+      const sub = f.get(PDFName.of('Subtype'))?.toString();
+      if (sub === '/Type3') continue;
+      const desc = sub === '/Type0' ? ((f.lookup(PDFName.of('DescendantFonts')) as PDFArray | undefined)?.lookup(0) as PDFDict | undefined)?.lookup(PDFName.of('FontDescriptor')) : f.lookup(PDFName.of('FontDescriptor'));
+      const emb = desc instanceof PDFDict && ['FontFile', 'FontFile2', 'FontFile3'].some(n => desc.get(PDFName.of(n)));
+      if (!emb && !STANDARD.test(base)) missing.add(base);
+    }
+  }
+  out.push(missing.size
+    ? { id: 'fonts', level: 'warn', title: `${plural(missing.size, 'font')} not in the file`, detail: `${[...missing].slice(0, 6).join(', ')}: the printer gets a stand-in font, so lines may wrap or look different.` }
+    : { id: 'fonts', level: 'ok', title: fonts.size ? 'All fonts are in the file' : 'No fonts to check', detail: '' });
+  const lowU = [...new Set(lowPics)], softU = [...new Set(softPics)].filter(i => !lowU.includes(i));
+  if (lowU.length) out.push({ id: 'pictures', level: 'warn', title: `Blurry pictures on ${plural(lowU.length, 'page')}`, detail: `${pg(lowU, '', '').trim()}: pictures below 100 pixels an inch at this size print blocky. Printing them smaller helps.`, pages: lowU });
+  else if (softU.length) out.push({ id: 'pictures', level: 'note', title: `Soft pictures on ${plural(softU.length, 'page')}`, detail: `${pg(softU, '', '').trim()}: 100 to 150 pixels an inch. Fine for reading, soft for photos.`, pages: softU });
+  else out.push({ id: 'pictures', level: 'ok', title: 'Pictures are sharp enough to print', detail: '' });
+  if (thin) out.push({ id: 'thin', level: 'note', title: `${plural(thin, 'very thin line')}`, detail: `${pg(thinPages, '', '').trim()}: lines under a quarter point can break up or vanish, most of all on inkjets and when shrunk.`, pages: thinPages });
+
+  // ---- redaction marks not yet applied: the words under them still print
+  const pending: number[] = [];
+  for (const i of want) {
+    const an = all[i]?.node.Annots();
+    if (an) for (let k = 0; k < an.size(); k++) { const a = an.lookup(k); if (a instanceof PDFDict && a.get(PDFName.of('Subtype'))?.toString() === '/Redact') { pending.push(i); break; } }
+  }
+  out.push(pending.length
+    ? { id: 'redact', level: 'warn', title: `Redactions not applied on ${plural(pending.length, 'page')}`, detail: `${pg(pending, 'has', 'have')} areas marked for redaction but not removed: what is under them will print. Apply them in Tools ▸ Redact first.`, pages: pending }
+    : { id: 'redact', level: 'ok', title: 'No redactions waiting', detail: '' });
+
+  if (inp.colored && !o.white) out.push({ id: 'colour', level: 'note', title: 'The pages have a background colour', detail: 'It prints as ink across every page.', fix: { label: 'Print on white', apply: x => ({ ...x, white: true }) } });
+
+  // ---- what each page looks like: blank, dark, ink near the edge, QR codes
+  const blank: number[] = [], darkPages: number[] = [], edge: number[] = [], qrSmall: number[] = [];
+  let qrFound = 0, done = 0;
+  const QR_PAGES = 20;
+  await inp.renderer.withDoc(bytes, async (e, d) => {
+    for (const i of want) {
+      const px = await inp.renderer.pixels(e, d, i, 0.25);
+      const ink = inkOf(px.data, px.width, px.height);
+      if (ink.cover < 0.0015) blank.push(i);
+      if (ink.dark > 0.45) darkPages.push(i);
+      // ink close to the paper's edge where the page prints at full size: printers leave 3 to 6 mm unprinted
+      if (ink.box && fitsPaper) for (const sh of sheets) for (const c of sh.cells) {
+        if (c.i !== i || c.clip) continue;
+        const b = ink.box, gap = 4.2 * MM;
+        if (c.x + b.x * c.w < gap || c.y + b.y * c.h < gap || sh.w - (c.x + (b.x + b.w) * c.w) < gap || sh.h - (c.y + (b.y + b.h) * c.h) < gap) { if (!edge.includes(i)) edge.push(i); }
+      }
+      if (done < QR_PAGES) {
+        // 240 pixels an inch: a QR code's smallest squares are still two or three pixels when they print too small to scan
+        const sc = 240 / 72, big = await inp.renderer.pixels(e, d, i, sc);
+        for (const m of qrModules(big.data, big.width, big.height)) {
+          qrFound++;
+          const mm = (m / sc) * (printed.get(i) ?? 1) / MM;
+          if (mm < 0.5 && !qrSmall.includes(i)) qrSmall.push(i);
+        }
+      }
+      progress?.(++done, want.length);
+    }
+  });
+  if (blank.length && blank.length < want.length) out.push({ id: 'blank', level: 'note', title: `${plural(blank.length, 'blank page')}`, detail: `${pg(blank, 'looks', 'look')} empty. Leaving ${blank.length === 1 ? 'it' : 'them'} out saves paper${o.handling === 'booklet' ? ', but changes how the booklet folds' : ''}.`, pages: blank, fix: { label: blank.length === 1 ? 'Leave it out' : 'Leave them out', apply: x => ({ ...x, skip: [...new Set([...(x.skip ?? []), ...blank])] }) } });
+  else out.push({ id: 'blank', level: 'ok', title: 'No blank pages', detail: '' });
+  if (darkPages.length) out.push({ id: 'dark', level: 'note', title: `${plural(darkPages.length, 'page')} mostly dark`, detail: `${pg(darkPages, 'covers', 'cover')} most of the paper in ink: slow to print, costly, and the paper may curl.`, pages: darkPages, fix: { label: 'Use draft quality and grayscale', apply: x => ({ ...x, quality: 'draft', gray: true }) } });
+  if (edge.length) out.push({ id: 'edge', level: 'warn', title: `${plural(edge.length, 'page')} may be cut at the edge`, detail: `${pg(edge, 'has', 'have')} content within 4 mm of the paper's edge, where most printers cannot print.`, pages: edge, fix: { label: 'Shrink into the printable area', apply: x => ({ ...x, sizing: 'fit', margin: Math.max(x.margin ?? 18, 18) }) } });
+  else if (fitsPaper) out.push({ id: 'edge', level: 'ok', title: 'Nothing too close to the edge', detail: '' });
+  if (qrFound) out.push(qrSmall.length
+    ? { id: 'qr', level: 'warn', title: `QR code too small on ${plural(qrSmall.length, 'page')}`, detail: `${pg(qrSmall, '', '').trim()}: the smallest squares print under 0.5 mm, which phones often cannot read. Print at a larger size.`, pages: qrSmall }
+    : { id: 'qr', level: 'ok', title: `${plural(qrFound, 'QR code')} large enough to scan`, detail: '' });
+  if (want.length > QR_PAGES && qrFound === 0) out.push({ id: 'qr', level: 'note', title: 'QR codes checked on the first 20 pages', detail: 'None found there.' });
+
+  if (o.handling === 'booklet') {
+    const n = pages.length, per = o.signature ? o.signature * 4 : n, pad = (per === n ? Math.ceil(n / 4) * 4 - n : 0);
+    out.push(pad ? { id: 'booklet', level: 'note', title: `${plural(pad, 'blank page')} added to the booklet`, detail: `A folded booklet needs a multiple of four pages; ${n} pages become ${n + pad}.` } : { id: 'booklet', level: 'ok', title: 'Page count suits the booklet', detail: `${n} pages fold evenly.` });
+  }
+  const order: Record<Level, number> = { warn: 0, note: 1, ok: 2 };
+  return out.sort((a, b) => order[a.level] - order[b.level]);
+}

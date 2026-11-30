@@ -57,6 +57,14 @@ export function fill(pages: Map<number, DPage>, head: string[], row: string[]): 
   return out;
 }
 
+/** Rows (counted from 0 under the header) with an empty cell for a placeholder in use. */
+export function checkRows(head: string[], rows: string[][], slots: string[]) {
+  const cols = slots.map(sl => ({ sl, k: head.findIndex(h => h.toLowerCase() === sl.toLowerCase()) })).filter(c => c.k >= 0);
+  const blank: { row: number; cols: string[] }[] = [];
+  rows.forEach((r, i) => { const empty = cols.filter(c => !(r[c.k] ?? '').trim()).map(c => c.sl); if (empty.length) blank.push({ row: i, cols: empty }); });
+  return { blank };
+}
+
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 
 /** A plain PDF as a template: each line of its own text holding a {{placeholder}} becomes an editable copy over the
@@ -90,18 +98,24 @@ export async function run(ctx: ToolContext) {
   const { head, rows } = await readRows(file);
   if (!rows.length) { ctx.toast(`${file.name} has no rows under its column names.`, 'bad'); return; }
   const lower = head.map(h => h.toLowerCase()), missing = slots.filter(s => !lower.includes(s.toLowerCase()));
+  // checked before anything is made: rows with an empty cell a placeholder uses, and names used twice
+  const check = checkRows(head, rows.slice(0, MAX_ROWS), slots);
   const v = await ctx.form(`Document Factory (${Math.min(rows.length, MAX_ROWS)} rows)`, [
     { k: 'note', text: `Fills ${slots.map(s => `{{${s}}}`).join(', ')} from ${file.name}.${missing.length ? ` No column for ${missing.join(', ')}: left as they are.` : ''}${rows.length > MAX_ROWS ? ` Only the first ${MAX_ROWS} rows are used.` : ''}` },
-    { k: 'select', id: 'out', label: 'Make', value: 'each', options: [['each', 'One PDF per row (in a zip)'], ['one', 'One PDF with every row']] },
+    ...(check.blank.length ? [{ k: 'note' as const, text: `${check.blank.length} row${check.blank.length === 1 ? ' has' : 's have'} an empty cell a placeholder needs: ${check.blank.slice(0, 6).map(b => `row ${b.row + 2} (${b.cols.join(', ')})`).join('; ')}${check.blank.length > 6 ? ` and ${check.blank.length - 6} more` : ''}. Row numbers are as in the spreadsheet.` }] : []),
+    ...(check.blank.length ? [{ k: 'select' as const, id: 'blanks', label: 'Rows with empty cells', value: 'make', options: [['make', 'Make them anyway'], ['skip', 'Leave them out']] as [string, string][] }] : []),
+    { k: 'select', id: 'out', label: 'Make', value: 'each', options: [['each', 'One PDF per row (in a zip)'], ['one', 'One PDF with every row'], ['print', 'One PDF with every row, then print it (labels, cards, certificates)']] },
     { k: 'select', id: 'name', label: 'Name each file by', value: head.find(Boolean) ?? '', options: [['', 'Row number'], ...head.filter(Boolean).map(h => [h, h] as [string, string])] },
   ], 'Make files');
   if (!v) return;
+  const skip = new Set(v.blanks === 'skip' ? check.blank.map(b => b.row) : []);
   const base = ctx.controller.current(id).bytes, flow = flowFrame(pages.get(0));
   const paper = flow ? (() => { const [w, h] = flowSize(flow.flow); return { w, h }; })() : null;
   const files: { name: string; bytes: Uint8Array }[] = [];
   const nameCol = v.name ? head.indexOf(String(v.name)) : -1, used = new Map<string, number>();
   ctx.toast(`Making ${Math.min(rows.length, MAX_ROWS)} files…`);
   for (const [i, row] of rows.slice(0, MAX_ROWS).entries()) {
+    if (skip.has(i)) continue;
     const filled = fill(pages, head, row);
     const op = paper ? await documentOp(filled, 'flatten', paper) : saveDrawingsOp(filled, 'flatten', await layoutPages(filled));
     const bytes = await op.run(base);
@@ -110,9 +124,16 @@ export async function run(ctx: ToolContext) {
     files.push({ name: `${name}.pdf`, bytes });
     if (i % 10 === 9) await new Promise(r => setTimeout(r, 0)); /* keep the window responsive */
   }
-  if (v.out === 'one') {
+  if (!files.length) { ctx.toast('Every row was left out, so nothing was made.', 'bad'); return; }
+  if (v.out === 'one' || v.out === 'print') {
     const doc = await PDFDocument.create();
     for (const f of files) { const src = await PDFDocument.load(f.bytes); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
+    if (v.out === 'print') {
+      const { printBytes } = await import('../../app/print');
+      ctx.toast(`Made ${files.length} filled copies. Choose how to print them; for labels, pick Labels and cards, then One page a label.`);
+      await printBytes(`${ctx.controller.get(id).name.replace(/\.pdf$/i, '')} (${files.length} rows)`, await doc.save());
+      return;
+    }
     await ctx.openAsNew(`${ctx.controller.get(id).name.replace(/\.pdf$/i, '')} (all rows).pdf`, await doc.save());
     ctx.toast(`Made one PDF with ${files.length} filled copies. It opened as a new tab.`);
   } else {

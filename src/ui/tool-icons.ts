@@ -1,5 +1,6 @@
 // Tool icons: same family as icons.ts (24px grid, 1.75 stroke).
 export const toolIcons: Record<string, string> = {
+  print: '<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
   "fillForm": "<path d=\"M5 3h14v18H5z\"/><path d=\"M8 8h8M8 12h3M13 12h3M8 16h5\"/>",
   "fillable": "<path d=\"M5 3h14v18H5z\"/><path d=\"M8 9h8v3H8zM8 15.5h2.5v2.5H8z\"/><path d=\"m12.5 16.6 1 1 2-2\"/>",
   "signPen": "<path d=\"M3 18c3-1 4-6 6-6s0 5 2 5 3-3 4-3 1 2 2 2\"/><path d=\"m14 4 5 5-6 6h-5v-5z\"/>",

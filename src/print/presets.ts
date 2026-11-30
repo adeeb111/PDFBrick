@@ -1,0 +1,35 @@
+// Print presets: settings kept under a name ("Draft, two-sided", "Class handouts"), optionally for one printer.
+// A few ready-made ones come with PDFBrick; the person's own are kept on this computer.
+import type { PrintOpts } from '../app/print-layout';
+
+export type Settings = Omit<PrintOpts, 'which' | 'range' | 'subset' | 'reverse' | 'area' | 'skip'>;
+export interface Preset { name: string; opts: Partial<Settings>; printer?: string; builtIn?: boolean }
+
+const KEY = 'pdfbrick.print.presets';
+
+export const BUILT_IN: Preset[] = [
+  { name: 'Draft: two-sided, grayscale', builtIn: true, opts: { handling: 'scale', sizing: 'fit', quality: 'draft', gray: true, duplex: 'long' } },
+  { name: 'Handouts: 3 slides with notes', builtIn: true, opts: { handling: 'handout', perSheet: 3, noteLines: true, slideNumbers: true } },
+  { name: 'Booklet with cutting guides', builtIn: true, opts: { handling: 'booklet', cutGuides: true, gutter: 0 } },
+  { name: 'Poster with assembly guide', builtIn: true, opts: { handling: 'tile', scale: 200, overlap: 18, assembly: true, tileLabels: true, cutGuides: true } },
+  { name: 'Engineering: exact size with ruler', builtIn: true, opts: { handling: 'engineering', sizing: 'actual', scaleFrom: 1, scaleTo: 1, ruler: true, quality: 'high' } },
+];
+
+export function presets(): Preset[] {
+  try { const mine = JSON.parse(localStorage.getItem(KEY) ?? '[]') as Preset[]; return [...BUILT_IN, ...mine.filter(p => p && typeof p.name === 'string')]; } catch { return [...BUILT_IN]; }
+}
+
+/** Keeps the settings under a name (replacing one of the same name). Built-in names are not overwritten. */
+export function savePreset(name: string, o: PrintOpts, printer?: string) {
+  const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, skip: _k, ...opts } = o;
+  const clean = name.trim().slice(0, 60);
+  if (!clean || BUILT_IN.some(b => b.name === clean)) throw new Error('Choose another name.');
+  const mine = presets().filter(p => !p.builtIn && p.name !== clean);
+  mine.push({ name: clean, opts, printer });
+  try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { throw new Error('The settings could not be kept on this computer.'); }
+}
+
+export function deletePreset(name: string) {
+  const mine = presets().filter(p => !p.builtIn && p.name !== name);
+  try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* not kept */ }
+}

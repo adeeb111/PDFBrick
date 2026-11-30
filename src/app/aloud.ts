@@ -1,12 +1,16 @@
 // Read aloud (Adeeb 2026-11-29): the reading view reads the pages out with the computer's own voices (Windows has
 // offline ones; nothing is sent anywhere). It starts at the page in view, reads a sentence at a time so it can pause
-// and stop cleanly, and turns the pages as it goes. Speed and voice are remembered.
+// and stop cleanly, and turns the pages as it goes. Speed and voice are remembered. Page numbers and running headers
+// and footers are left out; it picks up at the sentence where it last stopped; it can jump between chapters (the
+// PDF's bookmarks) and stop by itself after a while, at the end of the page or at the end of the chapter.
 import { state, renderer, controller } from './state';
 import { toast, esc } from './dom';
-import { pieces } from './aloud-text';
+import { pieces, repeatedLines, withoutFurniture } from './aloud-text';
 
 const RATE = 'pdfbrick.aloud.rate', VOICE = 'pdfbrick.aloud.voice';
-let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean } | null = null;
+let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean; repeated: Set<string>; resume?: number; chapters: number[] } | null = null;
+/** Sleep: stop at this time, at the end of this page, or at the end of the chapter. */
+let sleep: { kind: 'off' } | { kind: 'time'; at: number; label: string } | { kind: 'page'; page: number } | { kind: 'chapter'; before: number } = { kind: 'off' };
 let token = 0;
 let slot: HTMLElement | null = null, turn: (i: number) => void = () => {};
 const BUTTON = () => slot?.dataset.button ?? '';
@@ -36,7 +40,19 @@ export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   slot = host; turn = goto;
   if (!slot.dataset.button) slot.dataset.button = slot.innerHTML;
   const id = state.activeDoc; if (!id) return;
-  run = { doc: id, page: state.currentPage, parts: [], at: 0, paused: false };
+  const r = { doc: id, page: state.currentPage, parts: [] as string[], at: 0, paused: false, repeated: new Set<string>(), chapters: [] as number[], resume: undefined as number | undefined };
+  run = r; sleep = { kind: 'off' };
+  controls();
+  // headers and footers from a sample of pages; chapters from the bookmarks; where it last stopped on this page
+  const n = controller.current(id).pageCount, sample: string[] = [];
+  for (let i = r.page; i < Math.min(n, r.page + 12); i++) sample.push(await renderer.pageText(id, i).catch(() => ''));
+  if (n > 3 && sample.length < 6) for (let i = Math.max(0, r.page - 6); i < r.page; i++) sample.push(await renderer.pageText(id, i).catch(() => ''));
+  r.repeated = repeatedLines(sample);
+  const { readMarks } = await import('../tools/_bookmarks');
+  r.chapters = [...new Set((await readMarks(renderer, controller.current(id).bytes).catch(() => [])).filter(m => m.level === 0 && m.page >= 0).map(m => m.page))].sort((a, b) => a - b);
+  const L = await import('../reader/library'), at = await L.placeOf(id).catch(() => null);
+  if (at && at.page === r.page && at.sentence) r.resume = at.sentence;
+  if (run !== r) return;
   controls();
   void readPage();
 }
@@ -48,7 +64,8 @@ async function readPage() {
   while (r.page < n) {
     const t = await renderer.pageText(r.doc, r.page).catch(() => '');
     if (run !== r) return;
-    r.parts = pieces(t); r.at = 0;
+    r.parts = pieces(withoutFurniture(t, r.repeated)); r.at = 0;
+    if (r.resume !== undefined) { r.at = Math.min(r.resume, Math.max(0, r.parts.length - 1)); r.resume = undefined; if (r.at > 0) toast('Going on from where you stopped.'); }
     if (r.parts.length) break;
     r.page++;
   }
@@ -62,14 +79,23 @@ function speak() {
   const r = run, u = new SpeechSynthesisUtterance(r.parts[r.at]), mine = ++token;
   u.rate = rate();
   const v = voices().find(x => x.voiceURI === get(VOICE)); if (v) u.voice = v;
+  void import('../reader/library').then(L => L.remember(r.doc, r.page, r.at));
   u.onend = () => {
     if (run !== r || r.paused || mine !== token) return;
     r.at++;
-    if (r.at < r.parts.length) speak(); else { r.page++; void readPage(); }
+    if (sleep.kind === 'time' && Date.now() >= sleep.at) { toast('Read-aloud timer: stopped. It goes on from here next time.'); stop(); return; }
+    if (r.at < r.parts.length) speak();
+    else {
+      if (sleep.kind === 'page' && r.page >= sleep.page) { toast('Stopped at the end of the page.'); stop(); return; }
+      if (sleep.kind === 'chapter' && r.page + 1 >= sleep.before) { toast('Stopped at the end of the chapter.'); stop(); return; }
+      r.page++; void readPage();
+    }
   };
   u.onerror = e => { if (mine !== token) return; if (e.error !== 'interrupted' && e.error !== 'canceled' && run === r) { toast(e.error === 'synthesis-failed' || e.error === 'voice-unavailable' ? NO_VOICE : `Reading aloud stopped: ${e.error}.`, 'bad'); stop(); } };
   speechSynthesis.speak(u);
 }
+
+const sleepValue = () => (sleep.kind === 'time' ? sleep.label : sleep.kind);
 
 function controls() {
   if (!slot || !run) return;
@@ -79,12 +105,23 @@ function controls() {
       ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>'
       : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>'}</button>
     <button class="rbtn press" data-a="stop" aria-label="Stop reading aloud" title="Stop"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
+    ${run.chapters.length ? `<button class="rbtn press" data-a="prevch" aria-label="Previous chapter" title="Previous chapter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button><button class="rbtn press" data-a="nextch" aria-label="Next chapter" title="Next chapter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>` : ''}
+    <select data-a="sleep" aria-label="Stop reading after" title="Stop reading after">${[['off', 'No timer'], ['15', '15 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 hour'], ['page', 'End of page'], ...(run.chapters.length ? [['chapter', 'End of chapter']] : [])].map(([v, l]) => `<option value="${v}" ${sleepValue() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select data-a="rate" aria-label="Speed">${[0.75, 1, 1.25, 1.5, 2].map(x => `<option value="${x}" ${x === rate() ? 'selected' : ''}>${x}×</option>`).join('')}</select>
     ${vs.length > 1 ? `<select data-a="voice" aria-label="Voice">${vs.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === cur ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, '').replace(/ - .*$/, ''))}</option>`).join('')}</select>` : ''}
   </span>`;
   slot.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
     if (a === 'stop') stop();
+    if ((a === 'nextch' || a === 'prevch') && run) {
+      const r = run, cs = r.chapters;
+      // back: to the start of this chapter, or the one before when already near its start
+      const target = a === 'nextch' ? cs.find(p => p > r.page) : [...cs].reverse().find(p => p < r.page - (r.at < 2 ? 0 : -1)) ?? cs[0];
+      if (target === undefined) { toast(a === 'nextch' ? 'This is the last chapter.' : 'This is the first chapter.'); return; }
+      token++; speechSynthesis.cancel();
+      r.page = target; r.at = 0; r.paused = false; r.resume = undefined;
+      void readPage(); controls();
+    }
     if (a === 'pause' && run) {
       run.paused = !run.paused;
       // cancel and say the piece again on resume: pause() is unreliable in some webviews
@@ -95,11 +132,26 @@ function controls() {
   };
   slot.onchange = e => {
     const el = e.target as HTMLSelectElement;
+    if (el.dataset.a === 'sleep' && run) {
+      const v = el.value, r = run;
+      sleep = v === 'off' ? { kind: 'off' } : v === 'page' ? { kind: 'page', page: r.page } : v === 'chapter' ? { kind: 'chapter', before: r.chapters.find(p => p > r.page) ?? Infinity } : { kind: 'time', at: Date.now() + Number(v) * 60_000, label: v };
+      return;
+    }
     if (el.dataset.a === 'rate') put(RATE, el.value);
     if (el.dataset.a === 'voice') put(VOICE, el.value);
     // the new speed or voice from the current sentence on
     if (run && !run.paused) { const r = run; token++; speechSynthesis.cancel(); setTimeout(() => { if (run === r) speak(); }, 50); }
   };
+}
+
+/** Reads a piece of text aloud (a selection), with the chosen voice and speed. */
+export async function say(text: string) {
+  if (!(await voicesReady())) { toast(NO_VOICE, 'bad'); return; }
+  stop();
+  const u = new SpeechSynthesisUtterance(text.replace(/\s+/g, ' ').trim().slice(0, 4000));
+  u.rate = rate();
+  const v = voices().find(x => x.voiceURI === get(VOICE)); if (v) u.voice = v;
+  speechSynthesis.speak(u);
 }
 
 export function stop() {

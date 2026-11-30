@@ -263,7 +263,7 @@ pub fn open_link(url: String) -> Result<(), String> {
 }
 
 /// The PDF bytes and the target path of a save, sent as a raw body with the path in a header (no number arrays).
-fn pdf_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+pub(crate) fn pdf_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     let InvokeBody::Raw(bytes) = request.body() else { return Err("No file was sent.".into()) };
     // a PDF starts %PDF- and ends with %%EOF (allowing trailing whitespace); anything else is never written
     let tail = &bytes[bytes.len().saturating_sub(1024)..];
@@ -278,7 +278,7 @@ fn header_path(request: &Request<'_>) -> Result<PathBuf, String> {
     Ok(PathBuf::from(percent_decode(raw)?))
 }
 
-fn percent_decode(s: &str) -> Result<String, String> {
+pub(crate) fn percent_decode(s: &str) -> Result<String, String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;

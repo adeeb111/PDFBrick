@@ -1,0 +1,332 @@
+//! Printing from the desktop app, without administrator rights.
+//!
+//! The printers come from Windows' own list (EnumPrinters) with what each one can do (DeviceCapabilities): paper
+//! sizes, two-sided printing, colour, collating and the most copies. The print-ready PDF the page builds is printed by
+//! WebView2's own PDF viewer in a hidden window, with the printer, copies, two-sided, collate and colour set here, so
+//! text and drawings reach the printer as vector, not as pictures. Jobs in a printer's queue can be listed and the
+//! person's own jobs cancelled. On other systems these report that native printing is not available and the page
+//! prints through the system print window instead.
+
+use serde::{Deserialize, Serialize};
+use tauri::ipc::Request;
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Paper {
+    name: String,
+    /// width and height in tenths of a millimetre, as Windows gives them
+    w: i32,
+    h: i32,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Printer {
+    name: String,
+    is_default: bool,
+    duplex: bool,
+    colour: bool,
+    collate: bool,
+    max_copies: i32,
+    papers: Vec<Paper>,
+    jobs: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Job {
+    id: u32,
+    document: String,
+    status: String,
+    pages: u32,
+    printed: u32,
+    mine: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Settings {
+    printer: String,
+    copies: i32,
+    /// "off", "long" or "short"
+    duplex: String,
+    collate: bool,
+    gray: bool,
+    /// the job's name in the printer queue
+    name: String,
+}
+
+#[tauri::command]
+pub fn list_printers() -> Result<Vec<Printer>, String> {
+    #[cfg(windows)]
+    return win::printers();
+    #[cfg(not(windows))]
+    Err("Printing straight to a printer is only in the Windows app.".into())
+}
+
+#[tauri::command]
+pub fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
+    #[cfg(windows)]
+    return win::jobs(&printer);
+    #[cfg(not(windows))]
+    { let _ = printer; Err("Not available on this system.".into()) }
+}
+
+#[tauri::command]
+pub fn cancel_job(printer: String, id: u32) -> Result<(), String> {
+    #[cfg(windows)]
+    return win::cancel(&printer, id);
+    #[cfg(not(windows))]
+    { let _ = (printer, id); Err("Not available on this system.".into()) }
+}
+
+/// Prints the PDF in the request body with the settings in the x-settings header (percent-encoded JSON).
+#[tauri::command]
+pub async fn print_pdf(app: tauri::AppHandle, request: Request<'_>) -> Result<String, String> {
+    let bytes = crate::files::pdf_body(&request)?;
+    let raw = request.headers().get("x-settings").and_then(|v| v.to_str().ok()).ok_or("No print settings were given.")?;
+    let settings: Settings = serde_json::from_str(&crate::files::percent_decode(raw)?).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    return win::print(app, bytes, settings).await;
+    #[cfg(not(windows))]
+    { let _ = (app, bytes, settings); Err("Printing straight to a printer is only in the Windows app.".into()) }
+}
+
+#[cfg(windows)]
+mod win {
+    use super::{Job, Paper, Printer, Settings};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::time::{Duration, Instant};
+    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::{NavigationCompletedEventHandler, PrintCompletedHandler};
+    use windows::core::{Interface, HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Graphics::Printing::*;
+    use windows::Win32::Storage::Xps::*;
+
+    fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() }
+
+    unsafe fn read(p: PWSTR) -> String { if p.is_null() { String::new() } else { p.to_string().unwrap_or_default() } }
+
+    fn default_name() -> String {
+        let mut len = 0u32;
+        unsafe {
+            let _ = GetDefaultPrinterW(None, &mut len);
+            if len == 0 { return String::new(); }
+            let mut buf = vec![0u16; len as usize];
+            if GetDefaultPrinterW(Some(PWSTR(buf.as_mut_ptr())), &mut len).as_bool() { String::from_utf16_lossy(&buf[..len.saturating_sub(1) as usize]) } else { String::new() }
+        }
+    }
+
+    /// One capability as a count (DC_DUPLEX, DC_COPIES …); -1 when the driver does not say.
+    fn cap(name: &[u16], what: PRINTER_DEVICE_CAPABILITIES) -> i32 {
+        unsafe { DeviceCapabilitiesW(PCWSTR(name.as_ptr()), PCWSTR::null(), what, None, None) }
+    }
+
+    fn papers(name: &[u16]) -> Vec<Paper> {
+        let n = cap(name, DC_PAPERNAMES);
+        if n <= 0 || n > 512 { return vec![]; }
+        let mut names = vec![0u16; n as usize * 64];
+        let mut sizes = vec![0i32; n as usize * 2];
+        unsafe {
+            if DeviceCapabilitiesW(PCWSTR(name.as_ptr()), PCWSTR::null(), DC_PAPERNAMES, Some(PWSTR(names.as_mut_ptr())), None) <= 0 { return vec![]; }
+            if DeviceCapabilitiesW(PCWSTR(name.as_ptr()), PCWSTR::null(), DC_PAPERSIZE, Some(PWSTR(sizes.as_mut_ptr() as *mut u16)), None) <= 0 { return vec![]; }
+        }
+        (0..n as usize).map(|i| {
+            let slot = &names[i * 64..i * 64 + 64];
+            let end = slot.iter().position(|&c| c == 0).unwrap_or(64);
+            Paper { name: String::from_utf16_lossy(&slot[..end]), w: sizes[i * 2], h: sizes[i * 2 + 1] }
+        }).filter(|p| !p.name.is_empty() && p.w > 0 && p.h > 0).collect()
+    }
+
+    pub fn printers() -> Result<Vec<Printer>, String> {
+        let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
+        let (mut need, mut count) = (0u32, 0u32);
+        unsafe { let _ = EnumPrintersW(flags, PCWSTR::null(), 4, None, &mut need, &mut count); }
+        if need == 0 { return Ok(vec![]); }
+        let mut buf = vec![0u8; need as usize];
+        unsafe { EnumPrintersW(flags, PCWSTR::null(), 4, Some(&mut buf), &mut need, &mut count).map_err(|e| e.to_string())?; }
+        let infos = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const PRINTER_INFO_4W, count as usize) };
+        let def = default_name();
+        let mut out = vec![];
+        for info in infos {
+            let name = unsafe { read(info.pPrinterName) };
+            if name.is_empty() { continue; }
+            let w = wide(&name);
+            out.push(Printer {
+                is_default: name == def,
+                duplex: cap(&w, DC_DUPLEX) == 1,
+                colour: cap(&w, DC_COLORDEVICE) == 1,
+                collate: cap(&w, DC_COLLATE) == 1,
+                max_copies: cap(&w, DC_COPIES).max(1),
+                papers: papers(&w),
+                jobs: jobs(&name).map(|j| j.len() as u32).unwrap_or(0),
+                name,
+            });
+        }
+        // the default printer first, then by name
+        out.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        Ok(out)
+    }
+
+    struct Handle(PRINTER_HANDLE);
+    impl Drop for Handle { fn drop(&mut self) { unsafe { let _ = ClosePrinter(self.0); } } }
+    fn open(name: &str) -> Result<Handle, String> {
+        let w = wide(name);
+        let mut h = PRINTER_HANDLE::default();
+        unsafe { OpenPrinterW(PCWSTR(w.as_ptr()), &mut h, None).map_err(|e| e.to_string())?; }
+        Ok(Handle(h))
+    }
+
+    fn status_words(s: u32, text: String) -> String {
+        if !text.is_empty() { return text; }
+        let parts: &[(u32, &str)] = &[(JOB_STATUS_PAUSED, "Paused"), (JOB_STATUS_ERROR, "Error"), (JOB_STATUS_DELETING, "Cancelling"), (JOB_STATUS_SPOOLING, "Getting ready"), (JOB_STATUS_PRINTING, "Printing"), (JOB_STATUS_OFFLINE, "Printer offline"), (JOB_STATUS_PAPEROUT, "Out of paper"), (JOB_STATUS_PRINTED, "Printed"), (JOB_STATUS_BLOCKED_DEVQ, "Blocked"), (JOB_STATUS_USER_INTERVENTION, "Needs attention")];
+        let words: Vec<&str> = parts.iter().filter(|(b, _)| s & b != 0).map(|(_, w)| *w).collect();
+        if words.is_empty() { "Waiting".into() } else { words.join(", ") }
+    }
+
+    pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
+        let h = open(printer)?;
+        let (mut need, mut count) = (0u32, 0u32);
+        unsafe { let _ = EnumJobsW(h.0, 0, 256, 1, None, &mut need, &mut count); }
+        if need == 0 { return Ok(vec![]); }
+        let mut buf = vec![0u8; need as usize];
+        unsafe { EnumJobsW(h.0, 0, 256, 1, Some(&mut buf), &mut need, &mut count).map_err(|e| e.to_string())?; }
+        let me = std::env::var("USERNAME").unwrap_or_default().to_lowercase();
+        let list = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const JOB_INFO_1W, count as usize) };
+        Ok(list.iter().map(|j| unsafe { Job {
+            id: j.JobId,
+            document: read(j.pDocument),
+            status: status_words(j.Status, read(j.pStatus)),
+            pages: j.TotalPages,
+            printed: j.PagesPrinted,
+            mine: read(j.pUserName).to_lowercase() == me,
+        } }).collect())
+    }
+
+    /// Cancels a job. Windows lets anyone cancel their own jobs; others need the printer's manager, and say so.
+    pub fn cancel(printer: &str, id: u32) -> Result<(), String> {
+        let h = open(printer)?;
+        let ok = unsafe { SetJobW(h.0, id, 0, None, JOB_CONTROL_DELETE) };
+        if ok.as_bool() { Ok(()) } else { Err("Windows did not let this job be cancelled (it may belong to someone else, or have finished).".into()) }
+    }
+
+    pub async fn print(app: tauri::AppHandle, bytes: Vec<u8>, s: Settings) -> Result<String, String> {
+        // the print-ready PDF in the temp folder under a name nobody else picks; removed when the job is handed over
+        let dir = std::env::temp_dir().join("PDFBrick-print");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let file = dir.join(format!("job-{stamp}.pdf"));
+        std::fs::write(&file, &bytes).map_err(|e| e.to_string())?;
+        let result = run(&app, &file, &s, stamp).await;
+        let _ = std::fs::remove_file(&file);
+        result
+    }
+
+    async fn run(app: &tauri::AppHandle, file: &std::path::Path, s: &Settings, stamp: u128) -> Result<String, String> {
+        let url = tauri::Url::from_file_path(file).map_err(|_| "The print file could not be opened.".to_string())?;
+        let label = format!("print-{stamp}");
+        let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+            .title(&s.name)
+            .visible(false)
+            .skip_taskbar(true)
+            .build()
+            .map_err(|e| e.to_string())?;
+        let close = |w: &tauri::WebviewWindow| { let _ = w.destroy(); };
+
+        // wait until the PDF viewer has the file
+        let loaded = Arc::new(AtomicBool::new(false));
+        let flag = loaded.clone();
+        win.with_webview(move |pw| unsafe {
+            if let Ok(core) = pw.controller().CoreWebView2() {
+                let mut token = 0i64;
+                let f = flag.clone();
+                let _ = core.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, _| { f.store(true, Ordering::SeqCst); Ok(()) })), &mut token);
+            }
+        }).map_err(|e| e.to_string())?;
+        let start = Instant::now();
+        while !loaded.load(Ordering::SeqCst) {
+            if start.elapsed() > Duration::from_secs(30) { close(&win); return Err("The print file did not open in time.".into()); }
+            pause(150).await;
+        }
+        // the viewer lays the pages out after the navigation finishes
+        pause(1200).await;
+
+        let (tx, rx) = mpsc::channel::<Result<String, String>>();
+        let (printer, copies, duplex, collate, gray) = (s.printer.clone(), s.copies.max(1), s.duplex.clone(), s.collate, s.gray);
+        win.with_webview(move |pw| unsafe {
+            let go = || -> windows::core::Result<()> {
+                let core = pw.controller().CoreWebView2()?.cast::<ICoreWebView2_16>()?;
+                let env = pw.environment().cast::<ICoreWebView2Environment6>()?;
+                let ps = env.CreatePrintSettings()?;
+                let ps2 = ps.cast::<ICoreWebView2PrintSettings2>()?;
+                ps.SetShouldPrintBackgrounds(true.into())?;
+                ps.SetShouldPrintHeaderAndFooter(false.into())?;
+                ps.SetScaleFactor(1.0)?;
+                if !printer.is_empty() { ps2.SetPrinterName(&HSTRING::from(printer.as_str()))?; }
+                ps2.SetCopies(copies)?;
+                ps2.SetDuplex(match duplex.as_str() { "long" => COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE, "short" => COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE, _ => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED })?;
+                ps2.SetCollation(if collate { COREWEBVIEW2_PRINT_COLLATION_COLLATED } else { COREWEBVIEW2_PRINT_COLLATION_UNCOLLATED })?;
+                ps2.SetColorMode(if gray { COREWEBVIEW2_PRINT_COLOR_MODE_GRAYSCALE } else { COREWEBVIEW2_PRINT_COLOR_MODE_COLOR })?;
+                let tx2 = tx.clone();
+                core.Print(&ps, &PrintCompletedHandler::create(Box::new(move |err, status| {
+                    let r = match (err, status) {
+                        (Ok(()), COREWEBVIEW2_PRINT_STATUS_SUCCEEDED) => Ok("Sent to the printer.".to_string()),
+                        (Ok(()), COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE) => Err("That printer is not available. Check it is on and connected.".to_string()),
+                        (Ok(()), _) => Err("The printer did not take the job.".to_string()),
+                        (Err(e), _) => Err(e.to_string()),
+                    };
+                    let _ = tx2.send(r);
+                    Ok(())
+                })))?;
+                Ok(())
+            };
+            if let Err(e) = go() { let _ = tx.send(Err(format!("This version of Windows cannot print this way ({e}).", e = e.message()))); }
+        }).map_err(|e| e.to_string())?;
+
+        // the job is handed to Windows' print queue within a few seconds for most documents; large ones take longer
+        let start = Instant::now();
+        let result = loop {
+            match rx.try_recv() {
+                Ok(r) => break r,
+                Err(mpsc::TryRecvError::Disconnected) => break Err("The print job stopped unexpectedly.".into()),
+                Err(mpsc::TryRecvError::Empty) => {
+                    if start.elapsed() > Duration::from_secs(600) { break Err("The printer took too long to accept the job.".into()); }
+                    pause(200).await;
+                }
+            }
+        };
+        if let Some(w) = app.get_webview_window(&label) { close(&w); }
+        result
+    }
+
+    async fn pause(ms: u64) {
+        let (tx, rx) = oneshot();
+        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(ms)); let _ = tx.send(()); });
+        let _ = rx.await;
+    }
+    fn oneshot() -> (futures_channel_lite::Sender, futures_channel_lite::Receiver) { futures_channel_lite::channel() }
+
+    /// A one-shot "done" signal that can be awaited, without adding an async runtime dependency.
+    mod futures_channel_lite {
+        use std::future::Future;
+        use std::pin::Pin;
+        use std::sync::{Arc, Mutex};
+        use std::task::{Context, Poll, Waker};
+        #[derive(Default)]
+        struct State { done: bool, waker: Option<Waker> }
+        pub struct Sender(Arc<Mutex<State>>);
+        pub struct Receiver(Arc<Mutex<State>>);
+        pub fn channel() -> (Sender, Receiver) { let s = Arc::new(Mutex::new(State::default())); (Sender(s.clone()), Receiver(s)) }
+        impl Sender { pub fn send(self, _: ()) -> Result<(), ()> { let mut s = self.0.lock().map_err(|_| ())?; s.done = true; if let Some(w) = s.waker.take() { w.wake(); } Ok(()) } }
+        impl Future for Receiver {
+            type Output = ();
+            fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+                let mut s = match self.0.lock() { Ok(s) => s, Err(_) => return Poll::Ready(()) };
+                if s.done { Poll::Ready(()) } else { s.waker = Some(cx.waker().clone()); Poll::Pending }
+            }
+        }
+    }
+}

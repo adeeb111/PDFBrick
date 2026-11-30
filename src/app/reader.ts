@@ -13,6 +13,7 @@ export function startReading(id: string) { reading.add(id); }
 export function readDoc(id = state.activeDoc) { if (!id) return; reading.add(id); state.workspace = 'home'; refresh('chrome', 'workspace', 'doc', 'status'); }
 export function stopReading(to: 'home' | 'edit' = 'edit') {
   if (state.activeDoc) reading.delete(state.activeDoc);
+  void import('../reader/aids').then(A => A.stopAll());
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   state.workspace = to;
   refresh('chrome', 'workspace', 'doc', 'status');
@@ -34,18 +35,15 @@ export async function toggleFullscreen() {
 }
 
 // ---------------------------------------------------------------- the last page read, per file
+// Kept in the reading library (reader/library.ts), which knows a book by its PDF ID and contents, not only its name.
+// Places saved before the library (by name and page count) are still found once.
 const keyOf = (id: string) => { const d = controller.list().find(x => x.id === id); return d ? `${d.name}|${controller.current(id).pageCount}` : ''; };
-function load(): Record<string, [number, number]> { try { return JSON.parse(localStorage.getItem(LAST) ?? '{}'); } catch { return {}; } }
-let timer = 0;
-export function rememberPage(id: string, page: number) {
-  clearTimeout(timer);
-  timer = window.setTimeout(() => {
-    const k = keyOf(id); if (!k) return;
-    const all = load();
-    if (page <= 0) delete all[k]; else all[k] = [page, Date.now()];
-    // the 300 most recent files are enough
-    const keep = Object.entries(all).sort((a, b) => b[1][1] - a[1][1]).slice(0, 300);
-    try { localStorage.setItem(LAST, JSON.stringify(Object.fromEntries(keep))); } catch { /* not kept */ }
-  }, 600);
+function legacy(): Record<string, [number, number]> { try { return JSON.parse(localStorage.getItem(LAST) ?? '{}'); } catch { return {}; } }
+export function rememberPage(id: string, page: number) { void import('../reader/library').then(L => L.remember(id, page)); }
+export async function lastPage(id: string): Promise<number> {
+  const L = await import('../reader/library');
+  const at = await L.placeOf(id).catch(() => null);
+  if (at) return at.page;
+  const v = legacy()[keyOf(id)];
+  return v ? v[0] : 0;
 }
-export function lastPage(id: string): number { const v = load()[keyOf(id)]; return v ? v[0] : 0; }

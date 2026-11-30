@@ -1,23 +1,41 @@
-// Print (Ctrl+P, the Print button): a print window like a PDF reader's. Pick the pages, how they sit on the paper
-// (fit, actual size, shrink, a custom scale), the paper and its orientation, several pages on one sheet, black and
-// white, with or without comments and form fields; a preview shows each sheet as it will come out. Printing then draws
-// the chosen pages with PDFium at print resolution into a print-only layer and opens the system print window, where the
-// printer, copies and two-sided printing are chosen. Unsaved drawings and text boxes are put into the PDF first, as Save
-// does. Drawing the pages ourselves means it prints the same in the browser and the desktop app.
+// Print Studio (Ctrl+P, the Print button). Choose what is being made (ordinary printing, several pages a sheet, a
+// booklet, a poster, handouts, photos, labels, an engineering drawing at scale), the pages and the paper, and the marks
+// to add; the preview shows each sheet as it will come out, because it is drawn from the same print-ready PDF that is
+// printed or saved. Print Doctor checks the job first and offers fixes; the estimate counts the paper and measures the
+// ink. In the Windows app the printer, copies, two-sided printing, collating and colour are set here and the PDF goes
+// to the printer as vector; elsewhere the sheets are drawn at the chosen quality and the system print window opens.
+// Unsaved drawings print as they are, without being put into the file.
 import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
-import { toast, esc } from './dom';
-import { chosenPages, layoutSheets, type PrintOpts, type Sheet, type Cell, type Which, type Subset, type Handling, type Sizing, type Paper, type Orient } from './print-layout';
+import { toast, esc, download } from './dom';
+import { isTauri } from './native';
+import { chosenPages, layoutSheets, paperUse, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper } from './print-layout';
+import type { PDFDocument } from 'pdf-lib';
+import type { NativePrinter } from '../print/native';
+import type { Finding } from '../print/doctor';
+import type { Coverage, InkPrices } from '../print/ink';
+
 const KEY = 'pdfbrick.print';
+const MM = 72 / 25.4;
+const mm = (pt: number) => Math.round((pt / MM) * 10) / 10;
 
 function remembered(): Partial<PrintOpts> { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } }
-function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
-
-const pct = (v: number, of: number) => `${(v / of * 100).toFixed(4)}%`;
-const cellHtml = (sh: Sheet, c: Cell, src: string, gray: boolean) =>
-  `<img src="${src}" alt="" style="left:${pct(c.x, sh.w)};top:${pct(c.y, sh.h)};width:${pct(c.w, sh.w)};height:${pct(c.h, sh.h)}${gray ? ';filter:grayscale(1)' : ''}">`;
+function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, skip: _k, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
 
 let busy = false;
+
+/** The document as it looks now, unsaved drawings and text boxes included, without changing the file. */
+async function snapshot(id: string): Promise<Uint8Array> {
+  const bytes = controller.current(id).bytes;
+  if (!drawings.isDirty(id)) return bytes;
+  const all = new Map(drawings.allPages(id));
+  const { flowFrame, flowSize, documentOp } = await import('../office/flow');
+  const flow = flowFrame(all.get(0));
+  if (flow) { const [w, h] = flowSize(flow.flow); return (await documentOp(all, 'flatten', { w, h })).run(bytes); }
+  const { saveDrawingsOp } = await import('../draw/pdf');
+  const { layoutPages } = await import('../text/layout');
+  return saveDrawingsOp(all, 'flatten', await layoutPages(all)).run(bytes);
+}
 
 export async function printActive() {
   const id = state.activeDoc;
@@ -25,187 +43,593 @@ export async function printActive() {
   if (busy || document.querySelector('.printdlg')) return;
   busy = true;
   try {
-    if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
-    const rev = controller.current(id);
+    const bytes = await snapshot(id);
     const pc = await import('../core/page-color');
     const { PDFDocument } = await import('pdf-lib');
-    const colored = pc.hasPageColor(await PDFDocument.load(rev.bytes, { updateMetadata: false }));
-    const loaded = await renderer.sync(id, rev.id, rev.bytes);
-    const sizes = loaded.doc.pages.map(p => ({ w: p.size.width, h: p.size.height }));
-    const o = await askPrint(id, controller.get(id).name, sizes, colored);
-    if (!o) return;
-    await printWith(id, o, sizes);
+    const colored = pc.hasPageColor(await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }));
+    const sizes = await renderer.withDoc(bytes, async (_e, doc) => doc.pages.map(p => ({ w: p.size.width, h: p.size.height })));
+    await studio({ id, name: controller.get(id).name, bytes, sizes, colored, current: Math.min(state.currentPage, sizes.length - 1) });
   } catch (e) {
     toast(`Could not print: ${String((e as Error).message ?? e)}`, 'bad');
   } finally { busy = false; }
 }
 
-const SEL = (name: string, value: string, opts: [string, string][]) =>
-  `<select name="${name}">${opts.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+/** Print Studio for bytes that are not an open file: several files at once, or what Document Factory just made. */
+export async function printBytes(name: string, bytes: Uint8Array, start?: Partial<PrintOpts>) {
+  if (busy || document.querySelector('.printdlg')) return;
+  busy = true;
+  try {
+    const pc = await import('../core/page-color');
+    const { PDFDocument } = await import('pdf-lib');
+    const colored = pc.hasPageColor(await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }));
+    const sizes = await renderer.withDoc(bytes, async (_e, doc) => doc.pages.map(p => ({ w: p.size.width, h: p.size.height })));
+    await studio({ id: '', name, bytes, sizes, colored, current: 0 }, start);
+  } catch (e) {
+    toast(`Could not print: ${String((e as Error).message ?? e)}`, 'bad');
+  } finally { busy = false; }
+}
 
-/** The print window. Resolves with the choices, or null for Cancel. */
-function askPrint(docId: string, name: string, sizes: { w: number; h: number }[], colored: boolean): Promise<PrintOpts | null> {
-  const r = remembered();
+interface Job { id: string; name: string; bytes: Uint8Array; sizes: { w: number; h: number }[]; colored: boolean; current: number }
+
+const MODES: [Handling, string][] = [['scale', 'Standard'], ['multi', 'Several a sheet'], ['booklet', 'Booklet'], ['tile', 'Poster'], ['handout', 'Handouts'], ['photo', 'Photos'], ['labels', 'Labels and cards'], ['engineering', 'Engineering']];
+const opt = (v: string, l: string, on: boolean) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+const SEL = (name: string, value: string, opts: [string, string][], label?: string) => `<select name="${name}"${label ? ` aria-label="${esc(label)}"` : ''}>${opts.map(([v, l]) => opt(v, l, v === value)).join('')}</select>`;
+const CHK = (name: string, on: boolean | undefined, label: string) => `<label class="chk"><input type="checkbox" name="${name}"${on ? ' checked' : ''}> ${label}</label>`;
+const NUM = (name: string, v: number, min: number, max: number, step: number, unit: string, label: string) => `<span class="withunit"><input type="number" name="${name}" value="${v}" min="${min}" max="${max}" step="${step}" aria-label="${esc(label)}"><em>${unit}</em></span>`;
+const LINE = (label: string, control: string) => `<div class="pline"><span>${label}</span>${control}</div>`;
+
+async function studio(job: Job, start?: Partial<PrintOpts>) {
+  const r = { ...remembered(), ...start };
   const o: PrintOpts = {
     which: 'all', range: '', subset: 'all', reverse: false, handling: r.handling ?? 'scale', sizing: r.sizing ?? 'fit', scale: r.scale ?? 100, paper: r.paper ?? 'auto',
-    orient: r.orient ?? 'auto', perSheet: r.perSheet ?? 1, gray: r.gray ?? false, marks: r.marks ?? true, white: r.white ?? false,
+    orient: r.orient ?? 'auto', perSheet: r.perSheet ?? 2, gray: r.gray ?? false, marks: r.marks ?? true, white: r.white ?? false,
+    paperW: r.paperW ?? 612, paperH: r.paperH ?? 792, margin: r.margin ?? MARGIN, gutter: r.gutter ?? 0, overlap: r.overlap ?? 18, rightBind: r.rightBind ?? false, signature: r.signature ?? 0,
+    cutGuides: r.cutGuides ?? false, borders: r.borders ?? false, tileLabels: r.tileLabels ?? true, assembly: r.assembly ?? true, ruler: r.ruler ?? true,
+    header: '', footer: '', watermark: '', noteLines: r.noteLines ?? true, slideNumbers: r.slideNumbers ?? true, photo: r.photo ?? 'passport-us', photoFill: r.photoFill ?? true,
+    label: r.label ?? 'avery-5160', labelRun: r.labelRun ?? 'repeat', labelSkip: 0, scaleFrom: r.scaleFrom ?? 1, scaleTo: r.scaleTo ?? 1, area: null, skip: [],
+    quality: r.quality ?? 'normal', copies: 1, duplex: r.duplex ?? 'off', collate: r.collate ?? true, printer: r.printer ?? '',
   };
-  const total = sizes.length;
-  return new Promise(resolve => {
-    const wrap = document.createElement('div');
-    wrap.className = 'dialog-wrap';
-    const RADIO = (name: string, value: string, label: string, on: boolean, extra = '') => extra ? `<div class="prow"><label class="chk"><input type="radio" name="${name}" value="${value}" ${on ? 'checked' : ''}> ${label}</label>${extra}</div>` : `<label class="chk"><input type="radio" name="${name}" value="${value}" ${on ? 'checked' : ''}> ${label}</label>`;
-    const HANDLE: [Handling, string][] = [['scale', 'Scale'], ['multi', 'Multiple pages per sheet'], ['booklet', 'Booklet'], ['tile', 'Tile large pages']];
-    wrap.innerHTML = `<form class="dialog printdlg" role="dialog" aria-modal="true" aria-label="Print">
-      <h2>Print <span class="pname">${esc(name)}</span></h2>
-      <div class="pcols">
-        <div class="popts">
-          <div class="ptop">
-            <label class="chk"><input type="checkbox" name="gray" ${o.gray ? 'checked' : ''}> Print as grayscale</label>
-            ${colored ? `<label class="chk"><input type="checkbox" name="white" ${o.white ? 'checked' : ''}> White paper (no page colour)</label>` : ''}
+  const total = job.sizes.length;
+  const { printers } = await import('../print/native');
+  const list = await printers();
+  const native = !!list?.length;
+  if (native && !list!.some(p => p.name === o.printer)) o.printer = list![0].name;
+  const { presets } = await import('../print/presets');
+
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<form class="dialog printdlg studio" role="dialog" aria-modal="true" aria-label="Print">
+    <h2>Print <span class="pname">${esc(job.name)}</span></h2>
+    <div class="pmodes" role="radiogroup" aria-label="What to make">${MODES.map(([v, l]) => `<label><input type="radio" name="handling" value="${v}"${v === o.handling ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div class="pcols">
+      <div class="popts">
+        ${native ? `<fieldset><legend>Printer</legend>
+          <div class="pline"><span>Printer</span><select name="printer" aria-label="Printer">${list!.map(p => opt(p.name, `${p.name}${p.isDefault ? ' (default)' : ''}`, p.name === o.printer)).join('')}</select></div>
+          <div class="ptwo"><div class="pline"><span>Copies</span>${NUM('copies', 1, 1, 999, 1, '', 'Copies')}</div>${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Flip on long edge'], ['short', 'Flip on short edge']], 'Two-sided'))}</div>
+          <div class="pflags">${CHK('collate', o.collate, 'Collate')}${CHK('gray', o.gray, 'Grayscale')}<span class="pcaps hint"></span></div>
+        </fieldset>` : `<fieldset><legend>Printing</legend>
+          <div class="ptwo">${LINE('Copies', NUM('copies', 1, 1, 999, 1, '', 'Copies'))}${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Long edge'], ['short', 'Short edge']], 'Two-sided'))}</div>
+          <div class="pflags">${CHK('gray', o.gray, 'Grayscale')}</div>
+          <p class="hint">Copies and two-sided count toward the estimate; set them again in the system print window.</p>
+        </fieldset>`}
+        <fieldset><legend>Pages</legend>
+          <div class="pwhich">
+            <label class="chk"><input type="radio" name="which" value="current"> Current page (${job.current + 1})</label>
+            <label class="chk"><input type="radio" name="which" value="all" checked> All ${total}</label>
+            <div class="prow"><label class="chk"><input type="radio" name="which" value="custom"> Pages</label><div class="prange"><input name="range" placeholder="1-3, 5, 8-" autocomplete="off" spellcheck="false" aria-label="Pages to print"><span>/ ${total}</span></div></div>
           </div>
-          <fieldset><legend>Print range</legend>
-            ${RADIO('which', 'current', `Current page (${state.currentPage + 1})`, false)}
-            ${RADIO('which', 'all', `All pages (${total})`, true)}
-            ${RADIO('which', 'custom', 'Pages', false, `<div class="prange"><input name="range" placeholder="Example: 1-3, 5, 8-" autocomplete="off" spellcheck="false" aria-label="Pages to print"><span>/ ${total}</span></div>`)}
-            <div class="pline"><span>Subset</span>${SEL('subset', 'all', [['all', 'All pages in range'], ['odd', 'Odd pages only'], ['even', 'Even pages only']])}</div>
-            <label class="chk"><input type="checkbox" name="reverse"> Reverse pages</label>
-          </fieldset>
-          <fieldset><legend>Print handling</legend>
-            <div class="pseg" role="radiogroup" aria-label="Print handling">${HANDLE.map(([v, l]) => `<label><input type="radio" name="handling" value="${v}" ${v === o.handling ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-            <div class="ph" data-h="scale">
-              ${RADIO('sizing', 'actual', 'None (actual size)', o.sizing === 'actual')}
-              ${RADIO('sizing', 'fit', 'Fit to printer margins', o.sizing === 'fit')}
-              ${RADIO('sizing', 'shrink', 'Reduce to printer margins', o.sizing === 'shrink')}
-              ${RADIO('sizing', 'custom', 'Custom scale', o.sizing === 'custom', `<span class="withunit pscale"><input type="number" name="scale" min="10" max="400" step="5" value="${o.scale}" aria-label="Custom scale"><em>%</em></span>`)}
-            </div>
-            <div class="ph" data-h="multi"><div class="pline"><span>Pages per sheet</span>${SEL('perSheet', String(o.perSheet > 1 ? o.perSheet : 2), [['2', '2'], ['4', '4'], ['6', '6'], ['9', '9']])}</div></div>
-            <div class="ph" data-h="booklet"><p class="hint">Two pages on each side of a sheet. Print on both sides, flipping on the short edge, then fold the stack in half.</p></div>
-            <div class="ph" data-h="tile"><p class="hint">Pages bigger than the paper print at full size over several sheets that overlap a little, ready to tape together.</p></div>
-          </fieldset>
-          <div class="ptwo">
-            <fieldset><legend>Orientation</legend>${SEL('orient', o.orient, [['auto', 'Auto portrait/landscape'], ['portrait', 'Portrait'], ['landscape', 'Landscape']])}</fieldset>
-            <fieldset><legend>Paper</legend>${SEL('paper', o.paper, [['auto', 'Same as the pages'], ['letter', 'Letter (8.5 × 11 in)'], ['legal', 'Legal (8.5 × 14 in)'], ['a4', 'A4 (210 × 297 mm)'], ['a3', 'A3 (297 × 420 mm)']])}</fieldset>
+          <div class="ptwo">${LINE('Subset', SEL('subset', 'all', [['all', 'All in range'], ['odd', 'Odd only'], ['even', 'Even only']]))}<div class="pflags">${CHK('reverse', false, 'Reverse')}</div></div>
+          <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, 'Only part of the page')}<span class="hint parthint" hidden>Drag on the preview to choose it.</span><button type="button" class="linkbtn" data-area hidden>Choose again</button></div></div>
+          <p class="pskipped hint" hidden></p>
+        </fieldset>
+        <fieldset class="pmode"><legend>Layout</legend>
+          <div class="ph" data-h="scale">
+            <div class="pradios">${[['fit', 'Fit to the paper'], ['shrink', 'Shrink large pages only'], ['actual', 'Actual size'], ['custom', 'Custom scale']].map(([v, l]) => `<label class="chk"><input type="radio" name="sizing" value="${v}"${o.sizing === v ? ' checked' : ''}> ${l}</label>`).join('')}</div>
+            ${LINE('Scale', NUM('scale', o.scale, 10, 400, 5, '%', 'Custom scale'))}
           </div>
-          <fieldset><legend>Print what</legend>${SEL('marks', o.marks ? 'yes' : 'no', [['yes', 'Document and markups'], ['no', 'Document only']])}</fieldset>
-        </div>
+          <div class="ph" data-h="multi">${LINE('Pages a sheet', SEL('perMulti', String([2, 4, 6, 9, 16].includes(o.perSheet) ? o.perSheet : 2), [['2', '2'], ['4', '4'], ['6', '6'], ['9', '9'], ['16', '16']]))}</div>
+          <div class="ph" data-h="booklet">
+            <div class="ptwo">${LINE('Binding gutter', NUM('gutter', mm(o.gutter ?? 0), 0, 40, 1, 'mm', 'Binding gutter'))}${LINE('Signatures', SEL('signature', String(o.signature ?? 0), [['0', 'One folded stack'], ['4', '4 sheets each'], ['5', '5 sheets each'], ['8', '8 sheets each']]))}</div>
+            <div class="pflags">${CHK('rightBind', o.rightBind, 'Bound on the right (right-to-left reading)')}</div>
+            <p class="hint">Print on both sides, flipping on the short edge. Stack each signature, fold it, then stitch or glue.</p>
+          </div>
+          <div class="ph" data-h="tile">
+            <div class="ptwo">${LINE('Size', NUM('tileScale', o.scale, 25, 1000, 25, '%', 'Poster size'))}${LINE('Overlap', NUM('overlap', mm(o.overlap ?? 18), 0, 30, 1, 'mm', 'Overlap'))}</div>
+            <div class="pflags">${CHK('assembly', o.assembly, 'Assembly guide sheet')}${CHK('tileLabels', o.tileLabels, 'Name each sheet')}</div>
+          </div>
+          <div class="ph" data-h="handout">
+            <div class="ptwo">${LINE('Slides a sheet', SEL('perHandout', String([1, 2, 3, 4, 6, 9].includes(o.perSheet) ? o.perSheet : 3), [['1', '1'], ['2', '2'], ['3', '3, notes beside'], ['4', '4'], ['6', '6'], ['9', '9']]))}<div></div></div>
+            <div class="pflags">${CHK('noteLines', o.noteLines, 'Lines for notes')}${CHK('slideNumbers', o.slideNumbers, 'Slide numbers')}</div>
+          </div>
+          <div class="ph" data-h="photo">
+            ${LINE('Photo size', SEL('photo', o.photo!, Object.entries(PHOTOS).map(([k, v]) => [k, v[0]])))}
+            <div class="pflags">${CHK('photoFill', o.photoFill, 'Fill the sheet with copies')}</div>
+            <p class="hint">Each picture is cut to the photo's shape from its middle and printed at exactly that size. Check the passport office's rules for head size.</p>
+          </div>
+          <div class="ph" data-h="labels">
+            ${LINE('Label sheet', SEL('label', o.label!, Object.entries(LABELS).map(([k, v]) => [k, v.name])))}
+            <div class="ptwo">${LINE('Fill', SEL('labelRun', o.labelRun!, [['repeat', 'Each page fills a sheet'], ['sequence', 'One page a label']]))}${LINE('Skip', NUM('labelSkip', 0, 0, 79, 1, 'used', 'Labels already used'))}</div>
+            <p class="hint">Print one sheet on plain paper first and hold it against a label sheet to check it lines up. For one label per spreadsheet row, make them with Document Factory, then print here.</p>
+          </div>
+          <div class="ph" data-h="engineering">
+            <div class="ptwo">${LINE('Drawn at 1:', NUM('scaleFrom', o.scaleFrom ?? 1, 1, 100000, 1, '', 'Drawing scale'))}${LINE('Print at 1:', NUM('scaleTo', o.scaleTo ?? 1, 1, 100000, 1, '', 'Print scale'))}</div>
+            <div class="pflags">${CHK('ruler', o.ruler, 'Calibration ruler')}</div>
+            <p class="hint">A drawing at 1:50 printed at 1:100 prints at half size. Turn off any "fit to page" in the printer's own settings.</p>
+          </div>
+        </fieldset>
+        <fieldset><legend>Paper</legend>
+          <div class="ptwo">${LINE('Size', SEL('paper', o.paper, [['auto', 'Same as the pages'], ...Object.entries(PAPERS).map(([k, v]) => [k, v[0]] as [string, string]), ['custom', 'Custom…']]))}${LINE('Turn', SEL('orient', o.orient, [['auto', 'To suit each page'], ['portrait', 'Portrait'], ['landscape', 'Landscape']]))}</div>
+          <div class="ptwo pcustom">${LINE('Width', NUM('paperW', mm(o.paperW!), 20, 2000, 1, 'mm', 'Paper width'))}${LINE('Height', NUM('paperH', mm(o.paperH!), 20, 5000, 1, 'mm', 'Paper height'))}</div>
+          ${LINE('Margins', NUM('margin', mm(o.margin ?? MARGIN), 0, 50, 0.5, 'mm', 'Margins'))}
+        </fieldset>
+        <fieldset><legend>On the paper</legend>
+          ${LINE('Print', SEL('marks', o.marks ? 'yes' : 'no', [['yes', 'Document and markups'], ['no', 'Document only (form fields still print)']]))}
+          <div class="pflags">${job.colored ? CHK('white', o.white, 'White paper (no page colour)') : ''}${CHK('cutGuides', o.cutGuides, 'Cutting guides')}${CHK('borders', o.borders, 'Borders')}</div>
+          ${LINE('Header', `<input name="header" placeholder="Example: {file} · {date}" autocomplete="off">`)}
+          ${LINE('Footer', `<input name="footer" placeholder="Example: Sheet {sheet} of {sheets}" autocomplete="off">`)}
+          ${LINE('Watermark', `<input name="watermark" placeholder="Example: CONFIDENTIAL" autocomplete="off">`)}
+        </fieldset>
+        <fieldset><legend>Quality</legend>
+          ${LINE('Quality', SEL('quality', o.quality!, [['draft', 'Draft'], ['normal', 'Normal'], ['high', 'High']]))}
+          <p class="hint pqhint"></p>
+        </fieldset>
+      </div>
+      <div class="pside">
         <div class="pprev">
-          <div class="pinfo"><span>Document: <b class="pdoc"></b></span><span>Paper: <b class="ppaper"></b></span></div>
-          <div class="pstage"><div class="psheet"></div></div>
+          <div class="pinfo"><span>Document <b class="pdoc"></b></span><span>Paper <b class="ppaper"></b></span></div>
+          <div class="pstage"><div class="psheet"><img alt=""><div class="parea" hidden></div></div><span class="pwait" hidden>Drawing…</span></div>
           <div class="pnav"><button type="button" class="iconbtn press" data-p="prev" aria-label="Previous sheet"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
             <span class="pcount" aria-live="polite"></span>
             <button type="button" class="iconbtn press" data-p="next" aria-label="Next sheet"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
         </div>
+        <section class="pdoctor" aria-label="Print Doctor"><div class="phead"><h3>Print Doctor</h3><button type="button" class="linkbtn" data-check>Check again</button></div><ul class="pfind"><li class="hint">Checking the pages…</li></ul></section>
+        <section class="pest" aria-label="Paper and ink estimate"><div class="phead"><h3>Paper and ink</h3><button type="button" class="linkbtn" data-prices aria-expanded="false">Prices</button></div>
+          <div class="pnums"></div>
+          <div class="pprices" hidden></div>
+          <p class="hint">Ink is measured from the sheets and set against the cartridge's rated pages (ISO, 5% a page). Real use varies with the printer and its settings.</p>
+        </section>
       </div>
-      <p class="hint">The printer, copies and two-sided printing are chosen in the next window.</p>
-      <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press" data-go>Print</button></div>
-    </form>`;
-    document.body.append(wrap);
-    const form = wrap.querySelector<HTMLFormElement>('form')!;
-    const el = <T extends HTMLElement>(n: string) => form.elements.namedItem(n) as unknown as T;
-    const range = el<HTMLInputElement>('range'), stage = wrap.querySelector<HTMLElement>('.pstage')!, sheetEl = wrap.querySelector<HTMLElement>('.psheet')!;
-    let sheets: Sheet[] = [], at = 0, bad = '';
-    const thumbs = new Map<number, string>();
+    </div>
+    <div class="row pfoot">
+      <select name="preset" aria-label="Saved settings"><option value="">Saved settings…</option>${presets().map(p => opt(p.name, p.name, false)).join('')}<option value="+">Save these settings…</option></select>
+      ${native ? '<button type="button" class="secondary press" data-queue>Queue</button>' : ''}
+      <span class="grow"></span>
+      <button type="button" class="secondary press" data-save>Save as PDF</button>
+      <button type="button" class="secondary press" data-x>Cancel</button><button class="primary press" data-go>Print</button>
+    </div>
+  </form>`;
+  document.body.append(wrap);
+  const form = wrap.querySelector<HTMLFormElement>('form')!;
+  const $ = <T extends Element = HTMLElement>(s: string) => wrap.querySelector<T>(s)!;
+  const field = <T extends HTMLElement = HTMLInputElement>(n: string) => form.elements.namedItem(n) as unknown as T | null;
+  const val = (n: string) => (field<HTMLInputElement>(n)?.value ?? '');
+  const on = (n: string) => !!field<HTMLInputElement>(n)?.checked;
+  const radio = (n: string) => (form.querySelector<HTMLInputElement>(`input[name="${n}"]:checked`)?.value ?? '');
+  const num = (n: string, d: number, lo: number, hi: number) => { const v = Number(val(n)); return Number.isFinite(v) && val(n) !== '' ? Math.max(lo, Math.min(hi, v)) : d; };
 
-    const radio = (n: string) => (form.querySelector<HTMLInputElement>(`input[name="${n}"]:checked`)?.value ?? '');
-    const read = () => {
-      o.which = radio('which') as Which; o.range = range.value; o.subset = el<HTMLSelectElement>('subset').value as Subset; o.reverse = el<HTMLInputElement>('reverse').checked;
-      o.handling = radio('handling') as Handling; o.sizing = radio('sizing') as Sizing; o.scale = Math.max(10, Math.min(400, Number(el<HTMLInputElement>('scale').value) || 100));
-      o.perSheet = o.handling === 'multi' ? Number(el<HTMLSelectElement>('perSheet').value) : 1; o.paper = el<HTMLSelectElement>('paper').value as Paper; o.orient = el<HTMLSelectElement>('orient').value as Orient;
-      o.gray = el<HTMLInputElement>('gray').checked; o.marks = el<HTMLSelectElement>('marks').value === 'yes'; o.white = !!(form.elements.namedItem('white') as HTMLInputElement | null)?.checked;
+  let sheets: Sheet[] = [], pages: number[] = [], at = 0, bad = '';
+  let printerInfo: NativePrinter | undefined = list?.find(p => p.name === o.printer);
+
+  const read = () => {
+    o.handling = radio('handling') as Handling;
+    o.which = radio('which') as PrintOpts['which']; o.range = val('range'); o.subset = val('subset') as PrintOpts['subset']; o.reverse = on('reverse');
+    o.sizing = (radio('sizing') || 'fit') as PrintOpts['sizing'];
+    o.scale = o.handling === 'tile' ? num('tileScale', 200, 25, 1000) : num('scale', 100, 10, 400);
+    o.perSheet = o.handling === 'handout' ? Number(val('perHandout')) : Number(val('perMulti'));
+    o.gutter = num('gutter', 0, 0, 40) * MM; o.signature = Number(val('signature')) || 0; o.rightBind = on('rightBind');
+    o.overlap = num('overlap', 6.35, 0, 30) * MM; o.assembly = on('assembly'); o.tileLabels = on('tileLabels');
+    o.noteLines = on('noteLines'); o.slideNumbers = on('slideNumbers');
+    o.photo = val('photo') as PrintOpts['photo']; o.photoFill = on('photoFill');
+    o.label = val('label') as PrintOpts['label']; o.labelRun = val('labelRun') as PrintOpts['labelRun']; o.labelSkip = num('labelSkip', 0, 0, 79);
+    o.scaleFrom = num('scaleFrom', 1, 1, 100000); o.scaleTo = num('scaleTo', 1, 1, 100000); o.ruler = on('ruler');
+    o.paper = val('paper') as Paper; o.orient = val('orient') as PrintOpts['orient'];
+    o.paperW = num('paperW', 215.9, 20, 2000) * MM; o.paperH = num('paperH', 279.4, 20, 5000) * MM; o.margin = num('margin', 6.35, 0, 50) * MM;
+    o.marks = val('marks') === 'yes'; o.white = on('white'); o.cutGuides = on('cutGuides'); o.borders = on('borders');
+    o.header = val('header'); o.footer = val('footer'); o.watermark = val('watermark');
+    o.quality = val('quality') as PrintOpts['quality'];
+    o.copies = num('copies', 1, 1, 999); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
+    if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); }
+    if (!on('part') || !['scale', 'engineering'].includes(o.handling)) o.area = null;
+  };
+  /** Puts settings back into the controls (a preset, or a Print Doctor fix). */
+  const write = (x: Partial<PrintOpts>) => {
+    const set = (n: string, v: string | number | boolean | undefined) => {
+      if (v === undefined) return;
+      const els = form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[name="${n}"]`);
+      els.forEach(e => {
+        if (e instanceof HTMLInputElement && e.type === 'radio') e.checked = e.value === String(v);
+        else if (e instanceof HTMLInputElement && e.type === 'checkbox') e.checked = !!v;
+        else e.value = String(v);
+      });
     };
-    const inches = (pt: { w: number; h: number }) => `${(pt.w / 72).toFixed(1)} × ${(pt.h / 72).toFixed(1)} in`;
-    const draw = async () => {
-      const sh = sheets[at];
-      wrap.querySelector('.pcount')!.textContent = bad || (sheets.length ? `Sheet ${at + 1} of ${sheets.length}` : '');
-      if (sh) wrap.querySelector('.ppaper')!.textContent = inches(sh);
-      (wrap.querySelector('[data-p="prev"]') as HTMLButtonElement).disabled = at <= 0;
-      (wrap.querySelector('[data-p="next"]') as HTMLButtonElement).disabled = at >= sheets.length - 1;
-      if (!sh) { sheetEl.innerHTML = ''; sheetEl.style.width = sheetEl.style.height = '0'; return; }
-      // the sheet as large as the preview allows, in its own proportions
-      const k = Math.min((stage.clientWidth - 32) / sh.w, (stage.clientHeight - 32) / sh.h);
-      sheetEl.style.width = `${sh.w * k}px`; sheetEl.style.height = `${sh.h * k}px`;
-      sheetEl.innerHTML = sh.cells.map(c => cellHtml(sh, c, thumbs.get(c.i) ?? '', o.gray)).join('');
-      const want = at;
-      for (const [j, c] of sh.cells.entries()) {
-        if (thumbs.has(c.i)) continue;
-        const url = await renderer.page(docId, c.i, Math.min(1, (c.w * k * devicePixelRatio) / (sizes[c.i].w * 96 / 72))).catch(() => '');
-        thumbs.set(c.i, url);
-        if (at !== want) return;
-        const img = sheetEl.querySelectorAll('img')[j]; if (img) img.src = url;
-      }
+    set('handling', x.handling); set('sizing', x.sizing);
+    if (x.scale !== undefined) { set('scale', x.scale); set('tileScale', x.scale); }
+    if (x.perSheet !== undefined) { set('perMulti', x.perSheet); set('perHandout', x.perSheet); }
+    if (x.gutter !== undefined) set('gutter', mm(x.gutter)); set('signature', x.signature); set('rightBind', x.rightBind);
+    if (x.overlap !== undefined) set('overlap', mm(x.overlap)); set('assembly', x.assembly); set('tileLabels', x.tileLabels);
+    set('noteLines', x.noteLines); set('slideNumbers', x.slideNumbers); set('photo', x.photo); set('photoFill', x.photoFill);
+    set('label', x.label); set('labelRun', x.labelRun); set('scaleFrom', x.scaleFrom); set('scaleTo', x.scaleTo); set('ruler', x.ruler);
+    set('paper', x.paper); set('orient', x.orient);
+    if (x.margin !== undefined) set('margin', mm(x.margin));
+    if (x.marks !== undefined) set('marks', x.marks ? 'yes' : 'no');
+    set('white', x.white); set('cutGuides', x.cutGuides); set('borders', x.borders);
+    set('quality', x.quality); set('duplex', x.duplex); set('collate', x.collate); set('gray', x.gray);
+    if (x.printer && list?.some(p => p.name === x.printer)) set('printer', x.printer);
+    if (x.skip) o.skip = x.skip;
+  };
+
+  // ---------------------------------------------------------------- the print-ready PDF, kept between previews
+  const { printSource, buildPrintPdf } = await import('../print/build');
+  const sources = new Map<string, Promise<PDFDocument>>();
+  let colourless: Uint8Array | null = null;
+  const sourceFor = async () => {
+    let bytes = job.bytes;
+    if (o.white && job.colored) { if (!colourless) { const pc = await import('../core/page-color'); colourless = await pc.withPageColor(job.bytes, null); } bytes = colourless; }
+    const key = `${o.marks}|${o.white && job.colored}`;
+    // every page is prepared once; a source is read for the whole document so any sheet can be built from it
+    if (!sources.has(key)) sources.set(key, printSource(bytes, [...Array(total).keys()], o.marks));
+    return sources.get(key)!;
+  };
+  const optsKey = () => JSON.stringify({ ...o, copies: 0, duplex: 0, collate: 0, printer: 0, quality: 0, gray: 0 });
+  let full: { key: string; pdf: Promise<Uint8Array> } | null = null;
+  const fullPdf = () => {
+    const key = optsKey();
+    if (!full || full.key !== key) full = { key, pdf: sourceFor().then(src => buildPrintPdf(src, sheets, o, { name: job.name })) };
+    return full.pdf;
+  };
+
+  // ---------------------------------------------------------------- preview
+  const stage = $('.pstage'), sheetEl = $('.psheet'), img = $<HTMLImageElement>('.psheet img'), areaEl = $('.parea');
+  const urls = new Map<string, string>();
+  let drawn = 0;
+  const inches = (pt: { w: number; h: number }) => `${mm(pt.w)} × ${mm(pt.h)} mm`;
+  const showArea = () => {
+    const pick = on('part') && ['scale', 'engineering'].includes(o.handling);
+    $('.parthint').hidden = !pick || !!o.area;
+    $('[data-area]').hidden = !pick || !o.area;
+    sheetEl.classList.toggle('picking', pick && !o.area);
+  };
+  const draw = async () => {
+    const me = ++drawn, sh = sheets[at];
+    $('.pcount').textContent = bad || (sheets.length ? `Sheet ${at + 1} of ${sheets.length}` : '');
+    ($('[data-p="prev"]') as HTMLButtonElement).disabled = at <= 0;
+    ($('[data-p="next"]') as HTMLButtonElement).disabled = at >= sheets.length - 1;
+    showArea();
+    if (!sh) { img.removeAttribute('src'); sheetEl.style.width = sheetEl.style.height = '0'; return; }
+    $('.ppaper').textContent = inches(sh);
+    const k = Math.min((stage.clientWidth - 32) / sh.w, (stage.clientHeight - 32) / sh.h);
+    sheetEl.style.width = `${sh.w * k}px`; sheetEl.style.height = `${sh.h * k}px`;
+    sheetEl.dataset.k = String(k);
+    const key = `${optsKey()}#${at}`;
+    let url = urls.get(key);
+    if (!url) {
+      $('.pwait').hidden = false;
+      try {
+        const src = await sourceFor();
+        if (me !== drawn) return;
+        const one = await buildPrintPdf(src, sheets, o, { name: job.name }, [at]);
+        if (me !== drawn) return;
+        url = await renderer.withDoc(one, async (e, d) => URL.createObjectURL(await e.renderPage(d, d.pages[0], { scaleFactor: Math.min(2, k * devicePixelRatio), withAnnotations: false }).toPromise() as Blob));
+        urls.set(key, url);
+        while (urls.size > 24) { const [k0, u0] = urls.entries().next().value as [string, string]; urls.delete(k0); URL.revokeObjectURL(u0); }
+      } catch (e) { if (me === drawn) $('.pcount').textContent = `The preview could not be drawn: ${(e as Error).message}`; return; }
+      finally { if (me === drawn) $('.pwait').hidden = true; }
+    }
+    if (me !== drawn) return;
+    img.src = url;
+    img.style.filter = o.gray ? 'grayscale(1)' : '';
+  };
+
+  // ---------------------------------------------------------------- estimate (paper counted, ink measured)
+  const { loadPrices, savePrices, coverageOf, estimate } = await import('../print/ink');
+  let prices: InkPrices = loadPrices();
+  let cover: { key: string; list: Coverage[] } | null = null, coverRun = 0;
+  const money = (n: number) => `${n < 10 ? n.toFixed(2) : n.toFixed(0)} ${prices.currency}`;
+  /** Paper, ink and cost drawn as bars: what the job uses, which colours, how much of a cartridge, and which sheets
+   *  take the most ink (a sheet's bar opens it in the preview). */
+  const showEstimate = async () => {
+    const use = paperUse(sheets.length, o), box = $('.pnums');
+    const single = use.sides, most = Math.max(single, use.paper, 1);
+    const bar = (label: string, n: number, cls: string, note = '') => `<div class="gbar"><span class="glabel">${esc(label)}</span><span class="gtrack"><i class="${cls}" style="width:${(n / most) * 100}%"></i></span><span class="gval">${n}${note}</span></div>`;
+    const paper = `<div class="gpart"><h4>Paper</h4>${bar('This job', use.paper, 'gpaper', use.paper === 1 ? ' sheet' : ' sheets')}${use.saved ? bar('One-sided', single, 'gghost', ' sheets') : ''}${use.saved ? `<p class="gsave">Two-sided saves ${use.saved} sheet${use.saved === 1 ? '' : 's'}.</p>` : ''}</div>`;
+    const key = `${optsKey()}|${o.gray}`;
+    if (!sheets.length) { box.innerHTML = ''; return; }
+    if (cover?.key !== key) {
+      box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">${sheets.length > 400 ? 'Too many sheets to measure.' : 'Measuring the sheets…'}</p></div>`;
+      if (sheets.length > 400) return;
+      const me = ++coverRun;
+      try {
+        const pdf = await fullPdf();
+        if (me !== coverRun) return;
+        // each sheet drawn about 18 dpi: enough to measure how much of it is ink
+        const list2 = await renderer.withDoc(pdf, async (e, d) => { const out: Coverage[] = []; for (let i = 0; i < d.pages.length; i++) { const px = await renderer.pixels(e, d, i, 0.25); out.push(coverageOf(px.data, o.gray)); if (me !== coverRun) break; } return out; });
+        if (me !== coverRun) return;
+        cover = { key, list: list2 };
+      } catch { box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">Could not be measured.</p></div>`; return; }
+    }
+    const est = estimate(cover!.list, o.copies ?? 1, use.paper, prices);
+    const pct = (v: number) => `${v * 100 < 10 ? (v * 100).toFixed(1) : Math.round(v * 100)}%`;
+    // ink bars are drawn against the busiest colour (at least 20%), so light jobs still show their shape
+    const chans: [string, string, number][] = o.gray ? [['Black', 'gk', est.avg.k]] : [['Black', 'gk', est.avg.k], ['Cyan', 'gc', est.avg.c], ['Magenta', 'gm', est.avg.m], ['Yellow', 'gy', est.avg.y]];
+    const top = Math.max(0.2, ...chans.map(c => c[2]));
+    const ink = `<div class="gpart"><h4>Ink on an average side</h4>${chans.map(([l, c, v]) => `<div class="gbar"><span class="glabel">${l}</span><span class="gtrack"><i class="${c}" style="width:${(v / top) * 100}%"></i></span><span class="gval">${pct(v)}</span></div>`).join('')}</div>`;
+    const gauge = (label: string, pages: number, rated: number, cls: string) => {
+      const share = pages / Math.max(1, rated);
+      return `<div class="ggauge"><div class="gline"><span>${label}</span><span class="gval">${pct(share)} of one</span></div><span class="gtrack tall"><i class="${cls}" style="width:${Math.min(100, share * 100)}%"></i></span><span class="hint">${pages < 10 ? pages.toFixed(1) : Math.round(pages)} of its ${rated.toLocaleString()} rated pages</span></div>`;
     };
-    const update = () => {
-      read();
-      range.classList.toggle('off', o.which !== 'custom');
-      el<HTMLSelectElement>('subset').disabled = o.which === 'current';
-      el<HTMLInputElement>('scale').disabled = o.sizing !== 'custom';
-      wrap.querySelectorAll<HTMLElement>('.ph').forEach(p => { p.hidden = p.dataset.h !== o.handling; });
-      range.setCustomValidity('');
-      try { bad = ''; sheets = layoutSheets(sizes, chosenPages(o, total, state.currentPage), o); }
-      catch (e) { bad = (e as Error).message; sheets = []; range.setCustomValidity(bad); }
-      at = Math.min(at, Math.max(0, sheets.length - 1));
-      const firstPage = sheets[0]?.cells[0] ? sizes[sheets[0].cells[0].i] : sizes[state.currentPage];
-      wrap.querySelector('.pdoc')!.textContent = firstPage ? inches(firstPage) : '';
-      wrap.querySelector('.ppaper')!.textContent = sheets[at] ? inches(sheets[at]) : '';
-      (wrap.querySelector('[data-go]') as HTMLButtonElement).textContent = sheets.length ? `Print ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}` : 'Print';
-      void draw();
-    };
-    form.addEventListener('input', update);
-    form.addEventListener('change', update);
-    wrap.querySelector('[data-p="prev"]')!.addEventListener('click', () => { if (at > 0) { at--; void draw(); } });
-    wrap.querySelector('[data-p="next"]')!.addEventListener('click', () => { if (at < sheets.length - 1) { at++; void draw(); } });
-    const done = (v: PrintOpts | null) => { wrap.remove(); removeEventListener('keydown', keys, true); resolve(v); };
-    const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
-    addEventListener('keydown', keys, true);
-    wrap.querySelector('[data-x]')!.addEventListener('click', () => done(null));
-    wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(null); });
-    form.addEventListener('submit', e => {
-      e.preventDefault(); update();
-      if (bad || !sheets.length) { range.reportValidity(); return; }
-      remember(o); done({ ...o });
-    });
-    update();
-    form.querySelector<HTMLInputElement>('input[name="which"]:checked')?.focus();
-    range.addEventListener('focus', () => { (form.querySelector('input[name="which"][value="custom"]') as HTMLInputElement).checked = true; update(); });
+    const carts = `<div class="gpart"><h4>Cartridges</h4>${gauge('Black', est.blackPages, prices.blackYield, 'gk')}${o.gray ? '' : gauge('Colour', est.colourPages, prices.colourYield, 'gcmy')}</div>`;
+    const totals = cover!.list.map(c => c.k + c.c + c.m + c.y), peak = Math.max(0.01, ...totals);
+    const sheetsBar = totals.length > 1 ? `<div class="gpart"><h4>Ink by sheet</h4><div class="pinkcols" role="list">${totals.slice(0, 120).map((t, i) => `<button type="button" role="listitem" class="gcol${i === at ? ' on' : ''}" data-sheet="${i}" title="Sheet ${i + 1}: ${pct(t)} covered" aria-label="Sheet ${i + 1}, ${pct(t)} covered"><i style="height:${Math.max(4, (t / peak) * 100)}%"></i></button>`).join('')}</div>${totals.length > 120 ? `<p class="hint">First 120 of ${totals.length} sheets.</p>` : ''}</div>` : '';
+    const cost = `<div class="gcost"><b>${money(est.total)}</b><span>estimated · ink ${money(est.blackCost + est.colourCost)} · paper ${money(est.paperCost)}${(o.copies ?? 1) > 1 ? ` · ${o.copies} copies` : ''}</span></div>`;
+    box.innerHTML = cost + `<div class="ggrid">${paper}${carts}${ink}${sheetsBar}</div>`;
+  };
+  $('.pnums').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (b) { at = Number(b.dataset.sheet); void draw(); $('.pnums').querySelectorAll('.gcol').forEach((x, i) => x.classList.toggle('on', i === at)); } });
+  const pricesEl = $('.pprices');
+  const showPrices = () => {
+    pricesEl.innerHTML = `<div class="ptwo">${LINE('Black cartridge', NUM('blackPrice', prices.blackPrice, 0, 1000, 0.01, prices.currency, 'Black cartridge price'))}${LINE('Rated pages', NUM('blackYield', prices.blackYield, 1, 100000, 1, '', 'Black cartridge pages'))}</div>
+      <div class="ptwo">${LINE('Colour cartridge', NUM('colourPrice', prices.colourPrice, 0, 1000, 0.01, prices.currency, 'Colour cartridge price'))}${LINE('Rated pages', NUM('colourYield', prices.colourYield, 1, 100000, 1, '', 'Colour cartridge pages'))}</div>
+      <div class="ptwo">${LINE('Paper, a sheet', NUM('paperPrice', prices.paperPrice, 0, 10, 0.001, prices.currency, 'Paper price a sheet'))}${LINE('Currency', `<input name="currency" value="${esc(prices.currency)}" maxlength="6" aria-label="Currency">`)}</div>
+      <p class="hint">The rated pages are on the cartridge box or the maker's site (for example "Approx. 1,000 pages").</p>`;
+  };
+  pricesEl.addEventListener('input', () => {
+    const n = (k: string, d: number) => { const v = Number(pricesEl.querySelector<HTMLInputElement>(`[name="${k}"]`)?.value); return Number.isFinite(v) && v >= 0 ? v : d; };
+    prices = { blackPrice: n('blackPrice', prices.blackPrice), blackYield: Math.max(1, n('blackYield', prices.blackYield)), colourPrice: n('colourPrice', prices.colourPrice), colourYield: Math.max(1, n('colourYield', prices.colourYield)), paperPrice: n('paperPrice', prices.paperPrice), currency: (pricesEl.querySelector<HTMLInputElement>('[name="currency"]')?.value.trim() || prices.currency).slice(0, 6) };
+    savePrices(prices); void showEstimate();
   });
+  $('[data-prices]').addEventListener('click', e => { const b = e.currentTarget as HTMLElement; const open = pricesEl.hidden; pricesEl.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (open) showPrices(); });
+
+  // ---------------------------------------------------------------- Print Doctor
+  let checkRun = 0;
+  const fixes = new Map<string, Finding['fix']>();
+  const check = async () => {
+    const me = ++checkRun, ul = $('.pfind');
+    if (!sheets.length) { ul.innerHTML = `<li class="hint">${esc(bad || 'Nothing to check.')}</li>`; return; }
+    if (pages.length > 300) { ul.innerHTML = '<li class="hint">Long jobs are checked on request: press Check again.</li>'; return; }
+    ul.innerHTML = '<li class="hint">Checking the pages…</li>';
+    try {
+      const { examine } = await import('../print/doctor');
+      const found = await examine({ bytes: job.bytes, sizes: job.sizes, pages, sheets, o, colored: job.colored, renderer }, (d, n) => { if (me === checkRun && n > 10) ul.innerHTML = `<li class="hint">Checking page ${d} of ${n}…</li>`; });
+      if (me !== checkRun) return;
+      fixes.clear();
+      ul.innerHTML = found.map(f => { if (f.fix) fixes.set(f.id, f.fix); return `<li class="pf ${f.level}"><span class="pdot" aria-hidden="true"></span><div><b>${esc(f.title)}</b>${f.detail ? `<span>${esc(f.detail)}</span>` : ''}</div>${f.fix ? `<button type="button" class="secondary press sm" data-fix="${esc(f.id)}">${esc(f.fix.label)}</button>` : ''}${f.pages?.length ? `<button type="button" class="linkbtn" data-see="${f.pages[0]}">See</button>` : ''}</li>`; }).join('');
+      const warns = found.filter(f => f.level === 'warn').length, notes = found.filter(f => f.level === 'note').length, oks = found.length - warns - notes;
+      $('.pdoctor h3').textContent = warns ? `Print Doctor · ${warns} to look at` : 'Print Doctor · ready';
+      // the check at a glance: problems, things to know, all right
+      const n = Math.max(1, found.length);
+      $('.pdoctor .psum')?.remove();
+      $('.pdoctor .phead').insertAdjacentHTML('afterend', `<div class="psum"><span class="psplit" aria-hidden="true">${warns ? `<i class="w" style="width:${(warns / n) * 100}%"></i>` : ''}${notes ? `<i class="n" style="width:${(notes / n) * 100}%"></i>` : ''}${oks ? `<i class="o" style="width:${(oks / n) * 100}%"></i>` : ''}</span><span class="pkey">${warns ? `<span><i class="w"></i>${warns} to fix</span>` : ''}${notes ? `<span><i class="n"></i>${notes} to know</span>` : ''}<span><i class="o"></i>${oks} fine</span></span></div>`);
+    } catch (e) { if (me === checkRun) ul.innerHTML = `<li class="hint">The check could not finish: ${esc((e as Error).message)}</li>`; }
+  };
+  $('.pfind').addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    const fix = t.closest<HTMLElement>('[data-fix]');
+    if (fix) { const f = fixes.get(fix.dataset.fix!); if (f) { const next = f.apply({ ...o }); write(next); o.skip = next.skip ?? o.skip; update(); void check(); } return; }
+    const see = t.closest<HTMLElement>('[data-see]');
+    if (see) { const i = Number(see.dataset.see); const k = sheets.findIndex(s => s.cells.some(c => c.i === i)); if (k >= 0) { at = k; void draw(); } }
+  });
+  $('[data-check]').addEventListener('click', () => { void check(); });
+
+  // ---------------------------------------------------------------- picking part of a page
+  let dragFrom: { x: number; y: number } | null = null;
+  sheetEl.addEventListener('pointerdown', e => {
+    if (!sheetEl.classList.contains('picking')) return;
+    const r = sheetEl.getBoundingClientRect(); dragFrom = { x: e.clientX - r.left, y: e.clientY - r.top };
+    sheetEl.setPointerCapture(e.pointerId); areaEl.hidden = false; Object.assign(areaEl.style, { left: `${dragFrom.x}px`, top: `${dragFrom.y}px`, width: '0', height: '0' });
+  });
+  sheetEl.addEventListener('pointermove', e => {
+    if (!dragFrom) return;
+    const r = sheetEl.getBoundingClientRect(), x = Math.max(0, Math.min(r.width, e.clientX - r.left)), y = Math.max(0, Math.min(r.height, e.clientY - r.top));
+    Object.assign(areaEl.style, { left: `${Math.min(x, dragFrom.x)}px`, top: `${Math.min(y, dragFrom.y)}px`, width: `${Math.abs(x - dragFrom.x)}px`, height: `${Math.abs(y - dragFrom.y)}px` });
+  });
+  sheetEl.addEventListener('pointerup', () => {
+    if (!dragFrom) return;
+    dragFrom = null; areaEl.hidden = true;
+    const k = Number(sheetEl.dataset.k) || 1, c = sheets[at]?.cells[0];
+    if (!c) return;
+    // from the preview's pixels to the page's points
+    const s = c.w / job.sizes[c.i].w;
+    const x = (parseFloat(areaEl.style.left) / k - c.x) / s, y = (parseFloat(areaEl.style.top) / k - c.y) / s, w = parseFloat(areaEl.style.width) / k / s, h = parseFloat(areaEl.style.height) / k / s;
+    if (w < 9 || h < 9) return;
+    const P = job.sizes[c.i];
+    const x0 = Math.max(0, x), y0 = Math.max(0, y);
+    o.area = { x: x0, y: y0, w: Math.min(P.w - x0, w), h: Math.min(P.h - y0, h) };
+    update();
+  });
+  $('[data-area]').addEventListener('click', () => { o.area = null; update(); });
+
+  // ---------------------------------------------------------------- printer details and the queue
+  const showCaps = () => {
+    const caps = $('.pcaps');
+    if (!caps || !printerInfo) return;
+    const two = field<HTMLSelectElement>('duplex')!;
+    two.disabled = !printerInfo.duplex; if (!printerInfo.duplex) two.value = 'off';
+    const g = field<HTMLInputElement>('gray')!;
+    if (!printerInfo.colour) { g.checked = true; g.disabled = true; } else g.disabled = false;
+    field<HTMLInputElement>('collate')!.disabled = !printerInfo.collate;
+    caps.textContent = [printerInfo.duplex ? '' : 'one-sided only', printerInfo.colour ? '' : 'black and white', printerInfo.jobs ? `${printerInfo.jobs} in its queue` : ''].filter(Boolean).join(' · ');
+  };
+  const qualityHint = () => {
+    $('.pqhint').textContent = native
+      ? 'Text and drawings go to the printer as they are, at its full sharpness; quality sets how pictures are sent when the printer cannot take the PDF directly.'
+      : { draft: 'Draft: 150 dots an inch, quick and light on memory.', normal: 'Normal: 300 dots an inch, sharp text and lines.', high: 'High: 600 dots an inch, for small print, QR codes and fine drawings. Slow on long jobs.' }[o.quality ?? 'normal'];
+  };
+  wrap.querySelector('[data-queue]')?.addEventListener('click', () => { void showQueue(o.printer ?? ''); });
+
+  // ---------------------------------------------------------------- update everything from the controls
+  let checkTimer = 0, estTimer = 0;
+  const update = () => {
+    read();
+    $<HTMLInputElement>('input[name="range"]').classList.toggle('off', o.which !== 'custom');
+    field<HTMLSelectElement>('subset')!.disabled = o.which === 'current';
+    field<HTMLInputElement>('scale')!.disabled = o.sizing !== 'custom';
+    $('.pcustom').hidden = o.paper !== 'custom';
+    $<HTMLFieldSetElement>('.pmode').hidden = false;
+    wrap.querySelectorAll<HTMLElement>('.ph').forEach(p => { p.hidden = !p.dataset.h!.split(' ').includes(o.handling); });
+    // labels bring their own paper; photos and posters choose theirs
+    field<HTMLSelectElement>('paper')!.disabled = o.handling === 'labels';
+    const range = field<HTMLInputElement>('range')!;
+    range.setCustomValidity('');
+    try { bad = ''; pages = chosenPages(o, total, job.current); sheets = layoutSheets(job.sizes, pages, o); }
+    catch (e) { bad = (e as Error).message; sheets = []; pages = []; range.setCustomValidity(bad); }
+    at = Math.min(at, Math.max(0, sheets.length - 1));
+    const skipped = $('.pskipped');
+    skipped.hidden = !o.skip?.length;
+    if (o.skip?.length) skipped.innerHTML = `Leaving out page ${o.skip.map(i => i + 1).join(', ')} (Print Doctor). <button type="button" class="linkbtn" data-unskip>Put them back</button>`;
+    const first = sheets[0]?.cells[0] ? job.sizes[sheets[0].cells[0].i] : job.sizes[job.current];
+    $('.pdoc').textContent = first ? inches(first) : '';
+    const use = paperUse(sheets.length, o);
+    ($('[data-go]') as HTMLButtonElement).textContent = sheets.length ? `Print ${use.paper} sheet${use.paper === 1 ? '' : 's'}` : 'Print';
+    showCaps(); qualityHint();
+    void draw();
+    clearTimeout(estTimer); estTimer = window.setTimeout(() => void showEstimate(), 500);
+  };
+  const changed = (e: Event) => {
+    const n = (e.target as HTMLInputElement).name;
+    if (['blackPrice', 'blackYield', 'colourPrice', 'colourYield', 'paperPrice', 'currency'].includes(n)) return;
+    if (n === 'preset') return;
+    update();
+    // what the checks depend on: the pages and how they sit on the paper (not copies, printer or text marks)
+    if (!['copies', 'duplex', 'collate', 'printer', 'header', 'footer', 'watermark', 'quality'].includes(n)) { clearTimeout(checkTimer); checkTimer = window.setTimeout(() => void check(), 900); }
+  };
+  form.addEventListener('input', changed);
+  form.addEventListener('change', changed);
+  wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-unskip]')) { o.skip = []; update(); void check(); } });
+  $('[data-p="prev"]').addEventListener('click', () => { if (at > 0) { at--; void draw(); } });
+  $('[data-p="next"]').addEventListener('click', () => { if (at < sheets.length - 1) { at++; void draw(); } });
+  field<HTMLInputElement>('range')!.addEventListener('focus', () => { (form.querySelector('input[name="which"][value="custom"]') as HTMLInputElement).checked = true; update(); });
+
+  // presets
+  const presetSel = field<HTMLSelectElement>('preset')!;
+  presetSel.addEventListener('change', async () => {
+    const v = presetSel.value; presetSel.value = '';
+    const P = await import('../print/presets');
+    if (v === '+') {
+      const name = prompt('Name for these settings', o.handling === 'scale' ? 'My settings' : (MODES.find(m => m[0] === o.handling)?.[1] ?? 'My settings'));
+      if (!name) return;
+      try { P.savePreset(name, o, native ? o.printer : undefined); presetSel.querySelector('option[value="+"]')!.insertAdjacentHTML('beforebegin', opt(name.trim(), name.trim(), false)); toast(`Saved "${name.trim()}".`); }
+      catch (e) { toast((e as Error).message, 'bad'); }
+      return;
+    }
+    const p = P.presets().find(x => x.name === v);
+    if (!p) return;
+    write({ ...p.opts, printer: p.printer });
+    update(); void check();
+  });
+
+  // ---------------------------------------------------------------- finishing
+  const rid = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); };
+  const done = () => { checkRun++; coverRun++; drawn++; wrap.remove(); removeEventListener('keydown', keys, true); rid(); };
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.pqueue')) { e.preventDefault(); done(); } };
+  addEventListener('keydown', keys, true);
+  $('[data-x]').addEventListener('click', done);
+  wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(); });
+  const stem = job.name.replace(/\.pdf$/i, '');
+  $('[data-save]').addEventListener('click', async () => {
+    update();
+    if (bad || !sheets.length) { field<HTMLInputElement>('range')!.reportValidity(); return; }
+    const b = $('[data-save]') as HTMLButtonElement; b.disabled = true;
+    try {
+      const pdf = await fullPdf(), name = `${stem} (print layout).pdf`;
+      if (isTauri()) { const { saveAsPath } = await import('./native'); const p = await saveAsPath(name, pdf); if (p) toast('Print layout saved.'); }
+      else { download(name, pdf); toast('Print layout saved.'); }
+      if (o.gray) toast('The saved layout keeps its colours: grayscale is applied when printing.');
+    } catch (e) { toast(`Not saved: ${(e as Error).message}`, 'bad'); }
+    finally { b.disabled = false; }
+  });
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); update();
+    if (bad || !sheets.length) { field<HTMLInputElement>('range')!.reportValidity(); return; }
+    remember(o);
+    const go = $('[data-go]') as HTMLButtonElement; go.disabled = true; go.textContent = 'Preparing…';
+    try {
+      const pdf = await fullPdf();
+      if (native && o.printer) {
+        const { printPdf } = await import('../print/native');
+        const msg = await printPdf(pdf, { printer: o.printer, copies: o.copies ?? 1, duplex: o.duplex ?? 'off', collate: !!o.collate, gray: !!o.gray, name: job.name });
+        done(); toast(`${msg} ${use()}`, 'ok', { label: 'Queue', run: () => void showQueue(o.printer ?? '') });
+        return;
+      }
+      done();
+      await rasterPrint(pdf, sheets, o);
+    } catch (err) {
+      go.disabled = false; update();
+      // the Windows path failed: offer the system print window instead of giving up
+      if (native && confirm(`${String((err as Error).message ?? err)}\n\nPrint through the Windows print window instead?`)) { const pdf = await fullPdf(); done(); await rasterPrint(pdf, sheets, o); return; }
+      toast(`Could not print: ${String((err as Error).message ?? err)}`, 'bad');
+    }
+  });
+  const use = () => { const u = paperUse(sheets.length, o); return `${u.paper} sheet${u.paper === 1 ? '' : 's'} of paper.`; };
+
+  update();
+  void check();
+  form.querySelector<HTMLInputElement>('input[name="handling"]:checked')?.focus();
 }
 
-/** Draws the chosen pages at print resolution and opens the system print window. */
-async function printWith(id: string, o: PrintOpts, sizes: { w: number; h: number }[]) {
-  let bytes = controller.current(id).bytes;
-  if (o.white) { const pc = await import('../core/page-color'); bytes = await pc.withPageColor(bytes, null); }
-  const pages = chosenPages(o, sizes.length, state.currentPage), sheets = layoutSheets(sizes, pages, o);
-  const want = [...new Set(pages)];
-  if (want.length > 20) toast(`Getting ${want.length} pages ready to print…`);
-  // about 150 dpi at the size each page prints; long jobs a little less, so they do not run out of memory
-  const dpi = want.length > 150 ? 110 : want.length > 60 ? 130 : 150;
-  const printed = new Map<number, number>(); /* page -> its largest printed scale */
-  for (const sh of sheets) for (const c of sh.cells) printed.set(c.i, Math.max(printed.get(c.i) ?? 0, c.w / sizes[c.i].w));
-  const urls = new Map<number, string>();
+/** Where the app cannot hand the PDF to a printer itself: each sheet is drawn at the chosen quality and the system
+ *  print window opens. A job too large for that quality asks before it is drawn at less. */
+async function rasterPrint(pdf: Uint8Array, sheets: Sheet[], o: PrintOpts) {
+  let dpi = { draft: 150, normal: 300, high: 600 }[o.quality ?? 'normal'];
+  const megapixels = sheets.reduce((s, sh) => s + (sh.w / 72) * (sh.h / 72) * dpi * dpi, 0) / 1e6;
+  // the pictures are held until the print window has taken them: past about 1.5 billion pixels a webview runs short
+  const LIMIT = 1500;
+  if (megapixels > LIMIT) {
+    const lower = Math.max(110, Math.floor(dpi * Math.sqrt(LIMIT / megapixels) / 10) * 10);
+    if (!confirm(`This job is large for ${dpi} dots an inch. Print it at ${lower} dots an inch instead? Text stays readable; small print and QR codes get softer.\n\nCancel to stop and print fewer pages at a time.`)) return;
+    dpi = lower;
+  }
+  if (sheets.length > 20) toast(`Getting ${sheets.length} sheets ready to print…`);
+  const urls: string[] = [];
   try {
-    await renderer.withDoc(bytes, async (e, doc) => {
-      for (const i of want) {
-        const scale = Math.max(0.5, Math.min(4, (printed.get(i) ?? 1) * dpi / 72));
-        const blob = await e.renderPage(doc, doc.pages[i], { scaleFactor: scale, withAnnotations: o.marks }).toPromise();
-        urls.set(i, URL.createObjectURL(blob as Blob));
+    await renderer.withDoc(pdf, async (e, doc) => {
+      for (let i = 0; i < doc.pages.length; i++) {
+        const blob = await e.renderPage(doc, doc.pages[i], { scaleFactor: dpi / 72, withAnnotations: false }).toPromise();
+        urls.push(URL.createObjectURL(blob as Blob));
       }
     });
-    document.querySelector('.printroot')?.remove();
-    const root = document.createElement('div');
-    root.className = 'printroot';
-    root.setAttribute('aria-hidden', 'true');
-    // one named @page per sheet size, so each sheet goes to the printer at its own size and orientation
-    const names = new Map<string, string>();
-    for (const sh of sheets) { const k = `${sh.w.toFixed(2)}x${sh.h.toFixed(2)}`; if (!names.has(k)) names.set(k, `ps${names.size}`); }
-    const css = [...names].map(([k, n]) => { const [w, h] = k.split('x'); return `@page ${n} { size: ${w}pt ${h}pt; margin: 0; } .psheet.${n} { page: ${n}; width: ${w}pt; height: ${h}pt; }`; }).join('\n');
-    root.innerHTML = `<style>${css}</style>${sheets.map(sh => `<div class="psheet ${names.get(`${sh.w.toFixed(2)}x${sh.h.toFixed(2)}`)}">${sh.cells.map(c => cellHtml(sh, c, urls.get(c.i)!, o.gray)).join('')}</div>`).join('')}`;
-    document.body.append(root);
-    await Promise.all([...root.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
-    const done = () => { root.remove(); urls.forEach(u => URL.revokeObjectURL(u)); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    window.print();
-    // some webviews never send afterprint; clean up once the dialog has had time to take the pages
-    setTimeout(() => { if (root.isConnected) done(); }, 60_000);
   } catch (e) { urls.forEach(u => URL.revokeObjectURL(u)); throw e; }
+  document.querySelector('.printroot')?.remove();
+  const root = document.createElement('div');
+  root.className = 'printroot';
+  root.setAttribute('aria-hidden', 'true');
+  // one named @page per sheet size, so each sheet goes to the printer at its own size and orientation
+  const names = new Map<string, string>();
+  for (const sh of sheets) { const k = `${sh.w.toFixed(2)}x${sh.h.toFixed(2)}`; if (!names.has(k)) names.set(k, `ps${names.size}`); }
+  const css = [...names].map(([k, n]) => { const [w, h] = k.split('x'); return `@page ${n} { size: ${w}pt ${h}pt; margin: 0; } .psheet.${n} { page: ${n}; width: ${w}pt; height: ${h}pt; }`; }).join('\n');
+  root.innerHTML = `<style>${css}</style>${sheets.map((sh, i) => `<div class="psheet ${names.get(`${sh.w.toFixed(2)}x${sh.h.toFixed(2)}`)}"><img src="${urls[i]}" alt="" style="left:0;top:0;width:100%;height:100%${o.gray ? ';filter:grayscale(1)' : ''}"></div>`).join('')}`;
+  document.body.append(root);
+  await Promise.all([...root.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+  const done = () => { root.remove(); urls.forEach(u => URL.revokeObjectURL(u)); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+  // some webviews never send afterprint; clean up once the dialog has had time to take the pages
+  setTimeout(() => { if (root.isConnected) done(); }, 60_000);
+}
+
+/** The printer's queue: each job, how far it got, and Cancel for the person's own. */
+async function showQueue(printer: string) {
+  if (!printer || document.querySelector('.pqueue')) return;
+  const { jobs, cancelJob } = await import('../print/native');
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog pqueue" role="dialog" aria-modal="true" aria-label="Print queue"><h2>${esc(printer)}</h2><ul class="pjobs"><li class="hint">Reading the queue…</li></ul><div class="row"><button type="button" class="secondary press" data-r>Refresh</button><button type="button" class="primary press" data-c>Close</button></div></div>`;
+  document.body.append(wrap);
+  const ul = wrap.querySelector('.pjobs')!;
+  const fill = async () => {
+    try {
+      const list = await jobs(printer);
+      ul.innerHTML = list.length ? list.map(j => `<li><div><b>${esc(j.document || 'Untitled')}</b><span>${esc(j.status)}${j.pages ? ` · ${j.printed} of ${j.pages} pages` : ''}</span></div>${j.mine ? `<button type="button" class="secondary press sm" data-cancel="${j.id}">Cancel</button>` : ''}</li>`).join('') : '<li class="hint">Nothing waiting.</li>';
+    } catch (e) { ul.innerHTML = `<li class="hint">${esc((e as Error).message ?? e)}</li>`; }
+  };
+  const close = () => { clearInterval(t); wrap.remove(); removeEventListener('keydown', keys, true); };
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  addEventListener('keydown', keys, true);
+  wrap.addEventListener('click', async e => {
+    const t2 = e.target as HTMLElement;
+    if (t2 === wrap || t2.closest('[data-c]')) { close(); return; }
+    if (t2.closest('[data-r]')) { void fill(); return; }
+    const c = t2.closest<HTMLElement>('[data-cancel]');
+    if (c) { c.setAttribute('disabled', ''); try { await cancelJob(printer, Number(c.dataset.cancel)); toast('Job cancelled.'); } catch (err) { toast(String((err as Error).message ?? err), 'bad'); } void fill(); }
+  });
+  const t = setInterval(() => void fill(), 3000);
+  await fill();
 }

@@ -9,7 +9,11 @@ const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef
 export const TOOLS: ToolDef[] = [
   // Automate
   t({ id: 'factory', label: 'Document Factory', group: 'automate', icon: 'factory', keywords: ['mail merge', 'letters', 'invoices', 'certificates', 'labels', 'spreadsheet', 'placeholders', 'fill'], load: () => import('./automate/factory') }),
+  t({ id: 'form-studio', label: 'Form Studio', group: 'edit', icon: 'fillable', keywords: ['form', 'fields', 'fillable', 'calculate', 'validation', 'conditional', 'xfdf', 'acroform', 'make form'], load: () => import('./forms/studio') }),
+  t({ id: 'fill-many', label: 'Fill forms from a spreadsheet', group: 'automate', icon: 'fillForm', keywords: ['batch fill', 'mail merge form', 'excel to form', 'csv', 'many forms'], load: () => import('./forms/fill-many') }),
+  t({ id: 'compare-forms', label: 'Compare filled forms', group: 'automate', icon: 'fillForm', keywords: ['form answers', 'submissions', 'differences', 'responses'], needsDocument: false, load: () => import('./forms/compare') }),
   t({ id: 'workflow', label: 'Workflow Studio', group: 'automate', icon: 'workflow', keywords: ['batch', 'automate', 'chain', 'many files', 'action'], needsDocument: false, load: () => import('./automate/workflow') }),
+  t({ id: 'screenshots', label: 'Screenshot Studio', group: 'convert', icon: 'camera', keywords: ['screenshot', 'screen capture', 'snip', 'how-to', 'steps', 'tutorial', 'capture screen'], needsDocument: false, load: () => import('./capture/screenshots') }),
   t({ id: 'photo-map', label: 'Photos on a map', group: 'convert', icon: 'pin', keywords: ['gps', 'location', 'where', 'trip', 'raw', 'heic', 'exif', 'places', 'travel'], needsDocument: false, load: () => import('./convert/photo-map') }),
   t({ id: 'photo-details', label: 'Photo details', group: 'convert', icon: 'camera', pack: 'packMedia', keywords: ['exif', 'camera', 'gps', 'metadata', 'when taken', 'lens'], needsDocument: false, load: () => import('./convert/photo-details') }),
   // Organize
@@ -23,6 +27,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'remove-blank', label: 'Remove blank pages', group: 'organize', icon: 'blank', load: () => import('./organize/remove-blank') }),
   t({ id: 'n-up', label: 'Pages per sheet', group: 'organize', icon: 'nup', keywords: ['n-up', 'booklet'], load: () => import('./organize/n-up') }),
   t({ id: 'split-bookmarks', label: 'Split by bookmarks', group: 'organize', icon: 'splitMark', load: () => import('./organize/split-bookmarks') }),
+  t({ id: 'print-files', label: 'Print several files', group: 'organize', icon: 'print', keywords: ['batch print', 'print many', 'print queue', 'print all'], needsDocument: false, load: () => import('./organize/print-files') }),
   t({ id: 'booklet', label: 'Booklet', group: 'organize', icon: 'booklet', keywords: ['fold', 'saddle stitch', 'print', 'imposition', 'zine'], load: () => import('./organize/booklet') }),
   t({ id: 'scale-pages', label: 'Fit pages to paper', group: 'organize', icon: 'scale', keywords: ['resize', 'a4', 'letter', 'paper size', 'scale'], load: () => import('./organize/scale-pages') }),
   t({ id: 'add-blank', label: 'Add blank pages', group: 'organize', icon: 'addPage', keywords: ['insert page', 'empty page', 'duplex', 'double sided'], load: () => import('./organize/add-blank') }),

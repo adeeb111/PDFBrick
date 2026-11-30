@@ -296,7 +296,7 @@ export async function updateHome(parts: Set<string>) {
     if (!resumed.has(docId)) {
       resumed.add(docId);
       const { lastPage } = await import('../app/reader');
-      const at = lastPage(docId);
+      const at = await lastPage(docId);
       if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; toast(`Back on page ${at + 1}, where you left off.`, 'ok', { label: 'Go to page 1', run: () => scrollToPage(0) }); }
     }
     if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
@@ -452,8 +452,17 @@ let copyHooked = false;
 const runCache = new Map<string, Awaited<ReturnType<typeof renderer.textRuns>>>();
 /** Copies selected page text with its line breaks and word spaces (the runs sit apart on the page, not in a sentence). */
 function copyText(e: ClipboardEvent) {
+  const t = selectedText();
+  if (t === null) return;
+  e.clipboardData?.setData('text/plain', t);
+  e.preventDefault();
+}
+
+/** The selected words as they read: a line break between lines and pages, a space between words (the page's text
+ *  pieces sit side by side with nothing between them). null when the selection is not in a page's text. */
+function selectedText(): string | null {
   const sel = getSelection();
-  if (!sel || sel.isCollapsed || !sel.anchorNode?.parentElement?.closest('.tlayer')) return;
+  if (!sel || sel.isCollapsed || !sel.anchorNode?.parentElement?.closest('.tlayer')) return null;
   const r = sel.getRangeAt(0), out: string[] = [];
   let lastPage: Element | null = null;
   // only the text layers from the selection's first page to its last are looked at, not every page's spans
@@ -471,8 +480,7 @@ function copyText(e: ClipboardEvent) {
     lastPage = pg;
     out.push(t);
   }
-  e.clipboardData?.setData('text/plain', out.join(''));
-  e.preventDefault();
+  return out.join('');
 }
 
 
@@ -658,20 +666,24 @@ function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, c
 
 function sideMenu(anchor: HTMLElement) {
   const opt = (v: Side, label: string, hint: string) => `<button role="menuitemradio" aria-checked="${side === v}" data-side="${v}"><b>${label}</b><span>${hint}</span></button>`;
-  popMenu(anchor, opt('pages', 'Pages', 'Small pictures of every page') + opt('contents', 'Contents', "The PDF's bookmarks, with where you are") + opt('none', 'No sidebar', 'Just the page'), (el, close) => {
+  popMenu(anchor, opt('pages', 'Pages', 'Small pictures of every page') + opt('contents', 'Contents', "The PDF's bookmarks, with where you are") + opt('none', 'No sidebar', 'Just the page')
+    + `<hr><button role="menuitem" data-go="library"><b>Library</b><span>Every book you read, and how far you got</span></button><button role="menuitem" data-go="study"><b>Study cards</b><span>Review the cards you made while reading</span></button><button role="menuitem" data-go="clips"><b>Collected passages</b><span>For a Research Board</span></button>`, (el, close) => {
+    if (el.dataset.go) { close(); const g = el.dataset.go; if (g === 'library') void import('../reader/shelf').then(m => m.showLibrary()); if (g === 'study') void import('../reader/study').then(m => m.review()); if (g === 'clips') void import('../reader/board').then(m => m.showClips()); return; }
     side = el.dataset.side as Side; keep('pdfbrick.side', side); close(); void showSide();
   });
 }
 
 function viewMenu(anchor: HTMLElement) {
-  const draw = (m: HTMLElement) => void import('../app/reader').then(R => {
+  const draw = (m: HTMLElement) => void Promise.all([import('../app/reader'), import('../reader/aids')]).then(([R, A]) => {
     const seg = (name: string, items: [string, string][], cur: string, key: string) => `<p class="rmlbl">${name}</p><div class="seg rmseg" role="radiogroup" aria-label="${name}">${items.map(([v, l]) => `<button role="radio" data-${key}="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</div>`;
     m.innerHTML = `<p class="rmlbl">Zoom</p><div class="rmzoom"><button data-z="out" aria-label="Zoom out">${ICO('<path d="M6 12h12"/>')}</button><span>${Math.round(state.zoom * 100)}%</span><button data-z="in" aria-label="Zoom in">${ICO('<path d="M12 6v12M6 12h12"/>')}</button><button data-z="fitw">Fit width</button><button data-z="fitp">Fit page</button></div>
       ${seg('Pages', [['scroll', 'Scroll'], ['single', 'One at a time'], ['spread', 'Two side by side']], layout, 'lay')}
-      ${seg('Page tint', [['normal', 'Normal'], ['sepia', 'Sepia'], ['night', 'Night']], R.tint(), 'tint')}`;
+      ${seg('Page tint', [['normal', 'Normal'], ['sepia', 'Sepia'], ['night', 'Night']], R.tint(), 'tint')}
+      <p class="rmlbl">Reading aids</p><div class="seg rmseg rmaids" role="group" aria-label="Reading aids">${([['ruler', 'Ruler'], ['spotlight', 'Spotlight'], ['lens', 'Magnifier'], ['scroll', 'Auto-scroll']] as const).map(([v, l]) => `<button data-aid="${v}" aria-pressed="${A.isOn(v)}">${l}</button>`).join('')}</div>`;
   });
-  const m = popMenu(anchor, '', (el) => {
-    const z = el.dataset.z, lay = el.dataset.lay, t = el.dataset.tint;
+  const m = popMenu(anchor, '', (el, close) => {
+    const z = el.dataset.z, lay = el.dataset.lay, t = el.dataset.tint, aid = el.dataset.aid;
+    if (aid) void import('../reader/aids').then(A => { A.attach(root.querySelector<HTMLElement>('.viewer')!); A.toggle(aid as 'ruler'); if (aid === 'scroll' || aid === 'lens') close(); });
     if (z === 'out') setZoom(state.zoom / 1.25);
     if (z === 'in') setZoom(state.zoom * 1.25);
     if (z === 'fitw' || z === 'fitp') fit(z === 'fitw' ? 'width' : 'page');
@@ -725,7 +737,11 @@ function selectionPop() {
   pop.className = 'selpop'; pop.setAttribute('role', 'toolbar'); pop.setAttribute('aria-label', 'Selected text');
   pop.innerHTML = `${HL.map(([c, n]) => `<button class="hlbtn press" data-hl="${c}" aria-label="Highlight ${n.toLowerCase()}" title="Highlight (${n.toLowerCase()})"><i style="background:${c}"></i></button>`).join('')}
     <button class="press" data-note>${ICO('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/>')}Note</button>
-    <button class="press" data-copy>${ICO('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>')}Copy</button>`;
+    <button class="press" data-copy>${ICO('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>')}Copy</button>
+    <button class="press" data-say title="Read the selection aloud">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>')}Listen</button>
+    <button class="press" data-card title="Make a study card from it">${ICO('<rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/>')}Card</button>
+    <button class="press" data-clip title="Collect it for a Research Board, with where it came from">${ICO('<path d="M6 3h12v18l-6-4-6 4z"/>')}Collect</button>
+    <button class="press" data-more aria-haspopup="menu" aria-label="More">${ICO('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>')}</button>`;
   document.body.append(pop);
   Object.assign(pop.style, { left: `${Math.max(8, Math.min(end.right - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`, top: `${end.bottom + 8 + pop.offsetHeight > innerHeight ? end.top - pop.offsetHeight - 8 : end.bottom + 8}px` });
   const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); };
@@ -734,10 +750,53 @@ function selectionPop() {
   pop.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.copy !== undefined) { document.execCommand('copy'); close(); toast('Copied.'); return; }
-    const text = getSelection()?.toString().trim() ?? '';
+    if (b.dataset.more !== undefined) { moreMenu(pop, b, close); return; }
+    const text = (selectedText() ?? getSelection()?.toString() ?? '').trim();
     close(); getSelection()?.removeAllRanges();
     if (b.dataset.hl) void highlight(boxes, b.dataset.hl);
     if (b.dataset.note !== undefined) void addNote(boxes, text);
+    if (b.dataset.say !== undefined) void import('../app/aloud').then(m => m.say(text));
+    if (b.dataset.card !== undefined) void sourceOf(boxes).then(src => import('../reader/study').then(m => m.cardFrom(text, src)));
+    if (b.dataset.clip !== undefined) void sourceOf(boxes).then(src => import('../reader/board').then(m => m.collect(text, src, [...boxes][0]?.[1])));
+  });
+}
+
+/** The book and page a selection came from, for cards and collected passages. */
+async function sourceOf(boxes: Map<number, { x: number; y: number; w: number; h: number }[]>) {
+  const id = state.activeDoc!, page = [...boxes.keys()][0] ?? state.currentPage;
+  const L = await import('../reader/library'), b = await L.session(id).catch(() => null);
+  return { name: controller.get(id).name, page, fid: b?.fid, path: b?.path };
+}
+
+/** More for a selection: into a new document with where it came from, or its numbers into a spreadsheet. */
+function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
+  const text = selectedText() ?? getSelection()?.toString() ?? '';
+  const boxes = selectionBoxes();
+  pop.querySelector('.selmore')?.remove();
+  const m = document.createElement('div');
+  m.className = 'menu selmore'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<button role="menuitem" data-m="write"><b>Quote in a new document</b><span>With the book and page under it</span></button><button role="menuitem" data-m="sheet"><b>Into a spreadsheet</b><span>Each line a row; columns split at gaps</span></button><button role="menuitem" data-m="find"><b>Find in this file</b><span>Every place these words appear</span></button>`;
+  pop.append(m);
+  Object.assign(m.style, { position: 'absolute', top: `${anchor.offsetTop + anchor.offsetHeight + 4}px`, right: '0' });
+  m.addEventListener('click', async e => {
+    const it = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!it) return;
+    closePop(); getSelection()?.removeAllRanges();
+    const id = state.activeDoc!, name = controller.get(id).name, page = boxes ? [...boxes.keys()][0] : state.currentPage;
+    if (it === 'write') {
+      const { newDocument } = await import('../office/newfile');
+      await newDocument(undefined, `<blockquote>${esc(text.replace(/\s+/g, ' ').trim())}</blockquote><p>— ${esc(name.replace(/\.pdf$/i, ''))}, page ${page + 1}</p><p></p>`, 'Notes.pdf');
+    }
+    if (it === 'sheet') {
+      // lines become rows; two or more spaces, or a tab, start a new column (as tables copy out of most PDFs)
+      const rows = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => l.split(/\t| {2,}/).map(c => c.trim()));
+      const csv = rows.map(r => r.map(c => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n');
+      const { newSpreadsheet } = await import('../office/newfile');
+      await newSpreadsheet({ name: `From ${name.replace(/\.pdf$/i, '')} p${page + 1}.csv`, bytes: new TextEncoder().encode(csv) });
+    }
+    if (it === 'find') {
+      const f = root?.querySelector<HTMLInputElement>('.rsearch input');
+      if (f) { f.value = text.trim().slice(0, 100); state.search.query = f.value; await runSearch(); if (state.search.hits.length) gotoHit(0); toast(`${state.search.hits.length} place${state.search.hits.length === 1 ? '' : 's'} in this file.`); }
+    }
   });
 }
 

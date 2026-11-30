@@ -1,6 +1,11 @@
 // One line per tool: what it does, in plain words. Shown by the ? on each tool (app and website).
 // No imports, so scripts/site.ts can read it too.
 export const ABOUT: Record<string, string> = {
+  screenshots: 'Take screenshots (a screen, a window or a tab, after a delay if you like) or paste them, mark them up with boxes, arrows and step numbers, black out what is private, and make a numbered how-to document.',
+  'form-studio': 'Place form fields by dragging on the page, have Suggest fields find the blank lines a printed form already has, and give each field rules: what it accepts, whether it is needed, a total worked out from other fields, and when it shows.',
+  'fill-many': 'Fill the open form once for every row of a spreadsheet whose column names match the field names, with totals worked out and answers checked first.',
+  'compare-forms': 'Put several filled copies of the same form side by side, field by field, with the fields that differ first; save the table as CSV.',
+  'print-files': 'Send several PDFs to Print Studio as one job: one set of settings, one Print Doctor check and one paper and ink estimate for them all.',
   factory: 'Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.',
   workflow: 'Chain tools into steps, such as merge then compress then add a password, and run them on many files at once.',
   'photo-map': 'Places each photo where it was taken, from the GPS your phone or camera saved in it (JPEG; HEIC and camera RAW where the device can read them), joined in the order taken. No background map, so nothing goes online.',

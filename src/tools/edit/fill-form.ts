@@ -2,23 +2,55 @@ import type { ToolContext } from '../types';
 import type { Field } from '../../app/form';
 import { requireDoc } from '../organize/_shared';
 
-/** Fill in a PDF form: every field in one list, typed answers written into the form (it stays fillable). */
+/** Fill in a PDF form: every field in one list, typed answers written into the form (it stays fillable). Form
+ *  Studio's rules apply: worked-out fields are calculated, fields shown only in some cases are left out until they
+ *  apply, and answers that do not fit (a number, an email, a needed answer) are pointed out before saving. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const { formFields, fillForm } = await import('../../core/pages-tools');
-  const fields = (await formFields(ctx.controller.current(id).bytes)).filter(f => !f.readOnly);
-  if (!fields.length) { ctx.toast('This PDF has no fields to fill in. Make a fillable form makes fields from its blank lines and boxes.', 'bad'); return; }
-  const shown = fields.slice(0, 150);
-  const ui: Field[] = shown.map((f, i): Field => f.kind === 'check' ? { k: 'check', id: `f${i}`, label: f.name, value: !!f.value }
-    : f.kind === 'text' ? (f.multiline ? { k: 'area', id: `f${i}`, label: f.name, value: f.value, rows: 3 } : { k: 'text', id: `f${i}`, label: f.name, value: f.value })
-    : { k: 'select', id: `f${i}`, label: f.name, value: f.value, options: [['', '(none)'], ...f.options.map(o => [o, o] as [string, string])] });
-  if (fields.length > shown.length) ui.push({ k: 'note', text: `The first ${shown.length} of ${fields.length} fields are shown. Fill in the rest in Edit.` });
-  const v = await ctx.form('Fill in the form', ui, 'Fill in', 'Answers go into the form itself, so it stays fillable. Flatten forms locks them in later.');
-  if (!v) return;
-  const values: Record<string, string> = {};
-  shown.forEach((f, i) => { const a = v[`f${i}`]; values[f.name] = f.kind === 'check' ? (a ? 'yes' : '') : String(a ?? ''); });
-  let n = 0, skipped: string[] = [];
-  await ctx.controller.apply(id, { kind: 'fill-form', label: 'Filled in the form', run: async b => { const r = await fillForm(b, values); n = r.changed; skipped = r.skipped; return r.bytes; } });
-  const left = skipped.length ? ` Not filled, the field could not take the answer: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.` : '';
-  ctx.toast((n ? `Filled in ${n} field${n === 1 ? '' : 's'}. Undo takes the answers back out.` : 'Nothing changed: the answers were already there.') + left, skipped.length ? 'bad' : undefined);
+  const M = await import('../../forms/model'), E = await import('../../forms/expr');
+  const bytes = ctx.controller.current(id).bytes;
+  const rules = M.readRules(await M.load(bytes));
+  const fields = (await formFields(bytes)).filter(f => !f.readOnly || rules[f.name]?.calc);
+  if (!fields.length) { ctx.toast('This PDF has no fields to fill in. Form Studio, or Make a fillable form, adds them.', 'bad'); return; }
+  const formulas = Object.fromEntries(Object.entries(rules).filter(([, r]) => r.calc).map(([n, r]) => [n, r.calc!]));
+  let answers: Record<string, string> = Object.fromEntries(fields.map(f => [f.name, f.value]));
+  const shows = (name: string, vals: Record<string, string>) => {
+    const s = rules[name]?.showIf; if (!s) return true;
+    try { return !!E.toNum(E.evaluate(E.parse(s), n => vals[n] ?? '')); } catch { return true; }
+  };
+  for (let round = 0; round < 6; round++) {
+    const worked = E.calculate(formulas, answers).values;
+    const shown = fields.filter(f => !formulas[f.name] && shows(f.name, worked)).slice(0, 150);
+    const calcd = fields.filter(f => formulas[f.name] && shows(f.name, worked));
+    const ui: Field[] = shown.map((f, i): Field => {
+      const r = rules[f.name], label = `${f.name}${r?.required ? ' *' : ''}`;
+      return f.kind === 'check' ? { k: 'check', id: `f${i}`, label, value: !!answers[f.name] }
+        : f.kind === 'text' ? (f.multiline ? { k: 'area', id: `f${i}`, label, value: answers[f.name] ?? '', rows: 3 } : { k: 'text', id: `f${i}`, label, value: answers[f.name] ?? '' })
+        : { k: 'select', id: `f${i}`, label, value: answers[f.name] ?? '', options: [['', '(none)'], ...f.options.map(o => [o, o] as [string, string])] };
+    });
+    if (calcd.length) ui.push({ k: 'note', text: `Worked out for you: ${calcd.map(f => `${f.name} = ${worked[f.name] || '0'}`).join(' · ')}. Press Fill in to see them with your answers.` });
+    const v = await ctx.form('Fill in the form', ui, 'Fill in', 'Answers go into the form itself, so it stays fillable. Fields marked * need an answer.');
+    if (!v) return;
+    shown.forEach((f, i) => { const a = v[`f${i}`]; answers[f.name] = f.kind === 'check' ? (a ? 'yes' : '') : String(a ?? ''); });
+    // a change can make other fields apply: ask again until nothing new shows
+    const after = E.calculate(formulas, answers);
+    const nowShown = fields.filter(f => !formulas[f.name] && shows(f.name, after.values));
+    const problems = nowShown.map(f => [f.name, M.check(rules[f.name], answers[f.name] ?? '')] as const).filter(([, p]) => p);
+    const newly = nowShown.filter(f => !shown.includes(f));
+    if (problems.length || newly.length) {
+      ctx.toast(problems.length ? `Check these answers: ${problems.slice(0, 4).map(([n, p]) => `${n}: ${p}`).join(' · ')}` : `${newly.length} more field${newly.length === 1 ? '' : 's'} now apply.`, problems.length ? 'bad' : 'ok');
+      continue;
+    }
+    answers = after.values;
+    // fields that do not apply are emptied, so nothing hidden is left in the form
+    for (const f of fields) if (!shows(f.name, answers)) answers[f.name] = '';
+    for (const [n, r] of Object.entries(rules)) if (r.decimals !== undefined && answers[n] !== undefined && answers[n] !== '') answers[n] = E.toNum(answers[n]).toFixed(r.decimals);
+    let n = 0, skipped: string[] = [];
+    await ctx.controller.apply(id, { kind: 'fill-form', label: 'Filled in the form', run: async b => { const r = await fillForm(b, answers, Object.keys(formulas)); n = r.changed; skipped = r.skipped; return r.bytes; } });
+    const left = skipped.length ? ` Not filled, the field could not take the answer: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.` : '';
+    ctx.toast((n ? `Filled in ${n} field${n === 1 ? '' : 's'}. Undo takes the answers back out.` : 'Nothing changed: the answers were already there.') + left, skipped.length ? 'bad' : undefined);
+    return;
+  }
+  ctx.toast('Stopped asking: the answers keep changing which fields apply.', 'bad');
 }

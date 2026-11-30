@@ -90,6 +90,7 @@ export function mountPackets(el: HTMLElement) {
       <label class="pfilter"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input data-q placeholder="Filter: 10.0.0.1 bgp, or ip.addr == 10.0.0.0/8 && tcp.port == 179" value="${esc(query)}" spellcheck="false" autocomplete="off" aria-label="Filter packets: words, or a Wireshark display filter"><span class="pfmode" aria-live="polite"></span></label>
       <div class="menuwrap"><button class="secondary press" data-colours aria-haspopup="menu" aria-expanded="false" title="Wireshark's colouring rules for the rows">Colours</button><div class="menu pcolmenu" role="menu" hidden></div></div>
       <button class="secondary press" data-copy disabled>Copy</button>
+      <button class="secondary press" data-map title="The packets showing (after the filter) as a network: each address a box, each pair that talked a link with what they spoke">Network map</button>
       <button class="secondary press" data-flow disabled title="The selected packets as a call flow (ladder) in Draw: one line per address, one arrow per message">Call flow</button>
       <button class="secondary press" data-draw disabled title="The packet as boxes in Draw, ready to move, rename and save as a brick">Add to drawing</button>
       <button class="primary press" data-doc disabled>Add to document</button>
@@ -119,6 +120,7 @@ export function mountPackets(el: HTMLElement) {
   el.querySelector('[data-doc]')!.addEventListener('click', () => void toDocument());
   el.querySelector('[data-draw]')!.addEventListener('click', () => void toDrawing());
   el.querySelector('[data-flow]')!.addEventListener('click', () => void toCallFlow());
+  el.querySelector('[data-map]')!.addEventListener('click', () => void toNetworkMap());
   const scroll = el.querySelector<HTMLElement>('.pscroll')!;
   scroll.onscroll = () => paint();
   scroll.onclick = e => { const r = (e.target as HTMLElement).closest<HTMLElement>('[data-n]'); if (r) pick(Number(r.dataset.n), e); };
@@ -135,7 +137,8 @@ export function mountPackets(el: HTMLElement) {
   filter();
 }
 
-function choose() {
+/** Picks a capture file to open (also Learn ▸ Read a packet capture). */
+export function choose() {
   const input = document.createElement('input');
   input.type = 'file'; input.accept = '.pcap,.pcapng,.cap';
   input.onchange = async () => { const [f] = await readFiles([...(input.files ?? [])]); if (f) await openCapture(f); };
@@ -264,6 +267,18 @@ function arrowLabel(r: Row): string {
   const head = sig ? sig.split(' · ')[0].replace(/ \((initiating|successful outcome|unsuccessful outcome)\)$/, (_m, k: string) => (k === 'initiating' ? '' : k === 'successful outcome' ? ' ✓' : ' ✗')) : boxName(r.layers[r.layers.length - 1] ?? r.proto);
   const inner = nas ? nas.split(' > ').map(x => x.replace(/^(EMM|ESM|5GMM|5GSM) /, '').replace(/ \(.*$/, '')).join(' + ') : '';
   return (inner ? `${head}: ${inner}` : head).slice(0, 90);
+}
+
+/** The packets showing as a network drawing (who talked to whom, over what), placed in Draw. */
+async function toNetworkMap() {
+  if (!cap) return;
+  const rows = shown.length || !query.trim() ? shown : cap.rows;
+  const { uid } = await import('../draw/model');
+  const { captureMap } = await import('../packets/netmap');
+  const m = captureMap(rows, cap.name, uid);
+  if (!m.hosts) { toast('No packets with addresses to map. Clear the filter, or open a capture with IP traffic.', 'bad'); return; }
+  const { placeClip } = await import('./draw');
+  await placeClip({ kind: 'pdfbrick-drawing', page: m.page }, `Network map drawn: ${m.hosts} addresses, ${m.links} link${m.links === 1 ? '' : 's'}${m.left ? ` (the busiest ${m.hosts}; ${m.left} more left out: filter to see them)` : ''}. Move boxes, rename them, or save it as a brick.`);
 }
 
 /** The selected packets as a ladder: one lifeline per address (in order of first appearance), one arrow per packet. */

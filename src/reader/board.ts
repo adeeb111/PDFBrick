@@ -1,0 +1,100 @@
+// Collected passages and the Research Board. Text selected while reading can be collected with where it came from
+// (book, page, and the exact spot). The collection lists them by book with a way back to each page; the Research
+// Board puts them on a Draw canvas, one card a passage grouped by book, to move about, connect with lines and write
+// conclusions beside. Every card on the board keeps its source (Inspect ▸ Sources lists it), so a conclusion can
+// always be traced back to the page it rests on.
+import { esc, toast } from '../app/dom';
+import { all, put, remove, type Clip } from './store';
+
+const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export async function collect(text: string, source: Clip['source'], boxes?: Clip['boxes']) {
+  const clean = text.replace(/\s+/g, ' ').trim().slice(0, 2000);
+  if (!clean) return;
+  const ok = await put<Clip>('clips', { id: uid(), text: clean, source, boxes, created: Date.now() });
+  toast(ok ? 'Collected for the Research Board.' : 'The passage could not be kept on this computer.', ok ? 'ok' : 'bad', ok ? { label: 'See all', run: () => void showClips() } : undefined);
+}
+
+/** Goes back to where a passage came from: the page, if the book is open; otherwise the book is opened there. */
+async function goTo(c: Clip) {
+  const { controller, state, refresh } = await import('../app/state');
+  const open = controller.list().find(d => d.name === c.source.name);
+  if (open) {
+    state.activeDoc = open.id; state.workspace = 'home';
+    const { readDoc } = await import('../app/reader'); readDoc(open.id);
+    refresh('chrome', 'workspace', 'doc', 'status');
+    const { scrollToPage } = await import('../workspaces/home');
+    setTimeout(() => scrollToPage(c.source.page), 120);
+    return;
+  }
+  const { books } = await import('./library'), { openBook } = await import('./shelf');
+  const b = (await books()).find(x => x.fid === c.source.fid || x.name === c.source.name);
+  if (!b) { toast(`Open ${c.source.name} to go to page ${c.source.page + 1}.`); return; }
+  // the book opens where this passage is
+  b.page = c.source.page; b.furthest = Math.max(b.furthest, c.source.page);
+  const { update } = await import('./library'); await update(b);
+  await openBook(b);
+}
+
+export async function showClips() {
+  if (document.querySelector('.clipsdlg')) return;
+  let list = (await all<Clip>('clips')).sort((a, b) => a.source.name.localeCompare(b.source.name) || a.source.page - b.source.page);
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog libdlg clipsdlg" role="dialog" aria-modal="true" aria-label="Collected passages"><div class="lhead"><h2>Collected passages</h2><span class="grow"></span><button class="primary press" data-board>Put on a Research Board</button><button class="iconbtn press" data-x aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="cbody"></div></div>`;
+  document.body.append(wrap);
+  const body = wrap.querySelector<HTMLElement>('.cbody')!;
+  const draw = () => {
+    if (!list.length) { body.innerHTML = '<p class="hint lempty">Select text while reading and choose Collect. Passages from any number of books gather here.</p>'; return; }
+    const by = new Map<string, Clip[]>();
+    for (const c of list) { const k = c.source.name; by.set(k, [...(by.get(k) ?? []), c]); }
+    body.innerHTML = [...by].map(([name, cs]) => `<section class="cgroup"><h3>${esc(name.replace(/\.pdf$/i, ''))} <span>${cs.length}</span></h3>${cs.map(c => `<div class="clip" data-id="${esc(c.id)}"><p>“${esc(c.text.length > 400 ? `${c.text.slice(0, 400)}…` : c.text)}”</p><span class="cmeta"><button class="linkbtn" data-go>Page ${c.source.page + 1}</button>${c.note ? ` · ${esc(c.note)}` : ''}<button class="linkbtn" data-note>${c.note ? 'Edit note' : 'Add note'}</button><button class="linkbtn" data-del>Remove</button></span></div>`).join('')}</section>`).join('');
+  };
+  draw();
+  const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  addEventListener('keydown', keys, true);
+  wrap.addEventListener('click', async e => {
+    const t = e.target as HTMLElement;
+    if (t === wrap || t.closest('[data-x]')) { close(); return; }
+    if (t.closest('[data-board]')) { if (!list.length) return; close(); await toBoard(list); return; }
+    const el = t.closest<HTMLElement>('[data-id]'), c = el && list.find(x => x.id === el.dataset.id);
+    if (!c) return;
+    if (t.closest('[data-go]')) { close(); await goTo(c); return; }
+    if (t.closest('[data-note]')) { const v = prompt('Your note on this passage', c.note ?? ''); if (v === null) return; c.note = v.trim().slice(0, 300) || undefined; await put('clips', c); draw(); return; }
+    if (t.closest('[data-del]')) { await remove('clips', c.id); list = list.filter(x => x !== c); draw(); }
+  });
+}
+
+/** Lines of about n characters, for a card's text (Draw boxes break lines where they are told to). */
+function wrapLines(s: string, n: number, max: number) {
+  const out: string[] = []; let cur = '';
+  for (const w of s.split(' ')) { if ((cur + ' ' + w).trim().length > n && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
+  if (cur) out.push(cur);
+  return out.length > max ? [...out.slice(0, max - 1), `${out[max - 1]}…`] : out;
+}
+
+/** The passages on a new Draw canvas: a column a book, a card a passage, each with its source and page. */
+export async function toBoard(list: Clip[]) {
+  const { emptyPage } = await import('../draw/model');
+  const page = emptyPage();
+  const books = [...new Set(list.map(c => c.source.name))];
+  const colW = 250, gap = 30, x0 = 60;
+  books.forEach((name, col) => {
+    let y = 70;
+    const x = x0 + col * (colW + gap) + colW / 2;
+    page.texts.push({ id: `T:rb${col}${Date.now().toString(36)}`, text: name.replace(/\.pdf$/i, ''), x: x - colW / 2, y: 40, size: 12, b: true });
+    for (const c of list.filter(q => q.source.name === name)) {
+      const lines = wrapLines(c.text, 42, 7), h = 24 + lines.length * 13 + (c.note ? 14 : 0);
+      page.boxes.push({
+        id: `DB:rb${c.id}`, text: [...lines, `— p. ${c.source.page + 1}${c.note ? ` · ${c.note}` : ''}`].join('\n'), shape: 'box', x, y: y + h / 2, w: colW, h, fs: 9,
+        props: { Source: c.source.name, Page: String(c.source.page + 1) }, origin: { file: c.source.name, where: `page ${c.source.page + 1}`, at: c.created },
+      });
+      y += h + 16;
+    }
+  });
+  // a board of its own, not drawn over the book being read
+  const { placeClip, newBlankDrawing } = await import('../workspaces/draw');
+  await newBlankDrawing();
+  await placeClip({ kind: 'pdfbrick-drawing', page }, `Research Board: ${list.length} passage${list.length === 1 ? '' : 's'} from ${books.length} book${books.length === 1 ? '' : 's'}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.`);
+}

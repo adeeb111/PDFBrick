@@ -1,0 +1,138 @@
+// The print-ready PDF: every sheet of paper as one page, with the document's pages placed on it as they are (text,
+// curves and drawings stay vector, so they print as sharp as the printer can make them), and the marks the studio adds:
+// cutting guides, borders, tile names, the poster's assembly guide, lines for notes, headers, footers, a watermark and
+// a calibration ruler. The same file is the preview, what goes to the printer, and what "Save as PDF" keeps.
+import { PDFDocument, PDFName, StandardFonts, rgb, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFFont, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
+import type { PrintOpts, Sheet } from '../app/print-layout';
+import { flattenForPrint } from './annots';
+
+const INK = rgb(0, 0, 0), SOFT = rgb(0.55, 0.55, 0.55), LIGHT = rgb(0.78, 0.78, 0.78);
+
+/** Characters the built-in print font can write; anything else shows as a question mark rather than breaking. */
+const plain = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+
+/** The document, ready to be placed: form fields always, markups when asked, drawn into the pages. Kept between
+ *  previews so turning a setting does not read the whole file again. */
+export async function printSource(bytes: Uint8Array, pages: number[], markups: boolean): Promise<PDFDocument> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  flattenForPrint(doc, pages, markups);
+  // a page with nothing drawn on it has no content at all, which cannot be placed: it gets an empty one
+  for (const p of doc.getPages()) if (!p.node.Contents()) p.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream('')));
+  return doc;
+}
+
+export interface BuildInfo { name: string; date?: Date }
+
+/** Builds the sheets as a PDF. only: just these sheet numbers (the preview builds the one on screen). */
+export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintOpts, info: BuildInfo, only?: number[]): Promise<Uint8Array> {
+  const out = await PDFDocument.create();
+  out.setTitle(`${info.name} (print layout)`); out.setProducer('PDFBrick'); out.setCreator('PDFBrick Print Studio');
+  const list = only ? only.map(k => sheets[k]).filter(Boolean) : sheets;
+  const used = [...new Set(list.flatMap(s => s.cells.map(c => c.i)))];
+  const srcPages = src.getPages();
+  const boxes = used.map(i => { const b = srcPages[i].getCropBox(); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
+  const embedded = new Map<number, PDFEmbeddedPage>((await out.embedPages(used.map(i => srcPages[i]), boxes)).map((e, k) => [used[k], e]));
+  const rot = new Map(used.map(i => [i, ((srcPages[i].getRotation().angle % 360) + 360) % 360]));
+  const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
+  const date = (info.date ?? new Date()).toLocaleDateString();
+  list.forEach((sh, k) => {
+    const n = only ? only[k] : k;
+    const page = out.addPage([sh.w, sh.h]);
+    for (const c of sh.cells) {
+      const e = embedded.get(c.i)!, r = rot.get(c.i) ?? 0;
+      const X = c.x, Y = sh.h - c.y - c.h;
+      if (c.clip) page.pushOperators(pushGraphicsState(), rectangle(c.clip.x, sh.h - c.clip.y - c.clip.h, c.clip.w, c.clip.h), clip(), endPath());
+      // a page turned in its file (Rotate) is drawn turned, so it sits on the sheet as it shows on screen
+      const s = c.w / (r % 180 ? e.height : e.width);
+      const [ox, oy] = r === 90 ? [X, Y + c.h] : r === 180 ? [X + c.w, Y + c.h] : r === 270 ? [X + c.w, Y] : [X, Y];
+      page.drawPage(e, { x: ox, y: oy, xScale: s, yScale: s, rotate: degrees(-r) });
+      if (c.clip) page.pushOperators(popGraphicsState());
+    }
+    marks(page, sh, o, font, bold);
+    texts(page, sh, o, font, bold, { sheet: n + 1, sheets: sheets.length, page: (sh.cells[0]?.i ?? 0) + 1, date, file: info.name });
+  });
+  return out.save({ useObjectStreams: true });
+}
+
+function marks(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFFont) {
+  const H = sh.h, top = (y: number) => H - y;
+  const x = sh.extra;
+  // what each cell shows: its clip (a label, a photo, a tile's printable area) or the page itself
+  const boxes = sh.cells.map(c => c.clip ?? { x: c.x, y: c.y, w: c.w, h: c.h });
+  if (o.borders) for (const b of boxes) page.drawRectangle({ x: b.x, y: top(b.y + b.h), width: b.w, height: b.h, borderColor: SOFT, borderWidth: 0.4 });
+  if (o.cutGuides && !x?.tile && !x?.guide) {
+    // short corner marks just outside each piece, so a guillotine or scissors can follow them
+    const L = 9, gap = 3;
+    for (const b of boxes) for (const [cx, cy, dx, dy] of [[b.x, b.y, -1, -1], [b.x + b.w, b.y, 1, -1], [b.x, b.y + b.h, -1, 1], [b.x + b.w, b.y + b.h, 1, 1]] as const) {
+      page.drawLine({ start: { x: cx + dx * gap, y: top(cy) }, end: { x: cx + dx * (gap + L), y: top(cy) }, thickness: 0.3, color: INK });
+      page.drawLine({ start: { x: cx, y: top(cy + dy * gap) }, end: { x: cx, y: top(cy + dy * (gap + L)) }, thickness: 0.3, color: INK });
+    }
+  }
+  if (o.handling === 'booklet' && o.cutGuides) page.drawLine({ start: { x: sh.w / 2, y: 4 }, end: { x: sh.w / 2, y: 16 }, thickness: 0.4, color: SOFT, dashArray: [2, 2] });
+  if (x?.tile) {
+    const t = x.tile, c = sh.cells[0], cl = c.clip!, ov = Math.max(0, o.overlap ?? 18);
+    const name = `${String.fromCharCode(65 + (t.row % 26))}${t.col + 1}`;
+    // cut along the dashed line on the left and top, then lay the sheet over its neighbour up to that line
+    if (o.cutGuides !== false) {
+      if (t.col > 0) page.drawLine({ start: { x: cl.x + ov, y: top(cl.y) + 6 }, end: { x: cl.x + ov, y: top(cl.y + cl.h) - 6 }, thickness: 0.4, color: SOFT, dashArray: [4, 3] });
+      if (t.row > 0) page.drawLine({ start: { x: cl.x - 6, y: top(cl.y + ov) }, end: { x: cl.x + cl.w + 6, y: top(cl.y + ov) }, thickness: 0.4, color: SOFT, dashArray: [4, 3] });
+    }
+    if (o.tileLabels !== false) {
+      const s = `${name}  ·  row ${t.row + 1} of ${t.rows}, column ${t.col + 1} of ${t.cols}  ·  page ${t.page + 1}${t.col > 0 || t.row > 0 ? '  ·  cut on the dashed line' : ''}`;
+      page.drawText(plain(s), { x: cl.x, y: Math.max(4, top(cl.y + cl.h) - 11), size: 7, font, color: SOFT });
+    }
+  }
+  if (x?.guide) {
+    const g = x.guide, c = sh.cells[0];
+    page.drawText(plain(`Assembly guide: page ${g.page + 1}, ${g.rows} row${g.rows === 1 ? '' : 's'} × ${g.cols} column${g.cols === 1 ? '' : 's'} = ${g.rows * g.cols} sheets`), { x: c.x, y: top(c.y) + 14, size: 11, font: bold, color: INK });
+    page.drawRectangle({ x: c.x, y: top(c.y + g.ph), width: g.pw, height: g.ph, borderColor: INK, borderWidth: 0.6 });
+    for (const gx of g.xs) page.drawLine({ start: { x: c.x + gx, y: top(c.y) }, end: { x: c.x + gx, y: top(c.y + g.ph) }, thickness: 0.6, color: INK });
+    for (const gy of g.ys) page.drawLine({ start: { x: c.x, y: top(c.y + gy) }, end: { x: c.x + g.pw, y: top(c.y + gy) }, thickness: 0.6, color: INK });
+    const xb = [0, ...g.xs, g.pw], yb = [0, ...g.ys, g.ph];
+    const size = Math.max(8, Math.min(28, Math.min(g.pw / g.cols, g.ph / g.rows) / 3));
+    for (let row = 0; row < g.rows; row++) for (let col = 0; col < g.cols; col++) {
+      const s = `${String.fromCharCode(65 + (row % 26))}${col + 1}`, w = bold.widthOfTextAtSize(s, size);
+      const cx = c.x + (xb[col] + xb[col + 1]) / 2, cy = c.y + (yb[row] + yb[row + 1]) / 2;
+      page.drawRectangle({ x: cx - w / 2 - 4, y: top(cy) - size / 2 - 3, width: w + 8, height: size + 4, color: rgb(1, 1, 1), opacity: 0.85 });
+      page.drawText(s, { x: cx - w / 2, y: top(cy) - size / 2 + 1, size, font: bold, color: INK });
+    }
+  }
+  for (const r of x?.notes ?? []) for (let y = r.y + 16; y <= r.y + r.h; y += 18) page.drawLine({ start: { x: r.x, y: top(y) }, end: { x: r.x + r.w, y: top(y) }, thickness: 0.4, color: LIGHT });
+  for (const s of x?.slide ?? []) page.drawText(String(s.n), { x: s.x, y: top(s.y), size: 7, font, color: SOFT });
+  if (o.handling === 'engineering' && o.ruler !== false) ruler(page, sh, font);
+}
+
+/** A 10 cm and a 4 inch scale: measured on paper, they show whether the printer printed at exactly the size asked. */
+function ruler(page: PDFPage, sh: Sheet, font: PDFFont) {
+  const mm = 72 / 25.4, y = 10, x0 = 24;
+  const bar = (x: number, len: number, step: number, tall: (k: number) => number, n: number, label: string) => {
+    page.drawLine({ start: { x, y }, end: { x: x + len, y }, thickness: 0.5, color: INK });
+    for (let k = 0; k <= n; k++) page.drawLine({ start: { x: x + k * step, y }, end: { x: x + k * step, y: y + tall(k) }, thickness: 0.3, color: INK });
+    page.drawText(label, { x: x + len + 6, y: y - 1, size: 6.5, font, color: SOFT });
+  };
+  bar(x0, 100 * mm, mm, k => (k % 10 === 0 ? 7 : k % 5 === 0 ? 4.5 : 2.5), 100, '10 cm');
+  const x1 = x0 + 100 * mm + 44;
+  if (x1 + 4 * 72 + 120 < sh.w) bar(x1, 4 * 72, 9, k => (k % 8 === 0 ? 7 : k % 4 === 0 ? 4.5 : 2.5), 32, '4 in  ·  measure both: if they are off, the printer scaled the page');
+}
+
+interface Vars { sheet: number; sheets: number; page: number; date: string; file: string }
+const fill = (t: string, v: Vars) => t.replace(/\{(sheet|sheets|page|date|file)\}/g, (_, k: keyof Vars) => String(v[k]));
+
+function texts(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFFont, v: Vars) {
+  const size = 8;
+  const put = (t: string, y: number) => {
+    const s = plain(fill(t, v)).slice(0, 200);
+    if (!s.trim()) return;
+    const w = font.widthOfTextAtSize(s, size);
+    page.drawText(s, { x: Math.max(6, (sh.w - w) / 2), y, size, font, color: SOFT });
+  };
+  if (o.header) put(o.header, sh.h - 12);
+  if (o.footer) put(o.footer, 6);
+  if (o.watermark?.trim()) {
+    const s = plain(o.watermark.trim()).slice(0, 60), d = Math.hypot(sh.w, sh.h), size2 = Math.min(120, (d * 0.7) / Math.max(1, s.length) * 1.6);
+    const w = bold.widthOfTextAtSize(s, size2), a = Math.atan2(sh.h, sh.w);
+    // centred along the sheet's diagonal
+    const cx = sh.w / 2 - (Math.cos(a) * w) / 2 + (Math.sin(a) * size2) / 3, cy = sh.h / 2 - (Math.sin(a) * w) / 2 - (Math.cos(a) * size2) / 3;
+    page.drawText(s, { x: cx, y: cy, size: size2, font: bold, color: rgb(0.5, 0.5, 0.5), opacity: 0.18, rotate: degrees((a * 180) / Math.PI) });
+  }
+}

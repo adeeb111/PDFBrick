@@ -20,6 +20,21 @@ export interface Project {
   /** Documents that were already open when the project was opened from a file: they are not its own, so they are not
    *  saved with it and their live items are not filled from its workbooks. Anything opened afterwards joins it. */
   outside?: Set<string>;
+  /** The PDF it was opened from, when it came out of a PDF (Save project inside a PDF) rather than a .brick file. */
+  inPdf?: string;
+}
+
+/** Everything the project status card (Inspect ▸ Sources) says, gathered in one place. */
+export interface ProjectStatus {
+  name: string; saved: number | null; unsaved: boolean; docs: number; outside: number; books: number;
+  story: 'none' | 'own' | 'not-yet';
+  inPdf: string | null;
+}
+export async function projectStatus(): Promise<ProjectStatus | null> {
+  if (!project) return null;
+  const S = await import('../story/model'), now = await S.currentStory();
+  const story = !now || S.isBlankStory(now) ? 'none' : project.storyFrom !== undefined && S.storyChangedAt < project.storyFrom ? 'not-yet' : 'own';
+  return { name: project.name, saved: project.savedAt ?? null, unsaved: await unsavedWork(), docs: projectDocs().length, outside: project.outside?.size ?? 0, books: project.books.length, story, inPdf: project.inPdf ?? null };
 }
 
 let project: Project | null = null;
@@ -320,7 +335,7 @@ export async function saveProjectPdf() {
 
 export { carriesProject, projectInPdf } from './manifest';
 
-export async function openProject(file: { name: string; bytes: Uint8Array }) {
+export async function openProject(file: { name: string; bytes: Uint8Array }, from?: { inPdf: string }) {
   const no = (why: string) => toast(`${file.name} could not be opened: ${why}.`, 'bad');
   const bad = checkArchive(file.bytes);
   if (bad) { no(bad); return; }
@@ -389,7 +404,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
   }
   // the files open now stay open but are not this project's: not saved with it, not filled from its workbooks
   const before = new Set(controller.list().map(d => d.id));
-  project = { name, books, storyFrom: takeStory ? undefined : Date.now(), openedAt: Date.now(), outside: before };
+  project = { name, books, storyFrom: takeStory ? undefined : Date.now(), openedAt: Date.now(), outside: before, ...(from ? { inPdf: from.inPdf } : {}) };
   if (takeStory) await S.replaceStory(story!);
   const { openFiles } = await import('../app/actions');
   if (docs.length) await openFiles(docs, true);

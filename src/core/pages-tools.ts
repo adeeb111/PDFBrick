@@ -33,14 +33,15 @@ export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
 
 /** Writes the answers into the form. Text that the form's own font cannot show is drawn with the app's fonts instead
  *  of failing (names in Bengali or Arabic on an English form). Returns how many fields changed. */
-export async function fillForm(bytes: Uint8Array, values: Record<string, string>): Promise<{ bytes: Uint8Array; changed: number; skipped: string[] }> {
+/** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). */
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[] }> {
   const doc = await load(bytes), form = doc.getForm();
   let changed = 0;
   // answers a field cannot take (not one of its choices, longer than it allows) are listed, and the rest still saved
   const skipped: string[] = [];
   for (const f of form.getFields()) {
     const name = f.getName(), v = values[name];
-    if (v === undefined || f.isReadOnly()) continue;
+    if (v === undefined || (f.isReadOnly() && !locked.includes(name))) continue;
     try {
       if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
       else if (f instanceof PDFCheckBox) { const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
