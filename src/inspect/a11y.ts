@@ -62,10 +62,23 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   }
 
   // fonts: embedded so the text maps to real characters
+  // the fonts the pages use (not every font left in the file), each counted once; Type 3 fonts are drawn by the file
+  // itself, and a font with no descriptor at all is not embedded
   let unembedded = 0;
-  for (const [, o] of ctx.enumerateIndirectObjects()) {
-    if (!(o instanceof PDFDict) || o.get(PDFName.of('Type'))?.toString() !== '/FontDescriptor') continue;
-    if (!o.get(PDFName.of('FontFile')) && !o.get(PDFName.of('FontFile2')) && !o.get(PDFName.of('FontFile3'))) unembedded++;
+  const seenFonts = new Set<PDFDict>();
+  for (const p of pages) {
+    const fonts = p.node.Resources()?.lookup(PDFName.of('Font'));
+    if (!(fonts instanceof PDFDict)) continue;
+    for (const key of fonts.keys()) {
+      const f = fonts.lookup(key);
+      if (!(f instanceof PDFDict) || seenFonts.has(f)) continue;
+      seenFonts.add(f);
+      if (f.get(PDFName.of('Subtype'))?.toString() === '/Type3') continue;
+      const desc0 = f.lookup(PDFName.of('DescendantFonts'));
+      const base = desc0 instanceof PDFArray ? desc0.lookup(0) : f;
+      const fd = base instanceof PDFDict ? base.lookup(PDFName.of('FontDescriptor')) : undefined;
+      if (!(fd instanceof PDFDict) || (!fd.get(PDFName.of('FontFile')) && !fd.get(PDFName.of('FontFile2')) && !fd.get(PDFName.of('FontFile3')))) unembedded++;
+    }
   }
   out.push(!unembedded ? { check: 'Fonts', level: 'ok', found: 'Fonts are embedded.', fix: '' } : { check: 'Fonts', level: 'warn', found: `${unembedded} font${unembedded > 1 ? 's are' : ' is'} not embedded; text may not show or read the same everywhere.`, fix: 'Make PDF/A (Tools, PDF/A) embeds fonts.' });
 

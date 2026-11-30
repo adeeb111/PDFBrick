@@ -58,7 +58,9 @@ function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
       for (const l of group) for (const c of cells(l)) { if (!xs.some(x => Math.abs(x - c.x) < 8)) xs.push(c.x); }
       const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.4)).sort((a, b) => a - b);
       if (cols.length >= 2) {
-        const rows = group.map(l => { const r = cols.map(() => ''); for (const c of cells(l)) { let k = 0; for (let q = 0; q < cols.length; q++) if (c.x >= cols[q] - 8) k = q; r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } return r; });
+        // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
+        const edge = (q: number) => cols[q + 1] ?? Infinity;
+        const rows = group.map(l => { const r = cols.map(() => ''); for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } return r; });
         const x = Math.min(...group.map(l => l.x)), x2 = Math.max(...group.map(l => l.x2));
         const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
         tables.push({ kind: 'table', x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });

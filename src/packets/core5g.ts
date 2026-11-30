@@ -27,13 +27,14 @@ const PFCP_CAUSE: Record<number, string> = {
 // the grouped rules are counted (Create PDR ×2), the ids and addresses are read
 const PFCP_RULES: Record<number, string> = { 1: 'Create PDR', 3: 'Create FAR', 6: 'Create URR', 7: 'Create QER', 8: 'Created PDR', 9: 'Update PDR', 10: 'Update FAR', 13: 'Update URR', 14: 'Update QER', 15: 'Remove PDR', 16: 'Remove FAR', 17: 'Remove URR', 18: 'Remove QER' };
 
-export function pfcpOk(b: Uint8Array) { return b.length >= 8 && b[0] >> 5 === 1 && !!PFCP_MSG[b[1]] && u16(b, 2) + 4 <= b.length + 0 && u16(b, 2) >= 4; }
+// a PFCP header (version 1, a length that fits) is enough: a message type not in the list is shown by its number
+export function pfcpOk(b: Uint8Array) { return b.length >= 8 && b[0] >> 5 === 1 && b[1] > 0 && u16(b, 2) + 4 <= b.length + 0 && u16(b, 2) >= 4; }
 
 export function pfcpLine(b: Uint8Array): string {
   if (!pfcpOk(b)) return '';
   const s = !!(b[0] & 1), mt = b[1], end = Math.min(b.length, 4 + u16(b, 2));
   let i = 4;
-  const bits = [`PFCP ${PFCP_MSG[mt]}`];
+  const bits = [`PFCP ${PFCP_MSG[mt] ?? `message type ${mt}`}`];
   if (s && i + 8 <= end) { bits.push(`SEID 0x${hex(b.subarray(i, i + 8))}`); i += 8; }
   if (i + 4 <= end) { bits.push(`seq ${(b[i] << 16) | (b[i + 1] << 8) | b[i + 2]}`); i += 4; }
   const rules = new Map<string, number>();
@@ -91,7 +92,8 @@ class Hpack {
       throw new RangeError('HPACK integer too long');
     };
     const str = () => { const h = b[i] & 128, n = int(7); const s = b.subarray(i, i + n); if (s.length < n) throw new RangeError('cut'); i += n; return h ? huffman(s) : new TextDecoder().decode(s); };
-    while (i < b.length && out.length < 64) {
+    // every header is read (the shared header table must stay in step); a very long block stops at 1000
+    while (i < b.length && out.length < 1000) {
       const x = b[i];
       if (x & 128) out.push(this.at(int(7)));
       else if (x & 64) { const idx = int(6); const n = idx ? this.at(idx)[0] : str(); const v = str(); this.add(n, v); out.push([n, v]); }
@@ -130,7 +132,8 @@ export class SbiConn {
     if (b.length >= 24 && new TextDecoder().decode(b.subarray(0, 24)) === PREFACE) { out.push('HTTP/2 connection preface'); i = 24; }
     for (let k = 0; k < 32 && i + 9 <= b.length; k++) {
       const ln = (b[i] << 16) | (b[i + 1] << 8) | b[i + 2], type = b[i + 3], fl = b[i + 4], sid = u32(b, i + 5) & 0x7fffffff;
-      if (type > 9 || ln > 1 << 20) break;
+      // a frame of any allowed length (up to 16 MB) is stepped over; only an unknown type ends the reading
+      if (type > 9) break;
       let p = b.subarray(i + 9, Math.min(b.length, i + 9 + ln));
       const whole = p.length === ln;
       i += 9 + ln;

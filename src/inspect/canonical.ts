@@ -15,7 +15,8 @@ let secret: CryptoKey | null = null;
 async function token(v: string) {
   secret ??= await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', secret, new TextEncoder().encode(v)));
-  return [...sig.slice(0, 4)].map(b => b.toString(16).padStart(2, '0')).join('');
+  // 64 bits: two different values sharing a token (and hiding a change) is not a real risk even in a large set
+  return [...sig.slice(0, 8)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** A drawing page as lines: boxes by name, links by the names they join, free text and tables, sorted. Positions are

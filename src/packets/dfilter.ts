@@ -196,12 +196,15 @@ export function readColourRules(text: string): { rules: ColourRule[]; skipped: s
   const rules: ColourRule[] = [], skipped: string[] = [];
   const hex = (r: string, g: string, b: string) => `#${[r, g, b].map(x => Math.round(Number(x) / 257).toString(16).padStart(2, '0')).join('')}`;
   for (const line of text.split(/\r?\n/)) {
-    const m = /^@([^@]*)@(.*)@\[(\d+),(\d+),(\d+)\]\[(\d+),(\d+),(\d+)\]\s*$/.exec(line.trim());
+    const m = /^(!?)@([^@]*)@(.*)@\[(\d+),(\d+),(\d+)\]\[(\d+),(\d+),(\d+)\]\s*$/.exec(line.trim());
     if (!m) continue;
+    // a rule switched off in Wireshark stays off, and is listed with the skipped ones
+    if (m[1]) { skipped.push(`${m[2]} (off)`); continue; }
+    m.splice(1, 1);
+    if (rules.length >= 200) { skipped.push(`${m[1]} (only 200 rules are used)`); continue; }
     const test = compileFilter(m[2]);
     if ('error' in test) { skipped.push(m[1]); continue; }
     rules.push({ name: m[1], filter: m[2], test, bg: hex(m[3], m[4], m[5]), fg: hex(m[6], m[7], m[8]) });
-    if (rules.length >= 200) break;
   }
   return { rules, skipped };
 }

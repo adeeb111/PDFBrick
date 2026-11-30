@@ -33,11 +33,12 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
   const sigRef = ctx.nextRef(), widgetRef = ctx.nextRef();
 
   // the visible box, if wanted: name, date and reason in plain Helvetica
-  const { width } = page.getSize(), crop = page.getCropBox();
+  const crop = page.getCropBox();
   const W = 200, H = 54, M = 28;
   let rect = [0, 0, 0, 0], apRef: PDFRef | null = null;
   if (opt.visible && opt.visible !== 'none') {
-    const x = crop.x + (opt.visible === 'bottom-right' ? Math.min(width, crop.width) - W - M : M), y = crop.y + M;
+    // placed in the visible area (the crop box), never off the page on a small or offset one
+    const x = crop.x + Math.max(0, opt.visible === 'bottom-right' ? crop.width - W - M : M), y = crop.y + Math.min(M, Math.max(0, crop.height - H));
     rect = [x, y, x + W, y + H];
     const lines = [`Digitally signed by ${id.info.subject}`, `Date: ${when.toLocaleString()}`, ...(opt.reason ? [`Reason: ${opt.reason}`] : []), ...(opt.location ? [`Location: ${opt.location}`] : [])].slice(0, 4);
     const box = 'q 0.2 0.35 0.75 RG 0.8 w 0.4 0.4 199.2 53.2 re S Q';

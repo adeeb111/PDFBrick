@@ -9,7 +9,10 @@ export type Mode = 'flow' | 'layout' | 'exact';
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 
 export function buildPptx(d: RDoc, mode: Mode, title: string, original?: Uint8Array, backgrounds?: Uint8Array[]): Uint8Array {
-  const W = d.pages[0]?.w ?? 960, H = d.pages[0]?.h ?? 540;
+  // a slide is at most 56 inches (4032 pt) a side: a larger page is scaled down whole, keeping its shape, and its
+  // content scaled with it (by the group below)
+  const W0 = d.pages[0]?.w ?? 960, H0 = d.pages[0]?.h ?? 540, fit = Math.min(1, 4032 / Math.max(W0, H0));
+  const W = W0 * fit, H = H0 * fit;
   const files: Record<string, string | Uint8Array> = {};
   let img = 0;
   const slides: string[] = [];

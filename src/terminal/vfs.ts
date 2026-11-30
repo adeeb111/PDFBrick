@@ -8,7 +8,7 @@ export const HOME_CAP = 2 * 1024 * 1024;
 type Entry = { text: string; time: number } | { dir: true; time: number };
 
 /** The open documents, as the app sees them. */
-export interface OpenFiles { names(): string[]; text(name: string): Promise<string | null>; size(name: string): number; time(name: string): number; bytes?(name: string): Uint8Array | null }
+export interface OpenFiles { names(): string[]; text(name: string): Promise<string | null>; size(name: string): number; time(name: string): number; bytes?(name: string): Uint8Array | null; dirty?(name: string): boolean }
 
 export class Folders implements Vfs {
   home = new Map<string, Entry>([['/home', { dir: true, time: Date.now() }]]);
@@ -90,6 +90,8 @@ export class Folders implements Vfs {
   }
   /** An open document's own bytes (for sha256sum and friends). */
   bytes(p: string): Uint8Array | null { return p.startsWith('/files/') ? this.open.bytes?.(p.slice(7)) ?? null : null; }
+  /** An open document with changes not saved to its file yet. */
+  dirty(p: string): boolean { return p.startsWith('/files/') ? !!this.open.dirty?.(p.slice(7)) : false; }
   async isDir(p: string) { if (p === '/' || p === '/files') return true; const e = this.home.get(p); return !!e && 'dir' in e; }
   async info(p: string) {
     if (p.startsWith('/files/')) { const n = p.slice(7); return this.open.names().includes(n) ? { size: this.open.size(n), time: this.open.time(n) } : null; }

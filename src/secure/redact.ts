@@ -53,7 +53,7 @@ async function blackOutImage(doc: PDFDocument, ref: PDFRef, imgBox: Box, marks: 
   const px = g.getImageData(0, 0, W, H).data, rgbBytes = new Uint8Array(W * H * 3);
   for (let i = 0; i < W * H; i++) { rgbBytes[i * 3] = px[i * 4]; rgbBytes[i * 3 + 1] = px[i * 4 + 1]; rgbBytes[i * 3 + 2] = px[i * 4 + 2]; }
   const nd = doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: W, Height: H, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' });
-  const sm = d.get(PDFName.of('SMask')); if (sm) nd.set(PDFName.of('SMask'), sm);
+  // no soft mask: the old one could make the blacked-out part see-through (or carry the shape of what was there)
   const fs = doc.context.flateStream(rgbBytes);
   for (const [k, v] of nd.entries()) fs.dict.set(k, v);
   doc.context.assign(ref, fs);
@@ -132,7 +132,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     const left = new Map<number, string[]>();
     for (const [i, boxes] of marks) {
       const runs = (await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs;
-      left.set(i, runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > run.rect.size.width * run.rect.size.height * 0.2)).map(run => run.text.trim()).filter(Boolean));
+      // text still under a mark counts even when it is a small part of a long line (a surname at its end); only a
+      // sliver (a neighbouring letter's box touching the mark's edge, under 2% of the run) is not text under the mark
+      left.set(i, runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > run.rect.size.width * run.rect.size.height * 0.02)).map(run => run.text.trim()).filter(Boolean));
     }
     return left;
   });
