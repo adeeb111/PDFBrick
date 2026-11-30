@@ -70,7 +70,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (!unlocked && from && f === given && /\.pdf$/i.test(from)) savedAt.set(id, from);
       drawings.load(id, await readDrawings(unlocked ?? f.bytes));
       drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
-      state.activeDoc = id; state.currentPage = 0; state.selection = [];
+      state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
       // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
       if (/\.pdf$/i.test(given.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
     } catch (e) {
@@ -105,6 +105,11 @@ async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
 }
 
 export function switchDoc(id: string) {
+  if (state.atStart) {
+    state.atStart = false; state.workspace = 'home';
+    if (state.activeDoc !== id) { state.activeDoc = id; state.currentPage = 0; state.selection = []; }
+    refresh('chrome', 'workspace', 'doc', 'search', 'status'); return;
+  }
   if (state.activeDoc === id) return;
   state.activeDoc = id; state.currentPage = 0; state.selection = [];
   refresh('chrome', 'doc', 'search', 'status');

@@ -12,6 +12,8 @@ import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
 import { mountStart } from './start';
+import { pins } from './pins';
+import { pathOf } from './actions';
 import { applyPrefs, savePrefs, isDark, PACKS } from '../ui/settings';
 import { VIEWS, VIEW_ICON, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
@@ -24,6 +26,7 @@ const TABS: { id: Workspace; label: string }[] = [
 ];
 
 let mounted: Workspace | null = null;
+let homeMounted = false;
 
 // ---------------------------------------------------------------- view selection (ui/views.ts)
 function viewChip(app: HTMLElement) {
@@ -108,7 +111,8 @@ export function mountShell(app: HTMLElement) {
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const ws = el.closest<HTMLElement>('[data-ws]');
-    if (ws) { void goTo(ws.dataset.ws as Workspace); return; }
+    if (ws) { if (state.atStart) { state.atStart = false; if (ws.dataset.ws === 'home') { refresh('chrome', 'workspace', 'doc', 'status'); return; } } void goTo(ws.dataset.ws as Workspace); return; }
+    if (el.closest('[data-start]')) { showStart(); return; }
     const close = el.closest<HTMLElement>('[data-close-doc]');
     if (close) { e.stopPropagation(); void closeDoc(close.dataset.closeDoc!); return; }
     const ft = el.closest<HTMLElement>('[data-doc]');
@@ -133,14 +137,20 @@ export function mountShell(app: HTMLElement) {
   const q = $<HTMLInputElement>('#q', app)!;
   // the box also finds tools, open and recent files and lessons as you type (omni.ts); Enter with nothing picked
   // searches the text of the open files, as before
-  void import('../search/omni').then(m => m.attachOmni(q, () => { state.search.query = q.value; if (state.workspace !== 'home') { state.workspace = 'home'; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }));
+  void import('../search/omni').then(m => m.attachOmni(q, () => { state.search.query = q.value; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }));
   q.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (q.value === state.search.query && state.search.hits.length) stepHit(e.shiftKey ? -1 : 1);
-      else { state.search.query = q.value; if (state.workspace !== 'home') { state.workspace = 'home'; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }
+      else { state.search.query = q.value; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }
     }
     if (e.key === 'Escape') { state.search.open = false; state.search.hits = []; q.blur(); refresh('search', 'pages'); }
+  });
+
+  app.addEventListener('contextmenu', e => {
+    const ft = (e.target as HTMLElement).closest<HTMLElement>('.filetabs [data-doc]'); if (!ft) return;
+    e.preventDefault(); const r = ft.getBoundingClientRect();
+    void import('./pins').then(m => m.tabMenu(ft.dataset.doc!, e.clientX || r.left, e.clientY || r.bottom));
   });
 
   // Drop PDFs anywhere in the window to open them.
@@ -180,7 +190,8 @@ export function mountShell(app: HTMLElement) {
     if (parts.has('chrome')) { renderChrome(app); viewChip(app); }
     if (parts.has('chrome') || parts.has('workspace') || parts.has('doc')) void import('./reader').then(m => m.apply());
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
-    if (state.workspace === 'home') void updateHome(parts);
+    if (state.workspace !== 'home') state.atStart = false;
+    if (state.workspace === 'home' && homeMounted) void updateHome(parts);
     if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
@@ -193,6 +204,15 @@ export function mountShell(app: HTMLElement) {
   void import('../ui/settings').then(m => { if (m.loadPrefs().explorerMenu !== 'off') void import('./native').then(n => n.setContextMenu(true)); });
   // listed in Windows' Open with and Default apps as a PDF reader (the person still chooses it there)
   void import('./native').then(n => n.pdfReader(false));
+  void import('./native').then(n => { if (n.isTauri()) void import('./pins').then(m => m.openPinned()); });
+}
+
+/** The Home tab: the start screen, with the open files left in their tabs. Drawings go into the PDF first, as
+ *  when leaving Edit or Draw any other way. */
+function showStart() {
+  if (state.atStart && state.workspace === 'home') return;
+  state.atStart = true; state.workspace = 'home';
+  refresh('chrome', 'workspace', 'status');
 }
 
 /** The project menu in the title bar (shown while a project is open). */
@@ -242,10 +262,17 @@ function syncDayNight(app: HTMLElement) {
   b.classList.toggle('night', dark); b.setAttribute('aria-label', label); b.title = label;
 }
 
+const HOME_ICON = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>';
+const PIN_ICON = '<svg class="ico sm pinmark" viewBox="0 0 24 24" aria-label="Pinned"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>';
+let pinnedNow = new Set<string>();
 function renderChrome(app: HTMLElement) {
-  $('.filetabs', app)!.innerHTML = controller.list().map(d =>
-    `<div class="filetab" role="tab" data-doc="${d.id}" aria-selected="${d.id === state.activeDoc}" title="${esc(d.name)}">
-      ${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '<span class="dot" aria-label="Unsaved changes"></span>' : ''}<span>${esc(d.name)}</span>
+  pinnedNow = new Set(pins().map(p => p.path.toLowerCase()));
+  const atStart = state.atStart || !controller.list().length;
+  const pinned = (id: string) => pinnedNow.has((pathOf(id) ?? '').toLowerCase());
+  const docs = [...controller.list()].sort((a, b) => Number(pinned(b.id)) - Number(pinned(a.id)));
+  $('.filetabs', app)!.innerHTML = `<div class="filetab hometab" role="tab" data-start aria-selected="${atStart}" title="Start screen" aria-label="Start screen">${HOME_ICON}</div>` + docs.map(d =>
+    `<div class="filetab" role="tab" data-doc="${d.id}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(d.name)}${pinned(d.id) ? ' (pinned: opens each time PDFBrick starts; right-click to unpin)' : ' (right-click to pin)'}">
+      ${pinned(d.id) ? PIN_ICON : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '<span class="dot" aria-label="Unsaved changes"></span>' : ''}<span>${esc(d.name)}</span>
       <button class="iconbtn" data-close-doc="${d.id}" aria-label="Close ${esc(d.name)}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const rm = app.querySelector<HTMLButtonElement>('[data-act="readmode"]');
@@ -263,15 +290,15 @@ function mountWorkspace(app: HTMLElement) {
   old.replaceWith(el);
   if (mounted === 'draw') unmountDraw();
   if (mounted === 'edit') unmountEdit();
-  if (mounted === 'home' && state.workspace !== 'home') unmountHome();
+  const startNow = state.workspace === 'home' && (state.atStart || !controller.list().length);
+  if (homeMounted && (state.workspace !== 'home' || startNow)) { unmountHome(); homeMounted = false; }
   // leaving Edit or Draw by any way (Settings, a link, a lesson): what was drawn goes into the PDF, as with the tabs
   const leaving = mounted === 'edit' || mounted === 'draw', id = state.activeDoc;
   if (leaving && state.workspace !== mounted && id && drawings.isDirty(id)) void import('../draw/commit').then(m => m.commitDrawings(id, 'editable', true));
   mounted = state.workspace;
-  const hasDocs = controller.list().length > 0;
   if (state.workspace === 'home') {
-    if (!hasDocs) return mountStart(el);
-    mountHome(el);
+    if (startNow) return mountStart(el);
+    mountHome(el); homeMounted = true;
     void updateHome(new Set(['doc', 'search']));
   } else if (state.workspace === 'tools') { mountToolbox(el); updateToolbox(); }
   else if (state.workspace === 'settings') mountSettings(el);

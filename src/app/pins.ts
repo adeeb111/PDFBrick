@@ -1,0 +1,67 @@
+// Pinned tabs: files that open again each time PDFBrick starts (the desktop app, files saved on this PC).
+// Only the path and name are kept, in localStorage, never the file itself.
+import { state, controller, refresh } from './state';
+import { toast, esc } from './dom';
+import { row } from '../ui/rows';
+
+export interface Pin { name: string; path: string }
+const KEY = 'pdfbrick.pinned.v1';
+
+export function pins(): Pin[] {
+  try { return (JSON.parse(localStorage.getItem(KEY) || '[]') as Pin[]).filter(p => p && p.path && p.name); }
+  catch { return []; }
+}
+function store(list: Pin[]) { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* not kept */ } }
+/** Path is compared without case, as Windows does. */
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const isPinned = (path: string | undefined) => !!path && pins().some(p => same(p.path, path));
+export function setPin(path: string, name: string, on: boolean) {
+  const rest = pins().filter(p => !same(p.path, path));
+  store(on ? [...rest, { name, path }] : rest);
+}
+
+/** At start: opens the pinned files, then shows the start screen with their tabs beside it. A file that has moved
+ *  or gone is said once and unpinned. A file opened from Explorer meanwhile stays the one shown. */
+export async function openPinned() {
+  const list = pins(); if (!list.length) return;
+  const { readPaths } = await import('./native');
+  const files = await readPaths(list.map(p => p.path));
+  const found = new Set(files.map(f => (f.path ?? '').toLowerCase()));
+  const gone = list.filter(p => !found.has(p.path.toLowerCase()));
+  if (gone.length) {
+    store(list.filter(p => !gone.includes(p)));
+    toast(`${gone.map(p => p.name).slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''}: pinned but no longer there, so unpinned.`, 'bad');
+  }
+  if (!files.length) return;
+  const before = state.activeDoc;
+  const { openFiles, switchDoc, pathOf } = await import('./actions');
+  await openFiles(files);
+  if (before) { switchDoc(before); return; }
+  if (state.activeDoc && isPinned(pathOf(state.activeDoc))) { state.atStart = true; state.workspace = 'home'; refresh('chrome', 'workspace', 'status'); }
+}
+
+/** Right-click on a file tab: pin or unpin it, or close it. */
+export async function tabMenu(id: string, x: number, y: number) {
+  const { pathOf, closeDoc } = await import('./actions');
+  const path = pathOf(id), name = controller.get(id).name, on = isPinned(path);
+  document.querySelector('.tabmenu')?.remove();
+  const m = document.createElement('div');
+  m.className = 'menu newmenu tabmenu'; m.setAttribute('role', 'menu');
+  Object.assign(m.style, { position: 'fixed', left: `${Math.max(8, Math.min(x, innerWidth - 328))}px`, top: `${y + 4}px` });
+  m.innerHTML = (path
+    ? `<button role="menuitem" data-k="pin">${row('pin', on ? 'Unpin tab' : 'Pin tab', on ? 'It stops opening at start' : 'Opens each time PDFBrick starts')}</button>`
+    : `<button role="menuitem" disabled>${row('pin', 'Pin tab', 'Save it on this PC first')}</button>`)
+    + `<button role="menuitem" data-k="close">${row('close', 'Close', esc(name))}</button>`;
+  document.body.append(m);
+  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
+  const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  addEventListener('pointerdown', out, true); addEventListener('keydown', key, true);
+  m.addEventListener('click', e => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
+    close();
+    if (k === 'pin' && path) { setPin(path, name, !on); toast(on ? `${name} is unpinned.` : `${name} is pinned: it opens each time PDFBrick starts.`); refresh('chrome'); }
+    if (k === 'close') void closeDoc(id);
+  });
+  m.querySelector<HTMLElement>('[data-k]')?.focus({ preventScroll: true });
+}
