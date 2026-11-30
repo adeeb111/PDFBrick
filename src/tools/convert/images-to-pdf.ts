@@ -19,19 +19,23 @@ export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ k
 }
 
 export async function run(ctx: ToolContext) {
-  const files = await ctx.pickFiles('image/*,.heic,.webp,.bmp,.gif,.tif,.tiff', true);
+  const files = await ctx.pickFiles('image/*,.webp,.bmp,.gif,.tif,.tiff', true);
   if (!files.length) return;
   const v = await ctx.form(`Images to PDF (${files.length})`, [
     { k: 'select', id: 'paper', label: 'Page size', value: 'fit', options: [['fit', 'Same as each picture'], ['a4', 'A4'], ['letter', 'Letter']] },
     { k: 'select', id: 'orient', label: 'Orientation', value: 'auto', options: [['auto', 'Turn to fit each picture'], ['portrait', 'Portrait'], ['landscape', 'Landscape']] },
+    { k: 'note', text: 'Orientation applies to A4 and Letter pages; with "Same as each picture" each page takes the picture\'s own shape. iPhone HEIC photos: export them as JPEG first.' },
     { k: 'number', id: 'margin', label: 'Margin', value: 0, min: 0, max: 100, unit: 'pt' },
     { k: 'check', id: 'sort', label: 'Sort by file name', value: true },
   ], 'Make PDF');
   if (!v) return;
   if (v.sort) files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const doc = await PDFDocument.create();
+  const bad: string[] = [];
   for (const f of files) {
-    const e = await toEmbeddable(f.name, f.bytes);
+    // one picture that cannot be read is skipped and named, the rest still make the PDF
+    let e: Awaited<ReturnType<typeof toEmbeddable>>;
+    try { e = await toEmbeddable(f.name, f.bytes); } catch { bad.push(f.name); continue; }
     const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
     const m = Number(v.margin), paper = PAPER[String(v.paper)];
     let W = img.width * 0.75 + 2 * m, H = img.height * 0.75 + 2 * m;
@@ -43,6 +47,7 @@ export async function run(ctx: ToolContext) {
     const k = Math.min((W - 2 * m) / img.width, (H - 2 * m) / img.height), w = img.width * k, h = img.height * k;
     doc.addPage([W, H]).drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
   }
+  if (!doc.getPageCount()) { ctx.toast(`None of the pictures could be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}.`, 'bad'); return; }
   await ctx.openAsNew(files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Images.pdf', await doc.save());
-  ctx.toast(`Made a ${files.length}-page PDF. It opened as a new tab.`);
+  ctx.toast(`Made a ${doc.getPageCount()}-page PDF. It opened as a new tab.${bad.length ? ` Skipped, could not be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}`, bad.length ? 'bad' : undefined);
 }

@@ -232,7 +232,7 @@ function context(): ToolContext {
 /** Runs a tool by id (loading its code on first use), or a ready-made operation. */
 // Tools that move, remove or turn pages. Drawings are stored per page, so these wait until
 // drawings are flattened, or they would end up on the wrong page.
-const PAGE_SHAPE_TOOLS = new Set(['rotate', 'remove-pages', 'reverse', 'organize']);
+const PAGE_SHAPE_TOOLS = new Set(['rotate', 'remove-pages', 'reverse', 'organize', 'add-blank', 'remove-blank', 'remove-duplicates', 'divide-pages', 'scale-pages', 'toc']);
 
 function hasDrawings(docId: string | null) {
   return !!docId && [...drawings.allPages(docId).values()].some(p => !isEmpty(p));
@@ -248,6 +248,11 @@ export async function runTool(id: string, op?: Operation) {
       if (!go || !state.activeDoc) return;
       const { commitDrawings } = await import('../draw/commit');
       if (!(await commitDrawings(state.activeDoc, 'flatten', true, true))) return;
+    }
+    else if (state.activeDoc && drawings.isDirty(state.activeDoc)) {
+      // every other tool works from the PDF itself (copies, exports, signing), so unsaved drawings go in first, as Save does
+      const { commitDrawings } = await import('../draw/commit');
+      if (!(await commitDrawings(state.activeDoc, 'editable', true))) return;
     }
     if (op) { if (!state.activeDoc) throw new Error('Open a PDF first.'); await controller.apply(state.activeDoc, op); return; }
     const def = toolById(id);

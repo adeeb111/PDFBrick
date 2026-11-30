@@ -12,5 +12,5 @@ export async function run(ctx: ToolContext) {
   const { removeAnnotations } = await import('../../core/pages-more');
   let n = 0;
   await ctx.controller.apply(id, { kind: 'remove-annots', label: 'Removed comments and marks', run: async b => { const r = await removeAnnotations(b, !!v.links); n = r.removed; return r.bytes; } });
-  ctx.toast(n ? `Removed ${n} comment${n === 1 ? '' : 's'} and mark${n === 1 ? '' : 's'}. Undo brings them back.` : 'There were no comments or marks to remove.');
+  ctx.toast(n ? `Removed ${n} comment${n === 1 ? '' : 's'}, mark${n === 1 ? '' : 's'} and other page notes (pop-ups, attachments, media). Undo brings them back.` : 'There were no comments or marks to remove.');
 }

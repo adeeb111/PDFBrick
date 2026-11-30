@@ -24,5 +24,5 @@ export async function run(ctx: ToolContext) {
   const { toDelimited } = await import('../../office/sheet-io');
   const { newSpreadsheet } = await import('../../office/newfile');
   await newSpreadsheet({ name: 'Photo details.csv', bytes: new TextEncoder().encode(toDelimited(rows)) });
-  ctx.toast(`${rows.length - 1} photo${rows.length === 2 ? '' : 's'} listed${none ? `; ${none} had no details saved in them` : ''}. Place is latitude, longitude.`);
+  ctx.toast(`${rows.length - 1} photo${rows.length === 2 ? '' : 's'} listed${files.length > 500 ? ` (the first 500 of ${files.length}; pick the rest in a second run)` : ''}${none ? `; ${none} had no details saved in them` : ''}. Place is latitude, longitude.`);
 }

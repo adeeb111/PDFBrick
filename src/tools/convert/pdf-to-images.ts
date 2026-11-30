@@ -21,7 +21,9 @@ export async function run(ctx: ToolContext) {
       g.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
       const blob = await new Promise<Blob | null>(r => c.toBlob(r, `image/${fmt}`, 0.9));
       if (blob && blob.type !== `image/${fmt}`) throw new Error('This browser cannot make WebP pictures. Choose PNG or JPEG');
-      if (blob) files.push({ name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : fmt}`, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      // a canvas too large for the browser gives no picture: say so rather than leave the page out of the zip
+      if (!blob) throw new Error(`Page ${i + 1} is too large to make a picture of at this resolution. Choose a lower one`);
+      files.push({ name: `${baseName(ctx.docName())}-p${String(i + 1).padStart(3, '0')}.${fmt === 'jpeg' ? 'jpg' : fmt}`, bytes: new Uint8Array(await blob.arrayBuffer()) });
     }
   });
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);

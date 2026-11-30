@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFDict, PDFHexString, PDFString } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 
@@ -38,6 +38,15 @@ export function pdfaProblems(doc: PDFDocument): string[] {
       const embedded = fd instanceof PDFDict && (fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3')));
       if (!embedded) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
     }
+    // a composite (CJK) font is checked through its CIDFont; one written inline in the array is not visited above
+    if (type === '/Font' && o.get(PDFName.of('Subtype'))?.toString() === '/Type0') {
+      const desc = o.lookup(PDFName.of('DescendantFonts'));
+      const cid = desc instanceof PDFArray ? desc.get(0) : undefined;
+      if (cid instanceof PDFDict) {
+        const fd = cid.lookup(PDFName.of('FontDescriptor'));
+        if (!(fd instanceof PDFDict && (fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))))) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
+      }
+    }
     if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) out.push('The file contains JavaScript. Secure Export can remove it.');
   }
   if (fonts.size) out.push(`Fonts not embedded: ${[...fonts].join(', ')}. Flatten drawings made with older versions, or print to PDF from the original app with fonts embedded.`);
@@ -47,7 +56,9 @@ export function pdfaProblems(doc: PDFDocument): string[] {
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const { out, problems } = await makePdfa(ctx.controller.current(id).bytes, baseName(ctx.docName()));
-  ctx.download(`${baseName(ctx.docName())}-PDFA.pdf`, out);
+  if (problems.some(p => /encrypted/i.test(p))) { ctx.toast('This file is encrypted, so it cannot become PDF/A. Remove the password first (Unlock), then try again.', 'bad'); return; }
+  // a copy that fails its own checks is not named as a PDF/A file
+  ctx.download(`${baseName(ctx.docName())}-${problems.length ? 'archive-draft' : 'PDFA'}.pdf`, out);
   await ctx.report('PDF/A-2b copy', ['Check', 'Result'], [
     ['Colour profile (sRGB output intent)', 'Added'], ['PDF/A identification metadata', 'Added'], ['File ID', 'Present'],
     ...problems.map(p => ['Needs attention', p]),

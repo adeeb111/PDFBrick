@@ -18,10 +18,11 @@ export async function run(ctx: ToolContext) {
     }
   });
   await ctx.renderer.sync(`${id}#links`, rev.id, rev.bytes);
-  for (let i = 0; i < rev.pageCount; i++) {
-    const text = await ctx.renderer.pageText(`${id}#links`, i);
-    for (const m of text.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"')\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b/gi)) rows.push([String(i + 1), m[0].includes('@') && !m[0].startsWith('http') ? 'Email in text' : 'Address in text', m[0].replace(/[.,;:]+$/, ''), '']);
-  }
-  await ctx.renderer.close(`${id}#links`);
+  try {
+    for (let i = 0; i < rev.pageCount; i++) {
+      const text = await ctx.renderer.pageText(`${id}#links`, i);
+      for (const m of text.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"')\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b/gi)) rows.push([String(i + 1), m[0].includes('@') && !m[0].startsWith('http') ? 'Email in text' : 'Address in text', m[0].replace(/[.,;:]+$/, ''), '']);
+    }
+  } finally { await ctx.renderer.close(`${id}#links`); }
   await ctx.report('Links', ['Page', 'Kind', 'Goes to', 'Note'], rows, 'Nothing here is opened. Check addresses before visiting them.');
 }

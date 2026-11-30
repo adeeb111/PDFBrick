@@ -11,6 +11,8 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
 }
 
 export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,.ppt,.pptx,.pps,.ppsx,.odp,.xls,.xlsx,.xlsm,.ods,.csv') {
+  // the conversion uses the Office or LibreOffice installed on the PC: say so before any file is picked
+  if (!('__TAURI_INTERNALS__' in window)) { ctx.toast('Converting Word, PowerPoint, Excel and web pages to PDF needs the PDFBrick desktop app, which uses the Office or LibreOffice on your PC.', 'bad'); return; }
   const files = await ctx.pickFiles(accept, true);
   if (!files.length) return;
   for (const f of files) {

@@ -7,7 +7,12 @@ export async function run(ctx: ToolContext) {
   if (!fronts) return;
   const [backs] = await ctx.pickPdfs(false);
   if (!backs) return;
+  const same = fronts.bytes.length === backs.bytes.length && fronts.bytes.every((b, i) => b === backs.bytes[i]);
+  if (same) { ctx.toast('The same file was picked twice. Pick the scan of the fronts, then the scan of the backs.', 'bad'); return; }
+  const { PDFDocument } = await import('pdf-lib');
+  const nf = (await PDFDocument.load(fronts.bytes, { ignoreEncryption: true })).getPageCount(), nb = (await PDFDocument.load(backs.bytes, { ignoreEncryption: true })).getPageCount();
   const v = await ctx.form('Mix fronts and backs', [
+    ...(nf !== nb ? [{ k: 'note' as const, text: `The fronts have ${nf} pages and the backs ${nb}. Pages are paired in order and the extra ${Math.abs(nf - nb) === 1 ? 'page goes' : 'pages go'} at the end; check that no sheet was missed.` }] : []),
     { k: 'check', id: 'rev', label: 'The backs were scanned last page first (usual when the stack is turned over)', value: true },
   ], 'Mix', `Fronts: ${fronts.name}. Backs: ${backs.name}.`);
   if (!v) return;

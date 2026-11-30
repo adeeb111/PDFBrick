@@ -1,8 +1,9 @@
 // Page tools that make a new layout or clean a file: booklet, scale to paper, overlay, flatten forms, remove
 // annotations, add a picture, split by size. Pure: bytes in, bytes out, so they are tested without the app.
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, degrees } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
+import { displayMatrix } from '../draw/pdf';
 
 /** pdf-lib cannot embed a page with no content (an empty page); such pages get an empty content stream first. */
 export function fillEmpty(d: PDFDocument) {
@@ -120,11 +121,16 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
   opt = { ...opt, margin: Math.max(0, Number.isFinite(opt.margin) ? opt.margin : 0) };
   const pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(img);
   for (const i of pages) {
-    const p = doc.getPage(i), { width, height } = p.getSize(), m = opt.margin;
-    const w = width * opt.widthShare, h = w * pic.height / pic.width;
+    // placed on the page as it is shown (turned pages included), never taller than the page
+    const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = p.getSize();
+    const [width, height] = angle % 180 ? [H0, W0] : [W0, H0], m = opt.margin;
+    let w = width * opt.widthShare, h = w * pic.height / pic.width;
+    if (h > height - 2 * m) { h = Math.max(1, height - 2 * m); w = h * pic.width / pic.height; }
     const x = opt.spot.endsWith('left') ? m : opt.spot.endsWith('right') ? width - w - m : (width - w) / 2;
-    const y = opt.spot.startsWith('top') ? height - h - m : opt.spot.startsWith('bottom') ? m : (height - h) / 2;
-    p.drawImage(pic, { x, y, width: w, height: h, opacity: opt.opacity, rotate: degrees(opt.rotate ?? 0) });
+    const top = opt.spot.startsWith('top') ? m : opt.spot.startsWith('bottom') ? height - h - m : (height - h) / 2;
+    // the picture's bottom-left corner, from shown space to PDF space; turned with the page so it stands upright
+    const [a, b, c, d, e, f] = displayMatrix(p), u = x, v = top + h;
+    p.drawImage(pic, { x: u * a + v * c + e, y: u * b + v * d + f, width: w, height: h, opacity: opt.opacity, rotate: degrees(angle + (opt.rotate ?? 0)) });
   }
   return doc.save();
 }
@@ -191,7 +197,10 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols * rows > 100) throw new OperationError('Columns and rows must be whole numbers from 1, at most 100 pieces a page.');
   const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
   for (const i of src.getPageIndices()) {
-    const copies = await out.copyPages(src, Array(cols * rows).fill(i));
+    // the page is copied once; the other pieces are new page entries pointing at the same content and resources,
+    // so the file does not grow by the number of pieces
+    const [first] = await out.copyPages(src, [i]);
+    const copies = [first, ...Array.from({ length: cols * rows - 1 }, () => { const leaf = first.node.clone(); return PDFPage.of(leaf, out.context.register(leaf), out); })];
     // each piece keeps only the comments and links that fall on it; form fields stay on the original page only
     const keepOn = (p: typeof copies[number], x: number, y: number, w: number, h: number) => {
       const annots = p.node.lookup(PDFName.of('Annots'));

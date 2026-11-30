@@ -48,7 +48,7 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     const smask = d.get(PDFName.of('SMask'));
     if (smask) nd.set(PDFName.of('SMask'), smask);
     ctx.assign(ref as PDFRef, PDFRawStream.of(nd, jpg));
-    onImage?.(++images);
+    images++; onImage?.(images);
   }
   collectGarbage(doc);
   return { out: await doc.save({ useObjectStreams: true }), images };
