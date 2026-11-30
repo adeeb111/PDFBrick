@@ -101,7 +101,7 @@
 
 /* ---------- Edit: Word-style ribbon ---------- */
 .wribbon { height: 98px; display: flex; align-items: stretch; gap: 0; padding: 6px 8px 4px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
-.wribbon .spacer { flex: 1; }
+.wribbon .spacer { flex: 0 0 0; } /* groups are packed from the left, as in Office: no gap before Save on a wide window */
 .rgroup { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 10px 16px; border-right: 1px solid var(--line); flex: none; }
 .rgroup:last-child { border-right: 0; }
 .rgroup[hidden] { display: none !important; }
