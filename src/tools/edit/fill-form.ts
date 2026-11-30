@@ -46,8 +46,10 @@ export async function run(ctx: ToolContext) {
     // fields that do not apply are emptied, so nothing hidden is left in the form
     for (const f of fields) if (!shows(f.name, answers)) answers[f.name] = '';
     for (const [n, r] of Object.entries(rules)) if (r.decimals !== undefined && answers[n] !== undefined && answers[n] !== '') answers[n] = E.toNum(answers[n]).toFixed(r.decimals);
-    let n = 0, skipped: string[] = [];
-    await ctx.controller.apply(id, { kind: 'fill-form', label: 'Filled in the form', run: async b => { const r = await fillForm(b, answers, Object.keys(formulas)); n = r.changed; skipped = r.skipped; return r.bytes; } });
+    // tried first: when no answer changes, the file is left as it was (no unsaved change, no empty Undo step)
+    const cur = ctx.controller.current(id).bytes, first = await fillForm(cur, answers, Object.keys(formulas));
+    let n = first.changed, skipped: string[] = first.skipped;
+    if (n) await ctx.controller.apply(id, { kind: 'fill-form', label: 'Filled in the form', run: async b => { if (b === cur) return first.bytes; const r = await fillForm(b, answers, Object.keys(formulas)); n = r.changed; skipped = r.skipped; return r.bytes; } });
     const left = skipped.length ? ` Not filled, the field could not take the answer: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.` : '';
     ctx.toast((n ? `Filled in ${n} field${n === 1 ? '' : 's'}. Undo takes the answers back out.` : 'Nothing changed: the answers were already there.') + left, skipped.length ? 'bad' : undefined);
     return;
