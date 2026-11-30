@@ -1,6 +1,6 @@
 // The Terminal's folders. /home (also ~) is your own: files you make with >, nano, cp, mkdir…, kept on this computer
 // between sessions (up to 2 MB). /files holds the open documents as text (a PDF as its pages' text), read-only.
-// Nothing here reaches the PC's own folders.
+// /mnt holds the folders you granted with mount pick (terminal/mounts.ts); nothing else on the PC is reached.
 import type { Vfs } from './sh';
 
 /** What ~ may take when saved: counted on the saved text itself (JSON, with its escapes), in characters. */
@@ -8,6 +8,9 @@ export const HOME_CAP = 2 * 1024 * 1024;
 type Entry = { text: string; time: number } | { dir: true; time: number };
 
 /** The open documents, as the app sees them. */
+/** Folders granted with mount pick, as /mnt/NAME: plain files only, read as text (a PDF as its pages' text). */
+export interface Mounted { names(): string[]; files(name: string): Promise<string[] | null>; text(name: string, file: string): Promise<string | null>; write(name: string, file: string, text: string): Promise<string | null>; writable(name: string): boolean }
+
 export interface OpenFiles { names(): string[]; text(name: string): Promise<string | null>; size(name: string): number; time(name: string): number; bytes?(name: string): Uint8Array | null; dirty?(name: string): boolean }
 
 export class Folders implements Vfs {
@@ -15,7 +18,9 @@ export class Folders implements Vfs {
   /** Why the last change in ~ was not made (for the message), or ''. */
   lastError = '';
   /** `persist` keeps the saved text on this computer; it throws (or returns false) when it cannot. */
-  constructor(private open: OpenFiles, private persist?: (data: string) => void | boolean) {}
+  constructor(private open: OpenFiles, private persist?: (data: string) => void | boolean, private mnt?: Mounted) {}
+  /** /mnt/NAME/file → [NAME, file]; /mnt/NAME → [NAME, '']. */
+  private mp(p: string): [string, string] | null { const m = /^\/mnt\/([^/]+)(?:\/([^/]+))?$/.exec(p); return m && this.mnt?.names().includes(m[1]) ? [m[1], m[2] ?? ''] : null; }
 
   /** A saved ~ read back: only entries that are what they say (a folder, or a file with text and a time) under a
    *  ~ path, whose folder is there too; anything else in a damaged save is left out. */
@@ -51,13 +56,19 @@ export class Folders implements Vfs {
   }
   used() { return JSON.stringify(Object.fromEntries(this.home)).length; }
   /** Why a write to this place would not be made, in words for the message. */
-  whyNot(p: string) { return !p.startsWith('/home/') ? 'read-only here (your own folder is ~)' : this.lastError || 'no such folder'; }
+  whyNot(p: string) {
+    const m = this.mp(p);
+    if (m) return this.lastError || (this.mnt!.writable(m[0]) ? 'the folder did not take it' : `/mnt/${m[0]} is read-only (mount pick --write allows results there)`);
+    return !p.startsWith('/home/') ? 'read-only here (your own folder is ~)' : this.lastError || 'no such folder';
+  }
 
   private parentOk(p: string) { const d = p.slice(0, p.lastIndexOf('/')) || '/'; const e = this.home.get(d); return !!e && 'dir' in e; }
 
   async list(dir: string) {
-    if (dir === '/') return ['files/', 'home/'];
+    if (dir === '/') return ['files/', 'home/', ...(this.mnt?.names().length ? ['mnt/'] : [])];
     if (dir === '/files') return this.open.names();
+    if (dir === '/mnt') return this.mnt ? this.mnt.names().map(n => `${n}/`) : null;
+    { const m = this.mp(dir); if (m && !m[1]) return this.mnt!.files(m[0]); }
     const e = this.home.get(dir); if (!e || !('dir' in e)) return null;
     const pre = dir + '/', out: string[] = [];
     for (const [k, v] of this.home) if (k.startsWith(pre) && !k.slice(pre.length).includes('/')) out.push(k.slice(pre.length) + ('dir' in v ? '/' : ''));
@@ -65,11 +76,13 @@ export class Folders implements Vfs {
   }
   async read(p: string) {
     if (p.startsWith('/files/')) return this.open.text(p.slice(7));
+    { const m = this.mp(p); if (m && m[1]) return this.mnt!.text(m[0], m[1]); }
     const e = this.home.get(p); return e && 'text' in e ? e.text : null;
   }
   async write(p: string, text: string, append = false) {
     if (p === '/dev/null') return true;
     this.lastError = '';
+    { const m = this.mp(p); if (m && m[1]) { if (append || !this.mnt!.writable(m[0])) { if (append) this.lastError = 'adding to a file in a mounted folder is not possible (a new file is written instead)'; return false; } try { const used = await this.mnt!.write(m[0], m[1], text); if (used && used !== m[1]) this.lastError = ''; return !!used; } catch (e) { this.lastError = (e as Error).message; return false; } } }
     if (!p.startsWith('/home/') || !this.parentOk(p)) return false;
     const old = this.home.get(p); if (old && 'dir' in old) { this.lastError = 'it is a folder'; return false; }
     const next = append && old && 'text' in old ? old.text + text : text;
@@ -92,10 +105,11 @@ export class Folders implements Vfs {
   bytes(p: string): Uint8Array | null { return p.startsWith('/files/') ? this.open.bytes?.(p.slice(7)) ?? null : null; }
   /** An open document with changes not saved to its file yet. */
   dirty(p: string): boolean { return p.startsWith('/files/') ? !!this.open.dirty?.(p.slice(7)) : false; }
-  async isDir(p: string) { if (p === '/' || p === '/files') return true; const e = this.home.get(p); return !!e && 'dir' in e; }
+  async isDir(p: string) { if (p === '/' || p === '/files' || (p === '/mnt' && !!this.mnt)) return true; { const m = this.mp(p); if (m) return !m[1]; } const e = this.home.get(p); return !!e && 'dir' in e; }
   async info(p: string) {
     if (p.startsWith('/files/')) { const n = p.slice(7); return this.open.names().includes(n) ? { size: this.open.size(n), time: this.open.time(n) } : null; }
-    if (p === '/' || p === '/files') return { size: 0, time: 0 };
+    if (p === '/' || p === '/files' || p === '/mnt') return { size: 0, time: 0 };
+    { const m = this.mp(p); if (m) { if (!m[1]) return { size: 0, time: 0 }; const f = await this.mnt!.files(m[0]); return f?.includes(m[1]) ? { size: 0, time: 0 } : null; } }
     const e = this.home.get(p); if (!e) return null;
     return { size: 'text' in e ? new TextEncoder().encode(e.text).length : 0, time: e.time };
   }

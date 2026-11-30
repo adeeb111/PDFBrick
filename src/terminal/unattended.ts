@@ -1,0 +1,196 @@
+// Running a tool without its window (Adeeb 2026-11-30). The tool asks for its settings as usual (ctx.form); here they
+// come from flags instead (--quality high, --pages 1-3), each checked the way the window would. What it makes is
+// kept as files instead of opening or downloading; messages are printed; a report comes out as tab-separated lines;
+// a question is answered yes only with --yes. Used by the Terminal (run, and each tool by its own name) and by
+// pdfbrick.exe run, which has no window at all. Nothing here runs another program or reaches a folder by itself.
+import type { Field, FormValues } from '../app/form';
+import type { ToolContext } from '../tools/types';
+import { controller, renderer } from '../app/state';
+import { toolById } from '../tools/registry';
+
+/** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop']);
+
+export interface Output { name: string; bytes: Uint8Array; type?: string }
+export interface Result {
+  /** files the tool made (a copy, an export, a zip's parts) */
+  outputs: Output[];
+  /** the document itself was changed (rotate, watermark…): its new bytes are in the controller */
+  changed: boolean;
+  /** the tool said it could not (a red message), or a question was answered no */
+  failed: boolean;
+}
+export interface Options {
+  flags: Map<string, string>;
+  /** files for tools that ask for more of them (merge, overlay, images to PDF) */
+  extra: Output[];
+  yes: boolean;
+  say(text: string): void;
+  warn(text: string): void;
+}
+
+/** --key value, --key=value, --flag, --no-flag. Words that are not flags are returned in order. -o and --with are
+ *  left to the caller. */
+export function parseFlags(args: string[]): { flags: Map<string, string>; rest: string[] } {
+  const flags = new Map<string, string>(), rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const m = /^--([a-z0-9][a-z0-9-]*)(?:=(.*))?$/i.exec(a);
+    if (!m) { rest.push(a); continue; }
+    const k = m[1].toLowerCase();
+    if (m[2] !== undefined) flags.set(k, m[2]);
+    else if (k.startsWith('no-')) flags.set(k.slice(3), 'false');
+    else if (i + 1 < args.length && !args[i + 1].startsWith('--')) flags.set(k, args[++i]);
+    else flags.set(k, 'true');
+  }
+  return { flags, rest };
+}
+
+/** The flag name for a field: its id, and also its label in lower case with dashes (--picture-quality). */
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const keysOf = (f: Exclude<Field, { k: 'note' }>) => [...new Set([f.id.toLowerCase(), slug(f.label)])].filter(Boolean);
+
+/** A field's value from its flag, checked as the window would check it. */
+function value(f: Exclude<Field, { k: 'note' }>, raw: string | undefined): string | number | boolean {
+  const name = `--${keysOf(f)[0]}`;
+  switch (f.k) {
+    case 'check': {
+      if (raw === undefined) return f.value;
+      if (/^(true|yes|on|1)$/i.test(raw)) return true;
+      if (/^(false|no|off|0)$/i.test(raw)) return false;
+      throw new Error(`${name} takes yes or no`);
+    }
+    case 'number': case 'range': {
+      if (raw === undefined) return f.value;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) throw new Error(`${name} takes a number`);
+      if ((f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) throw new Error(`${name} goes from ${f.min ?? '…'} to ${f.max ?? '…'}`);
+      return n;
+    }
+    case 'select': {
+      if (raw === undefined) return f.value;
+      const hit = f.options.find(([v]) => v.toLowerCase() === raw.toLowerCase())
+        ?? f.options.find(([, l]) => l.toLowerCase().startsWith(raw.toLowerCase()));
+      if (!hit) throw new Error(`${name} is one of: ${f.options.map(([v]) => v).join(', ')}`);
+      return hit[0];
+    }
+    case 'color': {
+      if (raw === undefined) return f.value;
+      if (!/^#[0-9a-f]{6}$/i.test(raw)) throw new Error(`${name} takes a colour like #A6321F`);
+      return raw;
+    }
+    case 'pages': {
+      const v = raw ?? f.value;
+      if (v.trim()) formModule().parsePages(v, f.total);
+      return v;
+    }
+    default: {
+      const v = raw ?? f.value ?? '';
+      if (f.k === 'text' && f.required && !String(v).trim()) throw new Error(`${name} is needed (${f.label})`);
+      return v;
+    }
+  }
+}
+// the form module (parsePages, the question hook), loaded before any tool runs
+let parse: typeof import('../app/form') | null = null;
+const formModule = () => { if (!parse) throw new Error('the form module is not loaded yet'); return parse; };
+
+/** The settings a tool asks for, as help lines: --flag  what it is  (choices or range) [default]. */
+export function describe(fields: Field[]): string[] {
+  const out: string[] = [];
+  for (const f of fields) {
+    if (f.k === 'note') continue;
+    const keys = keysOf(f).map(k => `--${k}`).join(', ');
+    const what = f.k === 'select' ? f.options.map(([v, l]) => (v === l ? v : `${v} (${l})`)).join(' | ')
+      : f.k === 'check' ? 'yes | no' : f.k === 'number' || f.k === 'range' ? `number${f.min !== undefined ? ` ${f.min} to ${f.max ?? '…'}` : ''}${f.unit ? ` ${f.unit}` : ''}`
+      : f.k === 'pages' ? 'pages, like 1-3,5 (empty: all)' : f.k === 'color' ? 'colour like #A6321F' : 'text';
+    const dflt = 'value' in f && f.value !== undefined && f.value !== '' ? ` [${f.value}]` : '';
+    out.push(`  ${keys}\n      ${f.label}: ${what}${dflt}`);
+  }
+  return out;
+}
+
+/** The command that does what a window just did: the tool's name and the settings that differ from the defaults. */
+export function commandFor(toolId: string, fields: Field[], v: FormValues): string {
+  const q = (s: string) => (/^[\w.,:@%+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+  const parts = [toolId];
+  for (const f of fields) {
+    if (f.k === 'note' || !(f.id in v)) continue;
+    const now = v[f.id], was = 'value' in f ? f.value ?? '' : '';
+    if (String(now) === String(was) || (f.k === 'pages' && !String(now).trim())) continue;
+    parts.push(f.k === 'check' ? (now ? `--${f.id}` : `--no-${f.id}`) : `--${f.id} ${q(String(now))}`);
+  }
+  return parts.join(' ');
+}
+
+class Described extends Error { constructor(public fields: Field[][]) { super('described'); } }
+
+/** The settings a tool asks for, found by starting it and stopping at its first question (nothing is changed). */
+export async function settingsOf(toolId: string, docId: string | null): Promise<Field[][]> {
+  const def = toolById(toolId); if (!def?.load) throw new Error(`no tool called ${toolId}`);
+  parse ??= await import('../app/form');
+  const seen: Field[][] = [];
+  const ctx = context(docId, { flags: new Map(), extra: [], yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); });
+  try { await (await def.load()).run(ctx); } catch (e) { if (!(e instanceof Described)) return seen; }
+  return seen;
+}
+
+/** The tool context a window would get, with every question answered from the flags. */
+function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field[]) => void): ToolContext {
+  const used = new Set<string>();
+  const need = (what: string) => { throw new Error(`this tool needs ${what}: add --with FILE`); };
+  return {
+    controller, renderer, docId, selection: [], currentPage: 0,
+    docName: () => (docId ? controller.get(docId).name : 'document.pdf'),
+    async form(_title, fields) {
+      onForm?.(fields);
+      const out: FormValues = {};
+      for (const f of fields) {
+        if (f.k === 'note') continue;
+        const key = keysOf(f).find(k => o.flags.has(k));
+        if (key) used.add(key);
+        out[f.id] = value(f, key ? o.flags.get(key) : undefined);
+      }
+      // a flag no field takes is a typing mistake: said, not ignored
+      const unknown = [...o.flags.keys()].filter(k => !used.has(k) && !['yes', 'with', 'number'].includes(k));
+      if (unknown.length) throw new Error(`${unknown.map(k => `--${k}`).join(', ')}: not a setting of this tool (--help lists them)`);
+      return out;
+    },
+    async askNumber(_q, initial, min, max) {
+      const raw = o.flags.get('number'); if (raw === undefined) return initial;
+      const n = Number(raw); if (!Number.isFinite(n) || n < min || n > max) throw new Error(`--number goes from ${min} to ${max}`);
+      return n;
+    },
+    async pickPdfs(multiple) { const p = o.extra.filter(f => /\.pdf$/i.test(f.name)); if (!p.length) need('another PDF'); return multiple ? p : p.slice(0, 1); },
+    async pickFiles(_accept, multiple) { if (!o.extra.length) need('files to work with'); return multiple ? o.extra : o.extra.slice(0, 1); },
+    download(name, bytes, type) { r.outputs.push({ name, bytes, type }); },
+    async saveFiles(files) { r.outputs.push(...files); },
+    async openAsNew(name, bytes) { r.outputs.push({ name, bytes }); },
+    toast(msg, kind) { if (kind === 'bad') { r.failed = true; o.warn(msg); } else o.say(msg); },
+    async report(title, columns, rows, note) {
+      o.say(`${title}\n${[columns, ...rows].map(c => c.join('\t')).join('\n')}${note ? `\n${note}` : ''}`);
+    },
+    goto() { o.warn('this tool is a view in the app; open it with: tool NAME'); r.failed = true; },
+  };
+}
+
+/** Runs a tool on an open document (or none), with settings from flags. The document keeps any change, as in the
+ *  app (Undo brings it back); what the tool makes is returned, not opened. */
+export async function runUnattended(toolId: string, docId: string | null, o: Options): Promise<Result> {
+  const def = toolById(toolId);
+  if (!def?.load) throw new Error(`no tool called ${toolId}`);
+  if (INTERACTIVE.has(toolId)) throw new Error(`${def.label} is a window to work in, not a step to script: open it with tool ${toolId}`);
+  if (def.needsDocument && !docId) throw new Error(`${def.label} works on a PDF: name one, or open one first`);
+  parse ??= await import('../app/form');
+  if (docId) {
+    const { drawings } = await import('../draw/store');
+    if (drawings.isDirty(docId)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(docId, 'editable', true); }
+  }
+  const r: Result = { outputs: [], changed: false, failed: false };
+  const before = docId ? controller.current(docId).id : null;
+  parse.unattendedAnswers({ yes: o.yes, say: q => o.say(`asked: ${q.replace(/\s+/g, ' ')} ${o.yes ? '→ yes' : '→ no (add --yes to go ahead)'}`), no: () => { r.failed = !o.yes; } });
+  try { await (await def.load()).run(context(docId, o, r)); }
+  finally { parse.unattendedAnswers(null); }
+  r.changed = !!docId && controller.current(docId).id !== before;
+  return r;
+}
