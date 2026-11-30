@@ -43,18 +43,22 @@ export function newStory(): Story {
   };
 }
 
+/** The most scenes a story holds (the editor stops adding there). */
+export const MAX_SCENES = 300;
+
 /** Removes anything the editor should not trust (a story file someone else made). */
 export function cleanStory(raw: unknown): Story {
   const s = (raw ?? {}) as Partial<Story>;
   const base = newStory();
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v : '').slice(0, max);
-  const scenes = Array.isArray(s.scenes) ? s.scenes.slice(0, 300).map(x => {
+  const scenes = Array.isArray(s.scenes) ? s.scenes.slice(0, MAX_SCENES).map(x => {
     const kind: SceneKind = x?.kind === 'text' || x?.kind === 'page' ? x.kind : 'picture';
     const src = str(x?.src, 20_000_000);
     return newScene(kind, {
       caption: str(x?.caption, 400), text: str(x?.text, 4000),
       src: /^data:image\/(jpeg|png);base64,/.test(src) ? src : '',
-      seconds: Math.min(30, Math.max(1, Number(x?.seconds) || 5)), zoom: !!x?.zoom, layout: x?.layout === 'half' ? 'half' : 'full',
+      // a scene shows for at least a second (0 becomes 1, not the 5 a missing value gets)
+      seconds: typeof x?.seconds === 'number' && Number.isFinite(x.seconds) ? Math.min(30, Math.max(1, x.seconds)) : 5, zoom: !!x?.zoom, layout: x?.layout === 'half' ? 'half' : 'full',
     });
   }).filter(x => x.kind === 'text' || x.src) : base.scenes;
   return {
@@ -65,6 +69,13 @@ export function cleanStory(raw: unknown): Story {
     paper: s.paper === 'letter' ? 'letter' : s.paper === 'a4' ? 'a4' : base.paper,
     scenes,
   };
+}
+
+/** A story with nothing of the person's in it: the one a new Story starts with (its title and heading untouched). */
+export function isBlankStory(s: Story | null): boolean {
+  if (!s) return true;
+  const def = newStory().title;
+  return s.title === def && s.scenes.length <= 1 && s.scenes.every(sc => !sc.text && !sc.src && (!sc.caption || sc.caption === def));
 }
 
 export const totalSeconds = (s: Story) => s.scenes.reduce((a, x) => a + x.seconds, 0);
@@ -91,5 +102,21 @@ export async function loadStory(): Promise<Story | null> {
 export let storyChangedAt = 0;
 export async function keepStory(s: Story) {
   storyChangedAt = Date.now();
-  try { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(s, 'current'); } catch { /* not fatal */ }
+  // resolves once the write has landed, so a project saved straight after reads what was just kept
+  try {
+    const d = await db();
+    await new Promise<void>(res => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(s, 'current'); t.oncomplete = t.onerror = t.onabort = () => res(); });
+  } catch { /* not fatal */ }
+}
+/** The story open in the editor, kept now rather than after its short typing pause (set by the editor while open). */
+let flushing: (() => Promise<Story | null>) | null = null;
+export const onFlush = (f: typeof flushing) => { flushing = f; };
+/** A story that replaces the kept one from outside the editor (a project opened): an open editor shows it at once. */
+let replacing: ((s: Story) => void) | null = null;
+export const onReplace = (f: typeof replacing) => { replacing = f; };
+export async function replaceStory(s: Story) { replacing?.(s); await keepStory(s); }
+/** The story as it is now: the one in the editor if it is open (written first), otherwise the one kept on this PC. */
+export async function currentStory(): Promise<Story | null> {
+  if (flushing) { const s = await flushing(); if (s) return s; }
+  return loadStory();
 }

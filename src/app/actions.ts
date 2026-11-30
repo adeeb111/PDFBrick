@@ -19,7 +19,9 @@ const rkey = (docId: string) => `${SESSION}:${docId}`;
 
 const PICTURE = /\.(png|jpe?g)$/i;
 
-export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string }[]) {
+/** `inProject`: the documents of a project being opened, which open as plain PDFs (one carrying a project of its own
+ *  never replaces the project mid-open). */
+export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string }[], inProject = false) {
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
   rememberRecent(list);
   let readingOpened = false;
@@ -48,7 +50,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
     if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
-    if (/\.pdf$/i.test(f.name)) {
+    if (/\.pdf$/i.test(f.name) && !inProject) {
       const pr = await import('../project/project');
       if (pr.carriesProject(f.bytes)) {
         const brick = await pr.projectInPdf(f.bytes);

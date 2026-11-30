@@ -19,7 +19,8 @@ function lines(text: string, size: number, width: number, bold = false, max = 8)
     }
     if (line) out.push(line);
   }
-  if (out.length > max) { out.length = max; out[max - 1] += '…'; }
+  // the last line shortened until it fits with its …
+  if (out.length > max) { out.length = max; let l = out[max - 1]; while (l && measurer.measureText(`${l}…`).width > width) l = l.slice(0, -1); out[max - 1] = `${l.trimEnd()}…`; }
   return out;
 }
 
@@ -64,6 +65,9 @@ export async function photoBook(story: Story): Promise<Uint8Array> {
       await picture(page, s, m, half, stamps);
       await picture(page, list[i + 1], m + half + 24, half, stamps);
       i++;
+    } else if (s.layout === 'half') {
+      // a half-page picture with no half-page picture after it keeps its size: the top half, the rest left blank
+      await picture(page, s, m, (H - 2 * m - 24) / 2, stamps);
     } else await picture(page, s, m, H - 2 * m, stamps);
     if (!(i === 0 && s.kind === 'text')) stamps.push({ s: String(doc.getPageCount()), x: W / 2, y: H - 24, size: 9, color: muted, anchor: 'middle' });
     await st.draw(page, stamps);

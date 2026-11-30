@@ -91,7 +91,8 @@ describe('embedded project detection (review)', () => {
     const notes = zipSync({ 'notes.txt': strToU8('hello') });
     const pdf = await projectPdf('Notes', notes, [page], '0 workbooks');
     expect(carriesProject(pdf)).toBe(true);                 // the mark is there…
-    expect(await projectInPdf(pdf)).toBeNull();             // …but it is not a project: opened as a plain PDF
+    // …but it is not a project: opened as a plain PDF, with a note saying why
+    expect(await projectInPdf(pdf)).toEqual({ note: expect.stringContaining('opens here as a plain PDF') });
     const newer = zipSync({ 'manifest.json': strToU8('{"kind":"project","v":9}') });
     expect(await projectInPdf(await projectPdf('New', newer, [page], ''))).toEqual({ note: 'it holds a project saved by a newer PDFBrick (project version 9). It opens here as a plain PDF; update PDFBrick to open the whole project.' });
   });

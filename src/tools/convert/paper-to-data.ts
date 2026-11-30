@@ -21,7 +21,8 @@ export async function run(ctx: ToolContext) {
   const { progress, Cancelled } = await import('../../app/progress');
   const pg = progress('Reading the paper…');
   let found: Awaited<ReturnType<typeof recognise>>;
-  try { found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, false, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 0, pg.signal); }
+  // words the reader is under 10% sure of are noise and left out; the unsure ones above that come in amber
+  try { found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, false, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 10, pg.signal); }
   catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. No sheet was made.'); return; } throw e; }
   pg.done();
   const read = [...found].map(([page, words]) => ({ page, t: readPaper(words) })).filter(x => x.t.rows.length);
@@ -30,7 +31,8 @@ export async function run(ctx: ToolContext) {
   const asked = read.reduce((a, x) => a + x.t.flags.length, 0);
   const corrected = asked ? await (await import('../../paper/review')).reviewFlags(read, ctx.renderer, rev.bytes) : 0;
   const book = paperBook(read);
-  const flags = read.reduce((a, x) => a + x.t.flags.length, 0);
+  // values to check, not reasons: a cell with two reasons is one value
+  const flags = read.reduce((a, x) => a + new Set(x.t.flags.map(f => `${f.r},${f.c}`)).size, 0);
   const name = ctx.controller.list().find(d => d.id === id)?.name.replace(/\.[^.]+$/, '') ?? 'Paper';
   const pp = newPassport({ name: `${name} (pages ${read.map(x => x.page + 1).join(', ')})`, bytes: rev.bytes }, 'Scanned paper, read by OCR');
   pp.into = 'A workbook (Paper to Data)';

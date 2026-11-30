@@ -35,7 +35,7 @@ const CUR: [RegExp, string][] = [[/€|\bEUR\b/i, 'EUR'], [/£|\bGBP\b/i, 'GBP']
 const MONEY_MARK = /\b(?:US|C|A|NZ|HK|S)\$|[$€£¥৳₹]|\b(?:USD|CAD|EUR|GBP|BDT|INR|JPY|AUD|CHF|CNY|RMB|MXN|NZD|HKD|SGD|PKR|AED|SAR|KWD|Tk)\b|\bRs\.?(?=\s*\d)/gi;
 // digits of other scripts read as 0–9: Bengali ০–৯, Devanagari ०–९, Arabic-Indic ٠–٩ and ۰–۹
 const toAscii = (s: string) => s.replace(/[০-৯]/g, d => String(d.charCodeAt(0) - 0x09e6)).replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x0966)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0));
-export function readNumber(raw: string): { v: number; fixed: boolean; money: boolean; cur?: string } | null {
+export function readNumber(raw: string): { v: number; fixed: boolean; money: boolean; cur?: string; dotThousands?: boolean } | null {
   let s = toAscii(raw.trim());
   if (!s) return null;
   const money = new RegExp(MONEY_MARK.source, 'i').test(s);
@@ -62,8 +62,11 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(s) || /^\d+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
   else if (/^\.\d+$/.test(s)) { /* .50 */ }
   else return null;
+  // 1.234 is read as one point two three four, but on paper from a country that groups thousands with dots it is
+  // 1234: the value stands and is flagged, so the person checks it
+  const dotThousands = /^\d{1,3}\.\d{3}$/.test(s);
   const v = Number(s);
-  return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur } : null;
+  return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur, ...(dotThousands ? { dotThousands } : {}) } : null;
 }
 
 interface Seg { x0: number; x1: number; y0: number; y1: number; text: string; conf: number }
@@ -97,8 +100,12 @@ export function readPaper(words: OcrWord[]): PaperTable {
   const segLines = lines(words).map(segments).filter(s => s.length);
   // columns are the x-ranges that cells of several lines share
   const cols: { x0: number; x1: number }[] = [];
-  for (const s of segLines.filter(l => l.length > 1).flat().sort((a, b) => a.x0 - b.x0)) {
-    const c = cols.find(k => s.x0 < k.x1 && s.x1 > k.x0);
+  // narrow cells first, so the columns are found before long ones; a long cell that reaches across two columns (a
+  // description running into the amounts) does not join them for the whole page
+  for (const s of segLines.filter(l => l.length > 1).flat().sort((a, b) => (a.x1 - a.x0) - (b.x1 - b.x0))) {
+    const hit = cols.filter(k => s.x0 < k.x1 && s.x1 > k.x0);
+    if (hit.length > 1) continue;
+    const c = hit[0];
     if (c) { c.x0 = Math.min(c.x0, s.x0); c.x1 = Math.max(c.x1, s.x1); } else cols.push({ x0: s.x0, x1: s.x1 });
   }
   cols.sort((a, b) => a.x0 - b.x0);
@@ -118,10 +125,18 @@ export function readPaper(words: OcrWord[]): PaperTable {
       const c = pick(s);
       const bx = brow[c];
       brow[c] = bx ? { x: Math.min(bx.x, s.x0), y: Math.min(bx.y, s.y0), w: Math.max(bx.x + bx.w, s.x1) - Math.min(bx.x, s.x0), h: Math.max(bx.y + bx.h, s.y1) - Math.min(bx.y, s.y0) } : { x: s.x0, y: s.y0, w: s.x1 - s.x0, h: s.y1 - s.y0 };
-      if (row[c]) { row[c] += ` ${s.text}`; continue; }
-      row[c] = s.text;
-      const n = readNumber(s.text);
-      if (n) { nrow[c] = n.v; money ||= n.money; cur ??= n.cur; crow[c] = n.cur; if (n.money) marked[c] = true; if (n.fixed) flags.push({ r, c, why: `read "${s.text}" as ${n.v}: letters looked like digits` }); }
+      // a second piece in the same cell ("$ 12" and ".50") is read with the first: the cell's number is worked out
+      // from the joined text, so what the sheet holds is what the cell shows
+      const joined = !!row[c];
+      row[c] = joined ? `${row[c]} ${s.text}` : s.text;
+      const n = readNumber(row[c]) ?? (joined ? readNumber(row[c].replace(/\s+/g, '')) : null);
+      if (joined) { nrow[c] = null; crow[c] = undefined; }
+      if (n) {
+        nrow[c] = n.v; money ||= n.money; cur ??= n.cur; crow[c] = n.cur; if (n.money) marked[c] = true;
+        if (n.fixed) flags.push({ r, c, why: `read "${row[c]}" as ${n.v}: letters looked like digits` });
+        if (n.dotThousands) flags.push({ r, c, why: `read "${row[c]}" as ${n.v}; if the dot groups thousands it is ${Math.round(n.v * 1000)}` });
+        if (joined) flags.push({ r, c, why: `read as one value from two pieces: "${row[c]}"` });
+      }
       if (s.conf < LOW) flags.push({ r, c, why: `the reader was ${Math.round(s.conf)}% sure` });
     }
     rows.push(row); nums.push(nrow); boxes.push(brow); curs.push(crow);
@@ -142,7 +157,10 @@ export function readPaper(words: OcrWord[]): PaperTable {
 // A total line says only that it is the total ("Total", "TOTAL DUE:", "Total (incl. tax) EUR"): an item called
 // "Total cereal" is an item.
 const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|balance\s*due|to\s*pay)\b[\s:.-]*(\(.*\)|incl\.?\b.*|including\b.*|[A-Z]{3}|[$€£¥৳₹])?[\s:]*$/i;
-const SUB = /^sub\s*-?\s*total\b/i, EXTRA = /\b(tax|hst|gst|pst|qst|vat|tip|gratuity)\b/i;
+const PAID = /\b(total|cash|change|tender(ed)?|paid|payment|card|visa|master\s*card|amex|debit|credit|gift|balance)\b/i;
+const SUB = /^sub\s*-?\s*total\b/i;
+// a tax or tip line starts with the word ("HST 13%", "Sales tax", "Tip"); "Tax-free tea" is an item
+const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax|hst|gst|pst|qst|vat|tip|gratuity)\b(?![\s-]*(free|exempt))/i;
 
 /** A receipt: the right-most column is mostly amounts and a line says total. The items are added up and checked. */
 function receipt(t: PaperTable) {
@@ -170,7 +188,8 @@ function receipt(t: PaperTable) {
   if (printed !== null && Math.abs(sum - printed) > 0.005) t.flags.push({ r: target, c: amountCol, why: `the items add up to ${sum.toFixed(2)}, not ${printed.toFixed(2)}: a line or a digit was misread` });
   if (subRow >= 0) {
     let s = t.nums[subRow][amountCol]!;
-    for (let r = subRow + 1; r < totalRow; r++) if (t.nums[r][amountCol] !== null) s += t.nums[r][amountCol]!;
+    // what is added after the subtotal: tax, tip, fees and discounts, not a running total or how it was paid
+    for (let r = subRow + 1; r < totalRow; r++) if (t.nums[r][amountCol] !== null && !TOTAL.test(label(r)) && !PAID.test(label(r))) s += t.nums[r][amountCol]!;
     const tot = t.nums[totalRow][amountCol]!;
     if (Math.abs(round(s) - tot) > 0.005) t.flags.push({ r: totalRow, c: amountCol, why: `subtotal and the lines after it make ${round(s).toFixed(2)}, not ${tot.toFixed(2)}` });
   }
@@ -227,6 +246,8 @@ export function settle(t: PaperTable, r: number, c: number, value: string) {
   const n = readNumber(value);
   t.nums[r][c] = n ? n.v : null;
   if (t.curs?.[r]) t.curs[r][c] = n?.cur;
+  // a value corrected to money makes its column money (and the paper, if it was not)
+  if (n?.money) { t.money = true; t.cur ??= n.cur; if (t.moneyCols) t.moneyCols[c] = true; }
   t.flags = t.flags.filter(f => !(f.r === r && f.c === c) && !f.why.includes('add up') && !f.why.includes('subtotal and the lines'));
   receipt(t);
 }

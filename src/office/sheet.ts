@@ -5,7 +5,7 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
 import { Calc, show, cellFmt, addr, colName, Err, type Val } from './formula';
 import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
-import { currentProject, keepWorkbook, type Workbook } from '../project/project';
+import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { backCrumb } from '../app/nav';
 import { decodeText } from '../formats/registry';
@@ -20,7 +20,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? 'Spreadsheet';
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet('Sheet1')];
   if (!book.length) book = [newSheet('Sheet1')];
-  const wbId = wb?.id ?? `W${Date.now().toString(36)}`;
+  // the random part keeps two workbooks made in the same moment apart (live items find theirs by this id)
+  const wbId = wb?.id ?? `W${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  // rows or columns moved in an earlier window that was closed without keeping do not apply to this copy
+  forgetShifts(wbId);
   const inProject = () => !!currentProject()?.books.some(b => b.id === wbId);
   if (file) {
     try {
@@ -379,6 +382,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (nh < nl) continue;
       if (isRow) { g.r = nl; g.r2 = nh; } else { g.c = nl; g.c2 = nh; }
     }
+    // live items in the documents follow the move once this workbook is kept in the project
+    noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
     if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }
   }
   void import('../onboard/next').then(m => m.mountWorkbookNext(el.querySelector<HTMLElement>('.snext')!, wbId, name, c => act(c)));

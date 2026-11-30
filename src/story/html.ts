@@ -4,7 +4,8 @@ import type { Story } from './model';
 import { COLORS } from './render';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const paras = (s: string) => s.trim().split(/\n{2,}|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
+// a blank line starts a paragraph; a single line break stays a line break, as in the video and the photo book
+const paras = (s: string) => s.trim().split(/\n{2,}/).filter(Boolean).map(p => `<p>${p.split('\n').map(esc).join('<br>')}</p>`).join('');
 
 export function storyHtml(story: Story): string {
   const c = COLORS[story.theme];

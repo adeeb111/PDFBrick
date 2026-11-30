@@ -37,8 +37,9 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
       // the whole line of the paper, so the value is seen with its label
       const line = t.boxes[f.r]?.filter(Boolean) ?? [];
       let crop = '';
-      if (cell) {
-        const img = await pageImage(x.page);
+      // the scan picture is a help, not a must: if it cannot be drawn the value is still asked about, with a note
+      const img = cell ? await pageImage(x.page).catch(() => null) : null;
+      if (cell && img) {
         const x0 = Math.max(0, Math.min(...line.map(b => b!.x)) - 8) * SCALE, x1 = Math.min(img.width / SCALE, Math.max(...line.map(b => b!.x + b!.w)) + 8) * SCALE;
         const y0 = Math.max(0, cell.y - 6) * SCALE, y1 = Math.min(img.height / SCALE, cell.y + cell.h + 6) * SCALE;
         const c = document.createElement('canvas'); c.width = Math.max(1, x1 - x0); c.height = Math.max(1, y1 - y0);
@@ -51,7 +52,7 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
       const label = t.rows[f.r].filter((v, k) => v && k !== f.c).join(' ').slice(0, 60);
       wrap.innerHTML = `<form class="dialog p2d-review" role="dialog" aria-modal="true" aria-labelledby="p2d-h">
         <div class="p2d-top"><h2 id="p2d-h">Check what the paper says</h2><span class="hint">${i + 1} of ${todo.length}</span></div>
-        ${crop ? `<img class="p2d-crop" src="${crop}" alt="The part of page ${x.page + 1} this value was read from">` : ''}
+        ${crop ? `<img class="p2d-crop" src="${crop}" alt="The part of page ${x.page + 1} this value was read from">` : cell ? `<p class="hint">The scan of page ${x.page + 1} could not be drawn here; check the value against the paper.</p>` : ''}
         <p class="hint">${label ? `${esc(label)}: ` : ''}${esc(why)}</p>
         <label class="lbl" for="p2d-v">Value on page ${x.page + 1}</label>
         <input id="p2d-v" value="${esc(t.rows[f.r][f.c])}" autocomplete="off" spellcheck="false">

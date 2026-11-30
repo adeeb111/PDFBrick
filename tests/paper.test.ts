@@ -86,3 +86,19 @@ describe('Checking a value', () => {
     expect(t.nums[1][1]).toBe(4);
   });
 });
+
+describe('Paper to Data receipts (review fixes)', () => {
+  it('counts a "tax-free" item as an item and skips payment lines after the subtotal', () => {
+    const words = [
+      ...line(10, [[10, 'Tax-free tea'], [200, '3.00']]),
+      ...line(30, [[10, 'Bagel'], [200, '2.00']]),
+      ...line(50, [[10, 'Subtotal'], [200, '5.00']]),
+      ...line(70, [[10, 'HST'], [200, '0.65']]),
+      ...line(90, [[10, 'Cash'], [200, '10.00']]),
+      ...line(110, [[10, 'Total'], [200, '5.65']]),
+    ];
+    const t = readPaper(words);
+    expect(t.receipt).toMatchObject({ items: [0, 1], sum: 5 });
+    expect(t.flags).toEqual([]);
+  });
+});

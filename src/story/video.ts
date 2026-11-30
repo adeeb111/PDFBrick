@@ -26,7 +26,8 @@ export async function makeVideo(story: Story, progress: (f: number) => void, can
   const { config, ext } = await pickCodec(W, H, story.video === '720p' ? 5_000_000 : 8_000_000);
   const scenes = story.scenes;
   if (!scenes.length) throw new Error('Add a scene first.');
-  const bitmaps = await Promise.all(scenes.map(s => (s.src ? bitmap(s.src) : Promise.resolve(undefined))));
+  // a picture that cannot be read shows as a blank scene (as in the preview), so one bad picture does not stop the video
+  const bitmaps = await Promise.all(scenes.map(s => (s.src ? bitmap(s.src).catch(() => undefined) : Promise.resolve(undefined))));
 
   let muxer: { addVideoChunk(c: EncodedVideoChunk, m?: EncodedVideoChunkMetadata): void; finalize(): void };
   let target: { buffer: ArrayBuffer };
