@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 import { state, refresh } from '../app/state';
 import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, type Prefs } from '../ui/settings';
 import { icons } from '../ui/icons';
@@ -43,8 +44,7 @@ export function mountSettings(el: HTMLElement) {
     if (go) { root.querySelector(`#set-${go}`)?.scrollIntoView({ block: 'start' }); root.querySelectorAll('[data-go]').forEach(b => b.toggleAttribute('aria-current', b === el.closest('[data-go]'))); return; }
     const clear = KEPT.find(k => k.id === el.closest<HTMLElement>('[data-clear]')?.dataset.clear);
     if (clear) {
-      if (!confirm(`Clear ${clear.name.toLowerCase()}?\n\n${clear.what}\n\nThis cannot be undone.`)) return;
-      void clear.clear().then(() => { toast(`${clear.name} cleared.`); refresh('chrome'); renderSettings(); });
+      void ask(`Clear ${clear.name.toLowerCase()}?\n\n${clear.what}\n\nThis cannot be undone.`).then(yes => { if (yes) void clear.clear().then(() => { toast(`${clear.name} cleared.`); refresh('chrome'); renderSettings(); }); });
       return;
     }
     const vw = el.closest<HTMLElement>('[data-setview]')?.dataset.setview;

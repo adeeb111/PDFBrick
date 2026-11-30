@@ -1,3 +1,4 @@
+import { ask } from '../../app/form';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { readMarks, writeMarks, type FlatMark } from '../_bookmarks';
@@ -52,7 +53,7 @@ export async function run(ctx: ToolContext) {
         } finally { await ctx.renderer.close(`${id}#bm`); }
         if (!found.length) { ctx.toast('No headings found (text larger than the body text).'); return; }
         // the bookmarks made by hand are not thrown away without asking
-        if (marks.some(m => m.title.trim()) && !confirm(`Replace the ${marks.length} bookmark${marks.length === 1 ? '' : 's'} in the list with ${found.length} made from the headings? Cancel keeps the list as it is.`)) return;
+        if (marks.some(m => m.title.trim()) && !await ask(`Replace the ${marks.length} bookmark${marks.length === 1 ? '' : 's'} in the list with ${found.length} made from the headings? Cancel keeps the list as it is.`)) return;
         marks = found; draw();
       }
       if (d.x !== undefined) { wrap.remove(); resolve(null); }

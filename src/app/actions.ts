@@ -1,7 +1,7 @@
 import { state, controller, renderer, refresh, saveUi } from './state';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, download, readFiles, esc } from './dom';
-import { askForm } from './form';
+import { askForm, ask } from './form';
 import { unlockForOpen } from './unlock';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
@@ -55,7 +55,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (pr.carriesProject(f.bytes)) {
         const brick = await pr.projectInPdf(f.bytes);
         if (brick && 'note' in brick) toast(`${f.name}: ${brick.note}`);
-        else if (brick && confirm(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick, { inPdf: f.name }); continue; }
+        else if (brick && await ask(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick, { inPdf: f.name }); continue; }
       }
     }
     try {
@@ -101,7 +101,7 @@ async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
   const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes);
   const realFmt = real ? R.formatOf(`x.${real}`) : undefined;
   if (!real || !realFmt || realFmt.id === said.id) return f;
-  return confirm(`${f.name} is named as ${said.name}, but its contents are ${realFmt.name}.\n\nOpen it as ${realFmt.name}? The file itself is not changed or renamed.`) ? as(real, 'its real format') : f;
+  return await ask(`${f.name} is named as ${said.name}, but its contents are ${realFmt.name}.\n\nOpen it as ${realFmt.name}? The file itself is not changed or renamed.`) ? as(real, 'its real format') : f;
 }
 
 export function switchDoc(id: string) {
@@ -116,7 +116,7 @@ export function switchDoc(id: string) {
 }
 
 export async function closeDoc(id: string) {
-  if ((controller.isDirty(id) || drawings.isDirty(id)) && !confirm(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
+  if ((controller.isDirty(id) || drawings.isDirty(id)) && !await ask(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
   controller.close(id);
   drawings.close(id);
   savedAt.delete(id);

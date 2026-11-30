@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // What an Office file holds that PDFBrick's basic editors do not keep. Shown when the file
 // opens and again before it is saved back, so nothing is lost silently.
 import { unzipSync, strFromU8 } from 'fflate';
@@ -59,15 +60,15 @@ export const lossNote = (name: string, l: string[]) => `${name} has ${list(l)}, 
 // name each keep their own)
 const bySheet = new WeakMap<Uint8Array, string[]>();
 export function rememberSheetLosses(file: Uint8Array, l: string[]) { if (l.length) bySheet.set(file, l); }
-export function okToSaveSheet(file: Uint8Array, shownName: string): boolean {
+export async function okToSaveSheet(file: Uint8Array, shownName: string): Promise<boolean> {
   const l = bySheet.get(file);
-  return !l || confirm(`${lossNote(shownName, l)}\n\nSave anyway?`);
+  return !l || await ask(`${lossNote(shownName, l)}\n\nSave anyway?`);
 }
 
 /** key: the open document's id. */
 export function rememberLosses(key: string, l: string[]) { if (l.length) byDoc.set(key, l); else byDoc.delete(key); }
 /** Before saving back to an Office format: true to go ahead. */
-export function okToSave(key: string, shownName: string): boolean {
+export async function okToSave(key: string, shownName: string): Promise<boolean> {
   const l = byDoc.get(key);
-  return !l || confirm(`${lossNote(shownName, l)}\n\nSave anyway?`);
+  return !l || await ask(`${lossNote(shownName, l)}\n\nSave anyway?`);
 }

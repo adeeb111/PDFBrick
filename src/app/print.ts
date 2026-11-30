@@ -1,3 +1,4 @@
+import { ask, askText } from './form';
 // Print Studio (Ctrl+P, the Print button). Choose what is being made (ordinary printing, several pages a sheet, a
 // booklet, a poster, handouts, photos, labels, an engineering drawing at scale), the pages and the paper, and the marks
 // to add; the preview shows each sheet as it will come out, because it is drawn from the same print-ready PDF that is
@@ -515,7 +516,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     const v = presetSel.value; presetSel.value = '';
     const P = await import('../print/presets');
     if (v === '+') {
-      const name = prompt('Name for these settings', o.handling === 'scale' ? 'My settings' : (MODES.find(m => m[0] === o.handling)?.[1] ?? 'My settings'));
+      const name = await askText('Name for these settings', o.handling === 'scale' ? 'My settings' : (MODES.find(m => m[0] === o.handling)?.[1] ?? 'My settings'));
       if (!name) return;
       try { P.savePreset(name, o, native ? o.printer : undefined); presetSel.querySelector('option[value="+"]')!.insertAdjacentHTML('beforebegin', opt(name.trim(), name.trim(), false)); toast(`Saved "${name.trim()}".`); }
       catch (e) { toast((e as Error).message, 'bad'); }
@@ -565,7 +566,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     } catch (err) {
       go.disabled = false; update();
       // the Windows path failed: offer the system print window instead of giving up
-      if (native && confirm(`${String((err as Error).message ?? err)}\n\nPrint through the Windows print window instead?`)) { const pdf = await fullPdf(); done(); await rasterPrint(pdf, sheets, o); return; }
+      if (native && await ask(`${String((err as Error).message ?? err)}\n\nPrint through the Windows print window instead?`)) { const pdf = await fullPdf(); done(); await rasterPrint(pdf, sheets, o); return; }
       toast(`Could not print: ${String((err as Error).message ?? err)}`, 'bad');
     }
   });
@@ -585,7 +586,7 @@ async function rasterPrint(pdf: Uint8Array, sheets: Sheet[], o: PrintOpts) {
   const LIMIT = 1500;
   if (megapixels > LIMIT) {
     const lower = Math.max(110, Math.floor(dpi * Math.sqrt(LIMIT / megapixels) / 10) * 10);
-    if (!confirm(`This job is large for ${dpi} dots an inch. Print it at ${lower} dots an inch instead? Text stays readable; small print and QR codes get softer.\n\nCancel to stop and print fewer pages at a time.`)) return;
+    if (!await ask(`This job is large for ${dpi} dots an inch. Print it at ${lower} dots an inch instead? Text stays readable; small print and QR codes get softer.\n\nCancel to stop and print fewer pages at a time.`)) return;
     dpi = lower;
   }
   if (sheets.length > 20) toast(`Getting ${sheets.length} sheets ready to print…`);
