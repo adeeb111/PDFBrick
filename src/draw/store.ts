@@ -7,7 +7,7 @@ interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[
 export interface DrawState { id: string; at: number; label: string; pages: [number, DPage][] }
 const MAX_STATES = 20;
 
-const MAX_UNDO = 100;
+const MAX_UNDO = 100, MAX_UNDO_CHARS = 25_000_000;
 
 export class DrawStore {
   private docs = new Map<string, DocDrawings>();
@@ -46,7 +46,9 @@ export class DrawStore {
   change(docId: string, index: number, fn: (p: DPage) => void) {
     const d = this.doc(docId);
     d.undo.push(this.snapshot(d));
-    if (d.undo.length > MAX_UNDO) d.undo.shift();
+    // at most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps)
+    let size = d.undo.reduce((n, u) => n + u.length, 0);
+    while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) size -= d.undo.shift()!.length;
     d.redo = [];
     const p = normalizePage(structuredClone(d.pages.get(index) ?? emptyPage()));
     fn(p);
