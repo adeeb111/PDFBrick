@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:24ca3b24-4679-494a-a4ef-8135ccad6cad",
+  "serialNumber": "urn:uuid:5962d6a2-1b25-4220-8a54-5544aebd12de",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-30T04:53:57.872Z",
+    "timestamp": "2026-11-30T05:39:52.655Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@0.6.0",
+      "bom-ref": "pdfbrick@0.6.1",
       "type": "library",
       "name": "orkpdf",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "scope": "required",
       "description": "Offline PDF editing, drawing, automation and inspection workspace",
-      "purl": "pkg:npm/pdfbrick@0.6.0",
+      "purl": "pkg:npm/pdfbrick@0.6.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4105,7 +4105,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@0.6.0",
+      "ref": "pdfbrick@0.6.1",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",

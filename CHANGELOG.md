@@ -2,6 +2,13 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 0.6.1 (2026-11-30)
+
+### Fixed
+- Tables read from a PDF keep their columns in order when a column only appears in later rows
+- A release gets only the installer: 0.6.0 also had the web app's files attached by mistake
+- No code line ends in a // note any more (code added after one was silently ignored); the Windows build stops on any new one
+
 ## 0.6.0 (2026-11-29)
 
 ### New
@@ -37,8 +44,6 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - Web pages are made self-contained before Office converts them, so the conversion fetches nothing
 - Find and replace finds words that are part bold and part plain; long files are compared line by line
 - Less memory and less waiting: one copy of each PDF in the page renderer, pictures decoded at their final size, page text and thumbnails reused
-- Tables read from a PDF keep their columns in order when a column only appears in later rows
-- No code line ends in a // note any more (code added after one was silently ignored); the Windows build stops on any new one
 
 ## 0.5.0 (2026-11-28)
 
