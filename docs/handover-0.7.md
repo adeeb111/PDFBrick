@@ -9,15 +9,20 @@ Read `CLAUDE.md` first; this file adds the state of the work and what is left.
 |---|---|
 | Released | 0.6.1 (tag `v0.6.1`, commit `4a48f50`), the Windows installer only |
 | `main` | 0.6.1 + the maple-leaf logo (`7b5ecd6`) + the short website (`82bf5ab`). The website deploys from `main`. |
-| `dev-0.7.0` | everything below: `fbdb74b` (features) and `e88bafa` (website). Version numbers still say 0.6.1. |
-| CI | The Windows build of `fbdb74b` passed (run 46439339561): the Windows-only Rust (printing, scanner) compiles. |
-| Checks at `fbdb74b` | `npm run typecheck`, `npm test` (497 tests), `npm run check:comments` all clean |
+| `dev-0.7.0` | everything below, last commit `c4be3d7`. Version numbers still say 0.6.1. |
+| CI | Windows builds passed for `fbdb74b` and `6f4b71a` (the print-queue Rust change): printing and the scanner compile. |
+| Checks at `c4be3d7` | `npm run typecheck`, `npm test` (507 tests), `npm run check:comments` all clean |
 
 Nothing on `dev-0.7.0` is released. Adeeb tests the tester build on Windows first.
 
-**Since then (not committed yet, waiting for Adeeb's "go"):** the fixes from the outside review of `dev-0.7.0`, the
-Studios picker and the slogan. See "Fixes from the 0.7 review" below. Typecheck and the comment check are clean; only
-the two new test files have been run (10 tests pass). The full `npm test` has not been run on them.
+Commits on `dev-0.7.0` after the first handover, all committed and pushed:
+
+| Commit | What |
+|---|---|
+| `6f4b71a` | Fixes from the outside review (below), the Studios picker, the slogan |
+| `0a4b40e` | Website: bigger "Open the full app"; slogan only in the footer |
+| `83603ca` | Icons in menus and pickers (`src/ui/rows.ts`), result bars for page and OCR counts, shorter hints; website feature tiles with icons |
+| `c4be3d7` | Posters and flyers templates; watermark presets in Print Studio; icons in Draw templates, view cards and the rest |
 
 **Slogan (Adeeb chose it):** *Read. Create. Understand. Automate. Publish.* It is the start screen's line under the
 name, the website's title, share card and footer, and the `package.json` description. The website's headline stays
@@ -80,6 +85,22 @@ An outside review of `dev-0.7.0` listed concerns. What was done about each:
 | The new studios are hard to find | A Studios link on the start screen, next to Library (`src/app/studios.ts`), lists the 5 studios and 3 reading tools, one line each. Print and Form Studio open a file first. |
 | Print preview matching paper; scanner drivers | Can only be tested on Windows: added to the checklist below. |
 
+## Added late in the session
+
+- **Icon rows** (`src/ui/rows.ts`): `row(icon, label, hint)` gives a menu or picker row an icon tile in the accent tint,
+  the name and one short line. Used in the New, View, Save as, Project, reading, Form Studio, watermark, packet colour
+  and Draw (templates, export) menus, the Studios picker and the view cards. One icon family; add new icons to the
+  `P` table there. Menus without icons are unchanged.
+- **Numbers as bars:** Remove blank pages, Remove repeated pages and OCR end with the result card (`src/ui/result.ts`)
+  instead of a sentence of numbers, as Compress already did.
+- **Watermarks in Print Studio:** chips for Confidential, Internal only, Do not copy, Draft, Sample and Copy under the
+  Watermark box. The list and colours live in `src/ui/marks.ts`, shared with Edit's Add a mark. They print in their
+  colour (red or grey); typed text prints grey. They go on the printout only, not into the file.
+- **Posters and flyers** (`src/office/templates-posters.ts`): event poster, sale flyer, notice, lost sign with tear-off
+  strips, menu, workshop flyer with a QR code made in the app, 10 business cards on a sheet, folded card. Letter size,
+  opened in Slides, every part editable. The toast after opening one has a Print button.
+- **Motion:** none added. Menus open instantly; hover is a colour change. Keep it that way (Adeeb's rule).
+
 ## Not tested yet (Adeeb's Windows checklist)
 
 1. **Native printing:** pick a printer, set copies and two-sided, print. The riskiest part is whether WebView2 prints
@@ -96,6 +117,14 @@ An outside review of `dev-0.7.0` listed concerns. What was done about each:
 8. **Print to paper vs preview:** print the guide sheet with the ruler at 100% and measure 10 cm. Try one label sheet.
 9. **Scanners:** a WIA flatbed and, if there is one, a feeder or network scanner.
 10. **Studios link** on the start screen: each line opens the right thing.
+11. **Icons in menus:** open New, View, Save as and the reading sidebar menu; check light and dark mode and another accent
+    colour (Settings). The chosen view's icon is filled.
+12. **Result cards:** run Remove blank pages, Remove repeated pages and OCR; each ends with bars, not a sentence.
+13. **Watermark chips:** in Print Studio pick Draft, then Confidential; the preview changes and the printout matches
+    (red Confidential, grey Draft). Pick it again to clear it.
+14. **Posters:** open each of the 8 from Templates › Posters and flyers. Change a line, paste a photo onto a photo spot,
+    print one. Scan the workshop QR with a phone. Print the business cards on plain paper and check them against a
+    card sheet; print the folded card on both sides and fold it.
 
 ## Left from the plan
 
@@ -106,6 +135,8 @@ An outside review of `dev-0.7.0` listed concerns. What was done about each:
   "Also inside" tiles for Print Studio, Form Studio, Scan Studio, the reader and Screenshot Studio. Keep it short.
   Run `npm run formats`, then `npm test`.
 - Windows icons with the maple leaf ship with this release (already in the code).
+- Website "Also inside" now has icon tiles (`site/index.html`); add tiles for the studios and Posters and flyers in
+  the same style.
 
 ### Not built yet (from the 0.7 to 1.0 roadmap Adeeb asked for)
 - **Publishing Studio:** master pages, text flowing between columns, image frames, automatic contents, footnotes,
