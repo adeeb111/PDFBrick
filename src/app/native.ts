@@ -94,7 +94,10 @@ export async function listenForFiles(handle: (mode: Mode, paths: string[]) => vo
   if (!isTauri()) return;
   const { listen } = await import('@tauri-apps/api/event');
   await listen<string[]>('open-args', e => gather(e.payload, handle));
-  gather(await invoke<string[]>('startup_paths'), handle);
+  const first = await invoke<string[]>('startup_paths');
+  // a file the app was started with opens at once; more from the same selection arrive as further tabs
+  if (first.length && !first.some(a => a.startsWith('--'))) handle('open', first);
+  else gather(first, handle);
 }
 
 /** Adds or removes "Open with PDFBrick" and friends in Explorer. False when there is no Explorer. */

@@ -88,7 +88,8 @@ export function mountShell(app: HTMLElement) {
     <div class="ribbon">
       <div class="navarrows"><button class="iconbtn press" data-nav="back" aria-label="Back (Alt+Left)" title="Back (Alt+Left)" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button><button class="iconbtn press" data-nav="forward" aria-label="Forward (Alt+Right)" title="Forward (Alt+Right)" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
       <div role="tablist" aria-label="Workspaces" style="display:flex;gap:4px">${TABS.map(t => `<button class="tab" role="tab" data-ws="${t.id}">${t.label}</button>`).join('')}</div>
-      <div class="spacer"></div>
+ <div class="spacer"></div>
+      <button class="readmode press" data-act="readmode" hidden title="Back to the reading view: just the pages. Edits are put into the PDF first."><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg>Read</button>
       <button class="foldtools press" data-act="foldtools" aria-pressed="false"></button>
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
         <input id="q" placeholder="Search tools, files and text" aria-label="Search tools, files and the text of open files" autocomplete="off" spellcheck="false">
@@ -113,6 +114,7 @@ export function mountShell(app: HTMLElement) {
     if (ft) { switchDoc(ft.dataset.doc!); return; }
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'new') void openFiles();
+    if (act === 'readmode') { void readMode(); return; }
     if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
     if (act === 'daynight') toggleDayNight(app);
@@ -183,7 +185,7 @@ export function mountShell(app: HTMLElement) {
   refresh('chrome', 'workspace', 'status');
   syncDayNight(app);
   document.addEventListener('pdfbrick-project', () => void syncProject(app));
-  void listenForFiles((mode, paths) => void fromExplorer(mode, paths));
+  void listenForFiles((mode, paths) => void fromExplorer(mode, paths).finally(() => void import('./opening').then(m => m.hideOpening())));
   void import('../ui/settings').then(m => { if (m.loadPrefs().explorerMenu !== 'off') void import('./native').then(n => n.setContextMenu(true)); });
   // listed in Windows' Open with and Default apps as a PDF reader (the person still chooses it there)
   void import('./native').then(n => n.pdfReader(false));
@@ -240,6 +242,8 @@ function renderChrome(app: HTMLElement) {
       ${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '<span class="dot" aria-label="Unsaved changes"></span>' : ''}<span>${esc(d.name)}</span>
       <button class="iconbtn" data-close-doc="${d.id}" aria-label="Close ${esc(d.name)}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
+  const rm = app.querySelector<HTMLButtonElement>('[data-act="readmode"]');
+  if (rm) rm.hidden = !state.activeDoc || state.workspace === 'home'; // Home has Read in its own toolbar
   const slot = $('.banner-slot', app)!;
   slot.innerHTML = state.recoveryOffer.length
     ? `<div class="banner" role="alert">PDFBrick closed before ${state.recoveryOffer.map(r => `${esc(r.name)} (${new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join(', ')} ${state.recoveryOffer.length === 1 ? 'was' : 'were'} saved.
@@ -282,6 +286,15 @@ function renderStatus(app: HTMLElement) {
 
 /** Leaving Edit or Draw puts what was typed and drawn onto the pages (kept editable), so Home,
  *  Tools and Inspect show it instead of blank pages. */
+/** Read (any workspace): what was edited is put into the PDF, then the file shows in the reading view. */
+async function readMode() {
+  const id = state.activeDoc;
+  if (!id) return;
+  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
+  const { readDoc } = await import('./reader');
+  readDoc(id);
+}
+
 async function goTo(next: Workspace) {
   const id = state.activeDoc, from = state.workspace;
   if (id && next !== from && (from === 'edit' || from === 'draw') && drawings.isDirty(id)) {

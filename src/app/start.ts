@@ -71,7 +71,7 @@ export function mountStart(el: HTMLElement) {
   const recent = isTauri() ? recentFiles().slice(0, 5) : [];
   el.innerHTML = `<div class="start"><div class="startin">
     <div class="brandblock">
-      <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M272 184H600L752 336V840H272Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="30"><path d="M240 348H784M240 512H784M240 676H784"/><path d="M488 160V348M392 348V512M632 348V512M512 512V676M392 676V864M632 676V864"/></g><path d="M600 184V336H784Z" fill="#E8A08A"/></svg>
+      <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M272 152H600L752 304V872H272Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="30"><path d="M240 316H784M240 470H784"/><path d="M488 128V316M392 316V470M632 316V470"/></g><path d="M600 152V304H752Z" fill="#E8A08A"/><rect x="176" y="560" width="672" height="250" rx="44" fill="#2A1410"/><g fill="none" stroke="#FBF3EA" stroke-width="46" stroke-linejoin="round" stroke-linecap="square"><path d="M292 755V615H352A42 42 0 0 1 352 699H292"/><path d="M462 615V755H498A70 70 0 0 0 498 615Z"/><path d="M652 755V615H742M652 688H727"/></g></svg>
       <h1>PDFBrick</h1>
       <p class="tag">Build anything.</p>
       <p class="sub">Your documents. Your workspace. Your control.</p>
