@@ -1,7 +1,7 @@
 // Makes the video on this PC with the browser engine's own encoder (WebCodecs): H.264 in an
 // MP4 where the PC supports it, otherwise VP9 in a WebM. No narration or music, by design.
 import type { Story } from './model';
-import { drawScene, bitmap } from './render';
+import { drawScene } from './render';
 
 const FPS = 30, FADE = 0.6;
 
@@ -27,7 +27,13 @@ export async function makeVideo(story: Story, progress: (f: number) => void, can
   const scenes = story.scenes;
   if (!scenes.length) throw new Error('Add a scene first.');
   // a picture that cannot be read shows as a blank scene (as in the preview), so one bad picture does not stop the video
-  const bitmaps = await Promise.all(scenes.map(s => (s.src ? bitmap(s.src).catch(() => undefined) : Promise.resolve(undefined))));
+  // pictures are decoded as their scene comes up and let go once it has passed, so a long story holds two at a time
+  const own = new Map<number, ImageBitmap | undefined>();
+  const pic = async (k: number) => {
+    if (!own.has(k)) own.set(k, scenes[k]?.src ? await fetch(scenes[k].src!).then(r => r.blob()).then(b => createImageBitmap(b)).catch(() => undefined) : undefined);
+    return own.get(k);
+  };
+  const drop = (below: number) => { for (const [k, b] of own) if (k < below) { b?.close(); own.delete(k); } };
 
   let muxer: { addVideoChunk(c: EncodedVideoChunk, m?: EncodedVideoChunkMetadata): void; finalize(): void };
   let target: { buffer: ArrayBuffer };
@@ -51,17 +57,18 @@ export async function makeVideo(story: Story, progress: (f: number) => void, can
   for (const s of scenes) { starts.push(acc); acc += s.seconds; }
   const frames = Math.round(acc * FPS);
   for (let f = 0; f < frames; f++) {
-    if (cancelled()) { enc.close(); throw new Error('cancelled'); }
+    if (cancelled()) { drop(Infinity); enc.close(); throw new Error('cancelled'); }
     if (failed) throw failed;
     const time = f / FPS;
     let i = starts.findIndex((st, k) => time >= st && time < st + scenes[k].seconds); if (i < 0) i = scenes.length - 1;
     const local = time - starts[i];
-    drawScene(g, scenes[i], W, H, story.theme, local / scenes[i].seconds, bitmaps[i]);
+    drop(i);
+    drawScene(g, scenes[i], W, H, story.theme, local / scenes[i].seconds, await pic(i));
     // cross-fade into the next scene over its first moments
     const next = i + 1;
     if (next < scenes.length && local > scenes[i].seconds - FADE) {
       g.globalAlpha = (local - (scenes[i].seconds - FADE)) / FADE;
-      drawScene(g, scenes[next], W, H, story.theme, 0, bitmaps[next]);
+      drawScene(g, scenes[next], W, H, story.theme, 0, await pic(next));
       g.globalAlpha = 1;
     }
     const frame = new VideoFrame(canvas, { timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / FPS) });
@@ -70,6 +77,7 @@ export async function makeVideo(story: Story, progress: (f: number) => void, can
     // keep the window responsive and the encoder's queue short
     if (enc.encodeQueueSize > 8 || f % 15 === 0) { await new Promise(r => setTimeout(r, 0)); progress(f / frames); }
   }
+  drop(Infinity);
   await enc.flush(); enc.close();
   if (failed) throw failed;
   muxer.finalize();

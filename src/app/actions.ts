@@ -118,6 +118,7 @@ export async function closeDoc(id: string) {
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   await recovery.remove(rkey(id));
+  void import('../workspaces/home').then(m => m.forgetHomeDoc(id));
   state.search.hits = state.search.hits.filter(h => h.docId !== id);
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   refresh('chrome', 'doc', 'search', 'status');
@@ -131,7 +132,7 @@ class SaveCancelled extends Error {}
 
 /** Browser preview writer: validates, then hands the file to the browser's download. */
 const downloadWriter: AtomicWriter = {
-  async writeAtomic(name, bytes, check) { const copy = bytes.slice(); await check(copy); download(name, copy); },
+  async writeAtomic(name, bytes, check) { await check(bytes); download(name, bytes); },
 };
 
 /** Desktop writer: back to the file it came from, or Save as when there is none (or when asked). */

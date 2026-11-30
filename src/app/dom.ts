@@ -20,22 +20,19 @@ export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { lab
   if (action) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'toast-act press'; b.textContent = action.label;
-    b.onclick = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); action.run(); };
+    b.onclick = () => { clearTimeout(timer); leave(); action.run(); };
     el.append(b);
-    el.onpointerenter = () => { hold = true; }; el.onpointerleave = () => { hold = false; };
   }
   box.append(el);
-  // Timer pauses while the window is hidden, so a message is never missed.
-  let left = (kind === 'bad' ? 6000 : 3500) + (action ? 3000 : 0);
-  let last = Date.now();
-  const tick = () => {
-    const now = Date.now();
-    if (!document.hidden && !hold) left -= now - last;
-    last = now;
-    if (left <= 0) { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); }
-    else setTimeout(tick, 250);
-  };
-  setTimeout(tick, 250);
+  // one timer, paused while the window is hidden or the pointer holds the toast, so a message is never missed
+  let left = (kind === 'bad' ? 6000 : 3500) + (action ? 3000 : 0), timer = 0, start = 0;
+  const leave = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); document.removeEventListener('visibilitychange', vis); };
+  const run = () => { if (timer || document.hidden || hold) return; start = Date.now(); timer = window.setTimeout(leave, Math.max(0, left)); };
+  const pause = () => { if (!timer) return; clearTimeout(timer); timer = 0; left -= Date.now() - start; };
+  const vis = () => document.hidden ? pause() : run();
+  document.addEventListener('visibilitychange', vis);
+  if (action) { el.onpointerenter = () => { hold = true; pause(); }; el.onpointerleave = () => { hold = false; run(); }; }
+  run();
 }
 
 /** Small in-app dialog for one number. Resolves null on cancel. */
@@ -90,8 +87,12 @@ export async function readFiles(files: File[]) {
 }
 
 export function download(name: string, bytes: Uint8Array, type = 'application/pdf') {
-  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type }));
+  // the Blob takes its own copy of just these bytes, so no extra copy is made first
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
   const a = document.createElement('a');
   a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  // the browser holds the file once the download starts; the link is let go soon after, and at once if the page is hidden
+  const free = () => { URL.revokeObjectURL(url); removeEventListener('pagehide', free); };
+  addEventListener('pagehide', free);
+  setTimeout(free, 4_000);
 }

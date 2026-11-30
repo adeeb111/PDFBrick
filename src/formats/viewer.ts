@@ -5,7 +5,7 @@ import { esc, toast, download } from '../app/dom';
 import type { Mesh, View } from './mesh';
 import type { Dicom } from './dicom';
 
-interface Shell { wrap: HTMLElement; stage: HTMLCanvasElement; side: HTMLElement; tools: HTMLElement; close: () => void }
+interface Shell { wrap: HTMLElement; stage: HTMLCanvasElement; side: HTMLElement; tools: HTMLElement; close: () => void; onClose: (f: () => void) => void }
 
 function shell(title: string, note: string): Shell {
   const wrap = document.createElement('div');
@@ -16,11 +16,12 @@ function shell(title: string, note: string): Shell {
     <div class="vw-tools"></div><p class="hint vw-note">${esc(note)}</p>
     <div class="row"><button class="secondary press" data-png>Save picture (PNG)</button><button class="primary press" data-draw>Put in a drawing</button></div></div>`;
   document.body.append(wrap);
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+  const ends: (() => void)[] = [];
+  const close = () => { ends.splice(0).forEach(f => f()); wrap.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   document.addEventListener('keydown', onKey, true);
   wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-x]') || e.target === wrap) close(); });
-  return { wrap, stage: wrap.querySelector('canvas')!, side: wrap.querySelector('.vw-side')!, tools: wrap.querySelector('.vw-tools')!, close };
+  return { wrap, stage: wrap.querySelector('canvas')!, side: wrap.querySelector('.vw-side')!, tools: wrap.querySelector('.vw-tools')!, close, onClose: f => { ends.push(f); } };
 }
 
 /** The canvas as a picture placed on a new drawing, sized to fit the page. */
@@ -58,6 +59,7 @@ export async function view3d(m: Mesh, base: string) {
   const draw = (every = 1) => { const px = render(m, cv.width, cv.height, v, colour, every); g.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, cv.width, cv.height), 0, 0); };
   const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw(1)); };
   size(); draw();
+  s.onClose(() => cancelAnimationFrame(raf));   // a frame still waiting is not drawn into a closed viewer
   let drag: { x: number; y: number } | null = null;
   cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {
@@ -98,8 +100,12 @@ export async function viewDicom(d: Dicom, base: string) {
       <label class="vw-range">Contrast <input type="range" data-w min="0" max="1" step="0.0025" value="0.5"></label>
       ${im.frames > 1 ? `<label class="vw-range">Frame <input type="range" data-f min="1" max="${im.frames}" step="1" value="1"> <b data-fn>1 of ${im.frames}</b></label>` : ''}
       <button class="secondary press" data-wreset>Reset</button>`;
-    const draw = () => g.putImageData(new ImageData(dicomPixels(im, frame, center, width) as Uint8ClampedArray<ArrayBuffer>, im.w, im.h), 0, 0);
-    draw();
+    const paint = () => g.putImageData(new ImageData(dicomPixels(im, frame, center, width) as Uint8ClampedArray<ArrayBuffer>, im.w, im.h), 0, 0);
+    // a slider fires many times a frame: the image is worked out once per screen frame, from the latest values
+    let raf = 0;
+    const draw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+    s.onClose(() => cancelAnimationFrame(raf));
+    paint();
     // contrast as a slider from wide (flat) to narrow (hard): the window width on a log scale around the file's own
     const widthAt = (t: number) => im.width * Math.pow(16, 1 - 2 * t);
     s.tools.addEventListener('input', e => {

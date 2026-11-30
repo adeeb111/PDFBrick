@@ -148,7 +148,11 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
   // pictures are cut from a rendering of the page without its text, so words over a picture aren't doubled
   const art = opts.pictures ? await stripText(bytes) : bytes;
-  return r.withDoc(art, async (e2: Engine, artDoc: PdfDocumentObject) => r.withDoc(bytes, async (e: Engine, doc: PdfDocumentObject) => {
+  // text only (or nothing was stripped): the PDF is opened once, not twice
+  const both = <T>(f: (e2: Engine, artDoc: PdfDocumentObject, e: Engine, doc: PdfDocumentObject) => Promise<T>) => art === bytes
+    ? r.withDoc(bytes, (e, doc) => f(e, doc, e, doc))
+    : r.withDoc(art, (e2, artDoc) => r.withDoc(bytes, (e, doc) => f(e2, artDoc, e, doc)));
+  return both(async (e2, artDoc, e, doc) => {
     const pages: RPage[] = [];
     // body text size = the size with the most characters in the whole document (every character counts)
     const freq = new Map<number, number>();
@@ -166,16 +170,18 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const { tables, used } = findTables(lines);
       const blocks: Block[] = [...tables, ...toParas(lines.filter(l => !used.has(l)), w, body)];
       const scale = (opts.dpi ?? 150) / 72;
-      const render = opts.pictures ? await r.pixels(e2, artDoc, i, scale) : null;
-      if (opts.pictures && render) {
+      if (opts.pictures) {
         const scan = scanPage(pdf, pdf.getPage(i));
+        // the page is rendered only when a picture has to be cut from it (plain JPEGs are taken as they are), and once
+        let full: OffscreenCanvas | null = null;
+        const page = async () => { if (!full) { const px = await r.pixels(e2, artDoc, i, scale); full = new OffscreenCanvas(px.width, px.height); full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0); } return full; };
         for (const im of scan.images) {
           if (im.w < 12 || im.h < 12 || (im.w > w * 0.95 && im.h > h * 0.95 && opts.pageImages)) continue;
           let jpg: Uint8Array | undefined, png: Uint8Array | undefined;
           const obj = im.ref ? pdf.context.lookup(im.ref) : null;
           // a JPEG with a transparency mask would come out with a black box: use the rendered look instead
           if (im.filter === 'DCTDecode' && obj instanceof PDFRawStream && !obj.dict.get(PDFName.of('SMask'))) jpg = obj.contents;
-          else png = await crop(render, im.x * scale, im.y * scale, im.w * scale, im.h * scale);
+          else png = await crop(await page(), im.x * scale, im.y * scale, im.w * scale, im.h * scale);
           // in a two-column page a picture belongs to the column of the text nearest to it
           const mid = im.x + im.w / 2, near = lines.filter(l => l.rank !== undefined && mid >= l.x && mid <= l.x2).sort((a, b) => Math.abs(a.y - im.y) - Math.abs(b.y - im.y))[0];
           blocks.push({ kind: 'pic', rank: near?.rank, x: im.x, y: im.y, w: im.w, h: im.h, jpg, png });
@@ -187,12 +193,11 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       pages.push(page);
     }
     return { pages, bodySize: body };
-  }));
+  });
 }
 
-async function crop(px: { data: Uint8ClampedArray; width: number; height: number }, x: number, y: number, w: number, h: number): Promise<Uint8Array> {
+async function crop(full: OffscreenCanvas, x: number, y: number, w: number, h: number): Promise<Uint8Array> {
   const c = new OffscreenCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
-  const full = new OffscreenCanvas(px.width, px.height); full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
   c.getContext('2d')!.drawImage(full, Math.round(x), Math.round(y), c.width, c.height, 0, 0, c.width, c.height);
   return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
 }

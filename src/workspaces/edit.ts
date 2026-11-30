@@ -177,9 +177,12 @@ export function unmountEdit() {
   unsub?.(); unsub = null;
 }
 
+let baseKey = '';
 async function loadPage() {
-  const id = docId(), rev = controller.current(id), key = `${id}#base`;
-  const l = await renderer.sync(key, rev.id, await withoutArt(rev.bytes));
+  const id = docId(), rev = controller.current(id), base = await withoutArt(rev.bytes);
+  // a PDF with no drawn art is the same file: its own copy in the page renderer is used, not a second one
+  const key = baseKey = base === rev.bytes ? id : `${id}#base`;
+  const l = await renderer.sync(key, rev.id, base);
   if (state.activeDoc !== id) return;
   if (docMode()) state.currentPage = 0;
   const pg = l.doc.pages[state.currentPage];
@@ -227,9 +230,12 @@ function sizeDocument() {
 
 /** Drawing art (and covers) under the text boxes; not interactive here. */
 function paintArt() {
-  const p = page();
-  svg.innerHTML = toSvg(toPrims({ ...p, frames: [] }));
+  const p = page(), s = toSvg(toPrims({ ...p, frames: [] }));
+  // typing in a text box changes only the box: the art under it is not rebuilt
+  if (s === artShown && svg.isConnected && (svg.childElementCount || !s)) return;
+  artShown = s; svg.innerHTML = s;
 }
+let artShown = '';
 
 // ---------------------------------------------------------------- text boxes
 function renderFrames() {
@@ -361,7 +367,7 @@ function wireStage() {
 /** Shows the page's own text as clickable lines. */
 async function showPickable() {
   const pl = $('.picklayer', root)!;
-  const lines = await pageLines(`${docId()}#base`, state.currentPage);
+  const lines = await pageLines(baseKey || `${docId()}#base`, state.currentPage);
   pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="Click to change this text"></button>`).join('');
   pl.hidden = false;
   pl.onclick = e => {

@@ -27,19 +27,21 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     const f = filter instanceof PDFArray ? (filter.size() === 1 ? filter.get(0).toString() : 'multi') : filter?.toString();
     const cs = colorComponents(d, ctx);
     let bitmap: ImageBitmap | null = null;
+    // pictures are decoded straight to their new, smaller size, so a big photo is never held at full size twice
+    const k = Math.min(1, L.max / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+    const size: ImageBitmapOptions = k < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : {};
     try {
       if (f === '/DCTDecode') {
         if (cs !== 3 && cs !== 1) continue; // CMYK JPEGs are left alone (colours would shift)
-        bitmap = await createImageBitmap(new Blob([obj.contents.slice().buffer as ArrayBuffer], { type: 'image/jpeg' }));
+        bitmap = await createImageBitmap(new Blob([obj.contents as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), size);
       } else if ((f === '/FlateDecode' || f === undefined) && bpc === 8 && (cs === 3 || cs === 1)) {
         const raw = decodePDFRawStream(obj).decode();
         if (raw.length < W * H * cs) continue;
         const rgba = new Uint8ClampedArray(W * H * 4);
         for (let i = 0; i < W * H; i++) { const s = i * cs; rgba[i * 4] = raw[s]; rgba[i * 4 + 1] = raw[cs === 3 ? s + 1 : s]; rgba[i * 4 + 2] = raw[cs === 3 ? s + 2 : s]; rgba[i * 4 + 3] = 255; }
-        bitmap = await createImageBitmap(new ImageData(rgba, W, H));
+        bitmap = await createImageBitmap(new ImageData(rgba, W, H), size);
       } else continue;
     } catch { continue; }
-    const k = Math.min(1, L.max / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
     const c = new OffscreenCanvas(w, h), g = c.getContext('2d')!;
     g.drawImage(bitmap, 0, 0, w, h); bitmap.close();
     const jpg = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: L.q })).arrayBuffer());

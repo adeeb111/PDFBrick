@@ -47,7 +47,9 @@ const toolBtn = (id: string, icon: string, label: string, extra = '') =>
   `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
 
 /** Leaving Home: its page watchers let go of the pages (they would keep them in memory until Home comes back). */
-export function unmountHome() { observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; }
+export function unmountHome() { observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
+/** Forgets what Home kept for a closed document (the phone fit, its page text). */
+export function forgetHomeDoc(docId: string) { fitDone.delete(docId); for (const k of runCache.keys()) if (k.startsWith(`${docId}@`)) runCache.delete(k); }
 
 export function mountHome(el: HTMLElement) {
   root = el;
@@ -350,9 +352,14 @@ export function revealActiveHit() {
   viewer.scrollLeft = page.offsetLeft + hl.offsetLeft - viewer.clientWidth / 2;
 }
 
+// the boxes are drawn once per set of hits, document and zoom; moving to the next hit only moves the 'active' mark
+let hlHits: unknown = null, hlKey = '';
 function drawHighlights() {
-  root.querySelectorAll('.page .hl').forEach(h => h.remove());
-  const s = state.search;
+  const s = state.search, key = `${state.activeDoc}|${state.zoom}`;
+  const marks = root.querySelectorAll<HTMLElement>('.page .hl');
+  if (s.open && hlHits === s.hits && hlKey === key && marks.length) { marks.forEach(m => m.classList.toggle('active', Number(m.dataset.k) === s.active)); return; }
+  marks.forEach(h => h.remove());
+  hlHits = s.open ? s.hits : null; hlKey = key;
   if (!s.open) return;
   s.hits.forEach((h, k) => {
     if (h.docId !== state.activeDoc) return;
@@ -362,7 +369,7 @@ function drawHighlights() {
     // PDFium gives search boxes in displayed (already rotated) page space.
     for (const r of h.rects) {
       const d = document.createElement('div');
-      d.className = `hl${k === s.active ? ' active' : ''}`;
+      d.className = `hl${k === s.active ? ' active' : ''}`; d.dataset.k = String(k);
       Object.assign(d.style, { left: `${r.x * f}px`, top: `${r.y * f}px`, width: `${r.w * f}px`, height: `${r.h * f}px` });
       page.append(d);
     }
@@ -414,7 +421,14 @@ async function textLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
   const l = await renderer.sync(docId, revId, controller.current(docId).bytes).catch(() => null);
   const p = l?.doc.pages[i];
   if (!p || p.rotation || pg.querySelector('.tlayer') || controller.current(docId).id !== revId) return;   // turned pages keep the picture only
-  const runs = (await renderer.textRuns(docId, i).catch(() => [])).filter(r => r.text.trim() && r.rect.size.width > 0 && r.rect.size.height > 0);
+  // a page's text is read once per version: scrolling back to it, or a zoom change, reuses it
+  const ck = `${docId}@${revId}:${i}`;
+  let runs = runCache.get(ck);
+  if (!runs) {
+    runs = (await renderer.textRuns(docId, i).catch(() => [])).filter(r => r.text.trim() && r.rect.size.width > 0 && r.rect.size.height > 0);
+    runCache.set(ck, runs);
+    if (runCache.size > 80) runCache.delete(runCache.keys().next().value!);
+  }
   if (!runs.length || !pg.isConnected) return;
   measure ??= document.createElement('canvas').getContext('2d');
   const k = PT * state.zoom;
@@ -435,13 +449,18 @@ async function textLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
   if (!copyHooked) { copyHooked = true; document.addEventListener('copy', copyText); }
 }
 let copyHooked = false;
+const runCache = new Map<string, Awaited<ReturnType<typeof renderer.textRuns>>>();
 /** Copies selected page text with its line breaks and word spaces (the runs sit apart on the page, not in a sentence). */
 function copyText(e: ClipboardEvent) {
   const sel = getSelection();
   if (!sel || sel.isCollapsed || !sel.anchorNode?.parentElement?.closest('.tlayer')) return;
   const r = sel.getRangeAt(0), out: string[] = [];
   let lastPage: Element | null = null;
-  for (const sp of document.querySelectorAll<HTMLElement>('.tlayer span')) {
+  // only the text layers from the selection's first page to its last are looked at, not every page's spans
+  const node = (n: Node) => (n.nodeType === 1 ? n as Element : n.parentElement)?.closest('.tlayer');
+  const layers = [...document.querySelectorAll<HTMLElement>('.tlayer')], a = layers.indexOf(node(r.startContainer) as HTMLElement), b = layers.indexOf(node(r.endContainer) as HTMLElement);
+  const span = a >= 0 && b >= a ? layers.slice(a, b + 1) : layers;
+  for (const sp of span.flatMap(l => [...l.querySelectorAll<HTMLElement>('span')])) {
     if (!r.intersectsNode(sp)) continue;
     let t = sp.textContent ?? '';
     const start = sp.contains(r.startContainer) ? r.startOffset : 0;

@@ -92,9 +92,20 @@ async function add(body: HTMLElement, picked: { name: string; bytes: Uint8Array 
   view(body);
 }
 
+// each file's comparison with the base is worked out once and reused until the base, the lines or the options change,
+// so typing in Find or stepping through changes does not compare every file again
+const memo = new WeakMap<object, { a: unknown; b: unknown; k: string; rows: Row[] }>();
+function rowsFor(baseLines: typeof files[number]['lines'], f: typeof files[number]) {
+  const k = JSON.stringify(opts), m = memo.get(f);
+  if (m && m.a === baseLines && m.b === f.lines && m.k === k) return m.rows;
+  const rows = lineRows(baseLines, f.lines, opts);
+  memo.set(f, { a: baseLines, b: f.lines, k, rows });
+  return rows;
+}
+
 function view(body: HTMLElement) {
   const others = files.map((f, i) => ({ f, i })).filter(x => x.i !== base);
-  const results = new Map(others.map(({ f, i }) => [i, lineRows(files[base].lines, f.lines, opts)]));
+  const results = new Map(others.map(({ f, i }) => [i, rowsFor(files[base].lines, f)]));
   const rows = results.get(pick)!;
   const changes = changeStarts(rows);
   body.innerHTML = `<div class="cmpbar">
