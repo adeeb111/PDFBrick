@@ -1,6 +1,7 @@
 // New blank files and opening Office files: documents, presentations and spreadsheets all become
-import { routeOf } from '../formats/registry';
 // things PDFBrick can edit and save as PDF or as their Office format.
+import { routeOf } from '../formats/registry';
+import { row } from '../ui/rows';
 import { PDFDocument } from 'pdf-lib';
 import { state, controller, refresh } from '../app/state';
 import { toast } from '../app/dom';
@@ -124,12 +125,10 @@ export function newMenu(anchor: HTMLElement) {
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = `<button role="menuitem" data-n="open"><b>Open a file…</b><span>PDF, Word, PowerPoint, Excel, CSV, Markdown, JSON, packet captures</span></button>
-    <button role="menuitem" data-n="doc"><b>Blank document</b><span>Write like in Word; save as PDF or Word</span></button>
-    <button role="menuitem" data-n="ppt"><b>Blank presentation</b><span>Slides; save as PDF or PowerPoint</span></button>
-    <button role="menuitem" data-n="xls"><b>Blank spreadsheet</b><span>Rows, columns and formulas; save as Excel, CSV or PDF</span></button>
-    <button role="menuitem" data-n="draw"><b>Blank drawing</b><span>A diagram canvas (TopoDraw)</span></button>
-    <button role="menuitem" data-n="tpl"><b>From a template…</b><span>Report, guide, infographic, dashboard, clickable slides</span></button>`;
+  m.innerHTML = ([['open', 'open', 'Open a file…', 'PDF, Office, CSV, Markdown and more'], ['doc', 'doc', 'Blank document', 'Saves as Word or PDF'],
+    ['ppt', 'slides', 'Blank presentation', 'Saves as PowerPoint or PDF'], ['xls', 'sheet', 'Blank spreadsheet', 'Saves as Excel, CSV or PDF'],
+    ['draw', 'draw', 'Blank drawing', 'Diagrams and network maps'], ['tpl', 'template', 'From a template…', 'Reports, guides, dashboards']] as const)
+    .map(([k, i, l, h]) => `<button role="menuitem" data-n="${k}">${row(i, l, h)}</button>`).join('');
   document.body.append(m);
   (m.querySelector('button') as HTMLElement).focus();
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };

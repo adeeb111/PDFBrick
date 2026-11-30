@@ -7,6 +7,7 @@ import { controller, renderer, state } from '../app/state';
 import { toast, esc, download } from '../app/dom';
 import { fieldsOf, readRules, load, applyEdits, formulaProblem, simpleTotal, type FieldGeo, type Kind, type Rules, type Rule } from './model';
 import type { Answers } from './data';
+import { row } from '../ui/rows';
 
 interface Working extends FieldGeo { orig?: string; isNew?: boolean; dirty?: boolean }
 type Tool = 'select' | Exclude<Kind, 'radio' | 'sign'>;
@@ -32,10 +33,10 @@ export async function openFormStudio() {
     <div class="fhead"><h2>Form Studio <span class="pname">${esc(controller.get(id).name)}</span></h2><span class="grow"></span>
       <button class="secondary press" data-suggest title="Turn blank lines (____) and boxes (☐) into fields">Suggest fields</button>
       <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu">Answers</button><div class="menu fdmenu" role="menu" hidden>
-        <button role="menuitem" data-imp><b>Bring in answers</b><span>From a JSON, CSV or XFDF file</span></button>
-        <button role="menuitem" data-exp="json"><b>Save answers as JSON</b><span>Field names and answers</span></button>
-        <button role="menuitem" data-exp="csv"><b>Save answers as CSV</b><span>Opens in Excel</span></button>
-        <button role="menuitem" data-exp="xfdf"><b>Save answers as XFDF</b><span>For other PDF programs</span></button></div></div>
+        <button role="menuitem" data-imp>${row('import', 'Bring in answers', 'From JSON, CSV or XFDF')}</button>
+        <button role="menuitem" data-exp="json">${row('code', 'Save answers as JSON', 'Field names and answers')}</button>
+        <button role="menuitem" data-exp="csv">${row('sheet', 'Save answers as CSV', 'Opens in Excel')}</button>
+        <button role="menuitem" data-exp="xfdf">${row('export', 'Save answers as XFDF', 'For other PDF programs')}</button></div></div>
     </div>
     <div class="ftools" role="radiogroup" aria-label="Place a field">${TOOLS.map(([v, l]) => `<label><input type="radio" name="ftool" value="${v}"${v === tool ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="fbody">

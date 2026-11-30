@@ -28,7 +28,8 @@ export async function run(ctx: ToolContext) {
   // pages are counted where words were found; the rest are said apart
   const withWords = [...found.values()].filter(w => w.length).length, none = found.size - withWords;
   await ctx.controller.apply(id, { kind: 'ocr', label: `OCR on ${withWords} page${withWords === 1 ? '' : 's'}`, run: bytes => addTextLayer(bytes, found) });
-  ctx.toast(`Found ${n} words on ${withWords} page${withWords === 1 ? '' : 's'}${none ? ` (none on ${none} other${none === 1 ? '' : 's'})` : ''}. You can now search and copy them.`);
+  const { showResult } = await import('../../ui/result');
+  showResult(`${n.toLocaleString()} words found`, [{ label: 'With text', value: withWords, text: `${withWords} page${withWords === 1 ? '' : 's'}` }, ...(none ? [{ label: 'No text', value: none, text: `${none} page${none === 1 ? '' : 's'}`, tone: 'ghost' as const }] : [])], 'You can now search and copy them.');
 }
 
 type Words = Map<number, { s: string; x: number; y: number; w: number; h: number; c?: number }[]>;

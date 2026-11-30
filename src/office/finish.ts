@@ -5,6 +5,7 @@ import { state, renderer, controller, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import { toast, esc } from '../app/dom';
 import type { DPic } from '../draw/model';
+import { row, leadIn } from '../ui/rows';
 
 const LOGO = 'pdfbrick.logo';
 const remembered = () => { try { return localStorage.getItem(LOGO); } catch { return null; } };
@@ -107,10 +108,10 @@ const MARKS: [string, string, string][] = [
 /** Confidential, Draft and the like across every page (a faint diagonal watermark), or the full watermark, stamp and
  *  header and footer tools for anything else. Marks go into the pages, so they are best added when the text is done. */
 export function addMark(anchor: HTMLElement) {
-  menu(anchor, `${MARKS.map(([t, , h]) => `<button role="menuitem" data-k="m:${t}"><b>${t.charAt(0) + t.slice(1).toLowerCase()}</b><span>${h}</span></button>`).join('')}
-    <button role="menuitem" data-k="t:watermark"><b>Your own watermark…</b><span>Any text or a picture, size, colour and placement</span></button>
-    <button role="menuitem" data-k="t:stamp"><b>A stamp…</b><span>Approved, Paid, Received, with the date</span></button>
-    <button role="menuitem" data-k="t:header-footer"><b>In the header or footer…</b><span>Confidential, a date, Page 1 of 9 on every page</span></button>`,
+  menu(anchor, `${MARKS.map(([t, colour, h]) => `<button role="menuitem" data-k="m:${t}">${leadIn('mark', colour)}<span class="rt"><b>${t.charAt(0) + t.slice(1).toLowerCase()}</b><span>${h}</span></span></button>`).join('')}
+    <button role="menuitem" data-k="t:watermark">${row('mark', 'Your own watermark…', 'Text or a picture')}</button>
+    <button role="menuitem" data-k="t:stamp">${row('stamp', 'A stamp…', 'Approved, Paid, Received')}</button>
+    <button role="menuitem" data-k="t:header-footer">${row('header', 'In the header or footer…', 'On every page')}</button>`,
   async k => {
     const id = state.activeDoc; if (!id) return;
     if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
