@@ -3,7 +3,7 @@
 // page never names a folder itself. Only plain file names (no folders, no "..") are read or written inside them.
 
 use std::path::{Path, PathBuf};
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
@@ -133,14 +133,14 @@ pub fn write_watch_file(app: AppHandle, request: Request<'_>) -> Result<String, 
     let h = |k: &str| -> Result<String, String> { urlencoding_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
     let dir = folder(&app, &h("x-folder")?)?;
     let want = h("x-name")?;
-    let InvokeBody::Raw(bytes) = request.body() else { return Err("No file was sent.".into()) };
+    let bytes = crate::files::body_bytes(&request)?;
     let (stem, ext) = match plain(&want)?.rsplit_once('.') { Some((s, e)) => (s.to_string(), format!(".{e}")), None => (want.clone(), String::new()) };
     for n in 1..1000 {
         let name = if n == 1 { format!("{stem}{ext}") } else { format!("{stem} ({n}){ext}") };
         match std::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(&name)) {
             Ok(mut f) => {
                 use std::io::Write;
-                f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(dir.join(&name)); format!("Writing failed: {e}") })?;
+                f.write_all(&bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(dir.join(&name)); format!("Writing failed: {e}") })?;
                 return Ok(name);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
