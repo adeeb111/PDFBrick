@@ -18,3 +18,19 @@ Skipped for now (no hardware): printing to paper, queue and cancel, scanner.
 
 Scripted with `scratchpad/t` (WebView2 DevTools port 9222): `cdp.mjs` runs a test inside the app; `lib.js` audit = clipped
 text, overlaps, off-screen, light boxes in dark mode, contrast below 3; `cost()` = DOM changes and long tasks per action.
+
+### Tools run for real (default options, output checked)
+
+| # | Check | Result | Fix |
+|---|---|---|---|
+| 10 | Add blank, extract, split (zip of 26), pages per sheet (13), booklet (14 sides), fit to paper, crop, rotate | Pass | |
+| 11 | Page numbers, watermark, header and footer, stamp, Bates (ABC000001): text lands on the page | Pass | |
+| 12 | Compress (result card, 7% smaller), PDF/A (saved, 26 pages), dark copy, page labels, metadata | Pass | |
+| 13 | Remove blank, remove repeated: "none found" on bill and scan | Pass | |
+| 14 | Remove comments with nothing to remove still made a change (unsaved mark, empty Undo); same in Fill a form | Fail | `4916b2e` |
+| 15 | OCR on an Adobe Scan: every page skipped (already has text) but said "No text was found" | Fail: wrong message | this commit |
+| 16 | OCR on a picture-only copy: 3 pages, 15 s, 62-84% of the scan app's words (French text, English OCR) | Pass | |
+| 17 | Grayscale copy: 300 KB bill becomes 7.1 MB (each page a colour JPEG) | Design limit, the window says pages become pictures | |
+| 18 | Locked tax form opens (owner password) and compresses | Pass | |
+| 19 | form.pdf (DSD) is a flat form: fill, flatten, fill-many say "no fields" | Pass | |
+| 20 | QR code: dialog needs text, so it stayed open with defaults | Not a fault; to check by hand | |
