@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // Puts the drawings and text boxes of a document into its PDF (shared by Draw and Edit).
 import { controller } from '../app/state';
 import { toast } from '../app/dom';
@@ -41,7 +42,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     try { await controller.apply(docId, await documentOp(all, mode, { w, h })); drawings.markSaved(docId); if (!quiet) toast('Pages laid out. Save the file to keep it.'); return true; }
     catch (e) { toast(`The document could not be laid out: ${(e as Error).message}`, 'bad'); return false; }
   }
-  if (mode === 'flatten' && !asked && !confirm('Flatten the drawings and text boxes into the pages? They can no longer be edited afterwards (Undo still works until you close the file).')) return false;
+  if (mode === 'flatten' && !asked && !await ask('Flatten the drawings and text boxes into the pages? They can no longer be edited afterwards (Undo still works until you close the file).')) return false;
   try {
     const layout = await layoutPages(all);
     const before = controller.current(docId).id;

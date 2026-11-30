@@ -1,3 +1,4 @@
+import { ask } from '../../app/form';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 
@@ -15,7 +16,7 @@ export async function run(ctx: ToolContext) {
   });
   if (!blanks.length) { ctx.toast('No blank lines (____) or tick boxes (☐) found in the text. A scanned form needs Make searchable (OCR) first.', 'bad'); return; }
   const texts = blanks.filter(b => b.kind === 'text').length, checks = blanks.length - texts;
-  if (!confirm(`Make ${texts} field${texts === 1 ? '' : 's'} to type in${checks ? ` and ${checks} tick box${checks === 1 ? '' : 'es'}` : ''}?`)) return;
+  if (!await ask(`Make ${texts} field${texts === 1 ? '' : 's'} to type in${checks ? ` and ${checks} tick box${checks === 1 ? '' : 'es'}` : ''}?`)) return;
   let n = 0;
   await ctx.controller.apply(id, { kind: 'make-fillable', label: 'Made a fillable form', run: async b => { const r = await addFields(b, blanks); n = r.added; return r.bytes; } });
   ctx.toast(`Added ${n} field${n === 1 ? '' : 's'}. Fill in the form fills them; undo takes them away.`);

@@ -210,7 +210,7 @@ interface Pane { el: HTMLElement; sh: Shell; out: HTMLElement; input: HTMLInputE
 let panel: HTMLElement | null = null;
 const panes: Pane[] = [];
 
-const prompt = (sh: Shell) => `${sh.cwd === '/home' ? '~' : sh.cwd.replace(/^\/home\//, '~/')}$`;
+const promptLine = (sh: Shell) => `${sh.cwd === '/home' ? '~' : sh.cwd.replace(/^\/home\//, '~/')}$`;
 const ICON = {
   split: '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
   bottom: '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/></svg>',
@@ -295,7 +295,7 @@ function addPane() {
   sh.cwd = '/files'; sh.vars.set('PWD', '/files'); sh.history = history;
   const pane: Pane = { el, sh, out: el.querySelector('.term-out')!, input: el.querySelector('input')!, busy: false, hpos: history.length };
   panes.push(pane);
-  el.querySelector('.term-ps')!.textContent = prompt(sh);
+  el.querySelector('.term-ps')!.textContent = promptLine(sh);
   wirePane(pane);
   if (panes.length === 1) write(pane, controller.list().length ? 'ls lists the open files, help lists the commands. Try: grep -i total * | sort | uniq -c\n' : 'help lists the commands. Open a PDF and it appears in /files.\n', 'dim');
   return pane;
@@ -317,7 +317,7 @@ function write(p: Pane, s: string, kind?: 'err' | 'dim' | 'cmd') {
 }
 
 async function run(p: Pane, line: string) {
-  write(p, `${prompt(p.sh)} `, 'dim'); write(p, line + '\n', 'cmd');
+  write(p, `${promptLine(p.sh)} `, 'dim'); write(p, line + '\n', 'cmd');
   if (!line.trim()) return;
   history.splice(0, history.length, ...[...history.filter(h => h !== line), line].slice(-300)); panes.forEach(q => { q.hpos = history.length; });
   try { localStorage.setItem(HKEY, JSON.stringify(history)); } catch { /* not fatal */ }
@@ -330,7 +330,7 @@ async function run(p: Pane, line: string) {
   finally {
     if (timer) cancelAnimationFrame(timer); flush();
     p.busy = false; p.el.classList.remove('busy'); p.input.placeholder = '';
-    p.el.querySelector('.term-ps')!.textContent = prompt(p.sh);
+    p.el.querySelector('.term-ps')!.textContent = promptLine(p.sh);
     p.input.focus();
   }
 }
@@ -362,7 +362,7 @@ function wirePane(p: Pane) {
       if (input.selectionStart !== input.selectionEnd) return; /* copy what is selected */
       e.preventDefault();
       if (p.busy) { p.sh.stop = true; return; }
-      write(p, `${prompt(p.sh)} ${input.value}^C\n`, 'dim'); input.value = ''; return;
+      write(p, `${promptLine(p.sh)} ${input.value}^C\n`, 'dim'); input.value = ''; return;
     }
     if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); p.out.textContent = ''; return; }
     if (e.key === 'Tab') { e.preventDefault(); void complete(p); return; }

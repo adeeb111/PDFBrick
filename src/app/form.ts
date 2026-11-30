@@ -32,7 +32,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
         : `<input id="${id}" name="${f.id}" type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder ?? '')}" ${f.required ? 'required' : ''} autocomplete="off">`;
       return `<label class="lbl" for="${id}">${esc(f.label)}</label>${input}`;
     };
-    wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${intro ? `<p class="hint">${esc(intro)}</p>` : ''}
+    wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(intro)}</p>` : ''}
       ${fields.map(row).join('')}
       <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">${esc(ok)}</button></div></form>`;
     document.body.append(wrap);
@@ -76,4 +76,19 @@ export function parsePages(s: string, total: number): number[] {
     for (let i = a; i <= b; i++) out.add(i - 1);
   }
   return [...out].sort((x, y) => x - y);
+}
+
+// window.confirm, prompt and alert are not used: in the desktop app Tauri's dialog plugin replaces them with versions
+// that answer later, so code reading the answer at once always saw "yes" (an unsaved file closed without asking).
+// tests/no-window-dialogs.test.ts keeps them out.
+const firstSentence = (s: string) => { const m = /^(.{8,90}?[.?!])\s+([\s\S]+)$/.exec(s.trim()); return m ? [m[1], m[2]] : [s.trim(), '']; };
+/** Yes or no in the app's own dialog. The first sentence is the title, the rest the text under it. */
+export async function ask(question: string, ok = 'OK'): Promise<boolean> {
+  const [title, rest] = firstSentence(question);
+  return !!(await askForm(title, [], ok, rest));
+}
+/** One line of text in the app's own dialog; null when cancelled. */
+export async function askText(label: string, value = ''): Promise<string | null> {
+  const v = await askForm(label, [{ k: 'text', id: 'v', label, value }], 'OK');
+  return v ? String(v.v ?? '') : null;
 }

@@ -1,3 +1,4 @@
+import { ask } from '../../app/form';
 import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 
@@ -5,7 +6,7 @@ import type { ToolContext } from '../types';
 export async function run(ctx: ToolContext) {
   const files = ctx.docId ? [{ name: ctx.docName(), bytes: ctx.controller.current(ctx.docId).bytes }] : await ctx.pickFiles('application/pdf,.pdf', true);
   if (!ctx.docId && !files.length) return;
-  if (ctx.docId && !confirm('Repair the open file? Choose Cancel to pick a damaged file that will not open instead.')) {
+  if (ctx.docId && !await ask('Repair the open file? Choose Cancel to pick a damaged file that will not open instead.')) {
     files.splice(0, files.length, ...(await ctx.pickFiles('application/pdf,.pdf', true)));
     if (!files.length) return;
   }
