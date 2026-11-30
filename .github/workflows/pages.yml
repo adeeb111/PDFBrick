@@ -5,6 +5,11 @@ name: Website
 on:
   push:
     branches: [main]
+  # again when a release's installer is attached, so Download moves to the new version (a release is published
+  # before its build finishes)
+  workflow_run:
+    workflows: ["Windows build"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,17 +21,28 @@ concurrency:
 
 jobs:
   publish:
+    # after a Windows build, only the one for a release (dev and main builds change nothing on the site)
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
-      - name: Point Download at this version's installer
+      - name: Point Download at the newest installer that is there
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
-          v=$(node -p "require('./package.json').version")
+          # the newest published release that has PDFBrick-Setup.exe attached: a release whose build is still
+          # running has none yet, and pointing at it showed a 404
+          tag=$(gh api "repos/$REPO/releases" --jq '[.[] | select((.draft or .prerelease) | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe"))][0].tag_name // empty')
+          v=${tag#v}
+          if [ -z "$v" ]; then v=$(node -p "require('./package.json').version"); fi
+          echo "Download points at $v"
           sed -i "s/__PDFBRICK_VERSION__/$v/g" site/index.html
       - name: Put the app under site/app (without source maps)
         run: |
