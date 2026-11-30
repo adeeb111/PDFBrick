@@ -52,6 +52,8 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
     marks(page, sh, o, font, bold);
     texts(page, sh, o, font, bold, { sheet: n + 1, sheets: sheets.length, page: (sh.cells[0]?.i ?? 0) + 1, date, file: info.name });
   });
+  // Grayscale shows in the preview and in Save as PDF too, not only in the printer's own setting
+  if (o.gray) (await import('../core/gray')).grayPages(out);
   return out.save({ useObjectStreams: true });
 }
 
