@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // Home workspace: toolbar, page thumbnails, page viewer and the search results panel.
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast } from '../app/dom';
@@ -630,7 +631,7 @@ async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
     if (link.page !== undefined) { scrollToPage(link.page); return; }
     const uri = link.uri ?? '';
     if (!/^(https?:|mailto:)/i.test(uri)) { toast('This link opens something other than a web page or email, so PDFBrick does not open it.', 'bad'); return; }
-    if (confirm(`Open this link in your browser?\n\n${uri}`)) void import('../app/native').then(m => m.openPdfLink(uri));
+    void ask(`Open this link in your browser?\n\n${uri}`).then(yes => { if (yes) void import('../app/native').then(m => m.openPdfLink(uri)); });
   });
   pg.append(layer);
 }

@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // Redact view: mark areas by dragging, or find text (words, patterns such as e-mail or IP
 // addresses), then apply. The result is checked before it replaces the open file.
 import { backCrumb } from '../app/nav';
@@ -90,7 +91,7 @@ export async function openRedact() {
     }
     if (b.dataset.apply !== undefined) {
       const strong = (el.querySelector('[data-strong]') as HTMLInputElement).checked;
-      if (!confirm('Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.')) return;
+      if (!await ask('Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.')) return;
       b.textContent = 'Redacting…'; (b as HTMLButtonElement).disabled = true;
       try {
         const res = await redact(renderer, rev.bytes, new Map([...marks].filter(([, v]) => v.length)), strong);

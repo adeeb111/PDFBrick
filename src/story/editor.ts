@@ -3,7 +3,7 @@
 // Works with mouse, touch, pen and keyboard alone (arrows pick, Alt+arrows move, Delete removes).
 import { backCrumb } from '../app/nav';
 import { esc, toast, download, pickPdfs } from '../app/dom';
-import { askForm, parsePages } from '../app/form';
+import { askForm, parsePages, ask } from '../app/form';
 import { state, controller, renderer } from '../app/state';
 import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES } from './model';
 import { drawScene, bitmap, forgetBitmaps, videoCuts } from './render';
@@ -252,7 +252,7 @@ async function make() {
   }
   // a very long video takes a long time to make: asked first
   const secs = totalSeconds(story);
-  if (secs > 30 * 60 && !confirm(`This video is ${fmtTime(secs)} long and will take a long time to make (about as long as it plays, or longer).\n\nMake it anyway?`)) return;
+  if (secs > 30 * 60 && !await ask(`This video is ${fmtTime(secs)} long and will take a long time to make (about as long as it plays, or longer).\n\nMake it anyway?`)) return;
   let stop = false;
   busy(true, 'Making the video…', 0, () => { stop = true; });
   try {

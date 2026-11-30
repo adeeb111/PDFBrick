@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
 // an SVG layer in page points. Tool keys work like TopoDraw's and never animate.
 import { hooks } from '../app/hooks';
@@ -149,8 +150,8 @@ export function mountDraw(el: HTMLElement) {
     const go = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]')?.dataset.sheet;
     if (go != null && Number(go) !== state.currentPage) { state.currentPage = Number(go); ui.sel.clear(); void loadBackground(); }
     const use = (e.target as HTMLElement).closest<HTMLElement>('[data-use]')?.dataset.use, del = (e.target as HTMLElement).closest<HTMLElement>('[data-sdel]')?.dataset.sdel;
-    if (use && confirm('Make this state the drawing again? Ctrl+Z goes back.')) { drawings.restoreState(docId(), use); toast('The drawing is back as it was in that state. Ctrl+Z undoes it.'); }
-    if (del && confirm('Delete this captured state?')) drawings.deleteState(docId(), del);
+    if (use) void ask('Make this state the drawing again? Ctrl+Z goes back.').then(yes => { if (yes) { drawings.restoreState(docId(), use); toast('The drawing is back as it was in that state. Ctrl+Z undoes it.'); refresh('status'); } });
+    if (del) void ask('Delete this captured state?').then(yes => { if (yes) { drawings.deleteState(docId(), del); refresh('status'); } });
     refresh('status');
   });
   root.querySelector('.drawnav')!.addEventListener('dblclick', e => {
@@ -799,7 +800,7 @@ async function insertBrick(id: string) {
   setTool('select'); ui.sel = new Set(ids); paint(); panel();
 }
 async function removeBrick(id: string) {
-  const b = (await listBricks()).find(x => x.id === id); if (!b || !confirm(`Delete the brick "${b.name}"? Pages that already use it keep their copy.`)) return;
+  const b = (await listBricks()).find(x => x.id === id); if (!b || !await ask(`Delete the brick "${b.name}"? Pages that already use it keep their copy.`)) return;
   await deleteBrick(id); await fillBricksMenu();
 }
 

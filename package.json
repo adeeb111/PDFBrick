@@ -1,6 +1,6 @@
 {
   "name": "pdfbrick",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Offline PDF editing, drawing, automation and inspection workspace",
   "scripts": {
     "dev": "vite",

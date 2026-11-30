@@ -1,3 +1,4 @@
+import { ask } from '../app/form';
 // Projects (.brick): every open document, the project's workbooks and the Story in one file.
 // Workbooks in a project feed Live Bricks: a chart or a cell placed on any page updates when the
 // workbook changes. A PDF saved on its own keeps a still copy of each live item.
@@ -40,7 +41,7 @@ const unsavedWork = async () => !!project?.dirty;
 /** Asks before the open project goes away with work not saved in a project file. */
 async function mayLeave(doing: string): Promise<boolean> {
   if (!(await unsavedWork())) return true;
-  return confirm(`${project!.name} has workbook changes that are not saved in a project file yet.\n\nOK ${doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.`);
+  return await ask(`${project!.name} has workbook changes that are not saved in a project file yet.\n\nOK ${doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.`);
 }
 
 export async function closeProject(ask = true) {
@@ -371,7 +372,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
   // nothing has changed yet. A project with parts that could not be read is opened only if the person says so, and
   // then it says what was left out; an empty one is not opened at all
   if (!docs.length && !books.length && !story) { no(problems.length ? `none of its parts could be read (${problems.slice(0, 3).join(', ')})` : 'it is empty'); return; }
-  if (problems.length && !confirm(`${file.name} is damaged. These parts cannot be read:\n\n${problems.slice(0, 8).join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}\n\nOpen the rest of the project? Cancel leaves everything as it is now.`)) return;
+  if (problems.length && !await ask(`${file.name} is damaged. These parts cannot be read:\n\n${problems.slice(0, 8).join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}\n\nOpen the rest of the project? Cancel leaves everything as it is now.`)) return;
   // committed: from here the project is replaced as a whole
   // a story in the project replaces the one already in PDFBrick only if the person says so; kept, the project opens
   // without its story (and does not take the kept one into its saves unless it is worked on)
@@ -385,7 +386,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }) {
     // heading typed in is the person's own)
     const blank = S.isBlankStory(mine);
     const differs = !blank && JSON.stringify(mine) !== JSON.stringify(story);
-    if (differs && !confirm(`${file.name} has its own story, "${story.title}".\n\nOK replaces your current story ("${mine!.title}", ${mine!.scenes.length} scene${mine!.scenes.length === 1 ? '' : 's'}) with it.\nCancel keeps yours; the project opens without its story.`)) takeStory = false;
+    if (differs && !await ask(`${file.name} has its own story, "${story.title}".\n\nOK replaces your current story ("${mine!.title}", ${mine!.scenes.length} scene${mine!.scenes.length === 1 ? '' : 's'}) with it.\nCancel keeps yours; the project opens without its story.`)) takeStory = false;
   }
   // the files open now stay open but are not this project's: not saved with it, not filled from its workbooks
   const before = new Set(controller.list().map(d => d.id));
