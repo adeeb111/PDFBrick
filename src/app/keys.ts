@@ -17,6 +17,8 @@ function focusArea(step: 1 | -1) {
   const now = areas.findIndex(a => a.contains(document.activeElement));
   const next = areas[(now + step + areas.length) % areas.length];
   const target = next.querySelector<HTMLElement>('[aria-selected="true"], input:not([type="hidden"]), [tabindex="0"], button:not(:disabled), a[href]');
+  // an area with nothing to focus (the status bar) takes the focus itself, so the stop is seen and read out
+  if (!target && next.tabIndex < 0 && !next.hasAttribute('tabindex')) next.tabIndex = -1;
   (target ?? next).focus();
 }
 

@@ -17,7 +17,9 @@ import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
-let pageW = 595, pageH = 842, baseFamily = 'Noto Sans', mode: 'editable' | 'flatten' = 'editable';
+// Editable or Flatten is remembered between sessions
+const MODE_KEY = 'pdfbrick.edit.mode';
+let pageW = 595, pageH = 842, baseFamily = 'Noto Sans', mode: 'editable' | 'flatten' = (() => { try { return localStorage.getItem(MODE_KEY) === 'flatten' ? 'flatten' : 'editable'; } catch { return 'editable'; } })();
 let pickText = false, selBox: string | null = null, recentFonts: string[] = [];
 const commitTimers = new Map<string, number>();
 
@@ -404,7 +406,7 @@ function wireRibbon() {
     if (!b) return;
     if (b.dataset.pop) { openPop(b.dataset.pop, b); return; }
     if (b.dataset.style) { W.saveSel(); if (W.restoreSel()) { W.setStyle(b.dataset.style); after(); } else toast('Click into a text box first.'); return; }
-    if (b.dataset.mode) { mode = b.dataset.mode as typeof mode; updateRibbon(); return; }
+    if (b.dataset.mode) { mode = b.dataset.mode as typeof mode; try { localStorage.setItem(MODE_KEY, mode); } catch { /* this session */ } updateRibbon(); return; }
     run(b.dataset.cmd!);
   });
   rb.addEventListener('change', e => {

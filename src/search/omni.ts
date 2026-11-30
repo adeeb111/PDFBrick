@@ -17,7 +17,10 @@ async function hits(q: string): Promise<Hit[]> {
   // Brick Graph: a project workbook by name, or "used" / "where", answers where its values are shown
   const P = await import('../project/project'), books = P.currentProject()?.books ?? [];
   const asksWhere = /\b(used|uses|where|live|linked)\b/.test(s);
-  const workbooks = books.filter(b => asksWhere || b.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(b => {
+  // "where is budget used" finds the Budget workbook; "where used" alone lists them all
+  const rest = s.replace(/\b(used|uses|where|live|linked|is|are|the|of)\b/g, ' ').split(/\s+/).filter(w => w.length > 1);
+  const named = (n: string) => rest.some(w => n.toLowerCase().includes(w));
+  const workbooks = books.filter(b => (asksWhere && (!rest.length || named(b.name))) || b.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(b => {
     const uses = P.usesOf(b.id), docs = [...new Set(uses.map(u => u.doc))];
     return { kind: 'Workbook', label: `Where ${b.name} is used`, sub: uses.length ? `${uses.length} on ${docs.slice(0, 2).join(', ')}${docs.length > 2 ? ` and ${docs.length - 2} more` : ''}` : 'not on any page yet', run: async () => (await import('../office/sheet')).openSheet(undefined, b, { usedIn: true }) };
   });

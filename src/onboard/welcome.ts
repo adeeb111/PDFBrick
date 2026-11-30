@@ -30,7 +30,8 @@ export function wireWelcome(el: HTMLElement, again: () => void) {
       (await import('../app/dom')).toast(`Set up for ${VIEWS.find(v => v.id === id)?.name}. Learn PDFBrick, under the tiles, shows the main things in a minute.`);
       return;
     }
-    if (t.closest('[data-welcome-learn]')) { done(); again(); (await import('./lessons')).openLessons(); return; }
+    // the tour first: the question is still asked next time PDFBrick starts
+    if (t.closest('[data-welcome-learn]')) { again(); (await import('./lessons')).openLessons(); return; }
     if (t.closest('[data-welcome-skip]')) { done(); again(); }
   });
 }
