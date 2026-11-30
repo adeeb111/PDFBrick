@@ -241,32 +241,75 @@ section.donate { padding: 8px 0 72px; }
   .hero-tools .groups::-webkit-scrollbar { display: none; }
   .hero-tools .groups button { flex: none; }
 }
+
+/* ---- short page: groups open in pop-ups, details live in pop-ups */
+.hero-tools .toolbar-row { margin-bottom: 22px; }
+.hero-tools { padding-bottom: 72px; }
+.brick { min-width: 0; }
+.brick .go span { overflow-wrap: break-word; hyphens: auto; }
+#more.block { padding-top: 64px; padding-bottom: 8px; }
+.hero-tools h1 { font-size: clamp(2.4rem, 5.6vw, 4.5rem); }
+.wall .gbrick { cursor: pointer; border: 0; font: inherit; text-align: left; width: 100%; color: #fff; }
+.wall .gbrick b { display: block; font-size: 1.15rem; font-weight: 700; }
+.wall .gbrick small { display: block; font-size: 0.88rem; font-weight: 400; opacity: 0.85; margin-top: 2px; }
+.wall .gbrick:hover { filter: brightness(1.1); }
+.pcband { padding: 72px 0 24px; }
+.pcband .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.pcband p.lede { margin-top: 10px; }
+.pcband .btns { margin-top: 0; }
+.facts { padding: 40px 0 72px; }
+.facts p { margin-top: 4px; }
+.feat { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 28px; }
+.feat button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 18px 18px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font: inherit; text-align: left; color: var(--ink); cursor: pointer; transition: transform 160ms var(--ease-out), border-color 160ms ease; }
+.feat button:hover { border-color: var(--brick); }
+.feat button:active { transform: scale(0.98); }
+.feat b { font-size: 1.08rem; font-weight: 700; font-stretch: 106%; }
+.feat span { font-size: 0.95rem; color: var(--ink-2); line-height: 1.4; }
+.more-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.linkish { font: inherit; font-size: 0.98rem; padding: 0; border: 0; background: none; color: var(--brick); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
+.linkish:hover { color: var(--brick-dark); }
+.faq-sec { padding: 72px 0; }
+.faq { margin-top: 20px; }
+dialog.pop { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 14px; background: var(--paper); color: var(--ink); box-shadow: 0 30px 80px -20px rgba(35, 38, 43, 0.5); }
+dialog.pop::backdrop { background: rgba(35, 38, 43, 0.45); }
+dialog.pop[open] { animation: popin 180ms var(--ease-out); }
+@keyframes popin { from { opacity: 0; transform: scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { dialog.pop[open] { animation: none; } }
+dialog.pop .phead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; background: var(--paper); border-bottom: 1px solid var(--line); }
+dialog.pop .phead h2 { font-size: 1.5rem; }
+dialog.pop .pclose { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--mortar); color: var(--ink); font: inherit; font-size: 1.2rem; cursor: pointer; }
+dialog.pop .pbody { padding: 18px 22px 24px; display: grid; gap: 14px; }
+dialog.pop .pbody p { color: var(--ink-2); }
+dialog.pop .shot { margin: 4px 0 0; }
+dialog.pop .wall { margin: 0; }
+dialog.pop .fmtwrap { margin-top: 0; }
+dialog.pop .btns { margin-top: 4px; }
+dialog.wide { width: min(1040px, calc(100vw - 32px)); }
+footer nav button.linkish { color: inherit; text-decoration: none; }
+footer nav button.linkish:hover { text-decoration: underline; }
+@media (max-width: 720px) { .pcband { padding-top: 48px; } .feat { grid-template-columns: 1fr 1fr; } .feat button { padding: 14px; } .feat span { display: none; } }
 </style>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
-    <nav class="links" aria-label="Page">
-      <a href="#tools">Tools</a><a href="#pc">Windows app</a><a href="#office">Office files</a><a href="#privacy">Privacy</a><a href="#faq">Questions</a>
-      <a href="https://github.com/adeeb111/PDFBrick">GitHub</a>
-    </nav>
+    <nav class="links" aria-label="Page"><a href="#tools">Tools</a><a href="#pc">Windows app</a><a href="#faq">Questions</a></nav>
     <a class="donate-top" href="#donate" title="Donate"><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/></svg><span>Donate</span></a>
     <a class="btn small plain" href="#pc">Download for PC</a>
   </div>
 </header>
 
 <main>
-<noscript><p class="noscript">Search, the tool groups and the ? notes need JavaScript. Every tool below still opens with a click.</p></noscript>
+<noscript><p class="noscript">Search and the tool groups need JavaScript. Every tool below still opens with a click.</p></noscript>
 <section class="wall-sec hero-tools" id="tools">
   <div class="wrap">
-    <h1>Every PDF job, right in your browser.</h1>
-    <p class="lede">Pick a tool and drop your file. It runs on your device: nothing is uploaded, and it is free.</p>
+    <h1>Every PDF job, in your browser.</h1>
+    <p class="lede">Free. Nothing is uploaded.</p>
     <div class="toolbar-row">
       <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="tq" placeholder="Search 74 tools: merge, compress, sign…" aria-label="Search the tools" autocomplete="off"><button type="button" class="tclear" aria-label="Clear the search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg></button></label>
       <a class="btn plain small" href="app/">Open the full app</a>
     </div>
-    <div class="groups" role="group" aria-label="Tool groups"></div>
     <div class="wall" id="wall">
       <!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
       <ul class="plain">
@@ -349,108 +392,77 @@ section.donate { padding: 8px 0 72px; }
     </div>
     <p class="sr" id="tcount" aria-live="polite"></p>
     <p class="none" hidden>No tool by that name. <a href="app/">Open the full app</a> to see everything.</p>
-    <p class="aside">Want it on your PC, offline? <a href="#pc">Get PDFBrick for Windows</a>: it installs without admin rights.</p>
   </div>
 </section>
 
-<section class="hero" id="pc">
-  <div class="wrap">
-    <h2>PDFBrick for Windows: every PDF job on your own PC.</h2>
-    <p class="lede">Edit, merge, convert, redact and check PDFs. Write documents, sheets and slides and save them as PDF or Office files. Turn pictures and pages into a video, a story page or a photo book. Free, open source, and it installs without admin rights.</p>
+<section class="pcband" id="pc">
+  <div class="wrap row">
+    <div><h2>Also for Windows.</h2><p class="lede">Works offline. Installs without admin rights.</p></div>
     <div class="btns">
-      <a class="btn primary" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download for Windows</a>
-      <p class="aside">Version __PDFBRICK_VERSION__, a tester release for Windows 10 and 11.</p>
+      <a class="btn primary" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download for PC</a>
+      <button class="btn plain" type="button" data-open="p-install">How to install</button>
     </div>
-    <p class="aside">Works without internet, saves straight over your files, and watches folders for you. <a href="#install">See how to install</a>.</p>
-    <figure class="shot"><img src="assets/tools.webp" width="1800" height="1055" alt="The PDFBrick Tools screen: tools such as Compress PDF, Merge PDF, Document Factory and Rotate pages, each with its icon, a star for favourites and a ? that explains it."></figure>
   </div>
 </section>
-
 <div class="wrap facts">
-  <div><h3>No admin rights needed</h3><p>It installs for your user only, so it works on locked-down work PCs.</p></div>
-  <div><h3>Your files stay on your PC</h3><p>Nothing is uploaded. PDFBrick works without an internet connection.</p></div>
-  <div><h3>Free and open source</h3><p>Apache 2.0 licence. Every line of code is on GitHub for anyone to check.</p></div>
+  <div><h3>No admin rights</h3><p>Works on locked-down work PCs.</p></div>
+  <div><h3>Nothing uploaded</h3><p>Works without internet.</p></div>
+  <div><h3>Free and open</h3><p>No account, no watermark, no limits.</p></div>
 </div>
 
-<section class="block" id="office">
-  <div class="wrap split">
-    <div class="text">
-      <h2>Start from blank. Save as whatever they asked for.</h2>
-      <p>Open a blank document, presentation or spreadsheet from the + button. Write with Word-style fonts, styles, tables and page numbers. Build slides from text boxes, shapes and pictures. Work out totals with formulas.</p>
-      <p>Then save it in the format the other person needs. Your own Word, PowerPoint and Excel files open the same way.</p>
-      <ul class="formats" aria-label="Formats you can open and save"><li>PDF</li><li>Word .docx</li><li>PowerPoint .pptx</li><li>Excel .xlsx</li><li>CSV</li><li>Markdown</li><li>EPUB</li></ul>
-      <p class="note">More than 30 other kinds of file open too; see <a href="#formats">every format</a>.</p>
-      <p class="note">Built for everyday documents. Tracked changes, macros, and charts inside Word and PowerPoint files are not kept; spreadsheet charts are.</p>
-    </div>
-    <div class="stack">
-      <figure class="shot"><img src="assets/doc.webp" width="1800" height="940" alt="Editing a document with a Word-style ribbon: fonts, styles, a table and page settings." loading="lazy"></figure>
-      <figure class="shot"><img src="assets/sheet.webp" width="1720" height="780" alt="A spreadsheet of garden supplies with quantities, prices and a formula totalling 179.92." loading="lazy"></figure>
-    </div>
-  </div>
-</section>
-
-<section class="block" id="story">
-  <div class="wrap split">
-    <div class="text">
-      <h2>Tell it as a story.</h2>
-      <p>Line up pictures, pages from any PDF and short text cards, give each a caption, then choose what to make: a video, a story page that opens in any browser, or a photo book ready to print.</p>
-      <p>The video is made on your PC. Nothing is uploaded, and there is no watermark.</p>
-      <ul class="formats" aria-label="What Story makes"><li>Video .mp4</li><li>Story page .html</li><li>Photo book .pdf</li></ul>
-    </div>
-    <figure class="shot"><img src="assets/story.webp" width="1800" height="1054" alt="The Story editor: a list of scenes on the left and a garden picture with its caption in the preview." loading="lazy"></figure>
-  </div>
-</section>
-
-<section class="block" id="ways">
+<section class="block" id="more">
   <div class="wrap">
-    <h2>Work the way you like.</h2>
-    <figure class="shot wide"><img src="assets/terminal.webp" width="2732" height="480" alt="The Terminal panel finding garden in a PDF, replacing 2025 with 2026 and merging two files." loading="lazy"></figure>
-    <div class="trust">
-      <div><h3>Type it</h3><p>The Terminal at the bottom of the window takes commands like grep, sed, merge and rotate. It only runs PDFBrick's own tools, never Windows commands.</p></div>
-      <div><h3>Right-click it</h3><p>Open with PDFBrick, Combine into one PDF and Convert to PDF, straight from File Explorer. On Windows 11 they are under Show more options.</p></div>
-      <div><h3>Touch it or draw on it</h3><p>Touch mode makes every button finger-sized. Pinch to zoom, swipe to turn pages, and write with a pen while your hand rests on the screen.</p></div>
-      <div><h3>No mouse needed</h3><p>Press Alt to see a letter on every button, F6 to jump between areas, and arrow keys to move through tiles, pages and shapes.</p></div>
+    <h2>Also inside.</h2>
+    <div class="feat"><button type="button" data-open="f-office"><b>Write, Sheets, Slides</b><span>Save as Word, Excel, PowerPoint or PDF.</span></button><button type="button" data-open="f-story"><b>Story</b><span>Pictures and pages into a video or photo book.</span></button><button type="button" data-open="f-private"><b>Share safely</b><span>Redaction that is checked, Secure Export.</span></button><button type="button" data-open="f-bricks"><b>Bricks and projects</b><span>Make it once, use it everywhere.</span></button><button type="button" data-open="f-paper"><b>Paper to Data</b><span>A scanned receipt becomes a spreadsheet.</span></button><button type="button" data-open="f-packs"><b>Packs for your work</b><span>Network, developer, student, media.</span></button><button type="button" data-open="f-ways"><b>Your way</b><span>Keyboard, touch, pen, right-click, terminal.</span></button><button type="button" data-open="f-phone"><b>On your phone</b><span>Scan, sign and share in the browser.</span></button></div>
+    <div class="more-row"><button class="linkish" type="button" data-open="p-formats">Files it opens</button><button class="linkish" type="button" data-open="p-compare">Windows app or web?</button></div>
+  </div>
+</section>
+
+<section class="faq-sec" id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>Is it really free?</summary><p>Yes. Open source (Apache 2.0), no account, no watermark, no limits.</p></details>
+      <details><summary>Are my files uploaded?</summary><p>No. Both the app and PDFBrick Web work on your device. The site keeps no account, cookies or analytics.</p></details>
+      <details><summary>Work PC without admin rights?</summary><p>Yes. It installs in your user folder and never asks for an admin password.</p></details>
+      <details><summary>Mac, Linux or phone?</summary><p>Use <a href="app/">PDFBrick Web</a> in the browser.</p></details>
+      <details><summary>Do I need Microsoft Office?</summary><p>No. Only to turn Word and PowerPoint files into PDFs exactly as Office lays them out (LibreOffice works too).</p></details>
     </div>
   </div>
 </section>
 
-<section class="block" id="bricks">
+<section class="donate" id="donate">
   <div class="wrap">
-    <h2>Build it once. Use it everywhere.</h2>
-    <div class="trust">
-      <div><h3>Bricks</h3><p>Save a logo, a signature block, a price table or a diagram once, then drop it onto any page of any file.</p></div>
-      <div><h3>Live Bricks</h3><p>Put a chart or a number from a spreadsheet into a report and a slide. Change the spreadsheet and PDFBrick asks before updating both. Inspect ▸ Sources shows where every chart, number and picture came from.</p></div>
-      <div><h3>Paper to Data</h3><p>A scanned receipt, statement or printed table becomes a spreadsheet. Values the reader was unsure of are marked to check, and a receipt's items are added up against its printed total.</p></div>
-      <div><h3>Document Factory</h3><p>Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.</p></div>
-      <div><h3>Projects</h3><p>Keep every file, spreadsheet and story of a piece of work together in one .brick file you can save and reopen.</p></div>
-      <div><h3>Search your folders</h3><p>Find a word or an IP address across the PDFs, Word, PowerPoint, Excel and text files in folders you choose, and open the right page. In the Windows app.</p></div>
-      <div><h3>Templates</h3><p>Everyday ones: an invoice and a monthly budget that add themselves up, a weekly planner, a to-do list, a month calendar, a resume, a letter and meeting notes. And for work: a report, a step-by-step guide, an infographic, a dashboard and a presentation with clickable menus.</p></div>
+    <div class="donate-box">
+      <p><b><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/></svg> Donate</b> to keep PDFBrick free.</p>
+      <div class="amts">
+      <a href="https://paypal.me/adeeb1111/5CAD" target="_blank" rel="noopener"><b>$5</b><span>A coffee</span></a>
+      <a href="https://paypal.me/adeeb1111/10CAD" target="_blank" rel="noopener"><b>$10</b><span>A thank-you</span></a>
+      <a href="https://paypal.me/adeeb1111/20CAD" target="_blank" rel="noopener"><b>$20</b><span>Fuel a feature</span></a>
+      <a href="https://paypal.me/adeeb1111/50CAD" target="_blank" rel="noopener"><b>$50</b><span>Champion</span></a>
+      <a class="other" href="https://paypal.me/adeeb1111" target="_blank" rel="noopener"><b>Other</b><span>Your amount</span></a>
+      </div>
+      <small>Through PayPal, in Canadian dollars.</small>
     </div>
   </div>
 </section>
+</main>
 
-<section class="block" id="dev">
+<footer>
   <div class="wrap">
-    <h2>Packs for your kind of work.</h2>
-    <p>The core is the same for everyone. Pick a view at the top (Everything, Everyday, Office, Network engineer, Developer, Student and research, Media and design) and its packs come on, or turn one on in Settings, or just open one of its files and its pack turns itself on. Files it opens, below, lists every format and the pack it belongs to.</p>
-    <div class="trust">
-      <div><h3>Code blocks</h3><p>Paste code or command output into a document. It keeps its spacing, gets colours by language, and Format tidies JSON, XML, JavaScript, CSS and YAML.</p></div>
-      <div><h3>Compare anything</h3><p>Put up to six files side by side against a base: configs, logs, PDFs and Word files, every cell of a workbook, the boxes and links of a drawing, a bank statement's entries. Changed words are marked inside each line.</p></div>
-      <div><h3>Markdown, Mermaid and JSON</h3><p>Open a .md file as a document, paste a Mermaid flowchart onto a drawing to get boxes and links, and open .json as a spreadsheet.</p></div>
-      <div><h3>Packet captures</h3><p>Open a .pcap or .pcapng to read each packet's headers, from Ethernet and MPLS to tunnels, plus 4G and 5G core signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP and the HTTP/2 service-based interface). Copy them as lines or boxes, or draw a call flow.</p></div>
-      <div><h3>Fingerprints and quick checks</h3><p>PDF Detective shows a file's SHA-256, SHA-1 and MD5 and checks one you paste. The Terminal adds hash, base64 and regex.</p></div>
-      <div><h3>Network drawings</h3><p>Routers, towers, phones and dozens of other devices, wired and wireless links, link types from Physical and LAG to S1-U, E1 and pseudowires with a legend, and ready pieces such as a 4G EPC, 5G SA or a dual-SIM backhaul. A Visio file or a picture of a diagram becomes boxes and lines you can edit, and any page can be saved as a picture in Pencil, Whiteboard, Blueprint or Chalkboard.</p></div>
-      <div><h3>3D, CAD and scans</h3><p>Turn a 3D model (STL, OBJ, GLB) and put its picture in a page. Open a DXF drawing as lines you can edit. Look at a DICOM image with its brightness, contrast and fields; patient details stay hidden unless you show them.</p></div>
-      <div><h3>Notebooks, data and mail</h3><p>A Jupyter notebook opens as a document with its code and results, a Parquet file in Sheets, and an .eml message or .mbox mailbox as a document without its scripts, links or remote pictures. A browser's .har log opens with every request's timings and a waterfall, without its cookies or tokens; GraphML and GEXF graphs open as drawings.</p></div>
-    </div>
+    <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
+    <nav aria-label="Project">
+      <a href="app/">PDFBrick Web</a>
+      <button class="linkish" type="button" data-open="p-new">What’s new</button>
+      <button class="linkish" type="button" data-open="p-report">Report a problem</button>
+      <button class="linkish" type="button" data-open="p-source">Source code and licence</button>
+    </nav>
   </div>
-</section>
+</footer>
 
-<section class="block" id="formats">
-  <div class="wrap">
-    <h2>Files it opens.</h2>
-    <p>Each turns into something you can edit, not just look at. A file whose contents are not what its name says is refused with what it really is. “Opens in” is the part of PDFBrick it opens in: PDF, Write, Sheets, Slides, Draw and so on, each with its own tile on the start screen.</p>
-      <!-- formats:start (made by npm run formats from src/formats/registry.ts; do not edit by hand) -->
+<dialog class="pop" id="f-office" aria-labelledby="f-office-t"><div class="phead"><h2 id="f-office-t">Write, Sheets, Slides</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Start a document, spreadsheet or slides from blank, or open your Office files. Save in the format the other person needs.</p><p>Tracked changes, macros, and charts inside Word and PowerPoint files are not kept; spreadsheet charts are.</p><figure class="shot"><img src="assets/doc.webp" width="1800" height="940" alt="Editing a document with a Word-style ribbon." loading="lazy"></figure><figure class="shot"><img src="assets/sheet.webp" width="1720" height="780" alt="A spreadsheet with a formula total." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-story" aria-labelledby="f-story-t"><div class="phead"><h2 id="f-story-t">Story</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Line up pictures, PDF pages and short text cards, then make a video, a story page for any browser, or a photo book to print. Made on your PC, no watermark.</p><figure class="shot"><img src="assets/story.webp" width="1800" height="1054" alt="The Story editor with scenes and a preview." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-private" aria-labelledby="f-private-t"><div class="phead"><h2 id="f-private-t">Share safely</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Blacked-out text is removed from the file, then checked as the recipient would see it. Secure Export strips metadata, scripts, hidden layers and old versions. Sign with your certificate and check others’ signatures.</p></div></dialog><dialog class="pop" id="f-bricks" aria-labelledby="f-bricks-t"><div class="phead"><h2 id="f-bricks-t">Bricks and projects</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Save a logo, signature block or diagram once and drop it on any page. Live charts and numbers from a spreadsheet update in reports and slides. Document Factory fills one letter per spreadsheet row.</p></div></dialog><dialog class="pop" id="f-paper" aria-labelledby="f-paper-t"><div class="phead"><h2 id="f-paper-t">Paper to Data</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Scanned receipts, statements and printed tables become spreadsheets. Unsure values are marked, and receipts are added up against their total.</p></div></dialog><dialog class="pop" id="f-packs" aria-labelledby="f-packs-t"><div class="phead"><h2 id="f-packs-t">Packs for your work</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Turn on what you need: packet captures and network drawings, code and file compare, references, 3D and CAD files, notebooks and mailboxes. A pack also turns itself on when you open one of its files.</p></div></dialog><dialog class="pop" id="f-ways" aria-labelledby="f-ways-t"><div class="phead"><h2 id="f-ways-t">Your way</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Every button has a key (press Alt). Touch mode makes buttons finger-sized and a pen writes while your hand rests on the screen. Right-click files in File Explorer to open, combine or convert them. A terminal takes commands like merge and rotate.</p><figure class="shot"><img src="assets/terminal.webp" width="2732" height="480" alt="The Terminal panel running commands." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-phone" aria-labelledby="f-phone-t"><div class="phead"><h2 id="f-phone-t">On your phone</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Open <a href="app/">PDFBrick Web</a> on your phone to scan pages with corner straightening, sign and share. It keeps working offline; files stay on the phone.</p></div></dialog>
+<dialog class="pop wide" id="p-group" aria-labelledby="p-group-t"><div class="phead"><h2 id="p-group-t">Tools</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><div class="wall" id="gwall"></div></div></dialog>
+<dialog class="pop wide" id="p-formats" aria-labelledby="p-formats-t"><div class="phead"><h2 id="p-formats-t">Files it opens</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Each opens as something you can edit.</p>      <!-- formats:start (made by npm run formats from src/formats/registry.ts; do not edit by hand) -->
       <div class="fmtwrap"><table class="fmt"><thead><tr><th>Files</th><th>Extensions</th><th>Opens in</th><th>Pack</th><th>What you get</th></tr></thead><tbody>
         <tr><td>PDF</td><td>.pdf</td><td data-l="Opens in">PDF</td><td data-l="Pack">Core</td><td>Edit, sign, redact, compress, OCR and every other tool here</td></tr>
         <tr><td>Word</td><td>.docx</td><td data-l="Opens in">Write</td><td data-l="Pack">Core</td><td>Opens as a document; saves back to Word or PDF</td></tr>
@@ -489,110 +501,18 @@ section.donate { padding: 8px 0 72px; }
         <tr><td>Browser network logs (HAR)</td><td>.har</td><td data-l="Opens in">Sheets</td><td data-l="Pack">Network</td><td>Every request with its timings, and a waterfall drawing</td></tr>
         <tr><td>Graphs (GraphML, GEXF)</td><td>.graphml .gexf</td><td data-l="Opens in">Draw</td><td data-l="Pack">Developer</td><td>Nodes and edges laid out as an editable drawing</td></tr>
       </tbody></table></div>
-      <!-- formats:end -->
-  </div>
-</section>
-
-
-
-<section class="block" id="privacy">
-  <div class="wrap">
-    <h2>Share a file without sharing what is hidden in it.</h2>
-    <div class="trust">
-      <div><h3>Redaction that is checked</h3><p>Blacked-out text is removed from the file, not just covered. PDFBrick then reopens the result the way the recipient would and confirms it is gone.</p></div>
-      <div><h3>Secure Export</h3><p>Removes metadata, scripts, attached files, hidden layers, invisible text and earlier saved versions before you send a file.</p></div>
-      <div><h3>Certificate signatures</h3><p>Sign with your certificate file (.p12 or .pfx) and check the signatures in any PDF: whether it changed after signing, who signed and who issued the certificate. Earlier signatures stay valid when you add yours.</p></div>
-      <div><h3>Accessibility check</h3><p>Finds common problems for screen readers: tags, language, title, real text instead of scanned pictures, alt text, form labels and tab order, with what to do about each.</p></div>
-      <div><h3>PDF Detective</h3><p>Shows what a file contains that you cannot see on the page: scripts, hidden text and layers, signatures and signs of editing.</p></div>
-      <div><h3>PDFBrick on your phone</h3><p>Open <a href="app/">PDFBrick Web</a> on your phone to scan pages with corner straightening, sign, and share. It runs in the browser and keeps working offline; your files stay on the phone. The Scan tile on the PC shows a QR code to it.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="block" id="compare">
-  <div class="wrap">
-    <h2>On your PC or in your browser.</h2>
-    <p>Almost every tool works both ways; the few that need your PC are marked. Either way, your files stay on your device.</p>
-    <div class="cmp" role="region" aria-label="Windows app and PDFBrick Web" tabindex="0">
-      <table>
-        <thead><tr><th scope="col"></th><th scope="col">PDFBrick for Windows</th><th scope="col">PDFBrick Web</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Where files are worked on</th><td>On your PC</td><td>In your browser, on your device</td></tr>
-          <tr><th scope="row">Works without internet</th><td>Yes</td><td>Yes, once opened</td></tr>
-          <tr><th scope="row">Installing</th><td>For your user, no admin password</td><td>Nothing to install</td></tr>
-          <tr><th scope="row">Write, Sheets, Slides and Draw</th><td>Yes</td><td>Yes</td></tr>
-          <tr><th scope="row">Save over the file you opened</th><td>Yes, checked before it replaces it</td><td>Downloads a copy</td></tr>
-          <tr><th scope="row">Watched folders</th><td>Yes</td><td>No</td></tr>
-          <tr><th scope="row">Search your folders</th><td>Yes</td><td>No</td></tr>
-          <tr><th scope="row">Word, PowerPoint and web pages to PDF</th><td>Yes, with Office or LibreOffice on the PC</td><td>No</td></tr>
-          <tr><th scope="row">Right-click in File Explorer</th><td>Yes</td><td>No</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-<section class="block" id="faq">
-  <div class="wrap">
-    <h2>Questions</h2>
-    <div class="faq">
-      <details><summary>Is it really free?</summary><p>Yes. PDFBrick is open source under the Apache 2.0 licence, with no account, no watermark and no limits.</p></details>
-      <details id="privacy"><summary>Are my files uploaded anywhere?</summary><p>No. The Windows app and PDFBrick Web both work on your device. Nothing is sent to a server, and the site keeps no account, cookies or analytics. The Windows app works without internet; PDFBrick Web keeps working offline once it has been opened in that browser.</p></details>
-      <details><summary>Can I install it on a work PC without admin rights?</summary><p>Yes. The installer puts it in your user folder and never asks for an admin password.</p></details>
-      <details><summary>Does it work on a Mac, Linux or a phone?</summary><p>The app is for Windows. On a Mac, Linux, a tablet or a phone, use <a href="app/">PDFBrick Web</a> in the browser.</p></details>
-      <details><summary>Can it sign with my digital certificate?</summary><p>Yes, with a certificate file (.p12 or .pfx) that uses an RSA key. It can check signatures made with RSA or elliptic-curve keys. Checking happens offline, so PDFBrick tells you who issued a certificate but does not keep a list of trusted authorities.</p></details>
-      <details><summary>Can it run on its own?</summary><p>Workflow Studio chains tools into one workflow. In the Windows app it can watch a folder and run every file put there while PDFBrick is open, with a log of each run.</p></details>
-      <details><summary>Do I need Microsoft Office?</summary><p>Only to turn Word and PowerPoint files into PDFs exactly as Office lays them out (LibreOffice works too). Opening, editing and saving Word, Excel and PowerPoint files works without it.</p></details>
-      <details><summary>Something did not work. Where do I say?</summary><p><a href="https://github.com/adeeb111/PDFBrick/issues">Open an issue on GitHub</a>, or use Settings, Report a problem, in the app. PDFBrick is in early testing, so every report helps.</p></details>
-    </div>
-    <p class="aside">What changed in each version is in the <a href="https://github.com/adeeb111/PDFBrick/blob/main/CHANGELOG.md">changelog</a>.</p>
-  </div>
-</section>
-
-<section class="block" id="install">
-  <div class="wrap">
-    <h2>Install</h2>
-    <ol class="steps">
-      <li><div><h3>Download one file</h3><p><a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>PDFBrick-Setup.exe</a>. That is all of PDFBrick: the PDF tools, Write, Sheets, Slides, Draw and the reader.</p></div></li>
-      <li><div><h3>Double-click it</h3><p>It installs for you only, never asks for an admin password, and opens PDFBrick when it is done. Windows may say the publisher is unknown while the installer is not yet signed: choose More info, then Run anyway.</p></div></li>
-      <li><div><h3>Open a PDF, or start something</h3><p>Double-click any PDF, drop files on the window, or pick a tile: PDF, Write, Sheets, Slides, Templates. Learn PDFBrick on the start screen shows the rest in a few minutes.</p></div></li>
-    </ol>
-    <div class="callout">
-      <p>PDFBrick is in early testing. If something does not work, <a href="https://github.com/adeeb111/PDFBrick/issues">tell us on GitHub</a> with what you did and what you expected.</p>
-      <p>Turning Word, PowerPoint, Excel, OpenDocument and RTF files straight into PDF uses Microsoft Office or LibreOffice if one is installed on the PC. Everything else works on its own.</p>
-    </div>
-  </div>
-</section>
-<section class="donate" id="donate">
-  <div class="wrap">
-    <div class="donate-box">
-      <p><b><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/></svg> Donate</b> to cover the cost to keep PDFBrick free and running.</p>
-      <div class="amts">
-      <a href="https://paypal.me/adeeb1111/5CAD" target="_blank" rel="noopener"><b>$5</b><span>A coffee</span></a>
-      <a href="https://paypal.me/adeeb1111/10CAD" target="_blank" rel="noopener"><b>$10</b><span>A thank-you</span></a>
-      <a href="https://paypal.me/adeeb1111/20CAD" target="_blank" rel="noopener"><b>$20</b><span>Fuel a feature</span></a>
-      <a href="https://paypal.me/adeeb1111/50CAD" target="_blank" rel="noopener"><b>$50</b><span>Champion</span></a>
-      <a class="other" href="https://paypal.me/adeeb1111" target="_blank" rel="noopener"><b>Other</b><span>Your amount</span></a>
-      </div>
-      <small>Through PayPal, in Canadian dollars. PDFBrick stays free either way.</small>
-    </div>
-  </div>
-</section>
-</main>
-
-<footer>
-  <div class="wrap">
-    <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
-    <nav aria-label="Project">
-      <a href="app/">PDFBrick Web</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#donate">Donate</a>
-      <a href="https://github.com/adeeb111/PDFBrick">Source code</a>
-      <a href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">Apache 2.0 licence</a>
-      <a href="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a>
-    </nav>
-  </div>
-</footer>
+      <!-- formats:end --></div></dialog>
+<dialog class="pop" id="p-compare" aria-labelledby="p-compare-t"><div class="phead"><h2 id="p-compare-t">Windows app or web?</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><div class="cmp" role="region" aria-label="Windows app and PDFBrick Web" tabindex="0"><table><thead><tr><th scope="col"></th><th scope="col">Windows app</th><th scope="col">PDFBrick Web</th></tr></thead><tbody>
+<tr><th scope="row">Works offline</th><td>Yes</td><td>Once opened</td></tr>
+<tr><th scope="row">Install</th><td>No admin password</td><td>Nothing to install</td></tr>
+<tr><th scope="row">Save over the file you opened</th><td>Yes</td><td>Downloads a copy</td></tr>
+<tr><th scope="row">Watched folders, folder search</th><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Word and PowerPoint to PDF</th><td>With Office or LibreOffice</td><td>No</td></tr>
+<tr><th scope="row">Right-click in File Explorer</th><td>Yes</td><td>No</td></tr></tbody></table></div></div></dialog>
+<dialog class="pop" id="p-install" aria-labelledby="p-install-t"><div class="phead"><h2 id="p-install-t">How to install</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><ol class="steps"><li><div><h3>Download</h3><p>One file, <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>PDFBrick-Setup.exe</a>.</p></div></li><li><div><h3>Double-click it</h3><p>It installs for you only. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></div></li><li><div><h3>Open a PDF</h3><p>Or pick a tile on the start screen.</p></div></li></ol><p>Version __PDFBRICK_VERSION__, a tester release for Windows 10 and 11.</p></div></dialog>
+<dialog class="pop" id="p-new" aria-labelledby="p-new-t"><div class="phead"><h2 id="p-new-t">What’s new</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Every version’s changes are listed in the project’s changelog, kept with the source code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Open the changelog</a></div></div></dialog>
+<dialog class="pop" id="p-report" aria-labelledby="p-report-t"><div class="phead"><h2 id="p-report-t">Report a problem</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>PDFBrick is in early testing, so every report helps. Say what you did and what you expected.</p><p>In the app: Settings, Report a problem. Or open a report on the project’s page (a free account there is needed).</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/issues/new" target="_blank" rel="noopener">Open a report</a></div></div></dialog>
+<dialog class="pop" id="p-source" aria-labelledby="p-source-t"><div class="phead"><h2 id="p-source-t">Source code and licence</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>PDFBrick is open source under the Apache 2.0 licence: anyone can read, check and build the code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick" target="_blank" rel="noopener">Read the code</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE" target="_blank" rel="noopener">Licence</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Third-party notices</a></div></div></dialog>
 
 <script src="assets/site.js"></script>
 </body>
