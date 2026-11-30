@@ -3,6 +3,9 @@
 import { describe, it, expect, vi } from 'vitest';
 // the PDF engine starts a worker when the app state loads; a stand-in is enough here
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+// the project's questions are asked in PDFBrick's own window (ask()); the tests answer them here
+const answer = vi.hoisted(() => ({ fn: (_q: string): boolean => false }));
+vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async (q: string) => answer.fn(q) }));
 import { drawings } from '../src/draw/store';
 import { controller } from '../src/app/state';
 import { keepWorkbook, liveState, liveWhere, pendingLive, refreshLive, closeProject } from '../src/project/project';
@@ -63,11 +66,11 @@ describe('Opening a damaged project', () => {
     const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: 'Lab', docs: [{ file: 'docs/1.pdf', name: 'fake.pdf' }], books: [{ id: 'W2', name: 'Costs', file: 'books/W2.json' }], story: '' };
     const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'docs/1.pdf': strToU8('not a pdf at all'), 'books/W2.json': strToU8(JSON.stringify(bookToJson([newSheet('Costs')]))) });
     const asked: string[] = [];
-    globalThis.confirm = (q?: string) => { asked.push(String(q)); return false; };
+    answer.fn = q => { asked.push(q); return false; };
     await openProject({ name: 'Lab.brick', bytes: brick });
     expect(asked[0]).toMatch(/fake\.pdf \(damaged\)/);
     expect(currentProject()?.name).toBe('Current');
-    globalThis.confirm = () => true;
+    answer.fn = () => true;
     await openProject({ name: 'Lab.brick', bytes: brick });
     expect(currentProject()?.name).toBe('Lab');
     expect(currentProject()?.books.map(b => b.name)).toEqual(['Costs']);
@@ -81,7 +84,7 @@ describe('Opening a damaged project', () => {
     const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: 'Lab', docs: [{ file: 'docs/1.pdf', name: 'cut.pdf' }], books: [{ id: 'W2', name: 'Costs', file: 'books/W2.json' }], story: '' };
     const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'docs/1.pdf': strToU8('%PDF-1.7\n1 0 obj << /Type /Catalog'), 'books/W2.json': strToU8(JSON.stringify(bookToJson([newSheet('Costs')]))) });
     const asked: string[] = [];
-    globalThis.confirm = (q?: string) => { asked.push(String(q)); return false; };
+    answer.fn = q => { asked.push(q); return false; };
     await openProject({ name: 'Lab.brick', bytes: brick });
     expect(asked[0]).toMatch(/cut\.pdf \(damaged\)/);
     expect(currentProject()?.name).toBe('Current');
