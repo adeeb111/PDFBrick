@@ -37,8 +37,9 @@ export function siteTools(): string {
 }
 
 if (process.argv[1]?.endsWith('formats.ts')) {
+  // the files may have Windows line endings: the BY_CONTENT line is matched either way, so it is not written twice
   const rs = 'src-tauri/src/files.rs', site = 'site/index.html';
-  writeFileSync(rs, readFileSync(rs, 'utf8').replace(/pub const OPENS: &\[&str\] = &\[[^\]]*\];(\n\/\/\/ Opened only[^\n]*\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rustList()));
+  writeFileSync(rs, readFileSync(rs, 'utf8').replace(/pub const OPENS: &\[&str\] = &\[[^\]]*\];(\r?\n\/\/\/ Opened only[^\r\n]*\r?\npub const BY_CONTENT: &\[&str\] = &\[[^\]]*\];)?/, rustList()));
   const html = readFileSync(site, 'utf8');
   if (!/<!-- formats:start[\s\S]*?<!-- formats:end -->/.test(html)) throw new Error('site/index.html has no formats markers');
   if (!/<!-- tools:start[\s\S]*?<!-- tools:end -->/.test(html)) throw new Error('site/index.html has no tools markers');

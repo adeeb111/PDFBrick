@@ -2,12 +2,51 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
-## 0.6.2 (2026-11-30)
+## 0.7.0 (2026-11-30)
+
+Everything since 0.6.1, grouped by what it is for. (0.6.2 was prepared but not released; its fixes are here.)
+
+### Printing
+- Print Studio: eight ways to print (standard, several a sheet, booklet with signatures, poster with cut lines, handouts, photos in passport sizes, labels and cards, engineering at scale); one vector print-ready PDF is the preview, Save as PDF and what prints
+- Print Doctor checks paper fit, fonts, picture resolution, thin lines, pending redactions, blank and dark pages, content near the edge and QR codes too small; fixes change only the print copy
+- Ink and paper estimate from the sheets themselves, against your own prices; presets, the printer's own queue and cancelling your jobs
+- Marks for the printout only: highlights, boxes and black covers dragged on the preview; the file is not changed (a cover hides on paper only; Redact removes)
+- The same part of every page; settings in sections that fold, each with a line of what it is set to
+- Grayscale greys the pages themselves (text stays text, the file keeps its size); it shows in the preview and Save as PDF too
+- Print several files as one job; watermark chips (Confidential, Draft and more)
+
+### Reading
+- Library with covers, collections and Continue reading on the start screen; it remembers your page per book
+- Read aloud skips headers and footers, resumes at the sentence, jumps by chapter and has a sleep timer; reading ruler, spotlight, magnifier and auto-scroll
+- Study cards (spaced repetition) printed as two-sided cards; collected passages and a Research Board
+- A Home tab (the house) for the start screen while files stay open; pin a tab and it opens each time PDFBrick starts
+
+### Forms, scans and screenshots
+- Form Studio: place, move and resize fields; rules (calculations, what a field accepts, needed, show-if); answers in and out as JSON, CSV or XFDF; fill forms from a spreadsheet; compare filled forms
+- Scan Studio: scanners through Windows' own scan window, page edges found, duplicates and blank pages caught, a new document at each QR separator sheet
+- Screenshot Studio: capture or paste, mark boxes, arrows and steps, black out (burnt into the pixels), make a how-to PDF
+
+### Automation
+- Every tool runs from the Terminal by its name, with its window's settings as flags (TOOL --help); several files at once; --dry-run; results to tabs or a folder
+- Folders you grant with mount pick appear in the Terminal as /mnt/NAME (read-only unless you allow writing; nothing is overwritten)
+- pdfbrick.exe on the command line: pdfbrick run TOOL FILE.pdf -o OUT, pdfbrick check, pdfbrick flow, pdfbrick tools --json; exit codes for scripts; it never starts other programs
+- check: what a document must be before it goes out (pages, text, fonts embedded, no personal details, no JavaScript, signed, fields filled, size), PASS or FAIL each
+- Workflow Studio exports a workflow with a PowerShell script that runs it on a folder; record start in the Terminal keeps what you do in tool windows as a script
+- jq, bc, numfmt, file, strings, xxd, hexdump and od in the Terminal
+
+### Templates and app
+- Posters and flyers: event poster, sale flyer, notice, lost sign, menu, workshop flyer with a QR code, business cards, folded card
+- The Home workspace tab is called File; icons in menus and pickers; results as bars (Compress, blank pages, OCR); a Studios link on the start screen; a shorter Edit ribbon
+- Network map from packet captures; project status card in Inspect ▸ Sources; the maple leaf in the logo, drawn simpler at small sizes
 
 ### Fixed
-- Questions wait for the answer again: in the desktop app the confirmations (closing a file with unsaved changes, Redact, Remove pages, Reverse page order, opening a link in a PDF, clearing saved data and the rest) went ahead without waiting for OK or Cancel. They are now asked in PDFBrick's own window, and a test keeps the browser's confirm, prompt and alert out of the code
-- Closing the window with unsaved changes asks first (it closed at once), and a reload (F5) no longer freezes the window; crash recovery offers the files back
-- Typing a name or note (chart title, sheet name, print settings, passage note, a book's collections) works again
+- Questions wait for the answer: in the desktop app closing a file with unsaved changes, Redact, Remove pages, Reverse, opening a link in a PDF and clearing saved data went ahead without asking
+- Closing the window with unsaved changes asks first, and a reload (F5) no longer freezes the window; crash recovery offers the files back
+- Saving works where a filter such as AdGuard blocks the app's internal channel (Save stopped with "No file was sent")
+- Typing a name or note (chart title, sheet name, print settings, a passage note) works again
+- Dark mode: the page box, main buttons, icons on accent and watermark chips are readable
+- Remove comments and Fill a form with nothing to do leave the file unchanged; OCR says when every page already had text
+- A long file scrolls without rewriting every thumbnail on each page turn
 
 ## 0.6.1 (2026-11-30)
 
