@@ -41,7 +41,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const restore = (j: string) => { book = (JSON.parse(j) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }[]).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
   const commit = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true; };
   const width = (c: number) => sheet().colW.get(c) ?? DEF_W;
-  const colX = (c: number) => { let x = 0; for (let i = 0; i < c; i++) x += width(i); return x; };
+  // column left edges, added up once per redraw (each cell used to add up every column before it)
+  let colXs: number[] = [];
+  const edges = () => { colXs = [0]; for (let i = 0; i < COLS; i++) colXs.push(colXs[i] + width(i)); };
+  const colX = (c: number) => { if (colXs.length > c && c >= 0) return colXs[c]; let x = 0; for (let i = 0; i < c; i++) x += width(i); return x; };
 
   const el = document.createElement('div');
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Spreadsheet');
@@ -95,10 +98,28 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   };
 
   let sizedFor = '';
+  // Worked-out values are kept until a cell, a sheet or a sheet name changes: scrolling and selecting redraw without
+  // working every visible formula out again. Every change to any sheet's cells is counted as it happens.
+  let changes = 0, workedFor = '';
+  const watched = new WeakMap<Map<string, string>, number>(); let mapIds = 0;
+  const watch = (m: Map<string, string>) => {
+    if (watched.has(m)) return watched.get(m)!; watched.set(m, ++mapIds);
+    const set = m.set.bind(m), del = m.delete.bind(m), clr = m.clear.bind(m);
+    m.set = (k, v) => { changes++; return set(k, v); }; m.delete = k => { changes++; return del(k); }; m.clear = () => { changes++; clr(); };
+    return mapIds;
+  };
+  function freshValues() {
+    // (a sheet put back by Undo is a new set of cells: its own number changes the signature too)
+    const ids = book.map(s => watch(s.cells));
+    const sig = `${changes}|${ids.join(',')}|${book.map(s => s.name).join('\u0000')}`;
+    if (sig !== workedFor) { workedFor = sig; calc.reset(); }
+  }
   function draw() {
-    calc.reset();
+    freshValues();
+    colXs = []; // widths may have changed; recounted once ROWS/COLS are known
     { const sh = sheet(), sig = `${cur}:${sh.cells.size}:${sh.styles.size}`;
       if (sig !== sizedFor) { sizedFor = sig; const u = used(sh); ROWS = Math.min(1_048_576, Math.max(1000, u.rows + 200)); COLS = Math.min(16_384, Math.max(52, u.cols + 10)); } }
+    edges();
     const s = sheet(), W = colX(COLS), H = ROWS * ROW_H;
     (el.querySelector('.gsize') as HTMLElement).style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
     const top = grid.scrollTop, left = grid.scrollLeft, vh = grid.clientHeight, vw = grid.clientWidth;

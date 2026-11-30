@@ -42,6 +42,6 @@ void import('./app/deeplink').then(m => m.openFromLink());
 addEventListener('hashchange', () => void import('./app/deeplink').then(m => m.openFromLink()));
 
 // PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).
-if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && location.protocol === 'https:') {
+if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && (location.protocol === 'https:' || (import.meta.env.PROD && location.hostname === 'localhost'))) {
   addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }

@@ -190,7 +190,6 @@ const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k)
 
 function setZoom(z: number) {
   state.zoom = Math.min(4, Math.max(0.25, Math.round(z * 100) / 100));
-  shownKey = '';
   refresh('pages', 'status');
   updateReadbar();
 }
@@ -202,13 +201,20 @@ export function scrollToPage(i: number) {
   if (el && viewer) viewer.scrollTop = el.offsetTop - 20;
 }
 
+let trackFrame = 0;
 function trackPage(viewer: HTMLElement) {
+  // once a frame at most, and found by halving (pages are in order down the view) rather than measuring every page
+  if (trackFrame) return;
+  trackFrame = requestAnimationFrame(() => { trackFrame = 0; trackNow(viewer); });
+}
+function trackNow(viewer: HTMLElement) {
   // The current page is the one crossing the upper third of the view.
-  const box = viewer.getBoundingClientRect();
-  const top = box.top + box.height / 3;
+  const line = viewer.scrollTop + viewer.clientHeight / 3, pages = viewer.querySelectorAll<HTMLElement>('.page');
   let cur = state.currentPage;
-  for (const p of viewer.querySelectorAll<HTMLElement>('.page')) {
-    if (p.getBoundingClientRect().bottom > top) { cur = Number(p.dataset.i); break; }
+  if (pages.length) {
+    let lo = 0, hi = pages.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; const p = pages[mid]; if (p.offsetTop + p.offsetHeight > line) hi = mid; else lo = mid + 1; }
+    cur = Number(pages[lo].dataset.i);
   }
   if (cur !== state.currentPage) {
     state.currentPage = cur; refresh('status'); markCurrentThumb(); updateReadbar(); markCurrentSection();
@@ -248,7 +254,24 @@ export async function updateHome(parts: Set<string>) {
     state.zoom = Math.min(1, Math.max(0.25, Math.floor(((viewer.clientWidth - 16) / (loaded.doc.pages[0].size.width * PT)) * 100) / 100));
   }
   const key = `${docId}@${rev.id}x${state.zoom}`;
-  if (key !== shownKey) {
+  // only the zoom changed: the pages are resized where they are (no new markup for every page, the page list stays),
+  // the pictures in view are drawn again at the new size, and the reader stays on the same spot of the same page
+  const zoomOnly = key !== shownKey && shownKey.startsWith(`${docId}@${rev.id}x`) && viewer.querySelectorAll('.page').length === loaded.doc.pages.length;
+  if (zoomOnly) {
+    const pages = viewer.querySelectorAll<HTMLElement>('.page'), at = state.currentPage, el = pages[at];
+    const within = el ? (viewer.scrollTop - el.offsetTop) / Math.max(1, el.offsetHeight) : 0;
+    shownKey = key;
+    pages.forEach((pg, i) => {
+      const d = loaded.doc.pages[i].size;
+      pg.style.width = `${Math.round(d.width * PT * state.zoom)}px`; pg.style.height = `${Math.round(d.height * PT * state.zoom)}px`;
+      // the text and link layers were laid out for the old size; they come back with the new picture
+      pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove());
+    });
+    const target = pages[at];
+    if (target) viewer.scrollTop = target.offsetTop + within * target.offsetHeight;
+    observeLazy(docId, rev.id, true);
+  }
+  else if (key !== shownKey) {
     // a new revision of the same file at the same zoom (a highlight, an edit) keeps the reader where they were
     const sameView = shownKey.startsWith(`${docId}@`) && shownKey.endsWith(`x${state.zoom}`), keepTop = viewer.scrollTop;
     shownKey = key;
@@ -285,8 +308,8 @@ export async function updateHome(parts: Set<string>) {
   applyLayout();
 }
 
-function observeLazy(docId: string, revId: number) {
-  observer?.disconnect(); thumbObserver?.disconnect();
+function observeLazy(docId: string, revId: number, pagesOnly = false) {
+  observer?.disconnect(); if (!pagesOnly) thumbObserver?.disconnect();
   const dpr = window.devicePixelRatio || 1;
   const load = async (img: HTMLImageElement, i: number, scale: number) => {
     try {
@@ -302,6 +325,7 @@ function observeLazy(docId: string, revId: number) {
     void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr);
   }), { root: $('.viewer', root), rootMargin: '600px 0px' });
   root.querySelectorAll('.page').forEach(p => observer!.observe(p));
+  if (pagesOnly) return;
   thumbObserver = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
     const t = e.target as HTMLElement; thumbObserver!.unobserve(t);
@@ -442,7 +466,7 @@ function wireReadbar() {
     if (r === 'aloud') void import('../app/aloud').then(m => m.toggle(bar.querySelector<HTMLElement>('.aloud')!, scrollToPage));
     if (r === 'full') void import('../app/reader').then(m => m.toggleFullscreen());
     if (r === 'print') void import('../app/print').then(m => m.printActive());
-    if (r === 'zin' || r === 'zout') { setZoom(state.zoom * (r === 'zin' ? 1.2 : 1 / 1.2)); requestAnimationFrame(() => scrollToPage(state.currentPage)); }
+    if (r === 'zin' || r === 'zout') setZoom(state.zoom * (r === 'zin' ? 1.2 : 1 / 1.2));
     if (r === 'zfit') fit('page');
     if (r === 'hand') setHand(!hand);
     if (r === 'edit') void import('../app/aloud').then(m => { m.stop(); void import('../app/reader').then(x => x.stopReading('edit')); });
