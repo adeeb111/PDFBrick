@@ -23,7 +23,9 @@ export class Renderer {
   private drawing = new Map<string, Promise<string>>(); /* renders in flight, by cache key */
 
   constructor() {
-    this.engine = createPdfiumEngine(wasmUrl, { fontFallback: null });
+    // the engine's worker is made from a blob, where a relative address means nothing: in dev mode the wasm's address
+    // is /node_modules/..., and without a full address the engine never starts and no page is drawn
+    this.engine = createPdfiumEngine(new URL(wasmUrl, location.href).href, { fontFallback: null });
   }
 
   /** The revision each document last asked for: a slower, older load must not replace it. */
