@@ -220,6 +220,23 @@ def('seddoc', '', '', async (a, io) => {
 });
 // every tool by name, run, tools, mount and umount (toolcmds.ts); after the commands above, so they keep their names
 registerToolCommands(def, name => name in app, fileNames, () => state.activeDoc);
+def('record', 'record start NAME | record stop', 'Keeps the commands that match what you do in tool windows; record stop saves them as ~/NAME.sh (run it again with: sh ~/NAME.sh).', async (a, io, sh) => {
+  if (a[0] === 'start') {
+    const name = (a[1] ?? 'recording').replace(/\.sh$/, '');
+    if (!/^[\w.-]+$/.test(name)) throw new ShError('a plain name, like monthly-report');
+    recording = { name, lines: [] }; io.out(`recording: use tools from their windows, then type record stop (saved as ~/${name}.sh)\n`); return 0;
+  }
+  if (a[0] === 'stop') {
+    if (!recording) throw new ShError('nothing is being recorded (record start NAME begins)');
+    const r = recording; recording = null;
+    if (!r.lines.length) { io.out('nothing was recorded: no tool was used from its window\n'); return 1; }
+    const p = `/home/${r.name}.sh`, text = `# recorded ${new Date().toLocaleString()}: run with sh ~/${r.name}.sh\n${r.lines.join('\n')}\n`;
+    if (!(await sh.fs.write(p, text))) throw new ShError(`~/${r.name}.sh: ${sh.fs.whyNot?.(p) ?? 'not written'}`);
+    io.out(`saved ${r.lines.length} command${r.lines.length === 1 ? '' : 's'} as ~/${r.name}.sh\n`); return 0;
+  }
+  io.out(recording ? `recording ${recording.lines.length} command${recording.lines.length === 1 ? '' : 's'} so far (record stop saves them)\n` : 'not recording (record start NAME begins)\n');
+  return 0;
+});
 
 // ---------------------------------------------------------------- panel
 interface Pane { el: HTMLElement; sh: Shell; out: HTMLElement; input: HTMLInputElement; busy: boolean; hpos: number }
@@ -227,6 +244,13 @@ let panel: HTMLElement | null = null;
 const panes: Pane[] = [];
 /** A dim line in the Terminal, if it is open (the command a window just did). */
 export function note(text: string) { const p = panes[0]; if (p) write(p, `# ${text}\n`, 'dim'); }
+/** record start NAME: the commands window actions match are kept, and record stop saves them as ~/NAME.sh. */
+let recording: { name: string; lines: string[] } | null = null;
+/** A window action's command: shown, and kept while recording. */
+export function did(command: string) {
+  note(`same as: ${command}`);
+  if (recording) recording.lines.push(command);
+}
 
 const promptLine = (sh: Shell) => `${sh.cwd === '/home' ? '~' : sh.cwd.replace(/^\/home\//, '~/')}$`;
 const ICON = {

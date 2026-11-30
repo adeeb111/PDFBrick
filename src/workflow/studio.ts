@@ -23,7 +23,7 @@ export function openStudio() {
         <nav class="flows" aria-label="Workflows">${flows.map(w => `<button data-flow="${w.id}" aria-current="${w.id === cur}">${esc(w.name)}<small>${w.steps.length} step${w.steps.length === 1 ? '' : 's'}</small></button>`).join('')}
           <button class="secondary press" data-new>New workflow</button></nav>
         <main>${f ? `
-          <div class="fhead"><input data-name value="${esc(f.name)}" aria-label="Workflow name"><button class="iconbtn" data-del title="Delete workflow" aria-label="Delete workflow">✕</button></div>
+          <div class="fhead"><input data-name value="${esc(f.name)}" aria-label="Workflow name"><button class="secondary press" data-export title="Save it as a file with a PowerShell script, to run outside the app (pdfbrick flow)">Export as script</button><button class="iconbtn" data-del title="Delete workflow" aria-label="Delete workflow">✕</button></div>
           <ol class="steps">${f.steps.map((s, i) => { const d = STEPS.find(x => x.id === s.step)!; return `<li><span class="num">${i + 1}</span><div><b>${esc(d.label)}</b><small>${esc(d.summary(s.params))}</small></div>
             <button class="secondary press" data-edit="${i}">Settings</button><button class="iconbtn" data-up="${i}" aria-label="Move up">↑</button><button class="iconbtn" data-down="${i}" aria-label="Move down">↓</button><button class="iconbtn" data-rm="${i}" aria-label="Remove step">✕</button></li>`; }).join('') || '<li class="hint">No steps yet. Add the first one below.</li>'}</ol>
           <div class="addstep"><select data-add aria-label="Add a step"><option value="">Add a step…</option>${STEPS.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></div>
@@ -52,6 +52,8 @@ export function openStudio() {
     if (!f) return;
     if (ds.watch !== undefined) { await setUpWatch(f); draw(); return; }
     if (ds.unwatch !== undefined) { const W = await import('./watch'); W.removeWatch(f.id); draw(); return; }
+    // the flow as a file, and a script that runs it on every PDF in a folder (workflow/flowfile.ts)
+    if (ds.export !== undefined) { void import('./flowfile').then(m => { download(m.flowFileName(f.name), new TextEncoder().encode(m.flowToFile(f)), 'application/json'); download(m.flowFileName(f.name).replace(/\.flow\.json$/, '.ps1'), new TextEncoder().encode(m.flowScript(f)), 'text/plain'); toast(`Saved ${m.flowFileName(f.name)} and its script. Keep them together; run the script in PowerShell.`); }); return; }
     if (ds.del !== undefined && await ask(`Delete the workflow "${f.name}"?`)) { flows = flows.filter(w => w !== f); cur = flows[0]?.id ?? ''; save(flows); draw(); return; }
     const i = Number(ds.edit ?? ds.up ?? ds.down ?? ds.rm);
     if (ds.up !== undefined && i > 0) [f.steps[i - 1], f.steps[i]] = [f.steps[i], f.steps[i - 1]];

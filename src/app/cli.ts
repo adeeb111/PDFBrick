@@ -6,8 +6,8 @@ import { controller } from './state';
 import { TOOLS, toolById, findTools } from '../tools/registry';
 
 export interface CliJob {
-  /** 'run' a tool, list the 'tools', or show a tool's settings ('help') */
-  mode: 'run' | 'tools' | 'help';
+  /** 'run' a tool, list the 'tools', show a tool's settings ('help'), or 'check' files against conditions */
+  mode: 'run' | 'tools' | 'help' | 'check' | 'flow';
   tool: string;
   /** the tool's own flags as typed (--level high, --yes…) */
   flags: string[];
@@ -27,14 +27,35 @@ export async function runCli(job: CliJob) {
   const say = (s: string) => { out += `${s}\n`; }, warn = (s: string) => { err += `${s}\n`; };
   try {
     const U = await import('../terminal/unattended');
-    if (job.mode === 'tools') {
+    const read = async (kind: 'in' | 'with', i: number, name: string) => ({ name, bytes: new Uint8Array(await invoke<ArrayBuffer>('cli_input', { kind, index: i })) });
+    if (job.mode === 'tools' && job.flags.includes('--json')) {
+      const { toolSchemas } = await import('../terminal/toolcmds');
+      for (const line of await toolSchemas(null)) say(line);
+    } else if (job.mode === 'check') {
+      const C = await import('../terminal/check'), { renderer } = await import('./state');
+      const { want, json } = C.readConditions(job.flags);
+      if (!job.inputs.length) throw new Error('name the files to check, for example pdfbrick check invoice.pdf --pages 3');
+      for (let i = 0; i < job.inputs.length; i++) {
+        const f = await read('in', i, job.inputs[i]), r = await C.checkPdf(f.bytes, want, renderer);
+        if (r.some(x => !x.ok)) code = Math.max(code, 1);
+        say(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r }) : C.report(f.name, r).trimEnd());
+      }
+    } else if (job.mode === 'flow') {
+      // the flow file is the first --with file; the inputs run through it together, as in Workflow Studio
+      const { flowFromFile } = await import('../workflow/flowfile'), { runSteps } = await import('../workflow/studio');
+      const flow = flowFromFile(new TextDecoder().decode((await read('with', 0, job.withs[0])).bytes));
+      if (!job.inputs.length) throw new Error('name the files to run it on');
+      const inputs = await Promise.all(job.inputs.map((n, i) => read('in', i, n)));
+      const made = await runSteps(flow, inputs, s => say(s));
+      if (!made.length) { warn('the workflow made nothing'); code = 1; }
+      for (const f of made) say(`wrote ${await invoke<string>('cli_output', f.bytes, { 'x-name': encodeURIComponent(f.name), 'x-index': '0' })}`);
+    } else if (job.mode === 'tools') {
       // the ones that run here first; the windows to work in after them
       for (const t of [...TOOLS.filter(x => x.load && !U.INTERACTIVE.has(x.id)), ...TOOLS.filter(x => x.load && U.INTERACTIVE.has(x.id))]) say(`  ${t.id.padEnd(22)}${t.label}${U.INTERACTIVE.has(t.id) ? '  (a window in the app; not for scripts)' : ''}`);
       say('Run one: pdfbrick run TOOL FILE.pdf [--setting value] [-o OUT]. Its settings: pdfbrick run TOOL --help');
     } else {
       const def = toolById(job.tool) ?? findTools(job.tool)[0];
       if (!def?.load) throw new Error(`no tool called ${job.tool} (pdfbrick tools lists them)`);
-      const read = async (kind: 'in' | 'with', i: number, name: string) => ({ name, bytes: new Uint8Array(await invoke<ArrayBuffer>('cli_input', { kind, index: i })) });
       if (job.mode === 'help') {
         say(`${def.label}\npdfbrick run ${def.id} FILE.pdf [settings] [-o OUT] [--with FILE] [--yes]`);
         if (U.INTERACTIVE.has(def.id)) say('  a window to work in, in the app; it does not run from the command line');
@@ -51,6 +72,7 @@ export async function runCli(job: CliJob) {
       } else {
         if (U.INTERACTIVE.has(def.id)) throw new Error(`${def.label} is a window to work in; open it in the app`);
         const { flags } = U.parseFlags(job.flags);
+        const json = flags.get('json') === 'true'; flags.delete('json');
         const extra = await Promise.all(job.withs.map((n, i) => read('with', i, n)));
         const targets: (string | null)[] = job.inputs.length ? job.inputs : def.needsDocument ? [] : [null];
         if (!targets.length) throw new Error(`${def.label} works on a PDF: name one, for example pdfbrick run ${def.id} file.pdf`);
@@ -58,15 +80,22 @@ export async function runCli(job: CliJob) {
           const name = targets[i];
           let id: string | null = null;
           if (name !== null) { const f = await read('in', i, name); id = await controller.open(f.name, f.bytes); }
-          if (targets.length > 1 && name) say(`${name}:`);
+          if (targets.length > 1 && name && !json) say(`${name}:`);
+          const said: string[] = [], wrote: string[] = [];
+          const tidy = (s: string) => s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').trim();
+          let res: { failed: boolean; changed: boolean } = { failed: true, changed: false };
           try {
-            const res = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => say(s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').trim()), warn });
-            if (res.failed) code = Math.max(code, 1);
-            const made = [...res.outputs];
-            if (res.changed && id) made.push({ name: controller.get(id).name, bytes: controller.current(id).bytes });
-            for (const f of made) say(`wrote ${await invoke<string>('cli_output', f.bytes, { 'x-name': encodeURIComponent(f.name), 'x-index': String(i) })}`);
-            if (!made.length && !res.failed) say('nothing to write: the file did not change');
-          } catch (e) { warn(text(e)); code = Math.max(code, 1); }
+            const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { if (json) said.push(tidy(s)); else say(tidy(s)); }, warn: s => { if (json) said.push(s); else warn(s); } });
+            res = r;
+            if (r.failed) code = Math.max(code, 1);
+            const made = [...r.outputs];
+            if (r.changed && id) made.push({ name: controller.get(id).name, bytes: controller.current(id).bytes });
+            for (const f of made) { const at = await invoke<string>('cli_output', f.bytes, { 'x-name': encodeURIComponent(f.name), 'x-index': String(i) }); wrote.push(at); if (!json) say(`wrote ${at}`); }
+            if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
+          } catch (e) { if (json) said.push(text(e)); else warn(text(e)); code = Math.max(code, 1); }
+          // each file is let go once its results are written, so a long batch does not keep them all in memory
+          finally { if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
+          if (json) say(JSON.stringify({ file: name ?? def.id, ok: !res.failed, changed: res.changed, wrote, messages: said }));
         }
       }
     }

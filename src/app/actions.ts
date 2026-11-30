@@ -252,7 +252,7 @@ function context(toolId?: string): ToolContext {
     // with the Terminal open, a window's settings are also shown as the command that does the same (learn by doing)
     async form(title, fields, ok, intro) {
       const v = await askForm(title, fields, ok, intro);
-      if (v && toolId && document.querySelector('.term-head')) void import('../terminal/unattended').then(u => import('../terminal/terminal').then(t => t.note(`same as: ${u.commandFor(toolId, fields, v)}`)));
+      if (v && toolId && document.querySelector('.term-head')) void import('../terminal/unattended').then(u => import('../terminal/terminal').then(t => t.did(u.commandFor(toolId, fields, v))));
       return v;
     },
     goto: ws => { state.workspace = ws; refresh('chrome', 'workspace', 'status'); },

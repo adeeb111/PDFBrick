@@ -5,7 +5,7 @@
 import { controller } from '../app/state';
 import { TOOLS, toolById, findTools } from '../tools/registry';
 import { ShError, BUILTINS, type AppCmd, type Io, type Shell } from './sh';
-import { parseFlags, runUnattended, settingsOf, describe, INTERACTIVE, type Output } from './unattended';
+import { parseFlags, runUnattended, settingsOf, describe, schemaOf, INTERACTIVE, type Output } from './unattended';
 import { mounts, pickMount, unmount, splitMount, readMount, writeMount } from './mounts';
 
 type Def = (name: string, usage: string, help: string, cmd: AppCmd) => void;
@@ -88,6 +88,8 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const many = targets.length > 1;
     if (many && out && splitMount(sh.path(out))?.file) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
     let failed = 0;
+    const json = flags.get('json') === 'true'; flags.delete('json');
+    const log: string[] = [];
     for (const t of targets) {
       const r = t === null ? { kind: 'doc' as const, id: activeDoc() } : await resolve(t, sh);
       // a file from a mounted folder (or a dry run) works on its own copy, closed afterwards
@@ -102,7 +104,8 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
       try {
         // the Terminal says where results go itself, so a tool's "it opened as a new tab" is left out
         const tidy = (s: string) => s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').trim();
-        const res = await runUnattended(toolId, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { if (tidy(s)) io.out(`${tidy(s)}\n`); }, warn: s => io.err(`${tidy(s)}\n`) });
+        const said: string[] = [];
+        const res = await runUnattended(toolId, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { if (!tidy(s)) return; if (json) said.push(tidy(s)); else io.out(`${tidy(s)}\n`); }, warn: s => { if (json) said.push(tidy(s)); else io.err(`${tidy(s)}\n`); } });
         if (res.failed) failed++;
         if (dry) {
           const c = id ? controller.current(id) : null;
@@ -112,8 +115,10 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         const made = [...res.outputs];
         // a change to the file itself goes to -o too when -o names a place (the open file keeps it either way)
         if (res.changed && id && (out || r.kind === 'mnt')) made.push({ name: controller.get(id).name, bytes: controller.current(id).bytes });
-        if (made.length) await deliver(made, out, many, io, sh);
-        else if (res.changed && id && !temp) io.out(`changed ${label} (not saved yet: save, or undo)\n`);
+        const quiet: Io = json ? { ...io, out: s => { log.push(s.trim()); } } : io;
+        if (made.length) await deliver(made, out, many, quiet, sh);
+        else if (res.changed && id && !temp && !json) io.out(`changed ${label} (not saved yet: save, or undo)\n`);
+        if (json) { io.out(JSON.stringify({ file: label, ok: !res.failed, changed: res.changed, wrote: log.splice(0), messages: said }) + '\n'); }
       } catch (e) {
         failed++; io.err(`${e instanceof Error ? e.message : String(e)}\n`); /* the desktop app's errors come as plain text */
       } finally {
@@ -128,7 +133,8 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const t = toolById(a[0]) ?? findTools(a[0])[0]; if (!t) throw new ShError(`no tool called ${a[0]} (tools lists them)`);
     return run(t.id, a.slice(1), io, sh);
   });
-  def('tools', 'tools [word]', 'Lists the tools you can run by name (with a word: only those that match).', async (a, io) => {
+  def('tools', 'tools [word] [--json]', 'Lists the tools you can run by name (with a word: only those that match; --json: each with its settings, for programs).', async (a, io) => {
+    if (a.includes('--json')) { for (const line of await toolSchemas(activeDoc())) io.out(line + '\n'); return 0; }
     const list = a.length ? findTools(a.join(' ')) : TOOLS.filter(t => t.load);
     for (const t of list) io.out(`  ${t.id.padEnd(22)}${t.label}${INTERACTIVE.has(t.id) ? '  (window: tool ' + t.id + ')' : ''}\n`);
     io.out(`${plural(list.length, 'tool')}. Run one by its name; NAME --help lists its settings.\n`); return 0;
@@ -136,6 +142,37 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
   // each tool by its own name, unless a command already has it (rotate, merge, reverse keep their own short forms)
   for (const t of TOOLS) if (t.load && !(t.id in BUILTINS) && !taken(t.id)) def(t.id, `${t.id} [FILES…] [settings] [-o WHERE]`, '', async (a, io, sh) => run(t.id, a, io, sh));
 
+  def('check', 'check [FILES…] --pages 3 --contains TEXT --fonts-embedded …', 'Checks what a document must be before it goes out: each condition passes or fails (check --help lists them).', async (a, io, sh) => {
+    const C = await import('./check');
+    if (a.includes('--help') || !a.length) { io.out(`check [FILES…] [conditions] [--json]\nconditions: ${C.CHECKS.join(', ')}\nNo files: the file in view. Any failure makes the exit code 1.\n`); return a.length ? 0 : 2; }
+    const { files, want, json } = C.readConditions(a);
+    const { renderer } = await import('../app/state');
+    const list = files.length ? files : activeDoc() ? [''] : [];
+    if (!list.length) throw new ShError('name a file, or open one first');
+    let failed = 0;
+    for (const w of list) {
+      const f = w ? await bytesOf(w, sh) : { name: controller.get(activeDoc()!).name, bytes: controller.current(activeDoc()!).bytes };
+      const r = await C.checkPdf(f.bytes, want, renderer);
+      if (r.some(x => !x.ok)) failed++;
+      io.out(json ? JSON.stringify({ file: f.name, passed: r.filter(x => x.ok).length, total: r.length, results: r }) + '\n' : C.report(f.name, r));
+    }
+    return failed ? 1 : 0;
+  });
+  def('flow', 'flow NAME|FILE.flow.json [FILES…] [-o WHERE]', 'Runs a Workflow Studio workflow (by its name, or a flow file in ~ or /mnt) on files, all together as the studio does.', async (a, io, sh) => {
+    const { out, rest } = split(a);
+    if (!rest[0]) throw new ShError('say which workflow: flow NAME FILES… (Workflow Studio lists them; Export as script saves one as a file)');
+    const { flowFromFile } = await import('../workflow/flowfile');
+    const { loadFlows, runSteps } = await import('../workflow/studio');
+    const want = rest[0], byName = loadFlows().find(w => w.name.toLowerCase() === want.toLowerCase());
+    let flow = byName;
+    if (!flow) { const p = sh.path(want), t = await sh.fs.read(p); if (t === null) throw new ShError(`no workflow called ${want}, and no flow file there`); flow = flowFromFile(t); }
+    const words = rest.slice(1), inputs = words.length ? await Promise.all(words.map(w => bytesOf(w, sh))) : activeDoc() ? [{ name: controller.get(activeDoc()!).name, bytes: controller.current(activeDoc()!).bytes }] : [];
+    if (!inputs.length) throw new ShError('name the files, or open one first');
+    const made = await runSteps(flow, inputs, s => io.out(`${s}\n`));
+    if (!made.length) { io.out('the workflow made nothing\n'); return 1; }
+    await deliver(made, out, made.length > 1, io, sh);
+    return 0;
+  });
   def('mount', 'mount [pick [--write]]', 'Lists the folders you granted, or (pick) grants one in Windows\' folder window. It shows as /mnt/NAME.', async (a, io) => {
     if (a[0] === 'pick') {
       const m = await pickMount(a.includes('--write'));
@@ -153,6 +190,24 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     if (!(await unmount(n))) throw new ShError(`${n} is not mounted (mount lists them)`);
     io.out(`/mnt/${n} is gone\n`); return 0;
   });
+}
+
+/** Every tool that runs without its window, with its settings as data: one JSON line each. Tools that need a PDF are
+ *  started on the file in view, or on a blank page made for the purpose. */
+export async function toolSchemas(docId: string | null): Promise<string[]> {
+  let id = docId, temp = false;
+  if (!id) { const { PDFDocument } = await import('pdf-lib'); const d = await PDFDocument.create(); d.addPage([612, 792]); id = await controller.open('blank.pdf', await d.save()); temp = true; }
+  const out: string[] = [];
+  try {
+    for (const t of TOOLS) {
+      if (!t.load) continue;
+      if (INTERACTIVE.has(t.id)) { out.push(JSON.stringify({ id: t.id, label: t.label, scriptable: false })); continue; }
+      let settings: ReturnType<typeof schemaOf> = [];
+      try { settings = (await settingsOf(t.id, t.needsDocument ? id : null)).flatMap(schemaOf); } catch { /* a tool that cannot start on a blank page: listed without settings */ }
+      out.push(JSON.stringify({ id: t.id, label: t.label, group: t.group, needsPdf: t.needsDocument, scriptable: true, settings }));
+    }
+  } finally { if (temp && id) { const { closeDoc } = await import('../app/actions'); await closeDoc(id, true); } }
+  return out;
 }
 
 /** Flags of a tool, for Tab completion (--quality, --pages…). */
