@@ -362,12 +362,13 @@ function wirePointer() {
       const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 2) return;
       drag.moved = true;
-      livePreview(movedCopy(drag.orig, dx, dy));
+      livePreview(movedView(drag.orig, dx, dy));
     } else if (drag.k === 'resize') {
       const rz = drag, bb = rz.bb;
       let left = drag.corner % 2 === 0 ? Math.min(pt.x, bb.right - 12) : bb.left, right = drag.corner % 2 === 1 ? Math.max(pt.x, bb.left + 12) : bb.right;
       let top = drag.corner < 2 ? Math.min(pt.y, bb.bottom - 10) : bb.top, bottom = drag.corner >= 2 ? Math.max(pt.y, bb.top + 10) : bb.bottom;
-      const prev = structuredClone(page());
+      // only the box or picture being resized is copied; everything else is shared with the page as it is
+      const base = page(), prev: DPage = { ...base, boxes: base.boxes.map(x => (x.id === rz.id ? { ...x } : x)), pics: base.pics.map(x => (x.id === rz.id ? { ...x } : x)) };
       if (rz.pic) {
         // pictures keep their shape unless Shift is held
         const pic = prev.pics.find(x => x.id === rz.id)!;
@@ -383,7 +384,8 @@ function wirePointer() {
       livePreview(prev);
     } else if (drag.k === 'lasso') {
       drag.pts.push(pt);
-      drag.el.setAttribute('d', 'M' + drag.pts.map(q => `${q.x} ${q.y}`).join(' L') + ' Z');
+      const was = (drag.el.getAttribute('d') ?? '').replace(/ Z$/, '');
+      drag.el.setAttribute('d', `${drag.pts.length === 1 || !was ? `M${pt.x} ${pt.y}` : `${was} L${pt.x} ${pt.y}`} Z`);
     } else if (drag.k === 'marquee') {
       const x = Math.min(pt.x, drag.start.x), y = Math.min(pt.y, drag.start.y);
       const m = drag;
@@ -396,7 +398,9 @@ function wirePointer() {
       const last = drag.pts[drag.pts.length - 1];
       if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 0.8) return;
       drag.pts.push([+pt.x.toFixed(1), +pt.y.toFixed(1), widthFor(e)]);
-      drag.el.setAttribute('d', 'M' + drag.pts.map(q => `${q[0]} ${q[1]}`).join(' L'));
+      // the path grows by one point; it is not rebuilt from the whole stroke each time
+      const q = drag.pts[drag.pts.length - 1];
+      drag.el.setAttribute('d', `${drag.pts.length === 1 ? '' : drag.el.getAttribute('d') ?? ''}${drag.pts.length === 1 ? 'M' : ' L'}${q[0]} ${q[1]}`);
       // Hold still for half a second at the end: a rough box, circle or line becomes a real one.
       clearTimeout(drag.timer);
       if (ui.tool === 'pen') drag.timer = window.setTimeout(() => { if (drag?.k === 'ink') drag.snapped = trySnap(drag.pts); }, 500);
@@ -464,7 +468,29 @@ function wirePointer() {
 }
 
 let livePage: DPage | null = null;
-function livePreview(p: DPage) { livePage = p; svg.innerHTML = toSvg(toPrims(p, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); }
+// While dragging, the page is drawn at most once a frame (pointer events can come 120+ times a second).
+let previewFrame = 0;
+function livePreview(p: DPage) {
+  livePage = p;
+  if (previewFrame) return;
+  previewFrame = requestAnimationFrame(() => { previewFrame = 0; if (livePage) svg.innerHTML = toSvg(toPrims(livePage, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); });
+}
+
+/** The page with the selection moved, for drawing during a drag: only the moved items are copied. */
+function movedView(src: DPage, dx: number, dy: number): DPage {
+  const on = (x: { id: string; lock?: boolean }) => ui.sel.has(x.id) && !x.lock;
+  return {
+    ...src,
+    boxes: src.boxes.map(b => (on(b) ? { ...b, x: b.x + dx, y: b.y + dy } : b)),
+    texts: src.texts.map(t => (ui.sel.has(t.id) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
+    notes: src.notes.map(n => (ui.sel.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
+    ink: src.ink.map(k => (on(k) ? { ...k, pts: k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]] as [number, number, number]) } : k)),
+    tables: src.tables.map(t => (on(t) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
+    pics: src.pics.map(i => (on(i) ? { ...i, x: i.x + dx, y: i.y + dy } : i)),
+    frames: src.frames.map(f => (on(f) ? { ...f, x: f.x + dx, y: f.y + dy } : f)),
+    covers: (src.covers ?? []).map(v => (ui.sel.has(v.id) ? { ...v, x: v.x + dx, y: v.y + dy } : v)),
+  };
+}
 
 const widthFor = (e: PointerEvent) => {
   const base = ui.tool === 'hl' ? 12 : ui.width;
