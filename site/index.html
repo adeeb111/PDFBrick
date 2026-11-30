@@ -213,8 +213,7 @@ section.donate { padding: 8px 0 72px; }
 /* the browser's own clear button, drawn in the page's ink instead of its default blue */
 .tsearch input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; width: 22px; height: 22px; cursor: pointer; border-radius: 50%;
   background: var(--mortar) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23555A62' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M8 8l8 8M16 8l-8 8'/%3E%3C/svg%3E") center / 14px no-repeat; }
-.toolbar-row .btn.small { padding: 0 18px; align-self: stretch; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink); }
-.toolbar-row .btn.small:hover { background: var(--ink); color: #fff; }
+.toolbar-row .open-app { height: 52px; padding: 0 28px; align-self: stretch; font-size: 1.1rem; justify-content: center; }
 .hero-tools .groups { margin: 18px 0 20px; }
 .hero-tools .none { margin-top: 8px; font-size: 1.05rem; }
 .hero-tools .aside { margin-top: 28px; }
@@ -236,7 +235,7 @@ section.donate { padding: 8px 0 72px; }
 .wall ul.plain .brick .go { color: #fff; }
 @media (max-width: 640px) {
   .hero-tools { padding-top: 32px; }
-  .toolbar-row .btn.small { padding-inline: 10px; }
+  .toolbar-row .open-app { flex: 1 1 100%; }
   /* the groups in one row that scrolls sideways, so the tools start sooner */
   .hero-tools .groups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -24px; padding-inline: 24px; scroll-padding-inline: 24px; }
   .hero-tools .groups::-webkit-scrollbar { display: none; }
@@ -295,7 +294,6 @@ footer nav button.linkish:hover { text-decoration: underline; }
 <header class="top">
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
-    <p class="motto">Read. Create. Understand. Automate. Publish.</p>
     <nav class="links" aria-label="Page"><a href="#tools">Tools</a><a href="#pc">Windows app</a><a href="#faq">Questions</a></nav>
     <a class="donate-top" href="#donate" title="Donate"><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/></svg><span>Donate</span></a>
     <a class="btn small plain" href="#pc">Download for PC</a>
@@ -310,7 +308,7 @@ footer nav button.linkish:hover { text-decoration: underline; }
     <p class="lede">Free. Nothing is uploaded.</p>
     <div class="toolbar-row">
       <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="tq" placeholder="Search 79 tools: merge, compress, sign…" aria-label="Search the tools" autocomplete="off"><button type="button" class="tclear" aria-label="Clear the search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg></button></label>
-      <a class="btn plain small" href="app/">Open the full app</a>
+      <a class="btn primary open-app" href="app/">Open the full app</a>
     </div>
     <div class="wall" id="wall">
       <!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
