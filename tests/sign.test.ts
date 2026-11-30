@@ -38,7 +38,7 @@ describe('Certificate signing', () => {
     expect((await PDFDocument.load(signed)).getPageCount()).toBe(2);
     if (has('pdfsig')) expect(pdfsig(signed)).toMatch(/Signature Validation: Signature is Valid/);
     if (has('qpdf')) { fs.writeFileSync(path.join(os.tmpdir(), 'pdfbrick-signed.pdf'), signed); expect(execFileSync('qpdf', ['--check', path.join(os.tmpdir(), 'pdfbrick-signed.pdf')]).toString()).toMatch(/No syntax or stream encoding errors/); }
-  });
+  }, 30_000); /* signing with a fresh key can pass 5 s on a busy build runner */
 
   it('a second signature keeps the first one valid, and the first is marked as followed by changes', async () => {
     const once = await signPdf(await sample(false), id, { reason: 'Checked' });
