@@ -17,7 +17,7 @@ export function placeOf(s: string | undefined): [number, number] | null {
   return [lat, lon];
 }
 
-const W = 600, H = 300, T = 54;   // map area and the longest side of a picture
+const W = 600, H = 300, T = 54;   /* map area and the longest side of a picture */
 
 export function photoMapClip(title: string, spots: PhotoSpot[], missing: string[]): { clip: Clip; note: string } {
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };

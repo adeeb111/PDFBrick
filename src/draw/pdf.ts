@@ -141,7 +141,7 @@ function runOps(s: string, x: number, y: number, size: number, color: string, f:
 function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
   const fonts = ctx.std, gsAlpha = ctx.gs, images = ctx.images;
   const ops: PDFOperator[] = [pushGraphicsState()];
-  if (p.t === 'frame') { ops.push(popGraphicsState()); return ops; } // expanded into runs before drawing
+  if (p.t === 'frame') { ops.push(popGraphicsState()); return ops; } /* expanded into runs before drawing */
   if (p.t === 'run') {
     const f = ctx.font(p.font);
     if (f) ops.push(...runOps(p.s, p.x, p.y, p.size, p.color, f, p.spacing));

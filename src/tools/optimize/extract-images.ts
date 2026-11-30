@@ -15,7 +15,7 @@ export async function run(ctx: ToolContext) {
     const d = obj.dict, W = (d.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber?.() ?? 0, H = (d.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
     // a picture without a size is damaged: skipped and counted, never the end of the whole export
     if (!(W > 0 && H > 0 && Number.isInteger(W) && Number.isInteger(H))) { skipped++; continue; }
-    if (W * H < 64 * 64) { tiny++; continue; } // tiny bits of decoration: counted and said
+    if (W * H < 64 * 64) { tiny++; continue; } /* tiny bits of decoration: counted and said */
     const f = d.get(PDFName.of('Filter'))?.toString();
     const name = `${baseName(ctx.docName())}-image${String(++n).padStart(3, '0')}`;
     if (f === '/DCTDecode') { files.push({ name: `${name}.jpg`, bytes: obj.contents }); continue; }

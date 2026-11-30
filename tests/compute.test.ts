@@ -13,7 +13,7 @@ const frame = (f: (a: number, b: number, c: number, d: number) => void, x: numbe
 
 describe('Build from picture', () => {
   it('keeps lines between bold boxes apart instead of joining them round the frames', () => {
-    const W = 1200, H = 800, t = 7;   // a 7 px frame: thicker than the 3 px the plan used to take
+    const W = 1200, H = 800, t = 7;   /* a 7 px frame: thicker than the 3 px the plan used to take */
     const px = picture(W, H, f => {
       frame(f, 100, 100, 300, 140, t); frame(f, 800, 100, 300, 140, t); frame(f, 100, 550, 300, 140, t); frame(f, 800, 550, 300, 140, t);
       f(400, 168, 800, 172); f(400, 618, 800, 622); f(248, 240, 252, 550); f(948, 240, 952, 550);

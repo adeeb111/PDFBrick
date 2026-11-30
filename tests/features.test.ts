@@ -31,7 +31,7 @@ describe('TopoDraw 2.9.2 fixes in PDFBrick', () => {
     const t = tableIntoBox(makeTable([['a', 'b'], ['1', '2']], 0, 0), b);
     expect(t.x).toBeGreaterThan(b.x - b.w / 2); expect(t.y).toBeGreaterThan(b.y - b.h / 2);
     const w = t.cols.reduce((a, c) => a + c, 0);
-    expect(t.x + w).toBeLessThanOrEqual(b.x + b.w / 2); // the box grew to hold the table
+    expect(t.x + w).toBeLessThanOrEqual(b.x + b.w / 2); /* the box grew to hold the table */
   });
   it('copy keeps a highlighter a highlighter and only takes lines whose two boxes go too', () => {
     const p = page();
@@ -45,7 +45,7 @@ describe('TopoDraw 2.9.2 fixes in PDFBrick', () => {
     pasteClip(p, both, 0, 50);
     const nl = p.links.at(-1)!;
     expect(nl.a).not.toBe('A'); expect(p.boxes.some(b => b.id === nl.a)).toBe(true);
-    expect(p.boxes.at(-1)!.lock).toBeUndefined(); // the pasted copy is not locked
+    expect(p.boxes.at(-1)!.lock).toBeUndefined(); /* the pasted copy is not locked */
   });
   it('eraser cuts a long two-point stroke instead of missing it', () => {
     const parts = eraseStroke({ id: 'K', col: '#000', kind: 'pen', pts: [[0, 0, 2], [200, 0, 2]] }, { x: 100, y: 1 }, 6)!;
@@ -77,7 +77,7 @@ describe('TopoDraw 2.9.2 fixes in PDFBrick', () => {
     const hidden = exportSvg(p, { notes: false, drawing: true })!;
     expect(hidden).not.toContain('secret note');
     const bb = drawnBounds(p, { notes: false, drawing: true })!;
-    expect(bb.x).toBeLessThan(10 - 6); // highlighter is 12 wide
+    expect(bb.x).toBeLessThan(10 - 6); /* highlighter is 12 wide */
     const pics: DPage = { ...emptyPage(), pics: [{ id: 'P', x: 0, y: 0, w: 10, h: 10, src: 'data:image/png;base64,AAAA' }] };
     expect(exportDrawio(pics, { notes: true, drawing: true })).toContain('shape=image');
   });

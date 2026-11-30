@@ -76,7 +76,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
       for (const sh of kids(shapes, 'Shape')) {
         const M = masters[sh.getAttribute('Master') ?? ''] ?? mParent, ms = M?.sh ?? null;
         const c = (n: string) => cell(sh, n) ?? cell(ms, n), num = (n: string, d: number) => { const v = parseFloat(c(n) ?? ''); return isNaN(v) ? d : v; };
-        const id = sh.getAttribute('ID') ?? '', label = (kid(sh, 'Text') ?? (sh.getAttribute('Master') ? null : kid(ms, 'Text')))?.textContent?.replace(/\r/g, '').trim() ?? ''; // an instance without its own text does not show its master's placeholder
+        const id = sh.getAttribute('ID') ?? '', label = (kid(sh, 'Text') ?? (sh.getAttribute('Master') ? null : kid(ms, 'Text')))?.textContent?.replace(/\r/g, '').trim() ?? ''; /* an instance without its own text does not show its master's placeholder */
         const w = num('Width', 1), h = num('Height', 0.75), left = ox + num('PinX', 0) - num('LocPinX', w / 2), bottom = oy + num('PinY', 0) - num('LocPinY', h / 2);
         // colours as #rrggbb, or as RGB(r,g,b) / HSL as some writers store them
         const col = (v: string | null) => {

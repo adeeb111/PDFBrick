@@ -32,7 +32,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
   const box = document.createElement('div');
   box.className = 'ork-frame';
   box.style.width = `${f.w}px`;
-  box.style.fontFamily = cssStack(await defaultFamily()); // same default as the editor
+  box.style.fontFamily = cssStack(await defaultFamily()); /* same default as the editor */
   box.innerHTML = f.html;
   host.append(box); document.body.append(host);
   try {

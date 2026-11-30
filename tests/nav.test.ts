@@ -17,7 +17,7 @@ describe('back and forward', () => {
     goBack(); expect(ws).toBe('home');
     expect(canGoBack()).toBe(false);
     goForward(); expect(ws).toBe('tools');
-    go('settings'); goForward(); expect(ws).toBe('settings');   // a new visit clears forward
+    go('settings'); goForward(); expect(ws).toBe('settings');   /* a new visit clears forward */
   });
   it('Back closes a full-screen view first, with its own close button', () => {
     const el = document.createElement('div'); el.className = 'sheetapp';

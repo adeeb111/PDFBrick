@@ -9,7 +9,7 @@ async function one(rotate: number, box?: [number, number, number, number]) {
   if (box) p.setMediaBox(...box);
   const img = await d.embedPng(PNG);
   const x0 = box?.[0] ?? 0, y0 = box?.[1] ?? 0;
-  p.drawImage(img, { x: x0, y: y0, width: 20, height: 10 }); // bottom-left corner of the PDF page
+  p.drawImage(img, { x: x0, y: y0, width: 20, height: 10 }); /* bottom-left corner of the PDF page */
   p.setRotation(degrees(rotate));
   const back = await PDFDocument.load(await d.save());
   return scanPage(back, back.getPage(0)).images[0];

@@ -22,7 +22,7 @@ export class Folders implements Vfs {
   load(json: string | null) {
     if (!json) return;
     let o: unknown;
-    try { o = JSON.parse(json); } catch { return; }   // a damaged save starts empty
+    try { o = JSON.parse(json); } catch { return; }   /* a damaged save starts empty */
     if (!o || typeof o !== 'object' || Array.isArray(o)) return;
     const ok = (k: string, v: unknown): v is Entry => {
       if (!/^\/home(\/[^/]+)*$/.test(k) || k.split('/').some(x => x === '.' || x === '..') || !v || typeof v !== 'object') return false;

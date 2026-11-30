@@ -82,7 +82,7 @@ function cells(l: Line): { x: number; x2: number; text: string }[] {
   return out.map(c => ({ ...c, text: c.text.trim() }));
 }
 
-function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
+export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
   const used = new Set<Line>(), tables: Table[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -93,7 +93,8 @@ function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
       // column starts that repeat in many rows
       const xs: number[] = [];
       for (const l of group) for (const c of cells(l)) { if (!xs.some(x => Math.abs(x - c.x) < 8)) xs.push(c.x); }
-      const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.25))   // a column filled in only some rows (notes) is still a column.sort((a, b) => a - b);
+      // a column filled in only some rows (notes) is still a column; left to right, as the cells are placed by it
+      const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.25)).sort((a, b) => a - b);
       if (cols.length >= 2) {
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
         const edge = (q: number) => cols[q + 1] ?? Infinity;
@@ -128,7 +129,7 @@ function toParas(lines: Line[], pageW: number, body: number): Para[] {
     const right = !centred && ls.length > 1 && ls.every(l => Math.abs(l.x2 - x2) < 3) && ls.some(l => Math.abs(l.x - x) > 10);
     const text = spans.map(s => s.text).join('');
     paras.push({ kind: 'para', rank: ls[0].rank, x, y: ls[0].y, w: x2 - x, h: ls[ls.length - 1].y + ls[ls.length - 1].h - ls[0].y, spans, size, align: centred ? 'center' : right ? 'right' : 'left',
-      heading: size >= body * 1.7 ? 1 : size >= body * 1.3 ? 2 : size >= body * 1.12 && spans.every(s => s.bold) && text.length < 120 ? 3 : 0, list: /^\s*([•◦▪●○■\-–*]|\d+[.)]|[a-z][.)](?!\s*[a-z]\.))\s/.test(text) });   // "e. g." and "i. e." are not list letters
+      heading: size >= body * 1.7 ? 1 : size >= body * 1.3 ? 2 : size >= body * 1.12 && spans.every(s => s.bold) && text.length < 120 ? 3 : 0, list: /^\s*([•◦▪●○■\-–*]|\d+[.)]|[a-z][.)](?!\s*[a-z]\.))\s/.test(text) });   /* "e. g." and "i. e." are not list letters */
     void mids;
     cur = null;
   };

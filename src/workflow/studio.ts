@@ -206,7 +206,7 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
     const { zipSync } = await import('fflate');
     // two results with one name (a.docx and a.pdf both become a.pdf) are both kept: the second is a (2).pdf
     const named = new Map<string, Uint8Array>();
-    const taken = new Set<string>();   // Windows sees A.pdf and a.pdf as one name
+    const taken = new Set<string>();   /* Windows sees A.pdf and a.pdf as one name */
     for (const x of files) { const base = x.name.replace(/(\.pdf)?$/i, ''); let n = `${base}.pdf`; for (let k = 2; taken.has(n.toLowerCase()); k++) n = `${base} (${k}).pdf`; taken.add(n.toLowerCase()); named.set(n, x.bytes); }
     download(`${f.name}.zip`, zipSync(Object.fromEntries(named), { level: 0 }), 'application/zip');
   }

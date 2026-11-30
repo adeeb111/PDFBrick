@@ -46,7 +46,7 @@ describe('photos on a map', () => {
     const { clip, note } = photoMapClip('Walk', spots, ['x.jpg']);
     const p = (clip as { page: { pics: { x: number; y: number; w: number; h: number }[]; texts: { text: string }[]; boxes: { icon?: string }[] } }).page;
     expect(p.pics).toHaveLength(2);
-    expect(p.boxes.some(b => b.icon === 'camera')).toBe(true);           // no picture: a camera mark
+    expect(p.boxes.some(b => b.icon === 'camera')).toBe(true);           /* no picture: a camera mark */
     expect(p.texts.map(t => t.text)).toContain('1 · 09:12');
     expect(note).toMatch(/3 photos placed; 1 had no place/);
     const [a, b] = p.pics;
@@ -63,10 +63,10 @@ describe('photos on a map', () => {
     const labels = p.texts.map(t => t.text);
     expect(labels).toContain('1 · 09:00');
     expect(labels).toContain('2 · 14:00');
-    expect(labels).toContain('none.jpg');                        // placed, not numbered
+    expect(labels).toContain('none.jpg');                        /* placed, not numbered */
     const route = p.ink[0].pts, dots = p.boxes.filter(b => b.w === 6);
-    expect(route).toHaveLength(2);                               // the line joins the timed photos only
-    expect(route[0][1]).toBeGreaterThan(route[1][1]);            // 09:00 (further south) first
+    expect(route).toHaveLength(2);                               /* the line joins the timed photos only */
+    expect(route[0][1]).toBeGreaterThan(route[1][1]);            /* 09:00 (further south) first */
     expect(dots).toHaveLength(3);
   });
   it('keeps photos either side of the date line together', () => {
@@ -77,7 +77,7 @@ describe('photos on a map', () => {
     const { clip } = photoMapClip('Fiji', spots, []);
     const p = (clip as { page: { texts: { text: string }[] } }).page;
     const sub = p.texts[p.texts.length - 1].text;
-    expect(sub).toMatch(/2\d\.\d+ km from first to last|21\.\d km/);   // about 21 km, not 38,000
+    expect(sub).toMatch(/2\d\.\d+ km from first to last|21\.\d km/);   /* about 21 km, not 38,000 */
     expect(sub).not.toMatch(/\d{4,} km/);
   });
 

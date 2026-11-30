@@ -21,7 +21,7 @@ export async function run(ctx: ToolContext) {
   const out = await PDFDocument.create();
   const pages = await out.embedPages(src.getPages());
   let [W, H] = SHEETS[String(v.paper)];
-  if (cols > rows) [W, H] = [H, W]; // landscape for 2 and 8 up
+  if (cols > rows) [W, H] = [H, W]; /* landscape for 2 and 8 up */
   const m = Number(v.margin), cw = (W - m * (cols + 1)) / cols, ch = (H - m * (rows + 1)) / rows;
   for (let s = 0; s < pages.length; s += n) {
     const sheet = out.addPage([W, H]);

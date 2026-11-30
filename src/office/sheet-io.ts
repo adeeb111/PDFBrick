@@ -78,7 +78,7 @@ export function toDelimited(rows: string[][], sep = ','): string {
 export function shiftFormula(f: string, dr: number, dc: number): string {
   return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|''){1,62}'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\w(!])/g, (all, str, sh, cAbs, col, rAbs, row, at, src: string) => {
     if (str) return str;
-    if (/[\w.]/.test(src[at - 1] ?? '')) return all; // part of a longer name such as LOG10
+    if (/[\w.]/.test(src[at - 1] ?? '')) return all; /* part of a longer name such as LOG10 */
     const c = cAbs ? colIndex(col) : colIndex(col) + dc, r = rAbs ? Number(row) : Number(row) + dr;
     return c < 0 || r < 1 ? '#REF!' : `${sh ?? ''}${cAbs}${colName(c)}${rAbs}${r}`;
   });
@@ -92,12 +92,12 @@ export function shiftRefs(f: string, o: { target: string; home: string; row: boo
     if (o.d > 0) return n >= o.at ? n + 1 : n;
     if (n > o.at) return n - 1;
     if (n < o.at) return n;
-    return end ? n - 1 : n; // the removed row: a range's start stays (the next row moves up), its end steps back
+    return end ? n - 1 : n; /* the removed row: a range's start stays (the next row moves up), its end steps back */
   };
   return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|''){1,62}'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?(?![\w(!])/g,
     (all, str, sh, cA, col, rA, row, cB, col2, rB, row2, at, src: string) => {
       if (str) return str;
-      if (/[\w.]/.test(src[at - 1] ?? '')) return all; // part of a longer name such as LOG10
+      if (/[\w.]/.test(src[at - 1] ?? '')) return all; /* part of a longer name such as LOG10 */
       const named = sh ? sh.slice(0, -1).replace(/^'|'$/g, '').replace(/''/g, "'") : o.home;
       if (named.toLowerCase() !== o.target.toLowerCase()) return all;
       const ends = [[cA, col, rA, row], ...(col2 ? [[cB, col2, rB, row2]] : [])] as [string, string, string, string][];

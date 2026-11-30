@@ -108,7 +108,7 @@ export async function run(ctx: ToolContext) {
     let name = safeName(nameCol >= 0 ? row[nameCol] : '') || `Row ${i + 1}`;
     const n = (used.get(name) ?? 0) + 1; used.set(name, n); if (n > 1) name = `${name} (${n})`;
     files.push({ name: `${name}.pdf`, bytes });
-    if (i % 10 === 9) await new Promise(r => setTimeout(r, 0)); // keep the window responsive
+    if (i % 10 === 9) await new Promise(r => setTimeout(r, 0)); /* keep the window responsive */
   }
   if (v.out === 'one') {
     const doc = await PDFDocument.create();

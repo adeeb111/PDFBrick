@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // a pretend watched folder (with subfolders) and the desktop app's commands working on it
-const disk = new Map<string, { bytes: Uint8Array; modified: number; busy?: boolean }>(); // key: "sub/name" or "name"
+const disk = new Map<string, { bytes: Uint8Array; modified: number; busy?: boolean }>(); /* key: "sub/name" or "name" */
 const out = new Map<string, Uint8Array>();
 let runs = 0;
 const at = (sub: string | undefined, name: string) => (sub ? `${sub}/${name}` : name);
@@ -37,9 +37,9 @@ describe('Watched folders', () => {
     W.addWatch({ flowId: 'F1', inDir: 'C:/In', outDir: 'C:/Out' });
     disk.set('scan.jpg', { bytes: new Uint8Array(10), modified: 1 });
     await vi.advanceTimersByTimeAsync(4100);
-    disk.set('scan.jpg', { bytes: new Uint8Array(20), modified: 2 }); // it grew
+    disk.set('scan.jpg', { bytes: new Uint8Array(20), modified: 2 }); /* it grew */
     await vi.advanceTimersByTimeAsync(4100);
-    disk.get('scan.jpg')!.busy = true; // same size, but another program still has it open
+    disk.get('scan.jpg')!.busy = true; /* same size, but another program still has it open */
     await vi.advanceTimersByTimeAsync(4100);
     expect(out.size).toBe(0);
     disk.get('scan.jpg')!.busy = false;
@@ -61,7 +61,7 @@ describe('Watched folders', () => {
     localStorage.setItem('pdfbrick.watch.journal', JSON.stringify([{ inDir: 'C:/In', name: 'a.pdf', stage: 'written', outputs: ['a.pdf'] }, { inDir: 'C:/In', name: 'b.pdf', stage: 'processing', outputs: [] }]));
     W.start();
     await vi.waitFor(() => expect(disk.has('Done/a.pdf') && disk.has('Done/b.pdf')).toBe(true));
-    expect(runs).toBe(1); // only b ran again
+    expect(runs).toBe(1); /* only b ran again */
     expect(JSON.parse(localStorage.getItem('pdfbrick.watch.journal') || '[]')).toEqual([]);
   });
 
@@ -86,7 +86,7 @@ describe('Watched folders', () => {
     clearRunLog();
     for (let i = 0; i < 20; i++) logRun({ at: i, flow: 'F', file: `${i}.pdf`, ok: true, result: 'Done', outputs: [], ms: 1, source: 'watch' });
     expect(runLog().length).toBe(20);
-    expect(localStorage.getItem('pdfbrick.runlog')).toBeNull();   // nothing written yet
+    expect(localStorage.getItem('pdfbrick.runlog')).toBeNull();   /* nothing written yet */
     vi.advanceTimersByTime(2000);
     expect(JSON.parse(localStorage.getItem('pdfbrick.runlog')!).length).toBe(20);
     vi.useRealTimers();

@@ -138,8 +138,8 @@ export class SbiConn {
       const whole = p.length === ln;
       i += 9 + ln;
       if (type === 1 && whole) {
-        if (fl & 8) p = p.subarray(1, p.length - p[0]);          // padded
-        if (fl & 32) p = p.subarray(5);                           // priority
+        if (fl & 8) p = p.subarray(1, p.length - p[0]);          /* padded */
+        if (fl & 32) p = p.subarray(5);                           /* priority */
         try {
           const h = this.hp.decode(p), get = (n: string) => h.find(x => x[0] === n)?.[1];
           const m = get(':method'), path = get(':path'), st = get(':status');

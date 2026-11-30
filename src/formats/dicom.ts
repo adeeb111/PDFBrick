@@ -37,7 +37,7 @@ export function readDicom(b: Uint8Array): Dicom {
     if (g0 !== 2 && syntax) { explicit = syntax !== '1.2.840.10008.1.2'; le = syntax !== '1.2.840.10008.1.2.2'; }
     const g = dv.getUint16(at, le), e = dv.getUint16(at + 2, le), key = (g.toString(16).padStart(4, '0') + e.toString(16).padStart(4, '0')).toUpperCase();
     let vr = '', len = 0, off = 0;
-    if (g === 0xFFFE) { at += 8; continue; }                       // item markers inside sequences
+    if (g === 0xFFFE) { at += 8; continue; }                       /* item markers inside sequences */
     const vr2 = String.fromCharCode(b[at + 4], b[at + 5]);
     if (explicit && /^[A-Z]{2}$/.test(vr2)) {
       vr = vr2;

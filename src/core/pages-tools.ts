@@ -86,7 +86,7 @@ let helv: StandardFontEmbedder | null = null;
 const widthOf = (t: string) => {
   helv ??= StandardFontEmbedder.for(StandardFonts.Helvetica as unknown as Parameters<typeof StandardFontEmbedder.for>[0]);
   let w = 0;
-  for (const ch of t) { try { w += helv.widthOfTextAtSize(ch, 1); } catch { w += 0.6; } }   // a letter Helvetica lacks: about 0.6 em
+  for (const ch of t) { try { w += helv.widthOfTextAtSize(ch, 1); } catch { w += 0.6; } }   /* a letter Helvetica lacks: about 0.6 em */
   return w;
 };
 export function findBlanks(runs: { text: string; x: number; y: number; w: number; h: number }[], page: number): NewField[] {
@@ -161,7 +161,7 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
     // links stay links; a form field that could not be flattened stays a field (its form still points at it)
     if (!(a instanceof PDFDict) || sub === '/Link' || sub === '/Popup' || sub === '/Widget') { keep.push(ref); continue; }
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
-    if (flags & 2) continue;                                       // hidden: not shown, so not drawn
+    if (flags & 2) continue;                                       /* hidden: not shown, so not drawn */
     const ap = a.lookup(PDFName.of('AP')), n0 = ap instanceof PDFDict ? ap.get(PDFName.of('N')) : undefined;
     let nRef = n0, n = n0 ? doc.context.lookup(n0) : undefined;
     if (n instanceof PDFDict && !(n instanceof PDFStream)) { const as = a.get(PDFName.of('AS')); nRef = as instanceof PDFName ? n.get(as) : undefined; n = nRef ? doc.context.lookup(nRef) : undefined; }

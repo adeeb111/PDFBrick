@@ -8,12 +8,12 @@ describe('Views', () => {
     let p = { ...DEFAULT_PREFS };
     p = switchView(p, 'engineer');
     expect([p.packNetwork, p.packDev, p.packOffice]).toEqual(['on', 'on', 'off']);
-    p = { ...p, packMaps: 'on' };                     // a change of the user's in this view
+    p = { ...p, packMaps: 'on' };                     /* a change of the user's in this view */
     expect(changed(p)).toBe(true);
     p = switchView(p, 'office');
     expect([p.packNetwork, p.packOffice, p.packFinance, p.packMaps]).toEqual(['off', 'on', 'on', 'off']);
     p = switchView(p, 'engineer');
-    expect(p.packMaps).toBe('on');                    // as it was left
+    expect(p.packMaps).toBe('on');                    /* as it was left */
     p = resetView(p);
     expect(p.packMaps).toBe('off');
     expect(changed(p)).toBe(false);

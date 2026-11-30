@@ -18,7 +18,7 @@ describe('More page tools', () => {
     expect(bookletOrder(6)).toEqual([[null, 0], [1, null], [5, 2], [3, 4]]);
     const p = await pages(await booklet(await doc(5)));
     expect(p.length).toBe(4);
-    expect(p[0].getWidth()).toBeGreaterThan(p[0].getHeight()); // landscape sheet
+    expect(p[0].getWidth()).toBeGreaterThan(p[0].getHeight()); /* landscape sheet */
   });
   it('fits every page to A4, turning landscape pages', async () => {
     const d = await PDFDocument.load(await doc(1)); d.addPage([842, 400]);
@@ -76,7 +76,7 @@ describe('Second wave of page tools', () => {
     expect(await sizes(await combineToOne(await doc(3)))).toEqual([[612, 792 * 3 + 24]]);
     await expect(combineToOne(await doc(30))).rejects.toThrow(/at most 508 cm/);
     const p = await sizes(await poster(await doc(1), 0, 'a4', 2));
-    expect(p.length).toBe(4); // 2 across, 2 down for a Letter page on A4
+    expect(p.length).toBe(4); /* 2 across, 2 down for a Letter page on A4 */
   });
   it('attaches files, sets page labels and reports page sizes', async () => {
     const a = await attach(await doc(1), [{ name: 'costs.csv', bytes: new TextEncoder().encode('a,b'), type: 'text/csv' }]);

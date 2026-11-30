@@ -37,7 +37,7 @@ export function brickBounds(c: Clip) {
   c.page.texts.forEach(t => { const ls = t.text.split('\n'), sz = t.size || 12; add(t.x, t.y - sz); add(t.x + Math.max(...ls.map(l => l.length)) * sz * 0.6, t.y + (ls.length - 1) * sz * 1.3 + sz * 0.3); });
   c.page.notes.forEach(n => { add(n.x, n.y); add(n.x + 160, n.y + 16 + 16 * n.text.split('\n').reduce((k, l) => k + Math.max(1, Math.ceil(l.length / 26)), 0)); });
   [...c.page.pics, ...c.page.frames].forEach(p => { add(p.x, p.y); add(p.x + p.w, p.y + p.h); });
-  c.page.tables.forEach(t => { add(t.x, t.y); add(t.x + t.cols.reduce((a, w) => a + w, 0), t.y + t.rows.length * ROW_H(t)); });   // rows as tall as they are drawn
+  c.page.tables.forEach(t => { add(t.x, t.y); add(t.x + t.cols.reduce((a, w) => a + w, 0), t.y + t.rows.length * ROW_H(t)); });   /* rows as tall as they are drawn */
   c.page.ink.forEach(k => k.pts.forEach(q => add(q[0], q[1])));
   if (!xs.length) return { x: 0, y: 0, w: 0, h: 0 };
   const x = Math.min(...xs), y = Math.min(...ys);

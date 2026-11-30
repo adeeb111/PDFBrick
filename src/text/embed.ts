@@ -35,7 +35,7 @@ export async function subsetFont(font: Uint8Array, text: string): Promise<Uint8A
   const blob = ex.hb_blob_create(ptr, font.length, 2, 0, 0), face = ex.hb_face_create(blob, 0);
   ex.hb_blob_destroy(blob);
   const input = ex.hb_subset_input_create_or_fail();
-  ex.hb_subset_input_set_flags(input, 0x2); // RETAIN_GIDS: the ids HarfBuzz shaped with stay valid
+  ex.hb_subset_input_set_flags(input, 0x2); /* RETAIN_GIDS: the ids HarfBuzz shaped with stay valid */
   const us = ex.hb_subset_input_unicode_set(input);
   // the decomposed forms too: HarfBuzz shapes a split vowel such as Bengali ো as its parts (ে + া), so the glyph for
   // each part must survive the subset or that part prints as nothing
@@ -43,7 +43,7 @@ export async function subsetFont(font: Uint8Array, text: string): Promise<Uint8A
   const sub = ex.hb_subset_or_fail(face, input);
   ex.hb_subset_input_destroy(input);
   try {
-    if (!sub) return font; // the subsetter refused this font: embed it whole
+    if (!sub) return font; /* the subsetter refused this font: embed it whole */
     const rb = ex.hb_face_reference_blob(sub), off = ex.hb_blob_get_data(rb, 0), len = ex.hb_blob_get_length(rb);
     const out = new Uint8Array(ex.memory.buffer).slice(off, off + len);
     ex.hb_blob_destroy(rb); ex.hb_face_destroy(sub);

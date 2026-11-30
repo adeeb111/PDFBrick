@@ -51,8 +51,8 @@ export interface ToolDef {
   id: string;
   label: string;
   group: ToolGroup;
-  icon: string;            // key in tool-icons.ts
-  keywords: string[];      // extra words for "Find a tool"
+  icon: string;            /* key in tool-icons.ts */
+  keywords: string[];      /* extra words for "Find a tool" */
   needsDocument: boolean;
   /** Planned tools show in the toolbox but say which milestone brings them. */
   milestone?: number;

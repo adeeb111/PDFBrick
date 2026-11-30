@@ -77,7 +77,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         const rid = `rIdLink${links.length + 1}`; links.push({ rid, url: el.getAttribute('href')! });
         out += `<w:hyperlink r:id="${rid}">${runs(el, { ...styleOf(el, r), color: r.color ?? '0563C1', u: true })}</w:hyperlink>`; continue;
       }
-      if (/^(P|H1|H2|H3|DIV|UL|OL|TABLE|BLOCKQUOTE|PRE)$/.test(el.tagName)) continue; // blocks inside inline content are handled by the caller
+      if (/^(P|H1|H2|H3|DIV|UL|OL|TABLE|BLOCKQUOTE|PRE)$/.test(el.tagName)) continue; /* blocks inside inline content are handled by the caller */
       out += runs(el, styleOf(el, r));
     }
     return out;
@@ -134,7 +134,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const colW = widths.map(v => v * scale), spanW = (from: number, n: number) => colW.slice(from, from + n).reduce((a, b) => a + b, 0);
     const border = (c: HTMLElement) => { const b = c.style.borderTop || c.style.border; const col = hex(b.replace(/^.*?(rgb|#)/, '$1')); return b && !/none/.test(b) ? `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="${col || '000000'}"/>`).join('')}</w:tcBorders>` : ''; };
     // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
-    const below: { left: number; span: number }[] = []; // per grid column: rows still covered from above
+    const below: { left: number; span: number }[] = []; /* per grid column: rows still covered from above */
     const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
     const cont = (span: number, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, span))}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
     const rows = [...t.rows].map(tr => {

@@ -17,7 +17,7 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   if (!d) return;
   d.savedRevisionId = null;
   drawings.load(d.id, pages);
-  for (const i of pages.keys()) drawings.change(d.id, i, () => {}); // marks them unsaved, so Save writes them
+  for (const i of pages.keys()) drawings.change(d.id, i, () => {}); /* marks them unsaved, so Save writes them */
   state.activeDoc = d.id; state.currentPage = 0; state.workspace = ws;
   refresh('chrome', 'doc', 'workspace', 'status');
 }

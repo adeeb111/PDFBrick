@@ -170,7 +170,7 @@ export function styleTable(table: HTMLTableElement, styleId = table.dataset.styl
   table.dataset.style = st.id;
   const header = table.dataset.header !== '0', banded = table.dataset.banded !== '0';
   [...table.rows].forEach((tr, ri) => [...tr.cells].forEach(td => {
-    const shade = td.dataset.shade; // cell shading the user set wins over the style
+    const shade = td.dataset.shade; /* cell shading the user set wins over the style */
     td.style.border = st.border ? `0.75px solid ${st.border}` : 'none';
     td.style.padding = '2px 5px'; td.style.verticalAlign = 'top';
     const isHead = header && ri === 0;

@@ -64,7 +64,7 @@ describe('shell', () => {
     await run('echo original > result.txt');
     const r = await run('sort -o result.txt missing.txt');
     expect(r.code).not.toBe(0); expect(r.err).toMatch(/missing.txt: no such file/);
-    expect((await run('cat result.txt')).out).toBe('original\n');              // left as it was
+    expect((await run('cat result.txt')).out).toBe('original\n');              /* left as it was */
     expect((await run('printf "01\\n1\\n2\\n" | sort -nu')).out).toBe('01\n2\n');
     expect((await run('printf "b\\nB\\na\\n" | sort -fu')).out).toBe('a\nb\n');
     const c = await run('printf "a,b\\nc,d\\n" | cut -d, -f typo');
@@ -74,7 +74,7 @@ describe('shell', () => {
     const g = await run('echo "x[y" | grep "["');
     expect(g.code).toBe(2); expect(g.err).toMatch(/grep -F/);
     expect((await run('echo "x[y" | grep -F "["')).out).toBe('x[y\n');
-    expect((await run('cat result.txt nothere.txt')).code).toBe(1);             // read one, not the other
+    expect((await run('cat result.txt nothere.txt')).code).toBe(1);             /* read one, not the other */
     expect((await run('cat result.txt nothere.txt')).out).toBe('original\n');
   });
 
@@ -106,14 +106,14 @@ describe('shell', () => {
     await run('echo A > a.txt; echo B > b.txt; echo R > result.txt');
     const c = await run('cp a.txt b.txt result.txt');
     expect(c.code).toBe(1); expect(c.err).toMatch(/not a folder/);
-    expect((await run('cat result.txt')).out).toBe('R\n');                 // nothing written
+    expect((await run('cat result.txt')).out).toBe('R\n');                 /* nothing written */
     await run('mkdir out');
     expect((await run('cp a.txt b.txt out && ls out')).out).toBe('a.txt  b.txt\n');
     expect((await run('cp a.txt a.txt')).code).toBe(1);
     const f = await run('rm -f missing.txt');
     expect(f.code).toBe(0); expect(f.err).toBe('');
     expect((await run('rm missing.txt')).code).toBe(1);
-    expect((await run('rm -f /files/report.pdf')).code).toBe(1);             // read-only stays an error
+    expect((await run('rm -f /files/report.pdf')).code).toBe(1);             /* read-only stays an error */
     expect((await run('cp /files/report.pdf ~/report.pdf && ls -1 ~ | grep report')).out).toBe('report.txt\n');
     expect((await run('mv a.txt c.txt && cat c.txt && ls a.txt')).out).toBe('A\n');
   });
@@ -127,7 +127,7 @@ describe('shell', () => {
     full = true;
     const r = await run('echo new > note.txt');
     expect(r.code).toBe(1); expect(r.err).toMatch(/not written: this computer would not keep it/);
-    expect((await run('cat note.txt')).out).toBe('old\n');                        // undone in memory too
+    expect((await run('cat note.txt')).out).toBe('old\n');                        /* undone in memory too */
     expect((await run('cp note.txt copy.txt')).err).toMatch(/would not keep it/);
     expect((await run('rm note.txt')).code).toBe(1);
     full = false;
@@ -159,7 +159,7 @@ describe('shell', () => {
       expect(shellUnescape(shellEscape(n))).toBe(n);
     }
     await fs.write('/home/aXb.txt', 'other\n');
-    expect((await run(`cat ${shellEscape('a*b.txt')}`)).out).toBe('a*b.txt\n');   // the * is not a pattern
+    expect((await run(`cat ${shellEscape('a*b.txt')}`)).out).toBe('a*b.txt\n');   /* the * is not a pattern */
   });
 });
 

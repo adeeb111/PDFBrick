@@ -5,14 +5,14 @@ import { sanitizeHtml } from '../text/sanitize';
 
 /** diamond: a decision; slant: input or output (a parallelogram), as flowcharts use them. */
 export type Shape = 'box' | 'circle' | 'router' | 'server' | 'switch' | 'cloud' | 'stamp' | 'diamond' | 'slant';
-export interface Port { u: number; v: number }           // spot on a box edge, -1..1 across and down
+export interface Port { u: number; v: number }           /* spot on a box edge, -1..1 across and down */
 
 export interface DBox {
   id: string; text: string; shape: Shape;
-  x: number; y: number; w: number; h: number;              // centre and size
+  x: number; y: number; w: number; h: number;              /* centre and size */
   color?: string; fill?: string; fs?: number;
   b?: boolean; i?: boolean;
-  props?: Record<string, string>;                          // object fields: interfaces, addresses, part numbers…
+  props?: Record<string, string>;                          /* object fields: interfaces, addresses, part numbers… */
   lock?: boolean; layer?: 'drawing' | 'notes';
   /** Clicking the box goes to this page (1-based): in Present, and as a link in the saved PDF. */
   go?: number;
@@ -30,15 +30,15 @@ export interface DNote { id: string; text: string; x: number; y: number }
 export interface DLink {
   id: string; a: string; b: string; label?: string; color?: string; width?: number;
   dash?: '' | 'dash' | 'dot'; arrow?: '' | 'to' | 'from' | 'both'; curve?: '' | 'elbow';
-  em?: number;                                             // right-angle middle shift
+  em?: number;                                             /* right-angle middle shift */
   ja?: Port; jb?: Port;
-  radio?: boolean;                                         // a wireless (radio) link: drawn as waves, not a cable
-  lt?: string;                                             // a TopoDraw link type (linktypes.ts): its colour, dash, weight
+  radio?: boolean;                                         /* a wireless (radio) link: drawn as waves, not a cable */
+  lt?: string;                                             /* a TopoDraw link type (linktypes.ts): its colour, dash, weight */
 }
 export interface DInk {
   id: string; col: string; kind: 'pen' | 'marker' | 'hl' | 'arrow';
-  straight?: boolean;                                      // drawn point to point, not smoothed (CAD lines, area sides)
-  pts: [number, number, number][];                         // x, y, width
+  straight?: boolean;                                      /* drawn point to point, not smoothed (CAD lines, area sides) */
+  pts: [number, number, number][];                         /* x, y, width */
   lock?: boolean; layer?: 'drawing' | 'notes';
 }
 /** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
@@ -81,7 +81,7 @@ const clamp = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && 
 export const PAGE_MAX_ITEMS = 20000, INK_MAX_POINTS = 20000;
 /** Rich text from a file goes through the same cleaner as pasted text; without a DOM (tests) the dangerous parts are cut. */
 function cleanFrameHtml(html: string): string {
-  if (typeof DOMParser !== 'undefined') return sanitizeHtml(html, true); // links kept (never followed in the app)
+  if (typeof DOMParser !== 'undefined') return sanitizeHtml(html, true); /* links kept (never followed in the app) */
   return html.replace(/<(script|style|iframe|object|embed|svg|math|template)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<(script|iframe|object|embed|svg|math)\b[^>]*>/gi, '')
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:/gi, '');
 }

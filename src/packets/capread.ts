@@ -622,7 +622,7 @@ function l4(p: number, b: Uint8Array, i: number, end: number, h: H): void {
       if (j + 4 > end) break;
       const ct = b[j], cl = u16(b, j + 2, end);
       chunks.push(SCTPC[ct] ?? `chunk ${ct}`);
-      if (ct === 0 && cl > 16 && j + 16 < end) {                        // a DATA chunk: its payload protocol, for the 4G / 5G reader
+      if (ct === 0 && cl > 16 && j + 16 < end) {                        /* a DATA chunk: its payload protocol, for the 4G / 5G reader */
         const ppid = u32(b, j + 12, end), data = b.subarray(j + 16, Math.min(end, j + cl));
         const kind = ppid === 18 || sp === 36412 || dp === 36412 ? 's1ap' : ppid === 60 || sp === 38412 || dp === 38412 ? 'ngap' : ppid === 46 || sp === 3868 || dp === 3868 ? 'diameter' : null;
         if (kind && h.sig.length < 8) h.sig.push({ kind, bytes: data });

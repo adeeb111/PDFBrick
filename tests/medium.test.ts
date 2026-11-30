@@ -26,9 +26,9 @@ describe('3D models', () => {
     let filled = 0; const shades = new Set<number>();
     for (let i = 0; i < 80 * 80; i++) if (px[i * 4 + 3]) { filled++; shades.add(px[i * 4 + 2]); }
     expect(filled).toBeGreaterThan(80 * 80 * 0.15);
-    expect(px[(40 * 80 + 40) * 4 + 3]).toBe(255);          // the middle is the cube
-    expect(px[3]).toBe(0);                                 // the corner is not
-    expect(shades.size).toBeGreaterThanOrEqual(3);         // three faces seen, three shades
+    expect(px[(40 * 80 + 40) * 4 + 3]).toBe(255);          /* the middle is the cube */
+    expect(px[3]).toBe(0);                                 /* the corner is not */
+    expect(shades.size).toBeGreaterThanOrEqual(3);         /* three faces seen, three shades */
   });
 });
 
@@ -58,8 +58,8 @@ describe('DICOM', () => {
     expect(tag('Study description')?.patient).toBe(false);
     expect(d.image).toMatchObject({ w: 64, h: 48, bits: 16, center: 2048, width: 4096 });
     const px = dicomPixels(d.image!);
-    expect(px[0]).toBe(0);                                         // top left is 0 of 4096: black
-    const last = (48 * 64 - 1) * 4; expect(px[last]).toBeGreaterThan(200);  // bottom right is bright
+    expect(px[0]).toBe(0);                                         /* top left is 0 of 4096: black */
+    const last = (48 * 64 - 1) * 4; expect(px[last]).toBeGreaterThan(200);  /* bottom right is bright */
     expect(() => readDicom(new Uint8Array(200))).toThrow(/not a DICOM/);
   });
 });
@@ -150,7 +150,7 @@ describe('SPSS and Stata', () => {
       expect(d.total).toBe(4);
       expect(d.rows[0]).toEqual(['id', 'site', 'rating', 'visited']);
       expect(d.rows[1]).toEqual(['1', 'Ottawa', '5', '2026-11-01']);
-      expect(d.rows[4][2]).toBe('');                                   // the missing rating
+      expect(d.rows[4][2]).toBe('');                                   /* the missing rating */
       expect(d.vars.map(v => v.label)).toEqual(['Answer number', 'Where', 'Rating out of 5', 'Day visited']);
       if (/sav$/.test(n)) expect(d.vars[2].values).toBe('1 = Poor; 3 = Fair; 5 = Great');
     });

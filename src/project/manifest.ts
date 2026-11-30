@@ -92,7 +92,7 @@ export function fitLines(text: string, font: { encodeText(t: string): unknown; w
   let cur = '';
   for (const word of safe.split(/\s+/).filter(Boolean)) {
     let wd = word;
-    while (w(wd) > max) {           // a word wider than the page: broken where it fills the line
+    while (w(wd) > max) {           /* a word wider than the page: broken where it fills the line */
       let k = wd.length; while (k > 1 && w(wd.slice(0, k)) > max) k--;
       if (cur) { lines.push(cur); cur = ''; }
       lines.push(wd.slice(0, k)); wd = wd.slice(k);

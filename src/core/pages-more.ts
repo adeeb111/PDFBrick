@@ -18,8 +18,8 @@ export function bookletOrder(n: number): [number | null, number | null][] {
   const total = Math.ceil(n / 4) * 4, out: [number | null, number | null][] = [];
   const at = (i: number) => (i < n ? i : null);
   for (let s = 0; s < total / 4; s++) {
-    out.push([at(total - 1 - 2 * s), at(2 * s)]);        // front: last, first
-    out.push([at(2 * s + 1), at(total - 2 - 2 * s)]);    // back: second, second to last
+    out.push([at(total - 1 - 2 * s), at(2 * s)]);        /* front: last, first */
+    out.push([at(2 * s + 1), at(total - 2 - 2 * s)]);    /* back: second, second to last */
   }
   return out;
 }
@@ -28,7 +28,7 @@ export function bookletOrder(n: number): [number | null, number | null][] {
 export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Array> {
   const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false }));
   const out = await PDFDocument.create(), pages = await out.embedPages(src.getPages());
-  const [pw, ph] = PAPER[paper] ?? PAPER.a4, W = ph, H = pw; // landscape sheet, two portrait halves
+  const [pw, ph] = PAPER[paper] ?? PAPER.a4, W = ph, H = pw; /* landscape sheet, two portrait halves */
   for (const side of bookletOrder(pages.length)) {
     const sheet = out.addPage([W, H]);
     side.forEach((i, k) => {

@@ -23,7 +23,7 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
 
   async function show() {
     const my = ++token, rev = controller.current(o.docId), base = await withoutArt(rev.bytes);
-    const key = base === rev.bytes ? o.docId : `${o.docId}#base`;   // no drawn art: the file's own copy in the renderer
+    const key = base === rev.bytes ? o.docId : `${o.docId}#base`;   /* no drawn art: the file's own copy in the renderer */
     const doc = await renderer.sync(key, rev.id, base);
     const pg = doc.doc.pages[page];
     const W = pg.size.width, H = pg.size.height;

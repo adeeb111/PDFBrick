@@ -108,8 +108,8 @@ describe('dark copy and comments', () => {
     page.node.set(PDFName.of('Annots'), ctx.obj([note, link]));
     const out = await PDFDocument.load(await T.darkCopy(await d.save()));
     const annots = out.getPage(0).node.lookup(PDFName.of('Annots'));
-    expect(annots instanceof PDFArray ? annots.size() : 0).toBe(1);        // the link stays
+    expect(annots instanceof PDFArray ? annots.size() : 0).toBe(1);        /* the link stays */
     const xo = out.getPage(0).node.Resources()?.lookup(PDFName.of('XObject'));
-    expect(String(xo)).toMatch(/Annot/);                                   // the comment is drawn in the page
+    expect(String(xo)).toMatch(/Annot/);                                   /* the comment is drawn in the page */
   });
 });

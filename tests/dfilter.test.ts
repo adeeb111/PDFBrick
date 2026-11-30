@@ -59,7 +59,7 @@ describe('Wireshark display filters', () => {
     const ssh = row(5, ['IPv4 10.0.0.5 → 10.0.0.6 ttl 64 len 40', 'TCP 22 → 443 [ACK] seq 1 ack 1 win 100'], 'SSH');
     const web = row(6, ['IPv4 10.0.0.5 → 10.0.0.7 ttl 64 len 40', 'TCP 50000 → 443 [ACK] seq 1 ack 1 win 100'], 'HTTPS');
     const t = (q: string) => { const c = compileFilter(q); if ('error' in c) throw new Error(c.error); return [ssh, web].filter(r => c(fieldsOf(r))).map(r => r.n); };
-    expect(t('tcp.port in {80..90}')).toEqual([]);                 // 22 and 443 are not in 80..90
+    expect(t('tcp.port in {80..90}')).toEqual([]);                 /* 22 and 443 are not in 80..90 */
     expect(t('tcp.port in {20..25}')).toEqual([5]);
     expect(t('tcp.srcport in {80, 443, 8080, 50000}')).toEqual([6]);
     expect(t('tcp.srcport in {80,443,8080,50000}')).toEqual([6]);

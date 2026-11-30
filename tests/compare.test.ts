@@ -26,8 +26,8 @@ describe('Universal Compare', () => {
     const a = emptyPage(), b = emptyPage();
     a.boxes.push({ id: '1', text: 'PE-1', shape: 'router', x: 0, y: 0, w: 80, h: 30 }, { id: '2', text: 'P-1', shape: 'router', x: 200, y: 0, w: 80, h: 30 });
     a.links.push({ id: 'L', a: '1', b: '2', label: '10G' });
-    b.boxes.push({ ...a.boxes[1], x: 500 }, { ...a.boxes[0], y: 300 });   // moved, listed in another order
-    b.links.push({ id: 'L2', a: '1', b: '2', label: '100G' });             // the link speed changed
+    b.boxes.push({ ...a.boxes[1], x: 500 }, { ...a.boxes[0], y: 300 });   /* moved, listed in another order */
+    b.links.push({ id: 'L2', a: '1', b: '2', label: '100G' });             /* the link speed changed */
     const t = tally(lineRows(drawingLines(a), drawingLines(b), {}));
     expect(t.changed + t.added + t.removed).toBe(1);
     // asked for, the two moved boxes count too

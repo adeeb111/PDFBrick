@@ -5,7 +5,7 @@ export async function run(ctx: ToolContext) {
   const files = await ctx.pickFiles('application/pdf,.pdf', true);
   for (const f of files) {
     const v = await ctx.form(`Unlock ${f.name}`, [{ k: 'text', id: 'pw', label: 'Password', value: '', password: true }, { k: 'note', text: 'Leave empty if the file opens without a password but blocks printing or copying.' }], 'Unlock');
-    if (!v) continue; // skipping one file leaves the others in the batch
+    if (!v) continue; /* skipping one file leaves the others in the batch */
     try {
       const out = await ctx.renderer.withDoc(f.bytes, async (e, doc) => {
         await e.removeEncryption(doc).toPromise();
