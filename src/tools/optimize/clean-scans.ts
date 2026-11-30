@@ -17,21 +17,28 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount), scale = Number(v.dpi) / 72;
   const out = new Map<number, Uint8Array>();
+  // only the finished, compressed pages are kept; the working buffers and the two canvases are reused page to page
+  let tmp: OffscreenCanvas | null = null, c: OffscreenCanvas | null = null, gray = new Float32Array(0);
   await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
     for (const i of pages) {
       ctx.toast(`Cleaning page ${i + 1}…`);
       const px = await ctx.renderer.pixels(e, doc, i, scale);
-      const W = px.width, H = px.height, src = new Uint8ClampedArray(px.data);
-      const gray = new Float32Array(W * H);
-      for (let k = 0; k < W * H; k++) gray[k] = 0.299 * src[k * 4] + 0.587 * src[k * 4 + 1] + 0.114 * src[k * 4 + 2];
-      if (v.whiten) whiten(gray, W, H);
-      const angle = v.deskew ? skewAngle(gray, W, H) : 0;
-      const c = new OffscreenCanvas(W, H), g = c.getContext('2d')!;
-      const img = new ImageData(W, H);
-      for (let k = 0; k < W * H; k++) { const y = v.gray ? (gray[k] < 150 ? 0 : 255) : gray[k]; img.data.set(v.gray || v.whiten ? [y, y, y, 255] : [src[k * 4], src[k * 4 + 1], src[k * 4 + 2], 255], k * 4); }
-      const tmp = new OffscreenCanvas(W, H); tmp.getContext('2d')!.putImageData(img, 0, 0);
-      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-      g.translate(W / 2, H / 2); g.rotate((-angle * Math.PI) / 180); g.drawImage(tmp, -W / 2, -H / 2);
+      const W = px.width, H = px.height, src = px.data;
+      if (gray.length < W * H) gray = new Float32Array(W * H);
+      const gr = gray.subarray(0, W * H);
+      for (let k = 0; k < W * H; k++) gr[k] = 0.299 * src[k * 4] + 0.587 * src[k * 4 + 1] + 0.114 * src[k * 4 + 2];
+      if (v.whiten) whiten(gr, W, H);
+      const angle = v.deskew ? skewAngle(gr, W, H) : 0;
+      if (!c || c.width !== W || c.height !== H) { c = new OffscreenCanvas(W, H); tmp = new OffscreenCanvas(W, H); }
+      const g = c.getContext('2d')!, img = new ImageData(W, H), d = img.data, mono = v.gray || v.whiten;
+      for (let k = 0, o = 0; k < W * H; k++, o += 4) {
+        if (mono) { const y = v.gray ? (gr[k] < 150 ? 0 : 255) : gr[k]; d[o] = d[o + 1] = d[o + 2] = y; }
+        else { d[o] = src[o]; d[o + 1] = src[o + 1]; d[o + 2] = src[o + 2]; }
+        d[o + 3] = 255;
+      }
+      tmp!.getContext('2d')!.putImageData(img, 0, 0);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      g.translate(W / 2, H / 2); g.rotate((-angle * Math.PI) / 180); g.drawImage(tmp!, -W / 2, -H / 2);
       const blob = await c.convertToBlob(v.gray ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.82 });
       out.set(i, new Uint8Array(await blob.arrayBuffer()));
     }

@@ -79,4 +79,16 @@ describe('Watched folders', () => {
     logRun({ at: Date.UTC(2026, 10, 29, 12), flow: 'Share "safely"', file: 'a.pdf', ok: true, result: 'Done', outputs: ['a.pdf'], ms: 1500, source: 'manual' });
     expect(runLogCsv().split('\r\n')[1]).toBe('"2026-11-29T12:00:00.000Z","Share ""safely""","a.pdf","Done","Done","a.pdf","1.5","By hand"');
   });
+
+  it('the run log is kept in memory and written once after a busy moment', async () => {
+    vi.useFakeTimers();
+    const { logRun, runLog, clearRunLog } = await import('../src/workflow/runlog');
+    clearRunLog();
+    for (let i = 0; i < 20; i++) logRun({ at: i, flow: 'F', file: `${i}.pdf`, ok: true, result: 'Done', outputs: [], ms: 1, source: 'watch' });
+    expect(runLog().length).toBe(20);
+    expect(localStorage.getItem('pdfbrick.runlog')).toBeNull();   // nothing written yet
+    vi.advanceTimersByTime(2000);
+    expect(JSON.parse(localStorage.getItem('pdfbrick.runlog')!).length).toBe(20);
+    vi.useRealTimers();
+  });
 });

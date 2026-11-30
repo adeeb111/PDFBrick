@@ -103,26 +103,23 @@ interface PagePair { a: number; b: number; parts: Part[]; changes: number; visua
 async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Array }, B: { name: string; bytes: Uint8Array }) {
   const out = $('.cmpout', body)!;
   out.innerHTML = '<p class="hint" style="padding:16px">Comparing…</p>';
-  const texts = async (bytes: Uint8Array) => renderer.withDoc(bytes, async (e, doc) => {
-    const t: string[] = [];
-    for (let i = 0; i < doc.pages.length; i++) t.push(await e.extractText(doc, [i]).toPromise());
-    return t;
-  });
-  const [ta, tb] = [await texts(A.bytes), await texts(B.bytes)];
-  const wa = ta.map(words), wb = tb.map(words);
-  const pairs: PagePair[] = alignPages(wa, wb).map(([a, b]) => {
-    const parts = diffWords(a >= 0 ? wa[a] : [], b >= 0 ? wb[b] : []);
-    return { a, b, parts, changes: parts.filter(p => p.k !== 'same').length, visual: 0 };
-  });
-  // visual check: pixels that differ on matched pages (catches changes in pictures and drawings)
-  await renderer.withDoc(A.bytes, (ea, da) => renderer.withDoc(B.bytes, async (eb, db) => {
-    for (const p of pairs) {
-      if (p.a < 0 || p.b < 0) continue;
-      const [x, y] = [await renderer.pixels(ea, da, p.a, 0.5), await renderer.pixels(eb, db, p.b, 0.5)];
+  // each file is opened once for both checks; the picture check runs only on matched pages whose words are the same
+  // (a page with text changes is already marked), so a long report with many edits is not rendered page by page
+  const pairs: PagePair[] = await renderer.withDoc(A.bytes, (ea, da) => renderer.withDoc(B.bytes, async (eb, db) => {
+    const texts = async (e: typeof ea, doc: typeof da) => { const t: string[] = []; for (let i = 0; i < doc.pages.length; i++) t.push(await e.extractText(doc, [i]).toPromise()); return t; };
+    const wa = (await texts(ea, da)).map(words), wb = (await texts(eb, db)).map(words);
+    const list: PagePair[] = alignPages(wa, wb).map(([a, b]) => {
+      const parts = diffWords(a >= 0 ? wa[a] : [], b >= 0 ? wb[b] : []);
+      return { a, b, parts, changes: parts.filter(p => p.k !== 'same').length, visual: 0 };
+    });
+    for (const p of list) {
+      if (p.a < 0 || p.b < 0 || p.changes) continue;
+      const x = await renderer.pixels(ea, da, p.a, 0.5), y = await renderer.pixels(eb, db, p.b, 0.5);
       if (x.width !== y.width || x.height !== y.height) { p.visual = 1; continue; }
       let diff = 0; for (let k = 0; k < x.data.length; k += 16) if (Math.abs(x.data[k] - y.data[k]) + Math.abs(x.data[k + 1] - y.data[k + 1]) + Math.abs(x.data[k + 2] - y.data[k + 2]) > 60) diff++;
       p.visual = diff / (x.data.length / 16);
     }
+    return list;
   }));
   const changed = pairs.filter(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
   out.innerHTML = `<div class="cmpgrid"><nav class="cmplist" aria-label="Pages">${pairs.map((p, i) => `<button data-i="${i}" class="${p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0 ? 'chg' : ''}">${p.a < 0 ? `<b>Added</b> page ${p.b + 1}` : p.b < 0 ? `<b>Removed</b> page ${p.a + 1}` : `Page ${p.a + 1}${p.a !== p.b ? ` → ${p.b + 1}` : ''}`}<small>${p.a < 0 || p.b < 0 ? '' : p.changes ? `${p.changes} text change${p.changes === 1 ? '' : 's'}` : p.visual > 0.0005 ? 'Looks different' : 'Same'}</small></button>`).join('')}</nav>
@@ -175,14 +172,28 @@ function history(body: HTMLElement) {
     for (const r of revs) {
       const el = body.querySelector<HTMLImageElement>(`[data-thumb="${r.id}"]`);
       if (!el) return;
-      const url = await renderer.withDoc(r.bytes, async (e, doc) => {
-        const px = await renderer.pixels(e, doc, 0, 0.18);
-        const c = new OffscreenCanvas(px.width, px.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-        return keepUrl(URL.createObjectURL(await c.convertToBlob({ type: 'image/png' })), 'thumb');
-      }).catch(() => '');
+      const blob = await thumbOf(r.bytes).catch(() => null);
+      if (!el.isConnected) return;   // Time Machine was left: the rest are not drawn
+      const url = blob ? keepUrl(URL.createObjectURL(blob), 'thumb') : '';
       if (url) el.src = url;
     }
   })();
+}
+
+// a version's little picture is made once and kept with its bytes, so coming back to Time Machine does not
+// open every version in the page renderer again
+const thumbs = new WeakMap<Uint8Array, Promise<Blob>>();
+function thumbOf(bytes: Uint8Array): Promise<Blob> {
+  let p = thumbs.get(bytes);
+  if (!p) {
+    p = renderer.withDoc(bytes, async (e, doc) => {
+      const px = await renderer.pixels(e, doc, 0, 0.18);
+      const c = new OffscreenCanvas(px.width, px.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+      return c.convertToBlob({ type: 'image/png' });
+    });
+    thumbs.set(bytes, p); p.catch(() => thumbs.delete(bytes));
+  }
+  return p;
 }
 
 /** The toolbox's "Compare two PDFs" opens this tab. */

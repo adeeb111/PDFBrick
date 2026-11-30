@@ -193,9 +193,9 @@ export function unmountDraw() {
 
 async function loadBackground() {
   const id = docId(), rev = controller.current(id);
-  const key = `${id}#base`;
-  // Show the page without PDFBrick's earlier drawn art; the editable drawing sits on top.
-  const base = await withoutArt(rev.bytes);
+  // Show the page without PDFBrick's earlier drawn art; the editable drawing sits on top. A PDF with no art is the
+  // same file, so its own copy in the page renderer is used rather than a second one
+  const base = await withoutArt(rev.bytes), key = base === rev.bytes ? id : `${id}#base`;
   const l = await renderer.sync(key, rev.id, base);
   if (state.activeDoc !== id) return;
   const pg = l.doc.pages[pageIndex()];
@@ -246,16 +246,19 @@ function paint() {
     s += [[bb.left, bb.top], [bb.right, bb.top], [bb.left, bb.bottom], [bb.right, bb.bottom]]
       .map(([x, y], i) => `<rect class="handle" data-handle="${i}" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>`).join('');
   }
-  svg.innerHTML = s;
+  // a change somewhere else (another page or file, a panel field) leaves this page's picture as it is
+  if (s === shown && svg.childElementCount) return;
+  shown = s; svg.innerHTML = s;
 }
+let shown = '';
 
 // ---------------------------------------------------------------- pointer handling
 type Drag =
   | { k: 'move'; start: Pt; orig: DPage; moved: boolean }
   | { k: 'resize'; id: string; corner: number; bb: { left: number; right: number; top: number; bottom: number }; pic: boolean }
-  | { k: 'lasso'; pts: Pt[]; el: SVGPathElement }
+  | { k: 'lasso'; pts: Pt[]; el: SVGPolygonElement }
   | { k: 'marquee'; start: Pt; el: SVGRectElement }
-  | { k: 'ink'; pts: [number, number, number][]; el: SVGPathElement; timer: number; snapped: boolean }
+  | { k: 'ink'; pts: [number, number, number][]; el: SVGPolylineElement; timer: number; snapped: boolean }
   | { k: 'link'; from: DBox; start: Pt; el: SVGLineElement }
   | { k: 'erase' };
 let drag: Drag | null = null;
@@ -307,7 +310,9 @@ function wirePointer() {
       paint(); panel(); return;
     }
     if (t === 'lasso') {
-      const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      // a polygon whose point list grows by one per move: the outline is never rebuilt as a string
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      el.points.appendItem(point(pt.x, pt.y));
       el.setAttribute('class', 'marquee'); svg.append(el);
       ui.sel.clear();
       drag = { k: 'lasso', pts: [pt], el };
@@ -350,8 +355,9 @@ function wirePointer() {
     }
     if (t === 'erase') { drag = { k: 'erase' }; eraseAt(pt); return; }
     // pens
-    const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    el.setAttribute('class', 'live'); el.setAttribute('stroke', ui.color);
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    el.setAttribute('class', 'live'); el.setAttribute('fill', 'none'); el.setAttribute('stroke', ui.color);
+    el.points.appendItem(point(+pt.x.toFixed(1), +pt.y.toFixed(1)));
     el.setAttribute('stroke-width', String(t === 'hl' ? 12 : ui.width));
     if (t === 'hl') el.setAttribute('stroke-opacity', '0.35');
     svg.append(el);
@@ -387,8 +393,7 @@ function wirePointer() {
       livePreview(prev);
     } else if (drag.k === 'lasso') {
       drag.pts.push(pt);
-      const was = (drag.el.getAttribute('d') ?? '').replace(/ Z$/, '');
-      drag.el.setAttribute('d', `${drag.pts.length === 1 || !was ? `M${pt.x} ${pt.y}` : `${was} L${pt.x} ${pt.y}`} Z`);
+      drag.el.points.appendItem(point(pt.x, pt.y));
     } else if (drag.k === 'marquee') {
       const x = Math.min(pt.x, drag.start.x), y = Math.min(pt.y, drag.start.y);
       const m = drag;
@@ -401,9 +406,9 @@ function wirePointer() {
       const last = drag.pts[drag.pts.length - 1];
       if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 0.8) return;
       drag.pts.push([+pt.x.toFixed(1), +pt.y.toFixed(1), widthFor(e)]);
-      // the path grows by one point; it is not rebuilt from the whole stroke each time
+      // the line grows by one point; it is not rebuilt from the whole stroke each time
       const q = drag.pts[drag.pts.length - 1];
-      drag.el.setAttribute('d', `${drag.pts.length === 1 ? '' : drag.el.getAttribute('d') ?? ''}${drag.pts.length === 1 ? 'M' : ' L'}${q[0]} ${q[1]}`);
+      drag.el.points.appendItem(point(q[0], q[1]));
       // Hold still for half a second at the end: a rough box, circle or line becomes a real one.
       clearTimeout(drag.timer);
       if (ui.tool === 'pen') drag.timer = window.setTimeout(() => { if (drag?.k === 'ink') drag.snapped = trySnap(drag.pts); }, 500);
@@ -478,7 +483,7 @@ let previewFrame = 0;
 function livePreview(p: DPage) {
   livePage = p;
   if (previewFrame) return;
-  previewFrame = requestAnimationFrame(() => { previewFrame = 0; if (livePage) svg.innerHTML = toSvg(toPrims(livePage, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); });
+  previewFrame = requestAnimationFrame(() => { previewFrame = 0; if (livePage) { shown = ''; svg.innerHTML = toSvg(toPrims(livePage, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); } });
 }
 
 /** The page with the selection moved, for drawing during a drag: only the moved items are copied. */
@@ -516,6 +521,10 @@ function movedCopy(src: DPage, dx: number, dy: number): DPage {
   for (const v of p.covers ?? []) if (ui.sel.has(v.id)) { v.x += dx; v.y += dy; }
   return p;
 }
+
+/** One SVG point, for a live line's point list. */
+let pointer: SVGSVGElement | null = null;
+function point(x: number, y: number) { pointer ??= document.createElementNS('http://www.w3.org/2000/svg', 'svg'); const p = pointer.createSVGPoint(); p.x = x; p.y = y; return p; }
 
 function trySnap(pts: [number, number, number][]): boolean {
   const s = snapShape(pts, 18);

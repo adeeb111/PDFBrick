@@ -16,12 +16,18 @@ async function ocrOpen(canvas: HTMLCanvasElement): Promise<Ocr | null> {
     const worker = await createWorker(['eng'], 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
     return {
       async read(r) {
-        const opt = r ? { rectangle: { left: Math.round(r.x), top: Math.round(r.y), width: Math.round(r.w), height: Math.round(r.h) } } : {};
-        const res = await worker.recognize(canvas, opt as never, { blocks: true } as never);
+        // a close-up read sends only that part of the picture to the OCR worker, not the whole picture each time
+        let src: HTMLCanvasElement = canvas, dx = 0, dy = 0;
+        if (r) {
+          const x = Math.max(0, Math.round(r.x)), y = Math.max(0, Math.round(r.y)), w = Math.max(1, Math.min(canvas.width - x, Math.round(r.w))), h = Math.max(1, Math.min(canvas.height - y, Math.round(r.h)));
+          src = document.createElement('canvas'); src.width = w; src.height = h;
+          src.getContext('2d')!.drawImage(canvas, x, y, w, h, 0, 0, w, h); dx = x; dy = y;
+        }
+        const res = await worker.recognize(src, {} as never, { blocks: true } as never);
         const blocks = (res.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
         const out: CpWord[] = [];
         for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words)
-          if (w.text.trim() && w.confidence > (r ? 30 : 45)) out.push({ x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0, text: w.text });
+          if (w.text.trim() && w.confidence > (r ? 30 : 45)) out.push({ x: w.bbox.x0 + dx, y: w.bbox.y0 + dy, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0, text: w.text });
         return out;
       },
       done: () => worker.terminate().then(() => undefined),

@@ -77,6 +77,13 @@ export async function validatePdf(bytes: Uint8Array): Promise<number> {
   return n;
 }
 
+function sameBytes(a: Uint8Array, b: Uint8Array) {
+  if (a === b) return true;
+  if (a.byteLength !== b.byteLength) return false;
+  for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new OperationError(`${what} took longer than ${Math.round(ms / 1000)} s and was stopped.`)), ms);
@@ -223,7 +230,8 @@ export class DocumentController {
   async save(docId: string, writer: AtomicWriter, name?: string) {
     const d = this.get(docId);
     const rev = d.revisions[d.cursor];
-    await writer.writeAtomic(name ?? d.name, rev.bytes, validatePdf);
+    // the revision was checked when it was made, so a read-back that matches it byte for byte needs no second parse
+    await writer.writeAtomic(name ?? d.name, rev.bytes, async b => sameBytes(b, rev.bytes) ? 1 : validatePdf(b));
     d.savedRevisionId = rev.id;
     if (name) d.name = name;
     this.emit({ type: 'saved', docId });

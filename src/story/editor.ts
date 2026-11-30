@@ -117,6 +117,9 @@ async function paintThumb(c: HTMLCanvasElement, s: Scene) {
 async function paintStage(t = 0, s = cur()) {
   if (!el) return;
   const c = $<HTMLCanvasElement>('.st-canvas'), g = c.getContext('2d')!;
+  // drawn at the size it is shown (sharp on a high-density screen), not at the video's 720p/1080p, so playing is cheap
+  const w = Math.min(1280, Math.max(320, Math.round((c.clientWidth || 640) * Math.min(2, devicePixelRatio || 1)))), h = Math.round(w * 9 / 16);
+  if (c.width !== w) { c.width = w; c.height = h; }
   if (!s) { g.fillStyle = story.theme === 'dark' ? '#15171B' : '#FAF8F5'; g.fillRect(0, 0, c.width, c.height); return; }
   const img = s.src ? await bitmap(s.src).catch(() => undefined) : undefined;
   drawScene(g, s, c.width, c.height, story.theme, t, img);

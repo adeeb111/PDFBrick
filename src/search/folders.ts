@@ -35,11 +35,17 @@ async function drop(path: string) { const d = await db(); d.transaction(STORE, '
 async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
-async function pdfUnits(path: string, bytes: Uint8Array): Promise<Unit[]> {
+class Stopped extends Error {}
+/** A long PDF says how far it has got, and Stop works between its pages (a half-read file is not kept, so it is read again next time). */
+async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}): Promise<Unit[]> {
   const id = `index:${path}`;
   try {
-    const l = await renderer.sync(id, 1, bytes), out: Unit[] = [];
-    for (let i = 0; i < Math.min(l.doc.pages.length, 1000); i++) { const t = await renderer.pageText(id, i); if (t.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: t.replace(/\s+/g, ' ').slice(0, 20_000) }); }
+    const l = await renderer.sync(id, 1, bytes), out: Unit[] = [], n = Math.min(l.doc.pages.length, 1000);
+    for (let i = 0; i < n; i++) {
+      if (stop()) throw new Stopped();
+      if (n > 50 && i % 25 === 0) status(`Reading ${baseName(path)}… page ${i + 1} of ${n}`);
+      const t = await renderer.pageText(id, i); if (t.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: t.replace(/\s+/g, ' ').slice(0, 20_000) });
+    }
     // a longer PDF is indexed to page 1000, and that is said where it is found
     if (l.doc.pages.length > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${l.doc.pages.length} pages are in the index.` });
     return out;
@@ -62,10 +68,10 @@ async function update(status: (s: string) => void, stop: () => boolean) {
       if (old && old.modified === f.modified && old.size === f.size) continue;
       try {
         const buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
-        const units = /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf) : textUnits(f.path, buf);
+        const units = /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
         await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units });
         read++;
-      } catch { /* damaged or locked file: skipped, tried again next time */ }
+      } catch (e) { if (e instanceof Stopped) return; /* damaged or locked file: skipped, tried again next time */ }
       if (done % 5 === 0) status(`Reading files… ${done} of ${files.length} in ${baseName(folder)}`);
     }
   }

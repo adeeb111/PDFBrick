@@ -9,9 +9,12 @@ export const COLORS = {
 };
 
 const images = new Map<string, Promise<ImageBitmap>>();
-/** Decoded pictures, kept while the editor is open. */
+const KEEP = 24;
+/** Decoded pictures, the most recently used few kept while the editor is open (a long story does not hold every one). */
 export function bitmap(src: string): Promise<ImageBitmap> {
   let p = images.get(src);
+  if (p) { images.delete(src); images.set(src, p); }   // most recent last
+  else if (images.size >= KEEP) { const [old, q] = images.entries().next().value!; images.delete(old); void q.then(b => b.close()).catch(() => {}); }
   // a picture that fails to decode is tried again next time, not remembered as failed
   if (!p) { p = fetch(src).then(r => r.blob()).then(b => createImageBitmap(b)); images.set(src, p); p.catch(() => { if (images.get(src) === p) images.delete(src); }); }
   return p;

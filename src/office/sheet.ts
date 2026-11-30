@@ -37,12 +37,23 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     } catch (e) { toast(`${file.name} could not be read: ${(e as Error).message}`, 'bad'); return; }
   }
   let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
-  const undo: string[] = [], redo: string[] = [];
+  // each undo step is one text per sheet; a sheet that did not change shares the previous step's text, and the
+  // steps kept are capped by size as well as count, so a big workbook does not hold 100 full copies
+  const undo: string[][] = [], redo: string[][] = [];
+  const UNDO_CHARS = 48_000_000;
+  const sizeOf = (st: string[][]) => { let n = 0; const seen = new Set<string>(); for (const step of st) for (const t of step) if (!seen.has(t)) { seen.add(t); n += t.length; } return n; };
   const sheet = () => book[cur];
   const calc = new Calc({ raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text' });
-  const snap = () => JSON.stringify(book.map(s => ({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] })));
-  const restore = (j: string) => { book = (JSON.parse(j) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }[]).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
-  const commit = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true; };
+  const snap = (): string[] => {
+    const prev = undo.at(-1) ?? [];
+    return book.map((s, i) => { const t = JSON.stringify({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] }); return prev[i] === t ? prev[i] : prev.find(x => x === t) ?? t; });
+  };
+  const restore = (j: string[]) => { book = j.map(t => JSON.parse(t) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
+  let checks = 0;
+  const commit = () => {
+    undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true;
+    if (++checks % 5 === 0) while (undo.length > 2 && sizeOf(undo) > UNDO_CHARS) undo.shift();
+  };
   const width = (c: number) => sheet().colW.get(c) ?? DEF_W;
   // column left edges, added up once per redraw (each cell used to add up every column before it)
   let colXs: number[] = [];

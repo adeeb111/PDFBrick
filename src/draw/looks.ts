@@ -45,7 +45,10 @@ export async function drawLook(page: DPage, W: number, H: number, look: Look, sc
   await loadHand();
   // pictures are loaded first, so they are in the look
   const pics = new Map<string, HTMLImageElement>();
-  await Promise.all((page.pics ?? []).map(async q => { const im = new Image(); im.src = q.src; try { await im.decode(); pics.set(q.src, im); } catch { /* left out */ } }));
+  // each different picture once (a logo used ten times is decoded once), three at a time
+  const srcs = [...new Set((page.pics ?? []).map(q => q.src))];
+  const one = async (src: string) => { const im = new Image(); im.src = src; try { await im.decode(); pics.set(src, im); } catch { /* left out */ } };
+  for (let i = 0; i < srcs.length; i += 3) await Promise.all(srcs.slice(i, i + 3).map(one));
   const cv = document.createElement('canvas');
   cv.width = Math.round(W * scale); cv.height = Math.round(H * scale);
   const c = cv.getContext('2d')!;

@@ -22,8 +22,9 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   const say = (s: string) => { hud.textContent = s; hud.classList.add('on'); clearTimeout(hudTimer); hudTimer = window.setTimeout(() => hud.classList.remove('on'), 1600); };
 
   async function show() {
-    const my = ++token, rev = controller.current(o.docId), key = `${o.docId}#base`;
-    const doc = await renderer.sync(key, rev.id, await withoutArt(rev.bytes));
+    const my = ++token, rev = controller.current(o.docId), base = await withoutArt(rev.bytes);
+    const key = base === rev.bytes ? o.docId : `${o.docId}#base`;   // no drawn art: the file's own copy in the renderer
+    const doc = await renderer.sync(key, rev.id, base);
     const pg = doc.doc.pages[page];
     const W = pg.size.width, H = pg.size.height;
     const k = Math.min(innerWidth / W, innerHeight / H);
