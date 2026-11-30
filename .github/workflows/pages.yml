@@ -38,9 +38,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          # the newest published release that has PDFBrick-Setup.exe attached: a release whose build is still
+          # the newest published release (tester builds are pre-releases) that has PDFBrick-Setup.exe: one whose build is still
           # running has none yet, and pointing at it showed a 404
-          tag=$(gh api "repos/$REPO/releases" --jq '[.[] | select((.draft or .prerelease) | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe"))][0].tag_name // empty')
+          tag=$(gh api "repos/$REPO/releases" --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe"))][0].tag_name // empty')
           v=${tag#v}
           if [ -z "$v" ]; then v=$(node -p "require('./package.json').version"); fi
           echo "Download points at $v"
