@@ -34,6 +34,8 @@ const READBAR = `<div class="readbar" role="toolbar" aria-label="Reading">
   <label class="rpage">Page <input data-r="page" inputmode="numeric" aria-label="Page number" size="3"> <span class="rcount"></span></label>
   <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="Find in this file" aria-label="Find in this file" spellcheck="false"></label>
   <div class="spacer"></div>
+  <span class="rzoom" role="group" aria-label="Zoom"><button class="rbtn press" data-r="zout" aria-label="Zoom out" title="Zoom out (Ctrl+−)">${ICO('<path d="M5 12h14"/>')}</button><button class="rbtn press rz" data-r="zfit" title="Fit the page to the window">100%</button><button class="rbtn press" data-r="zin" aria-label="Zoom in" title="Zoom in (Ctrl++)">${ICO('<path d="M12 5v14M5 12h14"/>')}</button></span>
+  <button class="rbtn press" data-r="hand" aria-pressed="false" aria-label="Hand tool" title="Hand tool: drag the pages to move around (hold Space for a moment)">${ICO('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.6 15.4a1.5 1.5 0 0 1 2.2-2L8 14.6"/>')}</button>
   <button class="rbtn press" data-r="view" aria-haspopup="menu" title="Zoom, fit, one or two pages, page tint">${ICO('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>View</span>${CARET}</button>
   <span class="aloud"><button class="rbtn press" data-r="aloud" aria-pressed="false" title="Read the pages out loud with this computer's voices">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>')}<span>Read aloud</span></button></span>
   <button class="rbtn press" data-r="print" aria-label="Print" title="Print (Ctrl+P)">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
@@ -183,6 +185,7 @@ function setZoom(z: number) {
   state.zoom = Math.min(4, Math.max(0.25, Math.round(z * 100) / 100));
   shownKey = '';
   refresh('pages', 'status');
+  updateReadbar();
 }
 
 export function scrollToPage(i: number) {
@@ -432,6 +435,9 @@ function wireReadbar() {
     if (r === 'aloud') void import('../app/aloud').then(m => m.toggle(bar.querySelector<HTMLElement>('.aloud')!, scrollToPage));
     if (r === 'full') void import('../app/reader').then(m => m.toggleFullscreen());
     if (r === 'print') void import('../app/print').then(m => m.printActive());
+    if (r === 'zin' || r === 'zout') { setZoom(state.zoom * (r === 'zin' ? 1.2 : 1 / 1.2)); requestAnimationFrame(() => scrollToPage(state.currentPage)); }
+    if (r === 'zfit') fit('page');
+    if (r === 'hand') setHand(!hand);
     if (r === 'edit') void import('../app/aloud').then(m => { m.stop(); void import('../app/reader').then(x => x.stopReading('edit')); });
   });
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
@@ -449,12 +455,37 @@ function wireReadbar() {
     if (find.value === s.query && s.hits.length) gotoHit((s.active + (e.shiftKey ? s.hits.length - 1 : 1)) % s.hits.length);
     else { s.query = find.value; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
   });
-  if (!keysHooked) { keysHooked = true; addEventListener('keydown', pageKeys); }
+  if (!keysHooked) { keysHooked = true; addEventListener('keydown', pageKeys); addEventListener('keydown', spaceHand); addEventListener('keyup', spaceHand); }
   const viewer = $('.viewer', root)!;
+  // the hand tool: drag the pages to move around them, as in other PDF readers
+  viewer.addEventListener('pointerdown', e => {
+    if (!(hand || spaceHeld) || e.button !== 0) return;
+    e.preventDefault();
+    const x = e.clientX, y = e.clientY, l = viewer.scrollLeft, t = viewer.scrollTop;
+    viewer.setPointerCapture(e.pointerId); viewer.classList.add('grabbing');
+    const move = (m: PointerEvent) => { viewer.scrollLeft = l - (m.clientX - x); viewer.scrollTop = t - (m.clientY - y); };
+    const up = () => { viewer.classList.remove('grabbing'); viewer.removeEventListener('pointermove', move); viewer.removeEventListener('pointerup', up); viewer.removeEventListener('pointercancel', up); };
+    viewer.addEventListener('pointermove', move); viewer.addEventListener('pointerup', up); viewer.addEventListener('pointercancel', up);
+  });
   viewer.addEventListener('mouseup', () => setTimeout(selectionPop, 0));
   viewer.addEventListener('keyup', e => { if (e.shiftKey) selectionPop(); });
 }
 let keysHooked = false;
+let hand = false, spaceHeld = false;
+function setHand(on: boolean) {
+  hand = on;
+  root?.querySelector('.readbar [data-r="hand"]')?.setAttribute('aria-pressed', String(on));
+  root?.querySelector('.viewer')?.classList.toggle('handtool', hand || spaceHeld);
+}
+/** Holding Space turns the hand on for as long as it is held, as in other readers. */
+function spaceHand(e: KeyboardEvent) {
+  if (e.key !== ' ' || state.workspace !== 'home' || !reading()) return;
+  if ((e.target as HTMLElement).closest('input, textarea, select, button, [contenteditable="true"]')) return;
+  e.preventDefault();
+  const on = e.type === 'keydown';
+  if (on === spaceHeld) return;
+  spaceHeld = on; setHand(hand);
+}
 
 /** Page Down, Page Up, Home and End turn pages; the arrows too when the page fits across. */
 function pageKeys(e: KeyboardEvent) {
@@ -491,6 +522,7 @@ function updateReadbar() {
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
   if (document.activeElement !== page) page.value = String(state.currentPage + 1);
   bar.querySelector('.rcount')!.textContent = `of ${n}`;
+  bar.querySelector('.rz')!.textContent = `${Math.round(state.zoom * 100)}%`;
   bar.querySelector('.rside')!.textContent = { pages: 'Pages', contents: 'Contents', none: 'No sidebar' }[side];
   markCurrentSection();
 }

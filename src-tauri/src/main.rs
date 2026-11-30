@@ -24,6 +24,24 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // The window is made here, not in tauri.conf.json, so a file it was started with is known before the
+        // page draws: the app shows "Opening …" instead of flashing the start screen first.
+        .setup(|app| {
+            let names: Vec<String> = files::startup_paths()
+                .into_iter()
+                .filter(|a| !a.starts_with("--"))
+                .map(|p| p.rsplit(['\\', '/']).next().unwrap_or(&p).to_string())
+                .collect();
+            let script = format!("window.__PDFBRICK_OPENING__ = {};", serde_json::to_string(&names).unwrap_or_else(|_| "[]".into()));
+            tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
+                .title("PDFBrick")
+                .inner_size(1366.0, 768.0)
+                .min_inner_size(960.0, 600.0)
+                .center()
+                .initialization_script(&script)
+                .build()?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file])
         .run(tauri::generate_context!())
         .expect("PDFBrick failed to start");

@@ -2,7 +2,7 @@
 const p = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 
 export const icons = {
-  logo: `<svg class="logo" width="18" height="18" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="200" fill="#A6321F"/><path d="M240 152H600L784 336V872H240Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="72"><path d="M200 400H824M200 640H824M512 400V640"/></g><path d="M600 152V336H784Z" fill="#E8A08A"/></svg>`,
+  logo: `<svg class="logo" width="18" height="18" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M272 152H600L752 304V872H272Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="30"><path d="M240 316H784M240 470H784"/><path d="M488 128V316M392 316V470M632 316V470"/></g><path d="M600 152V304H752Z" fill="#E8A08A"/><rect x="176" y="560" width="672" height="250" rx="44" fill="#2A1410"/><g fill="none" stroke="#FBF3EA" stroke-width="46" stroke-linejoin="round" stroke-linecap="square"><path d="M292 755V615H352A42 42 0 0 1 352 699H292"/><path d="M462 615V755H498A70 70 0 0 0 498 615Z"/><path d="M652 755V615H742M652 688H727"/></g></svg>`,
   open: p('<path d="M3 7h6l2 2h10v10H3z"/>'),
   save: p('<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>'),
   merge: p('<path d="M8 3h8v6H8zM8 15h8v6H8z"/><path d="M12 9v6"/>'),

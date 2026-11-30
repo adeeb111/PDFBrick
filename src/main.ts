@@ -11,6 +11,9 @@ import { wireHints } from './ui/hint';
 
 document.documentElement.dataset.web = String(!('__TAURI_INTERNALS__' in window));
 applyPrefs(state.prefs);
+// started with a file (double-click, Open with): show that it is opening instead of the start screen
+const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
+if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));
 wireController();
 mountShell(document.getElementById('app')!);
 wireKeys();
