@@ -132,6 +132,24 @@
 .seg.mini button { padding: 3px 8px; font-size: 12px; }
 [data-g="save"] .primary { width: 100%; }
 @media (prefers-reduced-motion: reduce) { .rb, .sty { transition: none; } }
+/* a narrower window shows fewer styles in the gallery (every style stays under its arrow), so the ribbon fits without a
+   scrollbar on a laptop; the main button sits lower in the ribbon, so it does not cover its group's name */
+@media (max-width: 1540px) { .rgroup[data-g="styles"] .sty:nth-child(5) { display: none; } }
+@media (max-width: 1474px) { .rgroup[data-g="styles"] .sty:nth-child(4) { display: none; } }
+@media (max-width: 1408px) { .rgroup[data-g="styles"] .sty:nth-child(3) { display: none; } }
+@media (max-width: 1342px) { .rgroup[data-g="styles"] .sty:nth-child(2) { display: none; } }
+.rgroup .primary { height: 28px; padding: 0 14px; }
+/* the Edit ribbon, tighter (Adeeb 2026-11-30): 80 px instead of 98, scoped here so other toolbars keep their sizes */
+.wribbon { height: 80px; padding: 3px 8px 2px; }
+.wribbon .rgroup { gap: 2px; padding-bottom: 14px; }
+.wribbon .rb, .wribbon .combo { height: 26px; }
+.wribbon .rb { min-width: 26px; }
+.wribbon .rrow.big .tool { height: 50px; padding: 4px; }
+.wribbon .gallery { height: 50px; }
+.wribbon .sty { padding: 3px 6px; }
+.wribbon .rgroup .primary { height: 26px; }
+.wribbon .seg.mini { padding: 2px; }
+.wribbon .seg.mini button { height: 22px; padding: 0 8px; }
 
 /* popovers */
 .ws { position: relative; }
@@ -1084,6 +1102,33 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .printdlg .ptop { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .printdlg fieldset { border: 0; margin: 0 0 14px; padding: 0; display: grid; gap: 7px; min-width: 0; }
 .printdlg legend { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; padding: 0; }
+/* folding sections: the name, then a line of what it is set to; opens and closes at once (no motion) */
+.printdlg .pfold { margin: 0; border-bottom: 1px solid var(--line); }
+.printdlg .pfold:last-child { border-bottom: 0; }
+.printdlg .pfold > summary { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; cursor: pointer; list-style: none; user-select: none; }
+.printdlg .pfold > summary::-webkit-details-marker { display: none; }
+.printdlg .pfold > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 2px 2px 0; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); align-self: center; }
+.printdlg .pfold[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; }
+.printdlg .pfold > summary b { flex: none; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.printdlg .pfold > summary .psumm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.printdlg .pfold[open] > summary .psumm { visibility: hidden; }
+.printdlg .pfold > summary:hover b { color: var(--text); }
+.printdlg .pfbody { display: grid; gap: 6px; padding: 0 0 8px 14px; min-width: 0; }
+/* marks for the printout: one slim line above the preview */
+.printdlg .pmarkbar { display: flex; align-items: center; gap: 4px; margin: 0 0 4px; font-size: 12px; }
+.printdlg .pmlbl { color: var(--muted); margin-right: 4px; }
+.printdlg .pmtool { height: 24px; min-width: 24px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; display: inline-grid; place-items: center; }
+.printdlg .pmtool i { display: block; width: 14px; height: 10px; border-radius: 2px; }
+.printdlg .pmtool:hover { background: var(--hover); }
+.printdlg .pmtool[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.printdlg .pmarkbar .linkbtn { margin-left: 8px; font-size: 12px; }
+.printdlg .pmhint, .printdlg .pmcover { margin: 0 0 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.printdlg .psheet.marking { cursor: crosshair; }
+.printdlg .parea[data-kind="yellow"] { border-color: #C9A800; background: rgba(255, 228, 92, .45); }
+.printdlg .parea[data-kind="green"] { border-color: #3E9B30; background: rgba(155, 227, 139, .45); }
+.printdlg .parea[data-kind="pink"] { border-color: #C2477D; background: rgba(255, 158, 199, .45); }
+.printdlg .parea[data-kind="cover"] { border-color: #000; background: rgba(0, 0, 0, .6); }
+.printdlg .parea[data-kind="box"] { border-color: #CC1F1A; background: none; }
 .printdlg select { width: 100%; }
 .printdlg .chk input { width: auto; margin: 0; }
 .printdlg .chk { margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }

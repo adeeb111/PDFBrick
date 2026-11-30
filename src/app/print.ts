@@ -10,7 +10,7 @@ import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { isTauri } from './native';
-import { chosenPages, layoutSheets, paperUse, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper } from './print-layout';
+import { chosenPages, layoutSheets, paperUse, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
 import type { Finding } from '../print/doctor';
@@ -22,7 +22,7 @@ const MM = 72 / 25.4;
 const mm = (pt: number) => Math.round((pt / MM) * 10) / 10;
 
 function remembered(): Partial<PrintOpts> { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } }
-function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, skip: _k, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
+function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
 
 let busy = false;
 
@@ -88,7 +88,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     paperW: r.paperW ?? 612, paperH: r.paperH ?? 792, margin: r.margin ?? MARGIN, gutter: r.gutter ?? 0, overlap: r.overlap ?? 18, rightBind: r.rightBind ?? false, signature: r.signature ?? 0,
     cutGuides: r.cutGuides ?? false, borders: r.borders ?? false, tileLabels: r.tileLabels ?? true, assembly: r.assembly ?? true, ruler: r.ruler ?? true,
     header: '', footer: '', watermark: '', noteLines: r.noteLines ?? true, slideNumbers: r.slideNumbers ?? true, photo: r.photo ?? 'passport-us', photoFill: r.photoFill ?? true,
-    label: r.label ?? 'avery-5160', labelRun: r.labelRun ?? 'repeat', labelSkip: 0, scaleFrom: r.scaleFrom ?? 1, scaleTo: r.scaleTo ?? 1, area: null, skip: [],
+    label: r.label ?? 'avery-5160', labelRun: r.labelRun ?? 'repeat', labelSkip: 0, scaleFrom: r.scaleFrom ?? 1, scaleTo: r.scaleTo ?? 1, area: null, areaAll: false, paint: [], skip: [],
     quality: r.quality ?? 'normal', copies: 1, duplex: r.duplex ?? 'off', collate: r.collate ?? true, printer: r.printer ?? '',
   };
   const total = job.sizes.length;
@@ -105,26 +105,26 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     <div class="pmodes" role="radiogroup" aria-label="What to make">${MODES.map(([v, l]) => `<label><input type="radio" name="handling" value="${v}"${v === o.handling ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="pcols">
       <div class="popts">
-        ${native ? `<fieldset><legend>Printer</legend>
+        ${native ? `<details class="pfold" data-fold="printer"><summary><b>Printer</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="pline"><span>Printer</span><select name="printer" aria-label="Printer">${list!.map(p => opt(p.name, `${p.name}${p.isDefault ? ' (default)' : ''}`, p.name === o.printer)).join('')}</select></div>
           <div class="ptwo"><div class="pline"><span>Copies</span>${NUM('copies', 1, 1, 999, 1, '', 'Copies')}</div>${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Flip on long edge'], ['short', 'Flip on short edge']], 'Two-sided'))}</div>
           <div class="pflags">${CHK('collate', o.collate, 'Collate')}${CHK('gray', o.gray, 'Grayscale')}<span class="pcaps hint"></span></div>
-        </fieldset>` : `<fieldset><legend>Printing</legend>
+        </div></details>` : `<details class="pfold" data-fold="printer"><summary><b>Printing</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="ptwo">${LINE('Copies', NUM('copies', 1, 1, 999, 1, '', 'Copies'))}${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Long edge'], ['short', 'Short edge']], 'Two-sided'))}</div>
           <div class="pflags">${CHK('gray', o.gray, 'Grayscale')}</div>
           <p class="hint">Copies and two-sided count toward the estimate; set them again in the system print window.</p>
-        </fieldset>`}
-        <fieldset><legend>Pages</legend>
+        </div></details>`}
+        <details class="pfold" data-fold="pages"><summary><b>Pages</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="pwhich">
             <label class="chk"><input type="radio" name="which" value="current"> Current page (${job.current + 1})</label>
             <label class="chk"><input type="radio" name="which" value="all" checked> All ${total}</label>
             <div class="prow"><label class="chk"><input type="radio" name="which" value="custom"> Pages</label><div class="prange"><input name="range" placeholder="1-3, 5, 8-" autocomplete="off" spellcheck="false" aria-label="Pages to print"><span>/ ${total}</span></div></div>
           </div>
           <div class="ptwo">${LINE('Subset', SEL('subset', 'all', [['all', 'All in range'], ['odd', 'Odd only'], ['even', 'Even only']]))}<div class="pflags">${CHK('reverse', false, 'Reverse')}</div></div>
-          <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, 'Only part of the page')}<span class="hint parthint" hidden>Drag on the preview to choose it.</span><button type="button" class="linkbtn" data-area hidden>Choose again</button></div></div>
+          <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, 'Only part of the page')}<span class="hint parthint" hidden>Drag on the preview to choose it.</span><span class="ppartall" hidden>${CHK('partAll', !!o.areaAll, 'Same part of every page')}</span><button type="button" class="linkbtn" data-area hidden>Choose again</button></div></div>
           <p class="pskipped hint" hidden></p>
-        </fieldset>
-        <fieldset class="pmode"><legend>Layout</legend>
+        </div></details>
+        <details class="pfold pmode" data-fold="layout"><summary><b>Layout</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="ph" data-h="scale">
             <div class="pradios">${[['fit', 'Fit to the paper'], ['shrink', 'Shrink large pages only'], ['actual', 'Actual size'], ['custom', 'Custom scale']].map(([v, l]) => `<label class="chk"><input type="radio" name="sizing" value="${v}"${o.sizing === v ? ' checked' : ''}> ${l}</label>`).join('')}</div>
             ${LINE('Scale', NUM('scale', o.scale, 10, 400, 5, '%', 'Custom scale'))}
@@ -158,28 +158,29 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
             <div class="pflags">${CHK('ruler', o.ruler, 'Calibration ruler')}</div>
             <p class="hint">A drawing at 1:50 printed at 1:100 prints at half size. Turn off any "fit to page" in the printer's own settings.</p>
           </div>
-        </fieldset>
-        <fieldset><legend>Paper</legend>
+        </div></details>
+        <details class="pfold" data-fold="paper"><summary><b>Paper</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="ptwo">${LINE('Size', SEL('paper', o.paper, [['auto', 'Same as the pages'], ...Object.entries(PAPERS).map(([k, v]) => [k, v[0]] as [string, string]), ['custom', 'Custom…']]))}${LINE('Turn', SEL('orient', o.orient, [['auto', 'To suit each page'], ['portrait', 'Portrait'], ['landscape', 'Landscape']]))}</div>
           <div class="ptwo pcustom">${LINE('Width', NUM('paperW', mm(o.paperW!), 20, 2000, 1, 'mm', 'Paper width'))}${LINE('Height', NUM('paperH', mm(o.paperH!), 20, 5000, 1, 'mm', 'Paper height'))}</div>
           ${LINE('Margins', NUM('margin', mm(o.margin ?? MARGIN), 0, 50, 0.5, 'mm', 'Margins'))}
-        </fieldset>
-        <fieldset><legend>On the paper</legend>
+        </div></details>
+        <details class="pfold" data-fold="onpaper"><summary><b>On the paper</b><span class="psumm"></span></summary><div class="pfbody">
           ${LINE('Print', SEL('marks', o.marks ? 'yes' : 'no', [['yes', 'Document and markups'], ['no', 'Document only (form fields still print)']]))}
           <div class="pflags">${job.colored ? CHK('white', o.white, 'White paper (no page colour)') : ''}${CHK('cutGuides', o.cutGuides, 'Cutting guides')}${CHK('borders', o.borders, 'Borders')}</div>
           ${LINE('Header', `<input name="header" placeholder="Example: {file} · {date}" autocomplete="off">`)}
           ${LINE('Footer', `<input name="footer" placeholder="Example: Sheet {sheet} of {sheets}" autocomplete="off">`)}
           ${LINE('Watermark', `<input name="watermark" placeholder="Pick one or type your own" autocomplete="off">`)}
           <div class="pwm" role="group" aria-label="Ready-made watermarks">${MARKS.map(([t, c]) => `<button type="button" class="pwmchip press" data-wm="${t}" style="--wm:${c}" aria-pressed="false">${t.charAt(0) + t.slice(1).toLowerCase()}</button>`).join('')}</div>
-        </fieldset>
-        <fieldset><legend>Quality</legend>
+        </div></details>
+        <details class="pfold" data-fold="quality"><summary><b>Quality</b><span class="psumm"></span></summary><div class="pfbody">
           ${LINE('Quality', SEL('quality', o.quality!, [['draft', 'Draft'], ['normal', 'Normal'], ['high', 'High']]))}
           <p class="hint pqhint"></p>
-        </fieldset>
+        </div></details>
       </div>
       <div class="pside">
         <div class="pprev">
           <div class="pinfo"><span>Document <b class="pdoc"></b></span><span>Paper <b class="ppaper"></b></span></div>
+          <div class="pmarkbar" role="toolbar" aria-label="Marks for the printout"><span class="pmlbl">Mark</span><button type="button" class="pmtool press" data-tool="yellow" aria-pressed="false" title="Highlight (yellow)" aria-label="Highlight yellow"><i style="background:#FFE45C"></i></button><button type="button" class="pmtool press" data-tool="green" aria-pressed="false" title="Highlight (green)" aria-label="Highlight green"><i style="background:#9BE38B"></i></button><button type="button" class="pmtool press" data-tool="pink" aria-pressed="false" title="Highlight (pink)" aria-label="Highlight pink"><i style="background:#FF9EC7"></i></button><button type="button" class="pmtool press" data-tool="box" aria-pressed="false" title="Box around it">Box</button><button type="button" class="pmtool press" data-tool="cover" aria-pressed="false" title="Cover with black on the printout">Cover</button><button type="button" class="linkbtn" data-mundo hidden>Undo mark</button><button type="button" class="linkbtn" data-mclear hidden>Clear marks</button></div><p class="hint pmhint" hidden>Drag on the preview. Marks go on the printout only; the file is not changed.</p><p class="hint pmcover" hidden>Cover hides it on paper only; a saved PDF still has the text under it (Redact removes it).</p>
           <div class="pstage"><div class="psheet"><img alt=""><div class="parea" hidden></div></div><span class="pwait" hidden>Drawing…</span></div>
           <div class="pnav"><button type="button" class="iconbtn press" data-p="prev" aria-label="Previous sheet"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
             <span class="pcount" aria-live="polite"></span>
@@ -233,6 +234,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.copies = num('copies', 1, 1, 999); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
     if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); }
     if (!on('part') || !['scale', 'engineering'].includes(o.handling)) o.area = null;
+    o.areaAll = on('partAll');
   };
   /** Puts settings back into the controls (a preset, or a Print Doctor fix). */
   const write = (x: Partial<PrintOpts>) => {
@@ -240,9 +242,12 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       if (v === undefined) return;
       const els = form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[name="${n}"]`);
       els.forEach(e => {
+        const before = e instanceof HTMLInputElement && (e.type === 'radio' || e.type === 'checkbox') ? e.checked : e.value;
         if (e instanceof HTMLInputElement && e.type === 'radio') e.checked = e.value === String(v);
         else if (e instanceof HTMLInputElement && e.type === 'checkbox') e.checked = !!v;
         else e.value = String(v);
+        const after = e instanceof HTMLInputElement && (e.type === 'radio' || e.type === 'checkbox') ? e.checked : e.value;
+        if (before !== after) { const d = e.closest('details'); if (d) d.open = true; }
       });
     };
     set('handling', x.handling); set('sizing', x.sizing);
@@ -291,6 +296,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     const pick = on('part') && ['scale', 'engineering'].includes(o.handling);
     $('.parthint').hidden = !pick || !!o.area;
     $('[data-area]').hidden = !pick || !o.area;
+    $('.ppartall').hidden = !pick || !o.area;
     sheetEl.classList.toggle('picking', pick && !o.area);
   };
   const draw = async () => {
@@ -414,7 +420,27 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
 
   // ---------------------------------------------------------------- picking part of a page
   let dragFrom: { x: number; y: number } | null = null;
+  let tool: PaintKind | null = null;
+  const toolSync = () => {
+    wrap.querySelectorAll<HTMLElement>('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
+    sheetEl.classList.toggle('marking', !!tool); areaEl.dataset.kind = tool ?? '';
+    $('.pmhint').hidden = !tool; $('.pmcover').hidden = !(o.paint ?? []).some(m => m.kind === 'cover');
+    const n = o.paint?.length ?? 0; $('[data-mclear]').hidden = $('[data-mundo]').hidden = !n;
+    $('[data-mclear]').textContent = n > 1 ? `Clear ${n} marks` : 'Clear marks';
+  };
+  $('.pmarkbar').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
+    if (b.dataset.tool) tool = tool === b.dataset.tool ? null : b.dataset.tool as PaintKind;
+    if (b.hasAttribute('data-mundo')) { o.paint = (o.paint ?? []).slice(0, -1); update(); }
+    if (b.hasAttribute('data-mclear')) { o.paint = []; update(); }
+    toolSync();
+  });
   sheetEl.addEventListener('pointerdown', e => {
+    if (tool) {
+      const r = sheetEl.getBoundingClientRect(); dragFrom = { x: e.clientX - r.left, y: e.clientY - r.top };
+      sheetEl.setPointerCapture(e.pointerId); areaEl.hidden = false; Object.assign(areaEl.style, { left: `${dragFrom.x}px`, top: `${dragFrom.y}px`, width: '0', height: '0' });
+      return;
+    }
     if (!sheetEl.classList.contains('picking')) return;
     const r = sheetEl.getBoundingClientRect(); dragFrom = { x: e.clientX - r.left, y: e.clientY - r.top };
     sheetEl.setPointerCapture(e.pointerId); areaEl.hidden = false; Object.assign(areaEl.style, { left: `${dragFrom.x}px`, top: `${dragFrom.y}px`, width: '0', height: '0' });
@@ -426,6 +452,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   });
   sheetEl.addEventListener('pointerup', () => {
     if (!dragFrom) return;
+    if (tool) { dragFrom = null; areaEl.hidden = true; addMark(); return; }
     dragFrom = null; areaEl.hidden = true;
     const k = Number(sheetEl.dataset.k) || 1, c = sheets[at]?.cells[0];
     if (!c) return;
@@ -439,6 +466,19 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     update();
   });
   $('[data-area]').addEventListener('click', () => { o.area = null; update(); });
+  /** The dragged box becomes a mark on the page under it, as fractions of that page as it shows on the sheet. */
+  const addMark = () => {
+    const k = Number(sheetEl.dataset.k) || 1, sh = sheets[at]; if (!sh || !tool) return;
+    const X = parseFloat(areaEl.style.left) / k, Y = parseFloat(areaEl.style.top) / k, W = parseFloat(areaEl.style.width) / k, H = parseFloat(areaEl.style.height) / k;
+    if (W < 3 || H < 3) return;
+    const seen = (c: Cell) => c.clip ?? { x: c.x, y: c.y, w: c.w, h: c.h };
+    const c = sh.cells.find(c => { const v = seen(c); return X + W / 2 >= v.x && X + W / 2 <= v.x + v.w && Y + H / 2 >= v.y && Y + H / 2 <= v.y + v.h; });
+    if (!c) return;
+    const v = seen(c), x0 = Math.max(X, v.x), y0 = Math.max(Y, v.y), x1 = Math.min(X + W, v.x + v.w), y1 = Math.min(Y + H, v.y + v.h);
+    if (x1 - x0 < 2 || y1 - y0 < 2) return;
+    o.paint = [...(o.paint ?? []), { i: c.i, x: (x0 - c.x) / c.w, y: (y0 - c.y) / c.h, w: (x1 - x0) / c.w, h: (y1 - y0) / c.h, kind: tool }];
+    update();
+  };
 
   // ---------------------------------------------------------------- printer details and the queue
   const showCaps = () => {
@@ -458,6 +498,32 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   };
   wrap.querySelector('[data-queue]')?.addEventListener('click', () => { void showQueue(o.printer ?? ''); });
 
+  // ---------------------------------------------------------------- folding sections: a line of what each one is set to
+  const FOLDKEY = 'pdfbrick.print.fold';
+  const folds: Record<string, boolean> = (() => { try { return { printer: true, pages: true, layout: true, ...JSON.parse(localStorage.getItem(FOLDKEY) ?? '{}') }; } catch { return { printer: true, pages: true, layout: true }; } })();
+  wrap.querySelectorAll<HTMLDetailsElement>('details.pfold').forEach(d => {
+    d.open = !!folds[d.dataset.fold!];
+    d.addEventListener('toggle', () => { folds[d.dataset.fold!] = d.open; try { localStorage.setItem(FOLDKEY, JSON.stringify(folds)); } catch { /* not kept */ } });
+  });
+  const optText = (n: string) => { const e = field<HTMLSelectElement>(n); return e?.selectedOptions?.[0]?.textContent?.replace(/\s*\(default\)$/, '') ?? ''; };
+  const summarise = () => {
+    const say = (id: string, text: string) => { const e = wrap.querySelector(`details[data-fold="${id}"] .psumm`); if (e) e.textContent = text; };
+    const copies = `${o.copies} ${o.copies === 1 ? 'copy' : 'copies'}`, two = o.duplex === 'off' ? 'one-sided' : 'two-sided';
+    say('printer', [native ? optText('printer') : '', copies, two, o.gray ? 'grayscale' : ''].filter(Boolean).join(' · '));
+    const which = o.which === 'current' ? `Page ${job.current + 1}` : o.which === 'custom' && o.range.trim() ? `Pages ${o.range.trim()}` : `All ${total}`;
+    say('pages', [o.area ? (o.areaAll ? 'Part of every page' : `Part of page ${job.current + 1}`) : which, o.subset !== 'all' && !o.area ? `${o.subset} only` : '', o.reverse ? 'reversed' : ''].filter(Boolean).join(' · '));
+    const lay: Record<string, string> = {
+      scale: optText('sizing') || ({ fit: 'Fit to the paper', shrink: 'Shrink large pages only', actual: 'Actual size', custom: `${o.scale}%` }[o.sizing] ?? ''),
+      multi: `${o.perSheet} a sheet`, booklet: o.signature ? `Signatures of ${o.signature} sheets` : 'One folded stack',
+      tile: `${o.scale}% poster`, handout: `${o.perSheet} a sheet`, photo: optText('photo'), labels: optText('label'), engineering: `1:${o.scaleFrom} printed at 1:${o.scaleTo}`,
+    };
+    say('layout', lay[o.handling] ?? '');
+    say('paper', [o.handling === 'labels' ? 'From the label sheet' : optText('paper'), o.orient === 'auto' ? '' : optText('orient'), `${mm(o.margin ?? MARGIN)} mm margins`].filter(Boolean).join(' · '));
+    const added = [(o.watermark ?? '').trim() ? `Watermark ${(o.watermark ?? '').trim()}` : '', (o.header ?? '').trim() ? 'header' : '', (o.footer ?? '').trim() ? 'footer' : '', o.cutGuides ? 'cutting guides' : '', o.borders ? 'borders' : '', !o.marks ? 'document only' : '', o.white ? 'white paper' : ''].filter(Boolean);
+    say('onpaper', added.length ? added.join(' · ') : 'Nothing added');
+    say('quality', optText('quality'));
+  };
+
   // ---------------------------------------------------------------- update everything from the controls
   let checkTimer = 0, estTimer = 0;
   const update = () => {
@@ -466,7 +532,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     field<HTMLSelectElement>('subset')!.disabled = o.which === 'current';
     field<HTMLInputElement>('scale')!.disabled = o.sizing !== 'custom';
     $('.pcustom').hidden = o.paper !== 'custom';
-    $<HTMLFieldSetElement>('.pmode').hidden = false;
+    $('.pmode').hidden = false;
     wrap.querySelectorAll<HTMLElement>('.ph').forEach(p => { p.hidden = !p.dataset.h!.split(' ').includes(o.handling); });
     // labels bring their own paper; photos and posters choose theirs
     field<HTMLSelectElement>('paper')!.disabled = o.handling === 'labels';
@@ -482,7 +548,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     $('.pdoc').textContent = first ? inches(first) : '';
     const use = paperUse(sheets.length, o);
     ($('[data-go]') as HTMLButtonElement).textContent = sheets.length ? `Print ${use.paper} sheet${use.paper === 1 ? '' : 's'}` : 'Print';
-    showCaps(); qualityHint();
+    showCaps(); qualityHint(); summarise(); toolSync();
     void draw();
     clearTimeout(estTimer); estTimer = window.setTimeout(() => void showEstimate(), 500);
   };

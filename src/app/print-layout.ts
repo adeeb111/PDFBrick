@@ -37,6 +37,10 @@ export interface PrintOpts {
   scaleFrom?: number; scaleTo?: number;
   /** part of one page only (page points, top left), set by dragging on the preview */
   area?: { x: number; y: number; w: number; h: number } | null;
+  /** the chosen area from every page, not only the current one (statements: the same box on each page) */
+  areaAll?: boolean;
+  /** marks for the printout only (highlights, covers, boxes), drawn on the print copy; the file is not changed */
+  paint?: Paint[];
   /** pages left out of this printout (Print Doctor's blank pages) */
   skip?: number[];
   quality?: Quality; copies?: number; duplex?: Duplex; collate?: boolean; printer?: string;
@@ -78,6 +82,11 @@ const GRID: Record<number, [number, number]> = { 1: [1, 1], 2: [2, 1], 3: [3, 1]
 const GAP = 12;
 export const MARGIN = 18; /* a quarter inch: most printers cannot print to the very edge */
 
+/** A mark for the printout. Where it sits is kept as fractions of the page as it shows (turned, top left), so it
+ *  follows the page into any layout: several a sheet, a booklet, a poster. */
+export interface Paint { i: number; x: number; y: number; w: number; h: number; kind: PaintKind }
+export type PaintKind = 'yellow' | 'green' | 'pink' | 'cover' | 'box';
+
 /** One page placed on a sheet. clip: only this part of the sheet shows the page (tiles, a chosen area). */
 export interface Cell { i: number; x: number; y: number; w: number; h: number; clip?: { x: number; y: number; w: number; h: number } }
 /** What a sheet carries besides its pages: tile position, lines for notes, a label for the slide, an assembly map. */
@@ -90,11 +99,11 @@ export const paperSize = (o: PrintOpts, fallback: { w: number; h: number }): [nu
 /** The page indexes to print, in order. Throws with a plain message for a range that is not in the file. */
 export function chosenPages(o: PrintOpts, total: number, current: number): number[] {
   let list: number[];
-  if (o.which === 'current' || o.area) list = [Math.min(total - 1, Math.max(0, current))];
+  if (o.which === 'current' || (o.area && !o.areaAll)) list = [Math.min(total - 1, Math.max(0, current))];
   else if (o.which === 'custom') list = o.range.trim() ? parsePages(o.range, total) : [...Array(total).keys()];
   else list = [...Array(total).keys()];
   // odd and even are the page numbers people see (page 1 is odd)
-  if (o.which !== 'current' && !o.area && o.subset !== 'all') list = list.filter(i => (i % 2 === 0) === (o.subset === 'odd'));
+  if (o.which !== 'current' && !(o.area && !o.areaAll) && o.subset !== 'all') list = list.filter(i => (i % 2 === 0) === (o.subset === 'odd'));
   if (o.skip?.length) { const s = new Set(o.skip); list = list.filter(i => !s.has(i)); }
   if (!list.length) throw new Error('No pages are left to print with these choices.');
   return o.reverse ? list.reverse() : list;
@@ -120,7 +129,10 @@ function single(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
   const sheets: Sheet[] = [];
   for (const i of pages) {
     // a chosen area prints as if it were the whole page
-    const a = o.area && pages.length === 1 ? o.area : null;
+    // on every page, the area is kept inside each page (pages of another size are cut to fit)
+    const A = o.area && (pages.length === 1 || o.areaAll) ? o.area : null;
+    const a = A ? { x: Math.min(A.x, sizes[i].w - 9), y: Math.min(A.y, sizes[i].h - 9), w: 0, h: 0 } : null;
+    if (a && A) { a.w = Math.min(A.w, sizes[i].w - a.x); a.h = Math.min(A.h, sizes[i].h - a.y); }
     const p = a ? { w: a.w, h: a.h } : sizes[i];
     const land = o.orient === 'auto' ? p.w > p.h : o.orient === 'landscape';
     const [W, H] = turn(...paperSize(o, sizes[i]), land);
