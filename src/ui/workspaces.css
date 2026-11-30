@@ -1004,8 +1004,8 @@ html:fullscreen[data-reading] .titlebar, html:fullscreen[data-reading] .status {
 .readbar .rbtn:hover { background: var(--hover); }
 .readbar .rbtn[aria-pressed="true"] { background: var(--accent-tint, var(--hover)); color: var(--accent-text); }
 .readbar .rbtn .ico { width: 18px; height: 18px; }
-.readbar .rpage { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; margin-left: 4px; }
-.readbar .rpage input { width: 44px; height: 28px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+.readbar .readpage { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; margin-left: 4px; }
+.readbar .readpage input { width: 44px; height: 28px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
 .readbar .rzoom { display: inline-flex; align-items: center; gap: 0; margin-left: 4px; }
 .readbar .rz { min-width: 44px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .readbar .rsearch { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; margin-left: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-width: 180px; }

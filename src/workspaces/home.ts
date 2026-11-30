@@ -32,7 +32,7 @@ const BOOK = ICO('<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c
 const CARET = '<svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const READBAR = `<div class="readbar" role="toolbar" aria-label="Reading">
   <button class="rbtn press" data-r="side" aria-haspopup="menu" title="Pages, contents or nothing at the side">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>')}<span class="rside">Pages</span>${CARET}</button>
-  <label class="rpage">Page <input data-r="page" inputmode="numeric" aria-label="Page number" size="3"> <span class="rcount"></span></label>
+  <label class="readpage">Page <input data-r="page" inputmode="numeric" aria-label="Page number" size="3"> <span class="rcount"></span></label>
   <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="Find in this file" aria-label="Find in this file" spellcheck="false"></label>
   <div class="spacer"></div>
   <span class="rzoom" role="group" aria-label="Zoom"><button class="rbtn press" data-r="zout" aria-label="Zoom out" title="Zoom out (Ctrl+−)">${ICO('<path d="M5 12h14"/>')}</button><button class="rbtn press rz" data-r="zfit" title="Fit the page to the window">100%</button><button class="rbtn press" data-r="zin" aria-label="Zoom in" title="Zoom in (Ctrl++)">${ICO('<path d="M12 5v14M5 12h14"/>')}</button></span>
