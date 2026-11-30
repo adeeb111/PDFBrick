@@ -7,6 +7,7 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 ### Fixed
 - Questions wait for the answer again: in the desktop app the confirmations (closing a file with unsaved changes, Redact, Remove pages, Reverse page order, opening a link in a PDF, clearing saved data and the rest) went ahead without waiting for OK or Cancel. They are now asked in PDFBrick's own window, and a test keeps the browser's confirm, prompt and alert out of the code
 - Closing the window with unsaved changes asks first (it closed at once), and a reload (F5) no longer freezes the window; crash recovery offers the files back
+- Saving works where a filtering proxy (AdGuard and the like) blocks the app's internal channel: Save, and results written to watched folders, failed with "No file was sent"
 - Typing a name or note (chart title, sheet name, print settings, passage note, a book's collections) works again
 
 ## 0.6.1 (2026-11-30)

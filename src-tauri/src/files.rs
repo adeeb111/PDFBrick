@@ -262,15 +262,30 @@ pub fn open_link(url: String) -> Result<(), String> {
     opened.map(|_| ()).map_err(|e| format!("The browser could not be opened: {e}"))
 }
 
-/// The PDF bytes and the target path of a save, sent as a raw body with the path in a header (no number arrays).
-fn pdf_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
-    let InvokeBody::Raw(bytes) = request.body() else { return Err("No file was sent.".into()) };
+/// The PDF bytes of a save, with the path in a header.
+/// The bytes a command was sent. Usually raw; but when the page cannot use Tauri's fast channel (a filtering proxy
+/// such as AdGuard blocks it) Tauri falls back to postMessage and sends them as a JSON list of numbers. Taking only
+/// raw bytes made Save fail there with "No file was sent".
+pub(crate) fn body_bytes(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    match request.body() {
+        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        InvokeBody::Json(serde_json::Value::Array(list)) if !list.is_empty() => list
+            .iter()
+            .map(|v| v.as_u64().filter(|n| *n <= 255).map(|n| n as u8))
+            .collect::<Option<Vec<u8>>>()
+            .ok_or_else(|| "What was sent is not a file.".to_string()),
+        _ => Err("No file was sent.".into()),
+    }
+}
+
+pub(crate) fn pdf_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let bytes = body_bytes(request)?;
     // a PDF starts %PDF- and ends with %%EOF (allowing trailing whitespace); anything else is never written
     let tail = &bytes[bytes.len().saturating_sub(1024)..];
     if !bytes.starts_with(b"%PDF-") || !tail.windows(5).any(|w| w == b"%%EOF") {
         return Err("What would be written is not a complete PDF, so nothing was saved.".into());
     }
-    Ok(bytes.clone())
+    Ok(bytes)
 }
 
 fn header_path(request: &Request<'_>) -> Result<PathBuf, String> {

@@ -9,6 +9,8 @@ code-signed yet: choose More info, then Run anyway.
   saved data in Settings and the other confirmations. Each now waits for OK or Cancel, in PDFBrick's own window.
 - Closing PDFBrick with unsaved changes asks first (it closed at once), and reloading the window (F5) no longer
   freezes it; the unsaved files are offered back when it starts
+- Saving works on computers where a filter such as AdGuard blocks the app's internal channel: Save stopped with
+  "No file was sent" and the file stayed as it was
 - Typing a name or note (a chart title, a sheet name, print settings, a passage note, a book's collections) works again
 
 Everything in 0.6.0 and 0.6.1 is included: see their release notes.
