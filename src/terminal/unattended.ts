@@ -188,7 +188,7 @@ export async function runUnattended(toolId: string, docId: string | null, o: Opt
   }
   const r: Result = { outputs: [], changed: false, failed: false };
   const before = docId ? controller.current(docId).id : null;
-  parse.unattendedAnswers({ yes: o.yes, say: q => o.say(`asked: ${q.replace(/\s+/g, ' ')} ${o.yes ? '→ yes' : '→ no (add --yes to go ahead)'}`), no: () => { r.failed = !o.yes; } });
+  parse.unattendedAnswers({ yes: o.yes, say: q => o.say(`asked: ${q.replace(/\s+/g, ' ')} Answered ${o.yes ? 'yes' : 'no (add --yes to go ahead)'}.`), no: () => { r.failed = !o.yes; } });
   try { await (await def.load()).run(context(docId, o, r)); }
   finally { parse.unattendedAnswers(null); }
   r.changed = !!docId && controller.current(docId).id !== before;
