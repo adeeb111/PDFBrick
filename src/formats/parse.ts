@@ -56,7 +56,15 @@ function icsEnd(start: Prop | undefined, dur: Prop | undefined): string {
   const d = dur && /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(dur.value.trim());
   if (!m || !d) return '';
   const ms = ((Number(d[2] ?? 0) * 7 + Number(d[3] ?? 0)) * 86400 + Number(d[4] ?? 0) * 3600 + Number(d[5] ?? 0) * 60 + Number(d[6] ?? 0)) * 1000 * (d[1] === '-' ? -1 : 1);
-  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) + ms), p2 = (n: number) => String(n).padStart(2, '0');
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  // a floating time (no Z, no time zone) is this computer's clock time: days are added on the calendar and hours as
+  // real time, so an event across a daylight-saving change ends at the right clock time
+  if (m[4] && !m[7] && !start!.params.TZID) {
+    const sign = d[1] === '-' ? -1 : 1, days = (Number(d[2] ?? 0) * 7 + Number(d[3] ?? 0)) * sign, exact = (Number(d[4] ?? 0) * 3600 + Number(d[5] ?? 0) * 60 + Number(d[6] ?? 0)) * 1000 * sign;
+    const l = new Date(+m[1], +m[2] - 1, +m[3] + days, +m[4], +(m[5] ?? 0), +(m[6] ?? 0)), e = new Date(l.getTime() + exact);
+    return icsDate({ ...start!, value: `${e.getFullYear()}${p2(e.getMonth() + 1)}${p2(e.getDate())}T${p2(e.getHours())}${p2(e.getMinutes())}${p2(e.getSeconds())}` });
+  }
+  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) + ms);
   const v = `${t.getUTCFullYear()}${p2(t.getUTCMonth() + 1)}${p2(t.getUTCDate())}${m[4] ? `T${p2(t.getUTCHours())}${p2(t.getUTCMinutes())}${p2(t.getUTCSeconds())}${m[7] ?? ''}` : ''}`;
   return icsDate({ ...start!, value: v });
 }
@@ -112,18 +120,22 @@ export function qifAmount(v: string): string {
 }
 export function qifRows(text: string): Rows {
   const out: Rows = [];
-  let cur: Record<string, string> = {}, header = '';
+  let cur: Record<string, string> = {}, header = '', splits: { cat: string; amt: string; memo: string }[] = [];
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     const l = raw.trimEnd();
     if (!l) continue;
     // !Account (and !Option, !Clear) blocks describe the account, not a transaction; !Type: starts the transactions
     if (l.startsWith('!')) { header = l.toLowerCase(); cur = {}; continue; }
     const meta = header.startsWith('!account') || header.startsWith('!option') || header.startsWith('!clear') || /^!type:(cat|class|memorized|security|prices)/.test(header);
-    if (l === '^') { if (!meta && Object.keys(cur).length) out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', qifAmount(cur.T ?? cur.U ?? ''), cur.L ?? '', cur.M ?? '', cur.N ?? '']); cur = {}; continue; }
-    const k = l[0];
-    if (!(k in cur)) cur[k] = l.slice(1).trim();
+    if (l === '^') { if (!meta && Object.keys(cur).length) out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', qifAmount(cur.T ?? cur.U ?? ''), cur.L ?? '', cur.M ?? '', cur.N ?? '', splits.map(x => `${x.cat || '(no category)'} ${qifAmount(x.amt)}${x.memo ? ` (${x.memo})` : ''}`).join('; ')]); cur = {}; splits = []; continue; }
+    const k = l[0], v = l.slice(1).trim();
+    // a split transaction repeats S (category), $ (amount) and E (memo) once per part: every part is kept
+    if (k === 'S') { splits.push({ cat: v, amt: '', memo: '' }); continue; }
+    if (k === '$' && splits.length) { splits[splits.length - 1].amt = v; continue; }
+    if (k === 'E' && splits.length) { splits[splits.length - 1].memo = v; continue; }
+    if (!(k in cur)) cur[k] = v;
   }
-  return [['Date', 'Payee', 'Amount', 'Category', 'Memo', 'Number'], ...out];
+  return [['Date', 'Payee', 'Amount', 'Category', 'Memo', 'Number', 'Split into'], ...out];
 }
 
 // ---------------------------------------------------------------- references: BibTeX and RIS
@@ -222,8 +234,11 @@ export function fastaRows(text: string): Rows {
   let head: string | null = null, seq = '';
   const flush = () => {
     if (head === null) return;
-    const s = seq.toUpperCase(), len = s.length, nuc = len > 0 && /^[ACGTUN]+$/.test(s);
-    const gc = nuc ? ((s.match(/[GC]/g)?.length ?? 0) / len * 100).toFixed(1) : '';
+    // GC % of the bases that are known to be G/C or A/T/U (S is G or C, W is A or T); N and other ambiguity codes are
+    // left out of the count, so they do not water it down
+    const s = seq.toUpperCase(), len = s.length, nuc = len > 0 && /^[ACGTUNRYSWKMBDHV-]+$/.test(s);
+    const known = s.match(/[ACGTUSW]/g)?.length ?? 0;
+    const gc = nuc && known ? ((s.match(/[GCS]/g)?.length ?? 0) / known * 100).toFixed(1) : '';
     const [id, ...desc] = head.split(/\s+/);
     out.push([id, desc.join(' '), String(len), gc, s.slice(0, 30) + (len > 30 ? '…' : '')]);
   };
@@ -260,7 +275,7 @@ export function subtitles(text: string): Cue[] {
 // ---------------------------------------------------------------- maps: GPX, KML and GeoJSON
 export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [number, number, number?][]; /** an area's holes (a lake in a park) */ holes?: [number, number, number?][][] }  // lon, lat, elevation
 /** A real position: two numbers, and a latitude on the globe. null, text and 95° north are not places. */
-const placeOk = (x: [unknown, unknown, unknown?]) => typeof x[0] === 'number' && typeof x[1] === 'number' && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[1]) <= 90;
+const placeOk = (x: [unknown, unknown, unknown?]) => typeof x[0] === 'number' && typeof x[1] === 'number' && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[1]) <= 90 && Math.abs(x[0]) <= 180;
 /** Points left out of the last map read because they were not real places; the shapes keep their other points. */
 export let badPoints = 0;
 const keepGood = <T extends [unknown, unknown, unknown?]>(pts: T[]) => { const ok = pts.filter(placeOk); badPoints += pts.length - ok.length; return ok; };
@@ -305,8 +320,9 @@ export function geojson(text: string): Shape[] {
     else if (g.type === 'MultiPoint') c.forEach((x: number[]) => out.push({ name, kind: 'point', pts: [p(x)] }));
     else if (g.type === 'LineString') out.push({ name, kind: 'line', pts: c.map(p) });
     else if (g.type === 'MultiLineString') c.forEach((l: number[][]) => out.push({ name, kind: 'line', pts: l.map(p) }));
-    else if (g.type === 'Polygon') out.push({ name, kind: 'area', pts: c[0].map(p), holes: c.slice(1).map((r: number[][]) => r.map(p)) });
-    else if (g.type === 'MultiPolygon') c.forEach((pg: number[][][]) => out.push({ name, kind: 'area', pts: pg[0].map(p), holes: pg.slice(1).map(r => r.map(p)) }));
+    // an empty polygon (no rings) is skipped, never the end of the whole file
+    else if (g.type === 'Polygon') { if (Array.isArray(c?.[0])) out.push({ name, kind: 'area', pts: c[0].map(p), holes: c.slice(1).map((r: number[][]) => r.map(p)) }); }
+    else if (g.type === 'MultiPolygon') c.forEach((pg: number[][][]) => { if (Array.isArray(pg?.[0])) out.push({ name, kind: 'area', pts: pg[0].map(p), holes: pg.slice(1).map(r => r.map(p)) }); });
     else if (g.type === 'GeometryCollection') (g.geometries as typeof g[]).forEach(x => add(x, name));
   };
   const j = JSON.parse(text); badPoints = 0;

@@ -9,7 +9,8 @@ export interface DxfInfo { page: DPage; w: number; h: number; layers: string[]; 
 
 // AutoCAD colour index: the first few named colours, and gray for the rest; 7 (white/black) is drawn dark
 const ACI: Record<number, string> = { 1: '#D62828', 2: '#C9A100', 3: '#2E9E44', 4: '#139EA8', 5: '#1F5FD6', 6: '#B03AA8', 7: '#16181D', 8: '#6B7280', 9: '#9CA3AF' };
-const UNITS: Record<number, string> = { 1: 'inches', 2: 'feet', 4: 'millimetres', 5: 'centimetres', 6: 'metres' };
+// every unit code AutoCAD defines for $INSUNITS (0 is unitless)
+const UNITS: Record<number, string> = { 1: 'inches', 2: 'feet', 3: 'miles', 4: 'millimetres', 5: 'centimetres', 6: 'metres', 7: 'kilometres', 8: 'microinches', 9: 'mils', 10: 'yards', 11: 'ångströms', 12: 'nanometres', 13: 'microns', 14: 'decimetres', 15: 'decametres', 16: 'hectometres', 17: 'gigametres', 18: 'astronomical units', 19: 'light years', 20: 'parsecs', 21: 'US survey feet', 22: 'US survey inches', 23: 'US survey yards', 24: 'US survey miles' };
 
 function pairs(t: string): Pair[] {
   const L = t.replace(/^﻿/, '').split(/\r?\n/), out: Pair[] = [];

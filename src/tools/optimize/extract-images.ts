@@ -9,13 +9,13 @@ export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const doc = await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false });
   const files: { name: string; bytes: Uint8Array }[] = [];
-  let skipped = 0, n = 0;
+  let skipped = 0, n = 0, tiny = 0;
   for (const [, obj] of doc.context.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
     const d = obj.dict, W = (d.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber?.() ?? 0, H = (d.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
     // a picture without a size is damaged: skipped and counted, never the end of the whole export
     if (!(W > 0 && H > 0 && Number.isInteger(W) && Number.isInteger(H))) { skipped++; continue; }
-    if (W * H < 64 * 64) continue; // tiny bits of decoration
+    if (W * H < 64 * 64) { tiny++; continue; } // tiny bits of decoration: counted and said
     const f = d.get(PDFName.of('Filter'))?.toString();
     const name = `${baseName(ctx.docName())}-image${String(++n).padStart(3, '0')}`;
     if (f === '/DCTDecode') { files.push({ name: `${name}.jpg`, bytes: obj.contents }); continue; }
@@ -42,7 +42,8 @@ export async function run(ctx: ToolContext) {
       files.push({ name: `${name}.png`, bytes: new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()) });
     } catch { skipped++; }
   }
-  if (!files.length) { ctx.toast(skipped ? `Found ${skipped} picture${skipped === 1 ? '' : 's'} in formats PDFBrick can't export yet. PDF to images saves whole pages instead.` : 'No pictures in this file.'); return; }
+  const small = tiny ? ` ${tiny} very small picture${tiny === 1 ? '' : 's'} (under 64 × 64 pixels, such as icons) ${tiny === 1 ? 'was' : 'were'} left out.` : '';
+  if (!files.length) { ctx.toast(skipped ? `Found ${skipped} picture${skipped === 1 ? '' : 's'} in formats PDFBrick can't export yet. PDF to images saves whole pages instead.${small}` : tiny ? `Only very small pictures here: ${tiny} under 64 × 64 pixels (such as icons), which are not saved.` : 'No pictures in this file.'); return; }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);
-  ctx.toast(`Saved ${files.length} picture${files.length === 1 ? '' : 's'}${skipped ? `; ${skipped} in unusual formats were skipped` : ''}.`);
+  ctx.toast(`Saved ${files.length} picture${files.length === 1 ? '' : 's'}${skipped ? `; ${skipped} in unusual formats were skipped` : ''}.${small}`);
 }

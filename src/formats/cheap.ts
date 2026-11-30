@@ -158,10 +158,12 @@ export function readGedcom(src: string): { people: Person[]; families: Family[];
 export function gedcomRows(g: ReturnType<typeof readGedcom>): { people: string[][]; families: string[][] } {
   const name = new Map(g.people.map(p => [p.id, p.name || p.id]));
   const fam = new Map(g.families.map(f => [f.id, f]));
-  const people = [['ID', 'Name', 'Sex', 'Born', 'Birthplace', 'Died', 'Father', 'Mother', 'Spouses'], ...g.people.map(p => {
+  const people = [['ID', 'Name', 'Sex', 'Born', 'Birthplace', 'Died', 'Father', 'Mother', 'Spouses', 'Also a child in'], ...g.people.map(p => {
     const f = fam.get(p.famc[0] ?? '');
     const spouses = p.fams.map(id => fam.get(id)).map(x => (x ? (x.husb === p.id ? x.wife : x.husb) : '')).filter(Boolean).map(id => name.get(id) ?? id);
-    return [p.id.replace(/@/g, ''), p.name, p.sex, p.born, p.place, p.died, f?.husb ? name.get(f.husb) ?? '' : '', f?.wife ? name.get(f.wife) ?? '' : '', spouses.join('; ')];
+    // a second family (adoptive, step) is named, not dropped
+    const others = p.famc.slice(1).map(id => fam.get(id)).filter(Boolean).map(x => `${x!.id.replace(/@/g, '')} (${[x!.husb, x!.wife].filter(Boolean).map(id => name.get(id) ?? id).join(' and ') || 'no parents named'})`);
+    return [p.id.replace(/@/g, ''), p.name, p.sex, p.born, p.place, p.died, f?.husb ? name.get(f.husb) ?? '' : '', f?.wife ? name.get(f.wife) ?? '' : '', spouses.join('; '), others.join('; ')];
   })];
   const families = [['Family', 'Partner 1', 'Partner 2', 'Married', 'Children'], ...g.families.map(f => [f.id.replace(/@/g, ''), name.get(f.husb) ?? '', name.get(f.wife) ?? '', f.married, f.kids.map(k => name.get(k) ?? k).join('; ')])];
   return { people, families };
@@ -181,7 +183,8 @@ export function readCamt(src: string): Camt {
   const accounts = [...new Set(stmts.map(last4).filter(Boolean))];
   // the amount exactly as the bank wrote it (1.234 dinars keeps three decimals), signed; missing is not zero
   // an entry without its credit/debit mark is not guessed to be money in: it is left out and counted like a missing amount
-  const amount = (e: El | undefined) => { const t = text(e, 'Amt'), d = text(e, 'CdtDbtInd'); if (!/^\d+(\.\d+)?$/.test(t) || (d !== 'DBIT' && d !== 'CRDT')) return null; return d === 'DBIT' ? `-${t}` : t; };
+  // the standard writes 1234.56; 1234,56 (a comma written by some banks) is read too. The sign is CdtDbtInd's job
+  const amount = (e: El | undefined) => { const t = text(e, 'Amt').trim().replace(/^(\d+),(\d+)$/, '$1.$2'), d = text(e, 'CdtDbtInd'); if (!/^\d+(\.\d+)?$/.test(t) || (d !== 'DBIT' && d !== 'CRDT')) return null; return d === 'DBIT' ? `-${t}` : t; };
   const signed = (e: El | undefined) => { const a = amount(e); return a === null ? NaN : Number(a); };
   const entries: { row: string[]; acct: string; ccy: string }[] = [];
   for (const s of stmts) {

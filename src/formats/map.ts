@@ -76,7 +76,9 @@ export function mapClip(title: string, shapes: Shape[]): { clip: Clip; note: str
   const acrossKm = measure([[lo1, (la1 + la2) / 2], [lo2, (la1 + la2) / 2]]).km;
   p.texts.push({ id: uid('DT:'), text: title, x: -W / 2, y: -H / 2 - 34, size: 13, color: '#16181D', b: true });
   p.texts.push({ id: uid('DT:'), text: `North is up · about ${acrossKm < 10 ? acrossKm.toFixed(1) : Math.round(acrossKm)} km across`, x: -W / 2, y: -H / 2 - 18, size: 8, color: '#5B6270' });
-  lines.slice(0, 8).forEach((l, i) => p.texts.push({ id: uid('DT:'), text: l, x: -W / 2, y: H / 2 + 22 + i * 13, size: 9, color: '#16181D' }));
+  // up to eight summaries under the map; more are said in a last line
+  const shown = lines.length > 8 ? [...lines.slice(0, 7), `…and ${lines.length - 7} more`] : lines;
+  shown.forEach((l, i) => p.texts.push({ id: uid('DT:'), text: l, x: -W / 2, y: H / 2 + 22 + i * 13, size: 9, color: '#16181D' }));
   const count = (kind: Shape['kind']) => drawn.filter(x => x.kind === kind).length;
   const pts = count('point'), ln = count('line'), ar = count('area'), left = shapes.length - drawn.length;
   return { clip: { kind: 'pdfbrick-drawing', page: p }, note: `Drawn: ${[ln && `${ln} route${ln === 1 ? '' : 's'}`, ar && `${ar} area${ar === 1 ? '' : 's'}`, pts && `${pts} place${pts === 1 ? '' : 's'}`].filter(Boolean).join(', ')}.${left ? ` Not drawn: ${left} more (only the first ${MAP_MAX} are drawn).` : ''} There is no background map, so it works offline.` };

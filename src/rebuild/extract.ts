@@ -6,14 +6,15 @@ import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
 import { scanPage, stripText } from '../core/content';
 
 export interface Span { text: string; size: number; bold: boolean; italic: boolean; color: string; font: string }
-export interface Para { kind: 'para'; x: number; y: number; w: number; h: number; spans: Span[]; size: number; align: 'left' | 'center' | 'right'; heading: number; list: boolean }
-export interface Table { kind: 'table'; x: number; y: number; w: number; h: number; cols: number[]; rows: string[][]; size: number }
-export interface Pic { kind: 'pic'; x: number; y: number; w: number; h: number; png?: Uint8Array; jpg?: Uint8Array }
+export interface Para { kind: 'para'; rank?: number; x: number; y: number; w: number; h: number; spans: Span[]; size: number; align: 'left' | 'center' | 'right'; heading: number; list: boolean }
+export interface Table { kind: 'table'; rank?: number; x: number; y: number; w: number; h: number; cols: number[]; rows: string[][]; size: number }
+export interface Pic { kind: 'pic'; rank?: number; x: number; y: number; w: number; h: number; png?: Uint8Array; jpg?: Uint8Array }
 export type Block = Para | Table | Pic;
 export interface RPage { w: number; h: number; blocks: Block[]; image?: Uint8Array }
 export interface RDoc { pages: RPage[]; bodySize: number }
 
-interface Line { y: number; base: number; x: number; x2: number; h: number; size: number; runs: PdfTextRun[] }
+/** rank orders a page in two columns: what is above them, the left column, the right one, what is below. */
+interface Line { y: number; base: number; x: number; x2: number; h: number; size: number; runs: PdfTextRun[]; rank?: number }
 
 const hex = (c: { red: number; green: number; blue: number }) => [c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
 const cleanFont = (n: string) => n.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light|Medium).*$/i, '').replace(/(PSMT|PS|MT)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || 'Calibri';
@@ -21,9 +22,45 @@ const cleanFont = (n: string) => n.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold
 // Symbol-font bullets live in the private-use area; show them as real bullets
 const PUA = /[\uF0B7\uF0A7\uF0FC\uF076\uF0D8\uF06C\uF0A8\uF0E0]/g;
 
-function toLines(runs: PdfTextRun[]): Line[] {
+/** Lines in reading order. A page in two columns of running text (a paper, a newsletter) is read down the left
+ *  column, then the right, with anything spanning both above or below them: never left and right words interleaved. */
+export function toLines(all: PdfTextRun[]): Line[] {
+  const runs = all.map(r => ({ ...r, text: r.text.replace(PUA, '•') })).filter(r => r.text.trim());
+  const cols = twoColumns(runs);
+  if (!cols) return groupLines(runs);
+  const out: Line[] = [];
+  cols.forEach((part, rank) => { for (const l of groupLines(part)) { l.rank = rank; out.push(l); } });
+  return out;
+}
+const x0 = (r: PdfTextRun) => r.rect.origin.x, x1 = (r: PdfTextRun) => r.rect.origin.x + r.rect.size.width, y0 = (r: PdfTextRun) => r.rect.origin.y;
+/** Above, left, right and below, when the page is in two columns of running text; null otherwise. */
+function twoColumns(runs: PdfTextRun[]): PdfTextRun[][] | null {
+  if (runs.length < 20) return null;
+  const minX = Math.min(...runs.map(x0)), maxX = Math.max(...runs.map(x1)), W = maxX - minX;
+  if (W < 200) return null;
+  // the gutter: the line down the middle third that the fewest runs cross
+  let best = -1, cross = Infinity;
+  for (let x = minX + W * 0.33; x <= minX + W * 0.67; x += 2) { const n = runs.filter(r => x0(r) < x && x1(r) > x).length; if (n < cross) { cross = n; best = x; } }
+  const left = runs.filter(r => x1(r) <= best), right = runs.filter(r => x0(r) >= best), spans = runs.filter(r => x0(r) < best && x1(r) > best);
+  if (left.length < 8 || right.length < 8) return null;
+  const top = Math.max(Math.min(...left.map(y0)), Math.min(...right.map(y0))), bottom = Math.min(Math.max(...left.map(y0)), Math.max(...right.map(y0)));
+  // only headings and footers may cross the gutter, above or below the columns; text crossing between them means
+  // it is not two columns (a table, a wide picture caption)
+  if (spans.some(r => y0(r) > top && y0(r) < bottom)) return null;
+  // running text: the lines fill most of each column's width (a table's cells do not)
+  const fill = (part: PdfTextRun[], w: number) => { const ls = groupLines(part.filter(r => y0(r) >= top && y0(r) <= bottom)); const ws = ls.map(l => l.x2 - l.x).sort((a, b) => a - b); return ls.length >= 5 && ws[Math.floor(ws.length / 2)] >= w * 0.6; };
+  if (!fill(left, best - minX) || !fill(right, maxX - best)) return null;
+  const above = (r: PdfTextRun) => y0(r) < top, below = (r: PdfTextRun) => y0(r) > bottom;
+  return [
+    runs.filter(r => above(r)),
+    left.filter(r => !above(r) && !below(r)),
+    right.filter(r => !above(r) && !below(r)),
+    runs.filter(r => below(r) && !above(r)),
+  ];
+}
+
+function groupLines(runs: PdfTextRun[]): Line[] {
   const lines: Line[] = [];
-  runs = runs.map(r => ({ ...r, text: r.text.replace(PUA, '•') }));
   for (const r of runs.filter(r => r.text.trim()).sort((a, b) => a.rect.origin.y - b.rect.origin.y || a.rect.origin.x - b.rect.origin.x)) {
     const y = r.rect.origin.y, h = r.rect.size.height, mid = y + h / 2;
     const l = lines.find(L => Math.abs(L.y + L.h / 2 - mid) < Math.max(L.h, h) * 0.45);
@@ -51,19 +88,19 @@ function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
   while (i < lines.length) {
     const group: Line[] = [];
     let j = i;
-    while (j < lines.length && cells(lines[j]).length >= 2 && (!group.length || lines[j].y - (group[group.length - 1].y + group[group.length - 1].h) < group[group.length - 1].h * 2.2)) { group.push(lines[j]); j++; }
+    while (j < lines.length && cells(lines[j]).length >= 2 && (!group.length || (lines[j].rank === group[0].rank && lines[j].y - (group[group.length - 1].y + group[group.length - 1].h) < group[group.length - 1].h * 2.2))) { group.push(lines[j]); j++; }
     if (group.length >= 2) {
       // column starts that repeat in many rows
       const xs: number[] = [];
       for (const l of group) for (const c of cells(l)) { if (!xs.some(x => Math.abs(x - c.x) < 8)) xs.push(c.x); }
-      const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.4)).sort((a, b) => a - b);
+      const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.25))   // a column filled in only some rows (notes) is still a column.sort((a, b) => a - b);
       if (cols.length >= 2) {
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
         const edge = (q: number) => cols[q + 1] ?? Infinity;
         const rows = group.map(l => { const r = cols.map(() => ''); for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } return r; });
         const x = Math.min(...group.map(l => l.x)), x2 = Math.max(...group.map(l => l.x2));
         const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
-        tables.push({ kind: 'table', x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
+        tables.push({ kind: 'table', rank: group[0].rank, x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
         group.forEach(l => used.add(l));
         i = j; continue;
       }
@@ -90,8 +127,8 @@ function toParas(lines: Line[], pageW: number, body: number): Para[] {
     const mids = ls.map(l => (l.x + l.x2) / 2), centred = ls.every(l => Math.abs((l.x + l.x2) / 2 - pageW / 2) < pageW * 0.04) && x > pageW * 0.15;
     const right = !centred && ls.length > 1 && ls.every(l => Math.abs(l.x2 - x2) < 3) && ls.some(l => Math.abs(l.x - x) > 10);
     const text = spans.map(s => s.text).join('');
-    paras.push({ kind: 'para', x, y: ls[0].y, w: x2 - x, h: ls[ls.length - 1].y + ls[ls.length - 1].h - ls[0].y, spans, size, align: centred ? 'center' : right ? 'right' : 'left',
-      heading: size >= body * 1.7 ? 1 : size >= body * 1.3 ? 2 : size >= body * 1.12 && spans.every(s => s.bold) && text.length < 120 ? 3 : 0, list: /^\s*([•◦▪●○■\-–*]|\d+[.)]|[a-z][.)])\s/.test(text) });
+    paras.push({ kind: 'para', rank: ls[0].rank, x, y: ls[0].y, w: x2 - x, h: ls[ls.length - 1].y + ls[ls.length - 1].h - ls[0].y, spans, size, align: centred ? 'center' : right ? 'right' : 'left',
+      heading: size >= body * 1.7 ? 1 : size >= body * 1.3 ? 2 : size >= body * 1.12 && spans.every(s => s.bold) && text.length < 120 ? 3 : 0, list: /^\s*([•◦▪●○■\-–*]|\d+[.)]|[a-z][.)](?!\s*[a-z]\.))\s/.test(text) });   // "e. g." and "i. e." are not list letters
     void mids;
     cur = null;
   };
@@ -100,7 +137,7 @@ function toParas(lines: Line[], pageW: number, body: number): Para[] {
     const sameSize = prev && Math.abs(prev.size - l.size) < 0.6;
     const gap = prev ? l.y - (prev.y + prev.h) : 0;
     const startsList = /^\s*([•◦▪●○■\-–*]|\d+[.)])\s/.test(l.runs[0]?.text ?? '');
-    if (prev && sameSize && gap < l.h * 0.9 && Math.abs(l.x - Math.min(...cur!.lines.map(q => q.x))) < l.size * 3 && !startsList) cur!.lines.push(l);
+    if (prev && prev.rank === l.rank && sameSize && gap < l.h * 0.9 && Math.abs(l.x - Math.min(...cur!.lines.map(q => q.x))) < l.size * 3 && !startsList) cur!.lines.push(l);
     else { flush(); cur = { lines: [l] }; }
   }
   flush();
@@ -113,16 +150,15 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
   const art = opts.pictures ? await stripText(bytes) : bytes;
   return r.withDoc(art, async (e2: Engine, artDoc: PdfDocumentObject) => r.withDoc(bytes, async (e: Engine, doc: PdfDocumentObject) => {
     const pages: RPage[] = [];
-    const allSizes: number[] = [];
+    // body text size = the size with the most characters in the whole document (every character counts)
+    const freq = new Map<number, number>();
     const perPage: { lines: Line[]; w: number; h: number }[] = [];
     for (let i = 0; i < doc.pages.length; i++) {
       const pg = doc.pages[i];
       const runs = (await e.getPageTextRuns(doc, pg).toPromise()).runs;
-      runs.forEach(q => q.text.trim() && allSizes.push(...Array(Math.min(50, q.text.length)).fill(Math.round(q.fontSize * 2) / 2)));
+      runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       perPage.push({ lines: toLines(runs), w: pg.size.width, h: pg.size.height });
     }
-    // body text size = the most common size in the whole document
-    const freq = new Map<number, number>(); allSizes.forEach(s => freq.set(s, (freq.get(s) ?? 0) + 1));
     const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
     for (let i = 0; i < perPage.length; i++) {
       progress?.(i, perPage.length);
@@ -140,10 +176,13 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
           // a JPEG with a transparency mask would come out with a black box: use the rendered look instead
           if (im.filter === 'DCTDecode' && obj instanceof PDFRawStream && !obj.dict.get(PDFName.of('SMask'))) jpg = obj.contents;
           else png = await crop(render, im.x * scale, im.y * scale, im.w * scale, im.h * scale);
-          blocks.push({ kind: 'pic', x: im.x, y: im.y, w: im.w, h: im.h, jpg, png });
+          // in a two-column page a picture belongs to the column of the text nearest to it
+          const mid = im.x + im.w / 2, near = lines.filter(l => l.rank !== undefined && mid >= l.x && mid <= l.x2).sort((a, b) => Math.abs(a.y - im.y) - Math.abs(b.y - im.y))[0];
+          blocks.push({ kind: 'pic', rank: near?.rank, x: im.x, y: im.y, w: im.w, h: im.h, jpg, png });
         }
       }
-      const page: RPage = { w, h, blocks: blocks.sort((a, b) => a.y - b.y || a.x - b.x) };
+      // reading order: by column first when the page has two, then top to bottom
+      const page: RPage = { w, h, blocks: blocks.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.y - b.y || a.x - b.x) };
       if (opts.pageImages) page.image = await toJpeg(await r.pixels(e, doc, i, scale));
       pages.push(page);
     }

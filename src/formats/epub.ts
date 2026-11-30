@@ -27,7 +27,7 @@ export function epubToHtml(bytes: Uint8Array): { title: string; html: string; ch
     if (!src) { missing++; continue; }
     const doc = new DOMParser().parseFromString(src, 'text/html');
     doc.querySelectorAll('script, style, nav[epub\\:type="toc"], svg').forEach(e => e.remove());
-    doc.querySelectorAll('img, image').forEach(e => e.replaceWith(doc.createTextNode(e.getAttribute('alt') ? `[picture: ${e.getAttribute('alt')}]` : '')));
+    doc.querySelectorAll('img, image').forEach(e => e.replaceWith(doc.createTextNode(e.getAttribute('alt') ? `[picture: ${e.getAttribute('alt')}]` : '[picture]')));
     const body = doc.body?.innerHTML ?? '';
     if (!body.trim()) continue;
     if (total + body.length > MAX_TEXT) { cut = true; break; }

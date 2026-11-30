@@ -24,8 +24,10 @@ export async function run(ctx: ToolContext) {
   pg.done();
   const n = [...found.values()].reduce((a, w) => a + w.length, 0);
   if (!n) { ctx.toast('No text was found on those pages.'); return; }
-  await ctx.controller.apply(id, { kind: 'ocr', label: `OCR on ${found.size} page${found.size === 1 ? '' : 's'}`, run: bytes => addTextLayer(bytes, found) });
-  ctx.toast(`Found ${n} words on ${found.size} page${found.size === 1 ? '' : 's'}. You can now search and copy them.`);
+  // pages are counted where words were found; the rest are said apart
+  const withWords = [...found.values()].filter(w => w.length).length, none = found.size - withWords;
+  await ctx.controller.apply(id, { kind: 'ocr', label: `OCR on ${withWords} page${withWords === 1 ? '' : 's'}`, run: bytes => addTextLayer(bytes, found) });
+  ctx.toast(`Found ${n} words on ${withWords} page${withWords === 1 ? '' : 's'}${none ? ` (none on ${none} other${none === 1 ? '' : 's'})` : ''}. You can now search and copy them.`);
 }
 
 type Words = Map<number, { s: string; x: number; y: number; w: number; h: number; c?: number }[]>;
@@ -51,7 +53,9 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
       const list = pages ?? doc.pages.map((_, i) => i);
       for (const [k, i] of list.entries()) {
         if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
-        if (skip && (await renderer.pageText(key, i)).trim().length > 0) continue; // any real text: an OCR layer on top would double it
+        // a page with real text already is skipped (an OCR layer on top would double it); a scan carrying only a page
+        // number or a running head (a few words) is read
+        if (skip && (await renderer.pageText(key, i)).replace(/\s+/g, '').length > 80) continue;
         progress?.(i, k, list.length);
         const scale = 300 / 72, px = await renderer.pixels(e, doc, i, scale);
         const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
@@ -61,7 +65,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
         const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
         for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words)
-          if (w.text.trim() && w.confidence > minConf) words.push({ s: w.text, x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
+          if (w.text.trim() && w.confidence >= minConf) words.push({ s: w.text, x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
         found.set(i, words);
       }
     });

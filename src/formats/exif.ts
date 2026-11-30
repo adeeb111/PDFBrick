@@ -30,7 +30,7 @@ export function readExif(b: Uint8Array): Exif {
 
 function tiff(t: Uint8Array, gpsRoot = false): Exif {
   const v = new DataView(t.buffer, t.byteOffset, t.byteLength), le = t[0] === 0x49;
-  const u16 = (o: number) => v.getUint16(o, le), u32 = (o: number) => v.getUint32(o, le);
+  const u16 = (o: number) => v.getUint16(o, le), u32 = (o: number) => v.getUint32(o, le), i32 = (o: number) => v.getInt32(o, le);
   const out: Exif = {}, gps: Record<number, number[] | string> = {};
   const SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
   const value = (type: number, count: number, at: number): number[] | string => {
@@ -40,8 +40,11 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
     const r: number[] = [];
     for (let k = 0; k < Math.min(count, 16); k++) {
       if (type === 3) r.push(u16(o + 2 * k));
-      else if (type === 4 || type === 9) r.push(u32(o + 4 * k));
-      else if (type === 5 || type === 10) { const d = u32(o + 8 * k + 4); r.push(d ? u32(o + 8 * k) / d : 0); }
+      // 9 and 10 are signed (an exposure bias of -0.3, an altitude below sea level)
+      else if (type === 4) r.push(u32(o + 4 * k));
+      else if (type === 9) r.push(i32(o + 4 * k));
+      else if (type === 5) { const d = u32(o + 8 * k + 4); r.push(d ? u32(o + 8 * k) / d : 0); }
+      else if (type === 10) { const d = i32(o + 8 * k + 4); r.push(d ? i32(o + 8 * k) / d : 0); }
       else r.push(t[o + k]);
     }
     return r;

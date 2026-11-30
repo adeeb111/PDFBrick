@@ -71,6 +71,10 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
       else if (op === 'cm' && a.length >= 6) ctm = mul(a.slice(-6) as M, ctm);
       else if (op === 'Tr' && a.length) tr = a[a.length - 1];
       else if (op === 'g' || op === 'rg' || op === 'k') white = op === 'k' ? a.every(v => v === 0) : a.length > 0 && a.every(v => v >= 0.97);
+      // a fill colour in the current colour space: 1 value grey, 3 RGB, 4 CMYK (a pattern, with no values, is not white);
+      // choosing a colour space resets the colour to black
+      else if (op === 'sc' || op === 'scn') white = a.length === 4 ? a.every(v => v === 0) : (a.length === 1 || a.length === 3) && a.every(v => v >= 0.97);
+      else if (op === 'cs') white = false;
       else if (op === 'Tj' || op === 'TJ' || op === "'" || op === '"') { out.textOps++; if (tr === 3 || tr === 7) out.invisibleText++; else if (white) out.whiteText++; }
       else if (op === 'Do' && lastName) {
         const xo = lookupDict(doc, lookupDict(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(lastName)));

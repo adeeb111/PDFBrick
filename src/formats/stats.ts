@@ -141,6 +141,15 @@ const STATA_EPOCH = Date.UTC(1960, 0, 1);
 function stataShow(fmt: string, x: number) {
   if (/^%-?t?d/.test(fmt)) return iso(STATA_EPOCH + x * 86400000, false);
   if (/^%-?tc/i.test(fmt)) return iso(STATA_EPOCH + x, true);
+  // months, quarters, half-years and weeks counted from 1960, and plain years
+  if (Number.isInteger(x)) {
+    const ym = (m: number) => `${1960 + Math.floor(m / 12)}-${String(((m % 12) + 12) % 12 + 1).padStart(2, '0')}`;
+    if (/^%-?tm/.test(fmt)) return ym(x);
+    if (/^%-?tq/.test(fmt)) return `${1960 + Math.floor(x / 4)} Q${((x % 4) + 4) % 4 + 1}`;
+    if (/^%-?th/.test(fmt)) return `${1960 + Math.floor(x / 2)} H${((x % 2) + 2) % 2 + 1}`;
+    if (/^%-?tw/.test(fmt)) return `${1960 + Math.floor(x / 52)} week ${((x % 52) + 52) % 52 + 1}`;
+    if (/^%-?ty/.test(fmt)) return String(x);
+  }
   return num(x);
 }
 

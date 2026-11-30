@@ -20,7 +20,8 @@ export async function runSearch() {
   try {
     let re: RegExp | null = null;
     if (s.regex) {
-      try { re = new RegExp(s.wholeWord ? `\\b(?:${s.query})\\b` : s.query, s.matchCase ? 'g' : 'gi'); }
+      // whole word: no letter or digit right before or after (works for C++, end. and AT&T, where \b does not)
+      try { re = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${s.query})(?![\\p{L}\\p{N}_])` : s.query, (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : '')); }
       catch { throw new Error('That regular expression is not valid.'); }
     }
     const started = Date.now();
@@ -41,7 +42,7 @@ export async function runSearch() {
           if (Date.now() - started > MAX_REGEX_MS) throw new Error('The regex search took too long and was stopped. Try a narrower pattern.');
           const text = await renderer.pageText(d.id, p);
           for (const m of text.matchAll(re)) {
-            if (!m[0]) break;
+            if (!m[0]) continue;   // an empty match finds nothing to show; later ones on the page still count
             const i = m.index ?? 0;
             hits.push({ docId: d.id, page: p, before: words(text.slice(Math.max(0, i - 60), i), -5), match: m[0], after: words(text.slice(i + m[0].length, i + m[0].length + 60), 5), rects: m[0].length <= 200 ? await rectsFor(m[0], p) : [] });
             if (hits.length >= MAX_HITS) break;
@@ -57,15 +58,16 @@ export async function runSearch() {
         }
       }
       // words in PDFBrick drawings (box names, fields, line labels, notes, table cells) are searched too
-      const plain = re ?? new RegExp(s.wholeWord ? `\\b${esc(s.query)}\\b` : esc(s.query), s.matchCase ? 'g' : 'gi');
+      const plain = re ?? new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : ''));
       // (once a drawing is in the PDF its words are PDF text, found above, so only unsaved drawings are added)
       if (drawings.isDirty(d.id)) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {
         if (hits.length >= MAX_HITS) break;
-        plain.lastIndex = 0;
-        const m = plain.exec(t.text);
-        if (!m || !m[0]) continue;
-        const i = m.index;
-        hits.push({ docId: d.id, page: pg, drawing: true, before: words(t.text.slice(0, i), -5), match: m[0], after: words(t.text.slice(i + m[0].length), 5), rects: [{ x: t.at.x - 4, y: t.at.y - 12, w: Math.max(24, m[0].length * 6.5), h: 16 }] });
+        // every match in the text, not only the first
+        for (const m of t.text.matchAll(new RegExp(plain.source, plain.flags.includes('g') ? plain.flags : plain.flags + 'g'))) {
+          if (!m[0] || hits.length >= MAX_HITS) continue;
+          const i = m.index ?? 0;
+          hits.push({ docId: d.id, page: pg, drawing: true, before: words(t.text.slice(0, i), -5), match: m[0], after: words(t.text.slice(i + m[0].length), 5), rects: [{ x: t.at.x - 4, y: t.at.y - 12, w: Math.max(24, m[0].length * 6.5), h: 16 }] });
+        }
       }
       if (my !== runId) return; // a newer search started
     }

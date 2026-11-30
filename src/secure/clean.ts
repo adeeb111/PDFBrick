@@ -161,8 +161,23 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const cleaned = cleanStream(src, offNames, o.hiddenText);
       if (cleaned !== src) { p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(enc(cleaned)))); changed++; }
     }
+    // reused content (form XObjects: logos, stamps, imported pages) is cleaned the same way as the pages
+    for (const [ref, obj] of [...ctx.enumerateIndirectObjects()]) {
+      if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Form') continue;
+      const props = obj.dict.lookup(PDFName.of('Resources'));
+      const pr = props instanceof PDFDict ? props.lookup(PDFName.of('Properties')) : undefined;
+      const offNames = new Set<string>();
+      if (pr instanceof PDFDict) for (const [k, v] of pr.entries()) if (v instanceof PDFRef && offRefs.has(v.toString())) offNames.add(k.toString().slice(1));
+      let src: string;
+      try { src = latin(decodePDFRawStream(obj).decode()); } catch { continue; }
+      const cleaned = cleanStream(src, offNames, o.hiddenText);
+      if (cleaned === src) continue;
+      const ns = ctx.flateStream(enc(cleaned));
+      for (const [k, v] of obj.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) ns.dict.set(k, v);
+      ctx.assign(ref, ns); changed++;
+    }
     if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(`${offRefs.size} hidden layer${offRefs.size === 1 ? '' : 's'}`); }
-    if (changed && o.hiddenText) removed.push(`Invisible text on ${changed} page${changed === 1 ? '' : 's'} (note: this also removes OCR text layers)`);
+    if (changed && o.hiddenText) removed.push(`Invisible text in ${changed} page${changed === 1 ? '' : 's'} or reused part${changed === 1 ? '' : 's'} (note: this also removes OCR text layers)`);
   }
   if (o.pdfbrick) { for (const k of DATA_KEYS) drop(cat, k, 'PDFBrick editable drawing data (the drawings stay on the pages)'); for (const k of ART_KEYS) cat.delete(PDFName.of(k)); }
   const gone = collectGarbage(doc);
@@ -170,7 +185,9 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   // the file is written fresh with a new document ID, so it cannot be matched to the original by its ID
   const r = crypto.getRandomValues(new Uint8Array(16)), h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join(''));
   ctx.trailerInfo.ID = ctx.obj([h, h]);
-  removed.push('Earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)');
+  // earlier versions are named only when the file had them (changes saved on top of the original)
+  const saves = [...latin(bytes).matchAll(/startxref\s+\d+\s+%%EOF/g)].length;
+  removed.push(saves > 1 ? `${saves - 1} earlier saved version${saves - 1 === 1 ? '' : 's'} and the document ID (the file is written fresh, in one piece, with a new ID)` : 'The document ID (the file is written fresh with a new ID)');
   // the programs named in the properties are left as they were unless properties are removed
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
   return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed };

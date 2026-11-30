@@ -31,7 +31,7 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     const borders = mode === 'layout' ? '' : '<w:tblBorders><w:top w:val="single" w:sz="4" w:color="A6A6A6"/><w:left w:val="single" w:sz="4" w:color="A6A6A6"/><w:bottom w:val="single" w:sz="4" w:color="A6A6A6"/><w:right w:val="single" w:sz="4" w:color="A6A6A6"/><w:insideH w:val="single" w:sz="4" w:color="A6A6A6"/><w:insideV w:val="single" w:sz="4" w:color="A6A6A6"/></w:tblBorders>';
     const rh = t.h / Math.max(1, t.rows.length);
     const trPr = float ? `<w:trPr><w:trHeight w:val="${TW(rh)}" w:hRule="exact"/></w:trPr>` : '';
-    const rows = t.rows.map((r, ri) => `<w:tr>${trPr}${r.map((c, ci) => `<w:tc><w:tcPr><w:tcW w:w="${TW(t.cols[ci])}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${c ? run({ text: c, size: t.size, bold: ri === 0 && mode === 'flow', italic: false, color: '000000', font: 'Calibri' }) : ''}</w:p></w:tc>`).join('')}</w:tr>`).join('');
+    const rows = t.rows.map((r, ri) => `<w:tr>${trPr}${r.map((c, ci) => `<w:tc><w:tcPr><w:tcW w:w="${TW(t.cols[ci] ?? t.cols[t.cols.length - 1] ?? 72)}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${c ? run({ text: c, size: t.size, bold: ri === 0 && mode === 'flow', italic: false, color: '000000', font: 'Calibri' }) : ''}</w:p></w:tc>`).join('')}</w:tr>`).join('');
     return `<w:tbl><w:tblPr>${pos}<w:tblW w:w="0" w:type="auto"/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="40" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl>`;
   };
   const sect = (w: number, h: number, margin: number, last: boolean) => {

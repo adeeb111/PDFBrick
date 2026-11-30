@@ -12,7 +12,8 @@ export function checks(s: SigReport): string[] {
     `Signature belongs to the certificate: ${yes(s.signatureOk, 'yes', 'no')}`,
   ];
   if (c) {
-    lines.push(`Certificate dates: ${at && (at < c.notBefore || at > c.notAfter) ? 'not valid when signed' : 'valid when signed'}${new Date() > c.notAfter ? `, expired ${c.notAfter.toLocaleDateString()}` : `, valid until ${c.notAfter.toLocaleDateString()}`}`);
+    // with no signing time in the signature, when it was signed is not known: the certificate is judged by today
+    lines.push(`Certificate dates: ${!at ? 'signing time not given' : at < c.notBefore || at > c.notAfter ? 'not valid when signed' : 'valid when signed'}${new Date() > c.notAfter ? `, expired ${c.notAfter.toLocaleDateString()}` : `, valid until ${c.notAfter.toLocaleDateString()}`}`);
     lines.push(`Issuer: ${s.selfSigned ? 'self-signed (it vouches for itself)' : `${c.issuer}${s.issuedByIncluded === false ? ' (its certificate in the file does not match)' : ''}`}; not checked against trusted authorities`);
   }
   lines.push('Revocation: not checked (that needs the internet)');
@@ -31,7 +32,7 @@ export function judge(s: SigReport): { verdict: Verdict; result: string; meaning
   if (s.attached === false) return { verdict: 'warn', result: 'Not attached', meaning: lines };
   if (s.changedAfter && s.mdp === 1) return { verdict: 'bad', result: 'Changed against the signer\u2019s rule', meaning: lines };
   const c = s.signer, at = s.signingTime ?? new Date();
-  const notes = (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || s.issuedByIncluded === false || s.changedAfter || (c && new Date() > c.notAfter);
+  const notes = !s.signingTime || (c && (at < c.notBefore || at > c.notAfter)) || s.selfSigned || s.issuedByIncluded === false || s.changedAfter || (c && new Date() > c.notAfter);
   return { verdict: notes ? 'warn' : 'ok', result: notes ? 'Intact, with notes' : 'Intact', meaning: lines };
 }
 

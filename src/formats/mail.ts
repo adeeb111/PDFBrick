@@ -18,9 +18,13 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     subject: m.subject || '(no subject)', from: who(m.from as Addr), to: who(m.to as Addr[]), cc: who(m.cc as Addr[]),
     date: when && !Number.isNaN(+when) ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : m.date ?? '', when: when && !Number.isNaN(+when) ? when : null,
     html: m.html ?? '', text: m.text ?? '',
-    attachments: (m.attachments ?? []).filter(a => a.disposition !== 'inline' || !a.contentId).map(a => ({ name: a.filename || '(unnamed)', type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
+    // every attachment is listed, pictures shown inside the message too (marked as such)
+    attachments: (m.attachments ?? []).map(a => ({ name: `${a.filename || '(unnamed)'}${a.disposition === 'inline' && a.contentId ? ' (shown in the message)' : ''}`, type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
   };
 }
+
+// the same local time the mail document shows, as a sortable stamp (2026-11-29 21:30)
+const localStamp = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 /** The messages in an mbox: each starts on a line beginning "From " after a blank line (or at the top). */
 export function splitMbox(bytes: Uint8Array): { messages: Uint8Array[]; total: number } {
@@ -59,4 +63,4 @@ export async function mailHtml(list: Mail[]): Promise<string> {
 }
 
 export const mailRows = (list: Mail[]) => [['Date', 'From', 'To', 'Subject', 'Attachments'],
-  ...list.map(m => [m.when ? m.when.toISOString().slice(0, 16).replace('T', ' ') : m.date, m.from, m.to, m.subject, m.attachments.map(a => a.name).join(', ')])];
+  ...list.map(m => [m.when ? localStamp(m.when) : m.date, m.from, m.to, m.subject, m.attachments.map(a => a.name).join(', ')])];

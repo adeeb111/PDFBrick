@@ -136,7 +136,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const f = fonts[Number(xf.attrs.fontId ?? 0)], fill = fills[Number(xf.attrs.fillId ?? 0)], n = Number(xf.attrs.numFmtId ?? 0);
     const al = kids(xf, 'alignment')[0]?.attrs.horizontal;
     const code = numFmts.get(String(n)) ?? '', cur = n >= 164 ? currencyOf(code) : undefined;
-    const fmt: NumFmt | undefined = [9, 10].includes(n) || (n >= 164 && /%/.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, ''))) ? 'percent' : cur ? 'currency' : [14, 15, 16, 17, 22].includes(n) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
+    const fmt: NumFmt | undefined = [9, 10].includes(n) || (n >= 164 && /%/.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, ''))) ? 'percent' : cur ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
     const s: Style = {};
     if (f?.b) s.b = true; if (f?.i) s.i = true;
     if (f?.color && f.color !== '000000') s.color = `#${f.color}`;

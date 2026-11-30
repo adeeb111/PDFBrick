@@ -34,7 +34,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   // text: scanned pages have none until OCR
   const empty = pageText.map((n, i) => (n < 3 ? i + 1 : 0)).filter(Boolean);
   out.push(!empty.length ? { check: 'Real text', level: 'ok', found: 'Every page has text that can be read aloud.', fix: '' }
-    : { check: 'Real text', level: 'manual', found: `${empty.length === pageText.length ? 'No page has' : `Page${empty.length > 1 ? 's' : ''} ${short(empty)} ${empty.length > 1 ? 'have' : 'has'}`} no text. That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.`, fix: 'If a page shows text, run Make searchable (OCR). Give pictures alternate text where the file was made.' });
+    : { check: 'Real text', level: 'manual', found: `${empty.length === pageText.length ? 'No page has' : `Page${empty.length > 1 ? 's' : ''} ${short(empty)} ${empty.length > 1 ? 'have' : 'has'}`} no text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.`, fix: 'If a page shows text, run Make searchable (OCR). Give pictures alternate text where the file was made.' });
 
   // pictures: alternate text on Figure tags
   if (tagged) {
@@ -80,7 +80,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
       if (!(fd instanceof PDFDict) || (!fd.get(PDFName.of('FontFile')) && !fd.get(PDFName.of('FontFile2')) && !fd.get(PDFName.of('FontFile3')))) unembedded++;
     }
   }
-  out.push(!unembedded ? { check: 'Fonts', level: 'ok', found: 'Fonts are embedded.', fix: '' } : { check: 'Fonts', level: 'warn', found: `${unembedded} font${unembedded > 1 ? 's are' : ' is'} not embedded; text may not show or read the same everywhere.`, fix: 'Make PDF/A (Tools, PDF/A) embeds fonts.' });
+  out.push(!unembedded ? { check: 'Fonts', level: 'ok', found: 'Fonts are embedded.', fix: '' } : { check: 'Fonts', level: 'warn', found: `${unembedded} font${unembedded > 1 ? 's are' : ' is'} not embedded; text may not show or read the same everywhere.`, fix: 'Save the PDF again from the program that made it with fonts embedded (in Word: Save as PDF with "ISO 19005 (PDF/A)" ticked), or print it to PDF.' });
 
   // what only a person can judge
   out.push({ check: 'Reading order and meaning', level: 'manual', found: 'Not checked automatically.', fix: 'Read it with a screen reader (Narrator on Windows), or check headings and order in the tags.' });

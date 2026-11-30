@@ -101,7 +101,9 @@ export async function stamp(bytes: Uint8Array, opt: { word: string; color: strin
   const doc = await load(bytes), st = new Stamper(doc), size = opt.size ?? 22;
   for (const i of [...new Set(opt.pages)]) {
     const page = doc.getPage(i), { w, h } = Stamper.size(page);
-    const bw = Math.max(size * 4.2, opt.word.length * size * 0.68 + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = 30;
+    // wide letters (Chinese, Japanese, Korean) take a whole em each, Latin ones about two thirds
+    const em = [...opt.word].reduce((a, ch) => a + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(ch) ? 1 : 0.68), 0);
+    const bw = Math.max(size * 4.2, em * size + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = 30;
     const x = opt.spot === 'c' ? (w - bw) / 2 : opt.spot.endsWith('l') ? m : w - bw - m;
     const y = opt.spot === 'c' ? (h - bh) / 2 : opt.spot.startsWith('t') ? m : h - bh - m;
     const r = page.getRotation().angle % 360 === 0 ? toPdf(page, x, y, bw, bh) : null;
@@ -226,8 +228,11 @@ export function repeats(pages: { text: string; print: number[] }[], tolerance = 
     for (let j = 0; j < i; j++) {
       const q = pages[j];
       if (p.text.replace(/\s+/g, ' ').trim() !== q.text.replace(/\s+/g, ' ').trim()) continue;
-      const diff = p.print.reduce((a, v, k) => a + Math.abs(v - q.print[k]), 0) / p.print.length;
-      if (diff <= tolerance) { out.push([i, j]); break; }
+      // close on average and in every part: a different chart in one corner is a different page, even when the
+      // rest matches (one cell far off is enough)
+      const diffs = p.print.map((v, k) => Math.abs(v - q.print[k]));
+      const diff = diffs.reduce((a, v) => a + v, 0) / diffs.length;
+      if (diff <= tolerance && Math.max(...diffs) <= tolerance * 6) { out.push([i, j]); break; }
     }
   });
   return out;
@@ -237,7 +242,8 @@ export function repeats(pages: { text: string; print: number[] }[], tolerance = 
 /** Words, characters and reading time from each page's text. Words are runs of letters or digits in any script; CJK
  *  characters count one word each, as word processors count them. */
 export function countText(pages: string[]) {
-  const words = (t: string) => (t.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}][\p{L}\p{N}\p{M}'’.-]*/gu) ?? []).length;
+  // 1,234 and 10:30 are one word each (a comma or colon between digits)
+  const words = (t: string) => (t.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}'’.-]|(?<=\p{N})[,:](?=\p{N}))*/gu) ?? []).length;
   const per = pages.map(words), total = per.reduce((a, b) => a + b, 0);
   const chars = pages.reduce((a, t) => a + [...t.replace(/\s/g, '')].length, 0);
   return { pages: pages.length, words: total, chars, perPage: per, minutes: Math.max(total ? 1 : 0, Math.round(total / 230)), empty: per.filter(n => n === 0).length };

@@ -4,6 +4,23 @@ import type { ToolContext } from '../types';
 const PAPER: Record<string, [number, number] | null> = { fit: null, a4: [595.28, 841.89], letter: [612, 792] };
 
 /** PNG and JPEG go in as they are; other formats (HEIC excepted) are converted in the browser first. */
+/** The dots per inch a JPEG (JFIF) or PNG (pHYs) says it was made at, or 0. */
+export function dpiOf(b: Uint8Array): number {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[6] === 0x4a && b[7] === 0x46 && b[8] === 0x49 && b[9] === 0x46) {
+    const unit = b[13], x = (b[14] << 8) | b[15];
+    return unit === 1 ? x : unit === 2 ? x * 2.54 : 0;
+  }
+  if (b[0] === 0x89 && b[1] === 0x50) {
+    for (let i = 8; i + 12 <= b.length && i < 1 << 20;) {
+      const len = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0, type = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      if (type === 'pHYs' && len >= 9) { const ppm = ((b[i + 8] << 24) | (b[i + 9] << 16) | (b[i + 10] << 8) | b[i + 11]) >>> 0; return b[i + 16] === 1 ? ppm * 0.0254 : 0; }
+      if (type === 'IDAT' || type === 'IEND') break;
+      i += 12 + len;
+    }
+  }
+  return 0;
+}
+
 export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array }> {
   if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes };
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return { kind: 'png', bytes };
@@ -38,7 +55,10 @@ export async function run(ctx: ToolContext) {
     try { e = await toEmbeddable(f.name, f.bytes); } catch { bad.push(f.name); continue; }
     const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
     const m = Number(v.margin), paper = PAPER[String(v.paper)];
-    let W = img.width * 0.75 + 2 * m, H = img.height * 0.75 + 2 * m;
+    // at its own size: a scan made at 150, 300 or 600 dpi says so, and keeps its real print size; pictures that say
+    // less than 96 (phone photos often say 72) are taken at 96, so a page is not metres wide
+    const dpi = dpiOf(f.bytes), pt = 72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96);
+    let W = img.width * pt + 2 * m, H = img.height * pt + 2 * m;
     if (paper) {
       [W, H] = paper;
       const land = v.orient === 'landscape' || (v.orient === 'auto' && img.width > img.height);
