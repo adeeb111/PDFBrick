@@ -58,6 +58,8 @@ button:disabled { cursor: default; opacity: .45; }
 .filetab { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; border: 0; border-radius: 8px 8px 0 0; background: none; color: var(--muted); max-width: 240px; white-space: nowrap; }
 .filetab span { overflow: hidden; text-overflow: ellipsis; }
 .filetab[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 500; }
+.filetab.hometab { padding: 0 10px; flex: none; }
+.filetab .pinmark { flex: none; margin-right: -4px; color: var(--muted); }
 .filetab .dot { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
 .spacer { flex: 1; }
