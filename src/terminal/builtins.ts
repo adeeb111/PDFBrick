@@ -5,6 +5,7 @@
 // Each reads its files, or what is piped in, and writes to its output; nothing touches a page or the app.
 import { builtin, HELP, BUILTINS, Exit, Flow, ShError, arith, globRe, type Io, type Shell } from './sh';
 import { runAwk, sprintf } from './awk';
+import './more';
 
 // Windows line ends (\r\n) are line ends: no tool sees a stray \r at the end of a line
 const lines = (t: string) => { const a = t.split(/\r?\n/); if (a[a.length - 1] === '') a.pop(); return a; };
