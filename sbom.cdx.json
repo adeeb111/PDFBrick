@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:cf81b761-0342-4445-9a35-17201fddfd42",
+  "serialNumber": "urn:uuid:24ca3b24-4679-494a-a4ef-8135ccad6cad",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-29T02:25:10.005Z",
+    "timestamp": "2026-11-30T04:53:57.872Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@0.5.0",
+      "bom-ref": "pdfbrick@0.6.0",
       "type": "library",
       "name": "orkpdf",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "scope": "required",
       "description": "Offline PDF editing, drawing, automation and inspection workspace",
-      "purl": "pkg:npm/pdfbrick@0.5.0",
+      "purl": "pkg:npm/pdfbrick@0.6.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1082,13 +1082,13 @@
       ]
     },
     {
-      "bom-ref": "@tauri-apps/api@2.13.0",
+      "bom-ref": "@tauri-apps/api@2.12.5",
       "type": "library",
       "name": "@tauri-apps/api",
-      "version": "2.13.0",
+      "version": "2.12.5",
       "scope": "required",
       "description": "Tauri API definitions",
-      "purl": "pkg:npm/%40tauri-apps/api@2.13.0",
+      "purl": "pkg:npm/%40tauri-apps/api@2.12.5",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1098,7 +1098,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.13.0.tgz"
+          "url": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.5.tgz"
         },
         {
           "type": "vcs",
@@ -1116,7 +1116,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3b4b8ba4e65c1716c732d912bfcb04e96353ba852ee29387b4a427d11e863c014d25a3a06856be2eb4777a6c358d1580f5e6d50bc3d9512dd0da9f3cd7214dac"
+          "content": "1bd40832de5fcc40fe692e108552b7c351d62caa4b2301ff327a42afdcf5ba01841e74b63919aaacb91cd2e00b3a344ae2a5c9cbee188b0f0b0e5fca89c0b51e"
         }
       ],
       "licenses": [
@@ -2940,6 +2940,51 @@
       ]
     },
     {
+      "bom-ref": "node-forge@1.4.4",
+      "type": "library",
+      "name": "node-forge",
+      "version": "1.4.4",
+      "scope": "required",
+      "author": "Digital Bazaar, Inc.",
+      "description": "JavaScript implementations of network transports, cryptography, ciphers, PKI, message digests, and various utilities.",
+      "purl": "pkg:npm/node-forge@1.4.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/node-forge"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/node-forge/-/node-forge-1.4.4.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/digitalbazaar/forge.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/digitalbazaar/forge"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/digitalbazaar/forge/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4fa551469177f9ccc819c5d6fcb39ea03ec48f6f1df0217550c1006c9c89454b5832fc97020c543d6da46d489bba6bd5f4b894400ce724e172798725cd224c32"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "(BSD-3-Clause OR GPL-2.0)"
+        }
+      ]
+    },
+    {
       "bom-ref": "opencollective-postinstall@2.0.3",
       "type": "library",
       "name": "opencollective-postinstall",
@@ -4060,7 +4105,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@0.5.0",
+      "ref": "pdfbrick@0.6.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",
@@ -4068,7 +4113,7 @@
         "@fontsource-variable/inter@5.3.0",
         "@formulajs/formulajs@4.6.1",
         "@pdf-lib/fontkit@1.1.1",
-        "@tauri-apps/api@2.13.0",
+        "@tauri-apps/api@2.12.5",
         "@tauri-apps/plugin-dialog@2.8.4",
         "@tesseract.js-data/ben@1.0.0",
         "@tesseract.js-data/eng@1.0.0",
@@ -4079,6 +4124,7 @@
         "hyparquet@1.33.2",
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
+        "node-forge@1.4.4",
         "pdf-lib@1.17.1",
         "postal-mime@4.2.1",
         "prettier@3.10.1",
@@ -4210,13 +4256,13 @@
       ]
     },
     {
-      "ref": "@tauri-apps/api@2.13.0",
+      "ref": "@tauri-apps/api@2.12.5",
       "dependsOn": []
     },
     {
       "ref": "@tauri-apps/plugin-dialog@2.8.4",
       "dependsOn": [
-        "@tauri-apps/api@2.13.0"
+        "@tauri-apps/api@2.12.5"
       ]
     },
     {
@@ -4407,6 +4453,10 @@
       "dependsOn": [
         "whatwg-url@5.0.0"
       ]
+    },
+    {
+      "ref": "node-forge@1.4.4",
+      "dependsOn": []
     },
     {
       "ref": "opencollective-postinstall@2.0.3",

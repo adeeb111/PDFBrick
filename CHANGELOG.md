@@ -2,7 +2,7 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
-## Unreleased (next: 0.6.0)
+## 0.6.0 (2026-11-29)
 
 ### New
 - Brick Graph: Used in, in Sheets, lists every document and page that shows the workbook; Inspect ▸ Sources can list every open document
@@ -13,6 +13,14 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - A file whose name says one format and contents another is offered as what it is; CAMT.053 statements, graphs, outlines and maps saved as .xml open by their contents
 - Paper to Data keeps the receipt's currency (€, £, ৳, ₹, ¥)
 - Benchmarks: big synthetic files through every reader against speed and memory budgets, run in every Windows build
+- Make searchable (OCR) reads 21 languages; each is downloaded once, when first used, in PDFBrick Web
+- Settings: one page with every choice, including keys, memory and what is kept on this computer
+- Draw: diamond and slanted boxes, wrapped box text, curved lines that bow apart; Visio text, colours and line weights
+- Sheets: whole columns and rows (SUM(A:A)), ranges through sheets (Jan:Mar!B2) and Excel's defined names; hidden sheets and frozen panes kept
+- PowerPoint: tables in text boxes become real PowerPoint tables with their cell formatting; GIF, BMP, WebP and SVG pictures, and turned pictures, come in
+- Word: column widths both ways, more picture types, theme colours, tabs and small capitals
+- Workflow Studio: Stamp, Flatten form fields, Remove comments, Fit to paper, Add blank pages, Booklet, Reverse and Dark copy steps
+- A project inside a PDF keeps each file's bookmarks and attached files
 
 ### Fixed
 - Excel files are read with the light XML reader: a 100,000-cell sheet now takes about a tenth of the time and a twentieth of the memory
@@ -23,6 +31,12 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - A live item never follows a deleted sheet to a new sheet with the same name; it shows as a broken link instead
 - Saving a project uses less memory
 - Releases work like AdeeboMeter: pushes to main and dev-* make tester builds only; publishing a release attaches the files and sets its title and notes from RELEASE-NOTES-<version>.md
+- Thirteen review rounds (about 630 findings) worked through: each fix has a test, and findings that were wrong are recorded as such
+- Signatures made with SHA-1 or MD5 are shown as not trusted; the signer's name and reason are read from the signature itself
+- The Add password step of a workflow keeps its password in memory only, never with the saved workflow
+- Web pages are made self-contained before Office converts them, so the conversion fetches nothing
+- Find and replace finds words that are part bold and part plain; long files are compared line by line
+- Less memory and less waiting: one copy of each PDF in the page renderer, pictures decoded at their final size, page text and thumbnails reused
 
 ## 0.5.0 (2026-11-28)
 
