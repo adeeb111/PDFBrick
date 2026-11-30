@@ -15,14 +15,15 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
   publish:
     # after a Windows build, only the one for a release (dev and main builds change nothing on the site)
     if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'release'
+    # one publish at a time, the newest wins; on the job, so the runs that skip (other builds) never cancel a publish
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
