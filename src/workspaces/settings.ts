@@ -31,6 +31,17 @@ export function mountSettings(el: HTMLElement) {
 }
 
 export function renderSettings() {
+  // a change redraws the page: keyboard focus and scroll stay where they were
+  const was = document.activeElement as HTMLElement | null, scroller = root.querySelector<HTMLElement>('.settings main, .settings');
+  const top = scroller?.scrollTop ?? 0;
+  const keyOf = (e: HTMLElement | null) => e && root.contains(e) ? (e.dataset.key ? `[data-key="${e.dataset.key}"][data-v="${CSS.escape(e.dataset.v ?? '')}"]` : e.dataset.setview ? `[data-setview="${CSS.escape(e.dataset.setview)}"]` : e.hasAttribute('data-viewreset') ? '[data-viewreset]' : '') : '';
+  const again = keyOf(was);
+  draw();
+  if (again) root.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
+  const sc = root.querySelector<HTMLElement>('.settings main, .settings'); if (sc) sc.scrollTop = top;
+}
+
+function draw() {
   const p = state.prefs as unknown as Record<string, unknown>;
   const seg = (o: (typeof OPTIONS)[number]) => `<div><p class="lbl">${o.label}</p><p class="hint">${o.hint}</p>
     <div class="seg" role="radiogroup" aria-label="${o.label}">${o.opts.map(x =>

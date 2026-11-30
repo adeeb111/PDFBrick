@@ -29,7 +29,7 @@ export function compareWith(a: { name: string; bytes: Uint8Array }, b: { name: s
 }
 
 function draw() {
-  if (tab === 'packets' && state.prefs.packNetwork !== 'on') tab = 'detective';
+  if (tab === 'packets' && state.prefs.packNetwork !== 'on') { tab = 'detective'; toast('Packets is part of the Network engineering pack, which is off. Settings ▸ Packs for your work turns it on, or open a capture file.'); }
   root.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   const body = $('.inspect', root)!;
   if (tab === 'detective') void detective(body);

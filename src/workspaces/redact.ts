@@ -64,7 +64,10 @@ export async function openRedact() {
   });
   layer.addEventListener('click', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (i == null) return; marks.get(page)!.splice(Number(i), 1); drawMarks(); });
   const close = () => { el.remove(); void renderer.close(key); removeEventListener('keydown', onKey, true); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight' || e.key === 'PageDown') nav(1); if (e.key === 'ArrowLeft' || e.key === 'PageUp') nav(-1); };
+  const onKey = (e: KeyboardEvent) => {
+    // keys typed into a box (the words to find) are for the box
+    if ((e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable="true"]')) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
+    if (e.key === 'Escape') close(); if (e.key === 'ArrowRight' || e.key === 'PageDown') nav(1); if (e.key === 'ArrowLeft' || e.key === 'PageUp') nav(-1); };
   const nav = (d: number) => { const n = page + d; if (n >= 0 && n < rev.pageCount) { page = n; void show(); } };
   addEventListener('keydown', onKey, true);
   el.addEventListener('click', async e => {

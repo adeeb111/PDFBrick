@@ -28,13 +28,22 @@ export async function runSearch() {
       const rev = controller.current(d.id);
       await renderer.sync(d.id, rev.id, rev.bytes);
       if (re) {
+        // where each match sits: the page renderer searches for the matched words themselves, and the n-th match of
+        // those words on a page takes the n-th box found there (so highlights and stepping work as for plain search)
+        const boxes = new Map<string, Promise<{ pageIndex: number; rects: { origin: { x: number; y: number }; size: { width: number; height: number } }[] }[]>>(), used = new Map<string, number>();
+        const rectsFor = async (match: string, page: number) => {
+          if (!boxes.has(match)) boxes.set(match, renderer.search(d.id, match, { matchCase: true, wholeWord: false }).catch(() => []));
+          const onPage = (await boxes.get(match)!).filter(r => r.pageIndex === page), k = `${match}\u0000${page}`, n = used.get(k) ?? 0;
+          used.set(k, n + 1);
+          return (onPage[n]?.rects ?? []).map(x => ({ x: x.origin.x, y: x.origin.y, w: x.size.width, h: x.size.height }));
+        };
         for (let p = 0; p < rev.pageCount && hits.length < MAX_HITS; p++) {
           if (Date.now() - started > MAX_REGEX_MS) throw new Error('The regex search took too long and was stopped. Try a narrower pattern.');
           const text = await renderer.pageText(d.id, p);
           for (const m of text.matchAll(re)) {
             if (!m[0]) break;
             const i = m.index ?? 0;
-            hits.push({ docId: d.id, page: p, before: words(text.slice(Math.max(0, i - 60), i), -5), match: m[0], after: words(text.slice(i + m[0].length, i + m[0].length + 60), 5), rects: [] });
+            hits.push({ docId: d.id, page: p, before: words(text.slice(Math.max(0, i - 60), i), -5), match: m[0], after: words(text.slice(i + m[0].length, i + m[0].length + 60), 5), rects: m[0].length <= 200 ? await rectsFor(m[0], p) : [] });
             if (hits.length >= MAX_HITS) break;
           }
         }
@@ -89,5 +98,8 @@ export function gotoHit(k: number) {
 export function stepHit(dir: 1 | -1) {
   const n = state.search.hits.length;
   if (!n) return;
-  gotoHit((state.search.active + dir + n) % n);
+  const at = state.search.active, next = (at + dir + n) % n;
+  // going past the last match starts again at the first, and says so
+  if (n > 1 && at >= 0 && ((dir > 0 && next === 0) || (dir < 0 && next === n - 1))) void import('../app/dom').then(m => m.toast(dir > 0 ? 'Back to the first match.' : 'Back to the last match.'));
+  gotoHit(next);
 }

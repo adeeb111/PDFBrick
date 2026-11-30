@@ -577,10 +577,16 @@ body { touch-action: pan-x pan-y; }
   .filetabs { overflow-x: auto; scrollbar-width: none; }
   .filetab { max-width: 150px; }
   .ribbon { overflow-x: auto; scrollbar-width: none; padding: 0 8px; }
-  .ribbon .search { display: none; }
+  /* search stays: a narrower box, and its results under the pages */
+  .ribbon { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 6px; overflow-x: visible; }
+  .ribbon .search { min-width: 0; flex: 1 1 100%; order: 10; margin: 0; }
+  .ribbon .search .count { display: none; }
   .ribbon [data-act="terminal"] { display: none; }
   .toolbar, .wribbon, .rrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .thumbs, .drawpanel, .panel { display: none !important; }
+  .thumbs { display: none !important; }
+  /* the Draw panel (colours, layers, Put into PDF) and the search results move below the page */
+  .body:has(> .drawpanel), .body:has(> .panel) { flex-direction: column; }
+  .drawpanel, .panel { width: auto !important; max-height: 40vh; overflow: auto; border-left: 0 !important; border-top: 1px solid var(--line); flex: none; }
   .body:has(> .drawnav) { flex-direction: column; }
   .drawnav { width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 4px 0; align-items: center; }
   .startin { width: calc(100% - 32px); padding: 24px 0; gap: 26px; }

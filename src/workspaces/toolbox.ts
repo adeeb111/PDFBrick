@@ -74,7 +74,11 @@ export function renderSections() {
   const q = state.toolQuery.trim();
   if (q) {
     const found = findTools(q);
-    box.innerHTML = found.length ? section('found', `Matching “${esc(q)}”`, found) : `<p class="hint">No tool matches “${esc(q)}”. Try another word, like merge or password.</p>`;
+    // a tool of a pack that is off is not listed, but the search says where it is
+    const hidden = found.length ? [] : TOOLS.filter(t => t.pack && !visible(t) && [t.label, ...t.keywords].some(s => s.toLowerCase().includes(q.toLowerCase())));
+    box.innerHTML = found.length ? section('found', `Matching “${esc(q)}”`, found)
+      : hidden.length ? `<p class="hint">${hidden.map(t => esc(t.label)).join(', ')} ${hidden.length === 1 ? 'is' : 'are'} in a pack that is off. Turn it on in Settings ▸ Packs for your work.</p>`
+      : `<p class="hint">No tool matches “${esc(q)}”. Try another word, like merge or password.</p>`;
     return;
   }
   const pick = (ids: string[]) => ids.map(toolById).filter((t): t is ToolDef => !!t && visible(t));

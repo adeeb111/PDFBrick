@@ -38,7 +38,7 @@ function toggleViewMenu(app: HTMLElement) {
   const menu = app.querySelector<HTMLElement>('.viewmenu')!, chip = app.querySelector<HTMLElement>('.viewchip')!;
   if (closeViewMenu) { closeViewMenu(); return; }
   menu.innerHTML = VIEWS.map(v => `<button role="menuitemradio" aria-checked="${v.id === state.prefs.view}" data-view="${v.id}"><b>${esc(v.name)}</b><span>${esc(v.hint)}</span></button>`).join('')
-    + `<p class="viewnote">Each view keeps your own pack changes. Settings ▸ Packs fine-tunes this one.</p>`;
+    + `<p class="viewnote">Each view keeps your own pack changes. Settings ▸ Packs for your work fine-tunes this one.</p>`;
   menu.hidden = false; chip.setAttribute('aria-expanded', 'true');
   const off = (e: Event) => { if (!(e.target as HTMLElement).closest('.viewwrap')) closeViewMenu?.(); };
   const key = (e: KeyboardEvent) => {
@@ -152,6 +152,8 @@ export function mountShell(app: HTMLElement) {
     const exts = new Set([...ALL_EXTS, ...BY_CONTENT]);
     const pdfs = [...e.dataTransfer.files].filter(f => exts.has(f.name.toLowerCase().split('.').pop() ?? '') || f.type === 'application/pdf');
     if (pdfs.length) await openFiles(await readFiles(pdfs));
+    const left = [...e.dataTransfer.files].filter(f => !pdfs.includes(f));
+    if (left.length) toast(`${left.slice(0, 3).map(f => f.name).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}: PDFBrick does not open ${left.length === 1 ? 'this kind of file' : 'these kinds of files'}.`, 'bad');
   });
 
   // Keyboard shortcuts act instantly; none of them animate.
@@ -165,6 +167,7 @@ export function mountShell(app: HTMLElement) {
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
     else if (mod && !typing && e.key.toLowerCase() === 'z' && state.activeDoc) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc) : controller.undo(state.activeDoc); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && state.activeDoc) { e.preventDefault(); controller.redo(state.activeDoc); }
+    else if (mod && !typing && (e.key === '=' || e.key === '+' || e.key === '-') && state.workspace === 'home') { e.preventDefault(); document.querySelector<HTMLElement>(e.key === '-' ? '[data-act="zoom-out"]' : '[data-act="zoom-in"]')?.click(); }
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
   });
 
@@ -227,7 +230,9 @@ async function toggleProjectMenu(app: HTMLElement) {
 /** The day/night button: swaps light and dark at once. Only the sun and moon cross-fade;
  *  colours change instantly, because fading every colour on screen reads as flicker. */
 function toggleDayNight(app: HTMLElement) {
-  state.prefs = { ...state.prefs, theme: isDark() ? 'light' : 'dark' };
+  // from "Match Windows", one press goes to the other look; pressing again when that matches Windows goes back to following it
+  const next = isDark() ? 'light' : 'dark', sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  state.prefs = { ...state.prefs, theme: state.prefs.theme !== 'system' && (next === 'dark') === sysDark ? 'system' : next };
   applyPrefs(state.prefs); savePrefs(state.prefs); syncDayNight(app);
 }
 function syncDayNight(app: HTMLElement) {
@@ -257,6 +262,9 @@ function mountWorkspace(app: HTMLElement) {
   old.replaceWith(el);
   if (mounted === 'draw') unmountDraw();
   if (mounted === 'edit') unmountEdit();
+  // leaving Edit or Draw by any way (Settings, a link, a lesson): what was drawn goes into the PDF, as with the tabs
+  const leaving = mounted === 'edit' || mounted === 'draw', id = state.activeDoc;
+  if (leaving && state.workspace !== mounted && id && drawings.isDirty(id)) void import('../draw/commit').then(m => m.commitDrawings(id, 'editable', true));
   mounted = state.workspace;
   const hasDocs = controller.list().length > 0;
   if (state.workspace === 'home') {

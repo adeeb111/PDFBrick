@@ -11,7 +11,7 @@ export async function openFromLink() {
   history.replaceState(null, '', location.pathname + location.search);
   const [{ toolById }, { ABOUT }, A, { toolIcon }] = await Promise.all([import('../tools/registry'), import('../tools/about'), import('./actions'), import('../ui/tool-icons')]);
   const t = toolById(m[1]);
-  if (!t?.load) return;
+  if (!t?.load) { const { toast } = await import('./dom'); toast(t ? `${t.label} is not in this version of PDFBrick yet.` : 'That link points at a tool this version of PDFBrick does not have.', 'bad'); return; }
   document.title = `${t.label} · PDFBrick`;
   const pdf = t.needsDocument;
   const wrap = document.createElement('div');

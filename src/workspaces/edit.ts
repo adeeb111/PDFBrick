@@ -490,6 +490,24 @@ function openPop(kind: string, anchor: HTMLElement) {
   pop.hidden = false;
   const close = (ev: Event) => { if (!pop.contains(ev.target as Node) && ev.target !== anchor) { pop.hidden = true; removeEventListener('pointerdown', close, true); } };
   addEventListener('pointerdown', close, true);
+  // Escape closes any of these panels and gives the keyboard back to the button that opened it
+  const esc = (ev: KeyboardEvent) => { if (pop.hidden) { removeEventListener('keydown', esc, true); return; } if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); pop.hidden = true; removeEventListener('keydown', esc, true); removeEventListener('pointerdown', close, true); anchor.focus(); } };
+  addEventListener('keydown', esc, true);
+  // the table-size grid works from the keyboard too: arrows choose rows and columns, Enter inserts
+  if (kind === 'table') {
+    let r = 0, c = 0;
+    const cells = () => pop.querySelectorAll<HTMLElement>('.tg i');
+    const mark = () => { cells().forEach(x => x.classList.toggle('on', Number(x.dataset.r) <= r && Number(x.dataset.c) <= c)); pop.querySelector('.tglabel')!.textContent = `${c + 1} × ${r + 1} table`; };
+    pop.tabIndex = -1; pop.setAttribute('aria-label', 'Table size: arrow keys choose, Enter inserts'); pop.focus(); mark();
+    pop.onkeydown = e => {
+      const max = (k: 'r' | 'c') => Math.max(...[...cells()].map(x => Number(x.dataset[k])));
+      if (e.key === 'ArrowDown') r = Math.min(max('r'), r + 1); else if (e.key === 'ArrowUp') r = Math.max(0, r - 1);
+      else if (e.key === 'ArrowRight') c = Math.min(max('c'), c + 1); else if (e.key === 'ArrowLeft') c = Math.max(0, c - 1);
+      else if (e.key === 'Enter') { e.preventDefault(); pop.querySelector<HTMLElement>(`[data-r="${r}"][data-c="${c}"]`)?.click(); return; }
+      else return;
+      e.preventDefault(); mark();
+    };
+  }
   pop.onmousedown = e => { if (!(e.target as HTMLElement).matches('input')) e.preventDefault(); };
   pop.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');

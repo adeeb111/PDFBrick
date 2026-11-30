@@ -19,6 +19,18 @@ mountShell(document.getElementById('app')!);
 wireKeys();
 wireContextMenu();
 wireHints();
+// Tab stays inside an open dialog, so keyboard focus never wanders onto the page behind it
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const wraps = document.querySelectorAll<HTMLElement>('.dialog-wrap'), top = wraps[wraps.length - 1];
+  if (!top) return;
+  const f = [...top.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !(x as HTMLButtonElement).disabled && x.offsetParent !== null);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1], at = document.activeElement as HTMLElement | null;
+  if (!top.contains(at)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+}, true);
 // links inside documents (kept from Word or Markdown) are never followed: the app would leave itself. The page's own
 // link layer (href="#") does its own thing.
 document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#') e.preventDefault(); }, true);

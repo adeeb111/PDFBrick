@@ -131,6 +131,13 @@ export function mountHome(el: HTMLElement) {
   });
   thumbs.addEventListener('keydown', e => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && state.selection.length) void runTool('remove-pages');
+    // arrows (and Home/End) move between page pictures and show that page
+    const all = [...thumbs.querySelectorAll<HTMLButtonElement>('.thumb')], at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to === undefined || !all.length) return;
+    e.preventDefault();
+    const b = all[Math.max(0, Math.min(all.length - 1, at < 0 ? state.currentPage : to))];
+    b.focus(); scrollToPage(Number(b.dataset.i));
   });
 
   const viewer = $('.viewer', root)!;
@@ -355,7 +362,7 @@ function renderPanel() {
       }).join('');
   panel.innerHTML = `<header><h2>Search results</h2><button class="iconbtn" data-close aria-label="Close search results">${icons.close}</button></header>
     <div class="chips">${chip('matchCase', 'Match case', s.matchCase)}${chip('wholeWord', 'Whole word', s.wholeWord)}${chip('regex', 'Regex', s.regex)}</div>
-    <div class="results">${body}</div>
+    <div class="results">${s.hits.length >= 2000 && !s.running ? '<p class="hint" style="padding:8px">Only the first 2,000 matches are listed. Search for something more exact to see the rest.</p>' : ''}${body}</div>
     <footer>Enter next hit · Shift+Enter previous · Esc close</footer>`;
   drawHighlights();
 }
@@ -523,6 +530,9 @@ function updateReadbar() {
   if (document.activeElement !== page) page.value = String(state.currentPage + 1);
   bar.querySelector('.rcount')!.textContent = `of ${n}`;
   bar.querySelector('.rz')!.textContent = `${Math.round(state.zoom * 100)}%`;
+  // the zoom buttons stop at the limits (25% and 400%)
+  for (const [sel, off] of [['[data-r="zout"]', state.zoom <= 0.25], ['[data-r="zin"]', state.zoom >= 4]] as const) { const b = bar.querySelector<HTMLButtonElement>(sel); if (b) b.disabled = off; }
+  for (const [sel, off] of [['[data-act="zoom-out"]', state.zoom <= 0.25], ['[data-act="zoom-in"]', state.zoom >= 4]] as const) { const b = root?.querySelector<HTMLButtonElement>(sel); if (b) b.disabled = off; }
   bar.querySelector('.rside')!.textContent = { pages: 'Pages', contents: 'Contents', none: 'No sidebar' }[side];
   markCurrentSection();
 }
