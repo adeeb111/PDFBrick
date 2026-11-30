@@ -66,7 +66,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     let W = Number(cell(pg.ps, 'PageWidth')) || 0, H = Number(cell(pg.ps, 'PageHeight')) || 0;
     type Up = { x: number; y: number };
     const boxes: (Omit<DBox, 'x' | 'y'> & Up & { key: string })[] = [], texts: { text: string; x: number; y: number; w: number; h: number }[] = [];
-    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: boolean; arrow: '' | 'to' | 'from' | 'both' }> = {};
+    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'from' | 'both' }> = {};
     let skipped = 0;
     const walk = (shapes: Element | null, ox: number, oy: number, mParent: { name: string; sh: Element | null } | null, depth = 0) => {
       // groups inside groups past any real drawing's depth: a crafted file, refused before the stack overflows
@@ -74,10 +74,16 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
       for (const sh of kids(shapes, 'Shape')) {
         const M = masters[sh.getAttribute('Master') ?? ''] ?? mParent, ms = M?.sh ?? null;
         const c = (n: string) => cell(sh, n) ?? cell(ms, n), num = (n: string, d: number) => { const v = parseFloat(c(n) ?? ''); return isNaN(v) ? d : v; };
-        const id = sh.getAttribute('ID') ?? '', label = (kid(sh, 'Text') ?? kid(ms, 'Text'))?.textContent?.replace(/\r/g, '').trim() ?? '';
+        const id = sh.getAttribute('ID') ?? '', label = (kid(sh, 'Text') ?? (sh.getAttribute('Master') ? null : kid(ms, 'Text')))?.textContent?.replace(/\r/g, '').trim() ?? ''; // an instance without its own text does not show its master's placeholder
         const w = num('Width', 1), h = num('Height', 0.75), left = ox + num('PinX', 0) - num('LocPinX', w / 2), bottom = oy + num('PinY', 0) - num('LocPinY', h / 2);
-        const col = (v: string | null) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : null);
-        const lineCol = c('LinePattern') === '0' ? null : col(c('LineColor')) ?? '#000000', dash = Number(c('LinePattern') ?? 1) >= 2;
+        // colours as #rrggbb, or as RGB(r,g,b) / HSL as some writers store them
+        const col = (v: string | null) => {
+          if (!v) return null;
+          if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase();
+          const m = /^RGB\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(v.trim());
+          return m ? `#${[m[1], m[2], m[3]].map(n => Math.min(255, +n).toString(16).padStart(2, '0')).join('').toUpperCase()}` : null;
+        };
+        const lineCol = c('LinePattern') === '0' ? null : col(c('LineColor')) ?? '#000000', pat = Number(c('LinePattern') ?? 1), dash: '' | 'dash' | 'dot' = pat === 3 || pat === 10 ? 'dot' : pat >= 2 ? 'dash' : '';
         if (c('BeginX') != null && c('EndX') != null) {
           const ba = Number(c('BeginArrow')) > 0, ea = Number(c('EndArrow')) > 0;
           oneD[id] = { a: [ox + num('BeginX', 0), oy + num('BeginY', 0)], b: [ox + num('EndX', 0), oy + num('EndY', 0)], label, color: lineCol, dash, arrow: ea && ba ? 'both' : ea ? 'to' : ba ? 'from' : '' };
@@ -113,7 +119,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     for (const cn of (all(doc, 'Connect'))) { const f = cn.getAttribute('FromSheet') ?? ''; (glue[f] ??= {})[cn.getAttribute('FromCell') === 'EndX' ? 'b' : 'a'] = cn.getAttribute('ToSheet') ?? ''; }
     for (const [id, d] of Object.entries(oneD)) {
       const g = glue[id] ?? {}, a = g.a && ids.get(g.a), b = g.b && ids.get(g.b);
-      if (a && b) page.links.push({ id: uid('DL:'), a, b, color: d.color ?? '#16181D', width: 1.5, curve: '', dash: d.dash ? 'dash' : '', arrow: d.arrow, ...(d.label ? { label: d.label } : {}) });
+      if (a && b) page.links.push({ id: uid('DL:'), a, b, color: d.color ?? '#16181D', width: 1.5, curve: '', dash: d.dash, arrow: d.arrow, ...(d.label ? { label: d.label } : {}) });
       else {
         const p1 = P(d.a[0], d.a[1]), p2 = P(d.b[0], d.b[1]);
         page.ink.push({ id: uid('K:'), col: d.color ?? '#16181D', kind: d.arrow ? 'arrow' : 'pen', pts: [[p1.x, p1.y, 1.5], [p2.x, p2.y, 1.5]] });

@@ -12,7 +12,7 @@ import {
 import { pathOps } from './svgpath';
 import { EmbeddedFont, gidHex } from '../text/embed';
 import type { Operation } from '../core/controller';
-import { sanitizePage, isEmpty, type DPage } from './model';
+import { sanitizePage, isEmpty, type DPage, type DBox } from './model';
 import type { DrawState } from './store';
 import { toPrims, arrowHead, type Prim } from './display';
 
@@ -112,7 +112,8 @@ export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Ma
 
 interface Ctx {
   std: { reg: PDFFont; bold: PDFFont; mono: PDFFont; names: { reg: PDFName; bold: PDFName; mono: PDFName } };
-  gs: PDFName; images: Map<string, PDFName>;
+  /** a transparency state for the given opacity (one per distinct value) */
+  gs: (alpha: number) => PDFName; images: Map<string, PDFName>;
   font(key: string): { name: PDFName; ef: EmbeddedFont } | null;
   layout: TextLayout;
 }
@@ -174,7 +175,7 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     if (p.t === 'rect' && p.double) ops.push(setLineWidth(0.6), ...roundRectOps(p.x + 3, p.y + 3, Math.max(0, p.w - 6), Math.max(0, p.h - 6), Math.max(0, p.r - 3)), stroke());
   } else if (p.t === 'poly') {
     if (p.pts.length < 2) { ops.push(popGraphicsState()); return ops; }
-    if (p.alpha) ops.push(setGraphicsState(gsAlpha));
+    if (p.alpha) ops.push(setGraphicsState(gsAlpha(p.alpha)));
     ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
     if (p.dash === 'dash') ops.push(setDashPattern([6, 4], 0)); else if (p.dash === 'dot') ops.push(setDashPattern([1.5, 3], 0));
     ops.push(moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y)), stroke());
@@ -215,7 +216,9 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
     const page = doc.getPage(i);
     const before = new Set(contentRefs(page).map(r => r.toString()));
     const names = { reg: page.node.newFontDictionary('OrkF', reg.ref), bold: page.node.newFontDictionary('OrkFB', bold.ref), mono: page.node.newFontDictionary('OrkFM', mono.ref) };
-    const gs = page.node.newExtGState('OrkGS', doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: 0.35, ca: 0.35 })));
+    // each stroke keeps its own opacity (highlighter 0.35, fading radio arcs, …)
+    const states = new Map<number, PDFName>();
+    const gs = (alpha: number) => { const a = Math.round(Math.max(0, Math.min(1, alpha)) * 100) / 100; let n = states.get(a); if (!n) { n = page.node.newExtGState(`OrkGS${states.size}`, doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: a, ca: a }))); states.set(a, n); } return n; };
     const prims = [...toPrims(dp).flatMap(p => (p.t === 'frame' ? layout.frames.get(p.id) ?? [] : [p])), ...(layout.pageArt?.get(i) ?? [])];
     const pageFonts = new Map<string, PDFName>();
     const ctxFont = (key: string) => {
@@ -301,11 +304,13 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
     if (!page) continue;
     const old = page.node.lookup(PDFName.of('Annots'));
     const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = doc.context.lookup(r); return !(a instanceof PDFDict && a.get(PDFName.of('PDFBrickLink'))); }) : [];
-    const links = page.getRotation().angle % 360 === 0 ? p.boxes.filter(b => b.go && b.go >= 1 && b.go <= all.length) : [];
-    const H = page.getHeight();
+    const links = p.boxes.filter(b => b.go && b.go >= 1 && b.go <= all.length);
+    // the box is placed on the page as shown (turned pages included); the link's area is in PDF space
+    const [ma, mb, mc, md, me, mf] = displayMatrix(page);
+    const rect = (b: DBox) => { const xs: number[] = [], ys: number[] = []; for (const [u, v] of [[b.x - b.w / 2, b.y - b.h / 2], [b.x + b.w / 2, b.y + b.h / 2]]) { xs.push(u * ma + v * mc + me); ys.push(u * mb + v * md + mf); } return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
     const made = links.map(b => doc.context.register(doc.context.obj({
       Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickLink: true,
-      Rect: [b.x - b.w / 2, H - (b.y + b.h / 2), b.x + b.w / 2, H - (b.y - b.h / 2)],
+      Rect: rect(b),
       Dest: [all[b.go! - 1].ref, PDFName.of('Fit')],
     })));
     if (!made.length && !(old instanceof PDFArray && keep.length !== old.size())) continue;

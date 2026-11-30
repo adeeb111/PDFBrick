@@ -9,7 +9,8 @@ export interface MGraph { dir: 'TD' | 'LR' | 'BT' | 'RL'; nodes: MNode[]; edges:
 
 export const looksLikeMermaid = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t);
 
-const NODE = /\s*([\p{L}\p{N}_]+)\s*(\(\(.*?\)\)|\[\(.*?\)\]|\(\[.*?\]\)|\[\[.*?\]\]|\{\{.*?\}\}|\[.*?\]|\(.*?\)|\{.*?\}|>.*?\])?/uy;
+// ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->)
+const NODE = /\s*([\p{L}\p{N}_](?:[\p{L}\p{N}_.]|-(?![-.>=]))*)\s*(\(\(.*?\)\)|\[\(.*?\)\]|\(\[.*?\]\)|\[\[.*?\]\]|\{\{.*?\}\}|\[.*?\]|\(.*?\)|\{.*?\}|>.*?\])?/uy;
 const EDGE = /\s*(<?)(-->|---|==>|===|-\.->|-\.-|--[xo])\s*(?:\|([^|]*)\|)?\s*/y;
 const AMP = /\s*&\s*/y;
 
@@ -17,7 +18,19 @@ const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\
 
 /** Reads a Mermaid flowchart. Throws a plain message for anything it does not understand. */
 export function parseMermaid(src: string): MGraph {
-  const lines = src.replace(/%%.*$/gm, '').split(/\r?\n|;/).map(l => l.trim()).filter(Boolean);
+  // statements end at a line break, or a ; outside quotes and brackets ("A; B" in a label stays one label)
+  const lines: string[] = [];
+  for (const row of src.replace(/%%.*$/gm, '').split(/\r?\n/)) {
+    let cur = '', q = false, depth = 0;
+    for (const ch of row) {
+      if (ch === '"') q = !q;
+      else if (!q && '([{'.includes(ch)) depth++;
+      else if (!q && ')]}'.includes(ch)) depth = Math.max(0, depth - 1);
+      if (ch === ';' && !q && !depth) { lines.push(cur); cur = ''; } else cur += ch;
+    }
+    lines.push(cur);
+  }
+  for (let i = lines.length - 1; i >= 0; i--) { lines[i] = lines[i].trim(); if (!lines[i]) lines.splice(i, 1); }
   const head = /^(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.exec(lines[0] ?? '');
   if (!head) {
     const kind = /^(\w+)/.exec(lines[0] ?? '')?.[1];
@@ -128,8 +141,8 @@ export function mermaidClip(g: MGraph, cx: number, cy: number, color = '#1F5FD6'
     }
     along += rowDepth[ri] + gap;
   });
+  // a node linked to itself keeps its loop (the drawing shows it as a small loop)
   for (const e of g.edges) {
-    if (e.a === e.b) continue;
     const l: DLink = { id: uid('DL:'), a: boxes.get(e.a)!.id, b: boxes.get(e.b)!.id, color: '#16181D', width: e.thick ? 2.5 : 1.5, curve: '', dash: e.dash ?? '', arrow: e.arrow };
     if (e.label) l.label = e.label;
     p.links.push(l);

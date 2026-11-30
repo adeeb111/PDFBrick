@@ -7,6 +7,8 @@ const mid = (b: BB): Pt => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) /
 
 /** Point on a box edge for a port. */
 export function portPoint(b: DBox, j: Port): Pt {
+  // on a circle the spot is on the outline, not on its bounding square's corner
+  if (b.shape === 'circle' && (j.u || j.v)) { const n = Math.hypot(j.u, j.v); return { x: b.x + (j.u / n * b.w) / 2, y: b.y + (j.v / n * b.h) / 2 }; }
   return { x: b.x + (j.u * b.w) / 2, y: b.y + (j.v * b.h) / 2 };
 }
 

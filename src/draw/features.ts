@@ -7,7 +7,7 @@ import { type Pt } from './geometry';
 
 // ---------------------------------------------------------------- selection helpers
 type AnyItem = { id: string; lock?: boolean };
-export const allItems = (p: DPage): AnyItem[] => [...p.boxes, ...p.texts, ...p.notes, ...p.links, ...p.ink, ...p.tables, ...p.pics, ...p.frames];
+export const allItems = (p: DPage): AnyItem[] => [...p.boxes, ...p.texts, ...p.notes, ...p.links, ...p.ink, ...p.tables, ...p.pics, ...p.frames, ...(p.covers ?? [])];
 export const isLocked = (p: DPage, id: string) => !!allItems(p).find(i => i.id === id)?.lock;
 
 export const tableSize = (t: DTable) => ({ w: t.cols.reduce((a, b) => a + b, 0), h: ROW_H(t) * t.rows.length });
@@ -17,7 +17,7 @@ export function anchorOf(p: DPage, id: string): Pt | null {
   const b = p.boxes.find(x => x.id === id); if (b) return { x: b.x, y: b.y };
   const t = p.texts.find(x => x.id === id) ?? p.notes.find(x => x.id === id); if (t) return { x: t.x, y: t.y };
   const tb = p.tables.find(x => x.id === id); if (tb) { const s = tableSize(tb); return { x: tb.x + s.w / 2, y: tb.y + s.h / 2 }; }
-  const pic = p.pics.find(x => x.id === id) ?? p.frames.find(x => x.id === id); if (pic) return { x: pic.x + pic.w / 2, y: pic.y + pic.h / 2 };
+  const pic = p.pics.find(x => x.id === id) ?? p.frames.find(x => x.id === id) ?? p.covers?.find(x => x.id === id); if (pic) return { x: pic.x + pic.w / 2, y: pic.y + pic.h / 2 };
   return null;
 }
 
@@ -30,7 +30,7 @@ export function copyItems(p: DPage, sel: Set<string>): Clip {
   return {
     kind: 'pdfbrick-drawing',
     page: {
-      boxes, texts: pick(p.texts), notes: pick(p.notes), ink: pick(p.ink), tables: pick(p.tables), pics: pick(p.pics), frames: pick(p.frames), covers: [],
+      boxes, texts: pick(p.texts), notes: pick(p.notes), ink: pick(p.ink), tables: pick(p.tables), pics: pick(p.pics), frames: pick(p.frames), covers: pick(p.covers ?? []),
       // a line goes with the copy only when both its boxes do
       links: structuredClone(p.links.filter(l => sel.has(l.id) || (ids.has(l.a) && ids.has(l.b)))).filter(l => ids.has(l.a) && ids.has(l.b)),
     },
@@ -45,10 +45,11 @@ export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number): string[
   for (const t of c.texts) { re(t, 'DT:'); t.x += dx; t.y += dy; p.texts.push(t); }
   for (const n of c.notes) { re(n, 'DN:'); n.x += dx; n.y += dy; p.notes.push(n); }
   // DR292: highlighter and arrow strokes keep their kind when copied
-  for (const k of c.ink) { re(k, 'K:'); k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]); p.ink.push(k); }
+  for (const k of c.ink) { re(k, 'K:'); k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]); delete k.lock; p.ink.push(k); }
   for (const t of c.tables) { re(t, 'TB:'); t.x += dx; t.y += dy; delete t.lock; p.tables.push(t); }
   for (const i of c.pics) { re(i, 'DP:'); i.x += dx; i.y += dy; delete i.lock; p.pics.push(i); }
   for (const f of c.frames ?? []) { re(f, 'TF:'); f.x += dx; f.y += dy; delete f.lock; p.frames.push(f); }
+  for (const v of c.covers ?? []) { re(v, 'CV:'); v.x += dx; v.y += dy; p.covers.push(v); }
   for (const l of c.links) { const a = map.get(l.a), b = map.get(l.b); if (!a || !b) continue; re(l, 'DL:'); l.a = a; l.b = b; p.links.push(l); }
   return out;
 }
@@ -139,12 +140,13 @@ export function lassoPick(p: DPage, poly: Pt[]): Set<string> {
 /** Scales the picked items about a centre (lasso resize). */
 export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   const sx = (x: number) => c.x + (x - c.x) * f, sy = (y: number) => c.y + (y - c.y) * f;
-  for (const b of p.boxes) if (sel.has(b.id) && !b.lock) { b.x = sx(b.x); b.y = sy(b.y); b.w *= f; b.h *= f; }
+  for (const b of p.boxes) if (sel.has(b.id) && !b.lock) { b.x = sx(b.x); b.y = sy(b.y); b.w *= f; b.h *= f; if (b.fs) b.fs *= f; }
   for (const t of [...p.texts, ...p.notes]) if (sel.has(t.id)) { t.x = sx(t.x); t.y = sy(t.y); }
   for (const t of p.texts) if (sel.has(t.id)) t.size = (t.size || 12) * f;
-  for (const k of p.ink) if (sel.has(k.id)) k.pts = k.pts.map(q => [sx(q[0]), sy(q[1]), q[2]]);
+  for (const k of p.ink) if (sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [sx(q[0]), sy(q[1]), q[2] * f]);
   for (const t of p.tables) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); t.cols = t.cols.map(w => w * f); t.fs = (t.fs || 10) * f; }
   for (const i of p.pics) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
+  for (const i of p.frames) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
 }
 
 // ---------------------------------------------------------------- format painter
