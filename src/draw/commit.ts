@@ -4,7 +4,7 @@ import { toast } from '../app/dom';
 import { drawings } from './store';
 import { saveDrawingsOp } from './pdf';
 import { layoutPages } from '../text/layout';
-import { flowFrame, documentOp, PAPER } from '../office/flow';
+import { flowFrame, documentOp, flowSize } from '../office/flow';
 import type { DPage } from './model';
 
 // Flattening removes the editable drawings. Undo goes back to the page before flattening, so the drawings are
@@ -37,7 +37,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
   const flow = flowFrame(all.get(0));
   if (flow) {
     // a Word-style document: lay the body out over as many pages as it needs
-    const [w, h] = PAPER[flow.flow!.paper ?? 'a4'];
+    const [w, h] = flowSize(flow.flow);
     try { await controller.apply(docId, await documentOp(all, mode, { w, h })); drawings.markSaved(docId); if (!quiet) toast('Pages laid out. Save the file to keep it.'); return true; }
     catch (e) { toast(`The document could not be laid out: ${(e as Error).message}`, 'bad'); return false; }
   }

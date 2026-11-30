@@ -14,9 +14,12 @@ export const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
 
 export const flowFrame = (p: DPage | undefined): DFrame | undefined => p?.frames.find(f => f.flow);
 
-export function blankDocument(paper: keyof typeof PAPER = 'a4', html?: string): { pdf: Promise<Uint8Array>; page: DPage } {
-  const [W, H] = PAPER[paper], m = 72;
-  const frame: DFrame = { id: uid('TF:'), x: m, y: m, w: W - 2 * m, h: 20, html: html ?? `<p data-style="normal" style="${STYLES[0].css}"><br></p>`, flow: { margin: m, numbers: false, paper } };
+/** A flowing document's page size in points, turned when it is landscape. */
+export const flowSize = (f?: { paper?: keyof typeof PAPER; landscape?: boolean }): [number, number] => { const [w, h] = PAPER[f?.paper ?? 'a4']; return f?.landscape ? [h, w] : [w, h]; };
+
+export function blankDocument(paper: keyof typeof PAPER = 'a4', html?: string, landscape = false): { pdf: Promise<Uint8Array>; page: DPage } {
+  const [W, H] = flowSize({ paper, landscape }), m = 72;
+  const frame: DFrame = { id: uid('TF:'), x: m, y: m, w: W - 2 * m, h: 20, html: html ?? `<p data-style="normal" style="${STYLES[0].css}"><br></p>`, flow: { margin: m, numbers: false, paper, ...(landscape ? { landscape } : {}) } };
   const pdf = (async () => { const d = await PDFDocument.create(); d.addPage([W, H]); d.setTitle('Document'); return d.save(); })();
   return { pdf, page: { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [frame], covers: [] } };
 }

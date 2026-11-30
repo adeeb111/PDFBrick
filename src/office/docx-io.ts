@@ -24,6 +24,8 @@ const HEAD: Record<string, string> = { title: 'Title', subtitle: 'Subtitle', h1:
 // ---------------------------------------------------------------- HTML → .docx
 export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; numbers?: boolean }, title: string): Uint8Array {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const links: { rid: string; url: string }[] = [];
+  const restarts: { id: number; abs: number; start: number }[] = [];
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
   let pid = 1;
   type R = { b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean };
@@ -52,6 +54,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       const el = n as HTMLElement;
       if (el.tagName === 'BR') { out += '<w:r><w:br/></w:r>'; continue; }
       if (el.tagName === 'IMG') { out += image(el as HTMLImageElement); continue; }
+      // a web or mail link stays a link in Word (styled as Word shows links)
+      if (el.tagName === 'A' && /^(https?:|mailto:)/i.test(el.getAttribute('href') ?? '')) {
+        const rid = `rIdLink${links.length + 1}`; links.push({ rid, url: el.getAttribute('href')! });
+        out += `<w:hyperlink r:id="${rid}">${runs(el, { ...styleOf(el, r), color: r.color ?? '0563C1', u: true })}</w:hyperlink>`; continue;
+      }
       if (/^(P|H1|H2|H3|DIV|UL|OL|TABLE|BLOCKQUOTE|PRE)$/.test(el.tagName)) continue; // blocks inside inline content are handled by the caller
       out += runs(el, styleOf(el, r));
     }
@@ -79,7 +86,12 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (n.nodeType === 3) { if ((n as Text).data.trim()) out += `<w:p>${runs({ childNodes: [n] } as unknown as Node, {})}</w:p>`; continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement, t = el.tagName;
-      if (t === 'UL' || t === 'OL') { const type = el.style.listStyleType; const num = t === 'UL' ? 1 : type === 'lower-alpha' ? 3 : type === 'upper-alpha' ? 4 : type === 'lower-roman' ? 5 : type === 'upper-roman' ? 6 : 2; out += blocks(el, list ? level + 1 : level, { num }); continue; }
+      if (t === 'UL' || t === 'OL') {
+        const type = el.style.listStyleType; let num = t === 'UL' ? 1 : type === 'lower-alpha' ? 3 : type === 'upper-alpha' ? 4 : type === 'lower-roman' ? 5 : type === 'upper-roman' ? 6 : 2;
+        // each numbered list starts again from 1 (or its own start), as it does on the page: its own numbering
+        if (t === 'OL' && !list) { const id = 7 + restarts.length; restarts.push({ id, abs: num - 1, start: Math.max(1, Number(el.getAttribute('start')) || 1) }); num = id; }
+        out += blocks(el, list ? level + 1 : level, { num }); continue;
+      }
       if (t === 'LI') {
         out += `<w:p>${ppr(el, `<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list?.num ?? 1}"/></w:numPr>`)}${runs(el, styleOf(el, {}))}</w:p>`;
         for (const sub of el.querySelectorAll(':scope > ul, :scope > ol')) out += blocks({ childNodes: [sub] } as unknown as Element, level, list);
@@ -95,7 +107,22 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const cols = Math.max(...[...t.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0)), 1);
     const W = page.w - 2 * page.margin, cw = W / cols;
     const border = (c: HTMLElement) => { const b = c.style.borderTop || c.style.border; const col = hex(b.replace(/^.*?(rgb|#)/, '$1')); return b && !/none/.test(b) ? `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="${col || '000000'}"/>`).join('')}</w:tcBorders>` : ''; };
-    const rows = [...t.rows].map(tr => `<w:tr>${[...tr.cells].map(c => `<w:tc><w:tcPr><w:tcW w:w="${TW(cw * c.colSpan)}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`).join('')}</w:tr>`).join('');
+    // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
+    const below: { left: number; span: number }[] = []; // per grid column: rows still covered from above
+    const cellXml = (c: HTMLTableCellElement) => `<w:tc><w:tcPr><w:tcW w:w="${TW(cw * c.colSpan)}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
+    const cont = (span: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(cw * span)}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
+    const rows = [...t.rows].map(tr => {
+      let out = '', col = 0;
+      const take = () => { while (below[col]?.left > 0) { const b = below[col]; out += cont(b.span); b.left--; col += b.span; } };
+      for (const c of [...tr.cells]) {
+        take();
+        out += cellXml(c);
+        if (c.rowSpan > 1) below[col] = { left: c.rowSpan - 1, span: c.colSpan };
+        col += c.colSpan;
+      }
+      take();
+      return `<w:tr>${out}</w:tr>`;
+    }).join('');
     return `<w:tbl><w:tblPr><w:tblW w:w="${TW(W)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${Array.from({ length: cols }, () => `<w:gridCol w:w="${TW(cw)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
   };
   const body = blocks(doc.body) || '<w:p/>';
@@ -111,14 +138,14 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const lvl = (i: number, fmt: string, text: string) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${360 + i * 360}" w:hanging="360"/></w:pPr>${fmt === 'bullet' ? '<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr>' : ''}</w:lvl>`;
   const abs = (id: number, fmt: string) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => fmt === 'bullet' ? lvl(i, 'bullet', ['•', '◦', '▪'][i % 3]) : lvl(i, i === 0 ? fmt : ['lowerLetter', 'lowerRoman'][i % 2], `%${i + 1}.`)).join('')}</w:abstractNum>`;
   const fmts = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
-  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}</w:numbering>`;
+  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   const files: Record<string, string | Uint8Array> = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${page.numbers ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     'docProps/core.xml': coreProps(title),
     'word/document.xml': `${XML}<w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`,
     'word/styles.xml': styles, 'word/numbering.xml': numbering,
-    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${page.numbers ? '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}</Relationships>`,
+    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${page.numbers ? '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${links.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>`,
   };
   if (page.numbers) files['word/footer1.xml'] = `${XML}<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
   for (const m of media) files[`word/media/${m.name}`] = m.bytes;
@@ -181,7 +208,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (hl && HL[hl]) st.push(`background-color:${HL[hl]}`); else if (shd && shd !== 'auto') st.push(`background-color:#${shd}`);
     const on = (n: string) => { const e = kid(pr, n); return !!e && attr(e, 'val') !== '0' && attr(e, 'val') !== 'false'; };
     if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase');
-    const deco = [on('u') && attr(kid(pr, 'u'), 'val') !== 'none' ? 'underline' : '', on('strike') ? 'line-through' : ''].filter(Boolean).join(' ');
+    const deco = [on('u') && attr(kid(pr, 'u'), 'val') !== 'none' ? 'underline' : '', on('strike') || on('dstrike') ? 'line-through' : ''].filter(Boolean).join(' ');
     if (deco) st.push(`text-decoration-line:${deco}`);
     const va = attr(kid(pr, 'vertAlign'), 'val');
     if (va === 'superscript') s = `<sup>${s}</sup>`; else if (va === 'subscript') s = `<sub>${s}</sub>`;
@@ -192,22 +219,43 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const jc = attr(kid(pr, 'jc'), 'val');
     const align = jc === 'center' ? 'center' : jc === 'right' || jc === 'end' ? 'right' : jc === 'both' ? 'justify' : '';
     let inner = '';
-    for (const c of p.children) { if (c.localName === 'r') inner += runHtml(c); else if (c.localName === 'hyperlink' || c.localName === 'ins' || c.localName === 'smartTag') for (const r of c.children) if (r.localName === 'r') inner += runHtml(r); }
+    for (const c of p.children) {
+      if (c.localName === 'r') inner += runHtml(c);
+      else if (c.localName === 'hyperlink') {
+        // a link to a web page or mail address comes in as a link; others (inside the document) as their text
+        const url = rel.get(c.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", 'id') || c.getAttribute('r:id') || [...c.attributes].find(a => a.localName === 'id' || a.name.endsWith(':id'))?.value || '') ?? '', text = [...c.children].filter(r => r.localName === 'r').map(runHtml).join('');
+        inner += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, "&quot;")}">${text}</a>` : text;
+      }
+      else if (c.localName === 'ins' || c.localName === 'smartTag') for (const r of c.children) if (r.localName === 'r') inner += runHtml(r);
+    }
     const brk = !!kid(pr, 'pageBreakBefore') || [...byLocal(p, 'br')].some(b => attr(b, 'type') === 'page');
     const numPr: Element | null = kid(pr, 'numPr');
     // lists made with Word's "List Bullet" / "List Number" styles carry their numbering in the style
     const sname = styleName.get(attr(kid(pr, 'pStyle'), 'val') ?? '') ?? '';
     if (!numPr && /^list (bullet|number)/.test(sname)) { numFmt.set('__' + sname, [/bullet/.test(sname) ? 'bullet' : 'decimal']); return { html: inner || '<br>', list: { id: '__' + sname, lvl: Number(/(\d)$/.exec(sname)?.[1] ?? 1) - 1 } }; }
     const tag = /^h\d$/.test(sid) ? sid : sid === 'title' ? 'h1' : 'p';
-    const style = css(sid) + (align ? `;text-align:${align}` : '');
+    // the paragraph's own spacing and indents, over its style's (twentieths of a point)
+    const sp = kid(pr, 'spacing'), ind = kid(pr, 'ind'), tw = (v: string | null) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) / 20 : null);
+    const own: string[] = [];
+    const bf = tw(attr(sp, 'before')), af = tw(attr(sp, 'after')), ln = attr(sp, 'line'), rule = attr(sp, 'lineRule');
+    if (bf !== null) own.push(`margin-top:${bf}px`); if (af !== null) own.push(`margin-bottom:${af}px`);
+    if (ln && (!rule || rule === 'auto') && Number(ln) > 0) own.push(`line-height:${+(Number(ln) / 240).toFixed(2)}`);
+    const left = tw(attr(ind, 'left') ?? attr(ind, 'start')), first = tw(attr(ind, 'firstLine')), hang = tw(attr(ind, 'hanging'));
+    if (left) own.push(`margin-left:${left}px`); if (first) own.push(`text-indent:${first}px`); else if (hang) own.push(`text-indent:-${hang}px`);
+    const style = css(sid) + (align ? `;text-align:${align}` : '') + (own.length ? `;${own.join(';')}` : '');
     const html = `<${tag} data-style="${sid}"${brk ? ' data-break="1"' : ''} style="${style}">${inner || '<br>'}</${tag}>`;
     return numPr ? { html: inner || '<br>', list: { id: attr(kid(numPr, 'numId'), 'val') ?? '1', lvl: Number(attr(kid(numPr, 'ilvl'), 'val') ?? 0) } } : { html };
   };
-  const tableHtml = (t: Element): string => `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${kids(t, 'tr').map(tr => `<tr>${kids(tr, 'tc').map(tc => {
-    const pr = kid(tc, 'tcPr'), span = Number(attr(kid(pr, 'gridSpan'), 'val') ?? 1), fill = attr(kid(pr, 'shd'), 'fill');
-    if (attr(kid(pr, 'vMerge'), 'val') === null && kid(pr, 'vMerge')) return ''; // continuation of a vertically merged cell
-    return `<td${span > 1 ? ` colspan="${span}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}">${bodyHtml(tc)}</td>`;
-  }).join('')}</tr>`).join('')}</tbody></table>`;
+  const tableHtml = (t: Element): string => {
+    // cells merged down (vMerge): the first carries a rowspan, so the rows below keep their columns
+    const trs = kids(t, 'tr'), at = trs.map(tr => { let col = 0; return kids(tr, 'tc').map(tc => { const pr = kid(tc, 'tcPr'), span = Number(attr(kid(pr, 'gridSpan'), 'val') ?? 1), vm = kid(pr, 'vMerge'); const o = { tc, pr, col, span, cont: !!vm && attr(vm, 'val') !== 'restart' }; col += span; return o; }); });
+    const down = (ri: number, col: number) => { let n = 1; while (at[ri + n]?.some(c => c.col === col && c.cont)) n++; return n; };
+    return `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr>${row.map(({ tc, pr, col, span, cont }) => {
+      if (cont) return '';
+      const fill = attr(kid(pr, 'shd'), 'fill'), rs = kid(pr, 'vMerge') ? down(ri, col) : 1;
+      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}">${bodyHtml(tc)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table>`;
+  };
   const bodyHtml = (parent: Element): string => {
     let out = '', open: { id: string; lvl: number; tag: string }[] = [];
     const close = (to: number) => { while (open.length > to) out += `</li></${open.pop()!.tag}>`; };
@@ -232,5 +280,5 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const sect = body ? kid(body, 'sectPr') : null;
   const pg = kid(sect, 'pgSz'), mar = kid(sect, 'pgMar');
   const w = pg ? Number(attr(pg, 'w')) / 20 : 595.28, h = pg ? Number(attr(pg, 'h')) / 20 : 841.89, margin = mar ? Math.round(Number(attr(mar, 'left') ?? 1440) / 20) : 72;
-  return { html: sanitizeHtml(body ? bodyHtml(body) : ''), page: { w, h, margin: Math.max(18, Math.min(144, margin)) } };
+  return { html: sanitizeHtml(body ? bodyHtml(body) : '', true), page: { w, h, margin: Math.max(18, Math.min(144, margin)) } };
 }

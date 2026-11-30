@@ -32,6 +32,7 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (/\.docx$/i.test(name)) {
     if (inside(/^word\/document\.xml$/, /<w:(ins|del)\b/)) out.push('tracked changes');
     if (has(/^word\/(header|footer)\d*\.xml$/)) out.push('headers and footers');
+    if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push('text boxes');
     if (has(/^word\/(footnotes|endnotes)\.xml$/) && inside(/^word\/document\.xml$/, /<w:(footnote|endnote)Reference\b/)) out.push('footnotes');
   }
   if (/\.pptx$/i.test(name)) {
@@ -44,6 +45,8 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (has(/^xl\/pivotTables\//)) out.push('pivot tables');
     if (inside(/^xl\/worksheets\//, /<conditionalFormatting\b/)) out.push('conditional formatting');
     if (inside(/^xl\/worksheets\//, /<dataValidations\b/)) out.push('data validation');
+    if (inside(/^xl\/worksheets\//, /<mergeCells\b/)) out.push('merged cells');
+    if (inside(/^xl\/worksheets\//, /<hyperlinks\b/)) out.push('cell links');
   }
   if (over) out.push(UNCHECKED);
   return out;

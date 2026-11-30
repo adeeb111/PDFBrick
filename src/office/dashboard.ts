@@ -25,7 +25,7 @@ export async function dashboardFromFile() {
 /** From a workbook already open (Sheets › Dashboard): `sheetIndex` is the sheet in view, used when it has data. */
 export async function dashboardFromBook(got: { name: string; book: import('./sheet-io').Sheet[] }, sheetIndex?: number, quiet = false): Promise<boolean> {
   const { used, key } = await import('./sheet-io');
-  const { Calc, show } = await import('./formula');
+  const { Calc, show, cellFmt } = await import('./formula');
   // the sheet in view, or else the biggest sheet, is taken to hold the data
   const inView = sheetIndex !== undefined ? got.book[sheetIndex] : undefined;
   const sheet = inView && used(inView).rows > 2 ? inView : [...got.book].sort((a, b) => used(b).rows * used(b).cols - used(a).rows * used(a).cols)[0];
@@ -33,7 +33,7 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   if (!sheet || !u.rows) { toast(`${got.name} has no cells with values.`, 'bad'); return false; }
   const calc = new Calc({ raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
   const grid: string[][] = [];
-  for (let r = 0; r < Math.min(u.rows, 20000); r++) { const row: string[] = []; for (let c = 0; c < Math.min(u.cols, 60); c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c)) : ''); grid.push(row); }
+  for (let r = 0; r < Math.min(u.rows, 20000); r++) { const row: string[] = []; for (let c = 0; c < Math.min(u.cols, 60); c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)))) : ''); grid.push(row); }
   const d = analyse(grid);
   if ('error' in d) { toast(`${got.name}: ${d.error} The first row should name the columns.`, 'bad'); return false; }
 
