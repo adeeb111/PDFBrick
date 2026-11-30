@@ -51,6 +51,7 @@ export function readDicom(b: Uint8Array): Dicom {
     if (off + len > b.length) break;
     raw.set(key, { vr, off, len, le });
     if (key === '00020010') syntax = txt(off, len);
+    if (tags.length >= 100_000) throw new Error('it holds more than 100,000 fields: damaged or not a real scan');
     if (key !== '7FE00010' && vr !== 'SQ' && !(g & 1)) tags.push({ tag: `(${key.slice(0, 4)},${key.slice(4)})`, name: NAMES[key] ?? '', vr, value: show(vr, off, len, le), patient: g === 0x0010 || PERSONAL.has(key) });
     at = off + len;
   }

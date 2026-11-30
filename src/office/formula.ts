@@ -116,6 +116,9 @@ export function literal(raw: string): Val {
   return raw;
 }
 
+/** The most cells one range may cover. */
+export const MAX_RANGE_CELLS = 2_000_000;
+
 export class Calc {
   private cache = new Map<string, Val>();
   private busy = new Set<string>();
@@ -152,6 +155,9 @@ export class Calc {
   private range(n: Extract<Node, { k: 'range' }>, sheet: string): Val[][] {
     const s = this.sheetName(n.sheet, sheet);
     if (s === null) throw ERR.ref;
+    // a range so big that reading it would freeze the app (=SUM(A1:XFD1048576)) is refused; real sheets in PDFBrick are
+    // far smaller than this
+    if ((Math.abs(n.a.r - n.b.r) + 1) * (Math.abs(n.a.c - n.b.c) + 1) > MAX_RANGE_CELLS) throw ERR.num;
     const out: Val[][] = [];
     for (let r = Math.min(n.a.r, n.b.r); r <= Math.max(n.a.r, n.b.r); r++) { const row: Val[] = []; for (let c = Math.min(n.a.c, n.b.c); c <= Math.max(n.a.c, n.b.c); c++) row.push(this.value(s, r, c)); out.push(row); }
     return out;

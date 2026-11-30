@@ -28,10 +28,11 @@ fn ps_quote(p: &Path) -> String { format!("'{}'", p.to_string_lossy().replace('\
 
 fn ms_office(input: &Path, output: &Path, ext: &str) -> Result<(), String> {
     let (i, o) = (ps_quote(input), ps_quote(output));
+    // AutomationSecurity 3 = msoAutomationSecurityForceDisable: macros in the file never run while it is converted
     let script = match ext {
-        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("$a=New-Object -ComObject PowerPoint.Application; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); $p.SaveAs({o}, 32); $p.Close() }} finally {{ $a.Quit() }}"),
-        "xls" | "xlsx" | "xlsm" | "ods" | "csv" => format!("$a=New-Object -ComObject Excel.Application; $a.DisplayAlerts=$false; try {{ $w=$a.Workbooks.Open({i}, 0, $true); $w.ExportAsFixedFormat(0, {o}); $w.Close($false) }} finally {{ $a.Quit() }}"),
-        _ => format!("$a=New-Object -ComObject Word.Application; $a.Visible=$false; $a.DisplayAlerts=0; try {{ $d=$a.Documents.Open({i}, $false, $true); $d.ExportAsFixedFormat({o}, 17); $d.Close(0) }} finally {{ $a.Quit() }}"),
+        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("$a=New-Object -ComObject PowerPoint.Application; $a.AutomationSecurity=3; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); $p.SaveAs({o}, 32); $p.Close() }} finally {{ $a.Quit() }}"),
+        "xls" | "xlsx" | "xlsm" | "ods" | "csv" => format!("$a=New-Object -ComObject Excel.Application; $a.DisplayAlerts=$false; $a.AutomationSecurity=3; $a.EnableEvents=$false; try {{ $w=$a.Workbooks.Open({i}, 0, $true); $w.ExportAsFixedFormat(0, {o}); $w.Close($false) }} finally {{ $a.Quit() }}"),
+        _ => format!("$a=New-Object -ComObject Word.Application; $a.Visible=$false; $a.DisplayAlerts=0; $a.AutomationSecurity=3; try {{ $d=$a.Documents.Open({i}, $false, $true); $d.ExportAsFixedFormat({o}, 17); $d.Close(0) }} finally {{ $a.Quit() }}"),
     };
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);

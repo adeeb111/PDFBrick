@@ -1,6 +1,7 @@
 // Presentations: each slide is a PDF page with PDFBrick drawings on it (text boxes, shapes, lines,
 // tables, pictures). These turn that into a PowerPoint file and back, keeping things editable.
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, EMU, XML, zip, coreProps } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame } from '../draw/model';
 import { linkRoute } from '../draw/display';
@@ -114,9 +115,10 @@ export function packPptx(files: Record<string, string | Uint8Array>, n: number, 
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[] } {
-  const z = unzipSync(bytes);
+  const z = safeUnzip(bytes);
+  if (!z['ppt/presentation.xml']) throw new Error('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file');
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
-  const xml = (p: string) => new DOMParser().parseFromString(read(p) || '<x/>', 'application/xml');
+  const xml = (p: string) => parseSafeXml(read(p) || '<x/>');
   const pres = xml('ppt/presentation.xml'), prels = xml('ppt/_rels/presentation.xml.rels');
   const sz = pres.getElementsByTagName('p:sldSz')[0] ?? [...pres.getElementsByTagName('*')].find(e => e.localName === 'sldSz');
   const size = { w: Number(sz?.getAttribute('cx') ?? 12192000) / 12700, h: Number(sz?.getAttribute('cy') ?? 6858000) / 12700 };

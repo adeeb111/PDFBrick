@@ -3,7 +3,8 @@
 import { esc, toast, readFiles } from '../app/dom';
 import { chartSvg, chartData, chartPng, type ChartType } from './chart';
 import { Calc, show, addr, parseRef } from './formula';
-import { newSheet, key, used, parseDelimited, readXlsx, type Sheet } from './sheet-io';
+import { newSheet, key, used, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
+import { decodeText } from '../formats/registry';
 
 const numOf = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
 
@@ -17,8 +18,8 @@ export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
       try {
         if (/\.(xlsx|xlsm)$/i.test(f.name)) resolve({ name: f.name, book: readXlsx(f.bytes) });
         else {
-          const text = new TextDecoder().decode(f.bytes), s = newSheet('Sheet1');
-          parseDelimited(text, /\.tsv$/i.test(f.name) || text.split('\t').length > text.split(',').length ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v)));
+          const text = decodeText(f.bytes), s = newSheet('Sheet1');
+          parseDelimited(text, guessSeparator(text, f.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v)));
           resolve({ name: f.name, book: [s] });
         }
       } catch (e) { toast(`${f.name} could not be read: ${(e as Error).message}`, 'bad'); resolve(null); }

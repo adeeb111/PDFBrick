@@ -1,6 +1,8 @@
 // Page tools that make a new layout or clean a file: booklet, scale to paper, overlay, flatten forms, remove
 // annotations, add a picture, split by size. Pure: bytes in, bytes out, so they are tested without the app.
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, degrees } from 'pdf-lib';
+import { OperationError } from './controller';
+import { collectGarbage } from './gc';
 
 /** pdf-lib cannot embed a page with no content (an empty page); such pages get an empty content stream first. */
 export function fillEmpty(d: PDFDocument) {
@@ -42,6 +44,7 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false }));
   const out = await PDFDocument.create(), pages = await out.embedPages(src.getPages());
   const [a, b] = PAPER[paper] ?? PAPER.a4;
+  if (!Number.isFinite(margin) || margin < 0 || margin * 2 >= Math.min(a, b) - 36) throw new OperationError('That margin leaves no room for the page.');
   for (const ep of pages) {
     const land = ep.width > ep.height, W = land ? b : a, H = land ? a : b;
     const sc = Math.min((W - 2 * margin) / ep.width, (H - 2 * margin) / ep.height);
@@ -52,10 +55,12 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
 }
 
 /** Another PDF drawn on top of (or behind) the pages: its first page on every page, or page by page. */
-export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind: boolean; matchPages: boolean; opacity: number }): Promise<Uint8Array> {
+/** `skipped` gets the number of pages left bare because a page-by-page overlay ran out of pages. */
+export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind: boolean; matchPages: boolean; opacity: number; skipped?: (n: number) => void }): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const o = fillEmpty(await PDFDocument.load(over, { updateMetadata: false, ignoreEncryption: true }));
   const emb = await doc.embedPages(o.getPages());
+  if (opt.matchPages) opt.skipped?.(Math.max(0, doc.getPageCount() - emb.length));
   doc.getPages().forEach((p, i) => {
     const ep = opt.matchPages ? emb[i] : emb[0];
     if (!ep) return;
@@ -99,6 +104,8 @@ export async function removeAnnotations(bytes: Uint8Array, keepLinks: boolean): 
     });
     if (keep.length) p.node.set(PDFName.of('Annots'), doc.context.obj(keep)); else p.node.delete(PDFName.of('Annots'));
   }
+  // the removed comments' text must not stay behind in the file as unused objects
+  if (removed) collectGarbage(doc);
   return { bytes: await doc.save(), removed };
 }
 
@@ -107,8 +114,12 @@ export type Spot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | '
 /** A picture (logo, stamp, scanned signature) on the chosen pages. Width is a share of the page width. */
 export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png' | 'jpg', opt: { pages: number[]; spot: Spot; widthShare: number; opacity: number; margin: number; rotate?: number }): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = [...new Set(opt.pages)].filter(i => Number.isInteger(i) && i >= 0 && i < doc.getPageCount());
+  if (!pages.length) throw new OperationError('None of those pages are in this file.');
+  if (!(opt.widthShare > 0 && opt.widthShare <= 1)) throw new OperationError('The picture width must be more than 0% and at most 100% of the page.');
+  opt = { ...opt, margin: Math.max(0, Number.isFinite(opt.margin) ? opt.margin : 0) };
   const pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(img);
-  for (const i of opt.pages) {
+  for (const i of pages) {
     const p = doc.getPage(i), { width, height } = p.getSize(), m = opt.margin;
     const w = width * opt.widthShare, h = w * pic.height / pic.width;
     const x = opt.spot.endsWith('left') ? m : opt.spot.endsWith('right') ? width - w - m : (width - w) / 2;
@@ -146,6 +157,7 @@ export async function splitAt(bytes: Uint8Array, separators: Set<number>): Promi
   for (let i = 0; i < src.getPageCount(); i++) { if (separators.has(i)) groups.push([]); else groups[groups.length - 1].push(i); }
   const out: Uint8Array[] = [];
   for (const g of groups.filter(x => x.length)) { const d = await PDFDocument.create(); (await d.copyPages(src, g)).forEach(p => d.addPage(p)); out.push(await d.save()); }
+  if (!out.length) throw new OperationError('Every page is a separator, so there is nothing to split into files.');
   return out;
 }
 
@@ -155,7 +167,8 @@ const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 
  *  printing of single-sided pages). */
 export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each'): Promise<Uint8Array> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false });
-  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getSize(); return [width, height] as [number, number]; };
+  // the size as shown, so a blank beside a turned page has the same shape
+  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getSize(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
   if (where === 'start') d.insertPage(0, sz(0));
   else if (where === 'end') d.addPage(sz(d.getPageCount() - 1));
   else for (let i = d.getPageCount() - 1; i >= 0; i--) d.insertPage(i + 1, sz(i));
@@ -175,13 +188,30 @@ export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBack
 
 /** Each page cut into pieces (a scanned two-page spread into two pages): across, then down. */
 export async function divide(bytes: Uint8Array, cols: number, rows: number): Promise<Uint8Array> {
+  if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols * rows > 100) throw new OperationError('Columns and rows must be whole numbers from 1, at most 100 pieces a page.');
   const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
   for (const i of src.getPageIndices()) {
     const copies = await out.copyPages(src, Array(cols * rows).fill(i));
+    // each piece keeps only the comments and links that fall on it; form fields stay on the original page only
+    const keepOn = (p: typeof copies[number], x: number, y: number, w: number, h: number) => {
+      const annots = p.node.lookup(PDFName.of('Annots'));
+      if (!(annots instanceof PDFArray)) return;
+      const keep = annots.asArray().filter(r => {
+        const a = out.context.lookup(r);
+        if (!(a instanceof PDFDict) || a.get(PDFName.of('Subtype'))?.toString() === '/Widget') return false;
+        const rect = a.lookup(PDFName.of('Rect'));
+        if (!(rect instanceof PDFArray) || rect.size() < 4) return false;
+        const [x1, y1, x2, y2] = rect.asArray().map(n => Number((n as { asNumber?: () => number }).asNumber?.() ?? NaN));
+        const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+        return cx >= x && cx < x + w && cy >= y && cy < y + h;
+      });
+      if (keep.length) p.node.set(PDFName.of('Annots'), out.context.obj(keep)); else p.node.delete(PDFName.of('Annots'));
+    };
     const box = src.getPage(i).getCropBox(), w = box.width / cols, h = box.height / rows;
     copies.forEach((p, k) => {
       const c = k % cols, r = Math.floor(k / cols), x = box.x + c * w, y = box.y + box.height - (r + 1) * h;
       p.setMediaBox(x, y, w, h); p.setCropBox(x, y, w, h);
+      keepOn(p, x, y, w, h);
       out.addPage(p);
     });
   }
@@ -194,6 +224,7 @@ export async function combineToOne(bytes: Uint8Array, gap = 12): Promise<Uint8Ar
   const pages = await out.embedPages(src.getPages());
   const W = Math.max(...pages.map(p => p.width)), H = pages.reduce((n, p) => n + p.height, 0) + gap * (pages.length - 1);
   if (H > 14400) throw new Error(`That would be ${Math.round(H / 72 * 2.54)} cm tall; PDF pages can be at most 508 cm. Try fewer pages`);
+  if (W > 14400) throw new Error(`The widest page is ${Math.round(W / 72 * 2.54)} cm; PDF pages can be at most 508 cm wide.`);
   const page = out.addPage([W, H]);
   let y = H;
   for (const p of pages) { y -= p.height; page.drawPage(p, { x: (W - p.width) / 2, y }); y -= gap; }
@@ -203,8 +234,11 @@ export async function combineToOne(bytes: Uint8Array, gap = 12): Promise<Uint8Ar
 /** One page printed large across several sheets, with a little overlap to tape them together. */
 export async function poster(bytes: Uint8Array, index: number, paper: string, across: number, overlap = 18): Promise<Uint8Array> {
   const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
+  if (!Number.isInteger(across) || across < 1 || across > 20) throw new OperationError('Sheets across must be a whole number from 1 to 20.');
+  if (!Number.isInteger(index) || index < 0 || index >= src.getPageCount()) throw new OperationError('That page is not in this file.');
   const [ep] = await out.embedPages([src.getPage(index)]);
   const [W, H] = PAPER[paper] ?? PAPER.a4, land = ep.width > ep.height, [pw, ph] = land ? [H, W] : [W, H];
+  if (!Number.isFinite(overlap) || overlap < 0 || overlap >= Math.min(pw, ph) / 2) throw new OperationError('The overlap must be less than half the paper.');
   const sc = (across * (pw - overlap) + overlap) / ep.width, total = ep.height * sc, down = Math.max(1, Math.ceil((total - overlap) / (ph - overlap)));
   for (let r = 0; r < down; r++) for (let c = 0; c < across; c++) {
     const sheet = out.addPage([pw, ph]);
@@ -226,11 +260,16 @@ export type LabelStyle = 'D' | 'r' | 'R' | 'a' | 'A' | '';
 export async function pageLabels(bytes: Uint8Array, ranges: { from: number; style: LabelStyle; prefix: string; first: number }[]): Promise<Uint8Array> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false });
   const nums: unknown[] = [];
+  const seen = new Set<number>(), n = d.getPageCount();
   for (const r of [...ranges].sort((a, b) => a.from - b.from)) {
+    // keys must be page numbers in the file, each once; numbering starts at 1 or more
+    if (!Number.isInteger(r.from) || r.from < 0 || r.from >= n || seen.has(r.from)) continue;
+    seen.add(r.from);
+    const first = Number.isInteger(r.first) && r.first >= 1 ? r.first : 1;
     const dict: Record<string, unknown> = {};
     if (r.style) dict.S = PDFName.of(r.style);
     if (r.prefix) dict.P = PDFHexString.fromText(r.prefix);
-    if (r.first !== 1) dict.St = r.first;
+    if (first !== 1) dict.St = first;
     nums.push(r.from, d.context.obj(dict as never));
   }
   if (nums[0] !== 0) nums.unshift(0, d.context.obj({ S: PDFName.of('D') }));

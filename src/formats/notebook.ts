@@ -6,7 +6,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 type Src = string | string[];
 interface Cell { cell_type: 'markdown' | 'code' | 'raw'; source: Src; execution_count?: number | null; outputs?: Out[]; attachments?: Record<string, Record<string, string>> }
 interface Out { output_type: string; name?: string; text?: Src; data?: Record<string, Src>; ename?: string; evalue?: string; traceback?: string[] }
-export interface NotebookDoc { title: string; html: string; cells: number; code: number; pictures: number; lang: string }
+export interface NotebookDoc { shown: number; title: string; html: string; cells: number; code: number; pictures: number; lang: string }
 
 const join = (s: Src | undefined) => (Array.isArray(s) ? s.join('') : s ?? '');
 // terminal colour codes in tracebacks
@@ -26,7 +26,9 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
   let code = 0, pictures = 0, title = '';
   // a picture keeps its own width (a PNG says it in its header), never wider than the page
   const widthOf = (b64: string) => { try { const h = atob(b64.slice(0, 44)); return h.slice(1, 4) === 'PNG' ? (h.charCodeAt(16) << 24 | h.charCodeAt(17) << 16 | h.charCodeAt(18) << 8 | h.charCodeAt(19)) : 0; } catch { return 0; } };
-  const pic = (mime: string, b64: string) => { pictures++; const src = b64.replace(/\s+/g, ''), w = widthOf(src); return `<p><img src="data:${mime};base64,${src}" alt="Output picture"${w ? ` width="${Math.min(w, 560)}" style="width:${Math.min(w, 560) * 0.75}pt"` : ''}></p>`; };
+  // only real base64 reaches the page: anything else (a quote, a tag) would break out of the src attribute
+  const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+  const pic = (mime: string, b64: string) => { const src = b64.replace(/\s+/g, ''); if (!/^image\/(png|jpeg)$/.test(mime) || !B64.test(src)) return ''; pictures++; const w = widthOf(src); return `<p><img src="data:${mime};base64,${src}" alt="Output picture"${w ? ` width="${Math.min(w, 560)}" style="width:${Math.min(w, 560) * 0.75}pt"` : ''}></p>`; };
   for (const c of cells.slice(0, 2000)) {
     const src = join(c.source);
     if (c.cell_type === 'markdown') {
@@ -35,7 +37,7 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
       let md = src;
       for (const [file, by] of Object.entries(c.attachments ?? {})) { const mime = Object.keys(by).find(m => /^image\/(png|jpeg)$/.test(m)); if (mime) md = md.split(`attachment:${file}`).join(`data:${mime};base64,${join(by[mime])}`); }
       const imgs: string[] = [];
-      md = md.replace(/!\[[^\]]*\]\((data:image\/(png|jpeg);base64,[^)\s]+)\)/g, (_, u: string) => { imgs.push(u); return `\n\nPDFBRICKIMG${imgs.length - 1}\n\n`; });
+      md = md.replace(/!\[[^\]]*\]\((data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2})\)/g, (_, u: string) => { imgs.push(u); return `\n\nPDFBRICKIMG${imgs.length - 1}\n\n`; });
       let html = await markdownToHtml(md);
       html = html.replace(/<p[^>]*>PDFBRICKIMG(\d+)<\/p>/g, (_, i: string) => { pictures++; return `<p><img src="${imgs[+i]}" alt="Picture" style="max-width:100%"></p>`; });
       parts.push(html);
@@ -56,5 +58,5 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
     } else if (src.trim()) parts.push(`<p style="${OUT}">${esc(src)}</p>`);
   }
   if (!parts.length) throw new Error('the notebook is empty');
-  return { title: title || name, html: parts.join(''), cells: cells.length, code, pictures, lang };
+  return { title: title || name, html: parts.join(''), cells: cells.length, shown: Math.min(cells.length, 2000), code, pictures, lang };
 }

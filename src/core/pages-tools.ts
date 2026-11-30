@@ -3,6 +3,7 @@
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
 import { PDFDocument, PDFName, PDFArray, PDFNull, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, BlendMode, rgb, type PDFPage } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
+import { OperationError } from './controller';
 
 const load = (b: Uint8Array) => PDFDocument.load(b, { updateMetadata: false });
 const hex = (c: string) => { const n = parseInt(c.replace('#', ''), 16) || 0; return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
@@ -26,19 +27,30 @@ export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
 
 /** Writes the answers into the form. Text that the form's own font cannot show is drawn with the app's fonts instead
  *  of failing (names in Bengali or Arabic on an English form). Returns how many fields changed. */
-export async function fillForm(bytes: Uint8Array, values: Record<string, string>): Promise<{ bytes: Uint8Array; changed: number }> {
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>): Promise<{ bytes: Uint8Array; changed: number; skipped: string[] }> {
   const doc = await load(bytes), form = doc.getForm();
   let changed = 0;
+  // answers a field cannot take (not one of its choices, longer than it allows) are listed, and the rest still saved
+  const skipped: string[] = [];
   for (const f of form.getFields()) {
-    const v = values[f.getName()];
+    const name = f.getName(), v = values[name];
     if (v === undefined || f.isReadOnly()) continue;
-    if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
-    else if (f instanceof PDFCheckBox) { const on = v === 'yes' || v === 'true'; if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
-    else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { if (v && f.getOptions().includes(v) && f.getSelected()[0] !== v) { f.select(v); changed++; } else if (!v && f.getSelected().length) { f.clear(); changed++; } }
-    else if (f instanceof PDFRadioGroup) { if (v && f.getOptions().includes(v) && f.getSelected() !== v) { f.select(v); changed++; } }
+    try {
+      if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
+      else if (f instanceof PDFCheckBox) { const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
+      else if (f instanceof PDFDropdown || f instanceof PDFOptionList) {
+        if (v && !f.getOptions().includes(v)) skipped.push(name);
+        else if (v && f.getSelected()[0] !== v) { f.select(v); changed++; }
+        else if (!v && f.getSelected().length) { f.clear(); changed++; }
+      }
+      else if (f instanceof PDFRadioGroup) {
+        if (v && !f.getOptions().includes(v)) skipped.push(name);
+        else if (v && f.getSelected() !== v) { f.select(v); changed++; }
+      }
+    } catch { skipped.push(name); }
   }
   try { form.updateFieldAppearances(); } catch { /* a non-Latin answer: the viewer draws it from the value */ form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true)); }
-  return { bytes: await doc.save(), changed };
+  return { bytes: await doc.save(), changed, skipped };
 }
 
 export type NewField = { page: number; x: number; y: number; w: number; h: number; kind: 'text' | 'check'; name?: string };
@@ -50,6 +62,8 @@ export async function addFields(bytes: Uint8Array, fields: NewField[]): Promise<
   const unique = (base: string) => { let n = 1, name = base; while (taken.has(name)) name = `${base} ${++n}`; taken.add(name); return name; };
   let added = 0;
   for (const f of fields) {
+    // a field off the file's pages, or with no size, is skipped rather than failing the whole batch
+    if (!Number.isInteger(f.page) || f.page < 0 || f.page >= doc.getPageCount() || ![f.x, f.y, f.w, f.h].every(Number.isFinite) || f.w <= 0 || f.h <= 0) continue;
     const page = doc.getPage(f.page), box = toPdf(page, f.x, f.y, f.w, f.h);
     if (f.kind === 'check') form.createCheckBox(unique(f.name ?? `Check ${added + 1}`)).addToPage(page, { ...box, borderColor: rgb(0.36, 0.38, 0.44), borderWidth: 1 });
     else { const t = form.createTextField(unique(f.name ?? `Field ${added + 1}`)); t.addToPage(page, { ...box, borderWidth: 0 }); t.setFontSize(Math.max(6, Math.min(12, f.h * 0.7))); }
@@ -79,7 +93,7 @@ export const STAMPS: Record<string, string> = { Approved: '#1E8E5A', Paid: '#1E8
 /** A rubber stamp: the word in a rounded frame, an optional date and name under it, at a corner or the centre. */
 export async function stamp(bytes: Uint8Array, opt: { word: string; color: string; pages: number[]; spot: 'tr' | 'tl' | 'br' | 'bl' | 'c'; sub?: string; size?: number; opacity?: number }): Promise<Uint8Array> {
   const doc = await load(bytes), st = new Stamper(doc), size = opt.size ?? 22;
-  for (const i of opt.pages) {
+  for (const i of [...new Set(opt.pages)]) {
     const page = doc.getPage(i), { w, h } = Stamper.size(page);
     const bw = Math.max(size * 4.2, opt.word.length * size * 0.68 + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = 30;
     const x = opt.spot === 'c' ? (w - bw) / 2 : opt.spot.endsWith('l') ? m : w - bw - m;
@@ -120,6 +134,7 @@ export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
  *  without a box keep theirs. */
 export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; w: number; h: number } | null)[], margin = 12): Promise<{ bytes: Uint8Array; cropped: number }> {
   const doc = await load(bytes);
+  if (boxes.length !== doc.getPageCount()) throw new OperationError('The crop boxes do not match the pages of this file; open it again and retry.');
   let cropped = 0;
   doc.getPages().forEach((page, i) => {
     const b = boxes[i]; if (!b || page.getRotation().angle % 360 !== 0) return;
@@ -148,7 +163,7 @@ export type TocEntry = { title: string; level: number; page: number };
 
 /** Headings from the text runs: lines in a clearly larger size than the body text, short, not ending in a full stop. */
 export function findHeadings(pages: { size: number; text: string; y: number }[][], body: number): TocEntry[] {
-  const sizes = [...new Set(pages.flat().filter(l => l.size >= body * 1.18 && isHeading(l.text)).map(l => Math.round(l.size)))].sort((a, b) => b - a).slice(0, 3);
+  const sizes = [...new Set(pages.flat().filter(l => l.size >= body * 1.18 && isHeading(l.text)).map(l => Math.round(l.size)))].sort((a, b) => b - a).slice(0, 5);
   const out: TocEntry[] = [];
   pages.forEach((lines, page) => lines.forEach(l => {
     const lv = sizes.indexOf(Math.round(l.size));
@@ -162,6 +177,9 @@ const isHeading = (t: string) => { const s = t.trim(); return s.length >= 2 && s
  *  count the contents pages too, so they match what the reader sees. */
 export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Contents'): Promise<Uint8Array> {
   const doc = await load(bytes), first = doc.getPage(0), { w, h } = Stamper.size(first);
+  // a line must lead somewhere, and a contents page with no lines is not added
+  entries = entries.filter(e => Number.isInteger(e.page) && e.page >= 0 && e.page < doc.getPageCount() && e.title.trim());
+  if (!entries.length) throw new OperationError('There are no headings to list, so no contents page was added.');
   const W = first.getRotation().angle % 180 ? h : w, H = first.getRotation().angle % 180 ? w : h;
   const M = 56, line = 18, per = Math.max(1, Math.floor((H - M * 2 - 48) / line)), n = Math.max(1, Math.ceil(entries.length / per));
   const targets = doc.getPages();

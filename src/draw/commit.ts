@@ -11,6 +11,8 @@ import type { DPage } from './model';
 // kept here against that revision and come back with it (and leave again on Redo).
 const beforeFlatten = new Map<number, { docId: string; pages: Map<number, DPage> }>();
 const flattened = new Map<number, string>(); // revision id after flattening -> document
+// An editable commit: undoing it takes the drawings out of the PDF, so they count as not put in again
+const putIn = new Map<number, string>(), notIn = new Map<number, string>();
 let watching = false;
 function watchUndo() {
   if (watching) return;
@@ -18,13 +20,15 @@ function watchUndo() {
   controller.on(e => {
     if (e.type === 'closed') {
       for (const [k, v] of beforeFlatten) if (v.docId === e.docId) beforeFlatten.delete(k);
-      for (const [k, v] of flattened) if (v === e.docId) flattened.delete(k);
+      for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === e.docId) m.delete(k);
       return;
     }
     if (e.type !== 'changed') return;
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
     if (back?.docId === e.docId) drawings.load(e.docId, new Map(back.pages));
     else if (flattened.get(rev) === e.docId) drawings.load(e.docId, new Map());
+    else if (notIn.get(rev) === e.docId) drawings.markUnsaved(e.docId);
+    else if (putIn.get(rev) === e.docId) drawings.markSaved(e.docId);
   });
 }
 
@@ -42,7 +46,8 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     const layout = await layoutPages(all);
     const before = controller.current(docId).id;
     await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : []));
-    if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all }); flattened.set(controller.current(docId).id, docId); drawings.load(docId, new Map()); } else drawings.markSaved(docId);
+    if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all }); flattened.set(controller.current(docId).id, docId); drawings.load(docId, new Map()); }
+    else { watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId); }
     if (!quiet) toast(mode === 'flatten' ? 'Flattened into the pages. Save the file to keep it.' : 'Put into the PDF. Save the file to keep it.');
     return true;
   } catch (e) { toast(`It was not put into the PDF: ${(e as Error).message}`, 'bad'); return false; }

@@ -220,8 +220,18 @@ export async function updateHome(parts: Set<string>) {
   if (!thumbs || !viewer) { shownKey = ''; return; }
   if (!docId) { thumbs.innerHTML = ''; viewer.innerHTML = ''; shownKey = ''; return; }
   const rev = controller.current(docId);
-  const loaded = await renderer.sync(docId, rev.id, rev.bytes);
+  let loaded;
+  try { loaded = await renderer.sync(docId, rev.id, rev.bytes); }
+  catch {
+    // pdf-lib accepted this version but the page renderer could not read it: say so instead of showing old pages
+    if (state.activeDoc !== docId) return;
+    shownKey = '';
+    viewer.innerHTML = `<p class="viewer-error">These pages could not be drawn. Undo the last change (Ctrl+Z) to get back to the version that showed.</p>`;
+    thumbs.innerHTML = '';
+    return;
+  }
   if (state.activeDoc !== docId) return; // user switched while loading
+  if (controller.current(docId).id !== rev.id) return; // edited while loading: the refresh for that edit draws it
   // On a phone, pages start at the screen's width instead of their printed size.
   if (innerWidth < 760 && !fitDone.has(docId) && loaded.doc.pages[0]) {
     fitDone.add(docId);

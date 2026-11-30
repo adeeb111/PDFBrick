@@ -6,7 +6,7 @@ import { unlockForOpen } from './unlock';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
 import type { Operation, AtomicWriter } from '../core/controller';
-import { recovery } from '../core/recovery';
+import { recovery, type RecoveryEntry } from '../core/recovery';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
@@ -64,8 +64,8 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
       if (!unlocked && from && f === given && /\.pdf$/i.test(from)) savedAt.set(id, from);
-      drawings.load(id, await readDrawings(f.bytes));
-      drawings.loadStates(id, await readStates(f.bytes));
+      drawings.load(id, await readDrawings(unlocked ?? f.bytes));
+      drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
       state.activeDoc = id; state.currentPage = 0; state.selection = [];
       // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
       if (/\.pdf$/i.test(given.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
@@ -111,7 +111,7 @@ export async function closeDoc(id: string) {
   savedAt.delete(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
-  void recovery.remove(rkey(id));
+  await recovery.remove(rkey(id));
   state.search.hits = state.search.hits.filter(h => h.docId !== id);
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   refresh('chrome', 'doc', 'search', 'status');
@@ -149,8 +149,8 @@ function desktopWriter(docId: string, ask: boolean): AtomicWriter {
       }
       const chosen = await saveAsPath(name, copy);
       if (!chosen) throw new SaveCancelled();
-      savedAt.set(docId, chosen);
-      controller.get(docId).name = baseName(chosen);
+      // the file is written; the tab may have been closed while the dialog was open
+      if (controller.list().some(d => d.id === docId)) { savedAt.set(docId, chosen); controller.get(docId).name = baseName(chosen); }
       rememberRecent([{ name: baseName(chosen), bytes: new Uint8Array(), path: chosen }]);
     },
   };
@@ -165,7 +165,7 @@ export async function saveActive(as = false) {
   const writer = isTauri() ? desktopWriter(id, as) : downloadWriter;
   try {
     await controller.save(id, writer);
-    void recovery.remove(rkey(id));
+    await recovery.remove(rkey(id));
     const at = savedAt.get(id);
     toast(at ? `Saved to ${at}.` : 'Saved.');
     refresh('chrome', 'status');
@@ -191,7 +191,10 @@ async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string
   const { zipSync } = await import('fflate');
   const seen = new Map<string, number>();
   const entries: Record<string, Uint8Array> = {};
-  for (const f of files) { const n = seen.get(f.name) ?? 0; seen.set(f.name, n + 1); entries[n ? f.name.replace(/(\.[^.]+)?$/, `-${n + 1}$1`) : f.name] = f.bytes; }
+  // names can come from inside a PDF (attachments): only the last part is kept, with nothing that could climb out of
+  // the folder the zip is unpacked into (../, C:\, a leading /) or upset Windows
+  const safe = (raw: string) => (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim().slice(0, 180) || 'file';
+  for (const f of files) { const nm = safe(f.name), n = seen.get(nm.toLowerCase()) ?? 0; seen.set(nm.toLowerCase(), n + 1); entries[n ? nm.replace(/(\.[^.]+)?$/, `-${n + 1}$1`) : nm] = f.bytes; }
   download(zipName, zipSync(entries, { level: 0 }), 'application/zip');
 }
 const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', json: 'application/json' } as Record<string, string>)[n.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
@@ -263,37 +266,63 @@ export async function runTool(id: string, op?: Operation) {
 /** Keeps the renderer and UI in step with the controller, and stores unsaved work. */
 export function wireController() {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const firstChange = new Map<string, number>();
+  const warned = new Set<string>();
+  const snapshot = (docId: string) => {
+    timers.delete(docId); firstChange.delete(docId);
+    if (!controller.list().some(d => d.id === docId) || !controller.isDirty(docId)) return;
+    const d = controller.get(docId);
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes }).then(ok => {
+      if (ok || warned.has(docId)) return;
+      warned.add(docId);
+      toast(`${d.name} is too large to keep a crash copy of, so save it now and then.`, 'bad');
+    });
+  };
   controller.on(e => {
     if (e.type === 'changed') {
       refresh('chrome', 'doc', 'status');
       // Hits point into the old revision; search again so boxes match the new pages.
       if (state.search.open && state.search.query) void runSearch();
+      // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too
+      const now = Date.now(), first = firstChange.get(e.docId) ?? now;
+      firstChange.set(e.docId, first);
       clearTimeout(timers.get(e.docId));
-      timers.set(e.docId, setTimeout(() => {
-        if (!controller.list().some(d => d.id === e.docId) || !controller.isDirty(e.docId)) return;
-        const d = controller.get(e.docId);
-        void recovery.put({ key: rkey(e.docId), name: d.name, at: Date.now(), bytes: controller.current(e.docId).bytes });
-      }, 3000));
+      timers.set(e.docId, setTimeout(() => snapshot(e.docId), Math.max(0, Math.min(3000, first + 20000 - now))));
     }
     if (e.type === 'saved') refresh('chrome', 'status');
   });
 }
 
 export async function checkRecovery() {
-  const entries = await recovery.all();
-  state.recoveryOffer = entries.map(e => ({ key: e.key, name: e.name }));
+  const all = await recovery.all();
+  // copies older than two weeks are dropped, and of several copies of one file only the newest is offered
+  const old = Date.now() - 14 * 864e5, newest = new Map<string, RecoveryEntry>();
+  for (const e of all) {
+    if (e.at < old) { await recovery.remove(e.key); continue; }
+    const have = newest.get(e.name);
+    if (!have || e.at > have.at) { if (have) await recovery.remove(have.key); newest.set(e.name, e); }
+    else await recovery.remove(e.key);
+  }
+  const entries = [...newest.values()];
+  state.recoveryOffer = entries.map(e => ({ key: e.key, name: e.name, at: e.at }));
   if (entries.length) refresh('chrome');
 }
 
 export async function restoreRecovered() {
   const entries = await recovery.all();
-  await recovery.clear();
   state.recoveryOffer = [];
+  let kept = 0;
   for (const e of entries) {
-    await openFiles([{ name: e.name, bytes: e.bytes }]);
-    const d = controller.list().at(-1);
-    if (d) d.savedRevisionId = null;
+    // a copy is forgotten only once it is open again, so one that fails is still offered next time
+    const before = controller.list().length;
+    try { await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }
+    if (controller.list().length > before) {
+      const d = controller.list().at(-1);
+      if (d) d.savedRevisionId = null;
+      await recovery.remove(e.key);
+    } else kept++;
   }
+  if (kept) toast(`${kept} recovered ${kept === 1 ? 'copy' : 'copies'} could not be opened and ${kept === 1 ? 'is' : 'are'} kept for next time.`, 'bad');
   refresh('chrome', 'status');
 }
 

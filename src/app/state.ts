@@ -18,7 +18,7 @@ export interface AppState {
   favourites: string[];
   recentTools: string[];
   prefs: Prefs;
-  recoveryOffer: { key: string; name: string }[];
+  recoveryOffer: { key: string; name: string; at: number }[];
 }
 
 export const controller = new DocumentController();

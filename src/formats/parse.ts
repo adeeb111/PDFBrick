@@ -1,6 +1,7 @@
 // Readers for files from other kinds of work, each turned into something PDFBrick edits: a sheet (rows), a document
 // (HTML) or a drawing. Plain text formats only here (EPUB and photos have their own files); every reader takes what the
 // format defines and leaves the rest out, and never reaches the network.
+import { parseSafeXml } from './zip';
 
 export type Rows = string[][];
 
@@ -259,7 +260,7 @@ export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [nu
 const placeOk = (x: [unknown, unknown, unknown?]) => typeof x[0] === 'number' && typeof x[1] === 'number' && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[1]) <= 90;
 
 export function gpx(text: string): Shape[] {
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  const doc = parseSafeXml(text);
   const pt = (e: Element): [number, number, number?] => { const el = e.getElementsByTagName('ele')[0]; return [Number(e.getAttribute('lon')), Number(e.getAttribute('lat')), el ? Number(el.textContent) : undefined]; };
   const nm = (e: Element) => e.getElementsByTagName('name')[0]?.textContent?.trim() ?? '';
   const out: Shape[] = [];
@@ -270,7 +271,7 @@ export function gpx(text: string): Shape[] {
 }
 
 export function kml(text: string): Shape[] {
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  const doc = parseSafeXml(text);
   const coords = (s: string) => s.trim().split(/\s+/).map(c => { const [lo, la, el] = c.split(',').map(Number); return [lo, la, el] as [number, number, number?]; }).filter(p => isFinite(p[0]) && isFinite(p[1]));
   const out: Shape[] = [];
   for (const pm of Array.from(doc.getElementsByTagName('Placemark'))) {

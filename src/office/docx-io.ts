@@ -2,7 +2,8 @@
 // this turns it into WordprocessingML and back. Covers what everyday documents use: headings and
 // styles, fonts and sizes, bold/italic/underline/strike, colour and highlight, alignment, spacing,
 // bullets and numbering, tables with shading, pictures and page breaks.
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, XML, zip, coreProps, imageSize, EMU } from '../rebuild/ooxml';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
@@ -128,9 +129,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
 export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number } }
 
 export function docxToHtml(bytes: Uint8Array): ImportedDoc {
-  const z = unzipSync(bytes);
+  const z = safeUnzip(bytes);
+  // the body is the document: without it this is not a Word file (or it is damaged), never a blank page
+  if (!z['word/document.xml']) throw new Error('it has no document body (word/document.xml): it is damaged or not a Word file');
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
-  const xml = (p: string) => new DOMParser().parseFromString(read(p) || '<x/>', 'application/xml');
+  const xml = (p: string) => parseSafeXml(read(p) || '<x/>');
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const doc = xml('word/document.xml'), rels = xml('word/_rels/document.xml.rels'), num = xml('word/numbering.xml'), stylesX = xml('word/styles.xml');
   const attr = (el: Element | null | undefined, name: string) => (el?.getAttributeNS(W, name) || el?.getAttribute(`w:${name}`)) ?? null;

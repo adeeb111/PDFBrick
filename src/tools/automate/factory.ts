@@ -31,8 +31,8 @@ export async function readRows(file: { name: string; bytes: Uint8Array }): Promi
   let book;
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = io.readXlsx(file.bytes);
   else {
-    const text = new TextDecoder().decode(file.bytes), s = io.newSheet('Sheet1');
-    io.parseDelimited(text, /\.tsv$/i.test(file.name) || text.split('\t').length > text.split(',').length ? '\t' : ',').forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(io.key(ri, ci), v)));
+    const text = (await import('../../formats/registry')).decodeText(file.bytes), s = io.newSheet('Sheet1');
+    io.parseDelimited(text, io.guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(io.key(ri, ci), v)));
     book = [s];
   }
   const sheet = book[0];
