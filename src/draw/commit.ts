@@ -46,7 +46,9 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     const layout = await layoutPages(all);
     const before = controller.current(docId).id;
     await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : []));
-    if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId) }); flattened.set(controller.current(docId).id, docId); drawings.load(docId, new Map()); }
+    if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId) });
+      // only the flattens undo can still reach are kept (the controller keeps at most about 30 versions)
+      for (const m of [beforeFlatten, flattened] as Map<number, unknown>[]) while (m.size > 40) m.delete(m.keys().next().value as number); flattened.set(controller.current(docId).id, docId); drawings.load(docId, new Map()); }
     else { watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId); }
     if (!quiet) toast(mode === 'flatten' ? 'Flattened into the pages. Save the file to keep it.' : 'Put into the PDF. Save the file to keep it.');
     return true;

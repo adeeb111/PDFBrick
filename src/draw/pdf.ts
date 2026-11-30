@@ -278,7 +278,15 @@ function stripArt(doc: PDFDocument) {
 }
 
 /** A copy of the PDF without PDFBrick's drawn art (what the Draw view shows under the editable drawing). */
-export async function withoutArt(bytes: Uint8Array): Promise<Uint8Array> {
+// the same revision's bytes give the same answer: kept per bytes object, so turning pages does not re-parse the file
+// (and the same result object lets the page renderer reuse what it already loaded)
+const artless = new WeakMap<Uint8Array, Promise<Uint8Array>>();
+export function withoutArt(bytes: Uint8Array): Promise<Uint8Array> {
+  let p = artless.get(bytes);
+  if (!p) { p = stripArtFrom(bytes); artless.set(bytes, p); p.catch(() => artless.delete(bytes)); }
+  return p;
+}
+async function stripArtFrom(bytes: Uint8Array): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   if (!doc.catalog.get(ART) && !doc.catalog.get(OLD_ART)) return bytes;
   stripArt(doc);

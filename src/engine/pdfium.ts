@@ -12,6 +12,9 @@ export type Engine = ReturnType<typeof createPdfiumEngine>;
 
 export interface Loaded { revId: number; doc: PdfDocumentObject }
 
+/** Page pictures kept ready (about the pages near the view at two or three zoom levels). */
+const MAX_PICTURES = 240;
+
 export class Renderer {
   private engine: Engine;
   private loaded = new Map<string, Loaded>();
@@ -111,7 +114,8 @@ export class Renderer {
     if (!l) throw new Error('Document is not loaded');
     const key = `${docId}@${l.revId}#${index}x${scale.toFixed(4)}`;
     const hit = this.urls.get(key);
-    if (hit) return hit;
+    // the most recently used pictures are kept (a picture shown again moves to the back of the queue)
+    if (hit) { this.urls.delete(key); this.urls.set(key, hit); return hit; }
     // two asks for the same picture at once share one render, so no object URL goes untracked
     const going = this.drawing.get(key);
     if (going) return going;
@@ -119,7 +123,12 @@ export class Renderer {
       const blob = await this.use(l.doc, this.engine.renderPage(l.doc, l.doc.pages[index], { scaleFactor: scale, withAnnotations: true }).toPromise());
       const url = URL.createObjectURL(blob);
       // a newer revision may have replaced this one while it drew; only the current one is cached
-      if (this.loaded.get(docId) === l) this.urls.set(key, url);
+      if (this.loaded.get(docId) === l) {
+        this.urls.set(key, url);
+        // a bounded cache: zooming in and out no longer keeps every size of every page forever. An image already on
+        // screen keeps showing after its address is let go.
+        while (this.urls.size > MAX_PICTURES) { const [k, u] = this.urls.entries().next().value as [string, string]; this.urls.delete(k); URL.revokeObjectURL(u); }
+      }
       return url;
     })();
     this.drawing.set(key, p);

@@ -152,8 +152,10 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
   let w: Worker;
   try { w = new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' }); } catch { return packProject(files); }
   return new Promise(resolve => {
-    w.onmessage = e => { w.terminate(); resolve(e.data); };
-    w.onerror = ev => { ev.preventDefault(); w.terminate(); resolve(packProject(files)); };
+    // a pack that stalls is stopped after two minutes, so Save never waits forever
+    const stop = setTimeout(() => { w.terminate(); resolve({ error: 'packing the project took too long and was stopped' }); }, 120_000);
+    w.onmessage = e => { clearTimeout(stop); w.terminate(); resolve(e.data); };
+    w.onerror = ev => { clearTimeout(stop); ev.preventDefault(); w.terminate(); resolve(packProject(files)); };
     w.postMessage(files);
   });
 }

@@ -63,6 +63,7 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   const onResize = () => void show();
 
   function end() {
+    clearTimeout(hudTimer);
     document.removeEventListener('keydown', onKey, true);
     removeEventListener('resize', onResize);
     document.removeEventListener('fullscreenchange', onFs);
