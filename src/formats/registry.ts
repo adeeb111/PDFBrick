@@ -19,6 +19,8 @@ export interface Format {
   magic?: string[];
   /** text formats: how the text begins, ignoring leading blanks (lower case compare) */
   starts?: string[];
+  /** a binary format with no fixed start (camera RAW, binary STL): the plain-text check does not apply */
+  binary?: true;
 }
 
 const zip = ['504b0304'];
@@ -37,7 +39,7 @@ export const FORMATS: Format[] = [
   { id: 'ics', name: 'Calendar', exts: ['ics'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Events as rows', starts: ['begin:vcalendar'] },
   { id: 'vcf', name: 'Contacts', exts: ['vcf'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Contacts as rows', starts: ['begin:vcard'] },
   { id: 'epub', name: 'EPUB ebooks', exts: ['epub'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document', magic: zip },
-  { id: 'mobi', name: 'MOBI ebooks', exts: ['mobi', 'azw', 'azw3', 'prc'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document (not DRM-locked ones)' },
+  { id: 'mobi', name: 'MOBI ebooks', exts: ['mobi', 'azw', 'azw3', 'prc'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document (not DRM-locked ones)', binary: true },
   { id: 'mail', name: 'Mail', exts: ['eml', 'mbox'], into: 'Write', route: 'special', pack: 'packOffice', what: 'Messages without scripts, links or remote pictures' },
   { id: 'opml', name: 'Outlines (OPML)', exts: ['opml'], into: 'Write', route: 'special', pack: 'packOffice', what: 'An outline as a document with nested lists', starts: ['<?xml', '<opml'] },
   { id: 'gedcom', name: 'Family trees (GEDCOM)', exts: ['ged'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'People in a sheet and the family drawn as a tree', starts: ['0 head', '﻿0 head'] },
@@ -48,13 +50,13 @@ export const FORMATS: Format[] = [
   { id: 'map', name: 'Maps (GPX, KML, GeoJSON)', exts: ['gpx', 'kml', 'geojson'], into: 'Draw', route: 'special', pack: 'packMaps', what: 'Routes, places and areas drawn, offline' },
   { id: 'refs', name: 'References (BibTeX, RIS)', exts: ['bib', 'ris'], into: 'Write', route: 'special', pack: 'packResearch', what: 'An APA reference list' },
   { id: 'fasta', name: 'Sequences (FASTA)', exts: ['fasta', 'fa', 'fna', 'faa', 'ffn'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Sequences with length and GC %', starts: ['>', ';'] },
-  { id: 'stats', name: 'SPSS and Stata data', exts: ['sav', 'zsav', 'dta'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Data with variable and value labels', magic: ['24464c32', '24464c33', '3c73746174615f6474613e', '72', '71', '73'] },
+  { id: 'stats', name: 'SPSS and Stata data', exts: ['sav', 'zsav', 'dta'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Data with variable and value labels', magic: ['24464c32', '24464c33', '3c73746174615f6474613e', '710101', '710201', '720101', '720201', '730101', '730201'] },
   { id: 'subs', name: 'Subtitles (SRT, VTT)', exts: ['srt', 'vtt'], into: 'Write', route: 'special', pack: 'packMedia', what: 'A timed transcript' },
-  { id: 'mesh', name: '3D models (STL, OBJ, GLB)', exts: ['stl', 'obj', 'glb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Turn it, then put its picture in a page' },
+  { id: 'mesh', name: '3D models (STL, OBJ, GLB)', exts: ['stl', 'obj', 'glb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Turn it, then put its picture in a page', binary: true },
   { id: 'dxf', name: 'CAD drawings (DXF)', exts: ['dxf'], into: 'Draw', route: 'special', pack: 'packMedia', what: 'Lines, shapes and text you can edit' },
-  { id: 'dicom', name: 'Medical images (DICOM)', exts: ['dcm', 'dicom'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Brightness, contrast and fields; patient details hidden; not for diagnosis' },
-  { id: 'psd', name: 'Photoshop', exts: ['psd', 'psb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The flattened picture and the layer names', magic: ['38425053'] },
-  { id: 'raw', name: 'Camera RAW', exts: ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The camera\'s own preview and its details' },
+  { id: 'dicom', name: 'Medical images (DICOM)', exts: ['dcm', 'dicom'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'Brightness, contrast and fields; patient details hidden; not for diagnosis', binary: true },
+  { id: 'psd', name: 'Photoshop', exts: ['psd', 'psb'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The flattened picture (8 and 16-bit RGB, grey and CMYK) and the layer names', magic: ['38425053'] },
+  { id: 'raw', name: 'Camera RAW', exts: ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The camera\'s own preview and its details', binary: true },
   { id: 'notebook', name: 'Jupyter notebooks', exts: ['ipynb'], into: 'Write', route: 'special', pack: 'packDev', what: 'Text, code and results as a document; nothing is run', starts: ['{'] },
   { id: 'parquet', name: 'Parquet data', exts: ['parquet'], into: 'Sheets', route: 'special', pack: 'packDev', what: 'The first 20,000 rows', magic: ['50415231'] },
   { id: 'har', name: 'Browser network logs (HAR)', exts: ['har'], into: 'Sheets', route: 'special', pack: 'packNetwork', what: 'Every request with its timings, and a waterfall drawing', starts: ['{'] },
@@ -87,19 +89,68 @@ export const formatOf = (name: string) => { const dot = name.lastIndexOf('.'), e
 export const routeOf = (name: string): Route | null => formatOf(name)?.route ?? null;
 
 const hex = (b: Uint8Array, n: number) => Array.from(b.subarray(0, n), x => x.toString(16).padStart(2, '0')).join('');
-/** Whether the contents look like the format (true when the format has no fixed start to check). */
+
+/** The names inside a ZIP, read from its central directory (nothing is unpacked); null when it is not a readable ZIP. */
+export function zipNames(b: Uint8Array): string[] | null {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  // the end record is in the last 64 KB + 22 bytes
+  let end = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { end = i; break; }
+  if (end < 0) return null;
+  const count = dv.getUint16(end + 10, true); let at = dv.getUint32(end + 16, true);
+  const out: string[] = [], dec = new TextDecoder();
+  for (let k = 0; k < count && k < 20000; k++) {
+    if (at + 46 > b.length || dv.getUint32(at, true) !== 0x02014b50) return out.length ? out : null;
+    const n = dv.getUint16(at + 28, true), x = dv.getUint16(at + 30, true), c = dv.getUint16(at + 32, true);
+    out.push(dec.decode(b.subarray(at + 46, at + 46 + n)));
+    at += 46 + n + x + c;
+  }
+  return out;
+}
+
+/** Which ZIP-based format a ZIP holds, by the parts inside it; undefined when it says nothing either way. */
+export function zipKind(b: Uint8Array): string | undefined {
+  const names = zipNames(b);
+  if (!names) return undefined;
+  const has = (n: string) => names.includes(n);
+  if (has('word/document.xml')) return 'docx';
+  if (has('ppt/presentation.xml')) return 'pptx';
+  if (has('xl/workbook.xml')) return 'xlsx';
+  if (has('visio/document.xml')) return 'vsdx';
+  if (has('META-INF/container.xml') || has('mimetype') && names.some(n => /\.opf$/i.test(n))) return 'epub';
+  if (has('manifest.json')) return 'brick';
+  const files = names.filter(n => !n.endsWith('/'));
+  if (files.length && files.filter(n => /\.(jpe?g|png|gif|webp|bmp)$/i.test(n)).length >= files.length * 0.8) return 'cbz';
+  return undefined;
+}
+
+// a text file: no NUL bytes in its first 4 KB
+const isText = (b: Uint8Array) => !b.subarray(0, 4096).includes(0);
+
+/** Whether the contents look like the format. Formats with no fixed start are checked as text, unless binary. */
 export function looksLike(f: Format, b: Uint8Array): boolean {
-  if (f.magic) { const h = hex(b, 16); if (f.magic.some(m => h.startsWith(m))) return true; if (!f.starts) return false; }
+  if (f.magic) {
+    const h = hex(b, 16);
+    if (f.magic.some(m => h.startsWith(m))) {
+      // ZIP-based formats share one start: the parts inside say which it really is
+      if (f.magic === zip) { const k = zipKind(b); return !k || k === f.id; }
+      return true;
+    }
+    if (!f.starts) return false;
+  }
   if (f.starts) {
     const head = new TextDecoder().decode(b.subarray(0, 512)).replace(/^﻿/, '').trimStart().toLowerCase();
     return f.starts.some(s => head.startsWith(s.replace(/^﻿/, '')));
   }
-  return true;
+  if (f.binary) return true;
+  // a text format with no fixed start: binary contents (a PDF or a picture renamed .csv) are not it
+  const other = sniff(b);
+  return isText(b.subarray(0, b[0] === 0xff || b[0] === 0xfe ? 0 : 4096)) && !(other && other.id !== f.id);
 }
 /** What the contents really are, when the name says otherwise: the first format whose fixed start matches. */
 export function sniff(b: Uint8Array): Format | undefined {
   const h = hex(b, 16);
-  // a start shared by several formats (every ZIP-based one) says nothing about which, so only a unique match counts
+  if (h.startsWith('504b0304')) { const k = zipKind(b); return k ? FORMATS.find(f => f.id === k) : undefined; }
   const hits = FORMATS.filter(f => f.magic && f.magic.some(m => m.length >= 6 && h.startsWith(m)));
   return hits.length === 1 ? hits[0] : undefined;
 }

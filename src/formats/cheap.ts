@@ -14,7 +14,8 @@ export function readHar(src: string): Har {
   const log = j?.log;
   if (!log || !Array.isArray(log.entries)) throw new Error('it has no log of requests in it');
   const raw = log.entries as Record<string, any>[];
-  const t0 = Math.min(...raw.slice(0, HAR_MAX).map(e => Date.parse(e?.startedDateTime)).filter(Number.isFinite));
+  // the earliest start of the whole log, not only of the entries shown
+  let t0 = Infinity; for (const e of raw) { const t = Date.parse(e?.startedDateTime); if (t < t0) t0 = t; }
   const entries: HarEntry[] = [];
   const dropped = new Set<string>();
   for (const e of raw.slice(0, HAR_MAX)) {
@@ -64,11 +65,20 @@ function graphml(top: El): Graph {
   const graphs = kids(top, 'graph'); if (!graphs.length) throw new Error('no graph in it');
   const g: El = { name: 'graph', attrs: graphs[0].attrs, kids: graphs.flatMap(x => x.kids), text: '' };
   const data = (e: El, def: Record<string, string>) => { const d: Record<string, string> = { ...def }; for (const k of kids(e, 'data')) d[keys.get(k.attrs.key) ?? k.attrs.key] = text(k) || text(find(k, 'ShapeNode/NodeLabel')) || all(k, 'NodeLabel').map(x => text(x)).join(' '); return d; };
-  const nodes = all(g, 'node', [], GRAPH_MAX + 1).map(n => {
-    const d = data(n, nodeDef), geo = all(n, 'Geometry')[0];
-    return { id: n.attrs.id, label: d.label || d.name || d.title || n.attrs.id, group: d.group || d.type || d.kind, x: geo ? Number(geo.attrs.x) : undefined, y: geo ? Number(geo.attrs.y) : undefined };
-  }).filter(n => n.id);
-  const edges = all(g, 'edge', [], GRAPH_MAX * 4).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: (() => { const d = data(e, edgeDef); return d.label || d.name || d.weight || ''; })(), directed: e.attrs.directed === 'true' ? true : e.attrs.directed === 'false' ? false : undefined })).filter(e => e.a && e.b);
+  // several graphs in one file are drawn together. GraphML ids are meant to be unique in the whole file (edges may
+  // join graphs); a graph that reuses another's ids anyway gets its own, so its nodes are not merged into the other's
+  const nodes: Graph['nodes'] = [], edges: Graph['edges'] = [], seen = new Set<string>();
+  for (const [gi, one] of graphs.entries()) {
+    const own = all(one, 'node').map(n => n.attrs.id).filter(Boolean);
+    const pre = own.some(id => seen.has(id)) ? `${gi + 1}:` : '';
+    own.forEach(id => seen.add(id));
+    nodes.push(...all(one, 'node', [], GRAPH_MAX + 1 - nodes.length).map(n => {
+      const d = data(n, nodeDef), geo = all(n, 'Geometry')[0];
+      return { id: n.attrs.id ? pre + n.attrs.id : '', label: d.label || d.name || d.title || n.attrs.id, group: d.group || d.type || d.kind, x: geo ? Number(geo.attrs.x) : undefined, y: geo ? Number(geo.attrs.y) : undefined };
+    }).filter(n => n.id));
+    edges.push(...all(one, 'edge', [], GRAPH_MAX * 4 + 1 - edges.length).map(e => ({ a: e.attrs.source ? pre + e.attrs.source : '', b: e.attrs.target ? pre + e.attrs.target : '', label: (() => { const d = data(e, edgeDef); return d.label || d.name || d.weight || ''; })(), directed: e.attrs.directed === 'true' ? true : e.attrs.directed === 'false' ? false : undefined })).filter(e => e.a && e.b));
+    if (nodes.length > GRAPH_MAX && edges.length > GRAPH_MAX * 4) break;
+  }
   return { nodes, edges, directed: g.attrs.edgedefault !== 'undirected', kind: 'GraphML', more: graphs.length > 1 ? graphs.length - 1 : undefined };
 }
 function gexf(top: El): Graph {
@@ -80,7 +90,7 @@ function gexf(top: El): Graph {
     return { id: n.attrs.id, label: n.attrs.label || n.attrs.id, group, x: pos ? Number(pos.attrs.x) : undefined, y: pos ? -Number(pos.attrs.y) : undefined };
   }).filter(n => n.id);
   // an edge without a label shows its weight, as GraphML edges do
-  const edges = all(g, 'edge', [], GRAPH_MAX * 4).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: e.attrs.label || e.attrs.weight || '', directed: e.attrs.type === 'directed' ? true : e.attrs.type === 'undirected' ? false : undefined })).filter(e => e.a && e.b);
+  const edges = all(g, 'edge', [], GRAPH_MAX * 4 + 1).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: e.attrs.label || e.attrs.weight || '', directed: e.attrs.type === 'directed' ? true : e.attrs.type === 'undirected' ? false : undefined })).filter(e => e.a && e.b);
   return { nodes, edges, directed: g.attrs.defaultedgetype !== 'undirected', kind: 'GEXF' };
 }
 
@@ -110,14 +120,14 @@ export function readGedcom(src: string): { people: Person[]; families: Family[];
   const people = new Map<string, Person>(), families = new Map<string, Family>();
   let cur: Person | Family | null = null, l1 = '', source = '', named = false;
   const lines = src.replace(/^﻿/, '').split(/\r\n?|\n/);
-  if (!/^\s*0\s+HEAD/i.test(lines[0] ?? '')) throw new Error('it is not a GEDCOM file (it should start with 0 HEAD)');
+  if (!/^\s*0\s+HEAD/i.test(lines.find(l => l.trim()) ?? '')) throw new Error('it is not a GEDCOM file (it should start with 0 HEAD)');
   for (const line of lines) {
     const m = /^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?:\s(.*))?$/.exec(line); if (!m) continue;
     const lvl = Number(m[1]), xref = m[2], tag = m[3].toUpperCase(), val = (m[4] ?? '').trim();
     if (lvl === 0) {
       cur = null; l1 = '';
       if (tag === 'INDI' && xref) { cur = { id: xref, name: '', sex: '', born: '', place: '', died: '', famc: [], fams: [] }; people.set(xref, cur); }
-      else if (tag === 'FAM' && xref) { cur = { id: xref, husb: '', wife: '', kids: [], married: '' }; families.set(xref, cur); }
+      else if (tag === 'FAM' && xref) { if (families.size >= 100_000) throw new Error('it holds more than 100,000 families, more than this opens'); cur = { id: xref, husb: '', wife: '', kids: [], married: '' }; families.set(xref, cur); }
       if (people.size > 100_000) throw new Error('it has more than 100,000 people, too many to open here');
       continue;
     }
@@ -170,7 +180,8 @@ export function readCamt(src: string): Camt {
   const last4 = (s: El) => { const id = text(s, 'Acct/Id/IBAN') || text(s, 'Acct/Id/Othr/Id'); return id ? `…${id.replace(/\s/g, '').slice(-4)}` : ''; };
   const accounts = [...new Set(stmts.map(last4).filter(Boolean))];
   // the amount exactly as the bank wrote it (1.234 dinars keeps three decimals), signed; missing is not zero
-  const amount = (e: El | undefined) => { const t = text(e, 'Amt'); if (!/^\d+(\.\d+)?$/.test(t)) return null; return text(e, 'CdtDbtInd') === 'DBIT' ? `-${t}` : t; };
+  // an entry without its credit/debit mark is not guessed to be money in: it is left out and counted like a missing amount
+  const amount = (e: El | undefined) => { const t = text(e, 'Amt'), d = text(e, 'CdtDbtInd'); if (!/^\d+(\.\d+)?$/.test(t) || (d !== 'DBIT' && d !== 'CRDT')) return null; return d === 'DBIT' ? `-${t}` : t; };
   const signed = (e: El | undefined) => { const a = amount(e); return a === null ? NaN : Number(a); };
   const entries: { row: string[]; acct: string; ccy: string }[] = [];
   for (const s of stmts) {

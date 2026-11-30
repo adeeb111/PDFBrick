@@ -12,7 +12,9 @@ export function jpegsIn(b: Uint8Array, max = 12): { at: number; len: number }[] 
     const end = jpegEnd(b, i);
     if (end > 0) { out.push({ at: i, len: end - i }); i = end - 1; }
   }
-  return out.filter(j => j.len > 2048).sort((a, c) => c.len - a.len).slice(0, max);
+  // thumbnails are skipped in favour of the big preview, unless a thumbnail is all there is
+  const big = out.filter(j => j.len > 2048);
+  return (big.length ? big : out).sort((a, c) => c.len - a.len).slice(0, max);
 }
 
 // a JPEG's end: walk its segments to the picture data, then the data to the end marker (FF D9)

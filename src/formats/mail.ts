@@ -18,14 +18,15 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     subject: m.subject || '(no subject)', from: who(m.from as Addr), to: who(m.to as Addr[]), cc: who(m.cc as Addr[]),
     date: when && !Number.isNaN(+when) ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : m.date ?? '', when: when && !Number.isNaN(+when) ? when : null,
     html: m.html ?? '', text: m.text ?? '',
-    attachments: (m.attachments ?? []).filter(a => a.disposition !== 'inline' || !a.contentId).map(a => ({ name: a.filename || '(unnamed)', type: a.mimeType, size: (a.content as ArrayBuffer).byteLength ?? 0 })),
+    attachments: (m.attachments ?? []).filter(a => a.disposition !== 'inline' || !a.contentId).map(a => ({ name: a.filename || '(unnamed)', type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
   };
 }
 
 /** The messages in an mbox: each starts on a line beginning "From " after a blank line (or at the top). */
 export function splitMbox(bytes: Uint8Array): { messages: Uint8Array[]; total: number } {
   const t = new TextDecoder('latin1').decode(bytes), starts: number[] = [];
-  const re = /(^|\n)From [^\n]*\n/g;
+  // only after a blank line (or at the top): a body line that happens to start "From " is not a new message
+  const re = /(^|\n\r?\n)From [^\n]*\n/g;
   for (let m; (m = re.exec(t));) starts.push(m.index + m[1].length);
   if (!starts.length) throw new Error('no messages in it (an mbox starts each one with a "From " line)');
   const messages: Uint8Array[] = [];

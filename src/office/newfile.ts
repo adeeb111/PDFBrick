@@ -104,6 +104,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
+      if (p.missing) { rep.left.push(`${p.missing} slide${p.missing === 1 ? '' : 's'} listed in the file but missing from it`); toast(`${f.name}: ${p.missing} slide${p.missing === 1 ? ' is' : 's are'} missing from the file (it may be damaged); the rest opened.`, 'bad'); }
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
     } else { (await import('./losses')).rememberSheetLosses(f.bytes, lost); await newSpreadsheet(f); }
   } catch (e) { rep.failed = (await import('../formats/open')).friendly(e); toast(`${f.name} could not be opened: ${rep.failed}.`, 'bad'); }

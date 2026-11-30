@@ -65,7 +65,8 @@ export function askNumber(question: string, initial: number, min: number, max: n
   });
 }
 
-const MAX_FILE = 500 * 1024 * 1024;
+// the same limit everywhere a file comes in (the opener and the PDF engine use 512 MB too)
+const MAX_FILE = 512 * 1024 * 1024;
 
 export function pickPdfs(multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
   return new Promise(resolve => {
@@ -82,7 +83,7 @@ export function pickPdfs(multiple: boolean): Promise<{ name: string; bytes: Uint
 export async function readFiles(files: File[]) {
   const out: { name: string; bytes: Uint8Array }[] = [];
   for (const f of files) {
-    if (f.size > MAX_FILE) { toast(`${f.name} is larger than 500 MB, so it was not opened.`, 'bad'); continue; }
+    if (f.size > MAX_FILE) { toast(`${f.name} is larger than 512 MB, so it was not opened.`, 'bad'); continue; }
     out.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
   }
   return out;

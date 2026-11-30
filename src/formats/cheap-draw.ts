@@ -50,7 +50,7 @@ export function harWaterfall(title: string, h: Har): Clip {
 
 // ---------------------------------------------------------------- graphs
 export const GRAPH_DRAW_MAX = 600;
-export function graphClip(title: string, g: Graph): { clip: Clip; laid: 'file' | 'spring' | 'circle'; drawn: number } {
+export function graphClip(title: string, g: Graph): { clip: Clip; laid: 'file' | 'spring' | 'circle'; drawn: number; linked: number } {
   const nodes = g.nodes.slice(0, GRAPH_DRAW_MAX), ids = new Set(nodes.map(n => n.id));
   // a node linked to itself keeps its link (drawn as a small loop)
   const edges = g.edges.filter(e => ids.has(e.a) && ids.has(e.b));
@@ -84,7 +84,7 @@ export function graphClip(title: string, g: Graph): { clip: Clip; laid: 'file' |
   for (const e of edges.slice(0, 4000)) p.links.push({ id: uid('DL:'), a: box.get(e.a)!.id, b: box.get(e.b)!.id, arrow: (e.directed ?? g.directed) ? 'to' : '', label: small ? undefined : e.label.slice(0, 30) || undefined, color: '#8A919E' });
   p.texts.push({ id: uid('DT:'), text: title, x: -360, y: -262, size: 13, color: INK, b: true });
   groups.slice(0, 8).forEach((gname, i) => p.texts.push({ id: uid('DT:'), text: `● ${gname.slice(0, 20)}`, x: -360 + i * 90, y: 252, size: 8, color: PALETTE[i % PALETTE.length] }));
-  return { clip: clip(p), laid, drawn: nodes.length };
+  return { clip: clip(p), laid, drawn: nodes.length, linked: Math.min(edges.length, 4000) };
 }
 
 /** A spring layout (Fruchterman–Reingold), deterministic, for up to a few hundred nodes. */

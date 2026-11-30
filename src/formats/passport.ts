@@ -17,14 +17,17 @@ export interface Passport {
 const list: Passport[] = [];
 const MAX = 60;
 
+let made = 0;
 export function newPassport(f: { name: string; bytes: Uint8Array }, kind: string): Passport {
-  return { id: `P${Date.now().toString(36)}${list.length}`, file: f.name, kind, size: f.bytes.length, at: Date.now(), into: '', facts: [], imported: [], left: [], notes: [], bytes: f.bytes };
+  return { id: `P${Date.now().toString(36)}-${++made}`, file: f.name, kind, size: f.bytes.length, at: Date.now(), into: '', facts: [], imported: [], left: [], notes: [], bytes: f.bytes };
 }
 
 export function keepPassport(p: Passport) {
   list.unshift(p);
-  // the bytes are kept only for the newest few (to fingerprint on request), so memory stays small
-  list.slice(8).forEach(x => { delete x.bytes; });
+  // the bytes are kept only for the newest few, and no more than 64 MB in all (to fingerprint on request), so
+  // memory stays small; a passport whose bytes were let go can still say everything else
+  let kept = 0;
+  list.forEach((x, i) => { const n = x.bytes?.length ?? 0; if (i >= 8 || kept + n > 64 * 1024 * 1024) delete x.bytes; else kept += n; });
   list.splice(MAX);
   document.dispatchEvent(new CustomEvent('pdfbrick-passport'));
   if (!p.failed && p.into) void note(p);

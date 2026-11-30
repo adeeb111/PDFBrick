@@ -30,19 +30,21 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (isOfficeName(f.name)) { await openOffice(f); continue; }
     if (/\.vsdx$/i.test(f.name)) {
       try {
-        const { readVsdx } = await import('../draw/visio');
+        const { readVsdx, visioNotes } = await import('../draw/visio');
         const pages = readVsdx(f.bytes), skipped = pages.reduce((n, p) => n + p.skipped, 0);
         await (await import('../office/newfile')).openDrawingPages(f.name.replace(/\.vsdx$/i, '.pdf'), pages);
         const P = await import('../formats/passport'), rep = P.newPassport(f, 'Visio drawing');
         rep.into = 'A drawing'; rep.imported.push(`${pages.length} page${pages.length === 1 ? '' : 's'}: ${pages.map(p => p.name).slice(0, 10).join(', ')}`, `${pages.reduce((n, p) => n + p.page.boxes.length, 0)} shapes and ${pages.reduce((n, p) => n + p.page.links.length, 0)} connectors`);
         if (skipped) rep.left.push(`${skipped} pictures in EMF or TIFF`);
+        rep.left.push(...visioNotes);
+        if (visioNotes.length) toast(`${f.name}: not everything came in (${visioNotes.join('; ')}).`, 'bad');
         P.keepPassport(rep);
       } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
       continue;
     }
     const { SPECIAL, openSpecial } = await import('../formats/open');
     if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
-    if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { (await import('../workspaces/packets')).openCapture(f); continue; }
+    if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad')); continue; }
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
     if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
@@ -91,6 +93,8 @@ async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
     return null;
   }
   const said = R.formatOf(f.name);
+  // a name that says nothing PDFBrick knows (.txt, no extension): the contents may still say what it is
+  if (!said && f.bytes.length) { const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes); if (real) return as(real, 'by its contents'); }
   if (!said || !f.bytes.length || R.looksLike(said, f.bytes)) return f;
   const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes);
   const realFmt = real ? R.formatOf(`x.${real}`) : undefined;

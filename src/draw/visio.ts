@@ -33,6 +33,9 @@ export function shapeOf(name: string, ellipse: boolean): { shape: DBox['shape'];
 
 export interface VisioPage { name: string; w: number; h: number; page: DPage; skipped: number }
 
+/** What the last readVsdx left out, in plain words. */
+export const visioNotes: string[] = [];
+
 export function readVsdx(bytes: Uint8Array): VisioPage[] {
   let z: Record<string, Uint8Array>;
   try { z = safeUnzip(bytes); } catch { throw new Error('not a .vsdx file (an older .vsd? Save it as .vsdx in Visio)'); }
@@ -42,7 +45,8 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   const pagesXml = text('visio/pages/pages.xml');
   if (!pagesXml) throw new Error('no pages in this drawing');
   const prel = rels('visio/pages/_rels/pages.xml.rels');
-  const list = (all(xml(pagesXml), 'Page')).filter(p => p.getAttribute('Background') !== '1')
+  const listed = (all(xml(pagesXml), 'Page')).filter(p => p.getAttribute('Background') !== '1');
+  const list = listed
     .map(p => ({ name: p.getAttribute('NameU') || p.getAttribute('Name') || 'Page', path: relPath('visio/pages/pages.xml', prel[rid(kid(p, 'Rel')) ?? '']), ps: kid(p, 'PageSheet') }))
     .filter(p => p.path && z[p.path]);
   // masters: their name (Router, Switch…) and cells, for a shape that does not set its own size, colour or text
@@ -52,6 +56,10 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     const mp = relPath('visio/masters/masters.xml', mrel[rid(kid(m, 'Rel')) ?? '']), md = mp ? text(mp) : '';
     masters[m.getAttribute('ID') ?? ''] = { name: m.getAttribute('NameU') || m.getAttribute('Name') || '', sh: md ? all(xml(md), 'Shape')[0] ?? null : null };
   }
+  // what did not come in is said: pages missing from the file, and pages past the first 50
+  visioNotes.length = 0;
+  if (listed.length > list.length) visioNotes.push(`${listed.length - list.length} page${listed.length - list.length === 1 ? '' : 's'} listed in the file but missing from it`);
+  if (list.length > 50) visioNotes.push(`${list.length - 50} pages after the first 50`);
   const out: VisioPage[] = [];
   for (const pg of list.slice(0, 50)) {
     const doc = xml(text(pg.path)), prels = rels(pg.path!.replace(/pages\/(page\d+\.xml)$/, 'pages/_rels/$1.rels'));

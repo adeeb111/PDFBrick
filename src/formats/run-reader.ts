@@ -20,9 +20,10 @@ export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, na
   const signal = current;
   return new Promise((resolve, reject) => {
     const stop = setTimeout(() => { w.terminate(); reject(new Error(`reading it took longer than ${Math.round(limitMs / 1000)} seconds, so it was stopped (the file may be damaged)`)); }, limitMs);
-    signal?.addEventListener('abort', () => { clearTimeout(stop); w.terminate(); void import('../app/progress').then(m => reject(new m.Cancelled())); }, { once: true });
+    const onAbort = () => { clearTimeout(stop); w.terminate(); void import('../app/progress').then(m => reject(new m.Cancelled())); };
+    signal?.addEventListener('abort', onAbort, { once: true });
     w.onmessage = (e: MessageEvent<{ ok: boolean; out?: unknown; message?: string; plain?: boolean }>) => {
-      clearTimeout(stop); w.terminate();
+      clearTimeout(stop); w.terminate(); signal?.removeEventListener('abort', onAbort);
       if (e.data.ok) resolve(e.data.out as ReaderOut<K>);
       else reject(e.data.plain ? new RangeError(e.data.message) : new Error(e.data.message));
     };

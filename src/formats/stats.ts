@@ -3,7 +3,9 @@
 // stored as numbers are shown as dates. Read only, from the published file layouts; no SPSS or Stata needed.
 
 export interface StatVar { name: string; label: string; type: string; values: string }
-export interface StatData { rows: string[][]; vars: StatVar[]; total: number; label: string; kind: 'SPSS' | 'Stata' }
+export interface StatData {
+  /** the file ended before the cases its header lists (SPSS) */
+  cut?: boolean; rows: string[][]; vars: StatVar[]; total: number; label: string; kind: 'SPSS' | 'Stata' }
 export const MAX_ROWS = 20000;
 
 const iso = (ms: number, time: boolean) => { const d = new Date(ms); return Number.isNaN(+d) ? '' : time ? d.toISOString().slice(0, 19).replace('T', ' ') : d.toISOString().slice(0, 10); };
@@ -46,9 +48,11 @@ export function readSav(b: Uint8Array): StatData {
       if (i32(at) !== 4) throw new Error('a value-label list is damaged');
       const nv = i32(at + 4); const vs: number[] = []; for (let k = 0; k < nv; k++) vs.push(i32(at + 8 + k * 4));
       at += 8 + nv * 4; rawLabels.push({ pairs, vars: vs });
-    } else if (rt === 6) { at += 8 + i32(at + 4) * 80; }
+    } else if (rt === 6) { const n = i32(at + 4); if (n < 0 || n > 100000) throw new Error('a document record is damaged'); at += 8 + n * 80; }
     else if (rt === 7) {
       const sub = i32(at + 4), size = i32(at + 8), count = i32(at + 12), data = at + 16, L = size * count;
+      // a negative or impossible length would move the reader backwards or past the end
+      if (size < 0 || count < 0 || data + L > b.length) throw new Error('an extension record is damaged');
       if (sub === 13) longNames = latin(data, L);
       if (sub === 20) { const name = latin(data, L).trim().toLowerCase(); try { enc = new TextDecoder(name === 'windows-1252' ? 'windows-1252' : name); } catch { /* latin1 */ } }
       at = data + L;
@@ -103,18 +107,18 @@ export function readSav(b: Uint8Array): StatData {
     }
   };
   const limit = ncases >= 0 ? Math.min(ncases, MAX_ROWS) : MAX_ROWS;
-  let count = 0;
+  let count = 0, cut = false;
   outer: while (rows.length - 1 < limit) {
     const row: string[] = []; let vi = 0, slot = 0;
     while (slot < nslots) {
       const v = vars[vi];
       if (v.width === 0) {
-        const s = next(); if (s === null) break outer;
+        const s = next(); if (s === null) { cut = true; break outer; }
         const x = typeof s === 'number' ? s : new DataView(s.buffer, s.byteOffset, 8).getFloat64(0, le);
         row.push(x === SYSMIS ? '' : show(v, x)); slot++;
       } else {
         const parts: Uint8Array[] = [];
-        for (let k = 0; k < v.segs; k++) { const s = next(); if (s === null) break outer; parts.push(typeof s === 'number' ? new Uint8Array(8).fill(32) : s); }
+        for (let k = 0; k < v.segs; k++) { const s = next(); if (s === null) { cut = true; break outer; } parts.push(typeof s === 'number' ? new Uint8Array(8).fill(32) : s); }
         const all = new Uint8Array(parts.length * 8); parts.forEach((p, k) => all.set(p, k * 8));
         row.push(enc.decode(all.subarray(0, v.width)).replace(/\s+$/, '')); slot += v.segs;
       }
@@ -123,7 +127,7 @@ export function readSav(b: Uint8Array): StatData {
     rows.push(row); count++;
   }
   const typeOf = (v: V) => (v.width > 0 ? `text (${v.width})` : DATE.has(fmtType(v.fmt)) ? 'date' : DATETIME.has(fmtType(v.fmt)) ? 'date and time' : 'number');
-  return { rows, total: ncases >= 0 ? ncases : count, label, kind: 'SPSS',
+  return { rows, total: ncases >= 0 ? ncases : count, cut: cut && ncases >= 0 && count < Math.min(ncases, MAX_ROWS), label, kind: 'SPSS',
     vars: vars.map((v, i) => ({ name: v.name, label: v.label, type: typeOf(v), values: [...(valueLabels.get(i) ?? new Map())].map(([k, l]) => `${k} = ${l}`).join('; ') })) };
 }
 
@@ -159,6 +163,8 @@ function dtaNew(b: Uint8Array): StatData {
   const vl = find('value_label_names'), vlab = Array.from({ length: K }, (_, k) => cstr(vl + k * nameLen, nameLen));
   const vb = find('variable_labels'), labels = Array.from({ length: K }, (_, k) => cstr(vb + k * labLen, labLen));
   const width = (ty: number) => (ty <= 2045 ? ty : ty === 32768 ? 8 : ({ 65526: 8, 65527: 4, 65528: 4, 65529: 2, 65530: 1 } as Record<number, number>)[ty]);
+  const unknown = types.find(ty => !width(ty));
+  if (unknown !== undefined) throw new Error(`a variable has a type this does not read (${unknown}); the file may be from a newer Stata or damaged`);
   const rowLen = types.reduce((a, ty) => a + width(ty), 0);
   // long strings (strL) live in their own section, found by (variable, observation)
   const strls = new Map<string, string>(), sAt = find('strls');
@@ -216,6 +222,9 @@ function dtaOld(b: Uint8Array): StatData {
   const labels = Array.from({ length: K }, (_, k) => cstr(at + k * 81, 81)); at += 81 * K;
   for (;;) { const ty = b[at], len = d.getInt32(at + 1, le); at += 5; if (!ty && !len) break; at += len; if (at > b.length) throw new Error('the file ends early'); }
   const width = (ty: number) => (ty <= 244 ? ty : ({ 251: 1, 252: 2, 253: 4, 254: 4, 255: 8 } as Record<number, number>)[ty]);
+  // a variable type this does not know would make every row land in the wrong place: refuse rather than show garbage
+  const unknown = types.find(ty => !width(ty));
+  if (unknown !== undefined) throw new Error(`a variable has a type this does not read (${unknown}); the file may be from a newer Stata or damaged`);
   const rowLen = types.reduce((a, ty) => a + width(ty), 0), rows: string[][] = [names];
   for (let r = 0; r < Math.min(N, MAX_ROWS); r++) {
     let o = at + r * rowLen; const row: string[] = [];

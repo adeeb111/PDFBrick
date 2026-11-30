@@ -55,6 +55,8 @@ export function readMobi(b: Uint8Array): MobiBook {
 export function palmdoc(src: Uint8Array): Uint8Array {
   const out: number[] = [];
   for (let i = 0; i < src.length;) {
+    // a text record unpacks to 4 KB; far more means a damaged or crafted record, stopped before it grows
+    if (out.length > 65536) throw new Error('a text record is damaged');
     const c = src[i++];
     if (c === 0 || (c >= 0x09 && c <= 0x7F)) out.push(c);
     else if (c <= 0x08) { for (let k = 0; k < c && i < src.length; k++) out.push(src[i++]); }

@@ -35,7 +35,7 @@ describe('files from other kinds of work', () => {
   });
   it('subtitles: SRT and VTT times and text', () => {
     expect(P.subtitles('1\n00:00:01,000 --> 00:00:02,500\nHello <i>there</i>\n\n2\n00:00:03,000 --> 00:00:04,000\nTwo\nlines\n')).toEqual([
-      { start: '00:00:01', end: '00:00:02.500', text: 'Hello there' }, { start: '00:00:03', end: '00:00:04', text: 'Two lines' }]);
+      { start: '00:00:01', end: '00:00:02.500', text: 'Hello there' }, { start: '00:00:03', end: '00:00:04', text: 'Two\nlines' }]);
     expect(P.subtitles('WEBVTT\n\n00:05.000 --> 00:06.000\nShort form')[0].start).toBe('00:00:05');
   });
   it('maps: GPX, KML and GeoJSON shapes, distance and climb', () => {
