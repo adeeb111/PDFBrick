@@ -10,7 +10,7 @@ import { newSheet, key } from '../src/office/sheet-io';
 
 describe('Live items', () => {
   it('asks before updating, reports state, and updates on yes', async () => {
-    closeProject();
+    await closeProject(false);
     const s = newSheet('Data'); s.cells.set(key(0, 0), '42');
     await keepWorkbook({ id: 'W1', name: 'Budget', book: [s] });
     const docId = 'D1';
@@ -59,7 +59,7 @@ describe('Opening a damaged project', () => {
     const { zipSync, strToU8 } = await import('fflate');
     const { openProject, currentProject, keepWorkbook: keep, closeProject: close } = await import('../src/project/project');
     const { bookToJson } = await import('../src/office/sheet-io');
-    close(); await keep({ id: 'CUR', name: 'Current', book: [newSheet('A')] });
+    await close(false); await keep({ id: 'CUR', name: 'Current', book: [newSheet('A')] });
     const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: 'Lab', docs: [{ file: 'docs/1.pdf', name: 'fake.pdf' }], books: [{ id: 'W2', name: 'Costs', file: 'books/W2.json' }], story: '' };
     const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'docs/1.pdf': strToU8('not a pdf at all'), 'books/W2.json': strToU8(JSON.stringify(bookToJson([newSheet('Costs')]))) });
     const asked: string[] = [];
@@ -77,7 +77,7 @@ describe('Opening a damaged project', () => {
     const { zipSync, strToU8 } = await import('fflate');
     const { openProject, currentProject, keepWorkbook: keep, closeProject: close } = await import('../src/project/project');
     const { bookToJson } = await import('../src/office/sheet-io');
-    close(); await keep({ id: 'CUR', name: 'Current', book: [newSheet('A')] });
+    await close(false); await keep({ id: 'CUR', name: 'Current', book: [newSheet('A')] });
     const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: 'Lab', docs: [{ file: 'docs/1.pdf', name: 'cut.pdf' }], books: [{ id: 'W2', name: 'Costs', file: 'books/W2.json' }], story: '' };
     const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'docs/1.pdf': strToU8('%PDF-1.7\n1 0 obj << /Type /Catalog'), 'books/W2.json': strToU8(JSON.stringify(bookToJson([newSheet('Costs')]))) });
     const asked: string[] = [];
@@ -87,7 +87,7 @@ describe('Opening a damaged project', () => {
     expect(currentProject()?.name).toBe('Current');
   });
   it('leaves a page alone when its live items already match (no undo step, not unsaved); closing clears the banner', async () => {
-    closeProject();
+    await closeProject(false);
     const s = newSheet('Data'); s.cells.set(key(0, 0), '7');
     await keepWorkbook({ id: 'W9', name: 'Calm', book: [s] });
     const docId = 'D9';
@@ -103,8 +103,37 @@ describe('Opening a damaged project', () => {
     const s2 = newSheet('Data'); s2.id = s.id; s2.cells.set(key(0, 0), '8');
     expect(await keepWorkbook({ id: 'W9', name: 'Calm', book: [s2] })).toBe(1);
     expect(pendingLive()).not.toBeNull();
-    closeProject();
+    await closeProject(false);
     expect(pendingLive()).toBeNull();
   });
 });
 
+
+describe('Project guards', () => {
+  it('treats only the untouched starting story as blank', async () => {
+    const { isBlankStory, newStory, newScene } = await import('../src/story/model');
+    expect(isBlankStory(null)).toBe(true);
+    expect(isBlankStory(newStory())).toBe(true);
+    expect(isBlankStory({ ...newStory(), title: 'Wedding 2026' })).toBe(false);
+    expect(isBlankStory({ ...newStory(), scenes: [newScene('text', { caption: 'Wedding 2026' })] })).toBe(false);
+  });
+});
+
+describe('Paper reading', () => {
+  it('flags 1.234, which may use a dot for thousands', async () => {
+    const { readNumber } = await import('../src/paper/table');
+    expect(readNumber('1.234')).toMatchObject({ v: 1.234, dotThousands: true });
+    expect(readNumber('12.50')?.dotThousands).toBeUndefined();
+  });
+});
+
+describe('Live items follow inserted and deleted rows', () => {
+  it('moves, shrinks and breaks ranges', async () => {
+    const { shiftRange } = await import('../src/project/project');
+    const g = { r: 2, c: 0, r2: 5, c2: 1 };
+    expect(shiftRange(g, { sheet: 'A', row: true, at: 0, d: 1 })).toEqual({ r: 3, c: 0, r2: 6, c2: 1 });
+    expect(shiftRange(g, { sheet: 'A', row: true, at: 3, d: -1 })).toEqual({ r: 2, c: 0, r2: 4, c2: 1 });
+    expect(shiftRange({ r: 4, c: 1, r2: 4, c2: 1 }, { sheet: 'A', row: true, at: 4, d: -1 })).toBeNull();
+    expect(shiftRange(g, { sheet: 'A', row: false, at: 0, d: 1 })).toEqual({ r: 2, c: 1, r2: 5, c2: 2 });
+  });
+});

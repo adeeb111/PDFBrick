@@ -40,14 +40,20 @@ export function readManifest(raw: unknown): Manifest | string {
   if (!docs || !books) return 'its contents list is damaged';
   if (docs.length > MAX_DOCS || books.length > MAX_BOOKS) return 'it lists too many files';
   const out: Manifest = { app: 'PDFBrick', kind: 'project', v, name: str(m.name, 120) ?? '', docs: [], books: [], story: str(m.story, 40) ?? '' };
+  const seen = new Set<string>();
   for (const d of docs) {
     const file = str((d as Record<string, unknown>)?.file, 40), name = str((d as Record<string, unknown>)?.name, 200);
     if (!file || !/^docs\/\d+\.pdf$/.test(file)) return 'a file in its list is not valid';
-    out.docs.push({ file, name: name || 'Document.pdf' });
+    // the same part listed twice is a damaged list (it would open twice)
+    if (seen.has(file)) return 'its contents list names a file twice';
+    seen.add(file); out.docs.push({ file, name: name || 'Document.pdf' });
   }
   for (const b of books) {
     const r = b as Record<string, unknown>, file = str(r?.file, 80), id = str(r?.id, 40)?.replace(/[^\w-]/g, '');
     if (!file || !/^books\/[\w-]+\.json$/.test(file) || !id) return 'a workbook in its list is not valid';
+    // two workbooks with one id or one file would overwrite each other on the next save
+    if (seen.has(file) || seen.has(`id:${id}`)) return 'its contents list names a workbook twice';
+    seen.add(file); seen.add(`id:${id}`);
     out.books.push({ id, name: str(r.name, 120) || 'Workbook', file });
   }
   if (out.story && out.story !== 'story.json') return 'its story entry is not valid';
@@ -128,8 +134,10 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
     for (const line of fitLines(`${extra}. Open this PDF in PDFBrick to work on them.`, font, 11, W, 3)) { y -= 16; page.drawText(line, { x: M, y, size: 11, font }); }
   }
   out.setTitle(name); out.setCreator('PDFBrick'); out.setProducer('PDFBrick');
-  out.setSubject('A PDFBrick project: open this PDF in PDFBrick to get every file, workbook and the story back.');
-  await out.attach(brick, `${name}.brick`, { mimeType: 'application/zip', description: 'The PDFBrick project (every file, workbook and the story)', creationDate: new Date(), modificationDate: new Date() });
+  const what = /^0 workbooks?$/.test(extra) || !extra ? '' : extra.replace(/^0 workbooks and /, '');
+  out.setSubject(`A PDFBrick project: open this PDF in PDFBrick to get ${what ? `its files and ${what}` : 'its files'} back.`);
+  // the attachment's name is a file name on Windows too
+  await out.attach(brick, `${name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').trim() || 'Project'}.brick`, { mimeType: 'application/zip', description: 'The PDFBrick project (every file, workbook and the story)', creationDate: new Date(), modificationDate: new Date() });
   (out as unknown as { getInfoDict(): { set(k: unknown, v: unknown): void } }).getInfoDict().set(PDFName.of(PROJECT_MARK), PDFString.of('1'));
   return out.save({ useObjectStreams: false });
 }
@@ -145,6 +153,7 @@ export function carriesProject(bytes: Uint8Array): boolean {
  *  cannot open (a newer PDFBrick's), so the person is told why the PDF opens as a plain PDF; null when there is none. */
 export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | { note: string } | null> {
   const { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFHexString, PDFString, decodePDFRawStream } = await import('pdf-lib');
+  let note: string | undefined;
   try {
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
     const list = doc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict)?.lookupMaybe(PDFName.of('EmbeddedFiles'), PDFDict)?.lookupMaybe(PDFName.of('Names'), PDFArray);
@@ -158,15 +167,18 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
       const brick = decodePDFRawStream(stream).decode();
       // a project only if it is one: a sound archive with a contents list this version reads (else the PDF opens
       // as a plain PDF, with no question)
-      if (checkArchive(brick)) continue;
+      // a project that cannot be read here is noted (and the next attached one tried); the PDF then opens as a plain
+      // PDF with the note saying why
+      const bad = checkArchive(brick);
+      if (bad) { note ??= `it holds a project (${name}) that cannot be opened: ${bad}. It opens here as a plain PDF.`; continue; }
       try {
         const raw = unzipSync(brick, { filter: f => f.name === 'manifest.json' })['manifest.json'];
-        if (!raw) continue;
+        if (!raw) { note ??= `it holds a project (${name}) with no contents list. It opens here as a plain PDF.`; continue; }
         const m = readManifest(JSON.parse(strFromU8(raw)));
-        if (typeof m === 'string') { const v = /project version (\d+)/.exec(m)?.[1]; if (v) return { note: `it holds a project saved by a newer PDFBrick (project version ${v}). It opens here as a plain PDF; update PDFBrick to open the whole project.` }; continue; }
-      } catch { continue; }
+        if (typeof m === 'string') { const v = /project version (\d+)/.exec(m)?.[1]; note = v ? `it holds a project saved by a newer PDFBrick (project version ${v}). It opens here as a plain PDF; update PDFBrick to open the whole project.` : note ?? `it holds a project (${name}) that cannot be opened: ${m}. It opens here as a plain PDF.`; continue; }
+      } catch { note ??= `it holds a project (${name}) whose contents list is damaged. It opens here as a plain PDF.`; continue; }
       return { name, bytes: brick };
     }
   } catch { /* a damaged PDF: opened as a plain PDF */ }
-  return null;
+  return note ? { note } : null;
 }

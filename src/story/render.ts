@@ -12,7 +12,8 @@ const images = new Map<string, Promise<ImageBitmap>>();
 /** Decoded pictures, kept while the editor is open. */
 export function bitmap(src: string): Promise<ImageBitmap> {
   let p = images.get(src);
-  if (!p) { p = fetch(src).then(r => r.blob()).then(b => createImageBitmap(b)); images.set(src, p); }
+  // a picture that fails to decode is tried again next time, not remembered as failed
+  if (!p) { p = fetch(src).then(r => r.blob()).then(b => createImageBitmap(b)); images.set(src, p); p.catch(() => { if (images.get(src) === p) images.delete(src); }); }
   return p;
 }
 export function forgetBitmaps() { images.forEach(p => void p.then(b => b.close()).catch(() => {})); images.clear(); }

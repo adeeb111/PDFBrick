@@ -5,7 +5,7 @@ import { backCrumb } from '../app/nav';
 import { esc, toast, download, pickPdfs } from '../app/dom';
 import { askForm, parsePages } from '../app/form';
 import { state, controller, renderer } from '../app/state';
-import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds } from './model';
+import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES } from './model';
 import { drawScene, bitmap, forgetBitmaps } from './render';
 
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -20,10 +20,13 @@ const OUT: { v: Output; label: string; make: string }[] = [
   { v: 'video', label: 'Video', make: 'Make video' }, { v: 'scroll', label: 'Scrolling story', make: 'Make story page' }, { v: 'photo', label: 'Photo book', make: 'Make photo book' },
 ];
 
-let story: Story, sel = 0, removed: { scene: Scene; at: number } | null = null, el: HTMLElement | null = null;
+let story: Story, sel = 0, removed: { scene: Scene; at: number }[] = [], el: HTMLElement | null = null;
 let playing: { stop: boolean } | null = null, saveTimer = 0;
 
-const keep = () => { clearTimeout(saveTimer); saveTimer = window.setTimeout(() => void keepStory(story), 400); };
+const keep = () => { clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { saveTimer = 0; void keepStory(story); }, 400); };
+// a project saved or opened while the editor is open uses what is on screen, written at once
+onReplace(s => { if (!el) return; clearTimeout(saveTimer); saveTimer = 0; story = s; sel = 0; removed = []; render(); });
+onFlush(async () => { if (!el) return null; if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; await keepStory(story); } return story; });
 const cur = () => story.scenes[sel];
 const $ = <T extends HTMLElement>(q: string) => el!.querySelector<T>(q)!;
 
@@ -144,16 +147,19 @@ function move(by: number) {
 }
 function remove() {
   if (!cur()) return;
-  removed = { scene: cur(), at: sel };
+  // each removal can be brought back, latest first
+  removed.push({ scene: cur(), at: sel }); if (removed.length > 50) removed.shift();
   update(() => { story.scenes.splice(sel, 1); sel = Math.max(0, Math.min(sel, story.scenes.length - 1)); }, { all: true });
   toast('Scene removed. Ctrl+Z brings it back.');
 }
 function undoRemove() {
-  if (!removed) return;
-  const r = removed; removed = null;
+  const r = removed.pop(); if (!r) return;
   update(() => { story.scenes.splice(Math.min(r.at, story.scenes.length), 0, r.scene); sel = r.at; }, { all: true });
 }
 function insert(scenes: Scene[]) {
+  // a story holds at most MAX_SCENES scenes (what a saved story keeps); the rest are said, never dropped in silence
+  const room = MAX_SCENES - story.scenes.length;
+  if (scenes.length > room) { toast(room > 0 ? `A story holds up to ${MAX_SCENES} scenes: ${room} of ${scenes.length} were added.` : `A story holds up to ${MAX_SCENES} scenes. Remove some to add more.`, 'bad'); scenes = scenes.slice(0, Math.max(0, room)); }
   if (!scenes.length) return;
   update(() => { const at = story.scenes.length ? sel + 1 : 0; story.scenes.splice(at, 0, ...scenes); sel = at; }, { all: true });
 }
@@ -201,11 +207,16 @@ async function addPages() {
   try {
     let pages: number[];
     try { pages = parsePages(String(v.pages), count); } catch (e) { toast((e as Error).message, 'bad'); return; }
-    const out: Scene[] = [];
-    for (const p of pages.slice(0, 60)) {
-      const url = await renderer.page(id, p, 2);
-      out.push(newScene('page', { src: await toJpeg(await (await fetch(url)).blob()), caption: '', zoom: false }));
+    const out: Scene[] = [], MAX = 60, failed: number[] = [];
+    if (pages.length > MAX) toast(`Up to ${MAX} pages are added at a time: the first ${MAX} of the ${pages.length} you picked now. Add pages again for the rest.`);
+    for (const p of pages.slice(0, MAX)) {
+      // a page that cannot be drawn is skipped and named, the others still come in
+      try {
+        const url = await renderer.page(id, p, 2);
+        out.push(newScene('page', { src: await toJpeg(await (await fetch(url)).blob()), caption: '', zoom: false }));
+      } catch { failed.push(p); }
     }
+    if (failed.length) toast(`Page${failed.length === 1 ? '' : 's'} ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''} could not be drawn and ${failed.length === 1 ? 'was' : 'were'} left out.`, 'bad');
     insert(out);
   } finally { if (temp) await renderer.close(id); }
 }
@@ -226,13 +237,18 @@ async function make() {
       const { photoBook } = await import('./book');
       const bytes = await photoBook(story);
       const { openFiles } = await import('../app/actions');
+      const before = new Set(controller.list().map(d => d.id));
       await openFiles([{ name: `${name}.pdf`, bytes }]);
-      const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
+      // only the tab that just opened is marked unsaved
+      const d = controller.list().find(x => !before.has(x.id)); if (d) d.savedRevisionId = null;
       toast('Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.');
     } catch (e) { toast(`The photo book could not be made: ${(e as Error).message}`, 'bad'); }
     finally { busy(false); }
     return;
   }
+  // a very long video takes a long time to make: asked first
+  const secs = totalSeconds(story);
+  if (secs > 30 * 60 && !confirm(`This video is ${fmtTime(secs)} long and will take a long time to make (about as long as it plays, or longer).\n\nMake it anyway?`)) return;
   let stop = false;
   busy(true, 'Making the video…', 0, () => { stop = true; });
   try {
