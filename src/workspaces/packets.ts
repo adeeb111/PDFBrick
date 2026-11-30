@@ -3,6 +3,7 @@
 import { esc, toast, readFiles } from '../app/dom';
 import { packetBoxes, boxName, boxKind } from '../packets/boxes';
 import { fieldsOf, compileFilter, looksLikeFilter, readColourRules, type Fields, type ColourRule } from '../packets/dfilter';
+import { row } from '../ui/rows';
 
 import { MAX_PACKETS, type Row, type Cap } from '../packets/capture';
 
@@ -314,9 +315,9 @@ async function toCallFlow() {
 function colourMenu(btn: HTMLElement) {
   const m = btn.parentElement!.querySelector<HTMLElement>('.pcolmenu')!;
   if (!m.hidden) { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
-  m.innerHTML = `${colours.length ? `<button role="menuitemcheckbox" aria-checked="${coloursOn}" data-c="toggle"><b>${coloursOn ? 'Colours on' : 'Colours off'}</b><span>${colours.length} rule${colours.length === 1 ? '' : 's'} from Wireshark</span></button>` : ''}
-    <button role="menuitem" data-c="load"><b>Load Wireshark colouring rules…</b><span>The colorfilters file (Wireshark: View ▸ Colouring Rules ▸ Export)</span></button>
-    ${colours.length ? `<button role="menuitem" data-c="forget"><b>Forget the rules</b><span>Rows go back to plain</span></button>` : ''}`;
+  m.innerHTML = `${colours.length ? `<button role="menuitemcheckbox" aria-checked="${coloursOn}" data-c="toggle">${row('eye', coloursOn ? 'Colours on' : 'Colours off', `${colours.length} rule${colours.length === 1 ? '' : 's'} from Wireshark`)}</button>` : ''}
+    <button role="menuitem" data-c="load">${row('import', 'Load Wireshark colouring rules…', 'View ▸ Colouring Rules ▸ Export')}</button>
+    ${colours.length ? `<button role="menuitem" data-c="forget">${row('close', 'Forget the rules', 'Rows go back to plain')}</button>` : ''}`;
   m.hidden = false; btn.setAttribute('aria-expanded', 'true');
   const done = () => { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!btn.parentElement!.contains(e.target as Node)) done(); };

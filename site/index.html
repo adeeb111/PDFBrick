@@ -259,12 +259,16 @@ section.donate { padding: 8px 0 72px; }
 .pcband .btns { margin-top: 0; }
 .facts { padding: 40px 0 72px; }
 .facts p { margin-top: 4px; }
-.feat { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 28px; }
-.feat button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 18px 18px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font: inherit; text-align: left; color: var(--ink); cursor: pointer; transition: transform 160ms var(--ease-out), border-color 160ms ease; }
+.feat { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 28px; }
+.feat button { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font: inherit; text-align: left; color: var(--ink); cursor: pointer; transition: transform 160ms var(--ease-out), border-color 160ms ease; }
 .feat button:hover { border-color: var(--brick); }
 .feat button:active { transform: scale(0.98); }
-.feat b { font-size: 1.08rem; font-weight: 700; font-stretch: 106%; }
-.feat span { font-size: 0.95rem; color: var(--ink-2); line-height: 1.4; }
+.feat .fi { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #F6E9E4; color: var(--brick); }
+.feat .fi svg, .feat .fgo { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.feat .fgo { width: 18px; height: 18px; color: var(--ink-2); }
+.feat .ft { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.feat b { font-size: 1.05rem; font-weight: 700; font-stretch: 106%; line-height: 1.25; }
+.feat .ft span { font-size: 0.92rem; color: var(--ink-2); line-height: 1.4; }
 .more-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .linkish { font: inherit; font-size: 0.98rem; padding: 0; border: 0; background: none; color: var(--brick); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
 .linkish:hover { color: var(--brick-dark); }
@@ -287,7 +291,7 @@ dialog.pop .btns { margin-top: 4px; }
 dialog.wide { width: min(1040px, calc(100vw - 32px)); }
 footer nav button.linkish { color: inherit; text-decoration: none; }
 footer nav button.linkish:hover { text-decoration: underline; }
-@media (max-width: 720px) { .pcband { padding-top: 48px; } .feat { grid-template-columns: 1fr 1fr; } .feat button { padding: 14px; } .feat span { display: none; } }
+@media (max-width: 720px) { .pcband { padding-top: 48px; } .feat { grid-template-columns: 1fr; gap: 8px; } .feat button { padding: 12px 14px; } }
 </style>
 </head>
 <body>
@@ -418,7 +422,7 @@ footer nav button.linkish:hover { text-decoration: underline; }
 <section class="block" id="more">
   <div class="wrap">
     <h2>Also inside.</h2>
-    <div class="feat"><button type="button" data-open="f-office"><b>Write, Sheets, Slides</b><span>Save as Word, Excel, PowerPoint or PDF.</span></button><button type="button" data-open="f-story"><b>Story</b><span>Pictures and pages into a video or photo book.</span></button><button type="button" data-open="f-private"><b>Share safely</b><span>Redaction that is checked, Secure Export.</span></button><button type="button" data-open="f-bricks"><b>Bricks and projects</b><span>Make it once, use it everywhere.</span></button><button type="button" data-open="f-paper"><b>Paper to Data</b><span>A scanned receipt becomes a spreadsheet.</span></button><button type="button" data-open="f-packs"><b>Packs for your work</b><span>Network, developer, student, media.</span></button><button type="button" data-open="f-ways"><b>Your way</b><span>Keyboard, touch, pen, right-click, terminal.</span></button><button type="button" data-open="f-phone"><b>On your phone</b><span>Scan, sign and share in the browser.</span></button></div>
+    <div class="feat"><button type="button" data-open="f-office"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span><span class="ft"><b>Write, Sheets, Slides</b><span>Save as Word, Excel, PowerPoint or PDF.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-story"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9.5 4.5 2.5-4.5 2.5z"/></svg></span><span class="ft"><b>Story</b><span>Pictures and pages into a video or photo book.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-private"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="ft"><b>Share safely</b><span>Redaction that is checked, Secure Export.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-bricks"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="8" y="13" width="8" height="6" rx="1"/></svg></span><span class="ft"><b>Bricks and projects</b><span>Make it once, use it everywhere.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-paper"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span><span class="ft"><b>Paper to Data</b><span>A scanned receipt becomes a spreadsheet.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-packs"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></span><span class="ft"><b>Packs for your work</b><span>Network, developer, student, media.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-ways"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></span><span class="ft"><b>Your way</b><span>Keyboard, touch, pen, right-click, terminal.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-phone"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span><span class="ft"><b>On your phone</b><span>Scan, sign and share in the browser.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
     <div class="more-row"><button class="linkish" type="button" data-open="p-formats">Files it opens</button><button class="linkish" type="button" data-open="p-compare">Windows app or web?</button></div>
   </div>
 </section>

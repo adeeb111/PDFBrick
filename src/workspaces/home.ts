@@ -6,6 +6,7 @@ import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
 import { reorder } from '../core/ops';
 import { runSearch, gotoHit } from '../search/search';
+import { row } from '../ui/rows';
 
 const PT = 96 / 72; /* CSS px per PDF point at 100% */
 
@@ -407,7 +408,7 @@ function saveAsMenu(anchor: HTMLElement) {
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = [['pdf', 'PDF', '.pdf'], ['word', 'Word', '.docx'], ['ppt', 'PowerPoint', '.pptx'], ['excel', 'Excel', '.xlsx'], ['project', 'PDFBrick project', '.brick: every open file, workbook and the story'], ['projectpdf', 'Project inside a PDF', 'one PDF anyone can read (forms filled in); PDFBrick opens the whole project']].map(([k, l, e]) => `<button role="menuitem" data-k="${k}"><b>${l}</b><span>${e}</span></button>`).join('');
+  m.innerHTML = [['pdf', 'pdf', 'PDF', '.pdf'], ['word', 'doc', 'Word', '.docx'], ['ppt', 'slides', 'PowerPoint', '.pptx'], ['excel', 'sheet', 'Excel', '.xlsx'], ['project', 'project', 'PDFBrick project', '.brick: all open files and the story'], ['projectpdf', 'packed', 'Project inside a PDF', 'One PDF anyone can read']].map(([k, i, l, e]) => `<button role="menuitem" data-k="${k}">${row(i, l, e)}</button>`).join('');
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
@@ -665,9 +666,9 @@ function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, c
 }
 
 function sideMenu(anchor: HTMLElement) {
-  const opt = (v: Side, label: string, hint: string) => `<button role="menuitemradio" aria-checked="${side === v}" data-side="${v}"><b>${label}</b><span>${hint}</span></button>`;
-  popMenu(anchor, opt('pages', 'Pages', 'Small pictures of every page') + opt('contents', 'Contents', "The PDF's bookmarks, with where you are") + opt('none', 'No sidebar', 'Just the page')
-    + `<hr><button role="menuitem" data-go="library"><b>Library</b><span>Every book you read, and how far you got</span></button><button role="menuitem" data-go="study"><b>Study cards</b><span>Review the cards you made while reading</span></button><button role="menuitem" data-go="clips"><b>Collected passages</b><span>For a Research Board</span></button>`, (el, close) => {
+  const opt = (v: Side, icon: string, label: string, hint: string) => `<button role="menuitemradio" aria-checked="${side === v}" data-side="${v}">${row(icon, label, hint)}</button>`;
+  popMenu(anchor, opt('pages', 'pages', 'Pages', 'Small pictures of every page') + opt('contents', 'contents', 'Contents', 'Bookmarks, with where you are') + opt('none', 'page', 'No sidebar', 'Just the page')
+    + `<hr><button role="menuitem" data-go="library">${row('book', 'Library', 'Your books and how far you got')}</button><button role="menuitem" data-go="study">${row('cards', 'Study cards', 'Review what you made while reading')}</button><button role="menuitem" data-go="clips">${row('quote', 'Collected passages', 'For a Research Board')}</button>`, (el, close) => {
     if (el.dataset.go) { close(); const g = el.dataset.go; if (g === 'library') void import('../reader/shelf').then(m => m.showLibrary()); if (g === 'study') void import('../reader/study').then(m => m.review()); if (g === 'clips') void import('../reader/board').then(m => m.showClips()); return; }
     side = el.dataset.side as Side; keep('pdfbrick.side', side); close(); void showSide();
   });
@@ -775,7 +776,7 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
   pop.querySelector('.selmore')?.remove();
   const m = document.createElement('div');
   m.className = 'menu selmore'; m.setAttribute('role', 'menu');
-  m.innerHTML = `<button role="menuitem" data-m="write"><b>Quote in a new document</b><span>With the book and page under it</span></button><button role="menuitem" data-m="sheet"><b>Into a spreadsheet</b><span>Each line a row; columns split at gaps</span></button><button role="menuitem" data-m="find"><b>Find in this file</b><span>Every place these words appear</span></button>`;
+  m.innerHTML = `<button role="menuitem" data-m="write">${row('doc', 'Quote in a new document', 'With the book and page')}</button><button role="menuitem" data-m="sheet">${row('sheet', 'Into a spreadsheet', 'Each line a row')}</button><button role="menuitem" data-m="find">${row('search', 'Find in this file', 'Every place it appears')}</button>`;
   pop.append(m);
   Object.assign(m.style, { position: 'absolute', top: `${anchor.offsetTop + anchor.offsetHeight + 4}px`, right: '0' });
   m.addEventListener('click', async e => {

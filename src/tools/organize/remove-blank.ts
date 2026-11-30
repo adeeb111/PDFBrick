@@ -23,5 +23,6 @@ export async function run(ctx: ToolContext) {
   if (blank.length === rev.pageCount) { ctx.toast('Every page looks blank, so nothing was removed. Try a lower setting.', 'bad'); return; }
   if (!confirm(`Remove ${blank.length} blank page${blank.length === 1 ? '' : 's'}: ${blank.map(i => i + 1).join(', ')}?`)) return;
   await ctx.controller.apply(id, deletePages(blank));
-  ctx.toast(`Removed ${blank.length} blank page${blank.length === 1 ? '' : 's'}. Undo brings them back.`);
+  const { showResult } = await import('../../ui/result'), all = rev.pageCount, left = all - blank.length;
+  showResult(`${blank.length} blank page${blank.length === 1 ? '' : 's'} removed`, [{ label: 'Before', value: all, text: `${all} pages`, tone: 'ghost' }, { label: 'After', value: left, text: `${left} page${left === 1 ? '' : 's'}` }], 'Undo brings them back.');
 }

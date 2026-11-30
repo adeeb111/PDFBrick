@@ -16,6 +16,8 @@ import { applyPrefs, savePrefs, isDark, PACKS } from '../ui/settings';
 import { VIEWS, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
+import { row } from '../ui/rows';
+const VIEW_ICON: Record<string, string> = { everything: 'everything', everyday: 'everyday', office: 'office', engineer: 'network', developer: 'code', research: 'research', creator: 'media' };
 
 const TABS: { id: Workspace; label: string }[] = [
   { id: 'home', label: 'Home' }, { id: 'edit', label: 'Edit' }, { id: 'draw', label: 'Draw' },
@@ -37,7 +39,7 @@ let closeViewMenu: ((refocus?: boolean) => void) | null = null;
 function toggleViewMenu(app: HTMLElement) {
   const menu = app.querySelector<HTMLElement>('.viewmenu')!, chip = app.querySelector<HTMLElement>('.viewchip')!;
   if (closeViewMenu) { closeViewMenu(); return; }
-  menu.innerHTML = VIEWS.map(v => `<button role="menuitemradio" aria-checked="${v.id === state.prefs.view}" data-view="${v.id}"><b>${esc(v.name)}</b><span>${esc(v.hint)}</span></button>`).join('')
+  menu.innerHTML = VIEWS.map(v => `<button role="menuitemradio" aria-checked="${v.id === state.prefs.view}" data-view="${v.id}">${row(VIEW_ICON[v.id] ?? 'everyday', v.name, v.hint)}</button>`).join('')
     + `<p class="viewnote">Each view keeps your own pack changes. Settings ▸ Packs for your work fine-tunes this one.</p>`;
   menu.hidden = false; chip.setAttribute('aria-expanded', 'true');
   const off = (e: Event) => { if (!(e.target as HTMLElement).closest('.viewwrap')) closeViewMenu?.(); };
@@ -205,11 +207,11 @@ async function toggleProjectMenu(app: HTMLElement) {
   const m = $('.projmenu', app)!, btn = $('.projchip', app)!;
   if (!m.hidden) { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
   const pr = await import('../project/project'), p = pr.currentProject(); if (!p) return;
-  m.innerHTML = `${p.books.map(b => `<button role="menuitem" data-book="${esc(b.id)}"><b>${esc(b.name)}</b><span>Workbook: open it; Save as › Keep in project updates live items</span></button>`).join('')}
-    <button role="menuitem" data-p="story"><b>Story</b><span>The project's story</span></button>
-    <button role="menuitem" data-p="save"><b>Save project</b><span>.brick: its files, workbooks and story</span></button>
-    <button role="menuitem" data-p="savepdf"><b>Save project inside a PDF</b><span>One PDF anyone can read (forms filled in, not fillable); PDFBrick opens it as the whole project</span></button>
-    <button role="menuitem" data-p="close"><b>Close project</b><span>Open files stay open</span></button>`;
+  m.innerHTML = `${p.books.map(b => `<button role="menuitem" data-book="${esc(b.id)}">${row('sheet', b.name, 'Workbook in this project')}</button>`).join('')}
+    <button role="menuitem" data-p="story">${row('story', 'Story', "The project's story")}</button>
+    <button role="menuitem" data-p="save">${row('save', 'Save project', '.brick: files, workbooks, story')}</button>
+    <button role="menuitem" data-p="savepdf">${row('packed', 'Save project inside a PDF', 'One PDF anyone can read')}</button>
+    <button role="menuitem" data-p="close">${row('close', 'Close project', 'Open files stay open')}</button>`;
   m.hidden = false; btn.setAttribute('aria-expanded', 'true');
   (m.querySelector('button') as HTMLElement).focus();
   const done = () => { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); };

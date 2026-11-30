@@ -1387,7 +1387,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .resultcard { position: fixed; right: 16px; bottom: 16px; z-index: 95; width: 300px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(16, 24, 40, .18); display: grid; gap: 8px; }
 .resultcard .rchead { display: flex; justify-content: space-between; align-items: center; }
 .resultcard .rchead b { font-size: 16px; font-weight: 600; }
-.resultcard .rcbar { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.resultcard .rcbar { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .resultcard .rctrack { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
 .resultcard .rctrack i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .resultcard .rctrack i.ghost { background: var(--line-strong); }
@@ -1446,7 +1446,21 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 /* Studios picker on the start screen: one line each, no cards */
 .studiosdlg { width: min(520px, 94vw); }
 .stlist { list-style: none; margin: 8px 0 12px; padding: 0; }
-.stitem { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.stitem { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; transition: background-color 120ms ease; }
 .stitem:hover, .stitem:focus-visible { background: var(--hover, rgba(0,0,0,.05)); }
-.stitem b { font-weight: 600; font-size: 14px; }
-.stitem span { font-size: 12.5px; color: var(--muted); }
+.stitem .ri { width: 36px; height: 36px; border-radius: 9px; }
+.stitem .ri .ico { width: 20px; height: 20px; }
+.stitem .rt b { font-size: 14px; }
+
+/* Rows with an icon in front (src/ui/rows.ts): menus and pickers read by picture first, one short line under the name */
+/* doubled class: menu rules like `.menu button span` must not recolour the tile */
+.ri.ri { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent-tint); color: var(--accent-text); }
+.ri .ico { width: 17px; height: 17px; }
+.ri.ri[style*="--ri"] { background: color-mix(in srgb, var(--ri) 12%, transparent); color: var(--ri); }
+.rt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rt b { font-weight: 600; font-size: 13px; color: var(--text); }
+.rt.rt > span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.menu button:has(> .ri) { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
+.menu button:has(> .ri)[aria-checked="true"] .ri.ri, .viewmenu button:has(> .ri)[aria-checked="true"] .ri.ri { background: var(--accent); color: #fff; }
+.viewmenu button:has(> .ri) { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
+.viewmenu button:has(> .ri)::before { display: none; }
