@@ -69,10 +69,12 @@ function value(f: Exclude<Field, { k: 'note' }>, raw: string | undefined): strin
     }
     case 'select': {
       if (raw === undefined) return f.value;
-      const hit = f.options.find(([v]) => v.toLowerCase() === raw.toLowerCase())
-        ?? f.options.find(([, l]) => l.toLowerCase().startsWith(raw.toLowerCase()));
-      if (!hit) throw new Error(`${name} is one of: ${f.options.map(([v]) => v).join(', ')}`);
-      return hit[0];
+      // the value itself, else the start of a value or label; a start that fits more than one is said, not guessed
+      const r = raw.toLowerCase(), exact = f.options.find(([v]) => v.toLowerCase() === r);
+      if (exact) return exact[0];
+      const fits = f.options.filter(([v, l]) => v.toLowerCase().startsWith(r) || l.toLowerCase().startsWith(r));
+      if (fits.length === 1) return fits[0][0];
+      throw new Error(fits.length ? `${name} ${raw} could be ${fits.map(([v]) => v).join(' or ')}` : `${name} is one of: ${f.options.map(([v]) => v).join(', ')}`);
     }
     case 'color': {
       if (raw === undefined) return f.value;
@@ -123,6 +125,19 @@ export function commandFor(toolId: string, fields: Field[], v: FormValues): stri
   return parts.join(' ');
 }
 
+/** Flags the runner reads itself, never a tool's setting. */
+const RESERVED = ['yes', 'with', 'number', 'json', 'timeout', 'help'];
+
+/** A tool's settings as data (pdfbrick tools --json): flag, label, kind, choices or range, default. */
+export function schemaOf(fields: Field[]) {
+  return fields.filter((f): f is Exclude<Field, { k: 'note' }> => f.k !== 'note').map(f => ({
+    flag: `--${f.id.toLowerCase()}`, also: keysOf(f).slice(1).map(k => `--${k}`), label: f.label, kind: f.k,
+    ...(f.k === 'select' ? { choices: f.options.map(([value, label]) => ({ value, label })) } : {}),
+    ...((f.k === 'number' || f.k === 'range') && f.min !== undefined ? { min: f.min, max: f.max } : {}),
+    default: 'value' in f ? f.value ?? null : null,
+  }));
+}
+
 class Described extends Error { constructor(public fields: Field[][]) { super('described'); } }
 
 /** The settings a tool asks for, found by starting it and stopping at its first question (nothing is changed). */
@@ -131,7 +146,12 @@ export async function settingsOf(toolId: string, docId: string | null): Promise<
   parse ??= await import('../app/form');
   const seen: Field[][] = [];
   const ctx = context(docId, { flags: new Map(), extra: [], yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); });
-  try { await (await def.load()).run(ctx); } catch (e) { if (!(e instanceof Described)) return seen; }
+  // a question before the settings (Remove pages asks first) is answered no, so nothing is changed and no window
+  // waits for a person; and a tool that still does not reach its settings in 8 s is left out, not waited for
+  parse.unattendedAnswers({ yes: false, say() {}, no() {} });
+  try { await Promise.race([(await def.load()).run(ctx), new Promise(r => setTimeout(r, 8000))]); }
+  catch (e) { if (!(e instanceof Described)) return seen; }
+  finally { parse.unattendedAnswers(null); }
   return seen;
 }
 
@@ -152,7 +172,7 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
         out[f.id] = value(f, key ? o.flags.get(key) : undefined);
       }
       // a flag no field takes is a typing mistake: said, not ignored
-      const unknown = [...o.flags.keys()].filter(k => !used.has(k) && !['yes', 'with', 'number'].includes(k));
+      const unknown = [...o.flags.keys()].filter(k => !used.has(k) && !RESERVED.includes(k));
       if (unknown.length) throw new Error(`${unknown.map(k => `--${k}`).join(', ')}: not a setting of this tool (--help lists them)`);
       return out;
     },
@@ -189,8 +209,11 @@ export async function runUnattended(toolId: string, docId: string | null, o: Opt
   const r: Result = { outputs: [], changed: false, failed: false };
   const before = docId ? controller.current(docId).id : null;
   parse.unattendedAnswers({ yes: o.yes, say: q => o.say(`asked: ${q.replace(/\s+/g, ' ')} Answered ${o.yes ? 'yes' : 'no (add --yes to go ahead)'}.`), no: () => { r.failed = !o.yes; } });
-  try { await (await def.load()).run(context(docId, o, r)); }
+  let asked = false;
+  try { await (await def.load()).run(context(docId, o, r, () => { asked = true; })); }
   finally { parse.unattendedAnswers(null); }
+  const stray = [...o.flags.keys()].filter(k => !RESERVED.includes(k));
+  if (!asked && stray.length) { r.failed = true; o.warn(`${stray.map(k => `--${k}`).join(', ')}: ${def.label} has no settings, so this was not used`); }
   r.changed = !!docId && controller.current(docId).id !== before;
   return r;
 }

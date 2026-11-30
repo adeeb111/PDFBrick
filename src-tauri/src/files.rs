@@ -312,7 +312,7 @@ pub(crate) fn percent_decode(s: &str) -> Result<String, String> {
 
 /// Writes beside the target, reads it back and compares, then swaps it in. On any failure the target is untouched
 /// and the temporary file is removed.
-fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let dir = target.parent().ok_or("The folder was not found.")?;
     let name = target.file_name().ok_or("No file name.")?.to_string_lossy().to_string();

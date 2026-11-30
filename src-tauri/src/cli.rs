@@ -11,19 +11,24 @@ use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
-/// A run that never ends (a tool waiting on something) is stopped, so a script is never stuck.
-const LIMIT_MINUTES: u64 = 30;
+/// A run that never ends (a tool waiting on something) is stopped, so a script is never stuck; --timeout changes it.
+const LIMIT_SECONDS: u64 = 30 * 60;
 
 pub const USAGE: &str = "PDFBrick on the command line
 
   pdfbrick tools                          lists the tools
   pdfbrick run TOOL --help                lists a tool's settings
+  pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
+  pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
   pdfbrick run TOOL FILE.pdf [FILE.pdf …] [--setting value …] [-o OUT]
 
   -o OUT        a file (one input, one result) or a folder (ends with \\, or already there)
                 without -o, results go beside the first file, as new files
   --with FILE   another file the tool needs (merge, overlay, images to PDF)
   --yes         answers yes when the tool asks (removing pages, for example)
+  --json        one line of JSON a file: what was written, whether it changed, the messages
+  --timeout T   stops a run after T (90s, 10m; 30m without it)
+  --name=value  a setting written this way is never mistaken for a file
 
 Examples
   pdfbrick run compress bill.pdf --level high -o bill-small.pdf
@@ -35,7 +40,32 @@ In a PowerShell script, wait for it like this:
   Start-Process pdfbrick -ArgumentList 'run compress in.pdf -o out.pdf' -Wait -PassThru
 ";
 
-pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf> }
+pub const CHECK_USAGE: &str = "pdfbrick check FILE.pdf [FILE.pdf …] [conditions] [--json]
+
+Checks what a document must be before it goes out. Each condition passes or fails; any failure ends with exit code 1.
+
+  --pages N  --min-pages N  --max-pages N   page count
+  --contains TEXT                           the text is on a page (repeat for more)
+  --fonts-embedded                          every font that needs its file has it
+  --no-metadata                             author, subject and keywords are empty
+  --no-javascript                           no scripts in the file
+  --signed                                  signed, every signature valid, nothing changed after
+  --fields-filled                           no empty form field
+  --max-size 5MB                            no larger than this
+
+Example
+  pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
+";
+
+pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub timeout: u64 }
+
+/// 90, 90s, 10m, 1h → seconds; None when it is not a length of time.
+fn seconds(s: &str) -> Option<u64> {
+    let (n, unit) = s.trim().split_at(s.trim().find(|c: char| !c.is_ascii_digit()).unwrap_or(s.trim().len()));
+    let n: u64 = n.parse().ok()?;
+    let k = match unit { "" | "s" => 1, "m" => 60, "h" => 3600, _ => return None };
+    Some(n * k).filter(|&v| v > 0 && v <= 24 * 3600)
+}
 pub struct Cli { job: Job, written: Mutex<Vec<PathBuf>> }
 
 pub enum Parsed { App, Usage(String, i32), Run(Job) }
@@ -55,13 +85,28 @@ pub fn parse(args: &[String]) -> Parsed {
     let Some(verb) = args.get(1) else { return Parsed::App };
     match verb.as_str() {
         "help" | "--help" | "-h" | "/?" => Parsed::Usage(USAGE.into(), 0),
-        "tools" => Parsed::Run(Job { mode: "tools", tool: String::new(), flags: vec![], inputs: vec![], withs: vec![], out: None }),
-        "run" => {
-            let Some(tool) = args.get(2).filter(|t| !t.starts_with('-')) else {
-                return Parsed::Usage(format!("Say which tool: pdfbrick run TOOL FILE.pdf (pdfbrick tools lists them)\n\n{USAGE}"), 2);
+        "tools" => Parsed::Run(Job { mode: "tools", tool: String::new(), flags: args[2..].iter().filter(|a| *a == "--json").cloned().collect(), inputs: vec![], withs: vec![], out: None, timeout: LIMIT_SECONDS }),
+        "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
+        // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
+        "flow" => {
+            let Some(f) = args.get(2).map(|f| typed_path(f)).filter(|f| f.is_file()) else { return Parsed::Usage("pdfbrick flow FILE.flow.json FILE.pdf [FILE.pdf …] [-o OUT] (Workflow Studio's Export as script makes the flow file)".into(), 2) };
+            let mut rest = vec![args[0].clone(), "run".into(), "flow".into()];
+            rest.extend(args[3..].iter().cloned());
+            match parse(&rest) {
+                Parsed::Run(mut j) => { j.mode = "flow"; j.withs.insert(0, f); j.flags.clear(); Parsed::Run(j) }
+                other => other,
+            }
+        }
+        "run" | "check" => {
+            let check = verb == "check";
+            let tool = if check { "check".to_string() } else {
+                let Some(t) = args.get(2).filter(|t| !t.starts_with('-')) else {
+                    return Parsed::Usage(format!("Say which tool: pdfbrick run TOOL FILE.pdf (pdfbrick tools lists them)\n\n{USAGE}"), 2);
+                };
+                t.clone()
             };
-            let (mut flags, mut inputs, mut withs, mut out, mut help) = (vec![], vec![], vec![], None, false);
-            let mut i = 3;
+            let (mut flags, mut inputs, mut withs, mut out, mut help, mut timeout) = (vec![], vec![], vec![], None, false, LIMIT_SECONDS);
+            let mut i = if check { 2 } else { 3 };
             while i < args.len() {
                 let a = &args[i];
                 let next = args.get(i + 1);
@@ -69,6 +114,7 @@ pub fn parse(args: &[String]) -> Parsed {
                     "-o" | "--out" => { let Some(o) = next else { return Parsed::Usage("-o needs a file or a folder".into(), 2) }; out = Some(typed_path(o)); i += 1; }
                     "--with" => { let Some(w) = next else { return Parsed::Usage("--with needs a file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
                     "--help" => help = true,
+                    "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage("--timeout takes a length of time, like 90s or 10m".into(), 2) }; timeout = t; i += 1; }
                     _ if a.starts_with("--") => {
                         flags.push(a.clone());
                         // a value follows unless it is another flag or a file that is there (then it is an input)
@@ -89,7 +135,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 return Parsed::Usage("with several files, -o must be a folder (end it with \\)".into(), 2);
             }
             if let Some(o) = out.as_deref() { if o.to_string_lossy().ends_with(['\\', '/']) && !o.is_dir() { return Parsed::Usage(format!("the folder {} is not there", o.display()), 2); } }
-            Parsed::Run(Job { mode: if help { "help" } else { "run" }, tool: tool.clone(), flags, inputs, withs, out })
+            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, timeout })
         }
         _ => Parsed::App,
     }
@@ -159,16 +205,26 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     let page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>() });
     let script = format!("window.__PDFBRICK_CLI__ = {page};");
     mute_children_stderr();
+    let limit = job.timeout;
     app.manage(Cli { job, written: Mutex::new(vec![]) });
+    // each run its own browser data: two runs at once would otherwise share (and lock) one folder. Folders left by
+    // runs that ended over an hour ago are cleared on the way.
+    let base = std::env::temp_dir().join("PDFBrick-command-line");
+    if let Ok(list) = std::fs::read_dir(&base) {
+        for e in list.flatten() {
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3600);
+            if old { let _ = std::fs::remove_dir_all(e.path()); }
+        }
+    }
     tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
         .title("PDFBrick")
         .visible(false)
-        .data_directory(std::env::temp_dir().join("PDFBrick-command-line"))
+        .data_directory(base.join(format!("run-{}", std::process::id())))
         .initialization_script(&script)
         .build()?;
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_secs(LIMIT_MINUTES * 60));
-        finish("", &format!("Stopped: the run took longer than {LIMIT_MINUTES} minutes.\n"), 3);
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(limit));
+        finish("", &format!("Stopped: the run took longer than {limit} seconds (--timeout changes the limit).\n"), 3);
     });
     Ok(())
 }
@@ -202,18 +258,39 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
         }
         None => (s.job.inputs.first().and_then(|p| p.parent()).map(|d| d.join(&name)).unwrap_or_else(|| PathBuf::from(&name)), false),
     };
-    let target = if exact { target } else { free_name(&target) };
-    std::fs::write(&target, &bytes).map_err(|e| format!("{}: {e}", target.display()))?;
+    let target = if exact { crate::files::write_atomic(&target, &bytes)?; target } else { write_new(&target, &bytes)? };
     written.push(target.clone());
     Ok(target.display().to_string())
 }
 
-/// The path, or the first "name (n).ext" beside it that is free.
-fn free_name(p: &Path) -> PathBuf {
-    if !p.exists() { return p.to_path_buf(); }
+/// Writes the bytes under the path's name, or the first free "name (n).ext" beside it, never over a file that is
+/// there. The whole file is written to a temporary name first, then linked to its name in one step that fails if the
+/// name is taken, so a crash leaves no half file and two runs at once never pick the same name. Where links are not
+/// possible (some network drives), the name is taken with create-new and filled after.
+fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+    use std::io::Write;
+    let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    (2..10000).map(|n| p.with_file_name(format!("{stem} ({n}){ext}"))).find(|c| !c.exists()).unwrap_or_else(|| p.to_path_buf())
+    let temp = dir.join(format!(".{stem}.pdfbrick-{}.part", std::process::id()));
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) { drop(f); let _ = std::fs::remove_file(&temp); return Err(format!("{}: writing failed: {e}", dir.display())); }
+    drop(f);
+    let result = (1..10000).find_map(|n| {
+        let c = if n == 1 { p.to_path_buf() } else { dir.join(format!("{stem} ({n}){ext}")) };
+        match std::fs::hard_link(&temp, &c) {
+            Ok(()) => Some(Ok(c)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+            // no links here: take the name with create-new, then fill it
+            Err(_) => match std::fs::OpenOptions::new().write(true).create_new(true).open(&c) {
+                Ok(mut g) => Some(g.write_all(bytes).and_then(|_| g.sync_all()).map(|_| c.clone()).map_err(|e| { let _ = std::fs::remove_file(&c); format!("{}: writing failed: {e}", c.display()) })),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(e) => Some(Err(format!("{}: {e}", c.display()))),
+            },
+        }
+    });
+    let _ = std::fs::remove_file(&temp);
+    result.unwrap_or_else(|| Err(format!("{}: 9,999 files of that name are there already; nothing was written", p.display())))
 }
 
 /// The page is done: what it said is printed and PDFBrick ends with the code.
@@ -265,5 +342,35 @@ mod tests {
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, &sb, "-o", "one.pdf"])), Parsed::Usage(_, 2)));
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", "missing.pdf"])), Parsed::Usage(_, 2)));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod writing {
+    use super::*;
+
+    #[test]
+    fn new_names_never_replace_a_file() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-cli-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.pdf");
+        assert_eq!(write_new(&p, b"one").unwrap(), p);
+        assert_eq!(write_new(&p, b"two").unwrap(), dir.join("a (2).pdf"));
+        assert_eq!(write_new(&p, b"three").unwrap(), dir.join("a (3).pdf"));
+        assert_eq!(std::fs::read(&p).unwrap(), b"one");
+        // no temporary file is left behind
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn timeouts() {
+        assert_eq!(seconds("90"), Some(90));
+        assert_eq!(seconds("90s"), Some(90));
+        assert_eq!(seconds("10m"), Some(600));
+        assert_eq!(seconds("1h"), Some(3600));
+        assert_eq!(seconds("0"), None);
+        assert_eq!(seconds("ten"), None);
+        assert_eq!(seconds("5d"), None);
     }
 }
