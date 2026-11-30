@@ -49,7 +49,7 @@ export function withoutInvisibleText(src: string): string {
   const operands: string[] = [];
   const ws = (c: string) => c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '\f' || c === '\0';
   const delim = (c: string) => ws(c) || '()<>[]{}/%'.includes(c);
-  let kept = 0;   // where the part not yet copied starts
+  let kept = 0;   /* where the part not yet copied starts */
   while (i < src.length) {
     const c = src[i];
     if (ws(c)) { i++; continue; }
@@ -67,7 +67,7 @@ export function withoutInvisibleText(src: string): string {
       if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { operands.push(w); if (operands.length === 1) opStart = tokStart; continue; }
       // an operator
       if (operands.length === 0) opStart = tokStart;
-      if (w === 'BI') {   // inline image: skip to EI standing on its own, never reading the picture as operators
+      if (w === 'BI') {   /* inline image: skip to EI standing on its own, never reading the picture as operators */
         const m = /\sEI(?=[\s]|$)/g; m.lastIndex = i; const r = m.exec(src); i = r ? r.index + 3 : src.length;
       } else if (w === 'q') stack.push(tr);
       else if (w === 'Q') tr = stack.pop() ?? 0;

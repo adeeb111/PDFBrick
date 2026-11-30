@@ -33,7 +33,7 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     const size: ImageBitmapOptions = k < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : {};
     try {
       if (f === '/DCTDecode') {
-        if (cs !== 3 && cs !== 1) continue; // CMYK JPEGs are left alone (colours would shift)
+        if (cs !== 3 && cs !== 1) continue; /* CMYK JPEGs are left alone (colours would shift) */
         bitmap = await createImageBitmap(new Blob([obj.contents as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), size);
       } else if ((f === '/FlateDecode' || f === undefined) && bpc === 8 && (cs === 3 || cs === 1)) {
         const raw = decodePDFRawStream(obj).decode();
@@ -46,7 +46,7 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     const c = new OffscreenCanvas(w, h), g = c.getContext('2d')!;
     g.drawImage(bitmap, 0, 0, w, h); bitmap.close();
     const jpg = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: L.q })).arrayBuffer());
-    if (jpg.length > obj.contents.length * 0.9) continue; // not worth it
+    if (jpg.length > obj.contents.length * 0.9) continue; /* not worth it */
     const nd = ctx.obj({ Type: 'XObject', Subtype: 'Image', Width: w, Height: h, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'DCTDecode', Length: jpg.length });
     const smask = d.get(PDFName.of('SMask'));
     if (smask) nd.set(PDFName.of('SMask'), smask);

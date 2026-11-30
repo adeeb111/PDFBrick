@@ -69,7 +69,7 @@ function lex(src: string): Tok[] {
   const out: Tok[] = []; let i = 0;
   while (i < src.length) {
     const c = src[i];
-    if (/\s/.test(c) || c === ',') { i++; continue; }   // commas separate the items of a { set }
+    if (/\s/.test(c) || c === ',') { i++; continue; }   /* commas separate the items of a { set } */
     if ('(){}'.includes(c)) { out.push({ k: c as '(', v: c }); i++; continue; }
     if (c === '"') { let s = '', k = i + 1; for (; k < src.length && src[k] !== '"'; k++) s += src[k] === '\\' && k + 1 < src.length ? src[++k] : src[k]; if (k >= src.length) throw new Error('a "string" is not closed'); out.push({ k: 's', v: s }); i = k + 1; continue; }
     const two = src.slice(i, i + 2);

@@ -48,7 +48,7 @@ export function mapClip(title: string, shapes: Shape[]): { clip: Clip; note: str
   // bounds by a loop: a 200,000-point track is too many to spread into Math.min
   let lo1 = Infinity, lo2 = -Infinity, la1 = Infinity, la2 = -Infinity;
   for (const sh of geo) for (const q of sh.pts) { if (q[0] < lo1) lo1 = q[0]; if (q[0] > lo2) lo2 = q[0]; if (q[1] < la1) la1 = q[1]; if (q[1] > la2) la2 = q[1]; }
-  const k = Math.cos(((la1 + la2) / 2) * Math.PI / 180);           // a degree of longitude is shorter away from the equator
+  const k = Math.cos(((la1 + la2) / 2) * Math.PI / 180);           /* a degree of longitude is shorter away from the equator */
   const w = Math.max((lo2 - lo1) * k, 1e-9), h = Math.max(la2 - la1, 1e-9), W = 600, H = 360, s = Math.min(W / w, H / h);
   const xy = (p: [number, number, number?]): [number, number] => [((p[0] - lo1) * k - w / 2) * s, (h / 2 - (p[1] - la1)) * s];
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };

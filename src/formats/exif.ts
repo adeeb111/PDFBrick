@@ -99,7 +99,7 @@ export function readPhotoExif(b: Uint8Array): Exif {
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
     for (let at = 8; at + 12 <= b.length;) {
       const len = v.getUint32(at), type = String.fromCharCode(b[at + 4], b[at + 5], b[at + 6], b[at + 7]);
-      if (at + 12 + len > b.length) break;                                   // a cut-short file: stop here
+      if (at + 12 + len > b.length) break;                                   /* a cut-short file: stop here */
       if (type === 'eXIf') { const d = b.subarray(at + 8, at + 8 + len); return isTiff(d, 0) ? safe(() => tiff(d)) : {}; }
       if (type === 'IEND') break;
       at += 12 + len;

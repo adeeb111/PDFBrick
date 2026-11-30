@@ -27,7 +27,7 @@ describe('Format registry', () => {
     expect(looksLike(formatOf('a.parquet')!, pdf)).toBe(false);
     expect(sniff(pdf)?.id).toBe('pdf');
     expect(looksLike(formatOf('a.ics')!, new TextEncoder().encode('  BEGIN:VCALENDAR\n'))).toBe(true);
-    expect(looksLike(formatOf('a.dxf')!, new Uint8Array([1, 2, 3]))).toBe(true);    // no fixed start: the reader decides
+    expect(looksLike(formatOf('a.dxf')!, new Uint8Array([1, 2, 3]))).toBe(true);    /* no fixed start: the reader decides */
   });
   it('refuses a misnamed file and says what it really is', () => {
     expect(() => checkContents({ name: 'statement.parquet', bytes: new TextEncoder().encode('%PDF-1.4 x') })).toThrow(/looks like PDF with the wrong name/);

@@ -59,7 +59,7 @@ export async function view3d(m: Mesh, base: string) {
   const draw = (every = 1) => { const px = render(m, cv.width, cv.height, v, colour, every); g.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, cv.width, cv.height), 0, 0); };
   const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw(1)); };
   size(); draw();
-  s.onClose(() => cancelAnimationFrame(raf));   // a frame still waiting is not drawn into a closed viewer
+  s.onClose(() => cancelAnimationFrame(raf));   /* a frame still waiting is not drawn into a closed viewer */
   let drag: { x: number; y: number } | null = null;
   cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {

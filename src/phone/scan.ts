@@ -55,7 +55,7 @@ export function applyLook(img: ImageData, look: Shot['look']) {
 function pickPhotos(): Promise<File[]> {
   return new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
-    i.setAttribute('capture', 'environment'); // phones open the camera; computers show the file picker
+    i.setAttribute('capture', 'environment'); /* phones open the camera; computers show the file picker */
     i.onchange = () => res([...(i.files ?? [])]); i.oncancel = () => res([]); i.click();
   });
 }
@@ -149,7 +149,7 @@ export async function openScanner() {
         const doc = await PDFDocument.create();
         for (const s of shots) {
           const jpg = await doc.embedJpg(new Uint8Array(await (await render(s)).arrayBuffer()));
-          const W = 595.28, H = (jpg.height / jpg.width) * W; // a page as wide as A4
+          const W = 595.28, H = (jpg.height / jpg.width) * W; /* a page as wide as A4 */
           doc.addPage([W, H]).drawImage(jpg, { x: 0, y: 0, width: W, height: H });
         }
         const { openFiles } = await import('../app/actions');

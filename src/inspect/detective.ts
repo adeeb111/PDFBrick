@@ -104,7 +104,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   for (const [, o] of ctx.enumerateIndirectObjects()) {
     if (!(o instanceof PDFDict) || o.get(PDFName.of('Type'))?.toString() !== '/Font') continue;
     const sub = o.get(PDFName.of('Subtype'))?.toString().slice(1) ?? '';
-    if (sub === 'CIDFontType0' || sub === 'CIDFontType2') continue; // shown through their Type0 parent
+    if (sub === 'CIDFontType0' || sub === 'CIDFontType2') continue; /* shown through their Type0 parent */
     let fd = o.lookup(PDFName.of('FontDescriptor'));
     const desc = o.lookup(PDFName.of('DescendantFonts'));
     if (!fd && desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) fd = c.lookup(PDFName.of('FontDescriptor')); }

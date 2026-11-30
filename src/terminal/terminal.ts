@@ -359,7 +359,7 @@ function wirePane(p: Pane) {
   p.el.addEventListener('mousedown', e => { if (!(e.target as HTMLElement).closest('.term-out') || !getSelection()?.toString()) setTimeout(() => { if (!getSelection()?.toString() && !p.el.querySelector('.term-editor')) input.focus(); }); });
   input.addEventListener('keydown', e => {
     if (e.key === 'c' && e.ctrlKey && !e.shiftKey) {
-      if (input.selectionStart !== input.selectionEnd) return; // copy what is selected
+      if (input.selectionStart !== input.selectionEnd) return; /* copy what is selected */
       e.preventDefault();
       if (p.busy) { p.sh.stop = true; return; }
       write(p, `${prompt(p.sh)} ${input.value}^C\n`, 'dim'); input.value = ''; return;

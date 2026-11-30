@@ -245,7 +245,7 @@ export function fastaRows(text: string): Rows {
   for (const line of text.replace(/\r/g, '').split('\n')) {
     if (line.startsWith('>')) { flush(); head = line.slice(1).trim(); seq = ''; }
     else if (line.startsWith(';')) continue;
-    else seq += line.replace(/[\s\d]+/g, ''); // position numbers some tools print are not sequence
+    else seq += line.replace(/[\s\d]+/g, ''); /* position numbers some tools print are not sequence */
   }
   flush();
   return [['ID', 'Description', 'Length', 'GC %', 'Starts with'], ...out];
@@ -273,7 +273,7 @@ export function subtitles(text: string): Cue[] {
 }
 
 // ---------------------------------------------------------------- maps: GPX, KML and GeoJSON
-export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [number, number, number?][]; /** an area's holes (a lake in a park) */ holes?: [number, number, number?][][] }  // lon, lat, elevation
+export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [number, number, number?][]; /** an area's holes (a lake in a park) */ holes?: [number, number, number?][][] }  /* lon, lat, elevation */
 /** A real position: two numbers, and a latitude on the globe. null, text and 95° north are not places. */
 const placeOk = (x: [unknown, unknown, unknown?]) => typeof x[0] === 'number' && typeof x[1] === 'number' && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[1]) <= 90 && Math.abs(x[0]) <= 180;
 /** Points left out of the last map read because they were not real places; the shapes keep their other points. */

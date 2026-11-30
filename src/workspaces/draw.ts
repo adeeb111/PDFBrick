@@ -57,7 +57,7 @@ let root: HTMLElement;
 let svg: SVGSVGElement;
 let unsub: (() => void) | null = null;
 let pageW = 595, pageH = 842;
-let keepPanel = false; // set while a panel field writes, so the field being typed in is not rebuilt
+let keepPanel = false; /* set while a panel field writes, so the field being typed in is not rebuilt */
 
 const docId = () => state.activeDoc!;
 const pageIndex = () => state.currentPage;
@@ -1184,7 +1184,7 @@ export async function placeClip(clip: Clip, message: string) {
 
 export async function newBlankDrawing() {
   const doc = await PDFDocument.create();
-  doc.addPage([842, 595]); // A4 landscape suits diagrams
+  doc.addPage([842, 595]); /* A4 landscape suits diagrams */
   const { openFiles } = await import('../app/actions');
   await openFiles([{ name: 'Drawing.pdf', bytes: await doc.save() }]);
   const d = controller.list().at(-1);

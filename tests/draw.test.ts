@@ -184,11 +184,11 @@ describe('TopoDraw links', () => {
     const uu = page.links.find(l => l.label === 'LTE-Uu')!;
     expect(uu.radio).toBe(true);
     const prims = toPrims(page).filter(p => p.id === uu.id);
-    expect(prims.filter(p => p.t === 'poly').length).toBe(7);        // one wave, three arcs at each end
+    expect(prims.filter(p => p.t === 'poly').length).toBe(7);        /* one wave, three arcs at each end */
     const e1 = kitClip(NET_KIT.find(k => k.id === 'E1/T1 over MPLS')!, 300, 400, 560, 600) as { page: DPage };
     const pw = e1.page.links.find(l => l.lt === 'pw')!, lines = toPrims(e1.page).filter(p => p.id === pw.id && p.t === 'poly');
     expect(lines[0]).toMatchObject({ stroke: '#534AB7', dash: 'dash' });
-    expect((lines[0] as { pts: unknown[] }).pts.length).toBe(17);    // curved over the links under it
+    expect((lines[0] as { pts: unknown[] }).pts.length).toBe(17);    /* curved over the links under it */
     expect(toPrims({ ...e1.page, legend: { x: 20, y: 700 } }).filter(p => p.id === 'legend' && p.t === 'text').map(p => (p as { s: string }).s))
       .toEqual(['Physical', 'E1 / T1', 'Pseudowire (Cpipe)', 'Clock / timing']);
   });

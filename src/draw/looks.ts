@@ -106,7 +106,7 @@ export async function drawLook(page: DPage, W: number, H: number, look: Look, sc
     } else if (p.t === 'poly') {
       // see-through strokes (highlighter, fading arcs) keep their own opacity through both passes
       if (p.alpha && p.alpha < 1) { line(p.pts, ink(p.stroke), p.sw, p.dash, p.alpha); c.globalAlpha = 1; continue; }
-      if (p.stroke === '#FFFFFF') { line(p.pts, css(look.paper), p.sw); continue; }   // the middle of a double line
+      if (p.stroke === '#FFFFFF') { line(p.pts, css(look.paper), p.sw); continue; }   /* the middle of a double line */
       const col = ink(p.stroke);
       // a filled outline (a diamond) is coloured the way boxes are in this look
       const pf = p.fill ? (look.colour === 'fill' ? soft(p.fill !== '#FFFFFF' ? p.fill : p.stroke, 0.18) : look.colour === 'keep' ? soft(p.fill, 0.35) : null) : null;

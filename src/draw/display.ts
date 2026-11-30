@@ -4,7 +4,7 @@ import { styled, bow, usedTypes } from './linktypes';
 import { bbOf, type DPage, type DBox, type DLink, type DTable } from './model';
 import { elbowRoute, straightRoute, type Pt, type Route } from './geometry';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
-import './device-sets'; // the Developer pack's icons join GLYPH
+import './device-sets'; /* the Developer pack's icons join GLYPH */
 
 export type Prim =
   | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
@@ -140,8 +140,8 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
         const n = p.boxes.length || 1, cx = p.boxes.reduce((t, q) => t + q.x, 0) / n, cy = p.boxes.reduce((t, q) => t + q.y, 0) / n;
         const out2 = ((a.x + b.x) / 2 - cx) * nx + ((a.y + b.y) / 2 - cy) * ny;
         if (Math.abs(out2) > 4 ? out2 < 0 : ny > 0) { nx = -nx; ny = -ny; }
-        const side = Math.abs(ny) < 0.35;   // a steep link: words beside it, not on it
-        const est = l.label.length * 5.2;    // roughly how wide 10 pt words are
+        const side = Math.abs(ny) < 0.35;   /* a steep link: words beside it, not on it */
+        const est = l.label.length * 5.2;    /* roughly how wide 10 pt words are */
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
         out.push({ t: 'text', id: l.id, x: side ? (nx < 0 ? mx - 10 - est : mx + 10) : mx + nx * 12, y: side ? my + 3 : my + ny * 12 + (ny > 0 ? 8 : 0), s: l.label, size: 10, color: '#3F4652', anchor: side ? 'start' : 'middle' });
       }
@@ -154,7 +154,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
       const twins = p.links.filter(x => styled(x).curved && ((x.a === l.a && x.b === l.b) || (x.a === l.b && x.b === l.a)));
       const k = twins.findIndex(x => x.id === l.id), len = r.pts.length === 2 ? Math.hypot(r.pts[1].x - r.pts[0].x, r.pts[1].y - r.pts[0].y) : 1;
       const base = Math.min(0.16, 80 / Math.max(1, len)) * (1 + Math.floor(k / 2) * 0.8);
-      bowK = (k % 2 ? -base : base) * (l.a === twins[0].a ? 1 : -1);   // measured the same way round for both directions
+      bowK = (k % 2 ? -base : base) * (l.a === twins[0].a ? 1 : -1);   /* measured the same way round for both directions */
     }
     const st = styled(l), pts = st.curved && r.pts.length === 2 ? bow(r.pts[0], r.pts[1], bowK) : r.pts;
     const arrows = { arrowEnd: l.arrow === 'to' || l.arrow === 'both', arrowStart: l.arrow === 'from' || l.arrow === 'both' };
@@ -163,11 +163,11 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
       out.push({ t: 'poly', id: l.id, pts, stroke: st.color || INK, sw: 7, ...arrows });
       out.push({ t: 'poly', id: l.id, pts, stroke: '#FFFFFF', sw: 2 });
     } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || INK, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows });
-    const mid = pts !== r.pts ? pts[8] : r.mid;   // a curved line's words sit on its curve
+    const mid = pts !== r.pts ? pts[8] : r.mid;   /* a curved line's words sit on its curve */
     // a slanted straight line: its words beside it, on its upper side, not across it
     const slant = pts.length === 2 && Math.abs(pts[1].x - pts[0].x) > 8 && Math.abs(pts[1].y - pts[0].y) > 8;
     if (l.label && slant) {
-      const a = pts[0], b = pts[1], up = (b.x - a.x) * (b.y - a.y) > 0;   // falling to the right: words to its upper right
+      const a = pts[0], b = pts[1], up = (b.x - a.x) * (b.y - a.y) > 0;   /* falling to the right: words to its upper right */
       out.push({ t: 'text', id: l.id, x: mid.x + (up ? 6 : -6 - l.label.length * 5.2), y: mid.y - 6, s: l.label, size: 10, color: '#3F4652', anchor: 'start' });
     } else if (l.label) out.push({ t: 'text', id: l.id, x: mid.x + (r.axis === 'x' ? 6 : 0), y: mid.y - 5, s: l.label, size: 10, color: '#3F4652', anchor: r.axis === 'x' ? 'start' : 'middle' });
   }
@@ -261,7 +261,7 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
     if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'frame') return `<foreignObject ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${Math.max(p.h, 10)}"><div xmlns="http://www.w3.org/1999/xhtml" class="ork-frame" style="width:${p.w}px;${p.fill ? `background:${p.fill};` : ''}${p.border ? `outline:0.75px solid ${p.border};` : ''}">${p.html}</div></foreignObject>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'run') return `<text ${data} x="${p.x}" y="${p.y}" font-size="${p.size}" fill="${p.color}" font-family="${esc(p.font.split('|')[0])}">${esc(p.s)}</text>`;
-    if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace"' : ''}${p.mono || /\s\s|^\s/.test(p.s) ? ' xml:space="preserve" style="white-space:pre"' : ''}>${esc(p.s)}</text>`;   // spaces kept as typed, as the PDF keeps them
+    if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace"' : ''}${p.mono || /\s\s|^\s/.test(p.s) ? ' xml:space="preserve" style="white-space:pre"' : ''}>${esc(p.s)}</text>`;   /* spaces kept as typed, as the PDF keeps them */
     const dash = p.dash === 'dash' ? ' stroke-dasharray="6 4"' : p.dash === 'dot' ? ' stroke-dasharray="1.5 3"' : '';
     const heads = [p.arrowEnd && p.pts.length > 1 ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart && p.pts.length > 1 ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null]
       .filter(Boolean).map(h => `<path d="${polyPath(h!)}" fill="none" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`).join('');

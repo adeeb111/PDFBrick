@@ -130,7 +130,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   function draw() {
     freshValues();
-    colXs = []; // widths may have changed; recounted once ROWS/COLS are known
+    colXs = []; /* widths may have changed; recounted once ROWS/COLS are known */
     { const sh = sheet(), sig = `${cur}:${sh.cells.size}:${sh.styles.size}`;
       if (sig !== sizedFor) { sizedFor = sig; const u = used(sh); ROWS = Math.min(1_048_576, Math.max(1000, u.rows + 200)); COLS = Math.min(16_384, Math.max(52, u.cols + 10)); } }
     edges();
@@ -188,7 +188,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   };
   grid.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement;
-    if (t.dataset.resize) { // drag a column edge
+    if (t.dataset.resize) { /* drag a column edge */
       e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c);
       const mv = (m: PointerEvent) => { sheet().colW.set(c, Math.max(24, w0 + m.clientX - x0)); draw(); };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; };

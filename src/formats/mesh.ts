@@ -36,7 +36,7 @@ function obj(t: string, name: string): Mesh {
     if (line.startsWith('v ')) { const p = line.trim().split(/\s+/); v.push(+p[1], +p[2], +p[3]); }
     else if (line.startsWith('f ')) {
       const n = v.length / 3, ix = line.trim().split(/\s+/).slice(1).map(s => { const i = parseInt(s, 10); return i < 0 ? n + i : i - 1; });
-      for (let k = 1; k + 1 < ix.length; k++) f.push(ix[0], ix[k], ix[k + 1]);   // a polygon as a fan of triangles
+      for (let k = 1; k + 1 < ix.length; k++) f.push(ix[0], ix[k], ix[k + 1]);   /* a polygon as a fan of triangles */
       if (f.length > MAX_TRIS * 3) throw tooBig();
     }
   }

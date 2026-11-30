@@ -13,7 +13,7 @@ const KEEP = 24;
 /** Decoded pictures, the most recently used few kept while the editor is open (a long story does not hold every one). */
 export function bitmap(src: string): Promise<ImageBitmap> {
   let p = images.get(src);
-  if (p) { images.delete(src); images.set(src, p); }   // most recent last
+  if (p) { images.delete(src); images.set(src, p); }   /* most recent last */
   // the oldest is let go, not closed: a thumbnail still drawing with it must not find it closed (the browser frees it)
   else if (images.size >= KEEP) images.delete(images.keys().next().value!);
   // a picture that fails to decode is tried again next time, not remembered as failed

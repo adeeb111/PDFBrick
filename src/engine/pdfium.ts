@@ -19,8 +19,8 @@ export class Renderer {
   private engine: Engine;
   private loaded = new Map<string, Loaded>();
   private pending = new Map<string, Promise<Loaded>>();
-  private urls = new Map<string, string>(); // cache key -> object URL
-  private drawing = new Map<string, Promise<string>>(); // renders in flight, by cache key
+  private urls = new Map<string, string>(); /* cache key -> object URL */
+  private drawing = new Map<string, Promise<string>>(); /* renders in flight, by cache key */
 
   constructor() {
     this.engine = createPdfiumEngine(wasmUrl, { fontFallback: null });
@@ -148,7 +148,7 @@ export class Renderer {
 
   async pageText(docId: string, index: number): Promise<string> {
     const l = this.loaded.get(docId);
-    if (!l) throw new Error('Document is not loaded'); // not the same as a page with no text
+    if (!l) throw new Error('Document is not loaded'); /* not the same as a page with no text */
     return this.use(l.doc, this.engine.extractText(l.doc, [index]).toPromise());
   }
 

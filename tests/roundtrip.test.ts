@@ -35,7 +35,7 @@ describe('Excel round trip', () => {
     a.cells.set(key(1, 0), 'Rent'); a.cells.set(key(1, 1), '1600');
     a.cells.set(key(2, 0), 'Food'); a.cells.set(key(2, 1), '450.5');
     a.cells.set(key(3, 1), '=SUM(B2:B3)');
-    a.cells.set(key(4, 0), '00123');                                       // text that looks like a number
+    a.cells.set(key(4, 0), '00123');                                       /* text that looks like a number */
     a.styles.set(key(0, 0), { b: true, fill: '#EEF1F5' }); a.styles.set(key(1, 1), { fmt: 'currency', align: 'right' });
     a.colW.set(0, 180);
     b.cells.set(key(0, 0), 'Seen 28 Nov, ü');

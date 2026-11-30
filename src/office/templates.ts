@@ -270,7 +270,7 @@ function meetingHtml(): string {
 // ---------------------------------------------------------------- more everyday and work
 /** A priced document (quote, purchase order, receipt): heading block, item rows with live amounts, totals. */
 function priced(name: string, top: Cell[][], heads: string[], rows: string[][], foot: string) {
-  const first = top.length + 3, n = 8, last = first + n - 1;   // 1-based: the top rows, a blank row, the headings
+  const first = top.length + 3, n = 8, last = first + n - 1;   /* 1-based: the top rows, a blank row, the headings */
   const items = Array.from({ length: n }, (_, i): Cell[] => {
     const r = first + i, x = rows[i] ?? [];
     return [x[0] ?? '', x[1] ?? '', [x[2] ?? '', MONEY], [`=IF(B${r}*C${r}=0,"",B${r}*C${r})`, MONEY]];

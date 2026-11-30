@@ -32,7 +32,7 @@ fn is_link(m: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        if m.file_attributes() & 0x400 != 0 { return true; } // FILE_ATTRIBUTE_REPARSE_POINT
+        if m.file_attributes() & 0x400 != 0 { return true; } /* FILE_ATTRIBUTE_REPARSE_POINT */
     }
     false
 }
@@ -101,7 +101,7 @@ pub fn list_watch_folder(app: AppHandle, path: String, sub: Option<String>) -> R
     let dir = match sub.as_deref() { Some(s) => subdir(&root, s)?, None => root };
     let mut out = vec![];
     for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
-        let Ok(m) = e.metadata() else { continue }; // DirEntry::metadata does not follow links
+        let Ok(m) = e.metadata() else { continue }; /* DirEntry::metadata does not follow links */
         let name = e.file_name().to_string_lossy().to_string();
         if is_link(&m) || !m.is_file() || plain(&name).is_err() || name.ends_with(".pdfbrick-saving") { continue; }
         let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);

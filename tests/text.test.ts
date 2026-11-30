@@ -32,7 +32,7 @@ describe('Word-style text in the PDF', () => {
       { t: 'run', id: 'TF:1', x: 20, y: 120, s: 'مرحبا', size: 16, color: '#c00000', font: 'ar' },
     ]);
     const out = await saveDrawingsOp(new Map([[0, dp]]), 'editable', layout).run(await doc.save());
-    expect(out.length).toBeLessThan(60_000); // subsets, not whole fonts
+    expect(out.length).toBeLessThan(60_000); /* subsets, not whole fonts */
     expect((await readDrawings(out)).get(0)!.frames[0].html).toBe('<p>The router</p>');
     if (has('pdftotext')) {
       const dir = mkdtempSync(join(tmpdir(), 'ork-')), f = join(dir, 'o.pdf');
@@ -53,7 +53,7 @@ describe('Word-style text in the PDF', () => {
     const ttc = makeTtc([a, b]);
     const out = extractFromCollection(ttc, 1);
     expect(out.length).toBeGreaterThan(1000);
-    expect(new DataView(out.buffer).getUint16(4)).toBe(new DataView(b.buffer, b.byteOffset).getUint16(4)); // same table count
+    expect(new DataView(out.buffer).getUint16(4)).toBe(new DataView(b.buffer, b.byteOffset).getUint16(4)); /* same table count */
   });
 });
 

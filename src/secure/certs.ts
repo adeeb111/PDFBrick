@@ -45,7 +45,7 @@ export function readCert(der: Uint8Array): Cert {
   const c = parse(der), [tbs, alg, sig] = kids(c);
   let i = 0;
   const t = kids(tbs);
-  if (t[0].tagClass === asn1.Class.CONTEXT_SPECIFIC) i++; // version
+  if (t[0].tagClass === asn1.Class.CONTEXT_SPECIFIC) i++; /* version */
   const serial = forge.util.bytesToHex(t[i].value as string), issuer = t[i + 2], validity = t[i + 3], subject = t[i + 4], spki = t[i + 5];
   const sn = nameOf(subject), isn = nameOf(issuer);
   const [kalg] = kids(spki), kparts = kids(kalg);
@@ -135,7 +135,7 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
     const set = asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SET, true, kids(attrs));
     toVerify = bytes(asn1.toDer(set).getBytes());
   } else {
-    out.digestOk = true; // checked by the signature itself
+    out.digestOk = true; /* checked by the signature itself */
     toVerify = new Uint8Array(signed.reduce((n, p) => n + p.length, 0));
     let o = 0; for (const p of signed) { toVerify.set(p, o); o += p.length; }
   }

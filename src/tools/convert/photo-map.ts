@@ -21,7 +21,7 @@ async function thumb(bytes: Uint8Array, name: string): Promise<{ src: string; w:
     const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
     c.getContext('2d')!.drawImage(bmp, 0, 0); bmp.close();
     return { src: c.toDataURL('image/jpeg', 0.78), w: c.width, h: c.height };
-  } catch { return null; }   // HEIC where Windows cannot open it: a camera mark stands in
+  } catch { return null; }   /* HEIC where Windows cannot open it: a camera mark stands in */
 }
 
 export async function run(ctx: ToolContext) {

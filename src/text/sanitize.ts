@@ -24,7 +24,7 @@ function clean(el: Element) {
     const tag = child.tagName.toUpperCase();
     if (DROP_WITH_CONTENT.has(tag) || tag.includes(':')) { child.remove(); continue; }
     if (!TAGS.has(tag)) { clean(child); child.replaceWith(...child.childNodes); continue; }
-    if (tag === 'FONT') { // old Word/execCommand markup → span with styles
+    if (tag === 'FONT') { /* old Word/execCommand markup → span with styles */
       const span = el.ownerDocument.createElement('span');
       const f = child.getAttribute('face'), c = child.getAttribute('color');
       if (f) span.style.fontFamily = f;

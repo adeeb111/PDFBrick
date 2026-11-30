@@ -48,7 +48,7 @@ export function cpPlan(px, W, H, words, budget){
   regions(solid, r => r.w + 2 * R >= 22 && r.h + 2 * R >= 16 && r.n >= 250).forEach(r => {
     const x0 = r.x0 - R, y0 = r.y0 - R, w = r.w + 2 * R, h = r.h + 2 * R;
     const fill = (r.n + 2 * R * (r.w + r.h)) / (w * h);
-    if (fill < .55) return;                                   // a blob, not a shape
+    if (fill < .55) return;                                   /* a blob, not a shape */
     shapes.push({x: x0, y: y0, w, h, how: "filled", round: fill < .86 && cornersEmpty(solid, r.x0, r.y0, r.x1, r.y1), px: r.px}); });
   // 2. outlined shapes: background closed in by ink (not reachable from the picture's edge)
   const bgm = new Uint8Array(N); for (let i = 0; i < N; i++) bgm[i] = fg[i] && !txt[i] ? 0 : 1;
@@ -63,7 +63,7 @@ export function cpPlan(px, W, H, words, budget){
     const fill = r.n / (r.w * r.h), round = fill >= .68 && fill < .86 && cornersEmpty(hole, r.x0, r.y0, r.x1, r.y1) && ellipseLike(r);
     if (fill < .86 && !round) return;
     const b = {x: r.x0 - 2, y: r.y0 - 2, w: r.w + 4, h: r.h + 4, how: "outline", round, px: r.px};
-    if (shapes.some(s => s.how === "filled" && inside(b, s, 6))) return;    // the light middle of a filled shape
+    if (shapes.some(s => s.how === "filled" && inside(b, s, 6))) return;    /* the light middle of a filled shape */
     shapes.push(b); });
   // PDFBrick: the gap closed in by a ring of linked boxes is not a box. It overlaps those boxes' corners without
   // holding them, which no drawn shape does; the bigger of two such shapes goes
@@ -81,7 +81,7 @@ export function cpPlan(px, W, H, words, budget){
   shapes.forEach(s => { const xs = [], ys = [];
     for (let k = 0; k <= 20; k++) { xs.push(s.x + 2 + (s.w - 4) * k / 20, s.x + 2 + (s.w - 4) * k / 20); ys.push(s.y + 1, s.y + s.h - 2); }
     s.line = colAt(xs, ys);
-    if (s.how === "outline") s.fill = "#" + BG.map(v => Math.min(255, v).toString(16).padStart(2, "0")).join("");     // its inside is the background
+    if (s.how === "outline") s.fill = "#" + BG.map(v => Math.min(255, v).toString(16).padStart(2, "0")).join("");     /* its inside is the background */
     if (s.how === "filled") { const fx = [], fy = []; for (let k = 1; k < 10; k++) { fx.push(s.x + s.w * k / 10, s.x + s.w * k / 10); fy.push(s.y + s.h * .3, s.y + s.h * .7); } s.fill = colAt(fx, fy); } });
   // 3. lines: what ink is left outside the shapes (their frame too) and the words
   const taken = new Uint8Array(N);
@@ -106,7 +106,7 @@ export function cpPlan(px, W, H, words, budget){
   if (strokes.length > 6000) throw new Error("cp-busy");
   strokes.forEach(r => { chk();
     const thick = r.n / Math.max(1, Math.hypot(r.w, r.h));
-    if (thick > 9 && Math.max(r.w, r.h) < 60) return;          // a smudge or a block of letters, not a stroke
+    if (thick > 9 && Math.max(r.w, r.h) < 60) return;          /* a smudge or a block of letters, not a stroke */
     const bw = r.w + 2, bh = r.h + 2, M = new Uint8Array(bw * bh), at = (x, y) => (y - r.y0 + 1) * bw + (x - r.x0 + 1);
     r.px.forEach(i => { M[at(i % W, (i / W) | 0)] = 1; });
     const col = colAt(r.px.filter((_, k) => k % 7 === 0).map(i => i % W), r.px.filter((_, k) => k % 7 === 0).map(i => (i / W) | 0));
@@ -115,7 +115,7 @@ export function cpPlan(px, W, H, words, budget){
       let nb = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && sk[i + dy * bw + dx]) nb++;
       if (nb === 1) ends.push([x + r.x0 - 1, y + r.y0 - 1]); }
     let cx = 0, cy = 0; r.px.forEach(i => { cx += i % W; cy += (i / W) | 0; }); cx /= r.n; cy /= r.n;
-    const E2 = [];                                             // ends within 12 px are one (the outermost kept)
+    const E2 = [];                                             /* ends within 12 px are one (the outermost kept) */
     ends.sort((p, q2) => Math.hypot(q2[0] - cx, q2[1] - cy) - Math.hypot(p[0] - cx, p[1] - cy))
       .forEach(e => { if (!E2.some(f => Math.hypot(f[0] - e[0], f[1] - e[1]) < 12)) E2.push(e); });
     const ink2 = (x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy; if (X >= r.x0 && X <= r.x1 && Y >= r.y0 && Y <= r.y1 && M[at(X, Y)]) return true; } return false; };
@@ -176,7 +176,7 @@ export function cpPlan(px, W, H, words, budget){
     const ha = L.len > 30 && headAt(L, L.a, L.b), hb = L.len > 30 && headAt(L, L.b, L.a);
     const arrow = ha && hb ? "to,from" : hb ? "to" : ha ? "from" : "";
     if (ka != null && kb != null && ka !== kb) links.push({a: "c" + ka, b: "c" + kb, color: L.col, dash: L.dash, arrow, label: "", p: L.a, q: L.b});
-    else if (L.len >= 30 || ka != null || kb != null) free.push({a: L.a, b: L.b, color: L.col, arrow, dash: L.dash}); });   // a short stroke on its own: a letter's bit
+    else if (L.len >= 30 || ka != null || kb != null) free.push({a: L.a, b: L.b, color: L.col, arrow, dash: L.dash}); });   /* a short stroke on its own: a letter's bit */
   // four straight lines meeting at their corners (a dashed frame never closes; rounded corners leave a gap) are an area
   const axis = free.map(l => Math.abs(l.a[1] - l.b[1]) <= 4 ? "h" : Math.abs(l.a[0] - l.b[0]) <= 4 ? "v" : "");
   const hs = free.filter((_, k) => axis[k] === "h"), vs = free.filter((_, k) => axis[k] === "v"), gone = new Set();
@@ -200,10 +200,10 @@ export function cpPlan(px, W, H, words, budget){
     const k = boxes.findIndex(s => cx > s.x && cx < s.x + s.w && cy > s.y && cy < s.y + s.h);
     if (k >= 0) { (boxes[k].lines = boxes[k].lines || []).push(r); return; }
     const z = zones.find(s => !s.label && cx > s.x && cx < s.x + s.w && cy > s.y && cy - s.y < Math.max(40, r.h * 2.5) && r.x - s.x < s.w * .5);
-    if (z) { z.label = r.text; return; }                   // an area's title: in its top band
+    if (z) { z.label = r.text; return; }                   /* an area's title: in its top band */
     const L = links.find(l => { if (l.label) return false; const dx = l.q[0] - l.p[0], dy = l.q[1] - l.p[1], len = Math.hypot(dx, dy) || 1, t = ((cx - l.p[0]) * dx + (cy - l.p[1]) * dy) / (len * len);
       return t > .15 && t < .85 && Math.abs((cx - l.p[0]) * dy - (cy - l.p[1]) * dx) / len < Math.max(18, r.h * 1.4); });
-    if (L) { L.label = r.text; return; }                   // a line's label: on it (or just beside it), near its middle
+    if (L) { L.label = r.text; return; }                   /* a line's label: on it (or just beside it), near its middle */
     const t = texts.find(t2 => Math.abs(t2.x - r.x) < r.h * 2 && r.y - (t2.y + t2.h) < r.h * .9 && r.y - (t2.y + t2.h) > -2);
     if (t) { t.text += "\n" + r.text; t.h = r.y + r.h - t.y; t.w = Math.max(t.w, r.w); } else texts.push({x: r.x, y: r.y, w: r.w, h: r.h, text: r.text, sz: r.h * .8}); });
   const plan = {W, H, ptPx: 1, pics: [], skipped: 0,

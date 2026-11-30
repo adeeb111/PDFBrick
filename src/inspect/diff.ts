@@ -7,7 +7,7 @@ export function words(t: string): string[] {
 }
 
 export function diffWords(a: string[], b: string[]): Part[] {
-  if (a.length + b.length > 40000) return [{ k: 'del', s: a.join(' ') }, { k: 'add', s: b.join(' ') }]; // too long to compare word by word
+  if (a.length + b.length > 40000) return [{ k: 'del', s: a.join(' ') }, { k: 'add', s: b.join(' ') }]; /* too long to compare word by word */
   // merge neighbours of the same kind
   const merged: Part[] = [];
   for (const p of myers(a, b)) { const l = merged[merged.length - 1]; if (l && l.k === p.k) l.s += ' ' + p.s; else merged.push({ ...p }); }

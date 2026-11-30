@@ -44,6 +44,8 @@ jobs:
         with: { workspaces: src-tauri }
       - run: npm ci
       - run: npm run typecheck
+      # a // note after code swallows whatever is added to that line later: such notes stop the build
+      - run: npm run check:comments
       - run: npm test
       # performance and memory budgets on big synthetic files: a reader that becomes several times slower or hungrier
       # stops the build; the table of numbers is kept with the run

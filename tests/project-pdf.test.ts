@@ -13,7 +13,7 @@ describe('project inside a PDF', () => {
     const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify({ app: 'PDFBrick', kind: 'project', v: 1, name: 'Trip', docs: [{ file: 'docs/1.pdf', name: 'a.pdf' }, { file: 'docs/2.pdf', name: 'b.pdf' }], books: [], story: '' })), 'docs/1.pdf': a, 'docs/2.pdf': b });
     const pdf = await projectPdf('Trip', brick, [a, b], '0 workbooks');
     const shown = await PDFDocument.load(pdf);
-    expect(shown.getPageCount()).toBe(2);                         // any reader sees both files' pages
+    expect(shown.getPageCount()).toBe(2);                         /* any reader sees both files' pages */
     expect(shown.getPage(1).getWidth()).toBe(500);
     expect(carriesProject(pdf)).toBe(true);
     const back = (await projectInPdf(pdf)) as { name: string; bytes: Uint8Array };
@@ -39,17 +39,17 @@ describe('project inside a PDF', () => {
     const pdf = await projectPdf('Form', zipSync({ 'manifest.json': strToU8('{"kind":"project","v":1,"docs":[],"books":[]}') }), [filled], '0 workbooks');
     const out = await PDFDocument.load(pdf);
     expect(out.getPageCount()).toBe(1);
-    expect(out.getForm().getFields()).toHaveLength(0);           // not fillable here: the fillable original is in the project
+    expect(out.getForm().getFields()).toHaveLength(0);           /* not fillable here: the fillable original is in the project */
     let seen = false;
     for (const [, o] of out.context.enumerateIndirectObjects()) if (o instanceof PDFRawStream && /<4A616E65204578616D706C65>|\(Jane Example\)/i.test(new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()))) seen = true;
-    expect(seen).toBe(true);                                       // the value is drawn on the page
+    expect(seen).toBe(true);                                       /* the value is drawn on the page */
   });
 
   it('a cover for any title: other scripts and emoji never stop the export; long titles wrap', async () => {
     const brick = zipSync({ 'manifest.json': strToU8('{"kind":"project","v":1,"docs":[],"books":[]}') });
     for (const name of ['Budget 2026', '预算 2026', 'Budget 📊', 'x'.repeat(100), 'A very long project title '.repeat(6)]) {
       const pdf = await projectPdf(name, brick, [], '1 workbook');
-      expect((await PDFDocument.load(pdf)).getTitle()).toBe(name);              // the real title, whatever the cover shows
+      expect((await PDFDocument.load(pdf)).getTitle()).toBe(name);              /* the real title, whatever the cover shows */
     }
     const d = await PDFDocument.create(), font = await d.embedFont(StandardFonts.Helvetica);
     const lines = fitLines('A very long project title '.repeat(6), font, 18, 483);
@@ -90,7 +90,7 @@ describe('embedded project detection (review)', () => {
     const page = await onePage(300);
     const notes = zipSync({ 'notes.txt': strToU8('hello') });
     const pdf = await projectPdf('Notes', notes, [page], '0 workbooks');
-    expect(carriesProject(pdf)).toBe(true);                 // the mark is there…
+    expect(carriesProject(pdf)).toBe(true);                 /* the mark is there… */
     // …but it is not a project: opened as a plain PDF, with a note saying why
     expect(await projectInPdf(pdf)).toEqual({ note: expect.stringContaining('opens here as a plain PDF') });
     const newer = zipSync({ 'manifest.json': strToU8('{"kind":"project","v":9}') });

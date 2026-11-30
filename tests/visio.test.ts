@@ -9,9 +9,9 @@ describe('Visio import (TopoDraw port)', () => {
   it('reads the page, its shapes and their kinds', () => {
     expect(pg.name).toBe('Core');
     const t = (s: string) => pg.page.boxes.find(b => b.text === s)!;
-    expect(t('PE2-TOR').shape).toBe('router');                       // its master is a Router
+    expect(t('PE2-TOR').shape).toBe('router');                       /* its master is a Router */
     expect(t('SAR2-OTT').fill).toBe('#9BBB59');
-    expect(t('Switch A').icon).toBe('switch');                       // inside a group, a device icon
+    expect(t('Switch A').icon).toBe('switch');                       /* inside a group, a device icon */
     expect(pg.page.texts.some(x => x.text === 'Label only')).toBe(true);
   });
   it('joins a glued connector to its two shapes, keeps a free line, and the picture', () => {

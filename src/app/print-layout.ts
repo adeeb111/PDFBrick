@@ -12,7 +12,7 @@ export interface PrintOpts { which: Which; range: string; subset: Subset; revers
 
 const PAPER: Record<Exclude<Paper, 'auto'>, [number, number]> = { letter: [612, 792], a4: [595.28, 841.89], legal: [612, 1008], a3: [841.89, 1190.55] };
 const GRID: Record<number, [number, number]> = { 1: [1, 1], 2: [2, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] };
-const MARGIN = 18, GAP = 12; // a quarter inch: most printers cannot print to the very edge
+const MARGIN = 18, GAP = 12; /* a quarter inch: most printers cannot print to the very edge */
 
 export interface Cell { i: number; x: number; y: number; w: number; h: number }
 export interface Sheet { w: number; h: number; cells: Cell[] }

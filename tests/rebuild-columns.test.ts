@@ -19,3 +19,17 @@ describe('Rebuild reading order', () => {
     expect(toLines(runs).map(l => l.runs.length)).toEqual(Array(10).fill(2));
   });
 });
+
+describe('table columns in order', () => {
+  it('a column that only later rows fill in still sits between its neighbours', async () => {
+    const { toLines, findTables } = await import('../src/rebuild/extract');
+    const run = (text: string, x: number, y: number) => ({ text, rect: { origin: { x, y }, size: { width: text.length * 6, height: 10 } }, fontSize: 10, font: { name: 'Helvetica', weight: 400, italic: false }, color: { red: 0, green: 0, blue: 0 } });
+    // rows 1-2 have Name and Amount; rows 3-6 also have a Note column between them
+    const runs = [run('Name', 10, 10), run('Amount', 300, 10), run('Router', 10, 30), run('120', 300, 30)];
+    for (let r = 0; r < 4; r++) runs.push(run(`Item${r}`, 10, 50 + r * 20), run(`note${r}`, 150, 50 + r * 20), run(`${r}`, 300, 50 + r * 20));
+    const { tables } = findTables(toLines(runs as never));
+    const rows = (tables[0] as { rows: string[][] }).rows;
+    expect(rows[2]).toEqual(['Item0', 'note0', '0']);
+    expect(rows[0]).toEqual(['Name', '', 'Amount']);
+  });
+});

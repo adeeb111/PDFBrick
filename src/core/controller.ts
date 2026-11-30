@@ -174,7 +174,7 @@ export class DocumentController {
       // one it started from
       if (d.revisions[d.cursor] !== base) throw new OperationError('The document changed while this was running, so it was not applied.');
       const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount };
-      d.revisions = d.revisions.slice(0, d.cursor + 1); // drop the redo branch
+      d.revisions = d.revisions.slice(0, d.cursor + 1); /* drop the redo branch */
       d.revisions.push(rev);
       d.cursor = d.revisions.length - 1;
       this.trim(d);

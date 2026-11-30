@@ -6,13 +6,13 @@
 export interface Series { name: string; labels: string[]; values: number[] }
 export interface Dash {
   rows: number;
-  amount: string;                                   // the main amount's column name
-  money: boolean;                                   // its values carried a currency sign
+  amount: string;                                   /* the main amount's column name */
+  money: boolean;                                   /* its values carried a currency sign */
   kpis: { label: string; value: number; money?: boolean; count?: boolean }[];
   byMonth?: Series; byCat?: Series; byCat2?: Series;
   catName?: string; cat2Name?: string;
   top: { label: string; value: number }[];
-  topBy: string;                                    // the column the top rows are named by
+  topBy: string;                                    /* the column the top rows are named by */
 }
 
 const NUM = /^[-+(]?\s*[$€£¥₹]?\s*[\d,]*\.?\d+\s*%?\)?$/;
@@ -29,7 +29,7 @@ function month(v: string, excelHeader: boolean): [number, number] | null {
   let m = /^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?(?:[ T].*)?$/.exec(t);
   if (m) return [+m[1], +m[2]];
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t);
-  if (m) { const a = +m[1], b = +m[2]; return [+m[3], a > 12 ? b : a]; }        // day first when it must be
+  if (m) { const a = +m[1], b = +m[2]; return [+m[3], a > 12 ? b : a]; }        /* day first when it must be */
   m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(t);
   if (m) { const k = MONTHS.findIndex(x => x.toLowerCase() === m![1].toLowerCase()); return k >= 0 ? [+m[2], k + 1] : null; }
   if (excelHeader && /^\d{5}(\.\d+)?$/.test(t)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 86400000); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; }

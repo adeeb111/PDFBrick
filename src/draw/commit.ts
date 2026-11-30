@@ -10,7 +10,7 @@ import type { DPage } from './model';
 // Flattening removes the editable drawings. Undo goes back to the page before flattening, so the drawings are
 // kept here against that revision and come back with it (and leave again on Redo).
 const beforeFlatten = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] } }>();
-const flattened = new Map<number, string>(); // revision id after flattening -> document
+const flattened = new Map<number, string>(); /* revision id after flattening -> document */
 // An editable commit: undoing it takes the drawings out of the PDF, so they count as not put in again
 const putIn = new Map<number, string>(), notIn = new Map<number, string>();
 let watching = false;

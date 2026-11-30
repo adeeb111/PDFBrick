@@ -50,7 +50,7 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
         else if (o.data) {
           const d = o.data, img = ['image/png', 'image/jpeg'].find(m => d[m]);
           if (img) parts.push(pic(img, join(d[img])));
-          else if (d['text/html'] && /<table/i.test(join(d['text/html']))) parts.push(await styleHtml(join(d['text/html'])));   // a pandas table
+          else if (d['text/html'] && /<table/i.test(join(d['text/html']))) parts.push(await styleHtml(join(d['text/html'])));   /* a pandas table */
           else if (d['text/markdown']) parts.push(await markdownToHtml(join(d['text/markdown'])));
           else if (d['text/plain']) parts.push(`<p style="${OUT}">${esc(join(d['text/plain']).replace(/\n$/, ''))}</p>`);
         }

@@ -7,7 +7,7 @@ import { runTool, openFiles, saveActive } from '../app/actions';
 import { reorder } from '../core/ops';
 import { runSearch, gotoHit } from '../search/search';
 
-const PT = 96 / 72; // CSS px per PDF point at 100%
+const PT = 96 / 72; /* CSS px per PDF point at 100% */
 
 let root: HTMLElement;
 let observer: IntersectionObserver | null = null;
@@ -53,7 +53,7 @@ export function forgetHomeDoc(docId: string) { fitDone.delete(docId); for (const
 
 export function mountHome(el: HTMLElement) {
   root = el;
-  shownKey = ''; // a fresh view has no pages drawn yet
+  shownKey = ''; /* a fresh view has no pages drawn yet */
   root.innerHTML = `
     <div class="toolbar" role="toolbar" aria-label="Home tools">
       ${toolBtn('open', icons.open, 'Open')}
@@ -251,8 +251,8 @@ export async function updateHome(parts: Set<string>) {
     thumbs.innerHTML = '';
     return;
   }
-  if (state.activeDoc !== docId) return; // user switched while loading
-  if (controller.current(docId).id !== rev.id) return; // edited while loading: the refresh for that edit draws it
+  if (state.activeDoc !== docId) return; /* user switched while loading */
+  if (controller.current(docId).id !== rev.id) return; /* edited while loading: the refresh for that edit draws it */
   // On a phone, pages start at the screen's width instead of their printed size.
   if (innerWidth < 760 && !fitDone.has(docId) && loaded.doc.pages[0]) {
     fitDone.add(docId);
@@ -420,7 +420,7 @@ let measure: CanvasRenderingContext2D | null = null;
 async function textLayer(pg: HTMLElement, docId: string, revId: number, i: number) {
   const l = await renderer.sync(docId, revId, controller.current(docId).bytes).catch(() => null);
   const p = l?.doc.pages[i];
-  if (!p || p.rotation || pg.querySelector('.tlayer') || controller.current(docId).id !== revId) return;   // turned pages keep the picture only
+  if (!p || p.rotation || pg.querySelector('.tlayer') || controller.current(docId).id !== revId) return;   /* turned pages keep the picture only */
   // a page's text is read once per version: scrolling back to it, or a zoom change, reuses it
   const ck = `${docId}@${revId}:${i}`;
   let runs = runCache.get(ck);
@@ -639,7 +639,7 @@ async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
 function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, close: () => void) => void, cls = '') {
   const had = document.querySelector('.readmenu');
   had?.remove();
-  if (had && (had as HTMLElement).dataset.for === anchor.dataset.r) return;   // a second click closes it
+  if (had && (had as HTMLElement).dataset.for === anchor.dataset.r) return;   /* a second click closes it */
   const m = document.createElement('div');
   m.className = `menu readmenu ${cls}`; m.setAttribute('role', 'menu'); m.dataset.for = anchor.dataset.r ?? '';
   const r = anchor.getBoundingClientRect();

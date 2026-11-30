@@ -173,7 +173,7 @@ function history(body: HTMLElement) {
       const el = body.querySelector<HTMLImageElement>(`[data-thumb="${r.id}"]`);
       if (!el) return;
       const blob = await thumbOf(r.bytes).catch(() => null);
-      if (!el.isConnected) return;   // Time Machine was left: the rest are not drawn
+      if (!el.isConnected) return;   /* Time Machine was left: the rest are not drawn */
       const url = blob ? keepUrl(URL.createObjectURL(blob), 'thumb') : '';
       if (url) el.src = url;
     }

@@ -9,7 +9,7 @@ use std::os::windows::process::CommandExt;
 
 fn run_with_timeout(mut cmd: Command, secs: u64) -> Result<(), String> {
     #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    cmd.creation_flags(0x0800_0000); /* CREATE_NO_WINDOW */
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let start = Instant::now();
     loop {

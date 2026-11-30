@@ -53,7 +53,7 @@ export async function openFromLink() {
     if (pdf) {
       const before = state.activeDoc;
       await A.openFiles(files);
-      if (!state.activeDoc || state.activeDoc === before) return;   // nothing opened: the card stays
+      if (!state.activeDoc || state.activeDoc === before) return;   /* nothing opened: the card stays */
     }
     close();
     await A.runTool(t.id);

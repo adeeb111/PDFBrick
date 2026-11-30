@@ -52,7 +52,7 @@ const onChange = () => { if (host?.isConnected) void draw(); else document.remov
 
 async function draw() {
   if (!host) return;
-  const mine = ++drawn;   // a newer draw (a workbook kept while this one checks) wins
+  const mine = ++drawn;   /* a newer draw (a workbook kept while this one checks) wins */
   const open = controller.list();
   const doc = state.activeDoc ? open.find(d => d.id === state.activeDoc) : null;
   if (!open.length) { host.innerHTML = `<div class="empty"><h2>No document open</h2><p class="hint">Open a document to see where its charts, numbers and pictures came from.</p></div>`; return; }

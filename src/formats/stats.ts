@@ -25,7 +25,7 @@ export function readSav(b: Uint8Array): StatData {
   let enc = new TextDecoder('latin1');
   const label = latin(124, 64).trim();
   type V = { short: string; name: string; width: number; label: string; fmt: number; segs: number; idx: number };
-  const vars: V[] = [], slots: number[] = [];          // each 8-byte slot: the variable it belongs to (-1 = continuation)
+  const vars: V[] = [], slots: number[] = [];          /* each 8-byte slot: the variable it belongs to (-1 = continuation) */
   const valueLabels = new Map<number, Map<string, string>>();
   let at = 176;
   const rawLabels: { pairs: [Uint8Array, Uint8Array][]; vars: number[] }[] = [];
@@ -94,7 +94,7 @@ export function readSav(b: Uint8Array): StatData {
   const rows: string[][] = [vars.map(v => v.name)], nslots = slots.length;
   let cmd: number[] = [], ci = 8;
   const next = (): Uint8Array | number | null => {
-    if (compression === 0) { if (at + 8 > b.length) return null; const s = b.subarray(at, at + 8); at += 8; return s; }   // 1 and 2 are both bytecode
+    if (compression === 0) { if (at + 8 > b.length) return null; const s = b.subarray(at, at + 8); at += 8; return s; }   /* 1 and 2 are both bytecode */
     for (;;) {
       if (ci >= 8) { if (at + 8 > b.length) return null; cmd = Array.from(b.subarray(at, at + 8)); at += 8; ci = 0; }
       const c = cmd[ci++];
@@ -227,7 +227,7 @@ function dtaOld(b: Uint8Array): StatData {
   const names = Array.from({ length: K }, (_, k) => cstr(at + k * 33, 33)); at += 33 * K;
   at += 2 * (K + 1);
   const fmtLen = rel === 113 ? 12 : 49, fmts = Array.from({ length: K }, (_, k) => cstr(at + k * fmtLen, fmtLen)); at += fmtLen * K;
-  at += 33 * K;                                                      // value label names (tables not read in old files)
+  at += 33 * K;                                                      /* value label names (tables not read in old files) */
   const labels = Array.from({ length: K }, (_, k) => cstr(at + k * 81, 81)); at += 81 * K;
   for (;;) { const ty = b[at], len = d.getInt32(at + 1, le); at += 5; if (!ty && !len) break; at += len; if (at > b.length) throw new Error('the file ends early'); }
   const width = (ty: number) => (ty <= 244 ? ty : ({ 251: 1, 252: 2, 253: 4, 254: 4, 255: 8 } as Record<number, number>)[ty]);

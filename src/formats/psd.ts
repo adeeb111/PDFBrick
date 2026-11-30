@@ -15,8 +15,8 @@ export function readPsd(b: Uint8Array): Psd {
   let at = 26;
   const u32 = () => { const v = d.getUint32(at); at += 4; return v; };
   const len = () => (big ? (at += 8, Number(d.getBigUint64(at - 8))) : u32());
-  at += 4 + d.getUint32(at);                                   // colour mode data
-  at += 4 + d.getUint32(at);                                   // image resources
+  at += 4 + d.getUint32(at);                                   /* colour mode data */
+  at += 4 + d.getUint32(at);                                   /* image resources */
   // layers and masks: the layer names
   const lmEnd = (() => { const n = len(); return at + n; })();
   const layers: string[] = [];
@@ -27,10 +27,10 @@ export function readPsd(b: Uint8Array): Psd {
         const count = Math.abs(d.getInt16(at)); at += 2;
         for (let i = 0; i < Math.min(count, 2000) && at < liEnd; i++) {
           at += 16; const nch = d.getUint16(at); at += 2 + nch * (big ? 10 : 6);
-          at += 4 + 4 + 4;                                     // blend signature, key, opacity/clipping/flags/filler
+          at += 4 + 4 + 4;                                     /* blend signature, key, opacity/clipping/flags/filler */
           const extra = d.getUint32(at); at += 4; const exEnd = at + extra;
-          at += 4 + d.getUint32(at);                           // layer mask
-          at += 4 + d.getUint32(at);                           // blending ranges
+          at += 4 + d.getUint32(at);                           /* layer mask */
+          at += 4 + d.getUint32(at);                           /* blending ranges */
           const nl = b[at]; let name = new TextDecoder('latin1').decode(b.subarray(at + 1, at + 1 + nl));
           // a Unicode name ("luni") in the additional data wins over the short one
           let k = at + ((nl + 1 + 3) & ~3);
@@ -46,7 +46,7 @@ export function readPsd(b: Uint8Array): Psd {
     }
   } catch { /* names are a nicety: the picture is still read */ }
   at = lmEnd;
-  const info = { w, h, mode: MODES[mode] ?? `mode ${mode}`, depth, layers: layers.reverse() };   // top layer first
+  const info = { w, h, mode: MODES[mode] ?? `mode ${mode}`, depth, layers: layers.reverse() };   /* top layer first */
   if (w * h > MAX_PIXELS) return { ...info, rgba: null, why: `The picture is too big to show here (${w} × ${h}).` };
   if (![8, 16].includes(depth) || ![1, 3, 4].includes(mode)) return { ...info, rgba: null, why: `${info.mode} at ${depth} bits is not shown here; the layer names are listed.` };
   const comp = d.getUint16(at); at += 2;
@@ -81,7 +81,7 @@ export function readPsd(b: Uint8Array): Psd {
     // Photoshop keeps CMYK inverted (255 is no ink): each colour times the black plate gives the screen colour
     else { r = chans[0][i] * chans[3][i] / 255; g = chans[1][i] * chans[3][i] / 255; bl = chans[2][i] * chans[3][i] / 255; }
     rgba[i * 4] = r; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = bl;
-    rgba[i * 4 + 3] = 255;   // an extra channel can be a saved selection rather than transparency, so the picture stays solid
+    rgba[i * 4 + 3] = 255;   /* an extra channel can be a saved selection rather than transparency, so the picture stays solid */
   }
   return { ...info, rgba, why: '' };
 }

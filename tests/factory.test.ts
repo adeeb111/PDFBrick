@@ -18,7 +18,7 @@ describe('Document Factory', () => {
     const out = fill(page(), ['name', 'Amount'], ['Priya', '$40']).get(0)!;
     expect(out.frames[0].html).toBe('<p>Dear <b>Priya</b>, you owe $40.</p>');
     expect(out.tables[0].rows[0][0]).toBe('Priya');
-    expect(out.texts[0].text).toBe('Ref {{ID}}'); // no column: left as it is
+    expect(out.texts[0].text).toBe('Ref {{ID}}'); /* no column: left as it is */
   });
   it('does not change the template', () => {
     const t = page(); fill(t, ['Name'], ['X']);

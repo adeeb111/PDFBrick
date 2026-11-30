@@ -1,7 +1,7 @@
 // Font registry: fonts bundled with PDFBrick (Noto, OFL) plus the fonts installed on the PC.
 // The browser shows text with the same font files that get embedded in the PDF, so what you
 // see is what is saved. Only the characters used are embedded (subsets).
-import 'regenerator-runtime/runtime.js'; // fontkit's Indic shaper needs it
+import 'regenerator-runtime/runtime.js'; /* fontkit's Indic shaper needs it */
 import fontkit from '@pdf-lib/fontkit';
 
 export interface Face { family: string; bold: boolean; italic: boolean; source: 'bundled' | 'system'; url?: string; path?: string; index?: number }
@@ -126,7 +126,7 @@ export async function facesFor(text: string, family: string, bold: boolean, ital
 }
 
 // ---------------------------------------------------------------- TrueType collections (.ttc)
-const isCollection = (b: Uint8Array) => b[0] === 0x74 && b[1] === 0x74 && b[2] === 0x63 && b[3] === 0x66; // 'ttcf'
+const isCollection = (b: Uint8Array) => b[0] === 0x74 && b[1] === 0x74 && b[2] === 0x63 && b[3] === 0x66; /* 'ttcf' */
 
 /** Copies one font out of a .ttc so it can be embedded on its own. */
 export function extractFromCollection(b: Uint8Array, index: number): Uint8Array {

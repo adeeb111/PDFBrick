@@ -180,7 +180,7 @@ async function printWith(id: string, o: PrintOpts, sizes: { w: number; h: number
   if (want.length > 20) toast(`Getting ${want.length} pages ready to print…`);
   // about 150 dpi at the size each page prints; long jobs a little less, so they do not run out of memory
   const dpi = want.length > 150 ? 110 : want.length > 60 ? 130 : 150;
-  const printed = new Map<number, number>(); // page -> its largest printed scale
+  const printed = new Map<number, number>(); /* page -> its largest printed scale */
   for (const sh of sheets) for (const c of sh.cells) printed.set(c.i, Math.max(printed.get(c.i) ?? 0, c.w / sizes[c.i].w));
   const urls = new Map<number, string>();
   try {

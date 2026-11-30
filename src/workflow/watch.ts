@@ -112,11 +112,11 @@ async function tick(): Promise<boolean> {
       const here = new Set(files.map(x => `${w.inDir}\u0000${x.name}`));
       for (const k of [...last.keys()]) if (k.startsWith(`${w.inDir}\u0000`) && !here.has(k)) last.delete(k);
       for (const x of files) {
-        if (x.name.startsWith('~$')) continue; // Office's lock files
+        if (x.name.startsWith('~$')) continue; /* Office's lock files */
         any = true;
         const key = `${w.inDir}\u0000${x.name}`, before = last.get(key);
         last.set(key, { size: x.size, modified: x.modified });
-        if (!before || before.size !== x.size || before.modified !== x.modified || x.busy) continue; // still arriving
+        if (!before || before.size !== x.size || before.modified !== x.modified || x.busy) continue; /* still arriving */
         await handle(w, f, x.name, runSteps, logRun);
         last.delete(key);
       }
@@ -131,7 +131,7 @@ async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflo
   let taken = name;
   if (!already) {
     try { taken = await invoke<string>('file_away', { path: w.inDir, name, into: 'Processing' }); }
-    catch { return; } // could not be moved (still open somewhere): try again later
+    catch { return; } /* could not be moved (still open somewhere): try again later */
   }
   record({ inDir: w.inDir, name: taken, stage: 'processing', outputs: [] }, w.inDir, taken);
   try {

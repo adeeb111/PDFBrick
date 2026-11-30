@@ -85,7 +85,7 @@ export function tableIntoBox(t: DTable, b: DBox) {
   const scale = Math.min(1, (Math.max(b.w, 160) - pad * 2) / s0.w);
   t.cols = t.cols.map(w => Math.round(w * scale));
   const s = tableSize(t);
-  t.x = bb.left + pad; t.y = bb.top + 22; // leave room for the box's name
+  t.x = bb.left + pad; t.y = bb.top + 22; /* leave room for the box's name */
   const needH = s.h + 30, needW = s.w + pad * 2;
   if (b.h < needH || b.w < needW) { const left = bb.left, top = bb.top; b.w = Math.max(b.w, needW); b.h = Math.max(b.h, needH); b.x = left + b.w / 2; b.y = top + b.h / 2; }
   return t;
@@ -439,7 +439,7 @@ export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean 
   for (const b of p.boxes) if (on(b.layer)) cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="${shapeStyle[b.shape] || ''}whiteSpace=wrap;html=0;strokeColor=${b.color || '#1F5FD6'};fillColor=${b.fill || '#FFFFFF'};fontStyle=${b.b === false ? 0 : 1};" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
   if (opts.drawing) for (const l of p.links) cells.push(`<mxCell id="${xmlEsc(l.id)}" value="${xmlEsc(l.label || '')}" style="${l.curve === 'elbow' ? 'edgeStyle=orthogonalEdgeStyle;' : ''}endArrow=${l.arrow === 'to' || l.arrow === 'both' ? 'block' : 'none'};startArrow=${l.arrow === 'from' || l.arrow === 'both' ? 'block' : 'none'};${l.dash ? 'dashed=1;' : ''}strokeColor=${l.color || '#16181D'};" edge="1" parent="1" source="${xmlEsc(l.a)}" target="${xmlEsc(l.b)}"><mxGeometry relative="1" as="geometry"/></mxCell>`);
   for (const t of p.texts) if (on(t.layer)) cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(t.text)}" style="text;align=left;verticalAlign=top;fontSize=${t.size || 12};${t.mono ? 'fontFamily=Courier New;' : ''}${t.b ? 'fontStyle=1;' : ''}" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y - (t.size || 12)}" width="${Math.max(40, Math.max(...t.text.split('\n').map(s => s.length)) * (t.size || 12) * 0.6)}" height="${t.text.split('\n').length * (t.size || 12) * 1.3}" as="geometry"/></mxCell>`);
-  if (opts.notes) for (const n of p.notes) cells.push(`<mxCell id="${xmlEsc(n.id)}" value="${xmlEsc(n.text)}" style="shape=note;whiteSpace=wrap;fillColor=#FFF4C2;strokeColor=#E2C94A;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="160" height="${Math.max(60, 16 + 16 * n.text.split('\n').reduce((k, l) => k + Math.max(1, Math.ceil(l.length / 26)), 0))}" as="geometry"/></mxCell>`);   // as tall as its wrapped lines
+  if (opts.notes) for (const n of p.notes) cells.push(`<mxCell id="${xmlEsc(n.id)}" value="${xmlEsc(n.text)}" style="shape=note;whiteSpace=wrap;fillColor=#FFF4C2;strokeColor=#E2C94A;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="160" height="${Math.max(60, 16 + 16 * n.text.split('\n').reduce((k, l) => k + Math.max(1, Math.ceil(l.length / 26)), 0))}" as="geometry"/></mxCell>`);   /* as tall as its wrapped lines */
   for (const t of p.tables) if (on(t.layer)) {
     const s = tableSize(t), html = `<table border="1" style="border-collapse:collapse">${t.rows.map((r, i) => `<tr>${r.map(c => `<${t.header && i === 0 ? 'th' : 'td'}>${c.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</${t.header && i === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('')}</table>`;
     cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(html)}" style="text;html=1;overflow=fill;" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y}" width="${s.w}" height="${s.h}" as="geometry"/></mxCell>`);

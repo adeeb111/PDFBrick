@@ -239,7 +239,7 @@ export class Shell {
     catch (e) {
       if (e instanceof Exit) { this.last = e.code; return e.code; }
       if (e instanceof Flow) { this.last = e.code; return e.code; }
-      if (!top && e instanceof ShError && /^stopped|^\^C/.test(e.message)) throw e;   // a stop ends the whole line
+      if (!top && e instanceof ShError && /^stopped|^\^C/.test(e.message)) throw e;   /* a stop ends the whole line */
       guarded.err(`${(e as Error).message}\n`); this.last = e instanceof ShError ? 2 : 1;
     } finally { this.depth--; }
     return this.last;
@@ -329,7 +329,7 @@ export class Shell {
     for (const r of rs) {
       if (r.op === '2>&1') { err = out; continue; }
       const target = (await this.words([r.to], false)).join(' ');
-      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) { io.err(`${target}: no such file\n`); return 1; } stdin = t; feed = { rest: t }; continue; }   // a failed command: || and if can still recover
+      if (r.op === '<') { const t = await this.fs.read(this.path(target)); if (t === null) { io.err(`${target}: no such file\n`); return 1; } stdin = t; feed = { rest: t }; continue; }   /* a failed command: || and if can still recover */
       if (target === '/dev/null') { if (r.op === '>' || r.op === '>>') out = () => undefined; else if (r.op === '&>') out = err = () => undefined; else err = () => undefined; continue; }
       const f = { path: this.path(target), append: r.op === '>>' || r.op === '2>>', buf: [] as string[] };
       files.push(f);

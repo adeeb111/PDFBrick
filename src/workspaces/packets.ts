@@ -12,7 +12,7 @@ let cap: Cap | null = null;
 const caps: Cap[] = [];
 const MAX_CAPS = 8;
 let shown: Row[] = [];
-let picked = new Set<number>();          // packet numbers
+let picked = new Set<number>();          /* packet numbers */
 let anchor = -1, focus = -1, query = '';
 let view: 'lines' | 'boxes' = 'lines';
 let body: HTMLElement | null = null;
