@@ -39,7 +39,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   // ---- revisions (incremental saves)
   // a save ends with startxref, its offset and %%EOF: counted together, so %%EOF inside a stream is not a save
   const eofs = Math.max(1, [...raw.matchAll(/startxref\s+\d+\s+%%EOF/g)].length);
-  const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Saved ${eofs} times on top of itself` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
+  const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Changed ${eofs - 1} time${eofs - 1 === 1 ? '' : 's'} after it was first saved` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
   // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
   const { checkSignatures } = await import('../secure/sign-pdf');
   const { judge } = await import('../secure/sig-words');
@@ -77,15 +77,16 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
 
   // ---- hidden content
   const hid: Finding[] = [];
-  let invisible = 0, white = 0, offPage = 0, ocrPages = 0;
+  let invisible = 0, white = 0, offPage = 0, ocrPages = 0, plainHidden = 0;
   const imgRows: string[][] = [];
   doc.getPages().forEach((p, i) => {
     const s = scanPage(doc, p);
-    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > p.getWidth() * 0.8)) ocrPages++; }
+    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > p.getWidth() * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
     white += s.whiteText; offPage += s.offPage;
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
   });
-  if (invisible) hid.push({ level: ocrPages ? 'ok' : 'warn', title: `${invisible} invisible text block${invisible === 1 ? '' : 's'}`, detail: ocrPages ? 'Most likely an OCR text layer over scanned pages (normal for searchable scans).' : 'Text that is in the file but not drawn. Search finds it and copying picks it up, but you cannot see it.' });
+  // invisible text over a page-sized picture is most likely OCR; any on a page without one is said as hidden
+  if (invisible) hid.push({ level: plainHidden ? 'warn' : 'ok', title: `${invisible} invisible text block${invisible === 1 ? '' : 's'}`, detail: !plainHidden ? 'Most likely an OCR text layer over scanned pages (normal for searchable scans), though it could hold other words: Find shows what it says.' : `${plainHidden} ${plainHidden === 1 ? 'is' : 'are'} on pages that are not scans: text that is in the file but not drawn. Search finds it and copying picks it up, but you cannot see it.${ocrPages ? ' The rest is most likely an OCR layer over scanned pages.' : ''}` });
   if (white) hid.push({ level: 'note', title: `${white} text block${white === 1 ? '' : 's'} in white`, detail: 'White text is invisible on a white page. It may be harmless (text on dark boxes) or hidden on purpose.' });
   if (offPage) hid.push({ level: 'note', title: `${offPage} picture${offPage === 1 ? '' : 's'} outside the page`, detail: 'Drawn where no reader shows them.' });
   const oc = doc.catalog.lookup(PDFName.of('OCProperties'));
@@ -124,7 +125,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (enc) {
     const ed = enc instanceof PDFRef ? ctx.lookup(enc) : enc;
     const V = ed instanceof PDFDict ? (ed.get(PDFName.of('V')) as PDFNumber | undefined)?.asNumber() : undefined;
-    sec.push({ level: V && V >= 4 ? 'ok' : 'warn', title: `Encrypted (${V === 5 ? 'AES-256' : V === 4 ? 'AES-128 or RC4-128' : 'old RC4'})`, detail: V && V < 4 ? 'This old encryption is weak and easy to break.' : 'Readers need the password, or respect the permission limits.' });
+    sec.push({ level: V && V >= 4 ? 'ok' : 'warn', title: `Encrypted (${V === 5 ? 'AES-256' : V === 4 ? 'AES-128 or RC4-128' : V ? 'old RC4' : 'kind not stated'})`, detail: V && V < 4 ? 'This old encryption is weak and easy to break.' : V ? 'Readers need the password, or respect the permission limits.' : 'The file does not say which encryption it uses, so how strong it is cannot be told.' });
   } else sec.push({ level: 'ok', title: 'Not encrypted', detail: 'Anyone with the file can open it.' });
   out.push({ id: 'security', title: 'Security', findings: sec });
   return out;

@@ -21,7 +21,9 @@ export function chartData(cells: string[][], num: (s: string) => number | null):
   // nothing to draw when no cell holds a number
   if (!body.some(r => r.slice(c0).some(v => num(v) !== null))) return { labels: [], series: [] };
   const series = [];
-  for (let c = c0; c < cells[0].length; c++) series.push({ name: headRow ? cells[0][c] : `Series ${c - c0 + 1}`, values: body.map(r => num(r[c] ?? '')) });
+  // as many series as the widest row has columns (a ragged range keeps its longer rows)
+  const width = Math.max(...cells.map(r => r.length));
+  for (let c = c0; c < width; c++) series.push({ name: headRow ? cells[0][c] ?? `Series ${c - c0 + 1}` : `Series ${c - c0 + 1}`, values: body.map(r => num(r[c] ?? '')) });
   return { labels, series };
 }
 
@@ -35,8 +37,10 @@ export function niceStep(max: number, ticks = 5): number {
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
 /** An axis number with as many decimals as the step needs: steps of 0.0002 read 0.0002, 0.0004, not 0, 0, 0. */
 const fmt = (n: number, step = 1) => {
-  if (Math.abs(n) >= 1e6) return `${+(n / 1e6).toFixed(1)}M`;
-  if (Math.abs(n) >= 1e3) return `${+(n / 1e3).toFixed(1)}k`;
+  // thousands and millions keep as many decimals as the step needs (1.2k and 1.24k, never two 1.2k ticks)
+  const short = (div: number, unit: string) => `${+(n / div).toFixed(Math.min(6, Math.max(1, -Math.floor(Math.log10(step / div)))))}${unit}`;
+  if (Math.abs(n) >= 1e6) return short(1e6, 'M');
+  if (Math.abs(n) >= 1e3) return short(1e3, 'k');
   const dp = Math.min(12, Math.max(2, -Math.floor(Math.log10(step)) + 1));
   return `${+n.toFixed(dp)}`;
 };

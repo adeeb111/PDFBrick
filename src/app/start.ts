@@ -48,6 +48,8 @@ export async function runTile(id: string) {
 
 const ago = (t: number) => {
   const d = Math.floor((Date.now() - t) / 86400000);
+  // a date in the future (a clock that was wrong, a restored file) is shown as the date, not as today
+  if (t > Date.now() + 60_000) return new Date(t).toLocaleDateString();
   return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d < 7 ? `${d} days ago` : new Date(t).toLocaleDateString();
 };
 const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;

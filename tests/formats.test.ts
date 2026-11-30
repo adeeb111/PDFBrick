@@ -20,7 +20,7 @@ describe('files from other kinds of work', () => {
     const o = P.ofxRows('<OFX><BANKMSGSRSV1><CURDEF>CAD<BANKTRANLIST><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261102120000<TRNAMT>-42.50<FITID>1<NAME>Grocery &amp; Co</STMTTRN><STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261101<TRNAMT>1500.00<FITID>2<NAME>Payroll</STMTTRN></BANKTRANLIST>');
     expect(o.currency).toBe('CAD');
     expect(o.rows.slice(1)).toEqual([['2026-11-01', 'Payroll', '1500.00', 'credit', '', ''], ['2026-11-02', 'Grocery & Co', '-42.50', 'debit', '', '']]);
-    expect(P.qifRows('!Type:Bank\nD11/02\'26\nT-1,042.50\nPRent\nLHousing\n^\n')[1]).toEqual(['11/02/26', 'Rent', '-1042.50', 'Housing', '', '']);
+    expect(P.qifRows('!Type:Bank\nD11/02\'26\nT-1,042.50\nPRent\nLHousing\n^\n')[1]).toEqual(['11/02/26', 'Rent', '-1042.50', 'Housing', '', '', '']);
   });
   it('references: BibTeX and RIS in APA style', () => {
     const [b] = P.bibtex('@article{k1, author = {Khan, Adeeb and Smith, J. R.}, title = {{EVPN} over {MPLS} in practice}, journal = "Network Journal", year = 2025, volume = {12}, pages = {1--9}, doi = {10.1000/xyz}}');
@@ -53,5 +53,14 @@ describe('files from other kinds of work', () => {
     const e = readExif(new Uint8Array(readFileSync('tests/fixtures/photo.jpg')));
     expect(e).toMatchObject({ 'Camera make': 'Fujifilm', 'Camera model': 'X-T5', Taken: '2026-11-28 19:30:00', Exposure: '1/250 s', Aperture: 'f/2.8', ISO: '400', 'Focal length': '23 mm', Altitude: '85 m' });
     expect(e.Place).toBe('45.320000, -75.758333');
+  });
+});
+
+describe('data review fixes', () => {
+  it('keeps QIF splits, GC % of known bases, and skips an empty GeoJSON polygon', async () => {
+    const P = await import('../src/formats/parse');
+    expect(P.qifRows('!Type:Bank\nD1/2/26\nT-30\nPShop\nSFood\n$-10\nSHome\n$-20\nEPaint\n^\n')[1][6]).toBe('Food -10; Home -20 (Paint)');
+    expect(P.fastaRows('>s\nGGNN\n')[1][3]).toBe('100.0');
+    expect(P.geojson('{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Polygon","coordinates":[]}},{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]}}]}')).toHaveLength(1);
   });
 });

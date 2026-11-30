@@ -46,7 +46,7 @@ describe('Cheap formats', () => {
     const g = readGedcom(T('family.ged'));
     expect(g.people).toHaveLength(5); expect(g.families).toHaveLength(2);
     const { people, families } = gedcomRows(g);
-    expect(people.find(r => r[1] === 'Sami Rahman')).toEqual(['I3', 'Sami Rahman', 'M', '1980', '', '', 'Karim Rahman', 'Nasreen Rahman', 'Lina Hossain']);
+    expect(people.find(r => r[1] === 'Sami Rahman')).toEqual(['I3', 'Sami Rahman', 'M', '1980', '', '', 'Karim Rahman', 'Nasreen Rahman', 'Lina Hossain', '']);
     expect(families[1]).toEqual(['F1', 'Karim Rahman', 'Nasreen Rahman', '1976', 'Sami Rahman']);
     const t = treeClip('tree', g);
     const y = (n: string) => t.clip.page.boxes.find(b => b.text.startsWith(n))!.y;

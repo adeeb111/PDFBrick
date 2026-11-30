@@ -73,12 +73,15 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   const icc = ctxp.flateStream(srgbIcc(), { N: 3 });
   const intent = ctxp.obj({ Type: 'OutputIntent', S: 'GTS_PDFA1', OutputConditionIdentifier: PDFString.of('sRGB'), Info: PDFString.of('sRGB IEC61966-2.1'), DestOutputProfile: ctxp.register(icc) });
   doc.catalog.set(PDFName.of('OutputIntents'), ctxp.obj([ctxp.register(intent)]));
-  const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z');
+  // the document keeps when it was first made; only the change date is now (both written the same in the properties
+  // and the XMP, as PDF/A requires)
+  const nowD = new Date(), made = doc.getCreationDate() ?? nowD, now = iso(nowD), created = iso(made);
   const esc = (s: string) => s.replace(/[<&>]/g, c => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]!));
-  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(title)}</rdf:li></rdf:Alt></dc:title><xmp:CreateDate>${now}</xmp:CreateDate><xmp:ModifyDate>${now}</xmp:ModifyDate><xmp:CreatorTool>PDFBrick</xmp:CreatorTool><pdf:Producer>PDFBrick</pdf:Producer></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(title)}</rdf:li></rdf:Alt></dc:title><xmp:CreateDate>${created}</xmp:CreateDate><xmp:ModifyDate>${now}</xmp:ModifyDate><xmp:CreatorTool>PDFBrick</xmp:CreatorTool><pdf:Producer>PDFBrick</pdf:Producer></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
   const meta = ctxp.stream(new TextEncoder().encode(xmp), { Type: 'Metadata', Subtype: 'XML' });
   doc.catalog.set(PDFName.of('Metadata'), ctxp.register(meta));
-  doc.setTitle(title); doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick'); doc.setModificationDate(new Date());
+  doc.setTitle(title); doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick'); doc.setCreationDate(made); doc.setModificationDate(nowD);
   if (!ctxp.trailerInfo.ID) { const r = crypto.getRandomValues(new Uint8Array(16)); const h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join('')); ctxp.trailerInfo.ID = ctxp.obj([h, h]); }
   const problems = pdfaProblems(doc);
   return { out: await doc.save({ useObjectStreams: false }), problems };

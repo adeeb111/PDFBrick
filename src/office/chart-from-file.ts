@@ -5,8 +5,11 @@ import { chartSvg, chartData, chartPng, type ChartType } from './chart';
 import { Calc, show, cellFmt, addr, parseRef } from './formula';
 import { newSheet, key, used, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
+import { readNumber } from '../paper/table';
 
-const numOf = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+// numbers as people write them: 1,234.5, 1.234,5 and 1,5 (decimal comma), with a currency sign or a % (charted in
+// percent points: 12% is 12)
+const numOf = (v: string) => { const t = v.trim().replace(/\s*%$/, ''); if (!t) return null; const n = readNumber(t); return n ? n.v : null; };
 
 export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
   return new Promise(resolve => {
@@ -41,7 +44,8 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
   const W = 560, H = 320;
 
   const cells = (): string[][] | null => {
-    const [a, b] = range.split(':').map(x => parseRef(x.trim()));
+    // one cell (B2) is a range of one
+    const [p, q] = range.split(':'), a = parseRef(p.trim()), b = parseRef((q ?? p).trim());
     if (!a || !b) return null;
     const out: string[][] = [];
     for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r) && out.length < 500; r++) {

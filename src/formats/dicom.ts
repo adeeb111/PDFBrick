@@ -108,7 +108,9 @@ export function dicomPixels(im: DicomImage, frame = 0, center = im.center, width
   const lo = center - width / 2, k = 255 / Math.max(1e-9, width);
   for (let i = 0; i < w * h; i++) {
     if (spp >= 3) {
-      for (let c = 0; c < 3; c++) out[i * 4 + c] = im.data[base + (im.planar ? c * w * h + i : i * spp + c)];
+      // 8-bit colour is shown as it is; deeper colour goes through the scale and window as grey does (instead of
+      // turning white)
+      for (let c = 0; c < 3; c++) { const raw = im.data[base + (im.planar ? c * w * h + i : i * spp + c)]; out[i * 4 + c] = im.bits <= 8 ? raw : (raw * im.slope + im.intercept - lo) * k; }
     } else {
       let v = (im.data[base + i] * im.slope + im.intercept - lo) * k;
       if (im.mono1) v = 255 - v;

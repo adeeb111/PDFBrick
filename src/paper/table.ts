@@ -58,6 +58,8 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   if (/^0\d+$/.test(s)) return null;
   // 1.234,56 (decimal comma) against 1,234.56
   if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s) || /^\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  // 1.234.567: dots grouping thousands, twice or more (one dot, 1.234, stays a decimal and is flagged)
+  else if (/^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '');
   // 1,234.56, and the Indian lakh grouping 1,23,456.78
   else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(s) || /^\d+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
   else if (/^\.\d+$/.test(s)) { /* .50 */ }

@@ -28,6 +28,8 @@ async function pdfUnits(path: string, bytes: Uint8Array): Promise<Unit[]> {
   try {
     const l = await renderer.sync(id, 1, bytes), out: Unit[] = [];
     for (let i = 0; i < Math.min(l.doc.pages.length, 1000); i++) { const t = await renderer.pageText(id, i); if (t.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: t.replace(/\s+/g, ' ').slice(0, 20_000) }); }
+    // a longer PDF is indexed to page 1000, and that is said where it is found
+    if (l.doc.pages.length > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${l.doc.pages.length} pages are in the index.` });
     return out;
   } finally { await renderer.close(id); }
 }
@@ -65,15 +67,16 @@ async function find(q: string, regex: boolean, matchCase: boolean) {
   try { re = regex ? new RegExp(q, matchCase ? 'g' : 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi'); }
   catch { throw new Error('That pattern is not valid.'); }
   const out: { e: Entry; hits: { u: Unit; at: number; len: number }[] }[] = [];
-  let total = 0;
+  let total = 0, more = 0, stopped = false;
   for (const e of await all()) {
     const hits: { u: Unit; at: number; len: number }[] = [];
-    for (const u of e.units) { re.lastIndex = 0; const m = re.exec(u.text); if (m) { hits.push({ u, at: m.index, len: m[0].length }); if (hits.length >= 5) break; } }
+    // up to 5 places per file are shown; the rest are counted (several on one page count as more)
+    for (const u of e.units) { re.lastIndex = 0; const ms = [...u.text.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))].filter(m => m[0]); if (!ms.length) continue; if (hits.length < 5) hits.push({ u, at: ms[0].index ?? 0, len: ms[0][0].length }); more += ms.length - (hits.at(-1)?.u === u ? 1 : 0); }
     re.lastIndex = 0;
     if (re.test(e.name)) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: 0, len: 0 });
-    if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) break; }
+    if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) { stopped = true; break; } }
   }
-  return out;
+  return Object.assign(out, { more, stopped });
 }
 
 const snippet = (t: string, at: number, len: number) => {
@@ -133,7 +136,8 @@ export async function openFolderSearch() {
     if (!q.value.trim()) { box.innerHTML = ''; return; }
     try {
       const res = await find(q.value, p.querySelector<HTMLInputElement>('[data-o="regex"]')!.checked, p.querySelector<HTMLInputElement>('[data-o="case"]')!.checked);
-      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}` : 'Not found in the indexed folders.');
+      // what is not shown is said: more places in the files listed, or the search stopping at 400
+      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}${res.more ? `; ${res.more} more place${res.more === 1 ? '' : 's'} in them not shown (open a file to see all)` : ''}${res.stopped ? '; stopped at 400 places, so some files are not listed: search for something narrower' : ''}` : 'Not found in the indexed folders.');
       box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(e.path)}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(h.u.where)}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
     } catch (err) { status((err as Error).message); }
   };

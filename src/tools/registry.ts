@@ -97,5 +97,17 @@ export const visible = (t: ToolDef) => !t.pack || (state.prefs as unknown as Rec
 export function findTools(query: string): ToolDef[] {
   const q = query.trim().toLowerCase();
   if (!q) return TOOLS.filter(visible);
-  return TOOLS.filter(visible).filter(x => [x.label, ...x.keywords].some(s => s.toLowerCase().includes(q)));
+  // best first: the name starting with what was typed, then a word of the name, then anywhere in the name, then a
+  // keyword, the tool's id or its group; ties keep the registry's order
+  const score = (x: ToolDef) => {
+    const l = x.label.toLowerCase();
+    if (l.startsWith(q)) return 0;
+    if (l.split(/[\s/-]+/).some(w => w.startsWith(q))) return 1;
+    if (l.includes(q)) return 2;
+    if (x.keywords.some(k => k.toLowerCase().startsWith(q))) return 3;
+    if (x.keywords.some(k => k.toLowerCase().includes(q))) return 4;
+    if (x.id.includes(q) || x.group.includes(q)) return 5;
+    return -1;
+  };
+  return TOOLS.filter(visible).map(x => ({ x, s: score(x) })).filter(r => r.s >= 0).sort((a, b) => a.s - b.s).map(r => r.x);
 }

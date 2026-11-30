@@ -66,7 +66,9 @@ export function parsePages(s: string, total: number): number[] {
   const t = s.trim();
   if (!t) return Array.from({ length: total }, (_, i) => i);
   const out = new Set<number>();
-  for (const part of t.split(/[,;\s]+/).filter(Boolean)) {
+  // "1 - 3" is a range like "1-3" (spaces round the dash are closed up first)
+  for (const part of t.replace(/\s*-\s*/g, '-').split(/[,;\s]+/).filter(Boolean)) {
+    if (part === '-') throw new Error('"-" needs a page on at least one side, like 3-5 or 3-.');
     const m = /^(\d*)\s*-\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
     if (!m) throw new Error(`"${part}" is not a page or range.`);
     const a = Number(m[1] || 1), b = m[2] === undefined ? a : Number(m[2] || total);

@@ -95,7 +95,9 @@ describe('Mail', () => {
     expect(list.map(m => m.subject)).toEqual(['First', 'Re: First']);
     expect(list[0].text).toContain('\nFrom the archive');
     expect(list[1].text).toContain('café');
-    expect(mailRows(list)[1]).toEqual(['2026-11-02 14:30', 'Alex Example <alex@example.com>', 'Sam Sample <sam@example.org>', 'First', '']);
+    // the sheet shows local time, as the mail document does
+    const d = new Date('2026-11-02T14:30:00Z'), local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    expect(mailRows(list)[1]).toEqual([local, 'Alex Example <alex@example.com>', 'Sam Sample <sam@example.org>', 'First', '']);
   });
 });
 

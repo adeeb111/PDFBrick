@@ -56,7 +56,7 @@ export async function textToPdf(name: string, text: string): Promise<Uint8Array>
   const draw = await (western(text) && western(name) ? standardWriter(d) : shapedWriter(d));
   for (let p = 0; p < pages; p++) {
     const pg = d.addPage([W, H]);
-    if (western(name)) pg.drawText(name.slice(0, 90), { x: M, y: H - M, size: 10, font: bold, color: ink });
+    if (western(name)) pg.drawText([...name].slice(0, 90).join(''), { x: M, y: H - M, size: 10, font: bold, color: ink });
     else draw(pg, [...name].slice(0, 90).join(''), M, H - M, 10);
     lines.slice(p * per, (p + 1) * per).forEach((l, i) => l && draw(pg, l, M, H - M - 24 - i * lh, size));
     pg.drawText(`${p + 1} / ${pages}`, { x: W - M - 40, y: M / 2, size: 8, font: bold, color: rgb(0.36, 0.38, 0.44) });
