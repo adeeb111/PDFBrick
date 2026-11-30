@@ -11,6 +11,8 @@ export interface Prefs {
   openPdf: 'read' | 'edit';
   /** After a file opens, a strip with the next things people usually do with that kind of file. */
   suggestions: 'on' | 'off';
+  /** Undo history at the usual size, or half for a PC short of memory. */
+  undoMemory: 'normal' | 'low';
   /** Packs: tools for one kind of work, shown only to people who turn them on. The core is the same for everyone. */
   packNetwork: 'on' | 'off';
   packDev: 'on' | 'off';
@@ -25,7 +27,7 @@ export interface Prefs {
 }
 
 const KEY = 'pdfbrick.prefs.v1';
-export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', openPdf: 'read', suggestions: 'on', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
+export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
 
 export function loadPrefs(): Prefs {
   try {
@@ -44,6 +46,7 @@ const coarse = window.matchMedia?.('(pointer: coarse)');
 
 export function applyPrefs(p: Prefs) {
   const root = document.documentElement;
+  void import('../app/state').then(s => s.controller.setLowMemory(p.undoMemory === 'low'));
   const dark = p.theme === 'dark' || (p.theme === 'system' && !!media?.matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.accent = p.accent;

@@ -682,6 +682,15 @@ body { touch-action: pan-x pan-y; }
 .packs { display: flex; flex-direction: column; gap: 10px; }
 .pack { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .pack .seg { flex: none; width: 140px; }
+.kept { display: flex; flex-direction: column; gap: 10px; }
+.kept .pack > .secondary { flex: none; }
+.settings .langs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.settings .langs .chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.86em; background: var(--surface); }
+.settings table.keys { border-collapse: collapse; margin: 4px 0 16px; width: 100%; max-width: 560px; }
+.settings table.keys td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.settings table.keys td:first-child { width: 42%; white-space: nowrap; }
+.settings kbd { font: 12px var(--font, inherit); padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); }
+.about-line { flex-wrap: wrap; }
 /* Draw ▸ Device: TopoDraw's icons in groups */
 .devmenu { width: 460px; max-height: min(70vh, 560px); overflow-y: auto; padding: 8px 10px; }
 .devgrp { margin: 8px 2px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }

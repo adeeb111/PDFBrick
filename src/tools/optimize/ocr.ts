@@ -1,4 +1,5 @@
 import { PDFDocument } from 'pdf-lib';
+import { langFields, langOf } from './ocr-langs';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
@@ -9,7 +10,7 @@ import type { Renderer } from '../../engine/pdfium';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('Make searchable (OCR)', [
-    { k: 'select', id: 'lang', label: 'Language of the text', value: 'eng', options: [['eng', 'English'], ['ben', 'Bengali'], ['eng+ben', 'English and Bengali']] },
+    ...langFields(),
     { k: 'check', id: 'skip', label: 'Skip pages that already have any text', value: true },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total: rev.pageCount },
     { k: 'note', text: 'Runs on this computer; nothing is uploaded. About 2–6 seconds a page.' },
@@ -19,7 +20,7 @@ export async function run(ctx: ToolContext) {
   const { progress, Cancelled } = await import('../../app/progress');
   const pg = progress('Reading pages…');
   let found: Words;
-  try { found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, !!v.skip, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 30, pg.signal); }
+  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, !!v.skip, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 30, pg.signal); }
   catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. Nothing was changed.'); return; } throw e; }
   pg.done();
   const n = [...found.values()].reduce((a, w) => a + w.length, 0);

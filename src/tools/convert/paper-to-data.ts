@@ -2,6 +2,7 @@
 // this computer. Values the reader was unsure of are filled amber and listed on a "Check these" sheet with the reason;
 // a receipt's items are added up with formulas next to the printed total.
 import type { ToolContext } from '../types';
+import { langFields, langOf } from '../optimize/ocr-langs';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { recognise } from '../optimize/ocr';
@@ -12,7 +13,7 @@ export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('Paper to Data', [
     { k: 'pages', id: 'pages', label: 'Pages', value: String(ctx.currentPage + 1), total: rev.pageCount },
-    { k: 'select', id: 'lang', label: 'Language of the text', value: 'eng', options: [['eng', 'English'], ['ben', 'Bengali'], ['eng+ben', 'English and Bengali']] },
+    ...langFields(),
     { k: 'note', text: 'Reads receipts, statements and printed tables into a sheet. Anything the reader is unsure of is marked for you to check. Nothing is uploaded.' },
   ], 'Read into a sheet');
   if (!v) return;
@@ -22,7 +23,7 @@ export async function run(ctx: ToolContext) {
   const pg = progress('Reading the paper…');
   let found: Awaited<ReturnType<typeof recognise>>;
   // words the reader is under 10% sure of are noise and left out; the unsure ones above that come in amber
-  try { found = await recognise(ctx.renderer, rev.bytes, String(v.lang), pages, false, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 10, pg.signal); }
+  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, false, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 10, pg.signal); }
   catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. No sheet was made.'); return; } throw e; }
   pg.done();
   const read = [...found].map(([page, words]) => ({ page, t: readPaper(words) })).filter(x => x.t.rows.length);

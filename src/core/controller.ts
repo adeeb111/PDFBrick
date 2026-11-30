@@ -102,6 +102,15 @@ export class DocumentController {
     for (const fn of this.listeners) fn(e);
   }
 
+  /** Low memory: undo history kept to half the usual budgets (Settings ▸ Performance). */
+  setLowMemory(low: boolean) {
+    const per = DEFAULT_LIMITS.maxRevisionBytes, all = DEFAULT_LIMITS.maxTotalBytes ?? per * 3;
+    this.limits = { ...this.limits, maxRevisionBytes: low ? per / 2 : per, maxTotalBytes: low ? all / 2 : all };
+    for (const d of this.docs.values()) this.trim(d);
+  }
+  /** Bytes the open documents and their undo history take. */
+  memoryUsed() { let n = 0; for (const d of this.docs.values()) for (const r of d.revisions) n += r.bytes.byteLength; return n; }
+
   list(): OpenDocument[] {
     return [...this.docs.values()];
   }
