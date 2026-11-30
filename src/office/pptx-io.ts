@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, EMU, XML, zip, coreProps } from '../rebuild/ooxml';
-import { bbOf, uid, emptyPage, type DPage, type DFrame } from '../draw/model';
+import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox } from '../draw/model';
 import { linkRoute } from '../draw/display';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
@@ -16,7 +16,7 @@ const hex6 = (c?: string) => (c ?? '').replace('#', '').toUpperCase().slice(0, 6
 const rgbHex = (c: string) => { const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c); return m ? [m[1], m[2], m[3]].map(v => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase() : /^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).toUpperCase() : ''; };
 
 /** HTML paragraphs → DrawingML paragraphs. */
-function htmlParas(html: string): string {
+function htmlParas(html: string, tables?: { el: HTMLTableElement; before: number }[]): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const paras: string[] = [];
   const runs = (node: Node, st: { b?: boolean; i?: boolean; u?: boolean; size?: number; color?: string; font?: string }): string => {
@@ -34,6 +34,7 @@ function htmlParas(html: string): string {
     for (const el of parent.children) {
       const t = el.tagName;
       if (t === 'UL' || t === 'OL') { walk(el, t === 'UL' ? '•' : '1'); continue; }
+      if (t === 'TABLE' && tables) { tables.push({ el: el as HTMLTableElement, before: paras.length }); continue; }
       if (t === 'TABLE') { for (const r of (el as HTMLTableElement).rows) paras.push(`<a:p>${runs({ childNodes: [document.createTextNode([...r.cells].map(c => c.textContent?.trim()).join('   '))] } as unknown as Node, {})}</a:p>`); continue; }
       const s = (el as HTMLElement).style, algn = { center: 'ctr', right: 'r', justify: 'just' }[s.textAlign as string];
       const bu = t === 'LI' ? (bullet === '•' ? '<a:buChar char="•"/>' : '<a:buAutoNum type="arabicPeriod"/>') : '<a:buNone/>';
@@ -41,7 +42,39 @@ function htmlParas(html: string): string {
     }
   };
   walk(d.body);
+  if (tables && !paras.length) return '';
   return paras.join('') || '<a:p><a:endParaRPr lang="en-US"/></a:p>';
+}
+
+const LINE = 'w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill>';
+/** An HTML table → a real PowerPoint table, keeping each cell's bold, text colour and fill. */
+function htmlTable(t: HTMLTableElement, w: number): { xml: string; h: number } {
+  const rows = [...t.rows]; let n = 0;
+  for (const r of rows) n = Math.max(n, [...r.cells].reduce((a, c) => a + Math.max(1, c.colSpan), 0));
+  n = Math.max(1, n);
+  // column widths from the first row (px or %), the rest shared equally
+  const want: (number | null)[] = Array(n).fill(null); let col = 0;
+  for (const c of rows[0]?.cells ?? []) { const sw = c.style.width, v = parseFloat(sw); if (c.colSpan === 1 && v > 0) want[col] = sw.endsWith('%') ? w * v / 100 : v; col += Math.max(1, c.colSpan); }
+  const fixed = want.reduce<number>((a, v) => a + (v ?? 0), 0), free = want.filter(v => v === null).length;
+  const scale = fixed > w ? w / fixed : 1, rest = free ? Math.max(0, w - fixed * scale) / free : 0;
+  const cols = want.map(v => v === null ? rest : v * scale);
+  const rh = 22;
+  const body = rows.map(r => {
+    let cells = '';
+    for (const c of r.cells) {
+      const span = Math.max(1, c.colSpan), bold = c.tagName === 'TH' || parseInt(c.style.fontWeight) >= 600, colr = rgbHex(c.style.color), fill = rgbHex(c.style.backgroundColor);
+      const inner = c.querySelector('p,ul,ol,h1,h2,h3,div') ? c.innerHTML : `<p>${c.innerHTML}</p>`;
+      const al = { center: 'ctr', right: 'r' }[c.style.textAlign as string];
+      let paras = htmlParas(inner);
+      if (bold) paras = paras.replace(/ b="0"/g, ' b="1"');
+      if (colr) paras = paras.replace(/<a:rPr([^>]*)>(?!<a:solidFill>)/g, `<a:rPr$1><a:solidFill><a:srgbClr val="${colr}"/></a:solidFill>`);
+      if (al) paras = paras.replace(/<a:pPr(?![^>]*algn)/g, `<a:pPr algn="${al}"`);
+      cells += `<a:tc${span > 1 ? ` gridSpan="${span}"` : ''}${c.rowSpan > 1 ? ` rowSpan="${c.rowSpan}"` : ''}><a:txBody><a:bodyPr/><a:lstStyle/>${paras}</a:txBody><a:tcPr><a:lnL ${LINE}</a:lnL><a:lnR ${LINE}</a:lnR><a:lnT ${LINE}</a:lnT><a:lnB ${LINE}</a:lnB>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : '<a:noFill/>'}</a:tcPr></a:tc>`;
+      for (let k = 1; k < span; k++) cells += '<a:tc hMerge="1"><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc>';
+    }
+    return `<a:tr h="${EMU(rh)}">${cells}</a:tr>`;
+  }).join('');
+  return { xml: `<a:tbl><a:tblPr/><a:tblGrid>${cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${body}</a:tbl>`, h: rh * rows.length };
 }
 
 export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, title: string, backgrounds: (Uint8Array | null)[] = []): Uint8Array {
@@ -63,8 +96,12 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     for (const c of p.covers) sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Cover"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(c.x, c.y, c.w, c.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${hex6(c.fill)}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
     for (const im of p.pics) sp += pic(im.src, im.x, im.y, im.w, im.h);
     for (const b of p.boxes) {
-      const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'box' ? 'roundRect' : 'roundRect';
-      sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="${x(b.text || 'Shape')}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${hex6(b.fill ?? '#FFFFFF')}"/></a:solidFill><a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr anchor="ctr" lIns="45720" rIns="45720"/><a:lstStyle/>${(b.text || ' ').split('\n').map(l => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * 100)}" b="1"><a:solidFill><a:srgbClr val="16181D"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`;
+      const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'diamond' ? 'diamond' : b.shape === 'slant' ? 'parallelogram' : 'roundRect';
+      // a box that jumps to a page jumps to that slide in PowerPoint too
+      const go = typeof b.go === 'number' && b.go >= 1 && b.go <= pages.length ? `rIdGo${id}` : '';
+      if (go) rels.push(`<Relationship Id="${go}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${b.go}.xml"/>`);
+      const lines = [...(b.text || ' ').split('\n'), ...Object.entries(b.props ?? {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)];
+      sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}"/></a:solidFill>` : '<a:noFill/>'}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr anchor="ctr" lIns="45720" rIns="45720"/><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="16181D"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`;
     }
     for (const l of p.links) {
       const r = linkRoute(p, l); if (!r || r.pts.length < 2) continue;
@@ -74,7 +111,18 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
         sp += `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${id++}" name="Line"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}><a:off x="${EMU(Math.min(a.x, z.x))}" y="${EMU(Math.min(a.y, z.y))}"/><a:ext cx="${EMU(Math.abs(z.x - a.x))}" cy="${EMU(Math.abs(z.y - a.y))}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="${EMU(l.width ?? 1.5)}"><a:solidFill><a:srgbClr val="${hex6(l.color ?? '#16181D')}"/></a:solidFill>${l.dash ? `<a:prstDash val="${l.dash === 'dot' ? 'sysDot' : 'dash'}"/>` : ''}${last && (l.arrow === 'to' || l.arrow === 'both') ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></p:spPr></p:cxnSp>`;
       }
     }
-    const frame = (f: DFrame) => `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${htmlParas(f.html)}</p:txBody></p:sp>`;
+    const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
+    // a table inside a text frame goes out as a real PowerPoint table, below whatever text comes before it
+    const frame = (f: DFrame) => {
+      const tables: { el: HTMLTableElement; before: number }[] = [], paras = htmlParas(f.html, tables);
+      if (!tables.length) return textFrame(f, paras);
+      let out = paras ? textFrame(f, paras) : '';
+      for (const t of tables) {
+        const { xml, h } = htmlTable(t.el, f.w), y = f.y + t.before * 16;
+        out += `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id++}" name="Table"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(f.x)}" y="${EMU(y)}"/><a:ext cx="${EMU(f.w)}" cy="${EMU(h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">${xml}</a:graphicData></a:graphic></p:graphicFrame>`;
+      }
+      return out;
+    };
     for (const f of p.frames) sp += frame(f);
     for (const t of p.texts) sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(t.x, t.y - (t.size ?? 12), Math.max(40, t.text.length * (t.size ?? 12) * 0.6), (t.size ?? 12) * 1.4 * t.text.split('\n').length)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/>${t.text.split('\n').map(l => `<a:p><a:r><a:rPr lang="en-US" sz="${Math.round((t.size ?? 12) * 100)}"${t.b ? ' b="1"' : ''}><a:solidFill><a:srgbClr val="${hex6(t.color)}"/></a:solidFill>${t.mono ? '<a:latin typeface="Consolas"/>' : ''}</a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`;
     for (const tb of p.tables) {
@@ -122,6 +170,14 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   const pres = xml('ppt/presentation.xml'), prels = xml('ppt/_rels/presentation.xml.rels');
   const sz = pres.getElementsByTagName('p:sldSz')[0] ?? [...pres.getElementsByTagName('*')].find(e => e.localName === 'sldSz');
   const size = { w: Number(sz?.getAttribute('cx') ?? 12192000) / 12700, h: Number(sz?.getAttribute('cy') ?? 6858000) / 12700 };
+  // the theme's colours, so text, fills and lines in scheme colours (accent1, dark 1…) keep them
+  const themePath = Object.keys(z).find(k => /^ppt\/theme\/theme\d+\.xml$/.test(k));
+  scheme = new Map();
+  if (themePath) for (const e of parseSafeXml(read(themePath)).getElementsByTagName('*')) {
+    if (!['dk1', 'lt1', 'dk2', 'lt2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'].includes(e.localName)) continue;
+    const c = byLocal(e, 'srgbClr')[0]?.getAttribute('val') ?? byLocal(e, 'sysClr')[0]?.getAttribute('lastClr');
+    if (c) scheme.set(e.localName, c);
+  }
   const relMap = (doc: Document) => new Map([...doc.getElementsByTagName('Relationship')].map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
   const pr = relMap(prels);
   const ids = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId').map(e => e.getAttributeNS(R, 'id') || e.getAttribute('r:id'));
@@ -140,7 +196,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const page = emptyPage();
     const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; if (!d || !/\.(png|jpe?g)$/i.test(p)) return null; let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${/png$/i.test(p) ? 'png' : 'jpeg'};base64,${btoa(b)}`; };
     const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
-    const color = (el: Element | null) => { const c = el ? first(el, 'srgbClr') : null; return c ? `#${c.getAttribute('val')}` : undefined; };
+    const color = (el: Element | null) => { const v = el ? colourOf(el) : null; return v ? `#${v}` : undefined; };
     // background colour
     const bgFill = [...s.getElementsByTagName('*')].find(e => e.localName === 'bgPr');
     const bgc = bgFill ? color(bgFill) : undefined;
@@ -175,7 +231,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           const fill = spPr ? [...spPr.children].find(c => c.localName === 'solidFill') : null, line = spPr ? [...spPr.children].find(c => c.localName === 'ln') : null;
           const bgColor = fill ? color(fill) : undefined, lineColor = line && !first(line, 'noFill') ? color(line) : undefined;
           const tb = [...el.children].find(c => c.localName === 'txBody');
-          const html = tb ? txHtml(tb) : '';
+          // a title placeholder with no size of its own is a title size, not body text
+          const ph = byLocal(el, 'ph')[0]?.getAttribute('type') ?? '';
+          const html = tb ? txHtml(tb, /title/i.test(ph) ? (ph === 'subTitle' ? 24 : 36) : 18) : '';
           const geom = spPr ? first(spPr, 'prstGeom')?.getAttribute('prst') : null;
           // a freeform outline with no text (ink drawn here, or a scribble): its points come back as ink
           const cust = spPr ? first(spPr, 'custGeom') : null;
@@ -185,8 +243,15 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             const pts = path ? [...byLocal(path, 'pt')].map(q => [px + (pw ? Number(q.getAttribute('x')) / pw * W : 0), py + (ph ? Number(q.getAttribute('y')) / ph * H : 0), lw] as [number, number, number]) : [];
             if (pts.length >= 2 && (lineColor || !bgColor)) { page.ink.push({ id: uid('K:'), col: lineColor ?? '#16181D', kind: head && head !== 'none' ? 'arrow' : 'pen', pts }); continue; }
           }
+          // a shape (ellipse, diamond, parallelogram, others as a box) with a short text stays a shape with that text
+          const plain = html.replace(/<br>/g, '\n').replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n+$/, '').trim();
+          const shapeOfGeom = (g: string | null | undefined): DBox['shape'] => g === 'ellipse' ? 'circle' : g === 'diamond' ? 'diamond' : g === 'parallelogram' ? 'slant' : 'box';
+          if (geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html)) {
+            page.boxes.push({ id: uid('DB:'), text: plain, shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
+            continue;
+          }
           if (geom === 'ellipse' && !html.replace(/<[^>]+>/g, '').trim()) { page.boxes.push({ id: uid('DB:'), text: '', shape: 'circle', x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor, fill: bgColor ?? '#FFFFFF' }); continue; }
-          if (bgColor && geom && geom !== 'rect' && !html.replace(/<[^>]+>/g, '').trim()) { page.boxes.push({ id: uid('DB:'), text: '', shape: 'box', x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor, fill: bgColor }); continue; }
+          if (bgColor && geom && geom !== 'rect' && !html.replace(/<[^>]+>/g, '').trim()) { page.boxes.push({ id: uid('DB:'), text: '', shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor, fill: bgColor }); continue; }
           // an outline with no fill and no text (a frame around something): drawn as its outline, not dropped
           if (!bgColor && lineColor && !html.replace(/<[^>]+>/g, '').trim() && (!geom || geom === 'rect' || geom === 'roundRect')) {
             const w = Math.max(0.5, Number(line?.getAttribute('w') ?? 12700) / 12700);
@@ -211,7 +276,17 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   return { size, slides, missing };
 }
 
-function txHtml(tb: Element): string {
+/** The theme's colours of the presentation being read (set by pptxToSlides). */
+let scheme = new Map<string, string>();
+/** A colour as RRGGBB: written out, a system colour, or one of the theme's (tx1 is dark 1, bg1 light 1). */
+function colourOf(el: Element): string | null {
+  const rgb = byLocal(el, 'srgbClr')[0]?.getAttribute('val'); if (rgb) return rgb;
+  const sys = byLocal(el, 'sysClr')[0]?.getAttribute('lastClr'); if (sys) return sys;
+  const sc = byLocal(el, 'schemeClr')[0]?.getAttribute('val'); if (!sc) return null;
+  return scheme.get(({ tx1: 'dk1', tx2: 'dk2', bg1: 'lt1', bg2: 'lt2' } as Record<string, string>)[sc] ?? sc) ?? null;
+}
+
+function txHtml(tb: Element, defaultSize = 18): string {
   const out: string[] = [];
   for (const p of byLocal(tb, 'p')) {
     const ppr = byLocal(p, 'pPr')[0];
@@ -226,13 +301,13 @@ function txHtml(tb: Element): string {
       if (rpr?.getAttribute('b') === '1') st.push('font-weight:700');
       if (rpr?.getAttribute('i') === '1') st.push('font-style:italic');
       if (rpr?.getAttribute('u') && rpr.getAttribute('u') !== 'none') st.push('text-decoration-line:underline');
-      const col = (rpr ? byLocal(rpr, 'srgbClr')[0] : undefined)?.getAttribute('val'); if (col) st.push(`color:#${col}`);
+      const col = rpr ? colourOf(rpr) : null; if (col) st.push(`color:#${col}`);
       const font = (rpr ? byLocal(rpr, 'latin')[0] : undefined)?.getAttribute('typeface'); if (font && !font.startsWith('+')) st.push(`font-family:${cssStack(font)}`);
       const e = t.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]!));
       inner += st.length ? `<span style="${st.join(';')}">${e}</span>` : e;
     }
     const end = byLocal(p, 'endParaRPr')[0]?.getAttribute('sz');
-    const style = `margin:0;line-height:1.1;${end && !inner ? `font-size:${Number(end) / 100}px;` : 'font-size:18px;'}${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : ''}`;
+    const style = `margin:0;line-height:1.1;${end && !inner ? `font-size:${Number(end) / 100}px;` : `font-size:${defaultSize}px;`}${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : ''}`;
     // numbered (1., a., i.) or bulleted; consecutive items of one kind make one list
     const auto = bullet?.localName === 'buAutoNum' ? bullet.getAttribute('type') ?? 'arabicPeriod' : null;
     const kind = !bullet ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}` : 'ul';

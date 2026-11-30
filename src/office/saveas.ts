@@ -18,9 +18,9 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!okToSave(id, controller.get(id).name)) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
-    const { htmlToDocx } = await import('./docx-io');
+    const { htmlToDocx, picturesForWord } = await import('./docx-io');
     const [w, h] = flowSize(flow.flow);
-    download(`${base()}.docx`, htmlToDocx(flow.html, { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    download(`${base()}.docx`, htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     toast('Word file saved to your downloads.');
     return;
   }

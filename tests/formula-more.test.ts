@@ -20,3 +20,13 @@ describe('formulas, as Excel works them out', () => {
     expect(c.value('S', 1, 0)).toBe(45293);
   });
 });
+
+describe('formula review fixes', () => {
+  it('reads whole columns and rows, and error values kept from Excel', () => {
+    const cells: Record<string, string> = { '0,0': '1', '1,0': '2', '2,0': '3', '1,1': '5', '0,2': '=SUM(A:A)', '3,0': '=SUM(2:2)', '4,1': '#DIV/0!', '5,1': '=B5+1' };
+    const calc = new Calc({ raw: (_s, r, c) => cells[`${r},${c}`] ?? '', sheets: () => ['S'], extent: () => ({ rows: 6, cols: 3 }) });
+    expect(calc.value('S', 0, 2)).toBe(13); // 1+2+3 plus A4's 7
+    expect(calc.value('S', 3, 0)).toBe(7);
+    expect(String(calc.value('S', 5, 1))).toBe('#DIV/0!');
+  });
+});

@@ -39,7 +39,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
   const undo: string[] = [], redo: string[] = [];
   const sheet = () => book[cur];
-  const calc = new Calc({ raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text' });
   const snap = () => JSON.stringify(book.map(s => ({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] })));
   const restore = (j: string) => { book = (JSON.parse(j) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }[]).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
   const commit = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true; };
@@ -463,7 +463,7 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
   else { const text = decodeText(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
-  const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   return sheetsToPdf(book, calc);
 }
 

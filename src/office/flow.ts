@@ -31,7 +31,10 @@ const bottom = (p: Prim) => (p.t === 'run' ? p.y + p.size * 0.3 : p.t === 'rect'
 export function paginate(prims: Prim[], start: number, contentH: number): Prim[][] {
   const forced = prims.filter(p => p.id === '__break').map(p => (p as { y: number }).y).sort((a, b) => a - b);
   prims = prims.filter(p => p.id !== '__break');
-  const lines = prims.filter(p => p.t === 'run').map(p => ({ t: top(p), b: bottom(p) })).sort((a, b) => a.t - b.t);
+  // a picture taller than a page is shrunk to fit one (it cannot be split), and pictures count as lines: a page
+  // ends before a picture that does not fit on it, rather than cutting the picture off
+  prims = prims.map(p => (p.t === 'image' && p.h > contentH ? { ...p, w: p.w * (contentH / p.h), h: contentH } : p));
+  const lines = prims.filter(p => p.t === 'run' || p.t === 'image').map(p => ({ t: top(p), b: bottom(p) })).sort((a, b) => a.t - b.t);
   const end = Math.max(start, ...prims.map(bottom));
   const breaks = [start];
   while (breaks[breaks.length - 1] + contentH < end - 0.5 || forced.some(y => y > breaks[breaks.length - 1] + 1 && y < end)) {

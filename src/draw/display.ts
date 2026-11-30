@@ -42,7 +42,8 @@ export function linkRoute(p: DPage, l: DLink): Route | null {
 }
 
 function boxPrims(b: DBox): Prim[] {
-  const stroke = b.color || '#1F5FD6', fill = b.fill ?? '#FFFFFF', sw = 1.5;
+  // fill 'none': a see-through shape (an outline only, as PowerPoint shapes can be)
+  const stroke = b.color || '#1F5FD6', fill = b.fill === 'none' ? null : b.fill ?? '#FFFFFF', sw = 1.5;
   const out: Prim[] = [];
   if (b.icon && GLYPH[b.icon]) {
     // a device: the icon fills the box, its name sits under it (a clear area behind keeps it readable over lines)

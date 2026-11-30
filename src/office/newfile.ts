@@ -101,8 +101,9 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`);
     } else if (/\.json$/i.test(f.name)) {
       const { jsonRows } = await import('./json-table');
-      const { toDelimited } = await import('./sheet-io');
-      await newSpreadsheet({ name: `${base}.csv`, bytes: new TextEncoder().encode(toDelimited(jsonRows((await import('../formats/registry')).decodeText(f.bytes)))) });
+      const { jsonSheet } = await import('./json-table');
+      // straight into a sheet (not through CSV): a long ID stays exact and text starting = stays text
+      (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [jsonSheet(jsonRows((await import('../formats/registry')).decodeText(f.bytes)), base)] });
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
