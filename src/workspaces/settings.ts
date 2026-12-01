@@ -35,6 +35,7 @@ export function mountSettings(el: HTMLElement) {
     if (el.closest('[data-report]')) { void import('../onboard/report').then(m => m.reportProblem()); return; }
     if (el.closest('[data-limits]')) { void import('../onboard/limits').then(m => m.openLimits()); return; }
     if (el.closest('[data-news]')) { void import('../onboard/whatsnew').then(m => m.openNews()); return; }
+    if (el.closest('[data-privacy]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
     if (el.closest('[data-reader]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/lessons').then(m => m.openLessons()); return; }
     if (el.closest('[data-folders]')) { void import('../search/folders').then(m => m.openFolderSearch()); return; }
@@ -113,7 +114,7 @@ function draw() {
         : '<p class="hint">Searching folders on your PC is in the PDFBrick Windows app. Here, Ctrl+F finds words in the files you have open.</p>'}
 
       <h1 class="packs-h" id="set-privacy">Privacy and data</h1>
-      <p class="hint packs-hint">Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.</p>
+      <p class="hint packs-hint">Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared. <button class="linkbtn" data-privacy>Privacy policy</button></p>
       <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${k.name}</p><p class="hint">${k.what}</p></div><button class="secondary press" data-clear="${k.id}">Clear</button></div>`).join('')}</div>
 
       <h1 class="packs-h" id="set-performance">Performance</h1>

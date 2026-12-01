@@ -1522,3 +1522,13 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .viewcard .ri.ri { width: 36px; height: 36px; border-radius: 9px; }
 .viewcard .ri .ico { width: 20px; height: 20px; }
 .viewcard[aria-checked="true"] .ri.ri { background: var(--accent); color: var(--on-accent); }
+.packs-hint .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* the privacy policy in the app: the same icon rows, roomy enough to read */
+.privacydlg { width: min(560px, 94vw); }
+.prlist { list-style: none; margin: 12px 0; padding: 0; }
+.prlist li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+.prlist .ri.ri { width: 36px; height: 36px; border-radius: 9px; }
+.prlist .ri .ico { width: 20px; height: 20px; }
+.prlist .rt b { font-size: 14px; }
+.prlist .rt > span { font-size: 12.5px; line-height: 1.45; }
+.prdate { font-size: 12px; }
