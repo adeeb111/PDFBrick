@@ -86,7 +86,11 @@ export async function readFiles(files: File[]) {
   return out;
 }
 
+/** How many files have been handed to the browser to save: a tool page knows a tool made its files. */
+export let downloads = 0;
+
 export function download(name: string, bytes: Uint8Array, type = 'application/pdf') {
+  downloads++;
   // the Blob takes its own copy of just these bytes, so no extra copy is made first
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
   const a = document.createElement('a');

@@ -62,3 +62,35 @@ Limitation: rotate, remove and reorder pages are blocked while a file has editab
 | Workflow Studio | Chained steps, saved workflows, batch runs, merge step |
 | Secure Export and redaction | Clean copies with a check; verified redaction with read-back test |
 | Phone | Encrypted local link: scan, sign, present remote and laser, draw |
+
+## Next: "Learn how this tool works" on every tool (asked 1 Dec 2026)
+
+Every tool, on its website page, in PDFBrick Web and in the Windows app, gets a **Learn how this tool works** button.
+It opens a short page in the style of AdeeboMeter's Learn section: short lines, real depth, a picture for each step.
+The point is trust: people see exactly what happens to their file, on their own device.
+
+Each page answers, in this order:
+1. **What it does**, in one line.
+2. **How it works, step by step**, with a small diagram per step (the same quiet style as the website's flow picture).
+3. **The method by name**: the algorithm or format rule it uses, and why. Examples:
+   - Compress (`src/tools/optimize/compress.ts`): large pictures are scaled down and re-encoded as JPEG at the chosen
+     quality (lossy: fine detail the eye barely sees is dropped, by the discrete cosine transform), CMYK pictures are
+     left alone so colours do not shift, unused objects are removed, and the file is rewritten with object streams.
+     Text and vector drawing stay exact. Check each claim against the code before it goes on the page.
+   - OCR: Tesseract (an LSTM neural network) reads the page picture; the words are laid on the page as invisible
+     text, so it looks the same but can be searched and copied.
+   - Redact: the text and pictures under each box are removed from the file, not just covered; how to check it.
+   - Protect: AES-256 encryption (PDF 2.0), what the open password and the permissions do and do not stop.
+4. **Where it runs**: in this browser (WebAssembly and JavaScript on your device) or in the Windows app; nothing is
+   sent. A one-line "check it yourself": the file in the source code that does it, which an AI assistant can read.
+5. **What to expect**: typical results (for example how much smaller), and when it will not help.
+
+Build notes: one `LEARN` entry per tool next to `ABOUT` and `QUESTIONS` (a test makes every tool have one), drawn
+with small inline SVG diagrams in the site palette; the same text is shown by the website tool page, the web app and
+the desktop app. Write the 15 everyday tools first (merge, split, compress, PDF to Word, Word to PDF, images to PDF,
+PDF to images, sign, fill in a form, organize, rotate, OCR, protect, unlock, redact), then the rest.
+
+## Next: phone layouts for Write, Sheets and Slides
+
+Draw on a phone now works like draw.io (canvas full screen, floating top bars with Save, tools along the bottom,
+Format and menus as sheets). Write, Sheets and Slides get the same: each with its own five bottom actions.

@@ -78,8 +78,19 @@ export function mountDraw(el: HTMLElement) {
     return;
   }
   el.innerHTML = `
+    <div class="phonetop" aria-label="Drawing">
+      <div class="pt-pill"><button class="iconbtn press" data-ph="back" aria-label="Back">${icons.back}</button><span class="pt-name"></span></div>
+      <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="Undo">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="Redo">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="Save or download"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="All menus">⋯</button></div>
+    </div>
+    <div class="phsave" role="menu" aria-label="Save" hidden>
+      <button role="menuitem" data-ph="save-pdf">${row('pdf', 'Save as PDF', 'Stays editable in PDFBrick')}</button>
+      <button role="menuitem" data-ph="save-png">${row('picture', 'Save as picture', 'PNG, for chat and email')}</button>
+      <button role="menuitem" data-ph="save-svg">${row('picture', 'Save as SVG', 'Sharp at any size')}</button>
+      <button role="menuitem" data-ph="add-pdf">${row('open', 'Draw on a PDF', 'Open a PDF and draw on its pages')}</button>
+    </div>
     <div class="toolbar drawtools" role="toolbar" aria-label="Drawing tools">
-      ${TOOLS.map(t => `<button class="tool press" data-tool="${t.id}" title="${t.label} (${t.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg>${t.label}</button>${t.id === 'router' ? deviceButton() : ''}`).join('')}
+      <button class="tool press phone-only" data-ph="format" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Format</button>
+      ${TOOLS.map(t => t.id === 'router' ? deviceButton() : `<button class="tool press" data-tool="${t.id}" title="${t.label} (${t.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg>${t.label}</button>`).join('')}
       <div class="sep"></div>
       <button class="tool press" data-act="undo" title="Ctrl+Z">${icons.undo}Undo</button>
       <button class="tool press" data-act="redo" title="Ctrl+Y">${icons.redo}Redo</button>
@@ -116,6 +127,30 @@ export function mountDraw(el: HTMLElement) {
     e.preventDefault(); e.stopPropagation();
     root.querySelector<HTMLElement>(`.devscope [data-devall="${at.dataset.devall === '1' ? '' : '1'}"]`)?.click();
   });
+  // the phone layout's own buttons: back, undo, redo, more (the full menus) and Format (the properties as a sheet)
+  root.addEventListener('click', e => {
+    const p = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]')?.dataset.ph; if (!p) return;
+    e.stopPropagation();
+    if (p === 'undo') drawings.undo(docId());
+    if (p === 'redo') drawings.redo(docId());
+    if (p === 'format') { const on = document.body.classList.toggle('ph-format'); root.querySelector('[data-ph="format"]')?.setAttribute('aria-expanded', String(on)); }
+    if (p === 'more') document.body.classList.toggle('ph-chrome');
+    const sheet = root.querySelector<HTMLElement>('.phsave')!;
+    if (p === 'save') { sheet.hidden = !sheet.hidden; return; }
+    sheet.hidden = true;
+    if (p === 'save-pdf') void import('../app/actions').then(m => m.saveActive());
+    if (p === 'save-png') void exportAs('png');
+    if (p === 'save-svg') void exportAs('svg');
+    if (p === 'add-pdf') void import('../app/actions').then(async m => { await m.openFiles(); state.workspace = 'draw'; refresh('chrome', 'workspace', 'status'); });
+    if (p === 'back') {
+      document.body.classList.remove('ph-format', 'ph-chrome');
+      /* came from the website's Draw card: back is the website; otherwise PDFBrick's own start screen */
+      let site = false; try { site = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
+      if (site) location.href = new URL('../', location.href).href;
+      else document.querySelector<HTMLElement>('.hometab')?.click();
+    }
+  }, true);
+  root.querySelector('.pt-name')!.textContent = controller.list().find(d => d.id === docId())?.name ?? 'Drawing';
   root.querySelector('.toolbar')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
@@ -556,7 +591,7 @@ function deviceList(all: boolean) {
     + deviceGroups(state.prefs, all).map(([g, list]) => `<p class="devgrp">${g}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('');
 }
 function deviceButton() {
-  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="Add a device, place, vehicle, marker or flow icon (P)">${glyph(ui.device)}<span data-devname>Device</span></button>
+  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="Add a router, switch or any other device, place, vehicle, marker or flow icon (P; R draws a router)">${glyph(ui.device)}<span data-devname>Devices</span></button>
     <div class="menu devmenu" role="menu" data-menu="devices" hidden>${deviceList(false)}</div></div>`;
 }
 function refreshDeviceButton() {
