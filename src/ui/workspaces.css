@@ -1532,3 +1532,8 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .prlist .rt b { font-size: 14px; }
 .prlist .rt > span { font-size: 12.5px; line-height: 1.45; }
 .prdate { font-size: 12px; }
+/* PDFBrick Web: the logo is a way back to the website's list of tools */
+.sitehome { border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--text); padding: 4px 10px 4px 6px; cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; transition: background-color 120ms ease; }
+.sitehome:hover { background: var(--hover, rgba(0,0,0,.05)); }
+@media (max-width: 720px) { .sitehome { font-size: 13px; gap: 6px; } }
+.toolstart .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

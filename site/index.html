@@ -291,6 +291,42 @@ dialog.pop .btns { margin-top: 4px; }
 dialog.wide { width: min(1040px, calc(100vw - 32px)); }
 footer nav button.linkish { color: inherit; text-decoration: none; }
 footer nav button.linkish:hover { text-decoration: underline; }
+
+/* ---- the tools, all on show: filter chips, then one card per tool (icon, name, one line) */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 18px; }
+.chips button { font: inherit; font-size: 0.95rem; font-weight: 600; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
+.chips button:hover { border-color: var(--ink-2); }
+.chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chips button:focus-visible, .tcard:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
+.tgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.tcard { display: grid; grid-template-columns: 44px 1fr; gap: 6px 14px; align-content: start; height: 100%; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-decoration: none; transition: border-color 120ms ease, transform 160ms var(--ease-out); }
+.tcard:hover { border-color: var(--brick); }
+.tcard:active { transform: scale(0.98); }
+.tcard .ti { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #F6E9E4; color: var(--brick); }
+.tcard .ti svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tcard b { font-size: 1.05rem; font-weight: 700; line-height: 1.3; align-self: end; }
+.tcard small { font-size: 0.9rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 720px) {
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -24px; padding-inline: 24px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; }
+  .tgrid { grid-template-columns: 1fr; gap: 8px; }
+  .tcard { padding: 12px 14px; }
+  .hero-tools h1 { font-size: 2rem; max-width: none; }
+}
+
+.hero-tools h1 { font-size: clamp(2rem, 4.2vw, 3.6rem); max-width: none; letter-spacing: -0.02em; }
+.hero-tools .lede { margin-bottom: 12px; }
+/* ---- the safety line under the headline, and its pop-up with the workflow picture */
+.safe { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 8px 14px 8px 10px; border: 1px solid #E6C9C0; border-radius: 999px; background: #F6E9E4; color: var(--ink); font: inherit; font-size: 0.95rem; text-align: left; cursor: pointer; transition: border-color 120ms ease; }
+.safe:hover { border-color: var(--brick); }
+.safe svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--brick); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.safe span { text-decoration: underline; text-decoration-color: #D9A79A; text-underline-offset: 3px; }
+.safe b { font-weight: 700; }
+#p-how .flow { display: block; width: 100%; height: auto; margin: 4px 0 14px; }
+.howlist { list-style: none; margin: 0 0 16px; padding: 0; }
+.howlist li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 0.97rem; color: var(--ink-2); }
+.howlist b { color: var(--ink); }
 @media (max-width: 720px) { .pcband { padding-top: 48px; } .feat { grid-template-columns: 1fr; gap: 8px; } .feat button { padding: 12px 14px; } }
 </style>
 </head>
@@ -298,22 +334,25 @@ footer nav button.linkish:hover { text-decoration: underline; }
 <header class="top">
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
-    <nav class="links" aria-label="Page"><a href="#tools">Tools</a><a href="#pc">Windows app</a><a href="#faq">Questions</a></nav>
-    <a class="donate-top" href="#donate" title="Donate"><svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/></svg><span>Donate</span></a>
-    <a class="btn small plain" href="#pc">Download for PC</a>
+    <nav class="links" aria-label="Page"><a href="#tools">Tools</a><a href="#pc">Windows app</a></nav>
   </div>
 </header>
 
 <main>
-<noscript><p class="noscript">Search and the tool groups need JavaScript. Every tool below still opens with a click.</p></noscript>
+<noscript><p class="noscript">Search and the filters need JavaScript. Every tool below still opens with a click.</p></noscript>
 <section class="wall-sec hero-tools" id="tools">
   <div class="wrap">
-    <h1>Free PDF tools, in your browser.</h1>
-    <p class="lede">Free. Nothing is uploaded.</p>
+    <h1>Read. Create. Understand. Automate. Publish.</h1>
+    <p class="lede">PDF tools and a whole office, in your browser. Pick one, add your file, done. Free.</p>
+    <button type="button" class="safe" data-open="p-how"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Your files never leave your device.</b> See how it works</span></button>
     <div class="toolbar-row">
       <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="tq" placeholder="Search 79 tools: merge, compress, sign…" aria-label="Search the tools" autocomplete="off"><button type="button" class="tclear" aria-label="Clear the search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg></button></label>
-      <a class="btn primary open-app" href="app/">Open the full app</a>
+      <a class="btn primary open-app" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>Download for PC</a>
     </div>
+    <div class="chips" role="group" aria-label="Show tools for">
+      <button type="button" data-chip="" aria-pressed="true">All</button><button type="button" data-chip="create" aria-pressed="false">Create</button><button type="button" data-chip="organize" aria-pressed="false">Organize</button><button type="button" data-chip="optimize" aria-pressed="false">Optimize</button><button type="button" data-chip="convert" aria-pressed="false">Convert</button><button type="button" data-chip="edit" aria-pressed="false">Edit</button><button type="button" data-chip="protect" aria-pressed="false">Security</button><button type="button" data-chip="automate" aria-pressed="false">Many files</button>
+    </div>
+    <ul class="plain" id="feats" hidden><li data-id="pdf" data-g="create" data-d="Read and edit PDFs, Word, Excel, PowerPoint and many more." data-k="open read view edit file word excel powerpoint"><a href="app/#open=pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span>Open any file</span></a></li><li data-id="write" data-g="create" data-d="A blank document. Saves as Word or PDF." data-k="document word letter type"><a href="app/#open=write"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12h6M12 12v6"/></svg><span>Write</span></a></li><li data-id="sheets" data-g="create" data-d="A spreadsheet with formulas and charts. Saves as Excel." data-k="spreadsheet excel table budget"><a href="app/#open=sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/></svg><span>Sheets</span></a></li><li data-id="slides" data-g="create" data-d="A presentation. Saves as PowerPoint or PDF." data-k="presentation powerpoint deck"><a href="app/#open=slides"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/></svg><span>Slides</span></a></li><li data-id="draw" data-g="create" data-d="Diagrams, network maps and sketches." data-k="diagram network flowchart sketch visio"><a href="app/#open=draw"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/></svg><span>Draw</span></a></li><li data-id="templates" data-g="create" data-d="Letters, invoices, posters, flyers and more." data-k="poster flyer invoice letter resume certificate menu business cards"><a href="app/#open=templates"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13 16.5h7M16.5 13v7"/></svg><span>Templates</span></a></li><li data-id="story" data-g="create" data-d="Pictures and text as a video or a photo book." data-k="video slideshow photo book"><a href="app/#open=story"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9.5 4.5 2.5-4.5 2.5z"/></svg><span>Story</span></a></li><li data-id="scan" data-g="create" data-d="Paper to a clean PDF with your phone camera." data-k="camera scanner photo document receipt"><a href="app/#open=scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/></svg><span>Scan</span></a></li><li data-id="library" data-g="create" data-d="Your books, where you stopped, and study cards." data-k="reader book library flashcards"><a href="app/#open=library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></svg><span>Read and study</span></a></li><li data-id="flow" data-g="create" data-d="The same steps on many files at once." data-k="batch automate many files"><a href="app/#open=flow"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/></svg><span>Workflows</span></a></li><li data-id="inspect" data-g="create" data-d="What a PDF hides: scripts, hidden text, signatures." data-k="security hidden check analyse"><a href="app/#open=inspect"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/></svg><span>Inspect</span></a></li></ul>
     <div class="wall" id="wall">
       <!-- tools:start (made by npm run formats from src/tools; do not edit by hand) -->
       <ul class="plain">
@@ -421,7 +460,7 @@ footer nav button.linkish:hover { text-decoration: underline; }
 
 <section class="block" id="more">
   <div class="wrap">
-    <h2>Also inside.</h2>
+    <h2>What it can do.</h2>
     <div class="feat"><button type="button" data-open="f-office"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span><span class="ft"><b>Write, Sheets, Slides</b><span>Save as Word, Excel, PowerPoint or PDF.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-story"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9.5 4.5 2.5-4.5 2.5z"/></svg></span><span class="ft"><b>Story</b><span>Pictures and pages into a video or photo book.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-private"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="ft"><b>Share safely</b><span>Redaction that is checked, Secure Export.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-bricks"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="8" y="13" width="8" height="6" rx="1"/></svg></span><span class="ft"><b>Bricks and projects</b><span>Make it once, use it everywhere.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-paper"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span><span class="ft"><b>Paper to Data</b><span>A scanned receipt becomes a spreadsheet.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-packs"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></span><span class="ft"><b>Packs for your work</b><span>Network, developer, student, media.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-ways"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></span><span class="ft"><b>Your way</b><span>Keyboard, touch, pen, right-click, terminal.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button type="button" data-open="f-phone"><span class="fi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span><span class="ft"><b>On your phone</b><span>Scan, sign and share in the browser.</span></span><svg class="fgo" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
     <div class="more-row"><button class="linkish" type="button" data-open="p-formats">Files it opens</button><button class="linkish" type="button" data-open="p-compare">Windows app or web?</button></div>
   </div>
@@ -472,7 +511,6 @@ footer nav button.linkish:hover { text-decoration: underline; }
 </footer>
 
 <dialog class="pop" id="f-office" aria-labelledby="f-office-t"><div class="phead"><h2 id="f-office-t">Write, Sheets, Slides</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Start a document, spreadsheet or slides from blank, or open your Office files. Save in the format the other person needs.</p><p>Tracked changes, macros, and charts inside Word and PowerPoint files are not kept; spreadsheet charts are.</p><figure class="shot"><img src="assets/doc.webp" width="1800" height="940" alt="Editing a document with a Word-style ribbon." loading="lazy"></figure><figure class="shot"><img src="assets/sheet.webp" width="1720" height="780" alt="A spreadsheet with a formula total." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-story" aria-labelledby="f-story-t"><div class="phead"><h2 id="f-story-t">Story</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Line up pictures, PDF pages and short text cards, then make a video, a story page for any browser, or a photo book to print. Made on your PC, no watermark.</p><figure class="shot"><img src="assets/story.webp" width="1800" height="1054" alt="The Story editor with scenes and a preview." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-private" aria-labelledby="f-private-t"><div class="phead"><h2 id="f-private-t">Share safely</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Blacked-out text is removed from the file, then checked as the recipient would see it. Secure Export strips metadata, scripts, hidden layers and old versions. Sign with your certificate and check others’ signatures.</p></div></dialog><dialog class="pop" id="f-bricks" aria-labelledby="f-bricks-t"><div class="phead"><h2 id="f-bricks-t">Bricks and projects</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Save a logo, signature block or diagram once and drop it on any page. Live charts and numbers from a spreadsheet update in reports and slides. Document Factory fills one letter per spreadsheet row.</p></div></dialog><dialog class="pop" id="f-paper" aria-labelledby="f-paper-t"><div class="phead"><h2 id="f-paper-t">Paper to Data</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Scanned receipts, statements and printed tables become spreadsheets. Unsure values are marked, and receipts are added up against their total.</p></div></dialog><dialog class="pop" id="f-packs" aria-labelledby="f-packs-t"><div class="phead"><h2 id="f-packs-t">Packs for your work</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Turn on what you need: packet captures and network drawings, code and file compare, references, 3D and CAD files, notebooks and mailboxes. A pack also turns itself on when you open one of its files.</p></div></dialog><dialog class="pop" id="f-ways" aria-labelledby="f-ways-t"><div class="phead"><h2 id="f-ways-t">Your way</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Every button has a key (press Alt). Touch mode makes buttons finger-sized and a pen writes while your hand rests on the screen. Right-click files in File Explorer to open, combine or convert them. A terminal takes commands like merge and rotate.</p><figure class="shot"><img src="assets/terminal.webp" width="2732" height="480" alt="The Terminal panel running commands." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-phone" aria-labelledby="f-phone-t"><div class="phead"><h2 id="f-phone-t">On your phone</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Open <a href="app/">PDFBrick Web</a> on your phone to scan pages with corner straightening, sign and share. It keeps working offline; files stay on the phone.</p></div></dialog>
-<dialog class="pop wide" id="p-group" aria-labelledby="p-group-t"><div class="phead"><h2 id="p-group-t">Tools</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><div class="wall" id="gwall"></div></div></dialog>
 <dialog class="pop wide" id="p-formats" aria-labelledby="p-formats-t"><div class="phead"><h2 id="p-formats-t">Files it opens</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Each opens as something you can edit.</p>      <!-- formats:start (made by npm run formats from src/formats/registry.ts; do not edit by hand) -->
       <div class="fmtwrap"><table class="fmt"><thead><tr><th>Files</th><th>Extensions</th><th>Opens in</th><th>Pack</th><th>What you get</th></tr></thead><tbody>
         <tr><td>PDF</td><td>.pdf</td><td data-l="Opens in">PDF</td><td data-l="Pack">Core</td><td>Edit, sign, redact, compress, OCR and every other tool here</td></tr>
@@ -523,6 +561,35 @@ footer nav button.linkish:hover { text-decoration: underline; }
 <dialog class="pop" id="p-install" aria-labelledby="p-install-t"><div class="phead"><h2 id="p-install-t">How to install</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><ol class="steps"><li><div><h3>Download</h3><p>One file, <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>PDFBrick-Setup.exe</a>.</p></div></li><li><div><h3>Double-click it</h3><p>It installs for you only. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></div></li><li><div><h3>Open a PDF</h3><p>Or pick a tile on the start screen.</p></div></li></ol><p>Version __PDFBRICK_VERSION__, a tester release for Windows 10 and 11.</p></div></dialog>
 <dialog class="pop" id="p-new" aria-labelledby="p-new-t"><div class="phead"><h2 id="p-new-t">What’s new</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Every version’s changes are listed in the project’s changelog, kept with the source code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Open the changelog</a></div></div></dialog>
 <dialog class="pop" id="p-report" aria-labelledby="p-report-t"><div class="phead"><h2 id="p-report-t">Report a problem</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>PDFBrick is in early testing, so every report helps. Say what you did and what you expected.</p><p>In the app: Settings, Report a problem. Or open a report on the project’s page (a free account there is needed).</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/issues/new" target="_blank" rel="noopener">Open a report</a></div></div></dialog>
+<dialog class="pop" id="p-how" aria-labelledby="p-how-t"><div class="phead"><h2 id="p-how-t">Your files stay with you</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody">
+<svg class="flow" viewBox="0 0 560 190" role="img" aria-label="Your file goes into PDFBrick running in your own browser, and the result comes straight back to you. Nothing goes to a server.">
+  <g fill="none" stroke="#A6321F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="10" y="40" width="130" height="96" rx="14" fill="#F6E9E4" stroke="none"/>
+    <path d="M62 62h22l12 12v36H62z"/><path d="M84 62v12h12"/>
+    <rect x="215" y="24" width="130" height="128" rx="14" stroke="#23262B"/>
+    <path d="M215 48h130" stroke="#23262B"/><circle cx="229" cy="36" r="2.5" fill="#23262B" stroke="none"/><circle cx="240" cy="36" r="2.5" fill="#23262B" stroke="none"/>
+    <rect x="250" y="72" width="60" height="44" rx="8" fill="#A6321F" stroke="none"/>
+    <rect x="420" y="40" width="130" height="96" rx="14" fill="#F6E9E4" stroke="none"/>
+    <path d="M472 62h22l12 12v36h-34z"/><path d="M494 62v12h12"/><path d="m478 94 6 6 12-12"/>
+    <path d="M146 88h60" marker-end="url(#ah)"/><path d="M352 88h60" marker-end="url(#ah)"/>
+    <path d="M280 152v14" stroke="#9AA1AD" stroke-dasharray="3 4"/>
+  </g>
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1 8 5 2 9" fill="none" stroke="#A6321F" stroke-width="1.6"/></marker></defs>
+  <g font-family="Archivo, system-ui, sans-serif" font-size="14" fill="#23262B" text-anchor="middle">
+    <text x="75" y="160" font-weight="700">Your file</text>
+    <text x="280" y="99" fill="#fff" font-weight="700" font-size="13">PDFBrick</text>
+    <text x="280" y="140" font-size="12" fill="#555A62">in your browser</text>
+    <text x="485" y="160" font-weight="700">Your result</text>
+    <text x="280" y="184" font-size="12" fill="#555A62">No server. No upload. No copy kept.</text>
+  </g>
+</svg>
+<ul class="howlist">
+  <li><b>It works on your device.</b> When you open this page, PDFBrick loads into your browser like an app. Your file is handled right there, by your own computer or phone.</li>
+  <li><b>Nothing is sent or kept.</b> No upload, no account, no tracking. Close the tab and nothing of your file is left anywhere but on your device.</li>
+  <li><b>Check it yourself.</b> The whole app is open source. Read the code, or ask an AI assistant to read it for you and confirm that nothing is sent.</li>
+</ul>
+<div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>Download for PC: fully offline</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick" rel="noopener" target="_blank">Read the source code</a><a class="btn plain" href="privacy.html">Privacy policy</a></div>
+</div></dialog>
 <dialog class="pop" id="p-source" aria-labelledby="p-source-t"><div class="phead"><h2 id="p-source-t">Source code and licence</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>PDFBrick is open source under the Apache 2.0 licence: anyone can read, check and build the code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick" target="_blank" rel="noopener">Read the code</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE" target="_blank" rel="noopener">Licence</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Third-party notices</a></div></div></dialog>
 
 <script src="assets/site.js"></script>

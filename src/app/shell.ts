@@ -78,7 +78,7 @@ function chooseView(app: HTMLElement, id: string) {
 export function mountShell(app: HTMLElement) {
   app.innerHTML = `<div class="app">
     <header class="titlebar">
-      <div class="brand">${icons.logo}PDFBrick</div>
+      ${'__TAURI_INTERNALS__' in window ? `<div class="brand">${icons.logo}PDFBrick</div>` : `<button class="brand sitehome press" data-act="sitehome" title="Back to pdfbrick.com: all tools">${icons.logo}<span>All tools</span></button>`}
       <div class="filetabs" role="tablist" aria-label="Open files"></div>
       <button class="iconbtn press" data-act="newmenu" aria-label="New or open" title="New or open (Ctrl+O opens)" style="align-self:center">${icons.plus}</button>
       <div class="spacer"></div>
@@ -121,6 +121,14 @@ export function mountShell(app: HTMLElement) {
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'new') void openFiles();
     if (act === 'readmode') { void readMode(); return; }
+    if (act === 'sitehome') {
+      /* PDFBrick Web lives under the website: its home page is the list of tools. Unsaved work is kept for recovery. */
+      const open = controller.list().length;
+      const go = () => { location.href = new URL('../', location.href).href; };
+      if (!open) { go(); return; }
+      void import('./form').then(async f => { if (await f.ask(`Go back to the list of tools? ${open} open file${open === 1 ? '' : 's'} close here; unsaved changes are kept and offered next time you open PDFBrick Web.`, 'Go back')) go(); });
+      return;
+    }
     if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
     if (act === 'daynight') toggleDayNight(app);
