@@ -12,6 +12,7 @@ const DESKTOP_ONLY = new Set(['office-to-pdf', 'html-to-pdf']);
 const OPENS = new Set(['pdf', 'write', 'sheets', 'slides', 'templates', 'draw', 'story', 'scan', 'flow', 'inspect', 'library']);
 async function openPart(id: string) {
   history.replaceState(null, '', location.pathname + location.search);
+  try { sessionStorage.setItem('pdfbrick.fromsite', '1'); } catch { /* not fatal */ }
   try { localStorage.setItem('pdfbrick.welcomed', '1'); } catch { /* not fatal */ }
   document.querySelector('.welcome')?.remove();
   if (id === 'pdf' || id === 'inspect') return;
@@ -32,6 +33,8 @@ export async function openFromLink() {
   const [{ toolById }, { ABOUT }, A, { toolIcon }] = await Promise.all([import('../tools/registry'), import('../tools/about'), import('./actions'), import('../ui/tool-icons')]);
   const t = toolById(m[1]);
   if (!t?.load) { const { toast } = await import('./dom'); toast(t ? `${t.label} is not in this version of PDFBrick yet.` : 'That link points at a tool this version of PDFBrick does not have.', 'bad'); return; }
+  /* on the website a tool is a page of its own, not a card over the app */
+  if (!('__TAURI_INTERNALS__' in window)) { (await import('./solo')).openSolo(t, ABOUT[t.id] ?? '', toolIcon(t.icon)); return; }
   document.title = `${t.label} · PDFBrick`;
   const pdf = t.needsDocument;
   const wrap = document.createElement('div');
