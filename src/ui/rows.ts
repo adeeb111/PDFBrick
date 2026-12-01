@@ -62,6 +62,9 @@ const P: Record<string, string> = {
   funnel: '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
   journey: '<path d="M4 18c3 0 3-6 6-6s3 4 6 4 3-8 5-8"/><circle cx="4" cy="18" r="1.6"/><circle cx="21" cy="8" r="1.6"/>',
   flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/><path d="M7.5 15h9"/>',
+  shield: '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+  noperson: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/><path d="M4 4l16 16"/>',
+  web: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
   picture: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 15-5-5-8 9"/>',
 };
 

@@ -71,6 +71,9 @@ jobs:
           $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
           if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
           Copy-Item $setup[0].FullName release-files/PDFBrick-Setup.exe
+          # a checksum beside it, so a download can be checked: certutil -hashfile PDFBrick-Setup.exe SHA256
+          $hash = (Get-FileHash release-files/PDFBrick-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -NoNewline -Encoding ascii release-files/PDFBrick-Setup.exe.sha256 "$hash  PDFBrick-Setup.exe"
           $v = node -p "require('./package.json').version"
           if (Test-Path "RELEASE-NOTES-$v.md") { Copy-Item "RELEASE-NOTES-$v.md" release-files/ }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
