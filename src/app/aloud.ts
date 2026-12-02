@@ -121,8 +121,9 @@ function controls() {
     if (a === 'stop') stop();
     if ((a === 'nextch' || a === 'prevch') && run) {
       const r = run, cs = r.chapters;
-      // back: to the start of this chapter, or the one before when already near its start
-      const target = a === 'nextch' ? cs.find(p => p > r.page) : [...cs].reverse().find(p => p < r.page - (r.at < 2 ? 0 : -1)) ?? cs[0];
+      // back: to the start of this chapter, or the one before when already near its start; before the first chapter
+      // there is none to go back to
+      const target = a === 'nextch' ? cs.find(p => p > r.page) : [...cs].reverse().find(p => p < r.page - (r.at < 2 ? 0 : -1));
       if (target === undefined) { toast(a === 'nextch' ? 'This is the last chapter.' : 'This is the first chapter.'); return; }
       token++; speechSynthesis.cancel();
       r.page = target; r.at = 0; r.paused = false; r.resume = undefined;
