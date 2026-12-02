@@ -12,7 +12,8 @@ inside the real app, and print short JSON. Used for the 0.7.0 Windows testing (`
    ```
 2. A folder with test PDFs named `bill.pdf` (many pages, colour), `scan.pdf` (a scan), `book.pdf`, `form.pdf` and
    `locked.pdf`. Use copies: Save writes back to them.
-3. `$env:PDFBRICK_TEST_DIR = "C:\path\to\test-files"`
+3. `$env:PDFBRICK_TEST_DIR = "C:\path\to\test-files"`, set before `npm run tauri dev` too: the app reads only files
+   the person chose, and a development build also lets scripts open the files in this folder (`openPaths`).
 
 ## Running
 
