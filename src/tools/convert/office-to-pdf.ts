@@ -13,7 +13,8 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   // fetched while converting (and Windows sends its sign-in to a network share)
   if (/\.(docx|docm|pptx|ppsx|pptm|xlsx|xlsm)$/i.test(name)) bytes = await offlineOoxml(bytes);
   const { invoke } = await import('@tauri-apps/api/core');
-  try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', { name, bytes: Array.from(bytes) })); }
+  // the file goes as a raw body with its name in a header (a list of numbers was slow for a large file)
+  try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', bytes, { headers: { 'x-name': encodeURIComponent(name) } })); }
   catch (e) { throw new Error(t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: String(e) })); }
 }
 

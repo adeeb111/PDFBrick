@@ -134,8 +134,13 @@ fn sweep(tmp: &Path) {
     }
 }
 
+/// The file comes as a raw body with its name in the x-name header (percent-encoded), not as a list of numbers, which
+/// was slow for a large file.
 #[tauri::command]
-pub async fn office_to_pdf(name: String, bytes: Vec<u8>) -> Result<tauri::ipc::Response, String> {
+pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let raw = request.headers().get("x-name").and_then(|v| v.to_str().ok()).ok_or("No file name was given.")?;
+    let name = crate::files::percent_decode(raw)?;
+    let bytes = crate::files::body_bytes(&request)?;
     tauri::async_runtime::spawn_blocking(move || {
         let ext = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let ok = ["doc", "docx", "rtf", "odt", "txt", "html", "htm", "ppt", "pptx", "pps", "ppsx", "odp", "xls", "xlsx", "xlsm", "ods", "csv"];

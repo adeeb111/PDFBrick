@@ -326,6 +326,9 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     let raw = request.headers().get("x-name").and_then(|v| v.to_str().ok()).ok_or("No file name was given.")?;
     // direction marks would show a false type ("run<RLO>txt.exe" shows as "runexe.txt"), so they are dropped
     let name: String = crate::files::percent_decode(raw)?.chars().filter(|c| !is_bidi(*c)).collect();
+    // a Windows device name (CON.pdf, nul.pdf) would swallow the result: it gets "_" instead (CON_.pdf). -o naming a
+    // file is used as typed.
+    let name = crate::files::safe_name(&name);
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':', '\0']) { return Err("Not a plain file name.".into()); }
     let bytes = crate::files::body_bytes(&request)?;
     let mut written = s.written.lock().map_err(|_| "Busy.".to_string())?;

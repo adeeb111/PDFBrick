@@ -76,9 +76,35 @@ pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
-#[tauri::command]
-pub fn startup_paths() -> Vec<String> {
+/// The files (and flag) this start was given.
+pub fn startup_args() -> Vec<String> {
     file_args(std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()))
+}
+
+/// Files a second launch handed over before the page was listening for them (Some while it is not yet): kept here and
+/// sent once it asks for `startup_paths`, so files opened during start-up are not lost.
+static WAITING: Mutex<Option<Vec<Vec<String>>>> = Mutex::new(Some(Vec::new()));
+
+/// Hands a second launch's files to the page, or keeps them until the page is listening.
+pub fn hand_over(app: &tauri::AppHandle, files: Vec<String>) {
+    use tauri::Emitter;
+    if let Some(q) = WAITING.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        q.push(files);
+        return;
+    }
+    let _ = app.emit("open-args", files);
+}
+
+/// The page asks this once it listens for "open-args": the files this start was given are returned, and any a second
+/// launch handed over in the meantime are sent to it now.
+#[tauri::command]
+pub fn startup_paths(app: tauri::AppHandle) -> Vec<String> {
+    use tauri::Emitter;
+    let waiting = WAITING.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
+    for files in waiting {
+        let _ = app.emit("open-args", files);
+    }
+    startup_args()
 }
 
 /// Files the person chose: the files PDFBrick was started with (Explorer's right-click menu, "Open with"), the files
@@ -115,6 +141,12 @@ impl Granted {
     }
     fn has(&self, p: &Path) -> bool {
         std::fs::canonicalize(p).is_ok_and(|c| self.list.contains(&c))
+    }
+    /// A file that was chosen but cannot be found now (moved or deleted since): matched by its spelling, as the disk
+    /// cannot resolve it any more.
+    fn had(&self, p: &Path) -> bool {
+        let Some(want) = spelled(p).map(|s| loose(&s)) else { return false };
+        self.list.iter().any(|x| loose(x) == want)
     }
     fn save(&self) {
         let Some(store) = &self.store else { return };
@@ -185,14 +217,23 @@ fn test_file(p: &Path) -> bool {
 /// async: a command without it runs on the window's thread, and reading a large file there froze the window.
 #[tauri::command]
 pub async fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, String> {
+    const GONE: &str = "The file was not found. It may have been moved or deleted.";
     if !opens(&ext_of(&path)) {
         return Err("PDFBrick does not open this type of file.".into());
     }
-    let meta = std::fs::metadata(&path).map_err(|_| "The file was not found. It may have been moved or deleted.".to_string())?;
     let p = Path::new(&path);
-    if !(with_granted(&app, |g| g.has(p)) || crate::index::in_search_folder(&app, p) || test_file(p)) {
+    // "not chosen" is decided first, so a path that was never chosen gets the same answer whether it exists or not
+    // (the page cannot use this to learn which files are on the PC). A chosen file that is gone (a Recent entry moved
+    // or deleted since) still says so.
+    let found = std::fs::canonicalize(p).is_ok();
+    let chosen = if found { chosen(&app, p) } else { with_granted(&app, |g| g.had(p)) };
+    if !chosen {
         return Err("PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.".into());
     }
+    if !found {
+        return Err(GONE.into());
+    }
+    let meta = std::fs::metadata(p).map_err(|_| GONE.to_string())?;
     if !meta.is_file() {
         return Err("That is not a file.".into());
     }
@@ -205,11 +246,68 @@ pub async fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, 
     std::fs::read(&path).map(Response::new).map_err(|e| format!("The file could not be read: {e}"))
 }
 
+/// A file the page may read: chosen (see `Granted`), inside a folder added to folder search, or a test file.
+fn chosen(app: &tauri::AppHandle, p: &Path) -> bool {
+    with_granted(app, |g| g.has(p)) || crate::index::in_search_folder(app, p) || test_file(p)
+}
+
+/// A path made full, with `.` and `..` worked out from its spelling alone (the disk is not asked), in the form
+/// `canonicalize` gives (on Windows with the \\?\ prefix), so it compares with the resolved paths kept in `Granted`.
+fn spelled(p: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in std::path::absolute(p).ok()?.components() {
+        match c {
+            Component::ParentDir => { out.pop(); }
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    #[cfg(windows)]
+    {
+        let s = out.to_string_lossy().into_owned();
+        if !s.starts_with(r"\\?\") {
+            out = PathBuf::from(match s.strip_prefix(r"\\") { Some(unc) => format!(r"\\?\UNC\{unc}"), None => format!(r"\\?\{s}") });
+        }
+    }
+    Some(out)
+}
+
+/// A path as compared: on Windows the case of its letters does not matter.
+fn loose(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    if cfg!(windows) { s.to_lowercase() } else { s.into_owned() }
+}
+
 /// A file's real full path (links, `..` and a mapped drive worked out to the network path), so the page knows two
-/// spellings of one file as one and never opens it in two tabs (each would save over the other's work).
+/// spellings of one file as one and never opens it in two tabs (each would save over the other's work). Only a file
+/// the page may read is looked up on the disk; any other path gets its spelled-out form whether it exists or not, so
+/// this never tells the page which files are on the PC.
 #[tauri::command]
-pub fn file_key(path: String) -> Option<String> {
-    std::fs::canonicalize(&path).ok().map(|c| c.to_string_lossy().into_owned())
+pub fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
+    let p = Path::new(&path);
+    let real = if chosen(&app, p) { std::fs::canonicalize(p).ok() } else { None };
+    real.or_else(|| spelled(p)).map(|c| c.to_string_lossy().into_owned())
+}
+
+/// Windows' device names (CON, PRN, AUX, NUL, COM0-9, LPT0-9, also with ¹ ² ³): a file by one of these names, with any
+/// ending and in any case ("nul.pdf", "Com1.tar.gz", "AUX .pdf"), is not a file but the device, so what is written to
+/// it is lost.
+pub(crate) fn device_name(name: &str) -> bool {
+    let base = name.split('.').next().unwrap_or("").trim_end_matches(' ').to_ascii_uppercase();
+    if matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL") { return true; }
+    let Some(n) = base.strip_prefix("COM").or_else(|| base.strip_prefix("LPT")) else { return false };
+    let mut c = n.chars();
+    matches!((c.next(), c.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
+}
+
+/// A file name that is safe to write on Windows: dots and spaces at the end (which Windows drops, so the file would
+/// land under another name) are taken off, and a device name gets "_" after its first part ("CON.pdf" → "CON_.pdf").
+pub(crate) fn safe_name(name: &str) -> String {
+    let t = name.trim_end_matches(['.', ' ']);
+    if !device_name(t) { return t.to_string(); }
+    let i = t.find('.').unwrap_or(t.len());
+    format!("{}_{}", t[..i].trim_end_matches(' '), &t[i..])
 }
 
 #[cfg(windows)]
@@ -346,6 +444,40 @@ mod tests {
     fn keeps_supported_files_and_flags_only() {
         let args = ["--combine", "C:\\a\\One.PDF", "notes.txt", "--other", "b.docx"].map(String::from);
         assert_eq!(file_args(args), vec!["--combine", "C:\\a\\One.PDF", "b.docx"]);
+    }
+
+    #[test]
+    fn device_names_get_a_safe_name() {
+        for d in ["CON", "con.pdf", "Nul.tar.gz", "AUX .pdf", "prn", "COM1.pdf", "lpt9.PDF", "com0", "COM¹.pdf"] {
+            assert!(device_name(d), "{d}");
+        }
+        for ok in ["CONsole.pdf", "COM10.pdf", "LPT.pdf", "a CON.pdf", "Report.pdf", "COMA.pdf"] {
+            assert!(!device_name(ok), "{ok}");
+        }
+        assert_eq!(safe_name("CON.pdf"), "CON_.pdf");
+        assert_eq!(safe_name("nul"), "nul_");
+        assert_eq!(safe_name("AUX .tar.gz"), "AUX_.tar.gz");
+        assert_eq!(safe_name("com1.pdf. . "), "com1_.pdf");
+        assert_eq!(safe_name("Report v1.2.pdf"), "Report v1.2.pdf");
+        assert_eq!(safe_name("Report."), "Report");
+    }
+
+    #[test]
+    fn a_chosen_file_that_is_gone_is_still_known_by_its_spelling() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-gone-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let a = dir.join("a.pdf");
+        std::fs::write(&a, b"x").unwrap();
+        let mut g = Granted::load(None);
+        g.add([a.clone()]);
+        std::fs::remove_file(&a).unwrap();
+        assert!(!g.has(&a));
+        assert!(g.had(&a));
+        assert!(g.had(&dir.join("sub").join("..").join("a.pdf")));
+        assert!(!g.had(&dir.join("never.pdf")));
+        // the spelled-out form is the resolved one for a file that is there
+        assert_eq!(loose(&spelled(&dir).unwrap()), loose(&std::fs::canonicalize(&dir).unwrap()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

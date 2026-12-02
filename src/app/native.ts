@@ -73,7 +73,7 @@ export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, 
 }
 
 /** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are
- *  known as one; null outside the desktop app or when the file cannot be found. */
+ *  known as one (a file the page may not read gets its spelled-out full path instead); null outside the desktop app. */
 export async function fileKey(path: string): Promise<string | null> {
   if (!isTauri()) return null;
   try { return (await invoke<string | null>('file_key', { path }))?.toLowerCase() ?? null; } catch { return null; }
@@ -122,6 +122,8 @@ export async function listenForFiles(handle: (mode: Mode, paths: string[]) => vo
   if (!isTauri()) return;
   const { listen } = await import('@tauri-apps/api/event');
   await listen<string[]>('open-args', e => gather(e.payload, handle));
+  // asked only once the listener is in place: the app keeps files a second launch handed over before now, and sends
+  // them when this is asked, so none are lost during start-up
   const first = await invoke<string[]>('startup_paths');
   // a file the app was started with opens at once; more from the same selection arrive as further tabs
   if (first.length && !first.some(a => a.startsWith('--'))) handle('open', first);
