@@ -2,6 +2,63 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 0.8.0 (2026-12-02)
+
+Everything since 0.7.0: a production-grade test on a real PC (524 findings) and an independent code review, both
+fixed, and the whole app in five more languages. (0.7.1 was prepared but not released; its fixes are here.)
+
+### Languages
+- The whole app in French, Spanish, Arabic, Bengali and Simplified Chinese: every screen, message, tool, report and
+  count (about 4,500 phrases each, plural forms per language); Automatic follows Windows
+- A language menu at the top of the window, beside View: each language in its own name, one click from any screen;
+  Settings ▸ Language sets the same choice, and nothing reloads (open files, undo and the Terminal stay)
+- Arabic reads right to left everywhere: Sheets' grid (column A on the right), Compare, lists, arrows and undo; names
+  and file names inside a sentence keep their order
+- Dates, numbers and amounts are written the way the chosen language writes them; a PC set to Traditional Chinese gets
+  English rather than the Simplified translation
+- Left in English on purpose: Terminal commands and output, command-line text, file and format names, keys, text
+  written into PDFs and template samples
+
+### Safer
+- PDFBrick reads only files you chose (Open, drag and drop, Recent, folders you granted)
+- Redact also takes the words out of bookmark titles, alternate text and form answers under the marks, and its check
+  looks there; Mark all says where else the words are
+- Secure Export removes hidden layers fully, action chains, attached files, sounds and movies, thumbnails, flattened
+  forms, and (new option) bookmarks and alternate text
+- PDF Detective reports script, file and media links and actions; signatures: text added in the unsigned gap makes a
+  signature not valid, and signed files keep their form so other readers see the signature
+- Office to PDF leaves no copy behind, stops Office after a time-out and fetches nothing linked; the other office
+  suite converts with a throwaway profile (no linked content, no macros)
+- Photos in PDFs carry no camera details; file names written to disk drop direction marks and Windows device names
+
+### Faster
+- Calls between the window and the PC use the fast channel again: a 27 MB file reads in 2 s instead of 10 s, and a
+  108 MB file opens (it froze the app before)
+- The Font menu opens at once; Print Studio redraws after a change instead of before; Detective reads each page once;
+  page pictures have a size limit; large reads and writes run off the window
+
+### Saving and recovery
+- A save cut short never damages the file; crash copies come back after a crash, and Clear crash copies keeps those of
+  files open now with unsaved changes; the same work is not copied twice, big files less often
+- Undo after flattening a drawing keeps it unsaved; undo history stays within its memory budget
+- Projects: parts checked one by one, saved only when written
+
+### Better results
+- Page tools keep bookmarks, form fields and labels; Fit to paper keeps forms fillable; Booklet keeps bookmarks, links
+  and the title
+- Word, Excel and PowerPoint open and save: styles, lists, sections, number formats, hidden rows, notes, tables and
+  shapes; Sheets formulas match Excel; Visio and draw.io import and export more faithfully
+- Readers for damaged and cut-short files give plain messages; EPUB, statements, calendars, contacts, maps, DXF, 3D,
+  Parquet and SPSS read more files right
+- Packets: filters, capture files and protocol details read right; Make searchable copies Arabic and Indic text as read
+- Print Studio: margins, posters, two-sided and page boxes; label sheets named by size
+
+### App and phone
+- The file's name in the window title, F11 full screen, file tabs by keyboard, Reset all settings
+- Phone: Back closes what is on top before leaving; Sheets has a back arrow; a signature lands only on its page; pages
+  redraw when the phone turns; Cancel in the page editor asks before throwing marks away
+- Website: Download button on phones, offline pages, "nearby sharing" instead of product names
+
 ## 0.7.0 (2026-11-30)
 
 Everything since 0.6.1, grouped by what it is for. (0.6.2 was prepared but not released; its fixes are here.)
