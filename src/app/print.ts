@@ -103,7 +103,15 @@ function holdDoc(bytes: Uint8Array): HeldDoc {
   };
 }
 
-const MODES: [Handling, string][] = [['scale', 'Standard'], ['multi', 'Several a sheet'], ['booklet', 'Booklet'], ['tile', 'Poster'], ['handout', 'Handouts'], ['photo', 'Photos'], ['labels', 'Labels and cards'], ['engineering', 'Engineering']];
+/** Runs work that can wait (sheets not on screen, the ink estimate) when the window has nothing else to do. */
+function whenIdle(fn: () => Promise<void> | void) {
+  const run = () => { void Promise.resolve().then(fn).catch(() => { /* drawn again when needed */ }); };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1000 }); else setTimeout(run, 50);
+}
+/** Gives the window back between slices of long work, so a click or a key is answered in between. */
+const idleSlice = () => new Promise<void>(r => whenIdle(r));
+
+const MODES: [Handling, string][] =[['scale', 'Standard'], ['multi', 'Several a sheet'], ['booklet', 'Booklet'], ['tile', 'Poster'], ['handout', 'Handouts'], ['photo', 'Photos'], ['labels', 'Labels and cards'], ['engineering', 'Engineering']];
 const opt = (v: string, l: string, on: boolean) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
 const SEL = (name: string, value: string, opts: [string, string][], label?: string) => `<select name="${name}"${label ? ` aria-label="${esc(label)}"` : ''}>${opts.map(([v, l]) => opt(v, l, v === value)).join('')}</select>`;
 const CHK = (name: string, on: boolean | undefined, label: string) => `<label class="chk"><input type="checkbox" name="${name}"${on ? ' checked' : ''}> ${label}</label>`;
@@ -330,7 +338,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   // ---------------------------------------------------------------- preview
   const stage = $('.pstage'), sheetEl = $('.psheet'), img = $<HTMLImageElement>('.psheet img'), areaEl = $('.parea');
   const urls = new Map<string, string>();
-  const BLOCK = 8;
+  /* small blocks: a block is built in one go, which holds the window, so it is kept short */
+  const BLOCK = 4;
   let held: { key: string; doc: HeldDoc } | null = null;
   let drawn = 0;
   const inches = (pt: { w: number; h: number }) => `${mm(pt.w)} × ${mm(pt.h)} mm`;
@@ -360,17 +369,26 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (!url) {
       $('.pwait').hidden = false;
       try {
-        // the sheets are built a few at a time and kept open, so moving to the next sheet only draws it
-        const block = Math.floor(at / BLOCK), bkey = `${optsKey()}#${block}`;
-        if (held?.key !== bkey) {
-          const src = await sourceFor();
+        // the sheets are built a few at a time and kept open, so moving to the next sheet only draws it. After a
+        // change of settings the sheet on screen is built and drawn alone first; its block is built once the window
+        // is idle (PT-353: building and drawing the block first held the window for up to 1.4 s on every change)
+        const block = Math.floor(at / BLOCK), bkey = `${optsKey()}#${block}`, scale = Math.min(2, k * devicePixelRatio);
+        if (held?.key === bkey) url = await held.doc.render(at - block * BLOCK, scale);
+        else {
+          /* the settings as they are now: the block built later must match the sheet shown */
+          const S = sheets, O = { ...o }, src = await sourceFor();
           if (me !== drawn) return;
-          const ks = [...Array(Math.min(BLOCK, sheets.length - block * BLOCK)).keys()].map(j => block * BLOCK + j);
-          const bytes = await buildPrintPdf(src, sheets, o, { name: job.name }, ks);
+          const one = await buildPrintPdf(src, S, O, { name: job.name }, [at]);
           if (me !== drawn) return;
-          if (held?.key !== bkey) { held?.doc.close(); held = { key: bkey, doc: holdDoc(bytes) }; }
+          url = await renderer.withDoc(one, async (e, d) => URL.createObjectURL(await e.renderPage(d, d.pages[0], { scaleFactor: scale, withAnnotations: false }).toPromise() as Blob));
+          whenIdle(async () => {
+            if (me !== drawn || held?.key === bkey) return;
+            const ks = [...Array(Math.min(BLOCK, S.length - block * BLOCK)).keys()].map(j => block * BLOCK + j);
+            const bytes = await buildPrintPdf(src, S, O, { name: job.name }, ks);
+            if (me !== drawn || held?.key === bkey) return;
+            held?.doc.close(); held = { key: bkey, doc: holdDoc(bytes) };
+          });
         }
-        url = await held!.doc.render(at - block * BLOCK, Math.min(2, k * devicePixelRatio));
         urls.set(key, url);
         while (urls.size > 24) { const [k0, u0] = urls.entries().next().value as [string, string]; urls.delete(k0); URL.revokeObjectURL(u0); }
       } catch (e) { if (me === drawn) $('.pcount').textContent = `The preview could not be drawn: ${(e as Error).message}`; return; }
@@ -404,9 +422,11 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">Measuring the sheets…</p></div>`;
       try {
         const src = await sourceFor();
-        for (let j = 0; j < todo.length; j += 40) {
+        // a few sheets at a time, each slice when the window is idle: building all of them in one go held the window
+        for (let j = 0; j < todo.length; j += 4) {
+          await idleSlice();
           if (me !== coverRun) return;
-          const part = todo.slice(j, j + 40), pdf = await buildPrintPdf(src, S, O, { name: job.name }, part);
+          const part = todo.slice(j, j + 4), pdf = await buildPrintPdf(src, S, O, { name: job.name }, part);
           if (me !== coverRun) return;
           // each sheet drawn about 18 dpi: enough to measure how much of it is ink
           await renderer.withDoc(pdf, async (e, d) => {
@@ -599,10 +619,14 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   };
 
   /** Says when a header, footer or watermark has letters no font here can print (they print as question marks). */
-  let textRun = 0;
+  let textRun = 0, textSeen: string | null = null;
   const textCheck = async () => {
-    const me = ++textRun, typed = [o.header ?? '', o.footer ?? '', o.watermark ?? ''];
+    const typed = [o.header ?? '', o.footer ?? '', o.watermark ?? ''];
     const words = [...typed, typed.some(s => s.includes('{file}')) ? job.name : ''].map(s => s.replace(/\{(sheet|sheets|page|date|file)\}/g, '')).filter(s => s.trim());
+    /* checked again only when the words changed, not on every other setting */
+    if (words.join('\n') === textSeen) return;
+    textSeen = words.join('\n');
+    const me = ++textRun;
     let lost = false;
     for (const s of words) if (!await canWrite(s)) { lost = true; break; }
     if (me !== textRun) return;
@@ -611,7 +635,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   };
 
   // ---------------------------------------------------------------- update everything from the controls
-  let checkTimer = 0, estTimer = 0;
+  let checkTimer = 0, estTimer = 0, drawTimer = 0;
   const update = () => {
     read();
     $<HTMLInputElement>('input[name="range"]').classList.toggle('off', o.which !== 'custom');
@@ -649,7 +673,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     const sh0 = sheets[0], mUsed = sh0 ? marginOn(o.margin ?? MARGIN, sh0.w, sh0.h) : (o.margin ?? MARGIN);
     $('.pmargin').hidden = o.handling === 'labels' || mUsed >= (o.margin ?? MARGIN) - 0.01;
     $('.pmargin').textContent = `These margins are too wide for the paper: ${mm(mUsed)} mm is used.`;
-    void draw();
+    // the controls answer at once; the preview is redrawn once the changes pause (typing a number, clicking through
+    // chips), not on every key
+    clearTimeout(drawTimer); drawTimer = window.setTimeout(() => void draw(), 150);
     clearTimeout(estTimer); estTimer = window.setTimeout(() => void showEstimate(), 500);
   };
   const changed = (e: Event) => {
@@ -697,7 +723,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   // ---------------------------------------------------------------- finishing
   const rid = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); };
   // the settings are kept however the window closes (Cancel, Escape, Save as PDF), not only when it prints
-  const done = () => { remember(o); clearTimeout(checkTimer); clearTimeout(estTimer); checkRun++; coverRun++; drawn++; held?.doc.close(); held = null; wrap.remove(); removeEventListener('keydown', keys, true); rid(); };
+  const done = () => { remember(o); clearTimeout(checkTimer); clearTimeout(estTimer); clearTimeout(drawTimer); checkRun++; coverRun++; drawn++; held?.doc.close(); held = null; wrap.remove(); removeEventListener('keydown', keys, true); rid(); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.pqueue')) { e.preventDefault(); done(); } };
   addEventListener('keydown', keys, true);
   $('[data-x]').addEventListener('click', done);
