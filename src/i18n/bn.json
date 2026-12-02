@@ -5604,5 +5604,11 @@
   "{n} sound, movie or other media|{n} sounds, movies or other media": {
     "one": "{n}টি শব্দ, ভিডিও বা অন্য মিডিয়া",
     "other": "{n}টি শব্দ, ভিডিও বা অন্য মিডিয়া"
-  }
+  },
+  "No scripts, but other actions are listed below.": "কোনো স্ক্রিপ্ট নেই, তবে অন্য কাজগুলো নিচে দেওয়া আছে।",
+  "{n} sound, movie or other media that can play|{n} sounds, movies or other media that can play": {
+    "one": "চালানো যায় এমন {n}টি শব্দ, ভিডিও বা অন্য মিডিয়া",
+    "other": "চালানো যায় এমন {n}টি শব্দ, ভিডিও বা অন্য মিডিয়া"
+  },
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "একটি ক্লিক, বা কোনো পৃষ্ঠায় গেলে, মিডিয়া প্লেয়ার চালু হতে পারে। PDFBrick কখনো মিডিয়া চালায় না। নিরাপদ এক্সপোর্ট সংযুক্ত ফাইলের সঙ্গে এটি সরিয়ে দেয়।"
 }

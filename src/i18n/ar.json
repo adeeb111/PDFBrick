@@ -7084,5 +7084,15 @@
     "few": "{n} أصوات أو أفلام أو وسائط أخرى",
     "many": "{n} صوتًا أو فيلمًا أو وسائط أخرى",
     "other": "{n} صوت أو فيلم أو وسائط أخرى"
-  }
+  },
+  "No scripts, but other actions are listed below.": "لا توجد نصوص برمجية، لكن إجراءات أخرى مذكورة أدناه.",
+  "{n} sound, movie or other media that can play|{n} sounds, movies or other media that can play": {
+    "zero": "{n} صوت أو فيلم أو وسائط أخرى يمكن تشغيلها",
+    "one": "صوت أو فيلم أو وسائط أخرى واحدة يمكن تشغيلها",
+    "two": "صوتان أو فيلمان أو وسائط أخرى يمكن تشغيلها",
+    "few": "{n} أصوات أو أفلام أو وسائط أخرى يمكن تشغيلها",
+    "many": "{n} صوتًا أو فيلمًا أو وسائط أخرى يمكن تشغيلها",
+    "other": "{n} صوت أو فيلم أو وسائط أخرى يمكن تشغيلها"
+  },
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "قد تؤدي نقرة، أو الانتقال إلى صفحة، إلى تشغيل مشغّل وسائط. لا يشغّل PDFBrick الوسائط أبدًا. يزيلها التصدير الآمن مع الملفات المرفقة."
 }

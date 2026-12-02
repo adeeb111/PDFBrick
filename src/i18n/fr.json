@@ -5974,5 +5974,12 @@
     "one": "{n} son, vidéo ou autre média",
     "many": "{n} sons, vidéos ou autres médias",
     "other": "{n} sons, vidéos ou autres médias"
-  }
+  },
+  "No scripts, but other actions are listed below.": "Aucun script, mais d'autres actions sont listées ci-dessous.",
+  "{n} sound, movie or other media that can play|{n} sounds, movies or other media that can play": {
+    "one": "{n} son, vidéo ou autre média pouvant être lu",
+    "many": "{n} sons, vidéos ou autres médias pouvant être lus",
+    "other": "{n} sons, vidéos ou autres médias pouvant être lus"
+  },
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "Un clic, ou l'arrivée sur une page, peut lancer un lecteur multimédia. PDFBrick ne lit jamais les médias. Exportation sécurisée les supprime avec les fichiers joints."
 }
