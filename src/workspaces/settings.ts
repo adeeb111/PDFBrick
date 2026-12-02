@@ -4,7 +4,7 @@ import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, DEFAULT_PREFS, type Pre
 import { icons } from '../ui/icons';
 import { VIEWS, viewOf, switchView, resetView, changed, VIEW_ICON } from '../ui/views';
 import { toast, esc } from '../app/dom';
-import { t, tn, LANGS, setLang, pickLang } from '../i18n/i18n';
+import { t, tn, LANGS, setLang, pickLang, currentLang } from '../i18n/i18n';
 import { controller } from '../app/state';
 import { SHORTCUTS } from '../app/shortcuts';
 import { OCR_LANGS } from '../tools/optimize/ocr-langs';
@@ -15,21 +15,43 @@ let root: HTMLElement;
 const sections = (): [id: string, name: string][] => [['appearance', t('Appearance')], ['view', t('View and packs')], ['opening', t('Opening and saving')], ['search', t('Search')], ['privacy', t('Privacy and data')], ['performance', t('Performance')], ['ocr', t('OCR languages')], ['keys', t('Keyboard shortcuts')], ['about', t('About and licences')]];
 const desktop = () => '__TAURI_INTERNALS__' in window;
 
-/** What PDFBrick keeps on this PC, each with what clearing it does. */
-const KEPT: { id: string; name: string; what: string; clear: () => Promise<void> }[] = [
-  { id: 'crash', name: 'Crash copies', what: 'Copies of unsaved work, offered after a crash.', clear: async () => { (await import('../core/recovery')).recovery.clear(); state.recoveryOffer = []; } },
-  { id: 'recent', name: 'Recent files', what: 'The list of files you opened lately, on the start screen, and the fonts you used lately.', clear: async () => { (await import('../app/native')).clearRecent(); localStorage.removeItem('pdfbrick.recentFonts'); } },
-  { id: 'pinned', name: 'Pinned tabs', what: 'The files that open again each time PDFBrick starts (their names and places).', clear: async () => localStorage.removeItem('pdfbrick.pinned.v1') },
-  { id: 'reader', name: 'Reading library', what: 'The books you read, with their places, covers and progress; your study cards; the passages you collected; and the page you stopped at in each file.', clear: async () => { const s = await import('../reader/store'); for (const k of ['books', 'cards', 'clips'] as const) await s.clear(k); localStorage.removeItem('pdfbrick.lastpage'); } },
-  { id: 'bricks', name: 'Bricks', what: 'The drawings you saved by name to drop into other pages.', clear: async () => (await import('../draw/bricks')).clearBricks() },
-  { id: 'logo', name: 'Saved logo', what: 'The logo added to documents made from Word, PowerPoint and Excel files.', clear: async () => localStorage.removeItem('pdfbrick.logo') },
-  { id: 'index', name: 'Folder search index', what: 'The words read from files in the folders you search. The folders you chose stay.', clear: async () => (await import('../search/folders')).forgetIndex() },
-  { id: 'story', name: 'Story', what: 'The story you are making (scenes and their pictures).', clear: () => new Promise<void>(res => { const r = indexedDB.deleteDatabase('pdfbrick-story'); r.onsuccess = r.onerror = r.onblocked = () => res(); }) },
-  { id: 'workflows', name: 'Saved workflows', what: 'Your workflows, with the passwords of any Add password step in them.', clear: async () => { for (const k of ['pdfbrick.workflows', 'pdfbrick.workflows.offered']) localStorage.removeItem(k); } },
-  { id: 'watches', name: 'Watched folders', what: 'The folders that run a workflow when files arrive, and where each file got to.', clear: async () => { (await import('../workflow/watch')).stop(); for (const k of ['pdfbrick.watches', 'pdfbrick.watch.journal']) localStorage.removeItem(k); } },
-  { id: 'runlog', name: 'Workflow run log', what: 'Which files each workflow ran on, and how it went.', clear: async () => localStorage.removeItem('pdfbrick.runlog') },
-  { id: 'signature', name: 'Saved signature', what: 'The signature you drew or typed, for signing again.', clear: async () => localStorage.removeItem('pdfbrick.signature') },
-  { id: 'terminal', name: 'Terminal files and history', what: 'Files in ~ in the Terminal, the commands typed there, and the folders it can reach.', clear: async () => { for (const k of ['pdfbrick.terminal.history', 'pdfbrick.terminal.home', 'pdfbrick.terminal.mounts']) localStorage.removeItem(k); } },
+/** The OCR reader's language codes as the language tags Intl knows. */
+const OCR_TAG: Record<string, string> = { eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', hin: 'hi', spa: 'es', ara: 'ar', fra: 'fr', ben: 'bn', por: 'pt', rus: 'ru', urd: 'ur', ind: 'id', deu: 'de', jpn: 'ja', mar: 'mr', tel: 'te', tur: 'tr', tam: 'ta', vie: 'vi', kor: 'ko', ita: 'it' };
+/** An OCR language named in the chosen language (the browser knows every language's name); English keeps the list's own
+ *  names, and a name the browser cannot give stays English. */
+function ocrName(code: string, english: string) {
+  const l = currentLang();
+  if (l === 'en' || !OCR_TAG[code]) return english;
+  try { return new Intl.DisplayNames([l], { type: 'language' }).of(OCR_TAG[code]) ?? english; } catch { return english; }
+}
+/** The key column: key names stay as they are on the keyboard, the words around them are translated. */
+function keyText(k: string) {
+  if (k === 'Arrow keys') return t('Arrow keys');
+  let m = /^Hold (.+)$/.exec(k);
+  if (m) return t('Hold {key}', { key: m[1] });
+  m = /^(.+) or (.+)$/.exec(k);
+  if (m) return t('{a} or {b}', { a: m[1], b: m[2] });
+  m = /^(.+) and (.+)$/.exec(k);
+  if (m) return t('{a} and {b}', { a: m[1], b: m[2] });
+  return k;
+}
+
+/** What PDFBrick keeps on this PC, each with what clearing it does. The question and the note after clearing are whole
+ *  sentences, one per item, so each language can make the article, gender and number agree. */
+const KEPT: { id: string; ask: () => string; done: () => string; name: string; what: string; clear: () => Promise<void> }[] = [
+  { id: 'crash', ask: () => t('Clear the crash copies?'), done: () => t('Crash copies cleared.'), name: 'Crash copies', what: 'Copies of unsaved work, offered after a crash.', clear: async () => { (await import('../core/recovery')).recovery.clear(); state.recoveryOffer = []; } },
+  { id: 'recent', ask: () => t('Clear the recent files?'), done: () => t('Recent files cleared.'), name: 'Recent files', what: 'The list of files you opened lately, on the start screen, and the fonts you used lately.', clear: async () => { (await import('../app/native')).clearRecent(); localStorage.removeItem('pdfbrick.recentFonts'); } },
+  { id: 'pinned', ask: () => t('Clear the pinned tabs?'), done: () => t('Pinned tabs cleared.'), name: 'Pinned tabs', what: 'The files that open again each time PDFBrick starts (their names and places).', clear: async () => localStorage.removeItem('pdfbrick.pinned.v1') },
+  { id: 'reader', ask: () => t('Clear the reading library?'), done: () => t('Reading library cleared.'), name: 'Reading library', what: 'The books you read, with their places, covers and progress; your study cards; the passages you collected; and the page you stopped at in each file.', clear: async () => { const s = await import('../reader/store'); for (const k of ['books', 'cards', 'clips'] as const) await s.clear(k); localStorage.removeItem('pdfbrick.lastpage'); } },
+  { id: 'bricks', ask: () => t('Clear the bricks?'), done: () => t('Bricks cleared.'), name: 'Bricks', what: 'The drawings you saved by name to drop into other pages.', clear: async () => (await import('../draw/bricks')).clearBricks() },
+  { id: 'logo', ask: () => t('Clear the saved logo?'), done: () => t('Saved logo cleared.'), name: 'Saved logo', what: 'The logo added to documents made from Word, PowerPoint and Excel files.', clear: async () => localStorage.removeItem('pdfbrick.logo') },
+  { id: 'index', ask: () => t('Clear the folder search index?'), done: () => t('Folder search index cleared.'), name: 'Folder search index', what: 'The words read from files in the folders you search. The folders you chose stay.', clear: async () => (await import('../search/folders')).forgetIndex() },
+  { id: 'story', ask: () => t('Clear the story?'), done: () => t('Story cleared.'), name: 'Story', what: 'The story you are making (scenes and their pictures).', clear: () => new Promise<void>(res => { const r = indexedDB.deleteDatabase('pdfbrick-story'); r.onsuccess = r.onerror = r.onblocked = () => res(); }) },
+  { id: 'workflows', ask: () => t('Clear the saved workflows?'), done: () => t('Saved workflows cleared.'), name: 'Saved workflows', what: 'Your workflows, with the passwords of any Add password step in them.', clear: async () => { for (const k of ['pdfbrick.workflows', 'pdfbrick.workflows.offered']) localStorage.removeItem(k); } },
+  { id: 'watches', ask: () => t('Clear the watched folders?'), done: () => t('Watched folders cleared.'), name: 'Watched folders', what: 'The folders that run a workflow when files arrive, and where each file got to.', clear: async () => { (await import('../workflow/watch')).stop(); for (const k of ['pdfbrick.watches', 'pdfbrick.watch.journal']) localStorage.removeItem(k); } },
+  { id: 'runlog', ask: () => t('Clear the workflow run log?'), done: () => t('Workflow run log cleared.'), name: 'Workflow run log', what: 'Which files each workflow ran on, and how it went.', clear: async () => localStorage.removeItem('pdfbrick.runlog') },
+  { id: 'signature', ask: () => t('Clear the saved signature?'), done: () => t('Saved signature cleared.'), name: 'Saved signature', what: 'The signature you drew or typed, for signing again.', clear: async () => localStorage.removeItem('pdfbrick.signature') },
+  { id: 'terminal', ask: () => t('Clear the Terminal files and history?'), done: () => t('Terminal files and history cleared.'), name: 'Terminal files and history', what: 'Files in ~ in the Terminal, the commands typed there, and the folders it can reach.', clear: async () => { for (const k of ['pdfbrick.terminal.history', 'pdfbrick.terminal.home', 'pdfbrick.terminal.mounts']) localStorage.removeItem(k); } },
 ];
 
 export function mountSettings(el: HTMLElement) {
@@ -50,8 +72,7 @@ export function mountSettings(el: HTMLElement) {
     if (go) { root.querySelector(`#set-${go}`)?.scrollIntoView({ block: 'start' }); root.querySelectorAll('[data-go]').forEach(b => b.toggleAttribute('aria-current', b === el.closest('[data-go]'))); return; }
     const clear = KEPT.find(k => k.id === el.closest<HTMLElement>('[data-clear]')?.dataset.clear);
     if (clear) {
-      const name = t(clear.name);
-      void ask(`${t('Clear {thing}?', { thing: name.toLowerCase() })}\n\n${t(clear.what)}\n\n${t('This cannot be undone.')}`).then(yes => { if (yes) void clear.clear().then(() => { toast(t('{thing} cleared.', { thing: name })); refresh('chrome'); renderSettings(); }); });
+      void ask(`${clear.ask()}\n\n${t(clear.what)}\n\n${t('This cannot be undone.')}`).then(yes => { if (yes) void clear.clear().then(() => { toast(clear.done()); refresh('chrome'); renderSettings(); }); });
       return;
     }
     if (el.closest('[data-resetall]')) { void resetAll(); return; }
@@ -117,8 +138,8 @@ function draw() {
     <div class="seg" role="radiogroup" aria-label="${esc(t(o.label))}">${o.opts.map(x =>
       `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${esc(t(x.label))}</button>`).join('')}</div></div>`;
   const opt = (k: string) => OPTIONS.find(o => o.key === k)!;
-  const mb = (n: number) => `${(n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0)} MB`;
-  const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${k}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
+  const mb = (n: number) => { const d = n < 10 * 1048576 ? 1 : 0; return `${(n / 1048576).toLocaleString(currentLang(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })} MB`; };
+  const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${esc(keyText(k))}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
   const lang = state.prefs.lang ?? 'auto';
   root.innerHTML = `<div class="settings">
     <nav aria-label="${esc(t('Settings sections'))}">
@@ -163,7 +184,7 @@ function draw() {
 
       <h1 class="packs-h" id="set-ocr">${esc(t('OCR languages'))}</h1>
       <p class="hint packs-hint">${esc(tn(OCR_LANGS.length, 'Make searchable, Paper to Data and the OCR workflow step read this {n} language on this computer, two at once when a page mixes them. They come with PDFBrick, so nothing is downloaded.', 'Make searchable, Paper to Data and the OCR workflow step read these {n} languages on this computer, two at once when a page mixes them. They come with PDFBrick, so nothing is downloaded.'))}</p>
-      <p class="langs">${OCR_LANGS.map(([, n]) => `<span class="chip">${n}</span>`).join('')}</p>
+      <p class="langs">${OCR_LANGS.map(([c, n]) => `<span class="chip">${esc(ocrName(c, n))}</span>`).join('')}</p>
 
       <h1 class="packs-h" id="set-keys">${esc(t('Keyboard shortcuts'))}</h1>
       ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys }].filter(g => g.keys.length).map(g => `<p class="lbl">${esc(t(g.group))}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
