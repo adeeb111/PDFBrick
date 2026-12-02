@@ -11,14 +11,16 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   if (/\.html?$/i.test(name)) bytes = offlineHtml(bytes);
   /* the clean-up follows what the file is, not its name: a .docx renamed .doc, or an .odt renamed, is still cleaned,
      and RTF loses its template and linked fields (round 3, SAFETY-1) */
-  const zip = bytes[0] === 0x50 && bytes[1] === 0x4b, odf = zip && new TextDecoder('latin1').decode(bytes.subarray(0, 200)).includes('opendocument');
+  const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   if (/^\{\\rtf/.test(new TextDecoder('latin1').decode(bytes.subarray(0, 8)))) bytes = offlineRtf(bytes);
   // the same for Word, PowerPoint and Excel files: a template, picture or linked file on another computer would be
   // fetched while converting (and Windows sends its sign-in to a network share)
-  if (zip && !odf) bytes = await offlineOoxml(bytes);
+  /* any package goes through both clean-ups, whatever its first bytes say (final review P1-3): each touches only its
+     own kind of part */
+  if (zip) bytes = await offlineOoxml(bytes);
   // and for OpenDocument files (a linked picture, section, sheet or object, or a macro named by its address). The old
   // binary formats (.doc, .ppt, .pps, .xls) cannot be changed this way: Word and Excel are told not to update links
-  if (odf) bytes = await offlineOdf(bytes);
+  if (zip) bytes = await offlineOdf(bytes);
   const { invoke } = await import('@tauri-apps/api/core');
   // the file goes as a raw body with its name in a header (a list of numbers was slow for a large file)
   try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', bytes, { headers: { 'x-name': encodeURIComponent(name) } })); }
@@ -49,10 +51,18 @@ export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
   let changed = false;
   for (const [path, data] of Object.entries(files)) {
     if (!/\.rels$/i.test(path)) continue;
+    if ((data[0] === 0xfe && data[1] === 0xff) || (data[0] === 0xff && data[1] === 0xfe) || data.subarray(0, 64).includes(0)) throw new Error(t('it has a part this cannot check for outside links, so it was not converted'));
     const xml = strFromU8(data);
-    const out = xml.replace(/<Relationship\b[^>]*>/g, rel => {
-      if (!/TargetMode\s*=\s*["']External["']/i.test(rel) || /Type\s*=\s*["'][^"']*\/hyperlink["']/i.test(rel)) return rel;
-      return rel.replace(/Target\s*=\s*("[^"]*"|'[^']*')/, 'Target="removed-link"');
+    if (/<!(DOCTYPE|ENTITY)/i.test(xml)) throw new Error(t('it has a part this cannot check for outside links, so it was not converted'));
+    /* each attribute is read whole, name then quoted value, so a ">" or another attribute's name inside a value never
+       hides the target (final review P1-1); a relationship to anything outside the package loses its address, except
+       a hyperlink, which opens nothing by being converted */
+    const out = xml.replace(/<Relationship\b((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>/g, (rel, attrs: string) => {
+      const a = new Map<string, string>();
+      for (const m of attrs.matchAll(/\s+([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')/g)) a.set(m[1].toLowerCase(), m[2].slice(1, -1));
+      const external = /^\s*external\s*$/i.test(a.get('targetmode') ?? '') || /^\s*([a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(a.get('target') ?? '');
+      if (!external || /\/hyperlink\s*$/i.test(a.get('type') ?? '')) return rel;
+      return rel.replace(/(\s+Target\s*=\s*)("[^"]*"|'[^']*')/i, '$1"removed-link"');
     });
     if (out !== xml) { files[path] = strToU8(out); changed = true; }
   }
@@ -65,13 +75,62 @@ export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
  * ./Object 1) and not a hyperlink in the text (text:a, draw:a) is changed. The mimetype entry stays first and
  * uncompressed. A file that is not a readable package is returned as it was.
  */
-/** RTF with nothing that reaches outside: the attached template group goes, and fields that pull in a picture, text or
- *  object from elsewhere (INCLUDEPICTURE, INCLUDETEXT, LINK, DDE, DDEAUTO, IMPORT) are turned into plain, inert words. */
+/**
+ * RTF with nothing that reaches outside. Read as groups (braces, with \{ \} \\ and \'hh escapes understood), not as
+ * words, so a split or escaped name cannot slip through (final review P1-2):
+ * - every field's instruction group ({\*\fldinst …}) goes and its shown result stays as plain text, so no field
+ *   (INCLUDEPICTURE, INCLUDE, INCLUDETEXT, LINK, DDE, IMPORT, HYPERLINK, …) can fetch anything; the text it showed is kept
+ * - the attached template group ({\*\template …}) goes
+ * - a linked object ({\object\objautlink or \objlink …}) is replaced by its shown result
+ */
 export function offlineRtf(bytes: Uint8Array): Uint8Array {
   const text = new TextDecoder('latin1').decode(bytes);
-  const out = text.replace(/\{\\\*\\template[^{}]*\}/g, '').replace(/\b(INCLUDEPICTURE|INCLUDETEXT|LINK|DDEAUTO|DDE|IMPORT)\b/gi, 'REMOVED');
-  if (out === text) return bytes;
-  return Uint8Array.from(out, c => c.charCodeAt(0) & 0xff);
+  /* the end of the group that opens at `at` (a "{"), or the end of the text */
+  const close = (at: number) => {
+    let depth = 0;
+    for (let i = at; i < text.length; i++) {
+      const c = text[i];
+      if (c === '\\') { i++; continue; }
+      if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) return i + 1;
+    }
+    return text.length;
+  };
+  /* the control word that starts a group, with \* skipped: {\*\fldinst → "fldinst"; {\object → "object" */
+  const head = (at: number) => /^\{(?:\\\*)?\s*\\([a-zA-Z]+)/.exec(text.slice(at, at + 40))?.[1].toLowerCase() ?? '';
+  let out = '', i = 0, changed = false;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '\\') { out += text.slice(i, i + 2); i += 2; continue; }
+    if (c !== '{') { out += c; i++; continue; }
+    const word = head(i);
+    if (word === 'fldinst' || word === 'template') { i = close(i); changed = true; continue; }
+    if (word === 'object') {
+      const end = close(i), group = text.slice(i, end);
+      if (/\\objautlink|\\objlink|\\linkself/i.test(group)) {
+        const r = group.search(/\{\\result\b/);
+        out += r >= 0 ? offlineRtfText(group.slice(r, r + closeIn(group, r))) : '';
+        i = end; changed = true; continue;
+      }
+    }
+    out += c; i++;
+  }
+  if (!changed) return bytes;
+  return Uint8Array.from(out, ch => ch.charCodeAt(0) & 0xff);
+}
+/* a group's end inside a piece of text (used for an object's result) */
+function closeIn(s: string, at: number): number {
+  let depth = 0;
+  for (let i = at; i < s.length; i++) {
+    if (s[i] === '\\') { i++; continue; }
+    if (s[i] === '{') depth++;
+    else if (s[i] === '}' && --depth === 0) return i + 1 - at;
+  }
+  return s.length - at;
+}
+/* an object's shown result, itself cleaned (it could hold a field) */
+function offlineRtfText(s: string): string {
+  return new TextDecoder('latin1').decode(offlineRtf(Uint8Array.from(s, ch => ch.charCodeAt(0) & 0xff)));
 }
 
 /**

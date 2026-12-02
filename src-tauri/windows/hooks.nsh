@@ -92,7 +92,9 @@ Var PdfbrickCardWnd
       ${EndIf}
       ; the card steps aside for the question (SW_HIDE) and comes back after Retry (SW_SHOWNA)
       System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 0)'
-      MessageBox MB_ICONINFORMATION|MB_RETRYCANCEL "PDFBrick is open.$\n$\nSave your work and close PDFBrick, then press Retry to ${verb}." /SD IDCANCEL IDRETRY +3
+      ; no /SD: behind the card the installer runs silent, and a silent default answered Cancel at once, so the setup
+      ; opened and closed with PDFBrick open; the card is a person at the screen, who must see the question
+      MessageBox MB_ICONINFORMATION|MB_RETRYCANCEL|MB_TOPMOST "PDFBrick is open.$\n$\nSave your work and close PDFBrick, then press Retry to ${verb}." IDRETRY +3
       Pop $0
       Abort
       System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 8)'
