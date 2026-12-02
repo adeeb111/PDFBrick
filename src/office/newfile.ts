@@ -49,8 +49,9 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
   await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = navigator.language === 'en-US' ? 'letter' : 'a4', html?: string, name = 'Document.pdf', margin?: number, landscape = false) {
+export async function newDocument(paper: 'a4' | 'letter' = navigator.language === 'en-US' ? 'letter' : 'a4', html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false) {
   const b = blankDocument(paper, html, landscape);
+  if (numbers) b.page.frames[0].flow!.numbers = true;
   if (margin) { const f = b.page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
   await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit');
 }
@@ -98,7 +99,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land); keep();
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers); keep();
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`);

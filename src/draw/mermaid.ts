@@ -4,14 +4,17 @@ import { uid, type DBox, type DLink, type DPage, type Shape } from './model';
 import type { Clip } from './features';
 
 export interface MNode { id: string; label: string; shape: Shape }
-export interface MEdge { a: string; b: string; label?: string; dash?: '' | 'dot'; arrow: '' | 'to' | 'both'; thick?: boolean }
+/** hidden: Mermaid's unseen link (~~~): it places the boxes but is not drawn */
+export interface MEdge { a: string; b: string; label?: string; dash?: '' | 'dot'; arrow: '' | 'to' | 'both'; thick?: boolean; hidden?: boolean }
 export interface MGraph { dir: 'TD' | 'LR' | 'BT' | 'RL'; nodes: MNode[]; edges: MEdge[] }
 
 export const looksLikeMermaid = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t);
 
-// ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->)
-const NODE = /\s*([\p{L}\p{N}_](?:[\p{L}\p{N}_.]|-(?![-.>=]))*)\s*(\(\(.*?\)\)|\[\(.*?\)\]|\(\[.*?\]\)|\[\[.*?\]\]|\{\{.*?\}\}|\[.*?\]|\(.*?\)|\{.*?\}|>.*?\])?/uy;
-const EDGE = /\s*(<?)(-->|---|==>|===|-\.->|-\.-|--[xo])\s*(?:\|([^|]*)\|)?\s*/y;
+// ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->); a node may end in a
+// :::class (its look, not kept) and may be written A@{ shape: diamond, label: "Check" }
+const NODE = /\s*([\p{L}\p{N}_](?:[\p{L}\p{N}_.]|-(?![-.>=~]))*)\s*(@\{.*?\}|\(\(.*?\)\)|\[\(.*?\)\]|\(\[.*?\]\)|\[\[.*?\]\]|\{\{.*?\}\}|\[.*?\]|\(.*?\)|\{.*?\}|>.*?\])?(?::::[\p{L}\p{N}_-]+)?/uy;
+// longer links (--->, ====>, -..->) are the same links drawn longer; ~~~ is an unseen link
+const EDGE = /\s*(<?)(-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-|--+[xo]|~{3,})\s*(?:\|([^|]*)\|)?\s*/y;
 const AMP = /\s*&\s*/y;
 
 const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -45,7 +48,13 @@ export function parseMermaid(src: string): MGraph {
   const node = (id: string, shape?: string) => {
     let n = byId.get(id);
     if (!n) { n = { id, label: id, shape: 'box' }; byId.set(id, n); g.nodes.push(n); }
-    if (shape) {
+    if (shape?.startsWith('@{')) {
+      // the newer form: @{ shape: diamond, label: "Check" }
+      const kind = /\bshape\s*:\s*([\w-]+)/.exec(shape)?.[1]?.toLowerCase() ?? '', label = /\blabel\s*:\s*("(?:[^"\\]|\\.)*"|[^,}]+)/.exec(shape)?.[1];
+      if (label) n.label = unquote(label);
+      n.shape = /^(diam|diamond|decision|question)$/.test(kind) ? 'diamond' : /^(circ|circle|sm-circ|small-circle|start|stop|dbl-circ|double-circle|fr-circ)$/.test(kind) ? 'circle'
+        : /^(lean-r|lean-l|lean-right|lean-left|in-out|out-in)$/.test(kind) ? 'slant' : /^(cyl|cylinder|db|database)$/.test(kind) ? 'server' : 'box';
+    } else if (shape) {
       const inner = shape.replace(/^(\(\(|\[\(|\(\[|\[\[|\{\{|\[|\(|\{|>)/, '').replace(/(\)\)|\)\]|\]\)|\]\]|\}\}|\]|\)|\})$/, '');
       const slant = /^\[[/\\]/.test(shape);
       n.label = unquote(slant ? inner.replace(/^[/\\]|[/\\]$/g, '') : inner);
@@ -55,8 +64,9 @@ export function parseMermaid(src: string): MGraph {
     return n;
   };
   for (const raw of lines.slice(1)) {
+    // words written inside a link (A -- words --> B, A -- words --- B) become its label
     const line = raw
-      .replace(/--\s+([^-|>][^|>]*?)\s+-->/g, '-->|$1|').replace(/-\.\s+(.+?)\s+\.->/g, '-.->|$1|').replace(/==\s+(.+?)\s+==>/g, '==>|$1|');
+      .replace(/--\s+([^-|>][^|>]*?)\s+(-{2,}>|-{3,})/g, '$2|$1|').replace(/-\.\s+(.+?)\s+\.(->|-)/g, '-.$2|$1|').replace(/==\s+(.+?)\s+(={2,}>|={3,})/g, '$2|$1|');
     if (/^(subgraph|end$|direction\s|classDef\s|class\s|style\s|linkStyle\s|click\s)/i.test(line)) continue;
     let pos = 0;
     const group = (): MNode[] | null => {
@@ -78,7 +88,7 @@ export function parseMermaid(src: string): MGraph {
       const right = group();
       if (!right) throw new Error(`A link has nothing at its end: ${raw}`);
       const op = e[2], both = e[1] === '<';
-      for (const a of left) for (const b of right) g.edges.push({ a: a.id, b: b.id, label: e[3] ? unquote(e[3]) : undefined, dash: op.startsWith('-.') ? 'dot' : '', arrow: />$|--[xo]$/.test(op) ? (both ? 'both' : 'to') : '', thick: op.startsWith('==') });
+      for (const a of left) for (const b of right) g.edges.push({ a: a.id, b: b.id, label: e[3] ? unquote(e[3]) : undefined, dash: op.startsWith('-.') ? 'dot' : '', arrow: />$|-[xo]$/.test(op) ? (both ? 'both' : 'to') : '', thick: op.startsWith('=='), ...(op.startsWith('~') ? { hidden: true } : {}) });
       left = right;
     }
     if (pos < line.replace(/\s+$/, '').length) throw new Error(`This line could not be read: ${raw}`);
@@ -148,6 +158,7 @@ export function mermaidClip(g: MGraph, cx: number, cy: number, color = '#1F5FD6'
   });
   // a node linked to itself keeps its loop (the drawing shows it as a small loop)
   for (const e of g.edges) {
+    if (e.hidden) continue;
     const l: DLink = { id: uid('DL:'), a: boxes.get(e.a)!.id, b: boxes.get(e.b)!.id, color: '#16181D', width: e.thick ? 2.5 : 1.5, curve: '', dash: e.dash ?? '', arrow: e.arrow };
     if (e.label) l.label = e.label;
     p.links.push(l);

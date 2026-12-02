@@ -7,7 +7,9 @@ interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[
   gen: number;
   /** How many undo steps there were when the drawings were last saved, so undo or redo back to that point is clean
    *  again; -1 when undo can no longer reach it (a new change after undoing past it, or a change undo does not cover). */
-  saved: number }
+  saved: number;
+  /** whether the drawing had changes before the last change (discard puts that back) */
+  wasDirty?: boolean }
 /** A captured state: every page of the drawing as it was, kept in the drawing's own file (TopoDraw's "Capture state"). */
 export interface DrawState { id: string; at: number; label: string; pages: [number, DPage][] }
 const MAX_STATES = 20, MAX_STATES_CHARS = 50_000_000;
@@ -76,7 +78,7 @@ export class DrawStore {
     this.newStep(d);
     d.undo.push(this.snapPage(d, index));
     this.trimUndo(d);
-    d.redo = [];
+    d.redo = []; d.wasDirty = d.dirty;
     const p = normalizePage(structuredClone(d.pages.get(index) ?? emptyPage()));
     fn(p);
     d.pages.set(index, p);
@@ -91,6 +93,15 @@ export class DrawStore {
   }
   /** A new step drops the redo steps: a saved point among them can no longer be reached. */
   private newStep(d: DocDrawings) { if (d.saved > d.undo.length) d.saved = -1; }
+
+  /** Takes back the last change as if it had not been made: no redo step, and the drawing as changed as it was before
+   *  (a new text left empty). */
+  discard(docId: string) {
+    const d = this.docs.get(docId);
+    if (!d?.undo.length) return;
+    this.apply(d, d.undo.pop()!);
+    d.dirty = !!d.wasDirty; d.gen++; this.emit();
+  }
 
   canUndo(docId: string) { return !!this.docs.get(docId)?.undo.length; }
   canRedo(docId: string) { return !!this.docs.get(docId)?.redo.length; }
@@ -128,6 +139,14 @@ export class DrawStore {
     // (go is a page number, counted from 1)
     const moved = (g: number) => map[g] ?? g;
     for (const p of next.values()) for (const b of p.boxes) if (typeof b.go === 'number' && b.go >= 1) { const g = moved(b.go - 1); if (g < 0) delete b.go; else b.go = g + 1; }
+    // the undo and redo steps follow their pages too, or an undo would put a page's old drawing on the page now in its
+    // place; a step for a page that is gone is dropped
+    const step = (s: string): string | null => {
+      if (s.startsWith('{')) { const o = JSON.parse(s) as { i: number; p: DPage | null }, to = map[o.i] ?? o.i; return to < 0 ? null : JSON.stringify({ i: to, p: o.p }); }
+      return JSON.stringify((JSON.parse(s) as [number, DPage][]).flatMap(([i, p]) => { const to = map[i] ?? i; return to < 0 ? [] : [[to, p]]; }));
+    };
+    d.undo = d.undo.map(step).filter((s): s is string => s !== null);
+    d.redo = d.redo.map(step).filter((s): s is string => s !== null);
     d.pages = next; this.emit();
   }
 
