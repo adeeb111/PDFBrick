@@ -26,6 +26,10 @@ const TABLES = {
   'src/app/start.ts': { props: ['label', 'hint'] },
   'src/app/studios.ts': { props: ['label', 'what'] },
   'src/app/shortcuts.ts': { props: ['group'], pairs: ['keys'] },
+  'src/office/templates.ts': { props: ['label', 'hint', 'group'] },
+  'src/office/templates-views.ts': { props: ['label', 'hint', 'group'] },
+  'src/office/templates-decks.ts': { props: ['label', 'hint', 'group'] },
+  'src/office/templates-posters.ts': { props: ['name'] },
 };
 /** Where tool windows are built. */
 const FORMS = /^src\/(tools|forms|app)\//;

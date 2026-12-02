@@ -5,6 +5,7 @@ import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
 import { codeHtml } from '../text/code';
 import { cssStack } from '../text/fonts';
+import { t } from '../i18n/i18n';
 
 const css = (id: string) => STYLES.find(s => s.id === id)!.css;
 
@@ -13,7 +14,7 @@ const css = (id: string) => STYLES.find(s => s.id === id)!.css;
 export const MD_DEPTH = 100;
 
 export async function markdownToHtml(md: string): Promise<string> {
-  if (tooDeep(md)) throw new Error(`it is nested too deeply to open here (lists or quotes more than ${MD_DEPTH} levels deep)`);
+  if (tooDeep(md)) throw new Error(t('it is nested too deeply to open here (lists or quotes more than {n} levels deep)', { n: MD_DEPTH }));
   return styleHtml(await marked.parse(footnotes(md.replace(/^\uFEFF/, '')), { gfm: true, async: true }), true);
 }
 

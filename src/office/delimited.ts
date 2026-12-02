@@ -1,6 +1,7 @@
 // CSV and TSV: reading and writing the text. Kept apart from the rest of Sheets so the reader worker can read a big
 // table away from the page without loading the formula engine.
 import { readText } from '../formats/registry';
+import { t, currentLang } from '../i18n/i18n';
 
 /** Excel's own limits for one sheet. */
 export const MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
@@ -85,14 +86,14 @@ export interface Table { rows: string[][]; notes: string[]; text: [number, numbe
 export function readTable(bytes: Uint8Array, name: string): Table {
   const notes: string[] = [];
   const { text: s, enc } = readText(bytes);
-  if (enc === 'windows-1252') notes.push('The file is not in UTF-8, so it was read as Windows text (Windows-1252); check that accented letters look right.');
+  if (enc === 'windows-1252') notes.push(t('The file is not in UTF-8, so it was read as Windows text (Windows-1252); check that accented letters look right.'));
   const sep = guessSeparator(s, name);
   let rows = parseDelimited(s, sep, notes, MAX_ROWS + 1);
   if (sep === ';') rows = decimalCommas(rows);
-  if (rows.length > MAX_ROWS) { rows.length = MAX_ROWS; notes.push(`The file has more than ${MAX_ROWS.toLocaleString('en-US')} rows, the most a sheet holds; the rows after that were left out.`); }
+  if (rows.length > MAX_ROWS) { rows.length = MAX_ROWS; notes.push(t('The file has more than {rows} rows, the most a sheet holds; the rows after that were left out.', { rows: MAX_ROWS.toLocaleString(currentLang()) })); }
   let wide = 0;
   for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }
-  if (wide) notes.push(`The file has rows of ${wide.toLocaleString('en-US')} columns; a sheet holds ${MAX_COLS.toLocaleString('en-US')}, so the columns after that were left out.`);
+  if (wide) notes.push(t('The file has rows of {cols} columns; a sheet holds {max}, so the columns after that were left out.', { cols: wide.toLocaleString(currentLang()), max: MAX_COLS.toLocaleString(currentLang()) }));
   const text: [number, number][] = [];
   rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^'[=+\-@]/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
   return { rows, notes, text };
