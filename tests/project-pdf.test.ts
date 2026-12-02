@@ -118,3 +118,30 @@ describe('project PDF keeps what the files carry', () => {
     expect(back?.name).toBe('P.brick');
   });
 });
+
+describe('project inside a PDF: links and missing files (issue #1)', () => {
+  it('a link to another page of the same file still goes to that page', async () => {
+    const { PDFName, PDFArray, PDFDict } = await import('pdf-lib');
+    const first = await onePage(300);
+    const src = await PDFDocument.create();
+    const p1 = src.addPage([300, 400]), p2 = src.addPage([300, 400]);
+    const link = src.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 100, 20], Border: [0, 0, 0], Dest: [p2.ref, PDFName.of('XYZ'), 0, 400, 0] });
+    p1.node.set(PDFName.of('Annots'), src.context.obj([src.context.register(link)]));
+    const b = await src.save();
+    const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify({ app: 'PDFBrick', kind: 'project', v: 1, name: 'L', docs: [{ file: 'docs/1.pdf', name: 'a.pdf' }, { file: 'docs/2.pdf', name: 'b.pdf' }], books: [], story: '' })), 'docs/1.pdf': first, 'docs/2.pdf': b });
+    const out = await PDFDocument.load(await projectPdf('L', brick, [first, b], '0 workbooks'));
+    expect(out.getPageCount()).toBe(3);
+    const a = out.getPage(1).node.Annots()!.lookup(0, PDFDict);
+    const dest = a.lookup(PDFName.of('Dest'), PDFArray);
+    /* the second file's page 2 is page 3 of the joined PDF */
+    expect(dest.get(0)).toBe(out.getPage(2).ref);
+    expect(dest.get(1).toString()).toBe('/XYZ');
+  });
+
+  it('a project whose contents list names a missing file is not offered', async () => {
+    const brick = zipSync({ 'manifest.json': strToU8(JSON.stringify({ app: 'PDFBrick', kind: 'project', v: 1, name: 'Gap', docs: [{ file: 'docs/1.pdf', name: 'a.pdf' }, { file: 'docs/2.pdf', name: 'b.pdf' }], books: [], story: '' })), 'docs/1.pdf': await onePage(300) });
+    const pdf = await projectPdf('Gap', brick, [await onePage(300)], '0 workbooks');
+    const r = await projectInPdf(pdf);
+    expect(r && 'note' in r ? r.note : '').toMatch(/1 of its files missing/);
+  });
+});

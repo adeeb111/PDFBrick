@@ -106,7 +106,7 @@ export function fitLines(text: string, font: { encodeText(t: string): unknown; w
 
 /** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
 export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string, cover?: CoverTitle, names: string[] = []): Promise<Uint8Array> {
-  const { PDFDocument, PDFName, PDFString } = await lib();
+  const { PDFDocument, PDFName, PDFString, PDFDict } = await lib();
   const out = await PDFDocument.create();
   // each file's own bookmarks under one for the file, and its attached files, so nothing is lost in the one PDF
   const marks: Mark[] = [], files: { name: string; bytes: Uint8Array; from: string }[] = [];
@@ -123,7 +123,28 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
       const form = src.getForm();
       if (form.getFields().length) { try { form.updateFieldAppearances(); } catch { /* keeps the appearances it has */ } form.flatten(); }
     } catch { /* a form pdf-lib cannot read: the pages are copied as they are */ }
+    // a link to a page of the same file is noted and taken off before copying (copying it would bring a second copy of
+    // the page it points to, outside the joined PDF's pages), then pointed at that page's copy
+    const links: { page: number; k: number; to: number; view: import('pdf-lib').PDFObject[] }[] = [];
+    try {
+      const dest = destReader(src, pageAt);
+      src.getPages().forEach((pg, i) => {
+        const annots = pg.node.Annots();
+        for (let k = 0; annots && k < annots.size(); k++) {
+          const a = annots.lookupMaybe(k, PDFDict);
+          if (!a || a.lookup(PDFName.of('Subtype'))?.toString() !== '/Link') continue;
+          const to = dest(a);
+          if (!to.goTo) continue;
+          a.delete(PDFName.of('Dest')); a.delete(PDFName.of('A'));
+          if (to.page >= 0) links.push({ page: first + i, k, to: to.page, view: to.view });
+        }
+      });
+    } catch { /* links that cannot be read are left as they are */ }
     (await out.copyPages(src, src.getPageIndices())).forEach(pp => out.addPage(pp));
+    for (const l of links) {
+      const a = out.getPage(l.page).node.Annots()?.lookupMaybe(l.k, PDFDict);
+      a?.set(PDFName.of('Dest'), out.context.obj([out.getPage(l.to).ref, ...(l.view.length ? l.view : [PDFName.of('Fit')])]));
+    }
   }
   // a project of workbooks only still needs a page: it says what is inside
   if (!out.getPageCount()) {
@@ -162,10 +183,10 @@ let pl: PL | null = null;
 async function lib() { return pl ??= await import('pdf-lib'); }
 
 
-/** A PDF's bookmarks with the page each goes to in the joined PDF (-1 when it goes nowhere in it). */
-function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, number>): Mark[] {
+/** Reads where a bookmark or link goes: the page in the joined PDF (-1 when it goes nowhere in it), and the rest of its
+ *  destination (how it is shown: /XYZ left top zoom, /Fit…). */
+function destReader(src: import('pdf-lib').PDFDocument, pageAt: Map<string, number>) {
   const { PDFDict, PDFName, PDFArray, PDFRef, PDFString, PDFHexString } = pl!;
-  const seen = new Set<unknown>();
   const named = (n: unknown): unknown => {
     // a named destination: looked up in /Dests (old style) or the /Names /Dests tree
     const key = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : String(n).replace(/^\//, '');
@@ -181,14 +202,22 @@ function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, num
     };
     return walk(tree, 0);
   };
-  const pageOf = (it: import('pdf-lib').PDFDict): number => {
-    let d: unknown = it.lookup(PDFName.of('Dest'));
-    if (!d) { const a = it.lookup(PDFName.of('A')); if (a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/GoTo') d = a.lookup(PDFName.of('D')); }
+  return (it: import('pdf-lib').PDFDict): { page: number; view: import('pdf-lib').PDFObject[]; goTo: boolean } => {
+    let d: unknown = it.lookup(PDFName.of('Dest')), goTo = !!d;
+    if (!d) { const a = it.lookup(PDFName.of('A')); if (a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/GoTo') { d = a.lookup(PDFName.of('D')); goTo = true; } }
     if (d && !(d instanceof PDFArray)) d = named(d);
     if (d instanceof PDFDict) d = d.lookup(PDFName.of('D'));
     const p = d instanceof PDFArray ? d.get(0) : null;
-    return p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : -1;
+    const view = d instanceof PDFArray ? d.asArray().slice(1).filter(x => !(x instanceof PDFRef)) : [];
+    return { page: p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : -1, view, goTo };
   };
+}
+
+/** A PDF's bookmarks with the page each goes to in the joined PDF (-1 when it goes nowhere in it). */
+function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, number>): Mark[] {
+  const { PDFDict, PDFName, PDFString, PDFHexString } = pl!;
+  const seen = new Set<unknown>(), dest = destReader(src, pageAt);
+  const pageOf = (it: import('pdf-lib').PDFDict) => dest(it).page;
   const list = (first: unknown, depth: number): Mark[] => {
     const out: Mark[] = [];
     for (let it = first, n = 0; it instanceof PDFDict && !seen.has(it) && n < 5000 && depth < 30; it = it.lookup(PDFName.of('Next')), n++) {
@@ -284,10 +313,14 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
       const bad = checkArchive(brick);
       if (bad) { note ??= `it holds a project (${name}) that cannot be opened: ${bad}. It opens here as a plain PDF.`; continue; }
       try {
-        const raw = unzipSync(brick, { filter: f => f.name === 'manifest.json' })['manifest.json'];
+        const inside = new Set<string>();
+        const raw = unzipSync(brick, { filter: f => { inside.add(f.name); return f.name === 'manifest.json'; } })['manifest.json'];
         if (!raw) { note ??= `it holds a project (${name}) with no contents list. It opens here as a plain PDF.`; continue; }
         const m = readManifest(JSON.parse(strFromU8(raw)));
         if (typeof m === 'string') { const v = /project version (\d+)/.exec(m)?.[1]; note = v ? `it holds a project saved by a newer PDFBrick (project version ${v}). It opens here as a plain PDF; update PDFBrick to open the whole project.` : note ?? `it holds a project (${name}) that cannot be opened: ${m}. It opens here as a plain PDF.`; continue; }
+        // every file its contents list names must be there, or opening it would lose some of the project
+        const missing = [...m.docs.map(d => d.file), ...m.books.map(b => b.file), ...(m.story ? [m.story] : [])].filter(f => !inside.has(f));
+        if (missing.length) { note ??= `it holds a project (${name}) with ${missing.length} of its files missing. It opens here as a plain PDF.`; continue; }
       } catch { note ??= `it holds a project (${name}) whose contents list is damaged. It opens here as a plain PDF.`; continue; }
       return { name, bytes: brick };
     }
