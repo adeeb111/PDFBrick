@@ -339,6 +339,10 @@ export async function updateHome(parts: Set<string>) {
   applyLayout();
 }
 
+/** Pages being drawn in the viewer now, and the thumbnails' one-at-a-time line, which waits for them. */
+let pagesDrawing = 0;
+let thumbsDone: Promise<void> = Promise.resolve();
+
 function observeLazy(docId: string, revId: number, pagesOnly = false) {
   observer?.disconnect(); if (!pagesOnly) thumbObserver?.disconnect();
   const dpr = window.devicePixelRatio || 1;
@@ -353,7 +357,8 @@ function observeLazy(docId: string, revId: number, pagesOnly = false) {
   observer = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
     const pg = e.target as HTMLElement; observer!.unobserve(pg);
-    void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr);
+    pagesDrawing++;
+    void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr).finally(() => { pagesDrawing--; });
   }), { root: $('.viewer', root), rootMargin: '600px 0px' });
   root.querySelectorAll('.page').forEach(p => observer!.observe(p));
   if (pagesOnly) return;
@@ -362,7 +367,12 @@ function observeLazy(docId: string, revId: number, pagesOnly = false) {
     const t = e.target as HTMLElement; thumbObserver!.unobserve(t);
     const pic = t.querySelector('.pic')!;
     const img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img);
-    void load(img, Number(t.dataset.i), 0.2 * dpr);
+    /* one thumbnail at a time, and only while no page is being drawn: a page jumped to in a big file never waits behind a
+       strip of thumbnails that each decode a whole page */
+    thumbsDone = thumbsDone.then(async () => {
+      while (pagesDrawing > 0) await new Promise(r => setTimeout(r, 40));
+      if (img.isConnected && controller.current(docId).id === revId) await load(img, Number(t.dataset.i), 0.2 * dpr);
+    }).catch(() => { /* a closed document: the line carries on for the next one */ });
   }), { root: $('.thumbs', root), rootMargin: '400px 0px' });
   root.querySelectorAll('.thumb').forEach(t => thumbObserver!.observe(t));
 }
