@@ -8,6 +8,10 @@ import type { ToolContext } from '../tools/types';
 import { controller, renderer } from '../app/state';
 import { toolById } from '../tools/registry';
 
+/** Tools that move, add or turn pages: editable drawings are kept per page, so they are flattened first, or they would
+ *  land on the wrong pages. The same list as PAGE_SHAPE_TOOLS in app/actions.ts, which asks first in the window. */
+const PAGE_SHAPE = new Set(['rotate', 'remove-pages', 'reverse', 'organize', 'add-blank', 'remove-blank', 'remove-duplicates', 'divide-pages', 'scale-pages', 'toc']);
+
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
 export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop']);
 
@@ -104,7 +108,7 @@ export function describe(fields: Field[]): string[] {
     if (f.k === 'note') continue;
     const keys = keysOf(f).map(k => `--${k}`).join(', ');
     const what = f.k === 'select' ? f.options.map(([v, l]) => (v === l ? v : `${v} (${l})`)).join(' | ')
-      : f.k === 'check' ? 'yes | no' : f.k === 'number' || f.k === 'range' ? `number${f.min !== undefined ? ` ${f.min} to ${f.max ?? '…'}` : ''}${f.unit ? ` ${f.unit}` : ''}`
+      : f.k === 'check' ? 'yes | no' : f.k === 'number' || f.k === 'range' ? `number${f.min !== undefined || f.max !== undefined ? ` ${f.min ?? '…'} to ${f.max ?? '…'}` : ''}${f.unit ? ` ${f.unit}` : ''}`
       : f.k === 'pages' ? 'pages, like 1-3,5 (empty: all)' : f.k === 'color' ? 'colour like #A6321F' : 'text';
     const dflt = 'value' in f && f.value !== undefined && f.value !== '' ? ` [${f.value}]` : '';
     out.push(`  ${keys}\n      ${f.label}: ${what}${dflt}`);
@@ -126,41 +130,66 @@ export function commandFor(toolId: string, fields: Field[], v: FormValues): stri
 }
 
 /** Flags the runner reads itself, never a tool's setting. */
-const RESERVED = ['yes', 'with', 'number', 'json', 'timeout', 'help'];
+const RESERVED = ['yes', 'with', 'number', 'json', 'help'];
 
 /** A tool's settings as data (pdfbrick tools --json): flag, label, kind, choices or range, default. */
 export function schemaOf(fields: Field[]) {
   return fields.filter((f): f is Exclude<Field, { k: 'note' }> => f.k !== 'note').map(f => ({
     flag: `--${f.id.toLowerCase()}`, also: keysOf(f).slice(1).map(k => `--${k}`), label: f.label, kind: f.k,
     ...(f.k === 'select' ? { choices: f.options.map(([value, label]) => ({ value, label })) } : {}),
-    ...((f.k === 'number' || f.k === 'range') && f.min !== undefined ? { min: f.min, max: f.max } : {}),
+    // a range with only one end still has that end (null for the open one), as the flag is checked against it
+    ...((f.k === 'number' || f.k === 'range') && (f.min !== undefined || f.max !== undefined) ? { min: f.min ?? null, max: f.max ?? null } : {}),
     default: 'value' in f ? f.value ?? null : null,
   }));
 }
 
 class Described extends Error { constructor(public fields: Field[][]) { super('described'); } }
+/** What a tool meets once the settings lookup is over: whatever it still tries to do fails. */
+class Over extends Error { constructor() { super('stopped: only its settings were asked for'); } }
+/** How long the settings lookup waits for a tool to reach its first form, in ms (tests make it short). */
+export const SETTINGS = { wait: 8000 };
 
-/** The settings a tool asks for, found by starting it and stopping at its first question (nothing is changed). */
+/** The settings a tool asks for, found by starting it and stopping at its first question. It works on a throw-away
+ *  copy of the document, and once the lookup is over (it found the settings, or gave up after 8 s) everything the
+ *  tool still does through its context fails, so a slow tool left running changes, opens or keeps nothing. Throws
+ *  when the settings could not be found (a slow tool, or one that cannot start on this file), which is not the same
+ *  as a tool with no settings (an empty list). */
 export async function settingsOf(toolId: string, docId: string | null): Promise<Field[][]> {
   const def = toolById(toolId); if (!def?.load) throw new Error(`no tool called ${toolId}`);
   parse ??= await import('../app/form');
-  const seen: Field[][] = [];
-  const ctx = context(docId, { flags: new Map(), extra: [], yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); });
-  // a question before the settings (Remove pages asks first) is answered no, so nothing is changed and no window
-  // waits for a person; and a tool that still does not reach its settings in 8 s is left out, not waited for
-  parse.unattendedAnswers({ yes: false, say() {}, no() {} });
-  try { await Promise.race([(await def.load()).run(ctx), new Promise(r => setTimeout(r, 8000))]); }
-  catch (e) { if (!(e instanceof Described)) return seen; }
-  finally { parse.unattendedAnswers(null); }
-  return seen;
+  const tool = await def.load();
+  const seen: Field[][] = [], gate = { over: false };
+  const copy = docId ? await controller.open(controller.get(docId).name, controller.current(docId).bytes) : null;
+  const ctx = context(copy, { flags: new Map(), extra: [], yes: false, say() {}, warn() {} }, { outputs: [], changed: false, failed: false }, f => { seen.push(f); throw new Described(seen); }, gate);
+  // a question before the settings (Remove pages asks first) is answered yes on the copy, so the tool goes on to
+  // them; with no document it is answered no. Either way no window waits for a person.
+  parse.unattendedAnswers({ yes: !!copy, say() {}, no() {} });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const running = Promise.resolve().then(() => tool.run(ctx));
+    running.catch(() => undefined); /* a tool left running fails quietly once the gate is shut */
+    const late = new Promise<'late'>(res => { timer = setTimeout(() => res('late'), SETTINGS.wait); });
+    if ((await Promise.race([running.then(() => 'done' as const), late])) === 'late') throw new Error(`${def.label} did not reach its settings within ${SETTINGS.wait / 1000} seconds`);
+    return seen;
+  } catch (e) {
+    if (e instanceof Described) return seen;
+    throw new Error(`the settings of ${def.label} could not be found: ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    gate.over = true; clearTimeout(timer); parse.unattendedAnswers(null);
+    if (copy) { controller.close(copy); void renderer.close(copy); void import('../draw/store').then(m => m.drawings.close(copy)); }
+  }
 }
 
-/** The tool context a window would get, with every question answered from the flags. */
-function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field[]) => void): ToolContext {
+/** The tool context a window would get, with every question answered from the flags. With a gate, everything in it
+ *  (the controller and renderer too) fails once the gate is shut. */
+function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field[]) => void, gate?: { over: boolean }): ToolContext {
   const used = new Set<string>();
   const need = (what: string) => { throw new Error(`this tool needs ${what}: add --with FILE`); };
-  return {
-    controller, renderer, docId, selection: [], currentPage: 0,
+  const shut = <T extends object>(x: T): T => (!gate ? x : new Proxy(x, {
+    get(t, k) { const v = Reflect.get(t, k); return typeof v === 'function' ? (...a: unknown[]) => { if (gate.over) throw new Over(); return (v as (...a: unknown[]) => unknown).apply(t, a); } : v; },
+  }));
+  return shut({
+    controller: shut(controller), renderer: shut(renderer), docId, selection: [], currentPage: 0,
     docName: () => (docId ? controller.get(docId).name : 'document.pdf'),
     async form(_title, fields) {
       onForm?.(fields);
@@ -190,8 +219,9 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
     async report(title, columns, rows, note) {
       o.say(`${title}\n${[columns, ...rows].map(c => c.join('\t')).join('\n')}${note ? `\n${note}` : ''}`);
     },
-    goto() { o.warn('this tool is a view in the app; open it with: tool NAME'); r.failed = true; },
-  };
+    // a view in the app cannot be shown here: the run stops, so the tool does nothing more after it
+    goto() { throw new Error('this tool is a view in the app; open it with: tool NAME'); },
+  } as ToolContext);
 }
 
 /** Runs a tool on an open document (or none), with settings from flags. The document keeps any change, as in the
@@ -203,8 +233,15 @@ export async function runUnattended(toolId: string, docId: string | null, o: Opt
   if (def.needsDocument && !docId) throw new Error(`${def.label} works on a PDF: name one, or open one first`);
   parse ??= await import('../app/form');
   if (docId) {
-    const { drawings } = await import('../draw/store');
-    if (drawings.isDirty(docId)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(docId, 'editable', true); }
+    const { drawings } = await import('../draw/store'), { isEmpty } = await import('../draw/model'), { commitDrawings } = await import('../draw/commit');
+    // a tool that moves pages flattens the drawings first (--yes); for any other, unsaved drawings go in first, still
+    // editable, as Save and the tool windows do
+    if (PAGE_SHAPE.has(toolId) && [...drawings.allPages(docId).values()].some(p => !isEmpty(p))) {
+      // the window asks before it flattens; here --yes is that answer
+      if (!o.yes) throw new Error(`this file has drawings you can still edit, and ${def.label} moves or turns pages, so they would land in the wrong place. Add --yes to flatten them into the pages first (undo brings them back), or flatten them in Draw`);
+      if (!(await commitDrawings(docId, 'flatten', true, true))) throw new Error('the drawings could not be flattened, so nothing was changed');
+      o.say('flattened the drawings into the pages first (--yes)');
+    } else if (drawings.isDirty(docId) && !(await commitDrawings(docId, 'editable', true))) throw new Error('the drawings could not be put into the PDF, so nothing was changed');
   }
   const r: Result = { outputs: [], changed: false, failed: false };
   const before = docId ? controller.current(docId).id : null;
