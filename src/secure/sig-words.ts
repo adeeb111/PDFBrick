@@ -28,6 +28,8 @@ export function checks(s: SigReport): string[] {
 export function judge(s: SigReport): { verdict: Verdict; result: string; meaning: string } {
   const lines = checks(s).join('\n');
   if (s.weak && s.problem) return { verdict: 'bad', result: 'Broken hash', meaning: `${s.problem}.` };
+  /* a signature found to be tampered with before it could be read (text added into its unsigned space) */
+  if (s.problem && !s.signer && s.signatureOk === false) return { verdict: 'bad', result: 'Not valid', meaning: `${s.problem}.` };
   if (s.problem && !s.signer) return { verdict: 'warn', result: 'Cannot check', meaning: `${s.problem}.` };
   if (!s.digestOk || s.signatureOk === false) return { verdict: 'bad', result: 'Not valid', meaning: lines };
   if (s.signatureOk === null) return { verdict: 'warn', result: 'Cannot check', meaning: `It uses a kind of key or signature PDFBrick cannot check yet.\n${lines}` };
