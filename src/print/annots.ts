@@ -7,12 +7,13 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFStream, PDFRef, 
 const PRINT = 4, HIDDEN = 2;
 const SKIP = new Set(['/Link', '/Popup']);
 
-/** Draws each printable markup's appearance into its page and removes the markups. Form fields first become text. */
-export function flattenForPrint(doc: PDFDocument, pages: number[], markups: boolean) {
+/** Draws each printable markup's appearance into its page and removes the markups. Form fields first become text,
+ *  unless `keepFields`: then the form and its boxes are left as they are. */
+export function flattenForPrint(doc: PDFDocument, pages: number[], markups: boolean, keepFields = false) {
   // form fields belong to the document, not the comments: they always print
-  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay as widgets */ }
+  if (!keepFields) try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay as widgets */ }
   const all = doc.getPages();
-  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups); }
+  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups, keepFields); }
 }
 
 function nums(a: unknown): number[] | null {
@@ -21,7 +22,7 @@ function nums(a: unknown): number[] | null {
   return out.some(Number.isNaN) ? null : out;
 }
 
-function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean) {
+function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFields = false) {
   const annots = page.node.Annots();
   if (!annots || !annots.size()) return;
   const ctx = doc.context, keep: PDFRef[] = [];
@@ -31,7 +32,7 @@ function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean) {
     if (!(a instanceof PDFDict)) continue;
     const sub = a.get(PDFName.of('Subtype'))?.toString() ?? '';
     // links stay links on screen copies; widgets left here are fields the form could not flatten
-    if (SKIP.has(sub) || (sub === '/Widget' && !markups)) { if (raw instanceof PDFRef) keep.push(raw); continue; }
+    if (SKIP.has(sub) || (sub === '/Widget' && (!markups || keepFields))) { if (raw instanceof PDFRef) keep.push(raw); continue; }
     if (!markups && sub !== '/Widget') continue;
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber() ?? 0;
     if (!(flags & PRINT) || flags & HIDDEN) continue;

@@ -11,6 +11,9 @@ export interface Section { id: string; title: string; findings: Finding[]; rows?
 
 const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 
+const MEDIA_ANNOTS = new Set(['/Sound', '/Movie', '/Screen', '/RichMedia']);
+const MEDIA_ACTIONS = new Set(['/Sound', '/Movie', '/Rendition', '/RichMediaExecute']);
+
 /** The JavaScript actions in a file, each counted once: every action dictionary with /S /JavaScript or a /JS entry,
  *  whether it is an object of its own or written inside another (a link's action, an "additional actions" entry, the
  *  document-level scripts in the name tree). */
@@ -22,14 +25,18 @@ const textOf = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexStr
 /** Every action in the file, each counted once, inline ones too (a link's /A is usually written inside the link, not
  *  as an object of its own): scripts (a javascript:, vbscript: or data: web link runs code too), actions that open
  *  files or programs, links to files on this PC or another computer, actions that open other PDFs or load data from
- *  a file, web links and form sends. */
-export function countActions(doc: PDFDocument): { js: number; launch: number; uri: number; submit: number; fileLink: number; remote: number } {
-  const seen = new Set<PDFDict>(), n = { js: 0, launch: 0, uri: 0, submit: 0, fileLink: 0, remote: 0 };
+ *  a file, web links and form sends; and media: sounds, movies and other media in comments of their own, and
+ *  actions that play them (one counted per comment, with the actions inside it). */
+export function countActions(doc: PDFDocument): { js: number; launch: number; uri: number; submit: number; fileLink: number; remote: number; media: number } {
+  const seen = new Set<PDFDict>(), n = { js: 0, launch: 0, uri: 0, submit: 0, fileLink: 0, remote: 0, media: 0 };
+  const mediaAnnots: PDFDict[] = [], mediaActions = new Set<PDFDict>();
   const visit = (o: unknown) => {
     if (o instanceof PDFArray) { for (let i = 0; i < o.size(); i++) visit(o.get(i)); return; }
     if (!(o instanceof PDFDict) || seen.has(o)) return;
     seen.add(o);
     const s = o.get(PDFName.of('S'))?.toString();
+    if (MEDIA_ANNOTS.has(o.get(PDFName.of('Subtype'))?.toString() ?? '')) mediaAnnots.push(o);
+    if (MEDIA_ACTIONS.has(s ?? '')) mediaActions.add(o);
     if (s === '/JavaScript' || o.get(PDFName.of('JS'))) n.js++;
     else if (s === '/Launch') n.launch++;
     else if (s === '/URI') {
@@ -44,6 +51,21 @@ export function countActions(doc: PDFDocument): { js: number; launch: number; ur
     for (const [, v] of o.entries()) visit(v);
   };
   for (const [, o] of doc.context.enumerateIndirectObjects()) visit(o);
+  // a media comment and the actions it plays itself with are one piece of media
+  const own = (a: unknown, depth: number) => {
+    const d = a instanceof PDFRef ? doc.context.lookup(a) : a;
+    if (depth > 20) return;
+    if (d instanceof PDFArray) { for (const x of d.asArray()) own(x, depth + 1); return; }
+    if (!(d instanceof PDFDict)) return;
+    mediaActions.delete(d);
+    own(d.get(PDFName.of('Next')), depth + 1);
+  };
+  for (const m of mediaAnnots) {
+    own(m.get(PDFName.of('A')), 0);
+    const aa = m.lookup(PDFName.of('AA'));
+    if (aa instanceof PDFDict) for (const [, v] of aa.entries()) own(v, 0);
+  }
+  n.media = mediaAnnots.length + mediaActions.size;
   return n;
 }
 const fmtDate = (d?: Date) => (d ? d.toLocaleString(currentLang()) : t('not recorded'));
@@ -105,8 +127,8 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (acro instanceof PDFDict && acro.get(PDFName.of('XFA'))) xfa = true;
   // each script counted once, from the file's own objects; the reader's list of document scripts counts only when
   // those objects could not be read for them (the two lists overlap, so they are not added or compared)
-  let fileLink = 0, remote = 0;
-  ({ js, launch, uri, submit, fileLink, remote } = countActions(doc));
+  let fileLink = 0, remote = 0, media = 0;
+  ({ js, launch, uri, submit, fileLink, remote, media } = countActions(doc));
   // the reader opens the file once for both questions: opening it is the slow part (seconds for a file that lists a
   // page 300,000 times)
   const fromReader = await r.withDoc(bytes, async (e, d) => ({
@@ -114,15 +136,16 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     attachments: await e.getAttachments(d).toPromise().catch(() => []),
   })).catch(() => ({ scripts: [], attachments: [] }));
   if (!js) js = fromReader.scripts.length;
-  act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : t('Nothing in the file can run code.') });
+  act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
 
   if (openAction || aa) act.push({ level: 'note', title: t('Does something when opened'), detail: t('The file asks the reader to jump somewhere or run an action as it opens.') });
   if (launch) act.push({ level: 'warn', title: tn(launch, '{n} action that open files or programs', '{n} actions that open files or programs'), detail: t('A click could try to start a program. Treat this file with care.') });
   if (remote) act.push({ level: 'warn', title: tn(remote, '{n} action that open or load other files', '{n} actions that open or load other files'), detail: t('A click could open another PDF or a file attached to one, or load data from a file, possibly on another computer on the network. Treat this file with care.') });
   if (fileLink) act.push({ level: 'warn', title: tn(fileLink, '{n} link to files on this PC or the network', '{n} links to files on this PC or the network'), detail: t('Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.') });
+  if (media) act.push({ level: 'warn', title: tn(media, '{n} sound, movie or other media that can play', '{n} sounds, movies or other media that can play'), detail: t('A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.') });
   if (submit) act.push({ level: 'note', title: tn(submit, '{n} form submit action', '{n} form submit actions'), detail: t('Form data can be sent to a web address when you press a button.') });
   act.push({ level: 'ok', title: tn(uri, '{n} web link', '{n} web links'), detail: t('List links shows where each one goes.') });
-  if (fields) act.push({ level: 'ok', title: xfa ? tn(fields, '{n} form field (XFA form)', '{n} form fields (XFA form)') : tn(fields, '{n} form field', '{n} form fields'), detail: xfa ? t('XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.') : t('Fillable form.') });
+  if (fields) act.push({ level: 'ok', title: xfa ? tn(fields, '{n} form field (XFA form)', '{n} form fields (XFA form)') : tn(fields, '{n} form field', '{n} form fields'), detail: xfa ? t('XFA forms are an older dynamic form format; most PDF readers show only part of them.') : t('Fillable form.') });
   const { attachments } = fromReader;
   if (attachments.length) act.push({ level: 'note', title: tn(attachments.length, '{n} attached file', '{n} attached files'), detail: attachments.map(a => `${a.name}${a.size ? ` (${kb(a.size)})` : ''}`).join(', ') });
   out.push({ id: 'active', title: t('Active content'), findings: act });

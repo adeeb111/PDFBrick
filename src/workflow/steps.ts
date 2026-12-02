@@ -62,7 +62,7 @@ export const STEPS: StepDef[] = [
     fields: p => [{ k: 'select', id: 'level', label: 'How much', value: String(p.level), options: [['low', 'Light'], ['medium', 'Recommended'], ['high', 'Strong']] }],
     run: async (b, p) => { const r = await compress(b, String(p.level)); return r.out.length < b.length ? r.out : b; } },
   { id: 'secure', label: 'Secure Export clean-up', defaults: { ...CLEAN_DEFAULTS }, summary: p => t('Clean for sharing ({n} kinds removed)', { n: Object.entries(p).filter(([, v]) => v === true).length }),
-    fields: p => Object.entries({ metadata: t('Properties and metadata'), scripts: t('Scripts and actions'), attachments: t('Attached files'), layers: t('Hidden layers'), hiddenText: t('Invisible text'), comments: t('Comments'), pdfbrick: t('PDFBrick editing data') }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
+    fields: p => Object.entries({ metadata: t('Properties and metadata'), scripts: t('Scripts and actions'), attachments: t('Attached files'), layers: t('Hidden layers'), hiddenText: t('Invisible text'), comments: t('Comments'), bookmarks: t('Bookmarks and alternate text'), pdfbrick: t('PDFBrick editing data') }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
     run: async (b, p) => (await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never)).out },
   { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => t('Make a PDF/A-2b copy'), fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
     run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(t('{name}: PDF/A note: {note}', { name: c.name, note: x }))); return r.out; } },

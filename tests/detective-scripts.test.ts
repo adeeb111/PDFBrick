@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFName, PDFString, PDFArray } from 'pdf-lib';
-import { countScripts } from '../src/inspect/detective';
+import { countScripts, countActions, investigate } from '../src/inspect/detective';
 
 describe('Detective: JavaScript count', () => {
   it('counts each script once, inline or on its own, document-level or on a link', async () => {
@@ -21,6 +21,22 @@ describe('Detective: JavaScript count', () => {
     expect(countScripts(again)).toBe(3);
   });
 
+  it('reports media that can play, and does not say nothing can run when there is some', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage(), c = doc.context;
+    const clip = c.register(c.flateStream('media'));
+    /* a screen comment with the action that plays it (one piece of media), a sound comment, and a link that plays */
+    const screen = c.register(c.obj({ Type: 'Annot', Subtype: 'Screen', Rect: [0, 0, 10, 10], A: c.obj({ S: 'Rendition', R: c.obj({ S: 'MR' }) }) }));
+    const sound = c.register(c.obj({ Type: 'Annot', Subtype: 'Sound', Rect: [0, 0, 10, 10], Sound: clip }));
+    const link = c.register(c.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], A: c.obj({ S: 'Movie', T: PDFString.of('clip') }) }));
+    page.node.set(PDFName.of('Annots'), c.obj([screen, sound, link]) as PDFArray);
+    expect(countActions(doc).media).toBe(3);
+    expect(countActions(doc).js).toBe(0);
+    const s = await investigate(await doc.save(), { withDoc: async () => { throw new Error('no renderer in this test'); } } as never);
+    const active = s.find(x => x.id === 'active')!.findings;
+    expect(active.some(f => /3 sounds, movies or other media/.test(f.title) && f.level === 'warn')).toBe(true);
+    expect(active.map(f => f.detail).join(' ')).not.toContain('Nothing in the file can run code.');
+  });
+
   it('finds none in a plain file', async () => {
     const doc = await PDFDocument.create();
     doc.addPage();
@@ -36,7 +52,7 @@ describe('Detective: links, launches and form sends written inside a link are co
     const link = (a: Record<string, unknown>) => d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], A: a } as never));
     p.node.set(PDFName.of('Annots'), d.context.obj([link({ S: 'URI', URI: 'https://example.com' }), link({ S: 'Launch', F: 'calc.exe' }), link({ S: 'SubmitForm', F: 'https://example.com/f' })]));
     const back = await PDFDocument.load(await d.save());
-    expect(countActions(back)).toEqual({ js: 0, launch: 1, uri: 1, submit: 1, fileLink: 0, remote: 0 });
+    expect(countActions(back)).toEqual({ js: 0, launch: 1, uri: 1, submit: 1, fileLink: 0, remote: 0, media: 0 });
   });
 
   it('counts script links as scripts, file and network links apart, and actions that open other files (PT-053, PT-054)', async () => {
@@ -55,6 +71,6 @@ describe('Detective: links, launches and form sends written inside a link are co
       link({ S: 'ImportData', F: PDFString.of('data.fdf') }),
     ]));
     const back = await PDFDocument.load(await d.save());
-    expect(countActions(back)).toEqual({ js: 2, launch: 0, uri: 1, submit: 0, fileLink: 2, remote: 3 });
+    expect(countActions(back)).toEqual({ js: 2, launch: 0, uri: 1, submit: 0, fileLink: 2, remote: 3, media: 0 });
   });
 });

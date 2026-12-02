@@ -46,7 +46,7 @@ import { drawings } from '../src/draw/store';
 import { rotate, reorder } from '../src/core/ops';
 import { controller, state, unsavedElsewhere } from '../src/app/state';
 import { DocumentController } from '../src/core/controller';
-import { checkRecovery, restoreRecovered, discardRecovered, wireController, saveActive, openFiles, closeDoc, runTool, dropCopies } from '../src/app/actions';
+import { checkRecovery, restoreRecovered, discardRecovered, clearCrashCopies, wireController, saveActive, openFiles, closeDoc, runTool, dropCopies } from '../src/app/actions';
 import { unzipParts, cutName, readManifest, crc32 } from '../src/project/manifest';
 
 async function pdf(pages = 1, w = 200) { const d = await PDFDocument.create(); for (let i = 0; i < pages; i++) d.addPage([w + i, 300]); return d.save(); }
@@ -110,6 +110,36 @@ describe('crash copies (PT-017, PT-019, PT-033, PT-273, PT-374, PT-378, PT-476, 
     expect(copyOf(id)).toBeTruthy();
     expect(H.store.has('old8:doc1')).toBe(false);
   }, 15000);
+
+  it('Clear crash copies in Settings keeps the copy of a document open now with unsaved work', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\working.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    expect(copyOf(id)).toBeTruthy();
+    H.store.set('old7:doc1', { key: 'old7:doc1', name: 'crashed.pdf', at: Date.now() - 5000, bytes: await pdf() });
+    await checkRecovery();
+    await clearCrashCopies();
+    expect(copyOf(id)).toBeTruthy();
+    expect(H.store.has('old7:doc1')).toBe(false);
+    expect(state.recoveryOffer).toEqual([]);
+  }, 15000);
+
+  it('a crash copy of the same work is not written again (undone and redone before the copy was due)', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\again.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    const first = H.store.get(copyOf(id)!)!.at;
+    controller.undo(id); controller.redo(id);
+    await wait(3300);
+    expect(H.store.get(copyOf(id)!)!.at).toBe(first);
+    /* a real change is copied */
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    expect(H.store.get(copyOf(id)!)!.at).toBeGreaterThan(first);
+  }, 20000);
 
   it('Restore opens only the offered copies, once even when pressed twice', async () => {
     H.store.clear();

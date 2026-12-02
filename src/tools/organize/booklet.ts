@@ -8,6 +8,7 @@ export async function run(ctx: ToolContext) {
   const v = await ctx.form('Booklet', [
     { k: 'select', id: 'paper', label: 'Paper you print on', value: 'a4', options: [['a4', 'A4'], ['letter', 'Letter'], ['a3', 'A3 (makes A4 pages)'], ['legal', 'Legal']] },
     { k: 'note', text: 'Print on both sides, flipping on the short edge, then fold the stack in the middle. Blank pages are added at the end to make a multiple of four.' },
+    { k: 'note', text: 'Bookmarks and links open the sheet each page is on. Form fields are printed in with their answers, and page labels are left out.' },
   ], 'Make booklet');
   if (!v) return;
   const { booklet } = await import('../../core/pages-more');

@@ -91,6 +91,7 @@
   },
   "A click could open another PDF or a file attached to one, or load data from a file, possibly on another computer on the network. Treat this file with care.": "একটি ক্লিকে অন্য একটি PDF বা তার সঙ্গে সংযুক্ত ফাইল খুলতে পারে, অথবা কোনো ফাইল থেকে ডেটা লোড হতে পারে, হয়তো নেটওয়ার্কের অন্য কম্পিউটারে। এই ফাইলটি সাবধানে ব্যবহার করুন।",
   "A click could try to start a program. Treat this file with care.": "একটি ক্লিকে কোনো প্রোগ্রাম চালু করার চেষ্টা হতে পারে। এই ফাইলটি সাবধানে ব্যবহার করুন।",
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "একটি ক্লিক, বা কোনো পৃষ্ঠায় গেলে, মিডিয়া প্লেয়ার চালু হতে পারে। PDFBrick কখনো মিডিয়া চালায় না। নিরাপদ এক্সপোর্ট সংযুক্ত ফাইলের সঙ্গে এটি সরিয়ে দেয়।",
   "A coffee": "এক কাপ কফি",
   "A contents page at the start, made from the headings, where each entry jumps to its page.": "শুরুতে শিরোনাম থেকে তৈরি একটি সূচিপত্র পৃষ্ঠা, যার প্রতিটি এন্ট্রি নিজের পৃষ্ঠায় নিয়ে যায়।",
   "A copy with light text on dark pages, easier on the eyes at night. Text stays searchable.": "গাঢ় পৃষ্ঠায় হালকা টেক্সটের একটি কপি, রাতে চোখের জন্য আরামদায়ক। টেক্সট খোঁজা যায়।",
@@ -287,6 +288,10 @@
   "Allow printing": "প্রিন্ট করার অনুমতি দিন",
   "Also compare where boxes sit and how big they are": "বক্সগুলো কোথায় আছে ও কত বড় তাও তুলনা করুন",
   "Also reads": "এগুলোও পড়ে",
+  "Alternate text of {n} picture or part|Alternate text of {n} pictures or parts": {
+    "one": "{n}টি ছবি বা অংশের বিকল্প টেক্সট",
+    "other": "{n}টি ছবি বা অংশের বিকল্প টেক্সট"
+  },
   "Ambulance": "অ্যাম্বুলেন্স",
   "An idea in the middle with six branches": "মাঝখানে একটি ভাবনা, ছয়টি শাখাসহ",
   "Animations": "অ্যানিমেশন",
@@ -403,6 +408,9 @@
   "Booklet on {paper} (fold in half)": "{paper}-এ বুকলেট (অর্ধেক ভাঁজ করুন)",
   "Booklet with cutting guides": "কাটার গাইডসহ বুকলেট",
   "Booklets, posters, labels, photos": "বুকলেট, পোস্টার, লেবেল, ছবি",
+  "Bookmarks": "বুকমার্ক",
+  "Bookmarks and alternate text": "বুকমার্ক ও বিকল্প টেক্সট",
+  "Bookmarks and links open the sheet each page is on. Form fields are printed in with their answers, and page labels are left out.": "বুকমার্ক ও লিংক সেই শিটটি খোলে যেখানে পৃষ্ঠাটি আছে। ফর্মের ঘর তাদের উত্তরসহ ছাপা হয়ে যায়, আর পৃষ্ঠা লেবেল বাদ পড়ে।",
   "Bookmarks, with where you are": "বুকমার্ক, আপনি কোথায় আছেন তা সহ",
   "Books you read in the reading view appear here, with how far you got.": "পড়ার ভিউতে আপনি যে বই পড়েন সেগুলো এখানে দেখা যায়, কতদূর পড়েছেন তা সহ।",
   "Borders": "বর্ডার",
@@ -594,7 +602,7 @@
   "Clear marks": "চিহ্ন মুছে ফেলুন",
   "Clear the Terminal files and history?": "টার্মিনালের ফাইল ও ইতিহাস মুছে ফেলবেন?",
   "Clear the bricks?": "ব্রিকগুলো মুছে ফেলবেন?",
-  "Clear the crash copies?": "ক্র্যাশ কপিগুলো মুছে ফেলবেন?",
+  "Clear the crash copies? Those of files open now with unsaved changes are kept.": "ক্র্যাশ কপিগুলো মুছে ফেলবেন? এখন খোলা যে ফাইলে না-সংরক্ষিত পরিবর্তন আছে, সেগুলোর কপি রাখা হবে।",
   "Clear the folder search index?": "ফোল্ডার খোঁজার ইনডেক্স মুছে ফেলবেন?",
   "Clear the pinned tabs?": "পিন করা ট্যাবগুলো মুছে ফেলবেন?",
   "Clear the reading library?": "পড়ার লাইব্রেরি মুছে ফেলবেন?",
@@ -670,6 +678,7 @@
   "Colours off": "রং বন্ধ",
   "Colours on": "রং চালু",
   "Column": "কলাম",
+  "Column {n}": "কলাম {n}",
   "Columns": "কলাম",
   "Columns and rows must be whole numbers from 1, at most 100 pieces a page.": "কলাম ও সারি 1 থেকে শুরু করে পূর্ণ সংখ্যা হতে হবে, প্রতি পৃষ্ঠায় সর্বোচ্চ 100 টুকরো।",
   "Combined {n} file into one PDF. Save it with Ctrl+S.|Combined {n} files into one PDF. Save it with Ctrl+S.": {
@@ -859,6 +868,7 @@
   "Direction": "দিক",
   "Discard": "বাদ দিন",
   "Discard all": "সব বাতিল করুন",
+  "Discard your marks?": "আপনার চিহ্নগুলো বাদ দেবেন?",
   "Disk is full.": "ডিস্ক পূর্ণ।",
   "Distance from edge": "কিনারা থেকে দূরত্ব",
   "Distance from the edge": "কিনারা থেকে দূরত্ব",
@@ -1052,6 +1062,7 @@
   "Extract pages": "পৃষ্ঠা বের করুন",
   "FAILED: still in the form: {names}": "ব্যর্থ: এখনও ফর্মে আছে: {names}",
   "FAILED: still readable: {text}": "ব্যর্থ: এখনও পড়া যায়: {text}",
+  "FAILED: the words are still there": "ব্যর্থ: শব্দগুলো এখনও আছে",
   "Factory": "কারখানা",
   "Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.": "এই অবজেক্টের তথ্য: ইন্টারফেস, ঠিকানা, পার্ট নম্বর। এটি সরালেও এগুলো সঙ্গে থাকে।",
   "Failed": "ব্যর্থ",
@@ -1159,6 +1170,7 @@
     "other": "{n}টি ফর্মের ঘর ফ্ল্যাটেন করবেন? উত্তরগুলো পৃষ্ঠার অংশ হয়ে যাবে এবং আর বদলানো যাবে না (ফাইল বন্ধ না করা পর্যন্ত Ctrl+Z এটি আনডু করে)।"
   },
   "Flatten: text becomes part of the page for good": "ফ্ল্যাটেন: টেক্সট স্থায়ীভাবে পৃষ্ঠার অংশ হয়ে যায়",
+  "Flattened drawing into pages": "আঁকা পৃষ্ঠায় ফ্ল্যাটেন করা হয়েছে",
   "Flattened form fields": "ফর্মের ঘর ফ্ল্যাটেন করা হয়েছে",
   "Flattened into the pages. Save the file to keep it.": "পৃষ্ঠায় ফ্ল্যাটেন করা হয়েছে। রাখতে ফাইলটি সংরক্ষণ করুন।",
   "Flattened {n} form field. Undo brings them back.|Flattened {n} form fields. Undo brings them back.": {
@@ -1269,6 +1281,7 @@
   "Goes to page": "পৃষ্ঠায় যায়",
   "Going on from where you stopped.": "যেখানে থেমেছিলেন সেখান থেকে চালিয়ে যাচ্ছে।",
   "Gone: cannot be searched, selected or copied": "নেই: খোঁজা, নির্বাচন বা কপি করা যায় না",
+  "Gone: replaced by a black bar": "সরানো হয়েছে: কালো দাগ দিয়ে বদলানো",
   "Good": "ভালো",
   "Grandmaster, boundary and slave clocks": "গ্র্যান্ডমাস্টার, বাউন্ডারি ও স্লেভ ঘড়ি",
   "Graph (GraphML or GEXF)": "গ্রাফ (GraphML বা GEXF)",
@@ -1518,6 +1531,7 @@
   "Last used": "সর্বশেষ ব্যবহৃত",
   "Later": "পরে",
   "Latin, Greek, Cyrillic": "ল্যাটিন, গ্রিক, সিরিলিক",
+  "Layer {n}": "লেয়ার {n}",
   "Layers": "লেয়ার",
   "Layout": "লেআউট",
   "Leads to customers, with the numbers at each stage": "লিড থেকে গ্রাহক, প্রতিটি ধাপের সংখ্যাসহ",
@@ -1813,6 +1827,7 @@
   "Name each file by": "প্রতিটি ফাইলের নাম দিন",
   "Name each sheet": "প্রতিটি শিটের নাম দিন",
   "Narrow (1.27 cm)": "সরু (1.27 cm)",
+  "Nearby sharing, a chat to yourself": "কাছাকাছি শেয়ার, নিজের সঙ্গে একটি চ্যাট",
   "Needs an answer": "উত্তর দরকার",
   "Needs an answer.": "উত্তর দরকার।",
   "Needs attention": "মনোযোগ দরকার",
@@ -1915,6 +1930,7 @@
   "No repeated pages found.": "কোনো পুনরাবৃত্ত পৃষ্ঠা পাওয়া যায়নি।",
   "No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.": "এখনো কোনো সংরক্ষিত ড্রয়িং নেই। Draw-এ এটি আঁকুন (বা একটি ছবি পেস্ট করুন), নির্বাচন করুন, তারপর ব্রিক › নির্বাচিত অংশ ব্রিক হিসেবে সংরক্ষণ করুন। তারপর এটি প্রতিটি ফাইলের জন্য এখানে থাকবে।",
   "No screenshots yet.": "এখনো কোনো স্ক্রিনশট নেই।",
+  "No scripts, but other actions are listed below.": "কোনো স্ক্রিপ্ট নেই, তবে অন্য কাজগুলো নিচে দেওয়া আছে।",
   "No shading": "শেডিং নেই",
   "No sidebar": "সাইডবার নেই",
   "No sign-in, no cookies, no analytics, no telemetry and no automatic update checks, in the app or on the website.": "অ্যাপে বা ওয়েবসাইটে কোনো সাইন-ইন, কুকি, অ্যানালিটিক্স, টেলিমেট্রি বা স্বয়ংক্রিয় আপডেট যাচাই নেই।",
@@ -2396,7 +2412,7 @@
   "Pages from a PDF": "একটি PDF থেকে পৃষ্ঠা",
   "Pages go from 1 to {total}.": "পৃষ্ঠা 1 থেকে {total} পর্যন্ত।",
   "Pages in the front section (cover, contents)": "শুরুর অংশের পৃষ্ঠা (প্রচ্ছদ, সূচিপত্র)",
-  "Pages keep their proportions and turn to match. Links, comments and form fields are not kept on the resized pages.": "পৃষ্ঠাগুলো অনুপাত বজায় রাখে এবং মিলিয়ে ঘুরে যায়। আকার বদলানো পৃষ্ঠায় লিংক, মন্তব্য ও ফর্মের ঘর রাখা হয় না।",
+  "Pages keep their proportions and turn to match. Comments are printed into the pages; links, bookmarks and form fields stay.": "পৃষ্ঠাগুলো অনুপাত বজায় রাখে এবং মিলিয়ে ঘুরে যায়। মন্তব্য পৃষ্ঠার ভেতরে ছাপা হয়ে যায়; লিংক, বুকমার্ক ও ফর্মের ঘর থেকে যায়।",
   "Pages laid out. Save the file to keep it.": "পৃষ্ঠা সাজানো হয়েছে। রাখতে ফাইলটি সংরক্ষণ করুন।",
   "Pages of the overlay": "ওভারলের পৃষ্ঠা",
   "Pages on each sheet": "প্রতি কাগজে পৃষ্ঠা",
@@ -2638,7 +2654,6 @@
   "Question, with the selection as the answer": "প্রশ্ন, নির্বাচিত অংশ উত্তর হিসেবে",
   "Queue": "সারি",
   "Queue / topic": "কিউ / টপিক",
-  "Nearby sharing, a chat to yourself": "কাছাকাছি শেয়ার, নিজের সঙ্গে একটি চ্যাট",
   "Quote": "দরপত্র",
   "Quote in a new document": "নতুন ডকুমেন্টে উদ্ধৃতি দিন",
   "Quote: fill in the items; amounts and the total work themselves out.": "দরপত্র: আইটেমগুলো পূরণ করুন; পরিমাণ ও মোট নিজে থেকে হিসাব হয়।",
@@ -2718,6 +2733,7 @@
   "Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.": "স্থায়ীভাবে রিড্যাক্ট করবেন? চিহ্নিত কনটেন্ট শুধু ঢাকা নয়, ফাইল থেকে সরিয়ে ফেলা হয়। ফাইল বন্ধ না করা পর্যন্ত আনডু কাজ করে।",
   "Redact removes text for real, and checks it is gone. Secure Export strips hidden data before you send.": "রিড্যাক্ট সত্যিই টেক্সট সরায় এবং তা চলে গেছে কি না যাচাই করে। নিরাপদ এক্সপোর্ট পাঠানোর আগে লুকানো ডেটা সরিয়ে দেয়।",
   "Redact: text under the marks is removed for real, and checked": "রিড্যাক্ট: চিহ্নের নিচের টেক্সট সত্যিই সরানো হয়, এবং যাচাই করা হয়",
+  "Redacted": "রিড্যাক্ট করা হয়েছে",
   "Redacted and checked": "রিড্যাক্ট ও যাচাই করা হয়েছে",
   "Redacting…": "রিড্যাক্ট করা হচ্ছে…",
   "Redaction check": "রিড্যাকশন যাচাই",
@@ -2748,8 +2764,9 @@
     "one": "সংগ্রহ করা {n}টি অংশ সরাবেন? আগে তৈরি রিসার্চ বোর্ড বদলাবে না।",
     "other": "সংগ্রহ করা সব {n}টি অংশ সরাবেন? আগে তৈরি রিসার্চ বোর্ড বদলাবে না।"
   },
-  "Remove attached files": "সংযুক্ত ফাইল সরান",
+  "Remove attached files, sounds and movies": "সংযুক্ত ফাইল, শব্দ ও ভিডিও সরান",
   "Remove blank pages": "ফাঁকা পৃষ্ঠা সরান",
+  "Remove bookmarks and alternate text (what screen readers read for pictures)": "বুকমার্ক ও বিকল্প টেক্সট সরান (ছবির জন্য স্ক্রিন রিডার যা পড়ে)",
   "Remove comments": "মন্তব্য সরান",
   "Remove comments and marks": "মন্তব্য ও চিহ্ন সরান",
   "Remove comments and markup": "মন্তব্য ও মার্কআপ সরান",
@@ -2860,6 +2877,7 @@
   "Routes, places and areas (.gpx, .kml, .geojson) open as drawings, with distance and climb.": "রুট, স্থান ও এলাকা (.gpx, .kml, .geojson) ড্রয়িং হিসেবে খোলে, দূরত্ব ও চড়াইসহ।",
   "Row": "সারি",
   "Row number": "সারি নম্বর",
+  "Row {n}": "সারি {n}",
   "Rows": "সারি",
   "Rows go back to plain": "সারিগুলো আবার সাধারণ হয়ে যায়",
   "Rows with empty cells": "খালি ঘরসহ সারি",
@@ -2942,6 +2960,7 @@
   "Saved \"{name}\". Add it to any page from Bricks.": "\"{name}\" সংরক্ষিত হয়েছে। ব্রিক থেকে এটি যেকোনো পৃষ্ঠায় যোগ করুন।",
   "Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.": "ব্রিক হিসেবে সংরক্ষিত হয়েছে। Draw-এ ব্রিক থেকে এটি যেকোনো ডকুমেন্ট বা স্লাইডে যোগ করুন। এই ওয়ার্কবুকটি একটি প্রজেক্টে রাখুন, ব্রিকটি এর সঙ্গে আপডেট হবে।",
   "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.": "লাইভ ব্রিক হিসেবে সংরক্ষিত হয়েছে: এই ওয়ার্কবুক বদলালে এটি আপডেট হয়। Draw-এ ব্রিক থেকে এটি যোগ করুন।",
+  "Saved drawing": "আঁকা সংরক্ষণ করা হয়েছে",
   "Saved logo": "সংরক্ষিত লোগো",
   "Saved logo cleared.": "সংরক্ষিত লোগো মুছে ফেলা হয়েছে।",
   "Saved on this phone": "এই ফোনে সংরক্ষিত",
@@ -3062,6 +3081,7 @@
   "Sequence diagram": "সিকোয়েন্স ডায়াগ্রাম",
   "Sequences (FASTA)": "সিকোয়েন্স (FASTA)",
   "Serial RS-232 / V.35": "সিরিয়াল RS-232 / V.35",
+  "Series {n}": "সিরিজ {n}",
   "Server": "সার্ভার",
   "Service tunnel": "সার্ভিস টানেল",
   "Set labels": "লেবেল দিন",
@@ -3101,6 +3121,7 @@
   "Sheets (every request) and a drawing (the waterfall)": "Sheets (প্রতিটি অনুরোধ) এবং একটি ড্রয়িং (ওয়াটারফল)",
   "Sheets across": "আড়াআড়ি কাগজ",
   "Sheets across must be a whole number from 1 to 20.": "আড়াআড়ি কাগজের সংখ্যা 1 থেকে 20-এর মধ্যে একটি পূর্ণসংখ্যা হতে হবে।",
+  "Sheet{n}": "শিট{n}",
   "Ship": "জাহাজ",
   "Short edge": "ছোট কিনারা",
   "Shot list": "শটের তালিকা",
@@ -3363,9 +3384,10 @@
   "Tap <b>Add to Home Screen</b>, then <b>Add</b>.": "<b>Add to Home Screen</b>-এ ট্যাপ করুন, তারপর <b>Add</b>।",
   "Tap <b>Install app</b> or <b>Add to Home screen</b>.": "<b>Install app</b> বা <b>Add to Home screen</b>-এ ট্যাপ করুন।",
   "Tap <b>Share</b> at the bottom of Safari (the square with an arrow).": "Safari-র নিচে <b>Share</b>-এ ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি)।",
+  "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "Safari-র উপরে <b>Share</b>-এ ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি)।",
   "Tap pages to pick them.": "পৃষ্ঠা বাছতে সেগুলোতে ট্যাপ করুন।",
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "ব্রাউজারের <b>Share</b> বোতামে ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি, ঠিকানা বারে বা ব্রাউজারের মেনুতে)।",
   "Tap the browser's <b>⋮</b> menu.": "ব্রাউজারের <b>⋮</b> মেনুতে ট্যাপ করুন।",
-  "To save it later, open the browser's menu and choose Install app or Add to Home screen.": "পরে সেভ করতে, ব্রাউজারের মেনু খুলে Install app বা Add to Home screen বেছে নিন।",
   "Task, who, when and status, with a count of what is done": "কাজ, কে, কখন ও অবস্থা, কতগুলো শেষ হয়েছে তার গণনাসহ",
   "Tasks with owners, start and end dates, days and status": "দায়িত্বপ্রাপ্ত ব্যক্তি, শুরু ও শেষের তারিখ, দিন ও অবস্থাসহ কাজ",
   "Teal": "টিল",
@@ -3573,6 +3595,10 @@
   "The whole app is open source. Read the code that does this, or ask an AI assistant to read it and confirm nothing is sent.": "পুরো অ্যাপটি ওপেন সোর্স। যে কোড এটি করে তা পড়ুন, অথবা একটি AI সহকারীকে তা পড়ে নিশ্চিত করতে বলুন যে কিছুই পাঠানো হয় না।",
   "The whole app is open source. Read the code, or ask an AI assistant to read it and confirm nothing is sent.": "পুরো অ্যাপটি ওপেন সোর্স। কোডটি পড়ুন, অথবা একটি AI সহকারীকে তা পড়ে নিশ্চিত করতে বলুন যে কিছুই পাঠানো হয় না।",
   "The whole file is already under that size.": "পুরো ফাইলটি আগে থেকেই ওই আকারের কম।",
+  "The words in {n} place|The words in {n} places": {
+    "one": "{n}টি জায়গায় শব্দগুলো",
+    "other": "{n}টি জায়গায় শব্দগুলো"
+  },
   "The words read from files in the folders you search. The folders you chose stay.": "আপনি যেসব ফোল্ডারে খোঁজেন সেগুলোর ফাইল থেকে পড়া শব্দ। আপনার বাছা ফোল্ডারগুলো থেকে যায়।",
   "The workbook has {count} defined names; the first {kept} were kept, so formulas using the others show #NAME?.": "ওয়ার্কবুকে {count}টি সংজ্ঞায়িত নাম আছে; প্রথম {kept}টি রাখা হয়েছে, তাই বাকিগুলো ব্যবহার করা সূত্রে #NAME? দেখায়।",
   "The {n} file already open stays open but is not part of it.|The {n} files already open stay open but are not part of it.": {
@@ -3601,7 +3627,8 @@
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "এই পৃষ্ঠাগুলোতে আগে থেকেই টেক্সট আছে, তাই কোনোটি আবার পড়া হয়নি। তবুও পড়তে \"যেসব পৃষ্ঠায় আগে থেকেই টেক্সট আছে সেগুলো বাদ দিন\" থেকে টিক তুলে দিন।",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.": "এই পৃষ্ঠাগুলো আঁকা যায়নি। যে সংস্করণ দেখাচ্ছিল সেখানে ফিরতে শেষ পরিবর্তন আনডু করুন ({key})।",
   "Thesis, three body paragraphs, counter-argument, conclusion": "মূল বক্তব্য, তিনটি মূল অনুচ্ছেদ, পাল্টা যুক্তি, উপসংহার",
-  "They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.": "এগুলো {places}-এও আছে, যা রিড্যাক্ট বদলায় না: সেখান থেকে সরান, অথবা রিড্যাক্ট করার পরে নিরাপদ এক্সপোর্ট ব্যবহার করুন।",
+  "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.": "এগুলো {places}-এও আছে, যা রিড্যাক্ট বদলায় না: সেখানে গিয়ে বদলান। নিরাপদ এক্সপোর্ট মন্তব্য ও ডকুমেন্টের বৈশিষ্ট্য সরাতে পারে।",
+  "They are also in {places}: Redact takes them out of there too.": "এগুলো {places}-এও আছে: রিড্যাক্ট সেখান থেকেও সরিয়ে দেয়।",
   "Thin border round each page": "প্রতিটি পৃষ্ঠার চারপাশে সরু বর্ডার",
   "Thinner and thicker lines": "সরু ও মোটা লাইন",
   "Third-party notices": "তৃতীয় পক্ষের নোটিশ",
@@ -3686,6 +3713,7 @@
   "To": "প্রাপক",
   "To check": "যাচাই করার জন্য",
   "To cover the cost to keep PDFBrick free and running.": "PDFBrick বিনামূল্যে ও চালু রাখার খরচ মেটাতে।",
+  "To save it later, open the browser's menu and choose Install app or Add to Home screen.": "পরে সেভ করতে, ব্রাউজারের মেনু খুলে Install app বা Add to Home screen বেছে নিন।",
   "To suit each page": "প্রতিটি পৃষ্ঠার মতো করে",
   "To this phone's Downloads": "এই ফোনের Downloads-এ",
   "To, from, date, subject, then the point first": "প্রাপক, প্রেরক, তারিখ, বিষয়, তারপর মূল কথা আগে",
@@ -3970,7 +3998,7 @@
   "Write the password down. Nobody, including PDFBrick, can open the file without it.": "পাসওয়ার্ডটি লিখে রাখুন। এটি ছাড়া PDFBrick-সহ কেউই ফাইলটি খুলতে পারবে না।",
   "Write the words for your stamp first.": "আগে আপনার স্ট্যাম্পের শব্দগুলো লিখুন।",
   "Write, Sheets and Slides first": "আগে Write, Sheets ও Slides",
-  "XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.": "XFA ফর্ম Adobe-এর একটি ডাইনামিক ফরম্যাট; Acrobat ছাড়া বেশিরভাগ রিডার এর শুধু একাংশ দেখায়।",
+  "XFA forms are an older dynamic form format; most PDF readers show only part of them.": "XFA ফর্ম একটি পুরোনো ডাইনামিক ফর্ম ফরম্যাট; বেশিরভাগ PDF রিডার এর শুধু একাংশ দেখায়।",
   "XMP creator tool": "XMP নির্মাতা টুল",
   "XMP metadata (including edit history)": "XMP মেটাডেটা (সম্পাদনার ইতিহাসসহ)",
   "Yellow": "হলুদ",
@@ -4248,6 +4276,7 @@
   "the PDF has no pages (it may be damaged).": "PDF-এ কোনো পৃষ্ঠা নেই (এটি ক্ষতিগ্রস্ত হতে পারে)।",
   "the PDF is damaged or cut short.": "PDF ক্ষতিগ্রস্ত বা মাঝপথে কাটা।",
   "the RAW sensor data itself (it is not developed here)": "RAW সেন্সর ডেটা নিজে (এখানে এটি ডেভেলপ করা হয় না)",
+  "the Undo button": "আনডু বোতাম",
   "the attachments themselves (listed by name: {names})": "সংযুক্তিগুলো নিজে (নাম ধরে তালিকা: {names})",
   "the book is empty": "বইটি খালি",
   "the camera's preview picture ({n} found inside, the largest shown)": "ক্যামেরার প্রিভিউ ছবি (ভেতরে {n}টি পাওয়া গেছে, সবচেয়ে বড়টি দেখানো হয়েছে)",
@@ -5348,14 +5377,6 @@
     "one": "লুকানো লেয়ারে {n}টি আকৃতি",
     "other": "লুকানো লেয়ারে {n}টি আকৃতি"
   },
-  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
-    "one": "ভরাট ও লেখা ছাড়া {n}টি খুব ছোট আকৃতি, বাদ দেওয়া হয়েছে",
-    "other": "ভরাট ও লেখা ছাড়া {n}টি খুব ছোট আকৃতি, বাদ দেওয়া হয়েছে"
-  },
-  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
-    "one": "48 pt-এর চেয়ে বড় {n}টি লেখা, 48 pt-এ দেখানো হয়েছে",
-    "other": "48 pt-এর চেয়ে বড় {n}টি লেখা, 48 pt-এ দেখানো হয়েছে"
-  },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
     "one": "এমন কোণে ঘোরানো {n}টি আকৃতি যা Draw দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)",
     "other": "এমন কোণে ঘোরানো {n}টি আকৃতি যা Draw দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)"
@@ -5388,6 +5409,14 @@
     "one": "ফাইলের তালিকায় আছে কিন্তু ফাইলে নেই এমন {n}টি স্লাইড",
     "other": "ফাইলের তালিকায় আছে কিন্তু ফাইলে নেই এমন {n}টি স্লাইড"
   },
+  "{n} sound, movie or other media that can play|{n} sounds, movies or other media that can play": {
+    "one": "চালানো যায় এমন {n}টি শব্দ, ভিডিও বা অন্য মিডিয়া",
+    "other": "চালানো যায় এমন {n}টি শব্দ, ভিডিও বা অন্য মিডিয়া"
+  },
+  "{n} sound, movie or other media|{n} sounds, movies or other media": {
+    "one": "{n}টি শব্দ, ভিডিও বা অন্য মিডিয়া",
+    "other": "{n}টি শব্দ, ভিডিও বা অন্য মিডিয়া"
+  },
   "{n} step · {date}|{n} steps · {date}": {
     "one": "{n}টি ধাপ · {date}",
     "other": "{n}টি ধাপ · {date}"
@@ -5411,6 +5440,14 @@
   "{n} text is turned in the file and drawn level here.|{n} texts are turned in the file and drawn level here.": {
     "one": "{n}টি টেক্সট ফাইলে ঘোরানো এবং এখানে সোজা করে আঁকা।",
     "other": "{n}টি টেক্সট ফাইলে ঘোরানো এবং এখানে সোজা করে আঁকা।"
+  },
+  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
+    "one": "48 pt-এর চেয়ে বড় {n}টি লেখা, 48 pt-এ দেখানো হয়েছে",
+    "other": "48 pt-এর চেয়ে বড় {n}টি লেখা, 48 pt-এ দেখানো হয়েছে"
+  },
+  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
+    "one": "ভরাট ও লেখা ছাড়া {n}টি খুব ছোট আকৃতি, বাদ দেওয়া হয়েছে",
+    "other": "ভরাট ও লেখা ছাড়া {n}টি খুব ছোট আকৃতি, বাদ দেওয়া হয়েছে"
   },
   "{n} to fix": "{n}টি ঠিক করতে হবে",
   "{n} to know": "{n}টি জানার বিষয়",
@@ -5496,6 +5533,8 @@
   "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{families}-এ {people} Sheets-এ খোলা হয়েছে, পেছনে বংশবৃক্ষ আঁকাসহ।",
   "{people} in {families} opened in Sheets; the tree could not be drawn.": "{families}-এ {people} Sheets-এ খোলা হয়েছে; বংশবৃক্ষ আঁকা যায়নি।",
   "{printed} of {pages} pages": "{pages}টি পৃষ্ঠার মধ্যে {printed}টি",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও এটি বন্ধ করে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও {name} খোলে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
   "{raw} is not a pattern this reads": "{raw} এমন কোনো প্যাটার্ন নয় যা এটি পড়ে",
   "{raw} is not a subnet": "{raw} কোনো সাবনেট নয়",
   "{rows} and {n} column opened in Sheets.|{rows} and {n} columns opened in Sheets.": {
@@ -5588,19 +5627,5 @@
   "•  bullets": "•  বুলেট",
   "…and {n} more": "…এবং আরও {n}টি",
   "▪  square bullets": "▪  বর্গাকার বুলেট",
-  "◦  hollow bullets": "◦  ফাঁপা বুলেট",
-  "Discard your marks?": "আপনার চিহ্নগুলো বাদ দেবেন?",
-  "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "Safari-র উপরে <b>Share</b>-এ ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি)।",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "ব্রাউজারের <b>Share</b> বোতামে ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি, ঠিকানা বারে বা ব্রাউজারের মেনুতে)।",
-  "Flattened drawing into pages": "আঁকা পৃষ্ঠায় ফ্ল্যাটেন করা হয়েছে",
-  "Saved drawing": "আঁকা সংরক্ষণ করা হয়েছে",
-  "Redacted": "রিড্যাক্ট করা হয়েছে",
-  "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও এটি বন্ধ করে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
-  "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও {name} খোলে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
-  "the Undo button": "আনডু বোতাম",
-  "Sheet{n}": "শিট{n}",
-  "Series {n}": "সিরিজ {n}",
-  "Column {n}": "কলাম {n}",
-  "Row {n}": "সারি {n}",
-  "Layer {n}": "লেয়ার {n}"
+  "◦  hollow bullets": "◦  ফাঁপা বুলেট"
 }
