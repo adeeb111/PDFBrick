@@ -26,14 +26,19 @@ describe('English shown in a right-to-left language', () => {
   afterEach(() => useTable('en', {}));
   it('is isolated left to right so its full stop stays at its end', () => {
     useTable('ar', {});
-    expect(t('Welcome. What do you mostly do?')).toBe('⁦Welcome. What do you mostly do?⁩');
-    expect(tn(2, '{n} page', '{n} pages')).toBe('⁦2 pages⁩');
+    expect(t('Welcome. What do you mostly do?')).toBe('\u2066Welcome. What do you mostly do?\u2069');
+    expect(tn(2, '{n} page', '{n} pages')).toBe('\u20662 pages\u2069');
   });
   it('leaves translations and left-to-right languages alone', () => {
     useTable('ar', { 'Open a file': 'افتح ملفا' });
     expect(t('Open a file')).toBe('افتح ملفا');
     useTable('fr', {});
     expect(t('Open a file')).toBe('Open a file');
+  });
+  it('is not wrapped twice, nor wraps a translation looked up again', () => {
+    useTable('ar', { 'Open a file': 'افتح ملفا' });
+    expect(t(t('Open a file'))).toBe(t('Open a file'));
+    expect(t(t('Close'))).toBe(t('Close'));
   });
 });
 
