@@ -1,6 +1,7 @@
 // A small form dialog the tools use for their options (watermark text, page numbers, DPI…).
 import { t } from '../i18n/i18n';
 import { esc, $ } from './dom';
+import { onToolPage, forToolPage } from './tool-page-words';
 
 export type Field =
   | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean }
@@ -21,6 +22,7 @@ let formTool = '';
 export function setFormTool(id: string) { formTool = id; }
 
 export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''): Promise<FormValues | null> {
+  if (onToolPage()) intro = forToolPage(intro);
   return new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
