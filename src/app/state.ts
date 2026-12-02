@@ -15,7 +15,7 @@ export interface AppState {
   selection: number[];
   zoom: number;
   /** `scope`: the one document searched (the reading bar's Find in this file), or null for every open file. */
-  search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string; scope: string | null };
+  search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string; scope: string | null; at?: string };
   toolQuery: string;
   toolView: 'tiles' | 'list' | 'questions';
   favourites: string[];

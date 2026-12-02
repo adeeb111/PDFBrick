@@ -70,6 +70,13 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       try { pdf = await picturesToPdf([f]); } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
       await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }]); markUnsaved(); continue;
     }
+    /* a file no reader here takes (a web page, an SVG, a text file) that is not a PDF inside is said to be so, never called
+       a damaged PDF (round 1, WEBSPACES-2) */
+    if (!/\.pdf$/i.test(f.name) && !new TextDecoder('latin1').decode(f.bytes.subarray(0, 1024)).includes('%PDF-')) {
+      failed.add(given);
+      toast(`${f.name}: ${/\.(html?|mhtml)$/i.test(f.name) ? t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.') : t('PDFBrick does not open this type of file.')}`, 'bad');
+      continue;
+    }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
     if (/\.pdf$/i.test(f.name) && !inProject) {
       const pr = await import('../project/project');
@@ -292,7 +299,6 @@ function saveFailed(e: unknown, original: boolean) {
   return t('Not saved: {reason}', { reason: m }) + (original && !/original/i.test(m) ? ` ${t('The original file is unchanged.')}` : '');
 }
 
-/** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
 /** The website's tool pages: a result handed over by its Download button (or one that is the file as it came) counts as
  *  saved, so leaving the page does not ask about unsaved changes and no crash copy of it is kept. `hand` gets the bytes
  *  to download; without it nothing is downloaded. */
@@ -302,6 +308,7 @@ export async function savedOnToolPage(id: string, hand?: (bytes: Uint8Array) => 
   if (!controller.isDirty(id) && !drawings.isDirty(id)) await removeCopy(id);
 }
 
+/** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
 export async function saveActive(as = false) {
   const id = state.activeDoc;
   if (!id) return;

@@ -28,6 +28,9 @@ describe('R1 UI', () => {
   });
 
   it('Ctrl+Shift+S saves as', () => {
-    expect(readFileSync('src/app/shell.ts', 'utf8')).toContain("e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(e.shiftKey); }");
+    const shell = readFileSync('src/app/shell.ts', 'utf8');
+    /* desktop: Save as asks where; browser: Save as opens the Save as menu (round 1, WEBSPACES-6) */
+    expect(shell).toContain("else void saveActive(e.shiftKey); }");
+    expect(shell).toContain("e.shiftKey && !('__TAURI_INTERNALS__' in window) ? document.querySelector<HTMLElement>('[data-act=\"saveas\"]')");
   });
 });
