@@ -50,7 +50,7 @@ function dayFirstIn(vals: string[]): boolean {
 export function analyse(grid: string[][]): Dash | { error: string } {
   const rows = grid.map(r => r.map(c => (c ?? '').toString())).filter(r => r.some(c => c.trim()));
   if (rows.length < 3) return { error: t('There need to be a heading row and at least two rows of data.') };
-  const head = rows[0].map((h, i) => h.trim() || `Column ${i + 1}`), data = rows.slice(1);
+  const head = rows[0].map((h, i) => h.trim() || t('Column {n}', { n: i + 1 })), data = rows.slice(1);
   const col = (i: number) => data.map(r => r[i] ?? '');
   const filled = (i: number) => col(i).filter(v => v.trim());
   const share = (i: number, ok: (v: string) => boolean) => { const f = filled(i); return f.length ? f.filter(ok).length / f.length : 0; };

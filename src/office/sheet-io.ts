@@ -30,7 +30,10 @@ export interface Sheet {
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
 export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-export const newSheet = (name: string): Sheet => ({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
+/** A new sheet's name in the chosen language (Sheet1, Feuille1…), with no space, so formulas name it without quotes.
+ *  Only new sheets get it: a sheet keeps its name once made, and live items and formulas find it by that name. */
+export const sheetName = (n: number) => t('Sheet{n}', { n });
+export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
 export const MAX_SHEETS = 255;
 export { MAX_ROWS, MAX_COLS };

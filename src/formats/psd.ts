@@ -40,7 +40,7 @@ export function readPsd(b: Uint8Array): Psd {
             if (key === 'luni' && L >= 4) { const n = d.getUint32(k + 12); let s = ''; for (let j = 0; j < n && k + 16 + j * 2 + 1 < exEnd; j++) s += String.fromCharCode(d.getUint16(k + 16 + j * 2)); name = s || name; }
             k += 12 + L + (L & 1);
           }
-          layers.push(name.replace(/\0+$/, '') || `Layer ${i + 1}`);
+          layers.push(name.replace(/\0+$/, '') || t('Layer {n}', { n: i + 1 }));
           at = exEnd;
         }
       }
