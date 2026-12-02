@@ -103,7 +103,23 @@ describe('Paper to Data receipts (review fixes)', () => {
   });
 });
 
+describe('Paper to Data: a gift card bought after the subtotal', () => {
+  it('is added to the subtotal like a fee, not left out as a payment', () => {
+    const words = [
+      ...line(10, [[10, 'Bagel'], [200, '2.00']]),
+      ...line(30, [[10, 'Subtotal'], [200, '2.00']]),
+      ...line(50, [[10, 'Gift card'], [200, '25.00']]),
+      ...line(70, [[10, 'Total'], [200, '27.00']]),
+      ...line(90, [[10, 'Gift card'], [200, '27.00']]),
+    ];
+    const t = readPaper(words);
+    expect(t.receipt).toMatchObject({ totalRow: 3, sum: 2 });
+    expect(t.flags).toEqual([]);
+  });
+});
+
 describe('rows and cells from tight or uneven writing', () => {
+
   const W = (s: string, x: number, y: number, h = 12, w = s.length * 7) => ({ s, x, y, w, h });
   it('a tall word does not pull the next row in', () => {
     const t = readPaper([W('Router', 10, 100), W('(PE1)', 80, 96, 22), W('12', 200, 100), W('Switch', 10, 115), W('4', 200, 115)]);
