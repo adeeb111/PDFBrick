@@ -17,6 +17,8 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Adeeb Khan",
+    "copyright": "© 2026 Adeeb Khan",
     "targets": [
       "nsis"
     ],

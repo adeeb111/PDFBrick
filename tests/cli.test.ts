@@ -2,9 +2,18 @@
 // pdfbrick.exe's page side (src/app/cli.ts): result names a Windows folder takes, and tools named exactly.
 import { describe, it, expect, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-import { fileName, toolNamed } from '../src/app/cli';
+import { fileName, toolNamed, toWrite } from '../src/app/cli';
 
 describe('command line', () => {
+  it('-o naming a file gets the file even when the tool changed nothing (DESKTOP-3)', () => {
+    const doc = { name: 'in.pdf', bytes: new Uint8Array([1]) }, made = { name: 'x.pdf', bytes: new Uint8Array([2]) };
+    expect(toWrite([], doc, false, false, true)).toEqual({ files: [doc], unchanged: true });
+    /* no -o file, a failed run, or a run that made something: as before */
+    expect(toWrite([], doc, false, false, false)).toEqual({ files: [], unchanged: false });
+    expect(toWrite([], doc, false, true, true)).toEqual({ files: [], unchanged: false });
+    expect(toWrite([made], doc, false, false, true)).toEqual({ files: [made], unchanged: false });
+    expect(toWrite([made], doc, true, false, true).files).toEqual([made, doc]);
+  });
   it('a result named from a title becomes a name a file can have', () => {
     expect(fileName('Report: final.pdf')).toBe('Report - final.pdf');
     expect(fileName('.hidden.pdf')).toBe('hidden.pdf');
