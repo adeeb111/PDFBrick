@@ -1,6 +1,8 @@
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 
+const NO_TEXT = 'This PDF has no text to save (it may be a scan). Run Make searchable (OCR) first, then try again.';
+
 /** The text as Markdown (headings, lists, tables) or as plain text, for notes apps, wikis and AI tools. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
@@ -16,11 +18,15 @@ export async function run(ctx: ToolContext) {
       for (let i = 0; i < rev.pageCount; i++) parts.push(await e.extractText(doc, [i]).toPromise());
       return parts.join('\n\f\n');
     });
+    if (!text.replace(/\s/g, '')) { ctx.toast(NO_TEXT, 'bad'); return; }
     ctx.download(`${name}.txt`, new TextEncoder().encode(text), 'text/plain');
   } else {
     const [{ extract }, { toMarkdown }] = await Promise.all([import('../../rebuild/extract'), import('../../rebuild/markdown')]);
     const d = await extract(ctx.renderer, rev.bytes, { pictures: false, pageImages: false });
-    ctx.download(`${name}.md`, new TextEncoder().encode(toMarkdown(d)), 'text/markdown');
+    const md = toMarkdown(d);
+    // a file with no text would make a Markdown file holding only its page breaks
+    if (!md.replace(/[\s-]/g, '')) { ctx.toast(NO_TEXT, 'bad'); return; }
+    ctx.download(`${name}.md`, new TextEncoder().encode(md), 'text/markdown');
   }
   ctx.toast(`Saved ${name}.${v.as} to your downloads.`);
 }
