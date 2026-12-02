@@ -10,6 +10,7 @@ import { applyWatermark } from '../tools/edit/watermark';
 import { applyPageNumbers, POSITIONS } from '../tools/edit/page-numbers';
 import { recognise, addTextLayer } from '../tools/optimize/ocr';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
+import { t, currentLang } from '../i18n/i18n';
 
 export interface StepCtx { renderer: Renderer; name: string; log(s: string): void; flowId?: string }
 
@@ -31,85 +32,87 @@ export type Params = Record<string, string | number | boolean>;
  *  library's own words for programmers. */
 export function stepWhy(e: unknown, label: string): string {
   const m = e instanceof Error ? e.message : String(e);
-  if (/is encrypted|needs a password|password is (wrong|incorrect)/i.test(m) && !/Add password step/.test(m)) return 'needs a password to open: open it in PDFBrick, remove the password, then run the workflow again';
-  return `stopped at "${label}": ${m}`;
+  if (/is encrypted|needs a password|password is (wrong|incorrect)/i.test(m) && !/Add password step/.test(m)) return t('needs a password to open: open it in PDFBrick, remove the password, then run the workflow again');
+  return t('stopped at "{step}": {why}', { step: label, why: m });
 }
 /** A file's name with why it stopped: "two.pdf needs a password…", "two.pdf: stopped at…". */
-export const said = (name: string, why: string) => (why.startsWith('needs ') ? `${name} ${why}` : `${name}: ${why}`);
+export const said = (name: string, why: string) => (why === t('needs a password to open: open it in PDFBrick, remove the password, then run the workflow again')
+  ? t('{name} needs a password to open: open it in PDFBrick, remove the password, then run the workflow again', { name }) : t('{name}: {why}', { name, why }));
 /** The merged file's name as a file can have it (as the command line tidies names): "Q3/Q4 report" gives
  *  "Q3 - Q4 report", so a watched folder does not refuse every result. */
 export const mergeName = (p: Params) => String(p.name || 'Combined').replace(/[\x00-\x1f]+/g, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').replace(/[\s.]+$/, '').trim().slice(0, 120) || 'Combined';
 
 export const STEPS: StepDef[] = [
-  { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => `Read text (${langName(langOf(p))})`,
+  { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => t('Read text ({lang})', { lang: langName(langOf(p)) }),
     fields: p => langFields([p.lang, p.lang2].filter(Boolean).join('+') || 'eng'),
-    run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => c.log(`${c.name}: reading page ${k + 1} of ${n}`))) },
-  { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => `Turn ${p.which === 'landscape' ? 'landscape pages' : p.which === 'portrait' ? 'portrait pages' : 'all pages'} ${p.by}°`,
+    run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => c.log(t('{name}: reading page {page} of {count}', { name: c.name, page: k + 1, count: n })))) },
+  { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => (p.which === 'landscape' ? t('Turn landscape pages {deg}°', { deg: String(p.by) }) : p.which === 'portrait' ? t('Turn portrait pages {deg}°', { deg: String(p.by) }) : t('Turn all pages {deg}°', { deg: String(p.by) })),
     fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: [['90', '90° right'], ['180', '180°'], ['270', '90° left']] }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
     run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getSize(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
-  { id: 'watermark', label: 'Watermark', defaults: { text: 'CONFIDENTIAL', size: 60, color: '#E5484D', opacity: 25, layout: 'diagonal', kind: 'text' }, summary: p => `Watermark “${p.text}”`,
+  { id: 'watermark', label: 'Watermark', defaults: { text: 'CONFIDENTIAL', size: 60, color: '#E5484D', opacity: 25, layout: 'diagonal', kind: 'text' }, summary: p => t('Watermark “{text}”', { text: String(p.text) }),
     fields: p => [{ k: 'text', id: 'text', label: 'Text', value: String(p.text) }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 6, max: 300, unit: 'pt' }, { k: 'color', id: 'color', label: 'Colour', value: String(p.color) }, { k: 'range', id: 'opacity', label: 'Opacity', value: Number(p.opacity), min: 5, max: 100, unit: '%' }, { k: 'select', id: 'layout', label: 'Placement', value: String(p.layout), options: [['diagonal', 'Diagonal'], ['center', 'Centre'], ['tile', 'Tiled'], ['top', 'Top'], ['bottom', 'Bottom']] }],
     run: (b, p) => applyWatermark(b, { ...p, kind: 'text' }, null) },
-  { id: 'numbers', label: 'Page numbers', defaults: { fmt: 'Page {n} of {total}', pos: 'bc', start: 1, size: 10, margin: 28, color: '#16181D' }, summary: p => `Number pages “${p.fmt}”`,
+  { id: 'numbers', label: 'Page numbers', defaults: { fmt: 'Page {n} of {total}', pos: 'bc', start: 1, size: 10, margin: 28, color: '#16181D' }, summary: p => t('Number pages “{format}”', { format: String(p.fmt) }),
     fields: p => [{ k: 'text', id: 'fmt', label: 'Format ({n}, {total})', value: String(p.fmt) }, { k: 'select', id: 'pos', label: 'Position', value: String(p.pos), options: POSITIONS }, { k: 'number', id: 'start', label: 'First number', value: Number(p.start), min: 0, step: 1 }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 5, max: 72, unit: 'pt' }],
     run: (b, p) => applyPageNumbers(b, p, null, String(p.fmt)) },
-  { id: 'metadata', label: 'Set properties', defaults: { title: '{name}', author: '', subject: '' }, summary: p => `Title “${p.title}”${p.author ? `, author “${p.author}”` : ''}`,
+  { id: 'metadata', label: 'Set properties', defaults: { title: '{name}', author: '', subject: '' }, summary: p => (p.author ? t('Title “{title}”, author “{author}”', { title: String(p.title), author: String(p.author) }) : t('Title “{title}”', { title: String(p.title) })),
     fields: p => [{ k: 'text', id: 'title', label: 'Title ({name} = file name)', value: String(p.title) }, { k: 'text', id: 'author', label: 'Author', value: String(p.author) }, { k: 'text', id: 'subject', label: 'Subject', value: String(p.subject) }],
     run: async (b, p, c) => { const d = await PDFDocument.load(b, { updateMetadata: false }); const f = (s: unknown) => String(s).replace(/\{name\}/g, c.name.replace(/\.pdf$/i, '')); d.setTitle(f(p.title)); if (p.author) d.setAuthor(f(p.author)); if (p.subject) d.setSubject(f(p.subject)); d.setModificationDate(new Date()); return d.save(); } },
-  { id: 'compress', label: 'Compress', defaults: { level: 'medium' }, summary: p => `Compress (${p.level})`,
+  { id: 'compress', label: 'Compress', defaults: { level: 'medium' }, summary: p => t('Compress ({level})', { level: p.level === 'low' ? t('low') : p.level === 'high' ? t('high') : p.level === 'medium' ? t('medium') : String(p.level) }),
     fields: p => [{ k: 'select', id: 'level', label: 'How much', value: String(p.level), options: [['low', 'Light'], ['medium', 'Recommended'], ['high', 'Strong']] }],
     run: async (b, p) => { const r = await compress(b, String(p.level)); return r.out.length < b.length ? r.out : b; } },
-  { id: 'secure', label: 'Secure Export clean-up', defaults: { ...CLEAN_DEFAULTS }, summary: p => `Clean for sharing (${Object.entries(p).filter(([, v]) => v === true).length} kinds removed)`,
-    fields: p => Object.entries({ metadata: 'Properties and metadata', scripts: 'Scripts and actions', attachments: 'Attached files', layers: 'Hidden layers', hiddenText: 'Invisible text', comments: 'Comments', pdfbrick: 'PDFBrick editing data' }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
+  { id: 'secure', label: 'Secure Export clean-up', defaults: { ...CLEAN_DEFAULTS }, summary: p => t('Clean for sharing ({n} kinds removed)', { n: Object.entries(p).filter(([, v]) => v === true).length }),
+    fields: p => Object.entries({ metadata: t('Properties and metadata'), scripts: t('Scripts and actions'), attachments: t('Attached files'), layers: t('Hidden layers'), hiddenText: t('Invisible text'), comments: t('Comments'), pdfbrick: t('PDFBrick editing data') }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
     run: async (b, p) => (await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never)).out },
-  { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => 'Make a PDF/A-2b copy', fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
-    run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(`${c.name}: PDF/A note: ${x}`)); return r.out; } },
-  { id: 'protect', label: 'Add password', defaults: { print: true, copy: true }, summary: () => 'Password protect',
+  { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => t('Make a PDF/A-2b copy'), fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
+    run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(t('{name}: PDF/A note: {note}', { name: c.name, note: x }))); return r.out; } },
+  { id: 'protect', label: 'Add password', defaults: { print: true, copy: true }, summary: () => t('Password protect'),
     fields: p => [{ k: 'text', id: 'pw', label: 'Password to open', value: '', password: true }, { k: 'check', id: 'print', label: 'Allow printing', value: !!p.print }, { k: 'check', id: 'copy', label: 'Allow copying', value: !!p.copy }, { k: 'note', text: 'The password is kept only until PDFBrick closes, never saved with the workflow. After a restart you are asked for it again.' }],
     run: async (b, p, c) => {
-      if (c.flowId === 'file') throw new Error('the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio');
+      if (c.flowId === 'file') throw new Error(t('the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio'));
       const pw = (c.flowId && sessionPasswords.get(c.flowId)) || '';
-      if (!pw) throw new Error('the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it');
+      if (!pw) throw new Error(t('the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it'));
       p = { ...p, pw };
       const flags = P.ExtractForAccessibility | (p.print ? P.Print | P.PrintHighQuality : 0) | (p.copy ? P.CopyContents : 0);
       return c.renderer.withDoc(b, async (e, d) => { await e.setDocumentEncryption(d, String(p.pw), String(p.pw), flags).toPromise(); return new Uint8Array(await e.saveAsCopy(d).toPromise()); });
     } },
   // ---- more of the toolbox, each with its settings kept in the workflow
-  { id: 'stamp', label: 'Stamp', defaults: { word: 'Approved', spot: 'tr', sub: '', all: false }, summary: p => `Stamp “${p.word}” on ${p.all ? 'every page' : 'the first page'}`,
+  { id: 'stamp', label: 'Stamp', defaults: { word: 'Approved', spot: 'tr', sub: '', all: false }, summary: p => (p.all ? t('Stamp “{word}” on every page', { word: String(p.word) }) : t('Stamp “{word}” on the first page', { word: String(p.word) })),
     fields: p => [{ k: 'select', id: 'word', label: 'Stamp', value: String(p.word), options: ['Approved', 'Paid', 'Received', 'Draft', 'Copy', 'Confidential', 'Rejected', 'Void'].map(w => [w, w]) }, { k: 'select', id: 'spot', label: 'Where', value: String(p.spot), options: [['tr', 'Top right'], ['tl', 'Top left'], ['br', 'Bottom right'], ['bl', 'Bottom left'], ['c', 'Centre']] }, { k: 'text', id: 'sub', label: 'Line under it ({date} = today)', value: String(p.sub) }, { k: 'check', id: 'all', label: 'On every page', value: !!p.all }],
     run: async (b, p) => {
       const { stamp, STAMPS } = await import('../core/pages-tools');
       const n = (await PDFDocument.load(b, { updateMetadata: false })).getPageCount();
-      const sub = String(p.sub || '').replace(/\{date\}/g, new Date().toLocaleDateString());
+      const sub = String(p.sub || '').replace(/\{date\}/g, new Date().toLocaleDateString(currentLang()));
       return stamp(b, { word: String(p.word), color: STAMPS[String(p.word)] ?? '#5B6270', pages: p.all ? [...Array(n).keys()] : [0], spot: String(p.spot) as 'tr', ...(sub ? { sub } : {}) });
     } },
-  { id: 'flatten', label: 'Flatten form fields', defaults: {}, summary: () => 'Fix filled-in fields into the pages', fields: () => [{ k: 'note', text: 'Filled values stay visible but can no longer be changed.' }],
+  { id: 'flatten', label: 'Flatten form fields', defaults: {}, summary: () => t('Fix filled-in fields into the pages'), fields: () => [{ k: 'note', text: 'Filled values stay visible but can no longer be changed.' }],
     run: async b => (await (await import('../core/pages-more')).flattenForms(b)).bytes },
-  { id: 'nocomments', label: 'Remove comments', defaults: { links: true }, summary: p => `Remove comments and markup${p.links ? ', keep links' : ''}`, fields: p => [{ k: 'check', id: 'links', label: 'Keep links', value: !!p.links }],
+  { id: 'nocomments', label: 'Remove comments', defaults: { links: true }, summary: p => (p.links ? t('Remove comments and markup, keep links') : t('Remove comments and markup')), fields: p => [{ k: 'check', id: 'links', label: 'Keep links', value: !!p.links }],
     run: async (b, p) => (await (await import('../core/pages-more')).removeAnnotations(b, !!p.links)).bytes },
-  { id: 'paper', label: 'Fit to paper size', defaults: { paper: 'a4', margin: 0 }, summary: p => `Fit every page to ${String(p.paper).toUpperCase()}`,
+  { id: 'paper', label: 'Fit to paper size', defaults: { paper: 'a4', margin: 0 }, summary: p => t('Fit every page to {paper}', { paper: String(p.paper).toUpperCase() }),
     fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: [['a4', 'A4'], ['letter', 'Letter'], ['legal', 'Legal'], ['a3', 'A3'], ['a5', 'A5']] }, { k: 'number', id: 'margin', label: 'Margin', value: Number(p.margin), min: 0, max: 72, unit: 'pt' }],
     run: async (b, p) => (await import('../core/pages-more')).scaleTo(b, String(p.paper), Number(p.margin) || 0) },
-  { id: 'blank', label: 'Add blank pages', defaults: { where: 'end' }, summary: p => `Add a blank page ${p.where === 'each' ? 'after each page' : `at the ${p.where}`}`,
+  { id: 'blank', label: 'Add blank pages', defaults: { where: 'end' }, summary: p => (p.where === 'each' ? t('Add a blank page after each page') : p.where === 'start' ? t('Add a blank page at the start') : p.where === 'end' ? t('Add a blank page at the end') : `Add a blank page at the ${p.where}`),
     fields: p => [{ k: 'select', id: 'where', label: 'Where', value: String(p.where), options: [['start', 'At the start'], ['end', 'At the end'], ['each', 'After each page']] }],
     run: async (b, p) => (await import('../core/pages-more')).addBlank(b, String(p.where) as 'end') },
-  { id: 'booklet', label: 'Booklet', defaults: { paper: 'a4' }, summary: p => `Booklet on ${String(p.paper).toUpperCase()} (fold in half)`,
+  { id: 'booklet', label: 'Booklet', defaults: { paper: 'a4' }, summary: p => t('Booklet on {paper} (fold in half)', { paper: String(p.paper).toUpperCase() }),
     fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: [['a4', 'A4'], ['letter', 'Letter'], ['a3', 'A3']] }],
     run: async (b, p) => (await import('../core/pages-more')).booklet(b, String(p.paper)) },
-  { id: 'reverse', label: 'Reverse page order', defaults: {}, summary: () => 'Last page first', fields: () => [],
+  { id: 'reverse', label: 'Reverse page order', defaults: {}, summary: () => t('Last page first'), fields: () => [],
     run: async b => { const { reverse } = await import('../core/ops'); return reverse((await PDFDocument.load(b, { updateMetadata: false })).getPageCount()).run(b); } },
-  { id: 'dark', label: 'Dark reading copy', defaults: {}, summary: () => 'Light text on dark pages', fields: () => [{ k: 'note', text: 'Photos come out as negatives.' }],
+  { id: 'dark', label: 'Dark reading copy', defaults: {}, summary: () => t('Light text on dark pages'), fields: () => [{ k: 'note', text: 'Photos come out as negatives.' }],
     run: async b => (await import('../core/pages-tools')).darkCopy(b) },
-  { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => `Merge into “${p.name}.pdf”${p.marks ? ', a bookmark per file' : ''}`, fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
+  { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => (p.marks ? t('Merge into “{name}.pdf”, a bookmark per file', { name: String(p.name) }) : t('Merge into “{name}.pdf”', { name: String(p.name) })), fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
 ];
 
 export interface Workflow { id: string; name: string; steps: { step: string; params: Params }[] }
 
-export const EXAMPLES: Workflow[] = [
-  { id: 'ex-share', name: 'Share safely', steps: [{ step: 'secure', params: { ...CLEAN_DEFAULTS } }, { step: 'compress', params: { level: 'medium' } }] },
-  { id: 'ex-archive', name: 'Archive scans', steps: [{ step: 'ocr', params: { lang: 'eng' } }, { step: 'compress', params: { level: 'low' } }, { step: 'pdfa', params: {} }] },
-  { id: 'ex-bookmarks', name: 'Merge with bookmarks', steps: [{ step: 'merge', params: { name: 'Combined', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
-  { id: 'ex-configs', name: 'Configs into one PDF', steps: [{ step: 'merge', params: { name: 'Configs', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults, fmt: '{n} / {total}' } }] },
-  { id: 'ex-photos', name: 'Photos into one small PDF', steps: [{ step: 'merge', params: { name: 'Photos', marks: false } }, { step: 'compress', params: { level: 'high' } }] },
-  { id: 'ex-confidential', name: 'Stamp confidential', steps: [{ step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
+/** The ready-made workflows, named in the language chosen when they are offered (the name is then the person's own). */
+export const examples = (): Workflow[] => [
+  { id: 'ex-share', name: t('Share safely'), steps: [{ step: 'secure', params: { ...CLEAN_DEFAULTS } }, { step: 'compress', params: { level: 'medium' } }] },
+  { id: 'ex-archive', name: t('Archive scans'), steps: [{ step: 'ocr', params: { lang: 'eng' } }, { step: 'compress', params: { level: 'low' } }, { step: 'pdfa', params: {} }] },
+  { id: 'ex-bookmarks', name: t('Merge with bookmarks'), steps: [{ step: 'merge', params: { name: 'Combined', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
+  { id: 'ex-configs', name: t('Configs into one PDF'), steps: [{ step: 'merge', params: { name: 'Configs', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults, fmt: '{n} / {total}' } }] },
+  { id: 'ex-photos', name: t('Photos into one small PDF'), steps: [{ step: 'merge', params: { name: 'Photos', marks: false } }, { step: 'compress', params: { level: 'high' } }] },
+  { id: 'ex-confidential', name: t('Stamp confidential'), steps: [{ step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
 ];
