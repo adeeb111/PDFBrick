@@ -35,9 +35,10 @@ export async function run(ctx: ToolContext) {
     const calcd = fields.filter(f => formulas[f.name] && shows(f.name, worked));
     const ui: Field[] = shown.map((f, i): Field => {
       const r = rules[f.name], label = `${f.name}${r?.required ? ' *' : ''}`;
-      return f.kind === 'check' ? { k: 'check', id: `f${i}`, label, value: !!answers[f.name] }
-        : f.kind === 'text' ? (f.multiline ? { k: 'area', id: `f${i}`, label, value: answers[f.name] ?? '', rows: 3 } : { k: 'text', id: `f${i}`, label, value: answers[f.name] ?? '' })
-        : { k: 'select', id: `f${i}`, label, value: answers[f.name] ?? '', options: [['', '(none)'], ...f.options.map(o => [o, o] as [string, string]),
+      /* raw: the field names and choices are the PDF's own words, shown as they are (only "(none)" is ours) */
+      return f.kind === 'check' ? { k: 'check', id: `f${i}`, label, value: !!answers[f.name], raw: true }
+        : f.kind === 'text' ? (f.multiline ? { k: 'area', id: `f${i}`, label, value: answers[f.name] ?? '', rows: 3, raw: true } : { k: 'text', id: `f${i}`, label, value: answers[f.name] ?? '', raw: true })
+        : { k: 'select', id: `f${i}`, label, raw: true, value: answers[f.name] ?? '', options: [['', t('(none)')], ...f.options.map(o => [o, o] as [string, string]),
           /* several items chosen in a list (one per line): offered as they are, so pressing Fill in keeps them */
           ...(answers[f.name] && !f.options.includes(answers[f.name]) ? [[answers[f.name], answers[f.name].split('\n').join(', ')] as [string, string]] : [])] };
     });
