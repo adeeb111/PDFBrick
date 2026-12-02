@@ -33,7 +33,7 @@ describe('signatures', () => {
     // turned 90 degrees: shown x runs along PDF y, shown y down along PDF x. Bottom right as shown = high PDF x, high PDF y
     expect(x2 - x1).toBe(54); expect(y2 - y1).toBe(200);
     expect(x2).toBeGreaterThan(560); expect(y2).toBeGreaterThan(700);
-    const ap = ((w.lookup(PDFName.of('AP')) as PDFDict).lookup(PDFName.of('N')) as { dict: PDFDict }).dict;
+    const ap = ((w.lookup(PDFName.of('AP')) as PDFDict).lookup(PDFName.of('N')) as unknown as { dict: PDFDict }).dict;
     expect(ap.lookup(PDFName.of('Matrix'))?.toString()).toBe('[ 0 1 -1 0 0 0 ]');
   });
 });
