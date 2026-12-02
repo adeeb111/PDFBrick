@@ -18,11 +18,14 @@ export async function run(ctx: ToolContext) {
     ctx.toast(sigs ? `This PDF has only ${sigs === 1 ? 'a signature field' : `${sigs} signature fields`}, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.` : 'This PDF has no fields to fill in. Form Studio, or Make a fillable form, adds them.', 'bad');
     return;
   }
+  // the PDF's own Required flag counts like a Form Studio rule
+  for (const f of fields) if (f.required && !rules[f.name]?.required) rules[f.name] = { ...rules[f.name], required: true };
   const formulas = Object.fromEntries(Object.entries(rules).filter(([, r]) => r.calc).map(([n, r]) => [n, r.calc!]));
   let answers: Record<string, string> = Object.fromEntries(fields.map(f => [f.name, f.value]));
   const shows = (name: string, vals: Record<string, string>) => {
     const s = rules[name]?.showIf; if (!s) return true;
-    try { return !!E.toNum(E.evaluate(E.parse(s), n => vals[n] ?? '')); } catch { return true; }
+    /* a ticked box ("yes") counts as true here, as in formulas */
+    try { return E.truthy(E.evaluate(E.parse(s), n => vals[n] ?? '')); } catch { return true; }
   };
   for (let round = 0; round < 6; round++) {
     const worked = E.calculate(formulas, answers).values;
@@ -32,7 +35,9 @@ export async function run(ctx: ToolContext) {
       const r = rules[f.name], label = `${f.name}${r?.required ? ' *' : ''}`;
       return f.kind === 'check' ? { k: 'check', id: `f${i}`, label, value: !!answers[f.name] }
         : f.kind === 'text' ? (f.multiline ? { k: 'area', id: `f${i}`, label, value: answers[f.name] ?? '', rows: 3 } : { k: 'text', id: `f${i}`, label, value: answers[f.name] ?? '' })
-        : { k: 'select', id: `f${i}`, label, value: answers[f.name] ?? '', options: [['', '(none)'], ...f.options.map(o => [o, o] as [string, string])] };
+        : { k: 'select', id: `f${i}`, label, value: answers[f.name] ?? '', options: [['', '(none)'], ...f.options.map(o => [o, o] as [string, string]),
+          /* several items chosen in a list (one per line): offered as they are, so pressing Fill in keeps them */
+          ...(answers[f.name] && !f.options.includes(answers[f.name]) ? [[answers[f.name], answers[f.name].split('\n').join(', ')] as [string, string]] : [])] };
     });
     if (calcd.length) ui.push({ k: 'note', text: `Worked out for you: ${calcd.map(f => `${f.name} = ${worked[f.name] || '0'}`).join(' · ')}. Press Fill in to see them with your answers.` });
     const v = await ctx.form('Fill in the form', ui, 'Fill in', 'Answers go into the form itself, so it stays fillable. Fields marked * need an answer.');

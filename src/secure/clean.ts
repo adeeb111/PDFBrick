@@ -1,7 +1,7 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
 // hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFHexString, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, decodePDFRawStream } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
 
 export interface CleanOptions {
@@ -13,8 +13,9 @@ export const CLEAN_DEFAULTS: CleanOptions = { metadata: true, scripts: true, att
 const latin = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
 
-/** Removes BT…ET blocks drawn invisibly (render mode 3) and marked content of switched-off layers. */
-function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean): string {
+/** Removes text drawn invisibly (render mode 3) and marked content of switched-off layers. `text` says whether any
+ *  invisible text was removed (the report names only what was). */
+function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean, onDo?: OnDo): { s: string; text: boolean } {
   let s = src;
   if (offNames.size) {
     // /OC /Name BDC … EMC (nested marked content is counted)
@@ -34,19 +35,26 @@ function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean): s
     }
     s = out;
   }
-  if (hiddenText) s = withoutInvisibleText(s);
-  return s;
+  if (!hiddenText) return { s, text: false };
+  const t = withoutInvisibleText(s, 0, onDo);
+  /* a part renamed to its copy without text is not text removed from this stream (the copy is counted) */
+  return { s: t, text: onDo && t !== s ? withoutInvisibleText(s) !== s : t !== s };
 }
+
+/** Called for each `/Name Do` with the text render mode at that point; a new name returned replaces the old one. */
+export type OnDo = (name: string, tr: number) => string | null;
 
 /** Removes only the text that is drawn invisibly (render mode 3 or 7), wherever the mode was set: the mode is part of
  *  the graphics state, so it can be set before BT and is saved and restored by q and Q. Visible text in the same
  *  block stays (an earlier version dropped whole BT…ET blocks, taking visible words with it, and missed `3 Tr` set
- *  before BT and `3.0 Tr`). */
-export function withoutInvisibleText(src: string): string {
+ *  before BT and `3.0 Tr`). `startTr` is the mode the stream starts in: a reused part (form XObject) inherits the
+ *  mode of the page that draws it. `onDo` sees each `/Name Do` with the mode there, and may rename it. */
+export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo): string {
   const out: string[] = [];
-  let i = 0, opStart = 0, tr = 0;
+  let i = 0, opStart = 0, tr = startTr;
   const stack: number[] = [];
   const operands: string[] = [];
+  let nameAt = 0;   /* where the last /Name operand starts */
   const ws = (c: string) => c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '\f' || c === '\0';
   const delim = (c: string) => ws(c) || '()<>[]{}/%'.includes(c);
   let kept = 0;   /* where the part not yet copied starts */
@@ -60,7 +68,7 @@ export function withoutInvisibleText(src: string): string {
     else if (c === '>' && src[i + 1] === '>') { i += 2; operands.push('>>'); }
     else if (c === '<') { const e = src.indexOf('>', i); i = e < 0 ? src.length : e + 1; operands.push(''); }
     else if (c === '[' || c === ']' || c === '{' || c === '}') { i++; operands.push(c); }
-    else if (c === '/') { i++; while (i < src.length && !delim(src[i])) i++; operands.push(src.slice(tokStart, i)); }
+    else if (c === '/') { i++; while (i < src.length && !delim(src[i])) i++; operands.push(src.slice(tokStart, i)); nameAt = tokStart; }
     else {
       while (i < src.length && !delim(src[i])) i++;
       const w = src.slice(tokStart, i);
@@ -72,6 +80,10 @@ export function withoutInvisibleText(src: string): string {
       } else if (w === 'q') stack.push(tr);
       else if (w === 'Q') tr = stack.pop() ?? 0;
       else if (w === 'Tr') tr = Math.round(Number(operands[operands.length - 1] ?? 0));
+      else if (w === 'Do' && onDo && operands[operands.length - 1]?.startsWith('/')) {
+        const name = operands[operands.length - 1], renamed = onDo(name.slice(1), tr);
+        if (renamed !== null) { out.push(src.slice(kept, nameAt), `/${renamed}`); kept = nameAt + name.length; }
+      }
       else if ((w === 'Tj' || w === 'TJ' || w === "'" || w === '"') && (tr === 3 || tr === 7)) {
         // drop the operator and its operands; ' and " also move to the next line, which is kept as T*
         out.push(src.slice(kept, opStart));
@@ -101,7 +113,17 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     if (ctx.trailerInfo.Info) { ctx.trailerInfo.Info = ctx.register(ctx.obj({})); removed.push('Document properties (title, author, programs, dates)'); }
     drop(cat, 'Metadata', 'XMP metadata (including edit history)');
     drop(cat, 'PieceInfo', 'Private application data');
-    for (const p of doc.getPages()) { p.node.delete(PDFName.of('PieceInfo')); p.node.delete(PDFName.of('Metadata')); }
+    // and from every other object: pictures and reused parts carry their own XMP (camera owner, author) and private
+    // application data too
+    let parts = 0;
+    for (const [, obj] of ctx.enumerateIndirectObjects()) {
+      const d = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : null;
+      if (!d || d === cat) continue;
+      let hit = false;
+      for (const k of ['Metadata', 'PieceInfo']) if (d.get(PDFName.of(k))) { d.delete(PDFName.of(k)); hit = true; }
+      if (hit && !(d.get(PDFName.of('Type'))?.toString() === '/Page')) parts++;
+    }
+    if (parts) removed.push(`Metadata or private data in ${parts} picture${parts === 1 ? '' : 's'} or other part${parts === 1 ? '' : 's'}`);
   }
   if (o.scripts) {
     let n = 0;
@@ -151,6 +173,31 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   }
   if (offRefs.size || o.hiddenText) {
     let changed = 0;
+    // a reused part drawn while text is invisible (3 Tr, then /Fx Do) inherits that mode, so its text is invisible
+    // there too. It is drawn instead from a copy without that text; where the same part is drawn visibly it stays.
+    const hiddenCopies = new Map<PDFRef, PDFRef>();
+    const formOf = (ref: unknown) => { const f = ref instanceof PDFRef ? ctx.lookup(ref) : undefined; return f instanceof PDFRawStream && f.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' ? f : null; };
+    const onDoIn = (resources: unknown, depth: number): OnDo => (raw, tr) => {
+      if (tr !== 3 && tr !== 7 || depth > 8 || !(resources instanceof PDFDict)) return null;
+      const xo = resources.lookup(PDFName.of('XObject')), name = raw.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+      const ref = xo instanceof PDFDict ? xo.get(PDFName.of(name)) : undefined, form = formOf(ref);
+      if (!(xo instanceof PDFDict) || !(ref instanceof PDFRef) || !form) return null;
+      let copy = hiddenCopies.get(ref);
+      if (!copy) {
+        let src: string;
+        try { src = latin(decodePDFRawStream(form).decode()); } catch { return null; }
+        const cleaned = withoutInvisibleText(src, tr, onDoIn(form.dict.lookup(PDFName.of('Resources')), depth + 1));
+        if (cleaned === src) return null;
+        const ns = ctx.flateStream(enc(cleaned));
+        for (const [k, v] of form.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) ns.dict.set(k, v);
+        copy = ctx.register(ns);
+        hiddenCopies.set(ref, copy);
+      }
+      let n = 1, fresh = `${name}H${n}`;
+      while (xo.get(PDFName.of(fresh)) && xo.get(PDFName.of(fresh)) !== copy) fresh = `${name}H${++n}`;
+      xo.set(PDFName.of(fresh), copy);
+      return fresh.replace(/[^!-~]|[#()<>[\]{}/%]/g, c => `#${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+    };
     for (const p of doc.getPages()) {
       const props = p.node.Resources()?.lookup(PDFName.of('Properties'));
       const offNames = new Set<string>();
@@ -158,10 +205,12 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const c = p.node.get(PDFName.of('Contents'));
       const refs = c instanceof PDFArray ? c.asArray() : [c];
       const src = refs.map(r => { const s = r instanceof PDFRef ? ctx.lookup(r) : r; return s instanceof PDFRawStream ? latin(decodePDFRawStream(s).decode()) : ''; }).join('\n');
-      const cleaned = cleanStream(src, offNames, o.hiddenText);
-      if (cleaned !== src) { p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(enc(cleaned)))); changed++; }
+      const cleaned = cleanStream(src, offNames, o.hiddenText, onDoIn(p.node.Resources(), 0));
+      if (cleaned.s !== src) p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(enc(cleaned.s))));
+      if (cleaned.text) changed++;
     }
     // reused content (form XObjects: logos, stamps, imported pages) is cleaned the same way as the pages
+    const copies = new Set([...hiddenCopies.values()].map(r => r.toString()));
     for (const [ref, obj] of [...ctx.enumerateIndirectObjects()]) {
       if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Form') continue;
       const props = obj.dict.lookup(PDFName.of('Resources'));
@@ -170,12 +219,14 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (pr instanceof PDFDict) for (const [k, v] of pr.entries()) if (v instanceof PDFRef && offRefs.has(v.toString())) offNames.add(k.toString().slice(1));
       let src: string;
       try { src = latin(decodePDFRawStream(obj).decode()); } catch { continue; }
-      const cleaned = cleanStream(src, offNames, o.hiddenText);
-      if (cleaned === src) continue;
-      const ns = ctx.flateStream(enc(cleaned));
+      const cleaned = cleanStream(src, offNames, o.hiddenText, copies.has(ref.toString()) ? undefined : onDoIn(props, 0));
+      if (cleaned.s === src) continue;
+      const ns = ctx.flateStream(enc(cleaned.s));
       for (const [k, v] of obj.dict.entries()) if (!['/Filter', '/DecodeParms', '/Length'].includes(k.toString())) ns.dict.set(k, v);
-      ctx.assign(ref, ns); changed++;
+      ctx.assign(ref, ns);
+      if (cleaned.text) changed++;
     }
+    changed += hiddenCopies.size;
     if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(`${offRefs.size} hidden layer${offRefs.size === 1 ? '' : 's'}`); }
     if (changed && o.hiddenText) removed.push(`Invisible text in ${changed} page${changed === 1 ? '' : 's'} or reused part${changed === 1 ? '' : 's'} (note: this also removes OCR text layers)`);
   }

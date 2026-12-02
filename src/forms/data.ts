@@ -7,9 +7,14 @@ export type Answers = Record<string, string>;
 const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function toJson(a: Answers) { return JSON.stringify(a, null, 2); }
+/* text a spreadsheet would run as a formula (=, +, -, @ first) gets a ' in front, as the Sheets export does; answers
+   come from forms other people filled. A plain number such as -5 is left alone. Bringing answers back in takes the '
+   off again. */
+const risky = (s: string) => /^'*[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,]+$/.test(s);
 export function toCsv(rows: Answers[]) {
   const names = [...new Set(rows.flatMap(r => Object.keys(r)))];
-  const cell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  /* a tab is quoted too: reading a CSV back takes a tab as a separator */
+  const cell = (raw: string) => { const s = risky(raw) ? `'${raw}` : raw; return /[",\t\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [names.map(cell).join(','), ...rows.map(r => names.map(n => cell(r[n] ?? '')).join(','))].join('\r\n');
 }
 export function toXfdf(a: Answers, file = '') {
@@ -50,16 +55,18 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
     const walk = (el: Element, prefix: string) => {
       for (const f of [...el.children].filter(c => c.localName === 'field')) {
         const n = prefix ? `${prefix}.${f.getAttribute('name') ?? ''}` : f.getAttribute('name') ?? '';
-        const v = [...f.children].find(c => c.localName === 'value');
-        if (v) out[n] = v.textContent ?? '';
+        // a list with several items chosen has one value each: kept one per line, as PDFBrick saves them
+        const vs = [...f.children].filter(c => c.localName === 'value');
+        if (vs.length) out[n] = vs.map(v => v.textContent ?? '').join('\n');
         walk(f, n);
       }
     };
-    const fields = [...doc.getElementsByTagNameNS('*', 'fields')][0];
+    const fields = [...doc.documentElement.children].find(c => c.localName === 'fields') ?? [...doc.getElementsByTagNameNS('*', 'fields')][0];
     if (fields) walk(fields, '');
     return out;
   }
   const rows = csvRows(text);
   if (rows.length < 2) throw new Error('The CSV file needs a header row of field names and a row of answers.');
-  return Object.fromEntries(rows[0].map((h, i) => [h.trim(), rows[1][i] ?? '']).filter(([h]) => h));
+  const unguard = (s: string) => s.startsWith("'") && risky(s.slice(1)) ? s.slice(1) : s;
+  return Object.fromEntries(rows[0].map((h, i) => [unguard(h.trim()), unguard(rows[1][i] ?? '')]).filter(([h]) => h));
 }

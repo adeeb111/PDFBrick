@@ -5,6 +5,7 @@ import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRe
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
+import { collectGarbage } from '../core/gc';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Marks = Map<number, Box[]>;
@@ -92,15 +93,26 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     }
     // 3. comments and links sitting on the marks go too
     const annots = page.node.lookup(PDFName.of('Annots'));
-    if (annots instanceof PDFArray) for (let k = annots.size() - 1; k >= 0; k--) {
-      const a = annots.lookup(k), rect = a instanceof PDFDict ? a.lookup(PDFName.of('Rect')) : undefined;
-      if (rect instanceof PDFArray) {
-        const [x1, y1, x2, y2] = rect.asArray().map(n => (n as PDFNumber).asNumber()), H = page.getHeight();
-        if (boxes.some(b => overlap(b, { x: Math.min(x1, x2), y: H - Math.max(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }) > 0)) annots.remove(k);
+    if (annots instanceof PDFArray) {
+      const gone = new Set<PDFDict>();
+      for (let k = annots.size() - 1; k >= 0; k--) {
+        const a = annots.lookup(k), rect = a instanceof PDFDict ? a.lookup(PDFName.of('Rect')) : undefined;
+        if (rect instanceof PDFArray) {
+          const [x1, y1, x2, y2] = rect.asArray().map(n => (n as PDFNumber).asNumber()), H = page.getHeight();
+          if (boxes.some(b => overlap(b, { x: Math.min(x1, x2), y: H - Math.max(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }) > 0)) { annots.remove(k); gone.add(a as PDFDict); }
+        }
+      }
+      // a removed comment's pop-up and replies go with it: they hold its text, or point back to it and so would keep
+      // it in the file
+      for (let k = annots.size() - 1; k >= 0 && gone.size; k--) {
+        const a = annots.lookup(k);
+        if (a instanceof PDFDict && ['Parent', 'IRT'].some(key => { const p = a.lookup(PDFName.of(key)); return p instanceof PDFDict && gone.has(p); })) annots.remove(k);
       }
     }
     drawBoxes(page, boxes);
   }
+  // what was taken off the pages (comments on the marks) is dropped from the file too, not left in it unreachable
+  collectGarbage(doc);
   let out = await doc.save();
   // 4. pages whose pictures can't be edited (or all marked pages, in the strongest mode) become pictures
   if (raster.size) {
@@ -124,6 +136,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       p.drawImage(img, { x: 0, y: 0, width: W, height: H });
       d2.removePage(i + 1);
     }
+    /* the replaced pages, with their text and comments, go from the file */
+    collectGarbage(d2);
     out = await d2.save();
     notes.push(['Pages turned into pictures', `${[...raster].map(i => i + 1).join(', ')}${strongest ? ' (strongest mode)' : ' (pictures there could not be edited directly)'}`, 'Done']);
   }

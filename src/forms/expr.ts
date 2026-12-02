@@ -2,9 +2,9 @@
 // and worked out here, never run as code, so a form cannot do anything but arithmetic and comparison:
 //   Qty * Price            [Unit price] * 1.13        SUM(Line1, Line2, Line3)
 //   IF(Total > 1000, Total * 0.05, 0)                ROUND(Subtotal * 0.13, 2)
-// Field names with spaces go in square brackets. Numbers may be typed with $ and thousands commas.
+// Field names with spaces go in square brackets (brackets inside a name are fine when they pair up: [form1[0].Qty[0]]). Numbers may be typed with $ and thousands commas.
 
-type Node =
+export type Node =
   | { t: 'num'; v: number } | { t: 'str'; v: string } | { t: 'ref'; name: string }
   | { t: 'un'; op: '-' | '+'; a: Node } | { t: 'bin'; op: string; a: Node; b: Node } | { t: 'call'; fn: string; args: Node[] };
 type Tok = { k: 'num'; v: number } | { k: 'str'; v: string } | { k: 'id'; v: string } | { k: 'op'; v: string };
@@ -19,7 +19,13 @@ function lex(src: string): Tok[] {
     if (/\s/.test(c)) { i++; continue; }
     if (/[0-9.]/.test(c)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i)); if (!m) throw new FormulaError(`Not a number at "${src.slice(i, i + 8)}"`); out.push({ k: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
     if (c === '"') { const end = src.indexOf('"', i + 1); if (end < 0) throw new FormulaError('A text in quotes is not closed.'); out.push({ k: 'str', v: src.slice(i + 1, end) }); i = end + 1; continue; }
-    if (c === '[') { const end = src.indexOf(']', i + 1); if (end < 0) throw new FormulaError('A [field name] is not closed.'); out.push({ k: 'id', v: src.slice(i + 1, end).trim() }); i = end + 1; continue; }
+    if (c === '[') {
+      // brackets inside a name pair up, so names forms from XML designers use (form1[0].Qty[0]) can be written
+      let end = i + 1, depth = 1;
+      for (; end < src.length; end++) { if (src[end] === '[') depth++; else if (src[end] === ']' && --depth === 0) break; }
+      if (depth) throw new FormulaError('A [field name] is not closed.');
+      out.push({ k: 'id', v: src.slice(i + 1, end).trim() }); i = end + 1; continue;
+    }
     if (/[A-Za-z_]/.test(c)) { const m = /^[A-Za-z_][\w.]*/.exec(src.slice(i))!; out.push({ k: 'id', v: m[0] }); i += m[0].length; continue; }
     const two = src.slice(i, i + 2);
     if (['<=', '>=', '<>', '!='].includes(two)) { out.push({ k: 'op', v: two === '!=' ? '<>' : two }); i += 2; continue; }
@@ -82,16 +88,37 @@ export function refs(n: Node, out = new Set<string>()): Set<string> {
   return out;
 }
 
-/** A typed answer as a number: "$1,250.50" is 1250.5; empty or text is 0. */
-/** A number as people type it: $1,234.56, 1.234,56 and 1 234,56 (a decimal comma), (12) for -12. With both marks the
- *  last one is the decimal point; a lone comma is a thousands mark only before groups of three digits (1,234). */
-export const toNum = (v: string | number) => {
-  if (typeof v === 'number') return v;
-  let t = String(v).replace(/[$€£¥\s\u00a0\u202f]/g, '').replace(/^\((.*)\)$/, '-$1');
+/** A number as people type it, or null when the text is not one: $1,234.56, 1.234,56 and 1 234,56 (a decimal comma),
+ *  (12) for -12, 5% for 0.05. With both marks the last one is the decimal point; a lone comma is a thousands mark only
+ *  before groups of three digits (1,234). Only plain decimal digits count: 0x10, 1e3 and Infinity are text. */
+export const parseNum = (v: string | number): number | null => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  let t = String(v).replace(/[$€£¥\s  ]/g, '').replace(/^\((.*)\)$/, '-$1');
+  const pct = t.endsWith('%');
+  if (pct) t = t.slice(0, -1);
   const dot = t.lastIndexOf('.'), comma = t.lastIndexOf(',');
-  if (dot >= 0 && comma >= 0) t = comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
-  else if (comma >= 0) t = /^-?\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(/,/g, '.');
-  return Number(t) || 0;
+  if (dot >= 0 && comma >= 0) {
+    // the marks must make sense: thousands marks of one kind, then a single decimal mark of the other
+    if (comma > dot ? !/^[+-]?\d{1,3}(\.\d{3})*,\d*$/.test(t) : !/^[+-]?\d{1,3}(,\d{3})*\.\d*$/.test(t)) return null;
+    t = comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  }
+  else if (comma >= 0) t = /^[+-]?\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, '') : /^[^,]*,[^,]*$/.test(t) ? t.replace(',', '.') : '';
+  else if (/^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(t)) t = t.replace(/\./g, '');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  const n = Number(t) / (pct ? 100 : 1);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** A typed answer as a number: "$1,250.50" is 1250.5; empty or text is 0. */
+export const toNum = (v: string | number) => parseNum(v) ?? 0;
+
+/** Whether a value counts as true in IF, AND, OR, NOT and "show when": a number other than 0, or any text other than
+ *  no, off and false. A ticked box holds "yes", so it is true. */
+export const truthy = (v: string | number) => {
+  const n = parseNum(v);
+  if (n !== null) return n !== 0;
+  const s = String(v).trim().toLowerCase();
+  return s !== '' && !['no', 'off', 'false'].includes(s);
 };
 
 /** A division by zero is an error for that field (shown as such), not a quiet 0 that looks like a real answer. */
@@ -108,8 +135,10 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
       if (n.op === '&') return `${evaluate(n.a, get)}${evaluate(n.b, get)}`;
       if (['=', '<>', '<', '>', '<=', '>='].includes(n.op)) {
         const a = evaluate(n.a, get), b = evaluate(n.b, get);
-        // numbers compare as numbers; otherwise as text, ignoring case
-        const numeric = [a, b].every(x => typeof x === 'number' || (String(x).trim() !== '' && !Number.isNaN(toNum(x)) && /^[\s$€£¥(+-]*[\d.,]+\)?\s*$/.test(String(x))));
+        // numbers compare as numbers (an empty field is 0 next to a number, as in spreadsheets); otherwise as text,
+        // ignoring case
+        const isNum = (x: string | number) => parseNum(x) !== null, empty = (x: string | number) => String(x).trim() === '';
+        const numeric = [a, b].every(x => isNum(x) || empty(x)) && [a, b].some(isNum);
         const [x, y] = numeric ? [toNum(a), toNum(b)] : [String(a).trim().toLowerCase(), String(b).trim().toLowerCase()];
         const r = n.op === '=' ? x === y : n.op === '<>' ? x !== y : n.op === '<' ? x < y : n.op === '>' ? x > y : n.op === '<=' ? x <= y : x >= y;
         return r ? 1 : 0;
@@ -127,12 +156,17 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
         case 'MIN': { const v = vs(); return v.length ? Math.min(...v) : 0; }
         case 'MAX': { const v = vs(); return v.length ? Math.max(...v) : 0; }
         case 'COUNT': return n.args.filter(a => String(evaluate(a, get)).trim() !== '').length;
-        case 'ROUND': { const [x, d = 0] = vs(); /* negative places round to tens, hundreds…, as in spreadsheets */ const k = 10 ** Math.max(-10, Math.min(10, Math.round(d))); return Math.round(x * k) / k; }
+        case 'ROUND': {
+          // halves away from zero, on the decimal value people see: 1.005 is 1.01 (not the 1.00499... the computer
+          // holds), -2.5 is -3; negative places round to tens, hundreds..., as in spreadsheets
+          const [x, d = 0] = vs(), k = 10 ** Math.max(-10, Math.min(10, Math.round(d)));
+          return Math.sign(x) * Math.round(Number((Math.abs(x) * k).toPrecision(15))) / k;
+        }
         case 'ABS': return Math.abs(vs()[0] ?? 0);
-        case 'IF': return toNum(evaluate(n.args[0], get)) ? evaluate(n.args[1], get) : (n.args[2] ? evaluate(n.args[2], get) : '');
-        case 'AND': return vs().every(Boolean) ? 1 : 0;
-        case 'OR': return vs().some(Boolean) ? 1 : 0;
-        case 'NOT': return vs()[0] ? 0 : 1;
+        case 'IF': return truthy(evaluate(n.args[0], get)) ? evaluate(n.args[1], get) : (n.args[2] ? evaluate(n.args[2], get) : '');
+        case 'AND': return n.args.every(a => truthy(evaluate(a, get))) ? 1 : 0;
+        case 'OR': return n.args.some(a => truthy(evaluate(a, get))) ? 1 : 0;
+        case 'NOT': return n.args[0] && truthy(evaluate(n.args[0], get)) ? 0 : 1;
       }
     }
   }
@@ -153,8 +187,11 @@ export function calculate(formulas: Record<string, string>, values: Record<strin
     /* very deep brackets run the parser out of stack; that is an error for this field, not a crash */
     try { trees.set(f, parse(src)); } catch (e) { errors[f] = e instanceof RangeError ? 'Too deeply nested to work out.' : (e as Error).message; }
   }
+  // names are matched ignoring case, as values are, so [total] waits for the field Total to be worked out
+  const formulaOf = new Map([...trees.keys()].map(k => [k.toLowerCase(), k]));
   const order: string[] = [], state = new Map<string, 1 | 2>();
-  const visit = (f: string, path: string[]) => {
+  const visit = (name: string, path: string[]) => {
+    const f = trees.has(name) ? name : formulaOf.get(name.toLowerCase()) ?? name;
     if (state.get(f) === 2 || !trees.has(f)) return;
     if (state.get(f) === 1) { errors[f] = `Goes round in a loop: ${[...path, f].join(' → ')}.`; return; }
     state.set(f, 1);
@@ -162,7 +199,7 @@ export function calculate(formulas: Record<string, string>, values: Record<strin
     state.set(f, 2); order.push(f);
   };
   for (const f of trees.keys()) visit(f, []);
-  const lower = new Map(Object.keys(out).map(k => [k.toLowerCase(), k]));
+  const lower = new Map([...Object.keys(out), ...trees.keys()].map(k => [k.toLowerCase(), k]));
   const get = (name: string) => out[name] ?? out[lower.get(name.toLowerCase()) ?? ''] ?? '';
   for (const f of order) {
     if (errors[f]) continue;
