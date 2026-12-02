@@ -106,6 +106,9 @@ function refitOnTurn() {
 
 /** The width the viewer's pages were last drawn for. */
 let drawnWidth = 0;
+/** The page just jumped to (Go to page, a search match, Show): it stays the current page until the person scrolls,
+ *  even when a short page leaves the next one in view under it. */
+let pinned: number | null = null;
 /** The viewer's page sizes (PDF points), for placing a search match on its page. */
 let pageSizes: { width: number; height: number }[] = [];
 /** The viewer's page loader stops when the viewer goes, so the pages it holds can be let go. */
@@ -160,6 +163,8 @@ const holdFor = (h: typeof hold) => { hold = h; clearTimeout(holdTimer); holdTim
 /** Documents made here in Write, Slides or Draw open in that part again, not as a plain PDF. */
 const madeIn = new Map<string, 'edit' | 'draw'>();
 let launching: 'edit' | 'draw' | null = null;
+/** A Make tile is starting its part: a second tap meanwhile (a double tap) does not make a second document. */
+let making = false;
 
 /** Which screen shows: away while another part is open, else the viewer for an open PDF, else home. */
 function sync() {
@@ -195,7 +200,7 @@ function showHome() {
       <h1 class="mb-title">${icons.logo}PDFBrick</h1>
       <button class="mb-open press" data-m="open">${I.open}<span><b>${esc(t('Open a PDF'))}</b><small>${esc(t('Stays on this phone'))}</small></span>${I.next}</button>
       ${rec.length ? `<div class="mb-rec" role="alert"><p><b>${esc(t('Not saved last time'))}</b>${rec.map(r => `<small>${esc(t('{name} ({time})', { name: r.name, time: new Date(r.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">${esc(t('Discard'))}</button><button class="primary press" data-m="restore">${esc(t('Restore'))}</button></div></div>` : ''}
-      ${docs.length ? `<h2>${esc(t('Open now'))}</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? make[1][2] : isWritten(d.id) || madeIn.has(d.id) ? make[2][2] : I.doc}<span><b>${esc(d.name)}</b><small>${esc(tn(d.revisions[d.cursor].pageCount, '{n} page', '{n} pages'))}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${I.close}</button></div>`).join('')}</div>` : ''}
+      ${docs.length ? `<h2>${esc(t('Open now'))}</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? make[1][2] : isWritten(d.id) || madeIn.has(d.id) ? make[2][2] : I.doc}<span><b dir="auto">${esc(d.name)}</b><small>${esc(tn(d.revisions[d.cursor].pageCount, '{n} page', '{n} pages'))}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${I.close}</button></div>`).join('')}</div>` : ''}
       <h2>${esc(t('Make'))}</h2><div class="mb-make">${make.map(([id, l, ic]) => `<button class="mb-mk press" data-make="${id}">${ic}<span>${esc(l)}</span></button>`).join('')}</div>
       <h2>${esc(t('Tools'))}</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>
     </main>`;
@@ -214,7 +219,7 @@ function showViewer(id: string, atPage?: number, within = 0) {
   const keepTop = atPage != null ? -1 - atPage : root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
   root.dataset.screen = 'viewer'; root.dataset.viewing = id; shownRev = key;
   const bar = (k: string, ic: string, l: string) => `<button class="mb-act press" data-m="${k}">${ic}<span>${esc(l)}</span></button>`;
-  root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="${esc(t('Home'))}">${I.back}</button><b class="mb-name">${esc(d.name)}</b><button class="mb-icon press" data-m="find" aria-label="${esc(t('Search'))}">${I.find}</button>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="${esc(t('Undo: {action}', { action: rev.label }))}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="${esc(t('Share'))}">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="${esc(t('More'))}">${I.more}</button></header>
+  root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="${esc(t('Home'))}">${I.back}</button><b class="mb-name" dir="auto">${esc(d.name)}</b><button class="mb-icon press" data-m="find" aria-label="${esc(t('Search'))}">${I.find}</button>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="${esc(t('Undo: {action}', { action: rev.label }))}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="${esc(t('Share'))}">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="${esc(t('More'))}">${I.more}</button></header>
     <main class="mb-pages" aria-label="${esc(t('Pages'))}">${Array.from({ length: rev.pageCount }, (_, i) => `<div class="mb-page" data-i="${i}"><img alt="${esc(t('Page {n}', { n: i + 1 }))}"></div>`).join('')}</main>
     <button class="mb-count press" data-m="goto" aria-label="${esc(t('Go to page'))}"><span aria-live="polite" dir="ltr">1 / ${rev.pageCount}</span></button>
     <nav class="mb-bar">${bar('sign', I.sign, t('Sign'))}${bar('mark', I.mark, t('Mark'))}${bar('pages', I.pages, t('Pages'))}${bar('tools', I.tools, t('Tools'))}${bar('save', I.save, t('Save'))}</nav>`;
@@ -237,6 +242,7 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
     const box = list.querySelector<HTMLElement>(`.mb-page[data-i="${Math.min(-1 - keepTop, l.doc.pages.length - 1)}"]`);
     box?.scrollIntoView({ block: 'start' });
     if (box && within > 0) list.scrollTop += within * box.offsetHeight;
+    if (box && !within) pinned = +box.dataset.i!;
   }
   const scale = (i: number) => width * Math.min(2, devicePixelRatio || 1) / l.doc.pages[i].size.width;
   pageSeen?.disconnect();
@@ -249,10 +255,15 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
   }, { root: list, rootMargin: '100% 0px' });
   list.querySelectorAll('.mb-page').forEach(b => seen.observe(b));
   const count = root.querySelector('.mb-count span')!;
+  /* the person's own scrolling lets go of a page jumped to */
+  for (const ev of ['touchstart', 'wheel', 'pointerdown', 'keydown']) list.addEventListener(ev, () => { pinned = null; }, { passive: true });
   list.addEventListener('scroll', () => {
-    const mid = list.scrollTop + list.clientHeight / 2;
-    const at = [...list.querySelectorAll<HTMLElement>('.mb-page')].findIndex(b => b.offsetTop + b.offsetHeight > mid);
-    state.currentPage = Math.max(0, at);
+    const boxes = [...list.querySelectorAll<HTMLElement>('.mb-page')];
+    /* the current page is the last one whose top has reached the top of the view (several short pages can be in
+       view at once); at the very end, the last page */
+    const top = list.scrollTop + 16, end = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+    const at = pinned ?? (end ? boxes.length - 1 : boxes.reduce((k, b, i) => b.offsetTop <= top ? i : k, 0));
+    state.currentPage = Math.max(0, Math.min(boxes.length - 1, at));
     count.textContent = `${state.currentPage + 1} / ${l.doc.pages.length}`;
   }, { passive: true });
 }
@@ -301,11 +312,13 @@ async function onClick(e: MouseEvent) {
   }
   const make = el.closest<HTMLElement>('[data-make]')?.dataset.make;
   if (make) {
+    if (making) return;
+    making = true;
     holdFor('launch'); launching = make === 'draw' ? 'draw' : make === 'write' || make === 'slides' ? 'edit' : null;
     el.closest('[data-make]')!.classList.add('mb-busy');
-    await (await import('../app/start')).runTile(make);
+    try { await (await import('../app/start')).runTile(make); } catch (err) { making = false; throw err; }
     /* a part that opened nothing (Scan closed at once, a cancelled pick) leaves home as it was */
-    setTimeout(() => { root.querySelector('.mb-busy')?.classList.remove('mb-busy'); if (hold === 'launch' && state.workspace === 'home' && !document.querySelector('.sheetapp, .storyapp, .scanapp')) { hold = ''; sync(); } }, 1500);
+    setTimeout(() => { making = false; root.querySelector('.mb-busy')?.classList.remove('mb-busy'); if (hold === 'launch' && state.workspace === 'home' && !document.querySelector('.sheetapp, .storyapp, .scanapp')) { hold = ''; sync(); } }, 1500);
     return;
   }
   const m = el.closest<HTMLElement>('[data-m]')?.dataset.m;
@@ -339,6 +352,9 @@ function showPage(i: number, rects: { x: number; y: number; w: number; h: number
     box.append(h);
   }
   box.scrollIntoView({ block: rects.length ? 'center' : 'start' });
+  pinned = i; state.currentPage = i;
+  const count = root.querySelector('.mb-count span');
+  if (count) count.textContent = `${i + 1} / ${root.querySelectorAll('.mb-page').length}`;
 }
 
 /** The page counter: tap it to type a page number. */
@@ -355,7 +371,18 @@ function findSheet() {
   const q0 = state.search.scope === id ? state.search.query : '';
   sheet(t('Search'), `<form class="mb-find"><input type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Search'))}" value="${esc(q0)}"><button class="primary press" aria-label="${esc(t('Search'))}">${I.find}</button></form><p class="mb-note mb-said" aria-live="polite"></p><div class="mb-scroll mb-hits"></div>`, (s, close) => {
     const input = s.querySelector('input')!, said = s.querySelector('.mb-said')!, list = s.querySelector<HTMLElement>('.mb-hits')!;
-    let mine: SearchHit[] = [];
+    let mine: SearchHit[] = [], shown = 0;
+    const row = (h: SearchHit, k: number) => `<button class="mb-row press" data-h="${k}"><span><b>${esc(t('Page {n}', { n: h.page + 1 }))}</b><small>${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}</small></span></button>`;
+    /* 300 rows at a time; Show more adds the next 300, and the note says when not all are listed (the search itself
+       stops at 2000) */
+    const more = () => {
+      list.querySelector('[data-more]')?.remove();
+      const next = mine.slice(shown, shown + 300);
+      list.insertAdjacentHTML('beforeend', next.map((h, i) => row(h, shown + i)).join(''));
+      shown += next.length;
+      if (shown < mine.length) list.insertAdjacentHTML('beforeend', `<button class="mb-row press" data-more><span><b>${esc(t('Show more'))}</b></span></button>`);
+      if (!state.search.error && (shown < mine.length || mine.length >= 2000)) said.textContent = t('First {n} matches shown', { n: shown });
+    };
     s.querySelector('form')!.addEventListener('submit', async e => {
       e.preventDefault();
       const q = input.value.trim(); if (!q) return;
@@ -365,10 +392,11 @@ function findSheet() {
       if (!s.isConnected) return;
       mine = state.search.hits.filter(h => h.docId === id);
       said.textContent = state.search.error || (mine.length ? '' : t('No matches in this file.'));
-      list.innerHTML = mine.slice(0, 300).map((h, k) => `<button class="mb-row press" data-h="${k}"><span><b>${esc(t('Page {n}', { n: h.page + 1 }))}</b><small>${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}</small></span></button>`).join('');
+      shown = 0; more();
       input.blur();
     });
     list.addEventListener('click', e => {
+      if ((e.target as Element).closest('[data-more]')) { more(); return; }
       const k = (e.target as Element).closest<HTMLElement>('[data-h]')?.dataset.h; if (k == null) return;
       const h = mine[+k]; close(); showPage(h.page, h.rects);
     });
@@ -425,7 +453,7 @@ function pagesSheet() {
       if (p != null) { const i = +p; if (picked.has(i)) picked.delete(i); else picked.add(i); el.closest('[data-p]')!.setAttribute('aria-pressed', String(picked.has(i))); acts(); return; }
       const k = el.closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
       const ops = await import('../core/ops'), list = [...picked].sort((a, b) => a - b), n = controller.current(id).pageCount;
-      if (k === 'show') { close(); root.querySelector<HTMLElement>(`.mb-page[data-i="${list[0]}"]`)?.scrollIntoView({ block: 'start' }); return; }
+      if (k === 'show') { close(); showPage(list[0]); return; }
       /* a change refused (a second tap while the first still runs, a damaged page) is said, not lost */
       try {
         if (k === 'rotate') await controller.apply(id, ops.rotate(list, 90));
@@ -501,6 +529,23 @@ async function fullLayout() {
     await a.dropCopies(unsaved.map(d => d.id));
   }
   try { sessionStorage.setItem('pdfbrick.pcview', '1'); } catch { /* not fatal */ }
+  location.reload();
+}
+
+/** The full layout chosen on a phone-sized screen in this tab: it offers the way back to the phone layout. */
+export const chosePc = () => !('__TAURI_INTERNALS__' in window) && matchMedia(PHONE).matches
+  && (() => { try { return sessionStorage.getItem('pdfbrick.pcview') === '1'; } catch { return false; } })();
+
+/** Back to the phone layout: the page loads again without the open files, so unsaved changes are asked about first. */
+export async function phoneLayout() {
+  const unsaved = controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
+  if (unsaved.length) {
+    const go = await (await import('../app/form')).askForm('Unsaved changes', [], 'Phone layout',
+      t('Phone layout opens without {names}. Save first to keep your changes.', { names: unsaved.map(d => d.name).join(', ') }), { cancelFirst: true });
+    if (!go) return;
+    await (await import('../app/actions')).dropCopies(unsaved.map(d => d.id));
+  }
+  try { sessionStorage.removeItem('pdfbrick.pcview'); } catch { /* not fatal */ }
   location.reload();
 }
 
