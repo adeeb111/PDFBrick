@@ -42,25 +42,8 @@
 <h2 id="2-five-promises-the-design-follows">2. Five promises the design follows</h2>
 <div class="tablewrap"><table><thead><tr><th>Promise</th><th>What it means in the code</th></tr></thead><tbody><tr><td><strong>Your files stay with you</strong></td><td>No server receives files. Tools turn bytes into bytes on the device. The PDF engine has its font download switched off, so even rendering makes no network call.</td></tr><tr><td><strong>One place changes a document</strong></td><td>Tools never edit a file directly. They describe a change; the Document Controller runs it on a copy, checks the result, then keeps it.</td></tr><tr><td><strong>No admin rights</strong></td><td>The installer writes to your user folder. Printing, scanning and fonts use what Windows already lets a normal user do.</td></tr><tr><td><strong>Readable source</strong></td><td>TypeScript in <code>src/</code>, one folder per part, a comment at the top of every file saying what it is for. Apache-2.0.</td></tr><tr><td><strong>Plain words</strong></td><td>Messages say what happened and what to do, never an error code alone. A damaged file is called damaged, with where it breaks.</td></tr></tbody></table></div>
 <h2 id="3-the-big-picture">3. The big picture</h2>
-<pre><code>        your file (PDF, Word, Excel, a photo, a capture …)
-                       │
-           ┌───────────▼────────────┐
-           │  Opening (src/formats) │  checked by its contents, read in a worker,
-           └───────────┬────────────┘  turned into a PDF, a document, a sheet or a drawing
-                       │
-           ┌───────────▼────────────┐
-           │  Document Controller   │  the only code that changes a document:
-           │  (src/core)            │  each change = a new revision, Undo = step back
-           └─────┬────────────┬─────┘
-                 │            │ read only
-      ┌──────────▼──┐    ┌────▼─────────────┐
-      │ Tools (79)  │    │ PDFium renderer  │  draws the pages you see
-      │ src/tools   │    │ src/engine       │  (WebAssembly)
-      └─────────────┘    └──────────────────┘
-                 │
-     Workspaces: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal
-                 │
-           Save / Save as (PDF, Word, Excel, PowerPoint, pictures)  →  your device</code></pre>
+<p>A file goes down this path, top to bottom:</p>
+<ol><li><strong>Your file</strong>: a PDF, Word, Excel, a photo, a capture …</li><li><strong>Opening</strong> (<code>src/formats</code>): checked by its contents, read in a worker, turned into a PDF, a document, a sheet or a drawing.</li><li><strong>Document Controller</strong> (<code>src/core</code>): the only code that changes a document. Each change is a new revision; Undo steps back.</li><li><strong>Tools (79)</strong> (<code>src/tools</code>) ask the controller for changes. The <strong>PDFium renderer</strong> (<code>src/engine</code>, WebAssembly) only reads, to draw the pages you see.</li><li><strong>Workspaces</strong>: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal.</li><li><strong>Save / Save as</strong> (PDF, Word, Excel, PowerPoint, pictures) → your device.</li></ol>
 <h2 id="4-the-parts-one-by-one">4. The parts, one by one</h2>
 <h3 id="4-1-the-document-controller-src-core-controller-ts">4.1 The Document Controller (<code>src/core/controller.ts</code>)</h3>
 <p>Every change to a PDF is an <strong>Operation</strong>: a short name, a label for the history (&quot;Rotated pages 2–3&quot;) and a pure function, old bytes in, new bytes out.</p>
@@ -113,9 +96,12 @@
 <ul><li>Word and web pages to PDF need the Windows app (they use Office or LibreOffice on the PC).</li><li>PDF to Word rebuilds the text; complex layouts can come out different from the original.</li><li>OCR reads clean, straight scans best; handwriting and very small print may come out wrong.</li><li>A drawn signature is a picture. For a signature that proves who signed, use a certificate.</li><li>The Windows installer is not code-signed yet, so Windows may warn that the publisher is unknown.</li></ul>
 <h2 id="9-build-and-release">9. Build and release</h2>
 <pre><code>npm install
-npm run dev          # the app in a browser, for development
-npm test             # the tests
-npm run tauri build  # the Windows app (Tauri 2 on WebView2)</code></pre>
+# the app in a browser, to develop
+npm run dev
+# the tests
+npm test
+# Windows app (Tauri 2, WebView2)
+npm run tauri build</code></pre>
 <p>Work goes to a <code>dev-&lt;version&gt;</code> branch; each push makes a tester build. A release sets the version, adds release notes, merges to <code>main</code> and is published on GitHub with the installer and its SHA-256 checksum. The website and PDFBrick Web are published from <code>site/</code> on every push to <code>main</code>.</p>
 </div>
 </div></main>
