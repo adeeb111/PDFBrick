@@ -1,6 +1,7 @@
 // Code blocks: pasted code keeps its spacing, is coloured by language, and can be tidied with
 // Format. Colours are written inline, so they go into the PDF as real, selectable text.
 import { cssStack } from './fonts';
+import { t } from '../i18n/i18n';
 
 export const CODE_CSS = `font-size:9.5px;line-height:1.4;margin:0 0 8px;padding:6px 8px;background-color:#F6F8FA;color:#1F2328;white-space:pre-wrap;font-family:${cssStack('Noto Sans Mono')}`;
 
@@ -56,7 +57,7 @@ export async function formatCode(text: string, lang: string): Promise<string> {
   if (/^\s*[[{]/.test(text)) { try { return JSON.stringify(JSON.parse(text), null, 2); } catch { /* not JSON after all */ } }
   if (l === 'xml' || l === 'html') return indentMarkup(text);
   const parser = { javascript: 'babel', js: 'babel', typescript: 'typescript', ts: 'typescript', css: 'css', scss: 'scss', less: 'less', json: 'json', markdown: 'markdown', yaml: 'yaml', graphql: 'graphql' }[l];
-  if (!parser) throw new Error(`Format works for JSON, XML, HTML, JavaScript, TypeScript, CSS, YAML and Markdown. This looks like ${lang}; its spacing is kept as it is.`);
+  if (!parser) throw new Error(t('Format works for JSON, XML, HTML, JavaScript, TypeScript, CSS, YAML and Markdown. This looks like {lang}; its spacing is kept as it is.', { lang }));
   const prettier = await import('prettier/standalone');
   const plugins = await Promise.all([import('prettier/plugins/babel'), import('prettier/plugins/estree'), import('prettier/plugins/typescript'), import('prettier/plugins/postcss'), import('prettier/plugins/markdown'), import('prettier/plugins/yaml'), import('prettier/plugins/graphql')]);
   return (await prettier.format(text, { parser, plugins: plugins as never })).replace(/\n$/, '');
