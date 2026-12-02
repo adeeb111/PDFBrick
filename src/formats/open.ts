@@ -183,6 +183,7 @@ async function openMap(f: { name: string; bytes: Uint8Array }, base: string) {
   await newBlankDrawing();
   const { clip, note: said } = mapClip(base, shapes);
   into('A drawing'); came(said.replace(/\.$/, '')); left('a background map (none offline)');
+  if (P.badShapes) left(`${P.badShapes} shape${P.badShapes === 1 ? '' : 's'} whose coordinates could not be read; the rest of the map is drawn`);
   if (P.badPoints) left(`${P.badPoints} point${P.badPoints === 1 ? '' : 's'} that are not real places (missing or impossible coordinates); the rest of each route or area is drawn`);
   await placeClip(clip, said);
 }
