@@ -60,9 +60,11 @@ export const lossNote = (name: string, l: string[]) => `${name} has ${list(l)}, 
 // name each keep their own)
 const bySheet = new WeakMap<Uint8Array, string[]>();
 export function rememberSheetLosses(file: Uint8Array, l: string[]) { if (l.length) bySheet.set(file, l); }
-export async function okToSaveSheet(file: Uint8Array, shownName: string): Promise<boolean> {
-  const l = bySheet.get(file);
-  return !l || await ask(`${lossNote(shownName, l)}\n\nSave anyway?`);
+/** The warning for a spreadsheet's file, so the workbook can carry it (into a project and back). */
+export const sheetLosses = (file: Uint8Array): string[] | undefined => bySheet.get(file);
+/** Before saving a workbook as .xlsx: `l` is what its original file had that is not kept. True to go ahead. */
+export async function okToSaveSheet(l: string[] | undefined, shownName: string): Promise<boolean> {
+  return !l?.length || await ask(`${lossNote(shownName, l)}\n\nSave anyway?`);
 }
 
 /** key: the open document's id. */

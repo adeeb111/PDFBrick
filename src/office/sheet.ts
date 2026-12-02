@@ -4,12 +4,13 @@ import { ask, askText } from '../app/form';
 import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
-import { Calc, show, cellFmt, addr, colName, Err, type Val } from './formula';
+import { Calc, show, addr, colName, Err, type Val } from './formula';
 import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { backCrumb } from '../app/nav';
 import { decodeText } from '../formats/registry';
+import { sheetLosses, okToSaveSheet } from './losses';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
@@ -17,7 +18,8 @@ let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
 let sheetClip: { text: string; raw: string[][]; r: number; c: number } | null = null;
 
-export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean } = {}) {
+/** False when the file could not be read (said so already). */
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? 'Spreadsheet';
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet('Sheet1')];
   if (!book.length) book = [newSheet('Sheet1')];
@@ -34,8 +36,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
       else { const text = decodeText(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); parseDelimited(text, guessSeparator(text, file.name), notes).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
       if (!book.length) book = [newSheet('Sheet1')];
+      // what the file had that is not kept goes with the workbook, so saving it as .xlsx asks first, even later
+      const lost = sheetLosses(file.bytes); if (lost) for (const s of book) s.lost = lost;
       if (notes.length) toast(`${file.name} opened, but check it: ${notes.slice(0, 3).join(' ')}${notes.length > 3 ? ` (and ${notes.length - 3} more)` : ''}`, 'bad');
-    } catch (e) { toast(`${file.name} could not be read: ${(e as Error).message}`, 'bad'); return; }
+    } catch (e) { toast(`${file.name} could not be read: ${(e as Error).message}`, 'bad'); return false; }
   }
   let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
   // each undo step is one text per sheet; a sheet that did not change shares the previous step's text, and the
@@ -44,7 +48,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const UNDO_CHARS = 48_000_000;
   const sizeOf = (st: string[][]) => { let n = 0; const seen = new Set<string>(); for (const step of st) for (const t of step) if (!seen.has(t)) { seen.add(t); n += t.length; } return n; };
   const sheet = () => book[cur];
-  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text', fmt: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt });
   const snap = (): string[] => {
     const prev = undo.at(-1) ?? [];
     return book.map((s, i) => { const t = JSON.stringify({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] }); return prev[i] === t ? prev[i] : prev.find(x => x === t) ?? t; });
@@ -152,15 +156,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k);
       if (!raw && !st) continue;
-      const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, cellFmt(raw, st?.fmt), st?.cur);
+      const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? (typeof v === 'number' ? 'right' : v instanceof Err || typeof v === 'boolean' ? 'center' : 'left');
       html += `<div class="cell${v instanceof Err ? ' err' : ''}" style="left:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
     }
     cellsEl.innerHTML = html;
-    if (s.freeze) {
+    if (frozenRow(s)) {
       // frozen first row follows the scroll
       let fr = '';
-      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" style="left:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? 'left'}">${esc(show(v, cellFmt(raw, st?.fmt), st?.cur))}</div>`; }
+      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" style="left:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? 'left'}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
       cellsEl.insertAdjacentHTML('beforeend', fr);
     }
     Object.assign(selEl.style, { left: `${HEAD_W + colX(g.c1)}px`, top: `${ROW_H + g.r1 * ROW_H}px`, width: `${colX(g.c2 + 1) - colX(g.c1)}px`, height: `${(g.r2 - g.r1 + 1) * ROW_H}px` });
@@ -171,7 +175,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     el.querySelector('[data-c="b"]')!.setAttribute('aria-pressed', String(!!st0?.b));
     el.querySelector('[data-c="i"]')!.setAttribute('aria-pressed', String(!!st0?.i));
     drawCharts();
-    el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(s.freeze));
+    el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(frozenRow(s)));
     el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab${b.hidden ? ' hid' : ''}" data-sheet="${i}" aria-current="${i === cur}"${b.hidden ? ' title="Hidden in Excel; it stays hidden when saved"' : ''}>${esc(b.name)}</button>`).join('');
     // status: sum / average / count of the selection, like Excel's status bar
     const nums: number[] = []; let count = 0;
@@ -235,7 +239,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else { const r = Math.max(0, Math.min(ROWS - 1, sel.r + dr)), c = Math.max(0, Math.min(COLS - 1, sel.c + dc)); sel = { r, c, r2: r, c2: c }; }
     // keep the active cell in view
     const y = ROW_H + sel.r2 * ROW_H, x = HEAD_W + colX(sel.c2);
-    if (y < grid.scrollTop + ROW_H * (sheet().freeze ? 2 : 1)) grid.scrollTop = y - ROW_H * (sheet().freeze ? 2 : 1); else if (y + ROW_H > grid.scrollTop + grid.clientHeight) grid.scrollTop = y + ROW_H - grid.clientHeight;
+    if (y < grid.scrollTop + ROW_H * (frozenRow(sheet()) ? 2 : 1)) grid.scrollTop = y - ROW_H * (frozenRow(sheet()) ? 2 : 1); else if (y + ROW_H > grid.scrollTop + grid.clientHeight) grid.scrollTop = y + ROW_H - grid.clientHeight;
     if (x < grid.scrollLeft + HEAD_W) grid.scrollLeft = x - HEAD_W; else if (x + width(sel.c2) > grid.scrollLeft + grid.clientWidth) grid.scrollLeft = x + width(sel.c2) - grid.clientWidth;
     draw();
   }
@@ -264,7 +268,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = range(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
-        let t = show(v, fmt === 'date' ? 'date' : 'general');
+        let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
         if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
         row.push(t); } rows.push(row); }
     const text = toDelimited(rows, '\t'); e.clipboardData?.setData('text/plain', text);
@@ -284,10 +288,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   // ---- charts: drawn from their cells every time the cells change
   const chartsEl = el.querySelector<HTMLElement>('.gcharts')!;
   let chartSig = '';
-  // a shown 12.5% is the value 0.125
-  const numOf = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);
-  const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) ? show(calc.value(sheet().name, r, c), cellFmt(sheet().cells.get(key(r, c)))) : ''); out.push(row); } return out; };
-  const svgOf = (ch: Chart) => chartSvg(ch.type, chartData(chartCells(ch), numOf), ch.title, ch.w, ch.h);
+  const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) ? show(calc.value(sheet().name, r, c), calc.fmtAt(sheet().name, r, c)) : ''); out.push(row); } return out; };
+  const svgOf = (ch: Chart) => chartSvg(ch.type, chartData(chartCells(ch), chartNum), ch.title, ch.w, ch.h);
   function drawCharts() {
     const list = sheet().charts ?? [];
     const svgs = list.map(svgOf), sig = JSON.stringify([list, svgs.map(x => x.length)]) + svgs.join('');
@@ -341,7 +343,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'nofill') return setStyle({ fill: undefined });
     else if (c === 'left' || c === 'center' || c === 'right') return setStyle({ align: c });
     else if (c === 'fmt') return setStyle({ fmt: v === 'general' ? undefined : v as Style['fmt'] });
-    else if (c === 'freeze') { commit(); sheet().freeze = !sheet().freeze; }
+    // (the button freezes the top row: a column-only freeze from Excel is replaced by it)
+    else if (c === 'freeze') { commit(); const on = !frozenRow(sheet()); sheet().freeze = on; sheet().split = undefined; }
     else if (c === 'sum') {
       // sums the numbers directly above (or to the left of) the cell, like Excel's AutoSum
       const s = sheet(), isNum = (r: number, col: number) => typeof calc.value(s.name, r, col) === 'number';
@@ -369,7 +372,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'live') {
       if (!inProject()) { toast('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.'); return; }
       const ref = { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
-      const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), cellFmt(sheet().cells.get(key(sel.r, sel.c)), sheet().styles.get(key(sel.r, sel.c))?.fmt), sheet().styles.get(key(sel.r, sel.c))?.cur) : '';
+      const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), calc.fmtAt(sheet().name, sel.r, sel.c, sheet().styles.get(key(sel.r, sel.c))?.fmt), sheet().styles.get(key(sel.r, sel.c))?.cur) : '';
       void import('../draw/bricks').then(m => m.saveBrick(`${name} ${addr(sel.r, sel.c)}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [{ id: `DT:${Date.now().toString(36)}`, text, x: 40, y: 40, size: 14, live: ref }], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } }))
         .then(() => toast(`Live value ${addr(sel.r, sel.c)} saved as a brick. Add it in Draw from Bricks.`));
       return;
@@ -392,13 +395,16 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     for (const o of book) if (o !== s) for (const [k, v] of o.cells) if (typeof v === 'string' && v.startsWith('=')) o.cells.set(k, fix(v, o.name));
     // defined names that point at this sheet move too (they are written as Sheet!$A$1 and read from any sheet)
     for (const o of book) if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = fix(`=${v}`, o.name).slice(1);
-    // and the charts drawn from this sheet's cells
+    // and the charts drawn from this sheet's cells; a chart whose every row (or column) was removed goes too, rather
+    // than charting whatever moved into its place (Undo brings it back)
+    const gone = new Set<Chart>();
     for (const ch of s.charts ?? []) {
       const g = ch.range, lo = isRow ? g.r : g.c, hi = isRow ? g.r2 : g.c2;
       const nl = d > 0 ? (lo >= at ? lo + 1 : lo) : lo > at ? lo - 1 : lo, nh = d > 0 ? (hi >= at ? hi + 1 : hi) : hi >= at ? hi - 1 : hi;
-      if (nh < nl) continue;
+      if (nh < nl) { gone.add(ch); continue; }
       if (isRow) { g.r = nl; g.r2 = nh; } else { g.c = nl; g.c2 = nh; }
     }
+    if (gone.size) { s.charts = s.charts!.filter(ch => !gone.has(ch)); toast(`${gone.size === 1 ? 'A chart' : `${gone.size} charts`} drawn only from the removed cells ${gone.size === 1 ? 'was' : 'were'} removed too. Undo brings ${gone.size === 1 ? 'it' : 'them'} back.`); }
     // live items in the documents follow the move once this workbook is kept in the project
     noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
     if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }
@@ -453,14 +459,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     m.addEventListener('click', async e => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
-      if (k === 'xlsx' && file && !(await (await import('./losses')).okToSaveSheet(file.bytes, file.name))) return;
+      if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` ${n} live item${n === 1 ? '' : 's'} in your documents can take the new values: the bar at the top asks.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
-        let t = show(v, fmt === 'date' ? 'date' : 'general');
+        let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
         if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
         row.push(t); } out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
       if (k === 'pdf' || k === 'open') {
@@ -472,7 +478,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     });
   }
   draw(); grid.focus();
+  return true;
 }
+
+/** Whether the first row shows frozen: a freeze of columns only (from Excel) freezes no row. */
+const frozenRow = (s: Sheet) => s.freeze && (!s.split || s.split.rows > 0);
+
+/** A chart's number from a shown value: 1,234 or $1.50, and a shown 12.5% is the value 0.125. */
+export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);
 
 /** Prints the used part of every sheet: rows split over pages, wide sheets turned landscape and scaled to fit. */
 /** A spreadsheet file (.xlsx, .csv, .tsv) as a PDF, for "Convert to PDF". */
@@ -480,7 +493,7 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
   else { const text = decodeText(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
-  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text', fmt: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt });
   return sheetsToPdf(book, calc);
 }
 
@@ -493,7 +506,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
     const [PW, PH] = land ? [841.89, 595.28] : [595.28, 841.89], m = 36;
     const k = Math.min(1, (PW - 2 * m) / total), rh = 18 * k, size = 9 * k;
     const perPage = Math.floor((PH - 2 * m - 20) / rh);
-    const head = s.freeze ? 1 : 0;
+    const head = frozenRow(s) ? 1 : 0;
     for (let start = 0; start < rows; start += head && start ? perPage - head : perPage) {
       const page = doc.addPage([PW, PH]);
       // the standard font has no Chinese, Cyrillic or Arabic: a name it cannot write is left off, not the whole export
@@ -507,7 +520,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
           if (sty?.fill) { const n = parseInt(sty.fill.slice(1), 16); page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); }
           page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
           if (raw) {
-            const v: Val = calc.value(s.name, r, c); let txt = show(v, cellFmt(raw, sty?.fmt), sty?.cur);
+            const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
             const max = Math.floor((w - 4) / (size * 0.55)); if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
             const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
             stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'start', bold: !!sty?.b });
@@ -518,12 +531,11 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
       await st.draw(page, stamps);
     }
   }
-  // charts: one landscape page each, after the tables
-  const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+  // charts: one landscape page each, after the tables, read the same way as on the sheet (12.5% is 0.125)
   for (const s of book) for (const ch of s.charts ?? []) {
     const cells: string[][] = [];
-    for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) ? show(calc.value(s.name, r, c), cellFmt(s.cells.get(key(r, c)))) : ''); cells.push(row); }
-    const png = await chartPng(chartSvg(ch.type, chartData(cells, num), ch.title, ch.w, ch.h), 3);
+    for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : ''); cells.push(row); }
+    const png = await chartPng(chartSvg(ch.type, chartData(cells, chartNum), ch.title, ch.w, ch.h), 3);
     const img = await doc.embedPng(png.src), [PW, PH] = [841.89, 595.28], k = Math.min((PW - 72) / ch.w, (PH - 72) / ch.h);
     doc.addPage([PW, PH]).drawImage(img, { x: (PW - ch.w * k) / 2, y: (PH - ch.h * k) / 2, width: ch.w * k, height: ch.h * k });
   }
