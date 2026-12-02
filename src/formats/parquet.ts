@@ -20,6 +20,18 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(bytes.length - 4)) !== 'PAR1') throw new Error('not a Parquet file');
   const metadata = parquetMetadata(file), total = Number(metadata.num_rows);
   const kids = parquetSchema(metadata).children, names = kids.map(c => c.element.name);
+  // hyparquet starts reading every column chunk the row groups list, but waits only for the first chunk under each
+  // top-level column: in a damaged file a chunk naming no column, or a second chunk for the same leaf, fails later
+  // with nobody listening. Such a file is refused here, before any read starts.
+  const top = new Set(names), flat = new Set(kids.filter(c => !c.children.length).map(c => c.element.name));
+  for (const g of metadata.row_groups) {
+    const seen = new Set<string>();
+    for (const c of g.columns) {
+      const path = c.meta_data?.path_in_schema ?? [], key = path.join('.');
+      if (!path.length || !top.has(path[0]) || seen.has(key) || (flat.has(path[0]) && path.length !== 1)) throw new Error('the file looks damaged: its column list does not match its schema');
+      seen.add(key);
+    }
+  }
   const dateOnly = kids.map(c => { const e = c.element as { converted_type?: string; logical_type?: { type?: string } }; return e.logical_type?.type === 'DATE' || e.converted_type === 'DATE'; });
   const { gunzipSync } = await import('fflate');
   const { decompress } = await import('fzstd');
