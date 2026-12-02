@@ -8,8 +8,8 @@ export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount, sel = targetPages(ctx);
   const v = await ctx.form('Remove pages', [
     // every page selected is not offered as "all pages": a PDF keeps at least one
-    { k: 'pages', id: 'pages', label: 'Pages to remove', value: sel.length >= total ? `${sel[0] + 1}` : pageList(sel, total), total },
-  ], 'Remove', 'Ctrl+Z brings them back until you close the file.');
+    { k: 'pages', id: 'pages', label: 'Pages', value: sel.length >= total ? `${sel[0] + 1}` : pageList(sel, total), total },
+  ], 'Remove');
   if (!v) return;
   const { parsePages } = await import('../../app/form');
   const pages = parsePages(String(v.pages ?? ''), total);
