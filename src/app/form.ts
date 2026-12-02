@@ -31,7 +31,10 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       if (f.k === 'note') return `<p class="hint">${esc(t(f.text))}</p>`;
       const id = `fld-${f.id}`;
       if (f.k === 'check') return `<label class="frow chk"><input type="checkbox" id="${id}" name="${f.id}" ${f.value ? 'checked' : ''}> ${esc(t(f.label))}</label>`;
-      const input = f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select>`
+      /* a short choice on a phone is a list of choices, so each wraps instead of being cut off in a select */
+      const input = f.k === 'select' && document.body.classList.contains('mobile') && f.options.length <= 4
+        ? `<span class="fradios" role="radiogroup">${f.options.map(([v, l], i) => `<label class="fradio"><input type="radio" ${i ? '' : `id="${id}"`} name="${f.id}" value="${esc(v)}" ${v === f.value || (!i && !f.options.some(o => o[0] === f.value)) ? 'checked' : ''}> <span>${esc(t(l))}</span></label>`).join('')}</span>`
+        : f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select>`
         /* a number without a unit is a count (pages, sheets): whole numbers only unless the field says otherwise */
         : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? (f.unit ? 'any' : 1)}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
         : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`

@@ -1,4 +1,7 @@
 {
+  "Full layout opens without {names}. Save first to keep your changes.": "完整布局打开时不含 {names}。请先保存以保留更改。",
+  "Go to page": "转到页面",
+  "Save to keep it.": "保存以保留它。",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "other": "{name}：{n} 个长值仅按前 300 个字符比较"
   },

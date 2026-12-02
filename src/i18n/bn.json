@@ -1,4 +1,7 @@
 {
+  "Full layout opens without {names}. Save first to keep your changes.": "পূর্ণ লেআউট {names} ছাড়াই খোলে। আপনার পরিবর্তন রাখতে আগে সংরক্ষণ করুন।",
+  "Go to page": "পৃষ্ঠায় যান",
+  "Save to keep it.": "রাখতে সংরক্ষণ করুন।",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "one": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়",
     "other": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়"
