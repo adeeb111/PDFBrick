@@ -36,6 +36,27 @@ describe('file picker', () => {
     expect(document.querySelector('.dialog-wrap')).toBeNull();
   });
 
+  it('one picker at a time: a second live ask answers the first with no files', async () => {
+    setActivation(true);
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const first = chooseFiles('.pdf', false);
+    const second = chooseFiles('.pdf', false);
+    expect(await first).toEqual([]);
+    expect(document.querySelectorAll('input[type=file]').length).toBe(1);
+    document.querySelector<HTMLInputElement>('input[type=file]')!.dispatchEvent(new Event('cancel'));
+    expect(await second).toEqual([]);
+  });
+
+  it('a live ask replaces a "Choose a file" still on screen', async () => {
+    setActivation(false);
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const first = chooseFiles('.pdf', false);
+    setActivation(true);
+    void chooseFiles('.pdf', false);
+    expect(await first).toEqual([]);
+    expect(document.querySelector('.dialog-wrap')).toBeNull();
+  });
+
   it('Cancel gives no files', async () => {
     setActivation(false);
     const p = chooseFiles('.pdf', false);
