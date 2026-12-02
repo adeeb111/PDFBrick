@@ -42,6 +42,26 @@ describe('English shown in a right-to-left language', () => {
   });
 });
 
+describe('values put into a sentence', () => {
+  afterEach(() => useTable('en', {}));
+  it('are isolated in a right-to-left language, so a Latin file name keeps its order in an Arabic sentence', () => {
+    useTable('ar', { '{name} could not be read.': 'تعذرت قراءة {name}.', '{n} file|{n} files': { other: '{n} ملفات في {where}' } });
+    expect(t('{name} could not be read.', { name: 'report (2).pdf' })).toBe('تعذرت قراءة \u2068report (2).pdf\u2069.');
+    /* numbers are left as they are */
+    expect(tn(3, '{n} file', '{n} files', { where: 'C:\\Docs' })).toBe('3 ملفات في \u2068C:\\Docs\u2069');
+    /* English still shown is isolated as a whole, with its value isolated inside */
+    expect(t('Close {name}', { name: 'a.pdf' })).toBe('\u2066Close \u2068a.pdf\u2069\u2069');
+    /* an empty value adds nothing */
+    expect(t('{name} could not be read.', { name: '' })).toBe('تعذرت قراءة .');
+  });
+  it('are left alone in a left-to-right language', () => {
+    useTable('fr', { '{name} could not be read.': '{name} n’a pas pu être lu.' });
+    expect(t('{name} could not be read.', { name: 'report.pdf' })).toBe('report.pdf n’a pas pu être lu.');
+    useTable('en', {});
+    expect(t('Close {name}', { name: 'a.pdf' })).toBe('Close a.pdf');
+  });
+});
+
 describe('locale for dates (PT-332, UI-021)', () => {
   afterEach(() => useTable('en', {}));
   it('is the chosen language, in the PC variety of it when they match', () => {
