@@ -1,7 +1,7 @@
 // The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
 // filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
-import { PDFDocument, PDFName, PDFArray, PDFNull, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
@@ -203,6 +203,16 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
 }
 
 // ---------------------------------------------------------------- cropping
+/** A box on the page as shown (y down, from the top-left of its crop box, turned as the page is) in PDF space. A
+ *  crop box need not start at 0,0 (scans, earlier crops), so its corner is added back. */
+export function shownToPdf(cb: { x: number; y: number; width: number; height: number }, turn: number, x: number, y: number, w: number, h: number) {
+  const [a, b, c, d, e, f] = turn === 90 ? [0, 1, 1, 0, cb.x, cb.y] : turn === 180 ? [-1, 0, 0, 1, cb.x + cb.width, cb.y]
+    : turn === 270 ? [0, -1, -1, 0, cb.x + cb.width, cb.y + cb.height] : [1, 0, 0, -1, cb.x, cb.y + cb.height];
+  const pts = [[x, y], [x + w, y + h]].map(([u, v]) => [u * a + v * c + e, u * b + v * d + f]);
+  const x0 = Math.min(pts[0][0], pts[1][0]), y0 = Math.min(pts[0][1], pts[1][1]);
+  return { x: x0, y: y0, width: Math.abs(pts[1][0] - pts[0][0]), height: Math.abs(pts[1][1] - pts[0][1]) };
+}
+
 /** Sets each page's visible area to the box given (displayed space, as found from the ink), plus a margin. Pages
  *  without a box keep theirs. */
 export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; w: number; h: number } | null)[], margin = 12): Promise<{ bytes: Uint8Array; cropped: number }> {
@@ -212,12 +222,13 @@ export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; 
   if (!Number.isFinite(margin) || margin < 0) throw new OperationError('The margin must be 0 or more.');
   let cropped = 0;
   doc.getPages().forEach((page, i) => {
-    // the box is in the page as shown, turned pages included; toPdf turns it back
+    // the box is in the page as shown (its crop box, turned pages included), as the renderer drew it
     const b = boxes[i]; if (!b) return;
-    const { w: SW, h: SH } = Stamper.size(page);
+    const cb = page.getCropBox(), turn = ((page.getRotation().angle % 360) + 360) % 360;
+    const SW = turn % 180 ? cb.height : cb.width, SH = turn % 180 ? cb.width : cb.height;
     const x = Math.max(0, b.x - margin), y = Math.max(0, b.y - margin), w = Math.min(SW - x, b.w + margin * 2), h = Math.min(SH - y, b.h + margin * 2);
     if (w < 36 || h < 36 || (w > SW - 4 && h > SH - 4)) return;
-    const r = toPdf(page, x, y, w, h);
+    const r = shownToPdf(cb, turn, x, y, w, h);
     page.setCropBox(r.x, r.y, r.width, r.height);
     cropped++;
   });
@@ -249,19 +260,34 @@ export function findHeadings(pages: { size: number; text: string; y: number }[][
 }
 const isHeading = (t: string) => { const s = t.trim(); return s.length >= 2 && s.length <= 120 && !/[.;,]$/.test(s) && /\p{L}/u.test(s); };
 
+/** Marks the contents pages this tool adds, so running it again replaces them. */
+const TOC_MARK = PDFName.of('PDFBrickContents');
+/** The pages of contents this tool added before (they are replaced when it runs again). */
+export async function tocPages(bytes: Uint8Array): Promise<number[]> {
+  return (await load(bytes)).getPages().flatMap((p, i) => (p.node.get(TOC_MARK) ? [i] : []));
+}
+
 /** Puts contents page(s) at the start: each heading with its page number, clicking it goes there. Page numbers
  *  count the contents pages too, so they match what the reader sees. */
 export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Contents'): Promise<Uint8Array> {
-  const doc = await load(bytes), first = doc.getPage(0), { w, h } = Stamper.size(first);
+  const doc = await load(bytes);
+  // contents pages this tool added before are replaced, not listed as headings of the new ones
+  let old = doc.getPages().flatMap((p, i) => (p.node.get(TOC_MARK) ? [i] : []));
+  if (old.length >= doc.getPageCount()) old = [];
+  entries = entries.filter(e => !old.includes(e.page)).map(e => ({ ...e, page: e.page - old.filter(o => o < e.page).length }));
+  // pdf-lib's page list is not updated by removePage, so the pages left are taken before
+  const targets = doc.getPages().filter((_, i) => !old.includes(i));
+  for (const i of [...old].reverse()) doc.removePage(i);
+  const first = targets[0], { w, h } = Stamper.size(first);
   // a line must lead somewhere, and a contents page with no lines is not added
-  entries = entries.filter(e => Number.isInteger(e.page) && e.page >= 0 && e.page < doc.getPageCount() && e.title.trim());
+  entries = entries.filter(e => Number.isInteger(e.page) && e.page >= 0 && e.page < targets.length && e.title.trim());
   if (!entries.length) throw new OperationError('There are no headings to list, so no contents page was added.');
   const W = first.getRotation().angle % 180 ? h : w, H = first.getRotation().angle % 180 ? w : h;
   const M = 56, line = 18, per = Math.max(1, Math.floor((H - M * 2 - 48) / line)), n = Math.max(1, Math.ceil(entries.length / per));
-  const targets = doc.getPages();
   const st = new Stamper(doc);
   for (let p = 0; p < n; p++) {
     const page = doc.insertPage(p, [W, H]);
+    page.node.set(TOC_MARK, PDFBool.True);
     const stamps: Parameters<Stamper['draw']>[1] = p === 0 ? [{ s: title, x: M, y: M + 10, size: 20, color: '#16181D', bold: true }] : [];
     const annots = doc.context.obj([]) as PDFArray;
     entries.slice(p * per, (p + 1) * per).forEach((e, i) => {
