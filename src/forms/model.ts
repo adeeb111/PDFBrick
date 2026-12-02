@@ -6,6 +6,7 @@ import { PDFDocument, PDFName, PDFString, PDFHexString, PDFTextField, PDFCheckBo
 import { parse, refs, parseNum, type Node } from './expr';
 import { matchWhole } from './pattern';
 import { radioOptions, radioValue, choiceValue } from './choices';
+import { t } from '../i18n/i18n';
 
 export type Kind = 'text' | 'multiline' | 'number' | 'date' | 'check' | 'choice' | 'radio' | 'sign';
 export interface Rule {
@@ -170,33 +171,33 @@ export function isDate(v: string): boolean {
 export function check(rule: Rule | undefined, value: string): string | null {
   const v = value.trim();
   if (!rule) return null;
-  if (!v) return rule.required ? 'Needs an answer.' : null;
+  if (!v) return rule.required ? t('Needs an answer.') : null;
   switch (rule.accept) {
     case 'number': {
       const n = parseNum(v);
-      if (n === null) return 'Must be a number.';
-      if (rule.min !== undefined && n < rule.min) return `At least ${rule.min}.`;
-      if (rule.max !== undefined && n > rule.max) return `At most ${rule.max}.`;
+      if (n === null) return t('Must be a number.');
+      if (rule.min !== undefined && n < rule.min) return t('At least {n}.', { n: rule.min });
+      if (rule.max !== undefined && n > rule.max) return t('At most {n}.', { n: rule.max });
       return null;
     }
-    case 'date': return isDate(v) ? null : 'Must be a date, like 2026-11-30.';
-    case 'email': return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : 'Must be an email address.';
-    case 'phone': return /^[+()\d\s.-]{7,}$/.test(v) ? null : 'Must be a phone number.';
+    case 'date': return isDate(v) ? null : t('Must be a date, like 2026-11-30.');
+    case 'email': return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : t('Must be an email address.');
+    case 'phone': return /^[+()\d\s.-]{7,}$/.test(v) ? null : t('Must be a phone number.');
     /* matched without the browser's matcher, which some patterns from a file can keep busy for minutes */
-    case 'pattern': return matchWhole(rule.pattern ?? '.*', v) === false ? 'Does not match the expected form.' : null;
+    case 'pattern': return matchWhole(rule.pattern ?? '.*', v) === false ? t('Does not match the expected form.') : null;
   }
-  if (rule.max !== undefined && v.length > rule.max) return `At most ${rule.max} characters.`;
+  if (rule.max !== undefined && v.length > rule.max) return t('At most {n} characters.', { n: rule.max });
   return null;
 }
 
 /** Checks a rule's formulas can be read; the message for the first that cannot. */
 export function formulaProblem(r: Rule, names: string[]): string | null {
-  for (const [what, src] of [['Calculation', r.calc], ['Show when', r.showIf]] as const) {
+  for (const [what, src] of [['calc', r.calc], ['show', r.showIf]] as const) {
     if (!src?.trim()) continue;
     try {
       const unknown = [...refs(parse(src))].filter(n => !names.some(x => x.toLowerCase() === n.toLowerCase()));
-      if (unknown.length) return `${what}: no field called ${unknown.join(', ')}.`;
-    } catch (e) { return `${what}: ${(e as Error).message}`; }
+      if (unknown.length) return what === 'calc' ? t('Calculation: no field called {names}.', { names: unknown.join(', ') }) : t('Show when: no field called {names}.', { names: unknown.join(', ') });
+    } catch (e) { return what === 'calc' ? t('Calculation: {why}', { why: (e as Error).message }) : t('Show when: {why}', { why: (e as Error).message }); }
   }
   return null;
 }
