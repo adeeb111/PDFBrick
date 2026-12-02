@@ -6,7 +6,20 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 type Src = string | string[];
 interface Cell { cell_type: 'markdown' | 'code' | 'raw'; source: Src; execution_count?: number | null; outputs?: Out[]; attachments?: Record<string, Record<string, string>> }
 interface Out { output_type: string; name?: string; text?: Src; data?: Record<string, Src>; ename?: string; evalue?: string; traceback?: string[] }
-export interface NotebookDoc { shown: number; title: string; html: string; cells: number; code: number; pictures: number; lang: string }
+export interface NotebookDoc { shown: number; title: string; html: string; cells: number; code: number; pictures: number; lang: string; /** SVG figures that could not be drawn as pictures here */ svgLeft?: number }
+
+/** An SVG figure (matplotlib's SVG output) as a PNG, drawn by the browser as a picture (nothing in it runs). */
+async function svgToPng(svg: string): Promise<string> {
+  const num = (a: string) => { const m = new RegExp(`<svg[^>]*\\s${a}="([\\d.]+)(pt|px)?"`).exec(svg); return m ? Number(m[1]) * (m[2] === 'pt' ? 4 / 3 : 1) : 0; };
+  const vb = /viewBox="[\d.-]+[\s,]+[\d.-]+[\s,]+([\d.]+)[\s,]+([\d.]+)"/.exec(svg);
+  const w = num('width') || Number(vb?.[1]) || 640, h = num('height') || Number(vb?.[2]) || 480;
+  const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; await img.decode();
+  const c = document.createElement('canvas'); c.width = Math.min(4000, Math.round(w * 2)); c.height = Math.min(4000, Math.round(h * 2));
+  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/png');
+  if (!url.startsWith('data:image/png;base64,')) throw new Error('not drawn');
+  return url.slice(22);
+}
 
 const join = (s: Src | undefined) => (Array.isArray(s) ? s.join('') : s ?? '');
 // terminal colour codes in tracebacks
@@ -23,7 +36,7 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
   const { markdownToHtml, styleHtml } = await import('../office/markdown');
   const { codeHtml } = await import('../text/code');
   const parts: string[] = [];
-  let code = 0, pictures = 0, title = '';
+  let code = 0, pictures = 0, title = '', svgLeft = 0;
   // a picture keeps its own width (a PNG says it in its header), never wider than the page
   const widthOf = (b64: string) => { try { const h = atob(b64.slice(0, 44)); return h.slice(1, 4) === 'PNG' ? (h.charCodeAt(16) << 24 | h.charCodeAt(17) << 16 | h.charCodeAt(18) << 8 | h.charCodeAt(19)) : 0; } catch { return 0; } };
   // only real base64 reaches the page: anything else (a quote, a tag) would break out of the src attribute
@@ -52,7 +65,11 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
           // rich output (a pandas table, formatted text) keeps its formatting, cleaned like any pasted HTML; markup that
           // shows nothing once cleaned (a widget that needs its script) falls back to the plain text
           const rich = d['text/html'] ? await styleHtml(join(d['text/html'])) : '';
+          // an SVG figure is drawn as a picture; where it cannot be, the text under it stays and the passport says so
+          let svg = '';
+          if (!img && d['image/svg+xml']) { try { svg = pic('image/png', await svgToPng(join(d['image/svg+xml']))); } catch { svgLeft++; } }
           if (img) parts.push(pic(img, join(d[img])));
+          else if (svg) parts.push(svg);
           else if (rich.replace(/<[^>]+>/g, '').trim()) parts.push(rich);
           else if (d['text/markdown']) parts.push(await markdownToHtml(join(d['text/markdown'])));
           else if (d['text/plain']) parts.push(`<p style="${OUT}">${esc(join(d['text/plain']).replace(/\n$/, ''))}</p>`);
@@ -61,5 +78,5 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
     } else if (src.trim()) parts.push(`<p style="${OUT}">${esc(src)}</p>`);
   }
   if (!parts.length) throw new Error('the notebook is empty');
-  return { title: title || name, html: parts.join(''), cells: cells.length, shown: Math.min(cells.length, 2000), code, pictures, lang };
+  return { title: title || name, html: parts.join(''), cells: cells.length, shown: Math.min(cells.length, 2000), code, pictures, lang, ...(svgLeft ? { svgLeft } : {}) };
 }

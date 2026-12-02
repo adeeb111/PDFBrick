@@ -22,12 +22,25 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
   const cut = !!boundary && /^content-type:\s*multipart\//im.test(headers) && !t.includes(`--${boundary.trim()}--`);
   const m = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' } as never);
   const when = m.date ? new Date(m.date) : null;
+  // a picture the message shows from its own parts (src="cid:chart1") is put in place, as it is inside the file and
+  // needs no internet; only PNG and JPEG, which the document keeps
+  let html = m.html ?? '';
+  const shown = new Set<unknown>();
+  for (const a of m.attachments ?? []) {
+    const id = (a.contentId ?? '').replace(/^<|>$/g, ''), bytes = a.content instanceof ArrayBuffer ? new Uint8Array(a.content) : null;
+    if (!id || !bytes || !/^image\/(png|jpeg)$/i.test(a.mimeType ?? '')) continue;
+    const ref = new RegExp(`(["'])cid:${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`, 'gi');
+    if (!ref.test(html)) continue;
+    let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    html = html.replace(ref, `"data:${a.mimeType.toLowerCase()};base64,${btoa(bin)}"`);
+    shown.add(a);
+  }
   return {
     subject: m.subject || '(no subject)', from: who(m.from as Addr), to: who(m.to as Addr[]), cc: who(m.cc as Addr[]),
     date: when && !Number.isNaN(+when) ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : m.date ?? '', when: when && !Number.isNaN(+when) ? when : null,
-    html: m.html ?? '', text: m.text ?? '',
-    // every attachment is listed, pictures shown inside the message too (marked as such)
-    attachments: (m.attachments ?? []).map(a => ({ name: `${a.filename || '(unnamed)'}${a.disposition === 'inline' && a.contentId ? ' (shown in the message)' : ''}`, type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
+    html, text: m.text ?? '',
+    // every attachment is listed; a picture put into the message's text is marked as shown there
+    attachments: (m.attachments ?? []).map(a => ({ name: `${a.filename || '(unnamed)'}${shown.has(a) ? ' (shown in the message)' : ''}`, type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
     ...(cut ? { cut } : {}),
   };
 }

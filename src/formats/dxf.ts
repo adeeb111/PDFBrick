@@ -4,6 +4,17 @@
 import { uid, emptyPage, type DPage } from '../draw/model';
 
 type Pair = [number, string];
+const [BS, LB, RB] = [1, 2, 3].map(c => String.fromCharCode(c));
+/** A TEXT or MTEXT value as plain text: \P new lines, \U+00E9 letters, \S1/2; fractions, \{ \} \\ the marks
+ *  themselves, and the formatting codes (\A1; \C1; \fArial|b0; \H2.5; \L \O \K ...) and grouping braces taken out. */
+export function textOf(raw: string): string {
+  return raw.replace(/\\\\/g, BS).replace(/\\\{/g, LB).replace(/\\\}/g, RB)
+    .replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\P/g, '\n').replace(/\\~/g, ' ').replace(/\\S([^;]*);/g, (_, f: string) => f.replace(/[\^#]/, '/'))
+    .replace(/\\[ACFfHQTWpab][^;]*;/g, '').replace(/\\[LlOoKkNX]/g, '').replace(/[{}]/g, '')
+    .replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%%/g, '%')
+    .split(BS).join('\\').split(LB).join('{').split(RB).join('}').trim();
+}
 interface Ent { type: string; g: Pair[] }
 export interface DxfInfo { page: DPage; w: number; h: number; layers: string[]; counts: Record<string, number>; skipped: number; units: string; /** texts turned in the file, drawn level here */ turned: number; /** shapes left out because a coordinate in them is not a number */ damaged: number; /** the file ends before its EOF marker */ cut: boolean }
 
@@ -110,7 +121,7 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
         case 'TEXT': case 'MTEXT': case 'ATTRIB': { const raw = e.g.filter(p => p[0] === 3).map(p => p[1]).join('') + str(e, 1);
           // turned text (rotation 50, or an MTEXT direction with a y part) is drawn level: counted so it is said
           if (((num(e, 50) % 360) + 360) % 360 > 0.01 || (e.type === 'MTEXT' && Math.abs(num(e, 21)) > 1e-9)) turned++;
-          const text = raw.replace(/\\P/g, '\n').replace(/\\[A-Za-z][^;]*;/g, '').replace(/[{}]/g, '').replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').trim();
+          const text = textOf(raw);
           if (text) { const [x, y] = T(num(e, 10), num(e, 20)); if (!Number.isFinite(x) || !Number.isFinite(y)) { damaged++; break; } shapes.push({ text, x, y, h: (Number.isFinite(num(e, 40, 2.5)) ? num(e, 40, 2.5) : 2.5) * s, col }); } break; }
         case 'INSERT': { const b = blocks.get(str(e, 2)); if (!b || depth > 8) { skipped++; break; }
           const ix = num(e, 10), iy = num(e, 20), sx = num(e, 41, 1), sy = num(e, 42, 1), r = (num(e, 50) * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);

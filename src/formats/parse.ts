@@ -5,8 +5,36 @@ import { parseSafeXml } from './zip';
 
 export type Rows = string[][];
 
-const unfold = (t: string) => t.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
-const unesc = (v: string) => v.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+// a vCard 2.1 quoted-printable value ends a line with = when it goes on (a soft break), whether or not the next line
+// starts with a space; that is joined first, then the folding of RFC 5545 and 6350
+const unfold = (t: string) => t.replace(/\r\n?/g, '\n').replace(/(^[^:\n]*QUOTED-PRINTABLE[^:\n]*:(?:[^\n]*=\n[ \t]?)+[^\n]*)/gim, m => m.replace(/=\n[ \t]?/g, '')).replace(/\n[ \t]/g, '');
+/** Folding done on the bytes, before they are decoded: a line may be folded between the bytes of one UTF-8
+ *  character (RFC 5545 3.1), which decoding the halves separately would turn into two replacement marks. */
+export function unfoldBytes(b: Uint8Array): Uint8Array {
+  // UTF-16 text has a zero byte in every pair: it is unfolded as text
+  if (b[0] === 0xff || b[0] === 0xfe || b.subarray(0, 1024).includes(0)) return b;
+  // one character per byte, so the text unfolding (with its quoted-printable rule) works on the bytes themselves
+  let s = '';
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+  const t = unfold(s), out = new Uint8Array(t.length);
+  for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i);
+  return out;
+}
+/** \n is a line break, \\ a backslash, \, and \; the marks themselves: read in one pass, so \\n is a backslash and n. */
+const unesc = (v: string) => v.replace(/\\([nN,;\\:])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
+/** Quoted-printable (vCard 2.1, as phones export): =C3=BC is the bytes of ü in the property's CHARSET (UTF-8 if none). */
+function unQp(v: string, charset: string): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < v.length; i++) {
+    const h = v[i] === '=' ? /^[0-9A-Fa-f]{2}/.exec(v.slice(i + 1, i + 3)) : null;
+    if (h) { bytes.push(parseInt(h[0], 16)); i += 2; continue; }
+    const c = v.codePointAt(i)!; if (c > 0xffff) i++;
+    bytes.push(...new TextEncoder().encode(String.fromCodePoint(c)));
+  }
+  let dec: TextDecoder;
+  try { dec = new TextDecoder(charset || 'utf-8'); } catch { dec = new TextDecoder('utf-8'); }
+  return dec.decode(Uint8Array.from(bytes)).replace(/\r\n?/g, '\n');
+}
 /** Splits on separators that are not escaped with a backslash (ADR:;;Suite A\; west;Ottawa keeps "Suite A; west"). */
 const splitEsc = (v: string, sep: string) => { const out: string[] = []; let cur = ''; for (let i = 0; i < v.length; i++) { if (v[i] === '\\' && i + 1 < v.length) { cur += v[i] + v[i + 1]; i++; } else if (v[i] === sep) { out.push(cur); cur = ''; } else cur += v[i]; } out.push(cur); return out; };
 /** XML and HTML character references: &amp; &lt; &#38; &#x26; … */
@@ -29,9 +57,18 @@ function props(block: string): Prop[] {
     if (i >= l.length) continue;
     parts.push(cur);
     const [name, ...ps] = parts, params: Record<string, string> = {};
-    for (const p of ps) { const e = p.indexOf('='); const k = e < 0 ? p : p.slice(0, e), v = e < 0 ? '' : p.slice(e + 1); params[k.toUpperCase()] = v.replace(/^"|"$/g, ''); }
+    for (const p of ps) {
+      const e = p.indexOf('=');
+      let k = (e < 0 ? p : p.slice(0, e)).toUpperCase();
+      const v = e < 0 ? '' : p.slice(e + 1).replace(/^"|"$/g, '');
+      // vCard 2.1 names a type or an encoding bare (TEL;WORK;VOICE, NOTE;QUOTED-PRINTABLE)
+      if (e < 0) { if (/^(QUOTED-PRINTABLE|BASE64|B|8BIT|7BIT)$/.test(k)) params.ENCODING = k; else if (k) params.TYPE = params.TYPE ? `${params.TYPE},${k}` : k; continue; }
+      if (k === 'TYPE' && params.TYPE) { params.TYPE += `,${v}`; continue; }
+      k = k.trim(); params[k] = v;
+    }
+    const raw = l.slice(i + 1), value = /^(QUOTED-PRINTABLE|QP)$/i.test(params.ENCODING ?? '') ? unQp(raw, params.CHARSET ?? '') : raw;
     // vCard groups (item1.TEL, work.FN) only say which properties belong together
-    out.push({ name: name.toUpperCase().replace(/^[\w-]+\./, ''), params, value: l.slice(i + 1) });
+    out.push({ name: name.toUpperCase().replace(/^[\w-]+\./, ''), params, value });
   }
   return out;
 }
@@ -75,13 +112,39 @@ function icsEnd(start: Prop | undefined, dur: Prop | undefined): string {
   return icsDate({ ...start!, value: v });
 }
 
+/** The moment a DTSTART names, in ms, for putting events in order: a UTC time as it is, a time in a named zone
+ *  turned to UTC (a zone this computer does not know counts as UTC), and a date or a floating time as if UTC. */
+export function icsMoment(p: Prop | undefined): number {
+  const m = p && /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(p.value.trim());
+  if (!m) return Number.POSITIVE_INFINITY;
+  const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
+  const zone = m[4] && !m[7] ? p!.params.TZID : undefined;
+  if (!zone) return wall;
+  try {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: zone.replace(/^\//, ''), hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    // the zone's offset at that moment: the wall time it shows for a UTC guess, less the guess (twice, for a change of offset)
+    const off = (t: number) => { const x = Object.fromEntries(f.formatToParts(new Date(t)).map(q => [q.type, q.value])); return Date.UTC(+x.year, +x.month - 1, +x.day, +x.hour, +x.minute, +x.second) - t; };
+    let t = wall - off(wall); t = wall - off(t);
+    return t;
+  } catch { return wall; }
+}
+/** An all-day event's DTEND (a date) is the day after it ends (RFC 5545 3.6.1): the last day is shown. */
+function lastDay(end: string, start: string): string {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(end) || !day.test(start)) return end;
+  const d = new Date(`${end}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1);
+  if (Number.isNaN(d.getTime())) return end;
+  const v = d.toISOString().slice(0, 10);
+  return v < start ? start : v;
+}
 export function icsRows(text: string): Rows {
   const rows = blocks(text, 'VEVENT', 'event', 'VCALENDAR').map(b => {
     const ps = props(b), get = (n: string) => ps.find(p => p.name === n);
-    const org = get('ORGANIZER');
-    return [icsDate(get('DTSTART')), get('DTEND') ? icsDate(get('DTEND')) : icsEnd(get('DTSTART'), get('DURATION')), unesc(get('SUMMARY')?.value ?? ''), unesc(get('LOCATION')?.value ?? ''),
-      org ? org.params.CN || org.value.replace(/^mailto:/i, '') : '', get('RRULE') ? 'repeats' : '', unesc(get('DESCRIPTION')?.value ?? '').slice(0, 300)];
-  }).sort((a, b) => a[0].localeCompare(b[0]));
+    const org = get('ORGANIZER'), start = icsDate(get('DTSTART'));
+    const end = get('DTEND') ? icsDate(get('DTEND')) : icsEnd(get('DTSTART'), get('DURATION'));
+    return { at: icsMoment(get('DTSTART')), row: [start, lastDay(end, start), unesc(get('SUMMARY')?.value ?? ''), unesc(get('LOCATION')?.value ?? ''),
+      org ? org.params.CN || org.value.replace(/^mailto:/i, '') : '', get('RRULE') ? 'repeats' : '', unesc(get('DESCRIPTION')?.value ?? '').slice(0, 300)] };
+  }).sort((a, b) => a.at - b.at || a.row[0].localeCompare(b.row[0])).map(x => x.row);
   return [['Start', 'End', 'Title', 'Location', 'Organizer', 'Repeats', 'Notes'], ...rows];
 }
 
@@ -91,7 +154,7 @@ export function vcfRows(text: string): Rows {
     // N is family;given;additional;prefix;suffix → "Dr. Jane Alice Doe Jr."
     const n = splitEsc(all('N')[0]?.value ?? '', ';').map(unesc);
     const name = one('FN') || [n[3], n[1], n[2], n[0], n[4]].map(x => x?.trim()).filter(Boolean).join(' ');
-    const tel = all('TEL').map(p => `${p.value.replace(/^tel:/i, '')}${p.params.TYPE ? ` (${p.params.TYPE.toLowerCase()})` : ''}`).join(', ');
+    const tel = all('TEL').map(p => `${p.value.replace(/^tel:/i, '')}${p.params.TYPE ? ` (${[...new Set(p.params.TYPE.toLowerCase().split(',').map(x => x.trim()).filter(Boolean))].join(', ')})` : ''}`).join(', ');
     const adr = all('ADR').map(p => splitEsc(p.value, ';').map(x => unesc(x).trim()).filter(Boolean).join(', ')).join(' | ');
     const org = splitEsc(all('ORG')[0]?.value ?? '', ';').map(x => unesc(x).trim()).filter(Boolean).join(', ');
     return [name, org, one('TITLE'), tel, all('EMAIL').map(p => p.value).join(', '), adr, one('BDAY'), one('NOTE').slice(0, 300)];
@@ -104,22 +167,32 @@ const ofxDate = (v: string) => { const m = /^(\d{4})(\d{2})(\d{2})/.exec(v); ret
 const tag = (b: string, t: string) => { const m = new RegExp(`<${t}>([^<\\r\\n]*)`, 'i').exec(b); return m ? decodeEntities(m[1].trim()) : ''; };
 
 export function ofxRows(text: string): { rows: Rows; currency: string } {
-  const out: Rows = [];
-  for (const m of text.matchAll(/<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|<\/BANKTRANLIST>)/gi)) {
-    const b = m[1];
-    out.push([ofxDate(tag(b, 'DTPOSTED')), tag(b, 'NAME') || tag(b, 'PAYEE'), tag(b, 'TRNAMT'), tag(b, 'TRNTYPE').toLowerCase(), tag(b, 'MEMO'), tag(b, 'CHECKNUM')]);
+  const out: { row: string[]; acct: string; ccy: string }[] = [];
+  // each statement (a bank account's STMTRS, a card's CCSTMTRS) has its own account and currency
+  const stmts = [...text.matchAll(/<(STMTRS|CCSTMTRS)>([\s\S]*?)(?=<\/\1>|<STMTRS>|<CCSTMTRS>|$)/gi)].map(m => m[2]);
+  for (const s of stmts.length ? stmts : [text]) {
+    const id = tag(s, 'ACCTID'), acct = id ? `…${id.replace(/\s/g, '').slice(-4)}` : '', ccy = tag(s, 'CURDEF').toUpperCase();
+    for (const m of s.matchAll(/<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|<\/BANKTRANLIST>)/gi)) {
+      const b = m[1];
+      // an amount is read as QIF amounts are: 12,50 (a comma decimal, which OFX allows) and +250.00 are numbers
+      out.push({ row: [ofxDate(tag(b, 'DTPOSTED')), tag(b, 'NAME') || tag(b, 'PAYEE'), qifAmount(tag(b, 'TRNAMT')), tag(b, 'TRNTYPE').toLowerCase(), tag(b, 'MEMO'), tag(b, 'CHECKNUM')], acct, ccy });
+    }
   }
-  out.sort((a, b) => a[0].localeCompare(b[0]));
+  out.sort((a, b) => a.row[0].localeCompare(b.row[0]));
   // a file cut short inside its last transaction: that one is not in the list, and the file must say so
   const opened = (text.match(/<STMTTRN>/gi) ?? []).length;
   if (opened > out.length || (opened && !/<\/BANKTRANLIST>/i.test(text))) throw new Error(`the file is cut short: it ends part-way through its transactions (${out.length} of them could be read). Download the statement again`);
-  return { rows: [['Date', 'Payee', 'Amount', 'Type', 'Memo', 'Cheque'], ...out], currency: tag(text, 'CURDEF') };
+  // several accounts or currencies: each row says its own, as for CAMT, and nothing is labelled with the first one's
+  const accounts = new Set(out.map(x => x.acct)), currencies = [...new Set(out.map(x => x.ccy).filter(Boolean))];
+  const split = accounts.size > 1 || currencies.length > 1;
+  return { rows: [['Date', 'Payee', 'Amount', 'Type', 'Memo', 'Cheque', ...(split ? ['Account', 'Currency'] : [])], ...out.map(x => (split ? [...x.row, x.acct, x.ccy] : x.row))], currency: currencies.length === 1 ? currencies[0] : '' };
 }
 
 /** QIF dates are written many ways (12/31'26, 31/12/2026, 2026-12-31); kept as written, with '/' and ' for the year shown plainly. */
 /** 12,50 is twelve and a half (a comma before exactly two digits); 1.234,50 and 1,234.50 are grouped thousands. */
 export function qifAmount(v: string): string {
-  const t = v.trim().replace(/\s/g, '');
+  // a leading + only says money in: +250.00 is 250.00
+  const t = v.trim().replace(/\s/g, '').replace(/^\+/, '');
   if (/^[-+]?\d+,\d{1,2}$/.test(t)) return t.replace(',', '.');
   if (/^[-+]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
   return t.replace(/,/g, '');
@@ -145,9 +218,32 @@ export function qifRows(text: string): Rows {
 }
 
 // ---------------------------------------------------------------- references: BibTeX and RIS
-export interface Ref { type: string; key: string; authors: string[]; year: string; title: string; venue: string; volume: string; pages: string; doi: string; url: string }
+export interface Ref { type: string; key: string; authors: string[]; year: string; title: string; venue: string; volume: string; pages: string; doi: string; url: string; /** authors that are organisations (a name wholly in braces): never split into surname and initials */ corporate?: string[] }
 
 const MONTHS: Record<string, string> = { jan: 'January', feb: 'February', mar: 'March', apr: 'April', may: 'May', jun: 'June', jul: 'July', aug: 'August', sep: 'September', oct: 'October', nov: 'November', dec: 'December' };
+const ACCENTS: Record<string, string> = Object.fromEntries(Object.entries({ '"': 0x308, "'": 0x301, '`': 0x300, '^': 0x302, '~': 0x303, '=': 0x304, '.': 0x307, u: 0x306, v: 0x30c, H: 0x30b, c: 0x327, k: 0x328, r: 0x30a, d: 0x323, b: 0x331 }).map(([k, c]) => [k, String.fromCharCode(c)]));
+const LETTERS: Record<string, string> = { ss: 'ß', o: 'ø', O: 'Ø', aa: 'å', AA: 'Å', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ' };
+/** LaTeX accents and letters as BibTeX files write them ({\"u}, \'{e}, {\'\i}, \c{c}, \ss) turned into the letters. */
+export function latexText(v: string): string {
+  const base = (x: string) => (x === '\\i' ? 'i' : x === '\\j' ? 'j' : x);
+  return v
+    .replace(/\\([cuvHkrdb])(?:\s*\{\s*(\\[ij]|[A-Za-z])\s*\}|\s+(\\[ij]|[A-Za-z])(?![A-Za-z]))/g, (_, a: string, x?: string, y?: string) => base((x ?? y)!) + ACCENTS[a])
+    .replace(/\\(["'`^~=.])\s*(?:\{\s*(\\[ij](?![A-Za-z])|[A-Za-z])\s*\}|(\\[ij](?![A-Za-z])|[A-Za-z]))/g, (_, a: string, x?: string, y?: string) => base((x ?? y)!) + ACCENTS[a])
+    .replace(/\\(ss|aa|AA|ae|AE|oe|OE|o|O|l|L|i|j)(?![A-Za-z])(?:\{\}|\s)?/g, (_, l: string) => LETTERS[l])
+    .replace(/\\([&%$#_])/g, '$1')
+    .normalize('NFC');
+}
+/** In a "quoted" value an accent is written in braces ({\"u}); \" outside them is a quote mark, so only the braced
+ *  parts are turned into letters. */
+function inBraces(v: string): string {
+  let out = '', d = 0, s = 0;
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === '\\') { i++; continue; }
+    if (v[i] === '{' && d++ === 0) { out += v.slice(s, i); s = i; }
+    else if (v[i] === '}' && d > 0 && --d === 0) { out += latexText(v.slice(s, i + 1)); s = i + 1; }
+  }
+  return out + v.slice(s);
+}
 /** Splits a BibTeX name list on "and" outside braces: {Research and Development} is one corporate author. */
 function bibNames(v: string): string[] {
   const out: string[] = []; let d = 0, cur = '';
@@ -158,6 +254,13 @@ function bibNames(v: string): string[] {
   }
   out.push(cur);
   return out.map(a => a.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+/** The names in a BibTeX list written wholly in braces ({World Health Organization}): organisations. */
+function bibCorporate(v: string): string[] {
+  const wholly = (n: string) => { if (n[0] !== '{') return false; let d = 0; for (let i = 0; i < n.length; i++) { if (n[i] === '{') d++; else if (n[i] === '}' && --d === 0) return i === n.length - 1; } return false; };
+  const out: string[] = []; let d = 0, cur = '';
+  for (const c of `${v} and `) { if (c === '{') d++; else if (c === '}') d--; cur += c; if (d === 0 && /\s+and\s+$/i.test(cur)) { const n = cur.replace(/\s+and\s+$/i, '').trim(); if (wholly(n)) out.push(n.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim()); cur = ''; } }
+  return out;
 }
 /** Entries the last bibtex or ris left out because the file ends inside them. */
 export let cutRefs = 0;
@@ -184,9 +287,9 @@ export function bibtex(text: string): Ref[] {
       let raw = '', plain = '';
       for (;;) {
         while (/\s/.test(body[j] ?? '')) j++;
-        if (body[j] === '{') { let d = 0; const s = j; for (; j < body.length; j++) { if (body[j] === '{') d++; else if (body[j] === '}' && --d === 0) break; } raw += body.slice(s + 1, j); j++; }
+        if (body[j] === '{') { let d = 0; const s = j; for (; j < body.length; j++) { if (body[j] === '{') d++; else if (body[j] === '}' && --d === 0) break; } raw += latexText(body.slice(s + 1, j)); j++; }
         // (an escaped quote, \", is part of the text, not its end)
-        else if (body[j] === '"') { let d = 0, e = j + 1; for (; e < body.length; e++) { if (body[e] === '\\') { e++; continue; } if (body[e] === '{') d++; else if (body[e] === '}') d--; else if (body[e] === '"' && d === 0) break; } raw += body.slice(j + 1, e).replace(/\\"/g, '"'); j = e + 1; }
+        else if (body[j] === '"') { let d = 0, e = j + 1; for (; e < body.length; e++) { if (body[e] === '\\') { e++; continue; } if (body[e] === '{') d++; else if (body[e] === '}') d--; else if (body[e] === '"' && d === 0) break; } raw += inBraces(body.slice(j + 1, e)).replace(/\\"/g, '"'); j = e + 1; }
         else { const w = /^[^\s,#}]+/.exec(body.slice(j))?.[0] ?? ''; j += w.length; const k = w.toLowerCase(); raw += strings[k] ?? MONTHS[k] ?? w; }
         while (/\s/.test(body[j] ?? '')) j++;
         if (body[j] === '#') { j++; continue; }
@@ -200,7 +303,7 @@ export function bibtex(text: string): Ref[] {
     const rawF: Record<string, string> = {};
     while ((g = fr.exec(body))) { const [raw, plain, j] = value(fr.lastIndex); rawF[g[1].toLowerCase()] = raw; f[g[1].toLowerCase()] = plain; fr.lastIndex = Math.max(j, fr.lastIndex); }
     if (kind === 'string') { for (const [k, v] of Object.entries(rawF)) strings[k] = v; continue; }
-    out.push({ type: kind, key: head![1], authors: bibNames(rawF.author ?? rawF.editor ?? ''), year: f.year ?? '', title: f.title ?? '',
+    out.push({ type: kind, key: head![1], authors: bibNames(rawF.author ?? rawF.editor ?? ''), corporate: bibCorporate(rawF.author ?? rawF.editor ?? ''), year: f.year ?? '', title: f.title ?? '',
       venue: f.journal ?? f.booktitle ?? f.publisher ?? f.school ?? f.institution ?? '', volume: f.volume ?? '', pages: (f.pages ?? '').replace(/--/g, '–'), doi: f.doi ?? '', url: f.url ?? '' });
   }
   return out;
@@ -236,14 +339,16 @@ export function ris(text: string): Ref[] {
 }
 
 /** "Surname, Given and Other" → "Surname, G., & Other, …" in the APA way, as written in the file. */
-const apaName = (a: string) => {
+const apaName = (a: string, corporate?: string[]) => {
+  if (corporate?.includes(a)) return a;
   const [last, first = ''] = a.includes(',') ? a.split(/,\s*/) : [a.split(' ').slice(-1)[0], a.split(' ').slice(0, -1).join(' ')];
   const ini = first.split(/[\s-]+/).filter(Boolean).map(x => `${x[0]}.`).join(' ');
   return ini ? `${last}, ${ini}` : last;
 };
 export function refLine(r: Ref): string {
-  const names = r.authors.map(apaName), au = names.length > 1 ? `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}` : names[0] ?? '';
-  return [au && `${au}`, r.year ? `(${r.year}).` : '(n.d.).', r.title && `${r.title.replace(/\.$/, '')}.`, r.venue && `${r.venue}${r.volume ? `, ${r.volume}` : ''}${r.pages ? `, ${r.pages}` : ''}.`, r.doi ? `https://doi.org/${r.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, '')}` : r.url].filter(Boolean).join(' ');
+  const names = r.authors.map(a => apaName(a, r.corporate)), au = names.length > 1 ? `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}` : names[0] ?? '';
+  // the author part ends with a full stop (Müller, J. already does; World Health Organization gets one)
+  return [au && (au.endsWith('.') ? au : `${au}.`), r.year ? `(${r.year}).` : '(n.d.).', r.title && `${r.title.replace(/\.$/, '')}.`, r.venue && `${r.venue}${r.volume ? `, ${r.volume}` : ''}${r.pages ? `, ${r.pages}` : ''}.`, r.doi ? `https://doi.org/${r.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, '')}` : r.url].filter(Boolean).join(' ');
 }
 
 // ---------------------------------------------------------------- sequences: FASTA
@@ -271,6 +376,9 @@ export function fastaRows(text: string): Rows {
 
 // ---------------------------------------------------------------- subtitles: SRT and WebVTT
 export interface Cue { start: string; end: string; text: string }
+/** The tags subtitles use (italic, bold, underline, font, WebVTT's class, voice, language and ruby, and its timestamps):
+ *  only these are taken out, so "x < 5 and y > 3" in what is said stays. */
+const SUB_TAGS = /<\/?(?:i|b|u|s|font|c|v|lang|ruby|rt)(?:[\s.][^<>]*)?>|<\d{1,2}(?::\d{2}){1,2}(?:[.,]\d+)?>/gi;
 export function subtitles(text: string): Cue[] {
   const out: Cue[] = [];
   const t = text.replace(/^﻿/, '').replace(/\r/g, '');
@@ -285,7 +393,7 @@ export function subtitles(text: string): Cue[] {
     if (!m) continue;
     // 00:01.100 → 00:00:01.100; whole seconds stay short (00:00:01,000 → 00:00:01)
     const tidy = (s: string) => s.replace(',', '.').replace(/^(\d{1,2}:\d{2}(?:\.\d+)?)$/, '00:$1').replace(/^(\d):/, '0$1:').replace(/\.0+$/, '');
-    out.push({ start: tidy(m[1]), end: tidy(m[2]), text: decodeEntities(lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '')).trim() });
+    out.push({ start: tidy(m[1]), end: tidy(m[2]), text: decodeEntities(lines.slice(i + 1).join('\n').replace(SUB_TAGS, '')).trim() });
   }
   return out;
 }

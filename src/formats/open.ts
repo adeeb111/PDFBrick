@@ -118,11 +118,15 @@ export async function turnOn(pack: keyof Prefs) {
 
 /** Rows read from a file, opened in Sheets. Text from the file stays text: a payee or memo that starts with = is never
  *  run as a formula. Rows from `ours` on are PDFBrick's own (the totals under a statement) and keep their formulas. */
-export async function openRows(name: string, rows: string[][], ours = rows.length) {
+export async function openRows(name: string, rows: string[][], ours = rows.length, money?: number) {
   const { jsonSheet } = await import('../office/json-table');
   const { key } = await import('../office/sheet-io');
   const s = jsonSheet(rows, name);
   for (let r = ours; r < rows.length; r++) rows[r].forEach((_, c) => { if (s.styles.get(key(r, c))?.fmt === 'text') s.styles.delete(key(r, c)); });
+  // a statement's amounts and totals show their cents (0.10, not 0.1), unless the bank wrote more decimals (dinars)
+  if (money !== undefined && rows.slice(1, ours).every(r => !/\.\d{3,}$/.test(r[money] ?? ''))) {
+    for (let r = 1; r < rows.length; r++) if (rows[r][money] && s.styles.get(key(r, money))?.fmt !== 'text') s.styles.set(key(r, money), { ...s.styles.get(key(r, money)), fmt: 'number' });
+  }
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name, book: [s] });
 }
 
@@ -145,10 +149,10 @@ function capRows(name: string, rows: P.Rows, what: string): P.Rows {
   return rows.slice(0, SHEET_ROWS + 1);
 }
 
-async function sheet(name: string, rows: P.Rows, what: string, count = rows.length - 1, ours = rows.length) {
+async function sheet(name: string, rows: P.Rows, what: string, count = rows.length - 1, ours = rows.length, money?: number) {
   if (rows.length < 2) throw new Error(`no ${what} in it`);
   if (ours === rows.length && rows.length > SHEET_ROWS + 1) { rows = capRows(name, rows, what); ours = rows.length; count = Math.min(count, SHEET_ROWS); }
-  await openRows(name, rows, ours);
+  await openRows(name, rows, ours, money);
   into('Sheets'); came(`${count} ${what}`, `${rows[0].length} columns: ${rows[0].slice(0, 12).join(', ')}`);
   toast(`${count} ${what} opened in Sheets.`);
 }
@@ -157,11 +161,19 @@ async function money(base: string, rows: P.Rows, currency: string) {
   if (rows.length < 2) throw new Error('no transactions in it');
   rows = capRows(`${base} transactions`, rows, 'transactions');
   // the money in and out, as formulas so they stay right when rows are changed
-  const n = rows.length, col = 'C', count = n - 1;
-  rows.push([], ['Money in', '', `=SUMIF(${col}2:${col}${n},">0")`], ['Money out', '', `=SUMIF(${col}2:${col}${n},"<0")`], ['Net', '', `=SUM(${col}2:${col}${n})`]);
-  if (currency) rows.push(['Currency', '', currency]);
-  fact('Currency', currency); note('Money in, money out and net are formulas, so they stay right when rows change.');
-  await sheet(`${base} transactions`, rows, 'transactions', count, n);
+  const n = rows.length, col = 'C', count = n - 1, ci = rows[0].indexOf('Currency');
+  const ccys = ci < 0 ? [] : [...new Set(rows.slice(1).map(r => r[ci]).filter(Boolean))];
+  rows.push([]);
+  if (ccys.length > 1) {
+    // amounts in different currencies are never added together: one set of totals per currency
+    const cc = String.fromCharCode(65 + ci), range = `${col}2:${col}${n}`, cur = `${cc}2:${cc}${n}`;
+    for (const c of ccys) rows.push([`Money in (${c})`, '', `=SUMIFS(${range},${cur},"${c}",${range},">0")`], [`Money out (${c})`, '', `=SUMIFS(${range},${cur},"${c}",${range},"<0")`], [`Net (${c})`, '', `=SUMIFS(${range},${cur},"${c}")`]);
+  } else {
+    rows.push(['Money in', '', `=SUMIF(${col}2:${col}${n},">0")`], ['Money out', '', `=SUMIF(${col}2:${col}${n},"<0")`], ['Net', '', `=SUM(${col}2:${col}${n})`]);
+    if (currency) rows.push(['Currency', '', currency]);
+  }
+  fact('Currency', currency || ccys.join(', ')); note('Money in, money out and net are formulas, so they stay right when rows change.');
+  await sheet(`${base} transactions`, rows, 'transactions', count, n, 2);
 }
 
 async function doc(name: string, html: string, message: string) {
@@ -179,7 +191,8 @@ async function openEpub(f: { name: string; bytes: Uint8Array }, base: string) {
   if (!b.html) throw new Error('no chapters with text');
   fact('Title', b.title); left('pictures'); if (b.cut) left('the rest of the book (it is very long)');
   if (b.missing) left(`${b.missing} chapter${b.missing === 1 ? '' : 's'} listed in the book but missing from the file`);
-  await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`), `${b.title}: ${b.chapters} chapter${b.chapters === 1 ? '' : 's'} opened as a document${b.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.${b.missing ? ` ${b.missing} chapter${b.missing === 1 ? ' is' : 's are'} missing from the file.` : ''}`);
+  // (a book's web links stay links, as Markdown's do; links inside the book have no address to go to and become text)
+  await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`, true),`${b.title}: ${b.chapters} chapter${b.chapters === 1 ? '' : 's'} opened as a document${b.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.${b.missing ? ` ${b.missing} chapter${b.missing === 1 ? ' is' : 's are'} missing from the file.` : ''}`);
 }
 
 async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
@@ -259,6 +272,7 @@ async function openNotebook(f: { name: string; bytes: Uint8Array }, base: string
   const nb = await notebookToHtml(txt(f), base);
   fact('Language', nb.lang); note('Nothing in the notebook was run.');
   if (nb.shown < nb.cells) left(`${nb.cells - nb.shown} cells after the first ${nb.shown}`);
+  if (nb.svgLeft) left(`${nb.svgLeft} SVG figure${nb.svgLeft === 1 ? '' : 's'} that could not be drawn here (the text written under ${nb.svgLeft === 1 ? 'it' : 'them'} is shown)`);
   // cleaned once more as a whole, as EPUB is: nothing from the file reaches the page unchecked
   const { sanitizeHtml } = await import('../text/sanitize');
   await doc(base, sanitizeHtml(nb.html), `${nb.title}: ${nb.shown < nb.cells ? `the first ${nb.shown} of ${nb.cells}` : nb.cells} cells opened as a document, ${nb.code} of them code${nb.pictures ? ` and ${nb.pictures} picture${nb.pictures === 1 ? '' : 's'}` : ''}. Nothing was run.`);
@@ -436,16 +450,15 @@ async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) 
 async function openCbz(f: { name: string; bytes: Uint8Array }, base: string) {
   const c = await runReader('cbz', f.bytes, f.name);
   const { PDFDocument } = await import('pdf-lib');
-  const { toEmbeddable } = await import('../tools/convert/images-to-pdf');
+  const { embedPicture, drawPicture } = await import('../tools/convert/images-to-pdf');
   const pdf = await PDFDocument.create();
   const bad: string[] = [];
   for (const p of c.pages) {
     try {
-      const e = await toEmbeddable(p.name, p.bytes);
-      const img = e.kind === 'png' ? await pdf.embedPng(e.bytes) : await pdf.embedJpg(e.bytes);
-      // a picture at 96 dpi, held to at most 20 inches on its long side
-      const k = Math.min(0.75, 1440 / Math.max(img.width, img.height)), w = img.width * k, h = img.height * k;
-      pdf.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+      const pic = await embedPicture(pdf, p.name, p.bytes);
+      // a picture at 96 dpi, upright as its EXIF orientation says, held to at most 20 inches on its long side
+      const k = Math.min(0.75, 1440 / Math.max(pic.w, pic.h)), w = pic.w * k, h = pic.h * k;
+      drawPicture(pdf.addPage([w, h]), pic, 0, 0, w, h);
     } catch { bad.push(p.name.split('/').pop()!); }
   }
   if (!pdf.getPageCount()) throw new Error('none of its pictures could be read');

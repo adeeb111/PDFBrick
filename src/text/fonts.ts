@@ -141,9 +141,18 @@ export async function facesFor(text: string, family: string, bold: boolean, ital
   const faces: LoadedFace[] = [];
   for (const f of [family, ...FALLBACK]) { const lf = await loadFace(f, bold, italic); if (lf) faces.push(lf); }
   const out: { s: string; at: number; face: LoadedFace }[] = [];
+  // letters no bundled font has (Chinese in a line of Arabic) are looked for in the installed fonts, once per script
+  const installed = new Map<number, LoadedFace | null>();
+  const fromPc = async (s: string) => {
+    const cps = [...s].map(c => c.codePointAt(0)!), bits = scriptBits(cps);
+    if (!bits) return null;
+    if (!installed.has(bits)) installed.set(bits, await installedFaceFor(cps, bold, italic));
+    const f = installed.get(bits)!;
+    return cover(f, s) ? f : null;
+  };
   let at = 0;
   for (const g of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
-    const face = faces.find(f => cover(f, g.segment)) ?? one, last = out[out.length - 1];
+    const face = faces.find(f => cover(f, g.segment)) ?? (await fromPc(g.segment)) ?? one, last = out[out.length - 1];
     if (last && last.face === face) last.s += g.segment; else out.push({ s: g.segment, at, face });
     at += g.segment.length;
   }
