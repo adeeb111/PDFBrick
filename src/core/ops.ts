@@ -149,7 +149,7 @@ async function readToMerge(o: { name: string; bytes: Uint8Array }): Promise<PDFD
   const unread = () => new OperationError(t('{name} could not be read, so nothing was merged.', { name: o.name }));
   let src: PDFDocument;
   try { src = await PDFDocument.load(o.bytes, { ignoreEncryption: true, updateMetadata: false }); } catch { throw unread(); }
-  if (src.isEncrypted) throw new OperationError(t('{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.', { name: o.name }));
+  if (src.isEncrypted) throw new OperationError(t('{name} is protected (a password, or locked against changes), so nothing was merged. Open it in PDFBrick, save a copy with Save as, and merge that copy.', { name: o.name }));
   try { src.getPageIndices(); src.getPages(); } catch { throw unread(); }
   return src;
 }

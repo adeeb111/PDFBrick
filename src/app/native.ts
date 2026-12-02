@@ -48,7 +48,7 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
       const t = ticket();
       const buf = await invoke<ArrayBuffer>('read_file', { path, ticket: t });
       out.push({ name: baseName(path), bytes: new Uint8Array(buf), path, stamp: await takeStamp(t) });
-    } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${String(e)}`, 'bad'); forgetRecent(path); } }
+    } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); forgetRecent(path); } }
   }
   return out;
 }
@@ -185,6 +185,8 @@ export const DESKTOP_SAYS = () => [
   t('PDFBrick does not open this type of file.'),
   t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.'),
   t('What would be written is not a complete file, so nothing was saved.'),
+  t('What would be written is not a complete PDF, so nothing was saved.'),
+  t('PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.'),
 ];
 
 /** A desktop error in plain words, in the chosen language when it is one of the listed sentences. */

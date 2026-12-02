@@ -72,7 +72,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     }
     /* a file no reader here takes (a web page, an SVG, a text file) that is not a PDF inside is said to be so, never called
        a damaged PDF (round 1, WEBSPACES-2) */
-    if (!/\.pdf$/i.test(f.name) && !new TextDecoder('latin1').decode(f.bytes.subarray(0, 1024)).includes('%PDF-')) {
+    if (!/\.pdf$/i.test(f.name) && !looksPdf(f.bytes)) {
       failed.add(given);
       toast(`${f.name}: ${/\.(html?|mhtml)$/i.test(f.name) ? t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.') : t('PDFBrick does not open this type of file.')}`, 'bad');
       continue;
@@ -91,7 +91,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (/\.pdf$/i.test(f.name)) {
       /* an empty file, or one that is not a PDF at all, is said to be so rather than called damaged (WEBTOOLS-4) */
       if (!f.bytes.length) { failed.add(given); toast(t('{name} could not be opened: the file is empty (0 bytes).', { name: f.name }), 'bad'); continue; }
-      if (!new TextDecoder('latin1').decode(f.bytes.subarray(0, 1024)).includes('%PDF-')) { failed.add(given); toast(t('{name} could not be opened: it is not a PDF, although its name ends in .pdf.', { name: f.name }), 'bad'); continue; }
+      if (!looksPdf(f.bytes)) { failed.add(given); toast(t('{name} could not be opened: it is not a PDF, although its name ends in .pdf.', { name: f.name }), 'bad'); continue; }
       const D = await import('../core/damage');
       if (await D.checkPdf(f.bytes) === 'damaged') {
         const bytes = f.bytes;
@@ -118,7 +118,8 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (repairedCopy) controller.get(id).savedRevisionId = null;
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
-      if (!unlocked && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
+      /* never for a file opened as a repaired or recounted copy: Save asks where, and the original is never written over (round 2, CODE-1) */
+      if (!unlocked && !repairedCopy && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
       // a file that needs a password to open is never copied in plain form to the crash copies
       if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
       drawings.load(id, await readDrawings(unlocked ?? f.bytes));
@@ -294,7 +295,7 @@ function saveFailed(e: unknown, original: boolean) {
   let m = String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim();
   const noRight = /^The folder could not be written to\b.*(access is denied|permission denied)/i.test(m);
   if (noRight) m = t("You can't save in this folder (no permission). Use Save as to put it somewhere else.");
-  else { m = t(m); if (!/[.?!。]$/.test(m)) m += '.'; }
+  else { m = t(m); if (!/[.?!。।][\u200e\u200f\u2066-\u2069]*$/.test(m)) m += '.'; }
   /* the reason and the note on the original are each whole sentences */
   return t('Not saved: {reason}', { reason: m }) + (original && !/original/i.test(m) ? ` ${t('The original file is unchanged.')}` : '');
 }
@@ -307,6 +308,9 @@ export async function savedOnToolPage(id: string, hand?: (bytes: Uint8Array) => 
   await controller.save(id, { async writeAtomic(_name, bytes, check) { await check(bytes); hand?.(bytes); } });
   if (!controller.isDirty(id) && !drawings.isDirty(id)) await removeCopy(id);
 }
+
+/** A PDF's header, anywhere in the file's start (some files have bytes before it; readers look further than 1 KB). */
+function looksPdf(b: Uint8Array): boolean { return new TextDecoder('latin1').decode(b.subarray(0, 64 * 1024)).includes('%PDF-'); }
 
 /** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
 export async function saveActive(as = false) {

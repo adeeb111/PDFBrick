@@ -1,0 +1,35 @@
+// Round 2 (CODE-3/4): an OpenDocument file cannot slip an outside link past the cleaner, and a crafted part cannot
+// make the cleaner slow.
+import { describe, it, expect } from 'vitest';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
+import { offlineOdf } from '../src/tools/convert/office-to-pdf';
+
+const odt = (content: Uint8Array) => zipSync({ mimetype: [strToU8('application/vnd.oasis.opendocument.text'), { level: 0 }], 'content.xml': content });
+const clean = async (c: string | Uint8Array) => { const b = await offlineOdf(odt(typeof c === 'string' ? strToU8(c) : c)); return strFromU8(unzipSync(b)['content.xml']); };
+const NS = 'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
+
+describe('ODF links (round 2)', () => {
+  it('a prefix in any letters, on the attribute or the element', async () => {
+    expect(await clean(`<office:document-content ${NS} xmlns:xé="http://www.w3.org/1999/xlink"><draw:image xé:href="http://evil.example/a.png"/></office:document-content>`)).not.toContain('evil.example');
+    expect(await clean(`<office:document-content ${NS} xmlns:dé="d"><dé:image xlink:href="http://evil.example/b.png"/></office:document-content>`)).not.toContain('evil.example');
+  });
+  it('xml:base and a tab inside the scheme', async () => {
+    expect(await clean(`<office:document-content ${NS}><draw:frame xml:base="http://evil.example/"><draw:image xlink:href="Pictures/e.png"/></draw:frame></office:document-content>`)).not.toContain('evil.example');
+    expect(await clean(`<office:document-content ${NS}><draw:image xlink:href="ht&#9;tp://evil.example/f.png"/></office:document-content>`)).not.toContain('evil.example');
+  });
+  it('a DTD or a UTF-16 part is not converted', async () => {
+    await expect(clean(`<!DOCTYPE x [<!ENTITY e "http://evil.example/d.png">]><office:document-content ${NS}><draw:image xlink:href="&e;"/></office:document-content>`)).rejects.toThrow();
+    const s = `<office:document-content ${NS}><draw:image xlink:href="http://evil.example/c.png"/></office:document-content>`;
+    const u16 = new Uint8Array(2 + s.length * 2); u16[0] = 0xff; u16[1] = 0xfe;
+    for (let i = 0; i < s.length; i++) u16[2 + 2 * i] = s.charCodeAt(i);
+    await expect(clean(u16)).rejects.toThrow();
+  });
+  it('keeps what is inside, text links, comments and the rest of the text as it was', async () => {
+    const x = `<?xml version="1.0"?><office:document-content ${NS}><!-- <draw:image xlink:href="http://c.example/"/> --><draw:image xlink:href="Pictures/in.png" draw:name='a>b'/><text:a xlink:href="https://keep.example/">w</text:a><x/></office:document-content>`;
+    expect(await clean(x)).toBe(x);
+  });
+  it('a long crafted part is cleaned at once', async () => {
+    const s = `<office:document-content ${NS}>` + '<a b'.repeat(80000);
+    const t0 = Date.now(); await clean(s); expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
