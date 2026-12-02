@@ -27,6 +27,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             use tauri::{Emitter, Manager};
             let files = files::file_args(argv.into_iter().skip(1));
+            files::grant_args(app, &files);
             if !files.is_empty() {
                 let _ = app.emit("open-args", files);
             }
@@ -43,7 +44,9 @@ fn main() {
         // page draws: the app shows "Opening …" instead of flashing the start screen first.
         .setup(move |app| {
             if let Some(job) = job { return cli::setup(app, job); }
-            let names: Vec<String> = files::startup_paths()
+            let started = files::startup_paths();
+            files::grant_args(app.handle(), &started);
+            let names: Vec<String> = started
                 .into_iter()
                 .filter(|a| !a.starts_with("--"))
                 .map(|p| p.rsplit(['\\', '/']).next().unwrap_or(&p).to_string())
@@ -58,7 +61,20 @@ fn main() {
                 .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done])
+        // Files dropped on the window are the person's choice: the page may read them.
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
+                use tauri::Manager;
+                files::grant(w.app_handle(), paths.iter().cloned());
+            }
+        })
+        .on_webview_event(|w, e| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
+                use tauri::Manager;
+                files::grant(w.app_handle(), paths.iter().cloned());
+            }
+        })
+        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done])
         .run(tauri::generate_context!());
     // a start that fails (most often WebView2 missing or broken) ends with a message and exit code 2, not a crash
     if let Err(e) = ran {

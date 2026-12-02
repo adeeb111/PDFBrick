@@ -1,5 +1,4 @@
 // The desktop app's file plumbing: the native open dialog (it gives paths, so Recent can reopen
-import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 // files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
 // preview none of this exists and the app falls back to the browser's file picker.
 import { toast } from './dom';
@@ -8,7 +7,6 @@ export const isTauri = () => '__TAURI_INTERNALS__' in window;
 
 export type Picked = { name: string; bytes: Uint8Array; path?: string };
 
-const OPENS = [...ALL_EXTS, ...BY_CONTENT];
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -16,8 +14,24 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   return invoke<T>(cmd, args);
 }
 
+/** The app reads only files the person chose (the open dialog, Explorer, a drop, Save as), and keeps that list.
+ *  On the first start of a version that keeps it, the files opened before (Recent, pinned tabs, the reading library)
+ *  are handed over once, so they still open; the app refuses this at any later time. */
+let imported: Promise<void> | null = null;
+function importRecent(): Promise<void> {
+  return imported ??= (async () => {
+    try {
+      const { pins } = await import('./pins');
+      const books = await import('../reader/library').then(m => m.books()).catch(() => []);
+      const paths = [...recentFiles().map(r => r.path), ...pins().map(p => p.path), ...books.map(b => b.path ?? '')].filter(Boolean);
+      await invoke('import_recent', { paths: [...new Set(paths)] });
+    } catch { /* an older app without the command, or nothing to hand over */ }
+  })();
+}
+
 /** Reads files by path. Files that are missing or unreadable are reported and skipped. */
 export async function readPaths(paths: string[]): Promise<Picked[]> {
+  await importRecent();
   const out: Picked[] = [];
   for (const path of paths) {
     try {
@@ -31,10 +45,9 @@ export async function readPaths(paths: string[]): Promise<Picked[]> {
 /** The native open dialog. Returns null outside the desktop app (use the browser picker). */
 export async function pickNative(multiple: boolean): Promise<Picked[] | null> {
   if (!isTauri()) return null;
-  const { open } = await import('@tauri-apps/plugin-dialog');
-  const chosen = await open({ multiple, filters: [{ name: 'Files PDFBrick opens', extensions: OPENS }] });
-  if (!chosen) return [];
-  return readPaths(Array.isArray(chosen) ? chosen : [chosen]);
+  // the app opens the dialog itself, so it knows these files were chosen and lets them be read
+  const chosen = await invoke<string[]>('pick_files', { multiple });
+  return chosen.length ? readPaths(chosen) : [];
 }
 
 // ---------------------------------------------------------------- saving
