@@ -2,6 +2,7 @@
 // (HTML) or a drawing. Plain text formats only here (EPUB and photos have their own files); every reader takes what the
 // format defines and leaves the rest out, and never reaches the network.
 import { parseSafeXml } from './zip';
+import { t } from '../i18n/i18n';
 
 export type Rows = string[][];
 
@@ -181,7 +182,7 @@ export function ofxRows(text: string): { rows: Rows; currency: string } {
   out.sort((a, b) => a.row[0].localeCompare(b.row[0]));
   // a file cut short inside its last transaction: that one is not in the list, and the file must say so
   const opened = (text.match(/<STMTTRN>/gi) ?? []).length;
-  if (opened > out.length || (opened && !/<\/BANKTRANLIST>/i.test(text))) throw new Error(`the file is cut short: it ends part-way through its transactions (${out.length} of them could be read). Download the statement again`);
+  if (opened > out.length || (opened && !/<\/BANKTRANLIST>/i.test(text))) throw new Error(t('the file is cut short: it ends part-way through its transactions ({n} of them could be read). Download the statement again', { n: out.length }));
   // several accounts or currencies: each row says its own, as for CAMT, and nothing is labelled with the first one's
   const accounts = new Set(out.map(x => x.acct)), currencies = [...new Set(out.map(x => x.ccy).filter(Boolean))];
   const split = accounts.size > 1 || currencies.length > 1;
@@ -470,8 +471,8 @@ export function geojson(text: string): Shape[] {
   };
   // the JSON parser's own words name positions and quote damaged bytes; the person is told what it means
   let j;
-  try { j = JSON.parse(text); } catch { throw new Error('it is not valid GeoJSON (the file may be damaged or cut short)'); }
-  if (!j || typeof j !== 'object') throw new Error('it is not valid GeoJSON (the file may be damaged or cut short)');
+  try { j = JSON.parse(text); } catch { throw new Error(t('it is not valid GeoJSON (the file may be damaged or cut short)')); }
+  if (!j || typeof j !== 'object') throw new Error(t('it is not valid GeoJSON (the file may be damaged or cut short)'));
   badPoints = 0; badShapes = 0;
   const feats: unknown[] = j.type === 'FeatureCollection' ? list(j.features) : j.type === 'Feature' ? [j] : [{ geometry: j, properties: {} }];
   for (const f of feats) {

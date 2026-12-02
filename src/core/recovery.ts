@@ -1,5 +1,6 @@
 // Crash recovery: unsaved work is copied to local storage on this PC (IndexedDB)
 // a few seconds after each change, and cleared on save or close.
+import { t } from '../i18n/i18n';
 
 /** `drawings`: the document's editable drawings and text boxes (JSON of their pages) when they had changes not yet in
  *  the PDF, so work done in Draw is kept too, and `states` its captured drawing states (JSON). `path`: where the
@@ -20,10 +21,10 @@ function db(): Promise<IDBDatabase> {
     // storage held by another PDFBrick window (an upgrade waiting) or broken must not hang the start: after 5 s the
     // copies are skipped (every caller treats a failure as "no copies") and the app goes on
     let gaveUp = false;
-    const late = setTimeout(() => { gaveUp = true; reject(new Error('crash copies are not reachable now')); }, 5000);
+    const late = setTimeout(() => { gaveUp = true; reject(new Error(t('crash copies are not reachable now'))); }, 5000);
     r.onsuccess = () => { clearTimeout(late); if (gaveUp) r.result.close(); else resolve(r.result); };
     r.onerror = () => { clearTimeout(late); reject(r.error); };
-    r.onblocked = () => { clearTimeout(late); reject(new Error('crash copies are held by another PDFBrick window')); };
+    r.onblocked = () => { clearTimeout(late); reject(new Error(t('crash copies are held by another PDFBrick window'))); };
   });
 }
 

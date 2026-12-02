@@ -1,6 +1,7 @@
 // Word-like formatting commands for the focused text box: fonts, paragraphs, styles, tables.
 // Uses the browser's editing commands where they match Word, and direct DOM edits where not.
 import { cssStack } from './fonts';
+import { t } from '../i18n/i18n';
 
 export const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 
@@ -122,6 +123,16 @@ export const STYLES: StyleDef[] = [
   { id: 'intense', label: 'Intense Quote', tag: 'p', css: `font-size:11px;line-height:1.15;margin:18px 43px;padding:10px 0;font-style:italic;text-align:center;color:${H};border-top:1px solid ${H};border-bottom:1px solid ${H}`, preview: `font-size:13px;font-style:italic;color:${H}` },
   { id: 'code', label: 'Code', tag: 'p', css: `font-size:10px;line-height:1.3;margin:0 0 8px;padding:4px 6px;background-color:#F3F4F6;white-space:pre-wrap;font-family:${cssStack('Noto Sans Mono')}`, preview: 'font-size:12px;font-family:"Noto Sans Mono",monospace' },
 ];
+
+/** A style's or table style's name as shown in the chosen language. The label itself stays Word's English name: it is
+ *  the style name written into a saved .docx, which Word looks up by that name. */
+const SHOWN: Record<string, () => string> = {
+  Normal: () => t('Normal'), 'No Spacing': () => t('No Spacing'), Title: () => t('Title'), Subtitle: () => t('Subtitle'),
+  'Heading 1': () => t('Heading 1'), 'Heading 2': () => t('Heading 2'), 'Heading 3': () => t('Heading 3'), Quote: () => t('Quote'),
+  'Intense Quote': () => t('Intense Quote'), Code: () => t('Code'), 'Table Grid': () => t('Table Grid'), Plain: () => t('Plain'),
+  'Grid Light': () => t('Grid Light'), Blue: () => t('Blue'), Green: () => t('Green'), Orange: () => t('Orange'), Dark: () => t('Dark'),
+};
+export const styleName = (label: string) => SHOWN[label]?.() ?? label;
 
 export function applyStyle(b: HTMLElement, id: string) {
   const def = STYLES.find(s => s.id === id) ?? STYLES[0];

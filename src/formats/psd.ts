@@ -1,6 +1,7 @@
 // Photoshop (.psd, .psb): the flattened picture Photoshop keeps at the end of the file (when "Maximize compatibility"
 // was on, which is the default), and the names of the layers. Layers themselves are not drawn one by one.
 // 8 and 16 bits per channel; RGB, greyscale and CMYK. Read only.
+import { t } from '../i18n/i18n';
 
 export interface Psd { w: number; h: number; mode: string; depth: number; layers: string[]; rgba: Uint8ClampedArray | null; why: string }
 const MODES: Record<number, string> = { 0: 'Bitmap', 1: 'Greyscale', 2: 'Indexed', 3: 'RGB', 4: 'CMYK', 7: 'Multichannel', 8: 'Duotone', 9: 'Lab' };
@@ -8,9 +9,9 @@ export const MAX_PIXELS = 100_000_000;
 
 export function readPsd(b: Uint8Array): Psd {
   const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b.length < 26 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== '8BPS') throw new Error('not a Photoshop file');
+  if (b.length < 26 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== '8BPS') throw new Error(t('not a Photoshop file'));
   const ver = d.getUint16(4), big = ver === 2;
-  if (ver !== 1 && ver !== 2) throw new Error('a Photoshop version this does not read');
+  if (ver !== 1 && ver !== 2) throw new Error(t('a Photoshop version this does not read'));
   const ch = d.getUint16(12), h = d.getUint32(14), w = d.getUint32(18), depth = d.getUint16(22), mode = d.getUint16(24);
   let at = 26;
   const u32 = () => { const v = d.getUint32(at); at += 4; return v; };
@@ -47,14 +48,14 @@ export function readPsd(b: Uint8Array): Psd {
   } catch { /* names are a nicety: the picture is still read */ }
   at = lmEnd;
   const info = { w, h, mode: MODES[mode] ?? `mode ${mode}`, depth, layers: layers.reverse() };   /* top layer first */
-  if (w * h > MAX_PIXELS) return { ...info, rgba: null, why: `The picture is too big to show here (${w} × ${h}).` };
-  if (![8, 16].includes(depth) || ![1, 3, 4].includes(mode)) return { ...info, rgba: null, why: `${info.mode} at ${depth} bits is not shown here; the layer names are listed.` };
+  if (w * h > MAX_PIXELS) return { ...info, rgba: null, why: t('The picture is too big to show here ({w} × {h}).', { w, h }) };
+  if (![8, 16].includes(depth) || ![1, 3, 4].includes(mode)) return { ...info, rgba: null, why: t('{mode} at {depth} bits is not shown here; the layer names are listed.', { mode: info.mode, depth }) };
   const comp = d.getUint16(at); at += 2;
   const bpc = depth / 8, plane = w * h, chans: Uint8Array[] = [];
   const use = Math.min(ch, mode === 3 ? 3 : mode === 4 ? 4 : 1);
   if (comp === 0) {
     // a file cut short inside the picture is damage, not black rows
-    if (at + use * plane * bpc > b.length) throw new Error('the file is cut short inside its picture');
+    if (at + use * plane * bpc > b.length) throw new Error(t('the file is cut short inside its picture'));
     for (let c = 0; c < use; c++) { const p = new Uint8Array(plane); for (let i = 0; i < plane; i++) p[i] = b[at + (c * plane + i) * bpc]; chans.push(p); }
   } else if (comp === 1) {
     // PackBits, one line at a time, with a table of each line's packed length first
@@ -64,15 +65,15 @@ export function readPsd(b: Uint8Array): Psd {
       const p = new Uint8Array(plane * bpc);
       for (let y = 0; y < h; y++) {
         let o = (y * w) * bpc; const end = at + counts[c * h + y];
-        if (end > b.length) throw new Error('the file is cut short inside its picture');
+        if (end > b.length) throw new Error(t('the file is cut short inside its picture'));
         while (at < end) { const n = (b[at] << 24) >> 24; at++;
-          if (o + (n >= 0 ? n + 1 : 1 - n) > (y + 1) * w * bpc) throw new Error('the picture data is damaged');
+          if (o + (n >= 0 ? n + 1 : 1 - n) > (y + 1) * w * bpc) throw new Error(t('the picture data is damaged'));
           if (n >= 0) { p.set(b.subarray(at, at + n + 1), o); o += n + 1; at += n + 1; }
           else if (n !== -128) { p.fill(b[at], o, o + 1 - n); o += 1 - n; at++; } }
       }
       chans.push(bpc === 1 ? p : p.filter((_, i) => i % 2 === 0));
     }
-  } else return { ...info, rgba: null, why: 'The picture is stored in a compressed form this does not read; the layer names are listed.' };
+  } else return { ...info, rgba: null, why: t('The picture is stored in a compressed form this does not read; the layer names are listed.') };
   const rgba = new Uint8ClampedArray(plane * 4);
   for (let i = 0; i < plane; i++) {
     let r: number, g: number, bl: number;

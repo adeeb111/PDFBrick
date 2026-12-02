@@ -7,6 +7,7 @@ import { extractFrom } from './ops';
 import { readyToPlace, embedShown, drawShown, placeLinks } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
 import { displayMatrix } from '../draw/pdf';
+import { t } from '../i18n/i18n';
 
 /** pdf-lib cannot embed a page with no content (an empty page); such pages get an empty content stream first. */
 export function fillEmpty(d: PDFDocument) {
@@ -19,7 +20,7 @@ export const PAPER: Record<string, [number, number]> = { a4: [595.28, 841.89], l
 /** A paper size by name; a name that is not one of them is an error, not a quiet A4. */
 function paperSize(name: string): [number, number] {
   const p = PAPER[name];
-  if (!p) throw new OperationError(`${name || 'That paper'} is not a paper size here; use A4, Letter, Legal, A3 or A5.`);
+  if (!p) throw new OperationError(name ? t('{name} is not a paper size here; use A4, Letter, Legal, A3 or A5.', { name }) : t('That paper is not a paper size here; use A4, Letter, Legal, A3 or A5.'));
   return p;
 }
 
@@ -61,7 +62,7 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }));
   const out = await PDFDocument.create(), pages = await embedShown(out, src.getPages());
   const [a, b] = paperSize(paper);
-  if (!Number.isFinite(margin) || margin < 0 || margin * 2 >= Math.min(a, b) - 36) throw new OperationError('That margin leaves no room for the page.');
+  if (!Number.isFinite(margin) || margin < 0 || margin * 2 >= Math.min(a, b) - 36) throw new OperationError(t('That margin leaves no room for the page.'));
   const placed: [PDFPage, number, number, number][] = [];
   for (const ep of pages) {
     const land = ep.w > ep.h, W = land ? b : a, H = land ? a : b;
@@ -74,7 +75,7 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   writeOutline(out, moveOutline(readOutline(src), k => k, false));
   const labels = readLabels(src);
   if (labels) writeLabels(out, labels);
-  const t = src.getTitle(); if (t) out.setTitle(t);
+  const title = src.getTitle(); if (title) out.setTitle(title);
   return out.save();
 }
 
@@ -84,7 +85,7 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const o = fillEmpty(await PDFDocument.load(over, { updateMetadata: false, ignoreEncryption: true }));
   // an overlay with no pages would change nothing but still be a new Undo step
-  if (!o.getPageCount()) throw new OperationError('The overlay PDF has no pages, so there is nothing to put on the pages.');
+  if (!o.getPageCount()) throw new OperationError(t('The overlay PDF has no pages, so there is nothing to put on the pages.'));
   const emb = await doc.embedPages(o.getPages());
   if (opt.matchPages) opt.skipped?.(Math.max(0, doc.getPageCount() - emb.length));
   doc.getPages().forEach((p, i) => {
@@ -153,8 +154,8 @@ export type Spot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | '
 export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png' | 'jpg', opt: { pages: number[]; spot: Spot; widthShare: number; opacity: number; margin: number; rotate?: number }): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const pages = [...new Set(opt.pages)].filter(i => Number.isInteger(i) && i >= 0 && i < doc.getPageCount());
-  if (!pages.length) throw new OperationError('None of those pages are in this file.');
-  if (!(opt.widthShare > 0 && opt.widthShare <= 1)) throw new OperationError('The picture width must be more than 0% and at most 100% of the page.');
+  if (!pages.length) throw new OperationError(t('None of those pages are in this file.'));
+  if (!(opt.widthShare > 0 && opt.widthShare <= 1)) throw new OperationError(t('The picture width must be more than 0% and at most 100% of the page.'));
   opt = { ...opt, margin: Math.max(0, Number.isFinite(opt.margin) ? opt.margin : 0) };
   const pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(img);
   for (const i of pages) {
@@ -200,7 +201,7 @@ export async function splitAt(bytes: Uint8Array, separators: Set<number>): Promi
   for (let i = 0; i < src.getPageCount(); i++) { if (separators.has(i)) groups.push([]); else groups[groups.length - 1].push(i); }
   const out: Uint8Array[] = [];
   for (const g of groups.filter(x => x.length)) out.push(await extractFrom(src, g));
-  if (!out.length) throw new OperationError('Every page is a separator, so there is nothing to split into files.');
+  if (!out.length) throw new OperationError(t('Every page is a separator, so there is nothing to split into files.'));
   return out;
 }
 
@@ -234,7 +235,7 @@ export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBack
 
 /** Each page cut into pieces (a scanned two-page spread into two pages): across, then down. */
 export async function divide(bytes: Uint8Array, cols: number, rows: number): Promise<Uint8Array> {
-  if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols * rows > 100) throw new OperationError('Columns and rows must be whole numbers from 1, at most 100 pieces a page.');
+  if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols * rows > 100) throw new OperationError(t('Columns and rows must be whole numbers from 1, at most 100 pieces a page.'));
   const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
   // all pages are copied in one go, so fonts and pictures they share are copied once, not once per page
   const all = await out.copyPages(src, src.getPageIndices());
@@ -288,7 +289,7 @@ export async function combineToOne(bytes: Uint8Array, gap = 12, shrunk?: (scale:
   const W0 = Math.max(...pages.map(p => p.w)), H0 = pages.reduce((n, p) => n + p.h, 0) + gap * (pages.length - 1);
   const k = Math.min(1, 14400 / H0, 14400 / W0);
   // below a quarter of their size the pages could not be read any more
-  if (k < 0.25) throw new OperationError(`${pages.length} pages would have to shrink to ${Math.round(k * 100)}% to fit on one page (PDF pages can be at most 508 cm long). Extract fewer pages first`);
+  if (k < 0.25) throw new OperationError(t('{n} pages would have to shrink to {pct}% to fit on one page (PDF pages can be at most 508 cm long). Extract fewer pages first', { n: pages.length, pct: Math.round(k * 100) }));
   if (k < 1) shrunk?.(k);
   const W = W0 * k, H = Math.min(14400, H0 * k);
   const page = out.addPage([W, H]);
@@ -300,14 +301,14 @@ export async function combineToOne(bytes: Uint8Array, gap = 12, shrunk?: (scale:
 /** One page printed large across several sheets, with a little overlap to tape them together. */
 export async function poster(bytes: Uint8Array, index: number, paper: string, across: number, overlap = 18): Promise<Uint8Array> {
   const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false })), out = await PDFDocument.create();
-  if (!Number.isInteger(across) || across < 1 || across > 20) throw new OperationError('Sheets across must be a whole number from 1 to 20.');
-  if (!Number.isInteger(index) || index < 0 || index >= src.getPageCount()) throw new OperationError('That page is not in this file.');
+  if (!Number.isInteger(across) || across < 1 || across > 20) throw new OperationError(t('Sheets across must be a whole number from 1 to 20.'));
+  if (!Number.isInteger(index) || index < 0 || index >= src.getPageCount()) throw new OperationError(t('That page is not in this file.'));
   const [ep] = await embedShown(out, [src.getPage(index)]);
   const [W, H] = paperSize(paper), land = ep.w > ep.h, [pw, ph] = land ? [H, W] : [W, H];
-  if (!Number.isFinite(overlap) || overlap < 0 || overlap >= Math.min(pw, ph) / 2) throw new OperationError('The overlap must be less than half the paper.');
+  if (!Number.isFinite(overlap) || overlap < 0 || overlap >= Math.min(pw, ph) / 2) throw new OperationError(t('The overlap must be less than half the paper.'));
   const sc = (across * (pw - overlap) + overlap) / ep.w, total = ep.h * sc, down = Math.max(1, Math.ceil((total - overlap) / (ph - overlap)));
   // a very tall page at many sheets across would need thousands of sheets: that is refused, not made
-  if (down * across > 400) throw new OperationError(`That would take ${down * across} sheets (${across} across, ${down} down); at most 400. Use fewer sheets across.`);
+  if (down * across > 400) throw new OperationError(t('That would take {n} sheets ({across} across, {down} down); at most 400. Use fewer sheets across.', { n: down * across, across, down }));
   for (let r = 0; r < down; r++) for (let c = 0; c < across; c++) {
     const sheet = out.addPage([pw, ph]);
     drawShown(sheet, ep, -c * (pw - overlap), ph - total + r * (ph - overlap), sc);

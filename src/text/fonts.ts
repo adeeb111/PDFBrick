@@ -3,6 +3,7 @@
 // see is what is saved. Only the characters used are embedded (subsets).
 import 'regenerator-runtime/runtime.js'; /* fontkit's Indic shaper needs it */
 import fontkit from '@pdf-lib/fontkit';
+import { t } from '../i18n/i18n';
 
 /** scripts: for an installed font, the scripts PDFBrick has no font for that it can write (fonts.ts SCRIPT_RANGES) */
 export interface Face { family: string; bold: boolean; italic: boolean; source: 'bundled' | 'system'; url?: string; path?: string; index?: number; scripts?: number }
@@ -17,8 +18,10 @@ const BUNDLED: Face[] = [
   B('Noto Sans Arabic', 'NotoSansArabic_400Regular'), B('Noto Sans Arabic', 'NotoSansArabic_700Bold', true),
   B('Noto Sans Devanagari', 'NotoSansDevanagari_400Regular'), B('Noto Sans Devanagari', 'NotoSansDevanagari_700Bold', true),
 ];
+/** What each bundled font is for, shown under its name in the font menu (in the chosen language when read; the
+ *  languages' own names stay in their own script). */
 export const BUNDLED_NOTES: Record<string, string> = {
-  'Noto Sans': 'Latin, Greek, Cyrillic', 'Noto Serif': 'Latin, Greek, Cyrillic', 'Noto Sans Mono': 'Code and command output',
+  get 'Noto Sans'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Serif'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Sans Mono'() { return t('Code and command output'); },
   'Noto Sans Bengali': 'বাংলা', 'Noto Sans Arabic': 'العربية', 'Noto Sans Devanagari': 'हिन्दी',
 };
 /** The browser and the PDF both fall back through this list for characters a font lacks. */

@@ -4,6 +4,7 @@
 // Renderers (PDFium) and tools (pdf-lib, workers) never write state directly.
 
 import { PDFDocument } from 'pdf-lib';
+import { t } from '../i18n/i18n';
 
 export interface Operation {
   /** Short machine name, e.g. "rotate". */
@@ -69,17 +70,17 @@ export class OperationError extends Error {}
  *  described as their file (the other wording is for a tool's result), with the parser's own detail kept to the
  *  console. */
 export async function validatePdf(bytes: Uint8Array, opening = false): Promise<number> {
-  if (bytes.byteLength < 8) throw new OperationError(opening ? (bytes.byteLength ? 'the PDF is damaged or cut short.' : 'the file is empty.') : 'The result is empty.');
+  if (bytes.byteLength < 8) throw new OperationError(opening ? (bytes.byteLength ? t('the PDF is damaged or cut short.') : t('the file is empty.')) : t('The result is empty.'));
   let doc: PDFDocument;
   try {
     doc = await PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false });
   } catch (e) {
-    if (!opening) throw new OperationError(`The result is not a readable PDF (${(e as Error).message}).`);
+    if (!opening) throw new OperationError(t('The result is not a readable PDF ({why}).', { why: (e as Error).message }));
     console.warn('[PDFBrick open]', e);
-    throw new OperationError(/encrypt/i.test((e as Error).message) ? 'it is locked with a password PDFBrick could not use.' : 'the PDF is damaged or cut short.');
+    throw new OperationError(/encrypt/i.test((e as Error).message) ? t('it is locked with a password PDFBrick could not use.') : t('the PDF is damaged or cut short.'));
   }
   const n = doc.getPageCount();
-  if (n < 1) throw new OperationError(opening ? 'the PDF has no pages (it may be damaged).' : 'The result has no pages.');
+  if (n < 1) throw new OperationError(opening ? t('the PDF has no pages (it may be damaged).') : t('The result has no pages.'));
   return n;
 }
 
@@ -92,8 +93,8 @@ function sameBytes(a: Uint8Array, b: Uint8Array) {
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new OperationError(`${what} took longer than ${Math.round(ms / 1000)} s and was abandoned; the file is unchanged.`)), ms);
-    p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+    const timer = setTimeout(() => reject(new OperationError(t('{what} took longer than {n} s and was abandoned; the file is unchanged.', { what, n: Math.round(ms / 1000) }))), ms);
+    p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
   });
 }
 
@@ -130,7 +131,7 @@ export class DocumentController {
 
   get(docId: string): OpenDocument {
     const d = this.docs.get(docId);
-    if (!d) throw new OperationError('That document is no longer open.');
+    if (!d) throw new OperationError(t('That document is no longer open.'));
     return d;
   }
 
@@ -146,11 +147,11 @@ export class DocumentController {
 
   async open(name: string, bytes: Uint8Array, fromDisk = true): Promise<string> {
     // one limit wherever a file comes from (picker, recovery, project, terminal): larger ones would not fit in memory
-    if (bytes.byteLength > MAX_OPEN_BYTES) throw new OperationError(`${name} is larger than ${Math.round(MAX_OPEN_BYTES / 1048576)} MB, more than PDFBrick can open.`);
+    if (bytes.byteLength > MAX_OPEN_BYTES) throw new OperationError(t('{name} is larger than {mb} MB, more than PDFBrick can open.', { name, mb: Math.round(MAX_OPEN_BYTES / 1048576) }));
     const copy = bytes.slice();
     const pageCount = await validatePdf(copy, fromDisk);
     const id = `doc${this.nextDoc++}`;
-    const rev: Revision = { id: this.nextRev++, label: 'Opened', at: Date.now(), bytes: copy, pageCount };
+    const rev: Revision = { id: this.nextRev++, label: t('Opened'), at: Date.now(), bytes: copy, pageCount };
     this.docs.set(id, { id, name, revisions: [rev], cursor: 0, savedRevisionId: fromDisk ? rev.id : null });
     this.emit({ type: 'opened', docId: id });
     return id;
@@ -165,7 +166,7 @@ export class DocumentController {
   /** Runs an operation on a copy, validates it, then commits it as one undo step. */
   async apply(docId: string, op: Operation): Promise<Revision> {
     const d = this.get(docId);
-    if (this.busy.has(docId)) throw new OperationError('Another change to this document is still running.');
+    if (this.busy.has(docId)) throw new OperationError(t('Another change to this document is still running.'));
     this.busy.add(docId);
     try {
       const base = d.revisions[d.cursor];
@@ -174,10 +175,10 @@ export class DocumentController {
       // thrown away, since it works on its own copy of the bytes
       const { out, pageCount } = await withTimeout(op.run(base.bytes.slice()).then(async out => ({ out, pageCount: await validatePdf(out) })), this.limits.operationTimeoutMs, op.label);
       // The document may have been closed while the operation ran.
-      if (!this.docs.has(docId)) throw new OperationError('The document was closed before the change finished.');
+      if (!this.docs.has(docId)) throw new OperationError(t('The document was closed before the change finished.'));
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the
       // one it started from
-      if (d.revisions[d.cursor] !== base) throw new OperationError('The document changed while this was running, so it was not applied.');
+      if (d.revisions[d.cursor] !== base) throw new OperationError(t('The document changed while this was running, so it was not applied.'));
       // a change that changes nothing (a page moved up when it is already first, a file already compact, no margins
       // to trim) is no undo step and leaves the file saved
       if (sameBytes(out, base.bytes)) return base;
@@ -223,7 +224,7 @@ export class DocumentController {
   restore(docId: string, revisionId: number) {
     const d = this.get(docId);
     const i = d.revisions.findIndex(r => r.id === revisionId);
-    if (i < 0) throw new OperationError('That version is no longer kept.');
+    if (i < 0) throw new OperationError(t('That version is no longer kept.'));
     if (this.busy.has(docId)) return false;
     d.cursor = i;
     this.emit({ type: 'changed', docId });
@@ -282,7 +283,7 @@ export class MemoryWriter implements AtomicWriter {
   failNext = false;
   async writeAtomic(name: string, bytes: Uint8Array, check: (b: Uint8Array) => Promise<unknown>) {
     const temp = bytes.slice();
-    if (this.failNext) { this.failNext = false; throw new OperationError('Disk is full.'); }
+    if (this.failNext) { this.failNext = false; throw new OperationError(t('Disk is full.')); }
     await check(temp);
     this.files.set(name, temp);
   }

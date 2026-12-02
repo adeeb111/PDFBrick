@@ -1,6 +1,7 @@
 // Readers for HAR network logs, GraphML and GEXF graphs, OPML outlines, GEDCOM family trees and CAMT.053 bank
 // statements. All of them take text and give back plain data, with no page, so they run in the reader worker.
 import { parseXml, find, kids, all, text, type El } from './xmlite';
+import { t } from '../i18n/i18n';
 
 // ---------------------------------------------------------------- HAR
 export interface HarEntry { n: number; start: number; method: string; status: number; type: string; host: string; path: string; /** bytes sent over the network; 0 is a real 0 (from the cache), -1 not known */ size: number; total: number; blocked: number; dns: number; connect: number; tls: number; send: number; wait: number; receive: number; ip: string; proto: string }
@@ -10,9 +11,9 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 
 
 export function readHar(src: string): Har {
   let j: { log?: { entries?: unknown[]; pages?: { title?: string }[]; creator?: { name?: string; version?: string } } };
-  try { j = JSON.parse(src); } catch { throw new Error('it is not valid JSON (a HAR file is JSON)'); }
+  try { j = JSON.parse(src); } catch { throw new Error(t('it is not valid JSON (a HAR file is JSON)')); }
   const log = j?.log;
-  if (!log || !Array.isArray(log.entries)) throw new Error('it has no log of requests in it');
+  if (!log || !Array.isArray(log.entries)) throw new Error(t('it has no log of requests in it'));
   const raw = log.entries as Record<string, any>[];
   // the earliest start of the whole log, not only of the entries shown
   let t0 = Infinity; for (const e of raw) { const t = Date.parse(e?.startedDateTime); if (t < t0) t0 = t; }
@@ -21,10 +22,10 @@ export function readHar(src: string): Har {
   for (const e of raw.slice(0, HAR_MAX)) {
     if (!e || typeof e !== 'object') continue;
     let u: URL | null = null; try { u = new URL(String(e.request?.url ?? '')); } catch { /* keep the raw text */ }
-    const t = e.timings ?? {};
-    if (e.request?.headers?.length || e.response?.headers?.length) dropped.add('headers (cookies and sign-in tokens are never copied)');
-    if (e.response?.content?.text) dropped.add('response bodies');
-    if (e.request?.postData) dropped.add('request bodies (form data)');
+    const tm = e.timings ?? {};
+    if (e.request?.headers?.length || e.response?.headers?.length) dropped.add(t('headers (cookies and sign-in tokens are never copied)'));
+    if (e.response?.content?.text) dropped.add(t('response bodies'));
+    if (e.request?.postData) dropped.add(t('request bodies (form data)'));
     entries.push({
       n: entries.length + 1, start: Number.isFinite(t0) ? Math.max(0, Date.parse(e.startedDateTime) - t0) || 0 : 0,
       method: String(e.request?.method ?? '').slice(0, 10), status: Number(e.response?.status) || 0,
@@ -33,12 +34,12 @@ export function readHar(src: string): Har {
       // bodySize is what came over the wire (0 when it came from the cache); content.size is the unpacked size, a
       // different thing, used only when the transfer size was not recorded (-1 or missing)
       size: typeof e.response?.bodySize === 'number' && e.response.bodySize >= 0 ? e.response.bodySize : typeof e.response?.content?.size === 'number' && e.response.content.size >= 0 ? e.response.content.size : -1, total: num(e.time),
-      blocked: num(t.blocked), dns: num(t.dns), connect: num(t.connect), tls: num(t.ssl), send: num(t.send), wait: num(t.wait), receive: num(t.receive),
+      blocked: num(tm.blocked), dns: num(tm.dns), connect: num(tm.connect), tls: num(tm.ssl), send: num(tm.send), wait: num(tm.wait), receive: num(tm.receive),
       ip: String(e.serverIPAddress ?? '').slice(0, 45), proto: String(e.response?.httpVersion ?? '').slice(0, 12),
     });
   }
   // query strings can carry tokens: only "?…" is kept, never the values
-  if (raw.some(e => String(e?.request?.url ?? '').includes('?'))) dropped.add('query strings of addresses (they can hold tokens)');
+  if (raw.some(e => String(e?.request?.url ?? '').includes('?'))) dropped.add(t('query strings of addresses (they can hold tokens)'));
   return { entries, total: raw.length, pages: (log.pages ?? []).map(p => String(p?.title ?? '')).filter(Boolean).slice(0, 20), creator: [log.creator?.name, log.creator?.version].filter(Boolean).join(' '), dropped: [...dropped] };
 }
 export function harRows(h: Har): string[][] {
@@ -55,7 +56,7 @@ export const GRAPH_MAX = 3000;
 
 export function readGraph(src: string): Graph {
   const doc = parseXml(src), top = doc.kids[0];
-  if (!top || !/^(graphml|gexf)$/i.test(top.name)) throw new Error('it is not a GraphML or GEXF graph');
+  if (!top || !/^(graphml|gexf)$/i.test(top.name)) throw new Error(t('it is not a GraphML or GEXF graph'));
   const g = top.name.toLowerCase() === 'gexf' ? gexf(top) : graphml(top);
   // a file cut short opens what was read, and says where it ends (as CAMT does)
   if (doc.unclosed?.length) g.cut = doc.unclosed[doc.unclosed.length - 1];
@@ -67,7 +68,7 @@ function graphml(top: El): Graph {
   const defaults = (forWhat: string) => { const d: Record<string, string> = {}; for (const k of kids(top, 'key')) { const v = text(find(k, 'default')); if (v && (k.attrs.for ?? 'all') !== (forWhat === 'node' ? 'edge' : 'node')) d[keys.get(k.attrs.id) ?? k.attrs.id] = v; } return d; };
   const nodeDef = defaults('node'), edgeDef = defaults('edge');
   // every top-level graph is read (a file may hold several); nested graphs inside nodes come along with all()
-  const graphs = kids(top, 'graph'); if (!graphs.length) throw new Error('no graph in it');
+  const graphs = kids(top, 'graph'); if (!graphs.length) throw new Error(t('no graph in it'));
   const g: El = { name: 'graph', attrs: graphs[0].attrs, kids: graphs.flatMap(x => x.kids), text: '' };
   const data = (e: El, def: Record<string, string>) => { const d: Record<string, string> = { ...def }; for (const k of kids(e, 'data')) d[keys.get(k.attrs.key) ?? k.attrs.key] = text(k) || text(find(k, 'ShapeNode/NodeLabel')) || all(k, 'NodeLabel').map(x => text(x)).join(' '); return d; };
   // several graphs in one file are drawn together. GraphML ids are meant to be unique in the whole file (edges may
@@ -89,7 +90,7 @@ function graphml(top: El): Graph {
   return { nodes, edges, directed: g.attrs.edgedefault !== 'undirected', kind: 'GraphML', more: graphs.length > 1 ? graphs.length - 1 : undefined, totalNodes, totalEdges };
 }
 function gexf(top: El): Graph {
-  const g = find(top, 'graph'); if (!g) throw new Error('no graph in it');
+  const g = find(top, 'graph'); if (!g) throw new Error(t('no graph in it'));
   const attrs = new Map(all(g, 'attribute').map(a => [a.attrs.id, (a.attrs.title ?? '').toLowerCase()]));
   const nodes = all(g, 'node', [], GRAPH_MAX + 1).map(n => {
     const pos = find(n, 'position'), vals = all(n, 'attvalue');
@@ -106,7 +107,7 @@ export interface Outline { text: string; note: string; url: string; /** a subscr
 export const OPML_DEPTH = 150;
 export function readOpml(src: string): { title: string; items: Outline[]; count: number; cut: number; /** the file is cut short inside this element */ unclosed?: string } {
   const doc = parseXml(src), top = doc.kids.find(k => k.name.toLowerCase() === 'opml');
-  if (!top) throw new Error('it is not an OPML outline');
+  if (!top) throw new Error(t('it is not an OPML outline'));
   let count = 0, cut = 0;
   const under = (e: El): number => kids(e, 'outline').reduce((a, o) => a + 1 + under(o), 0);
   const walk = (e: El, depth: number): Outline[] => (depth >= OPML_DEPTH ? (cut += under(e), []) : kids(e, 'outline').map(o => {
@@ -116,7 +117,7 @@ export function readOpml(src: string): { title: string; items: Outline[]; count:
     return { text: (o.attrs.text || o.attrs.title || '').slice(0, 2000), note: (o.attrs._note || o.attrs.note || '').slice(0, 10000), url: feed || site, ...(feed && site && site !== feed ? { site } : {}), kids: walk(o, depth + 1) };
   }));
   const items = walk(find(top, 'body') ?? top, 0);
-  if (!count) throw new Error('the outline is empty');
+  if (!count) throw new Error(t('the outline is empty'));
   return { title: text(top, 'head/title') || 'Outline', items, count, cut, ...(doc.unclosed?.length ? { unclosed: doc.unclosed[doc.unclosed.length - 1] } : {}) };
 }
 
@@ -127,15 +128,15 @@ export function readGedcom(src: string): { people: Person[]; families: Family[];
   const people = new Map<string, Person>(), families = new Map<string, Family>();
   let cur: Person | Family | null = null, l1 = '', source = '', named = false;
   const lines = src.replace(/^﻿/, '').split(/\r\n?|\n/);
-  if (!/^\s*0\s+HEAD/i.test(lines.find(l => l.trim()) ?? '')) throw new Error('it is not a GEDCOM file (it should start with 0 HEAD)');
+  if (!/^\s*0\s+HEAD/i.test(lines.find(l => l.trim()) ?? '')) throw new Error(t('it is not a GEDCOM file (it should start with 0 HEAD)'));
   for (const line of lines) {
     const m = /^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?:\s(.*))?$/.exec(line); if (!m) continue;
     const lvl = Number(m[1]), xref = m[2], tag = m[3].toUpperCase(), val = (m[4] ?? '').trim();
     if (lvl === 0) {
       cur = null; l1 = '';
       if (tag === 'INDI' && xref) { cur = { id: xref, name: '', sex: '', born: '', place: '', died: '', famc: [], fams: [] }; people.set(xref, cur); }
-      else if (tag === 'FAM' && xref) { if (families.size >= 100_000) throw new Error('it holds more than 100,000 families, more than this opens'); cur = { id: xref, husb: '', wife: '', kids: [], married: '' }; families.set(xref, cur); }
-      if (people.size > 100_000) throw new Error('it has more than 100,000 people, too many to open here');
+      else if (tag === 'FAM' && xref) { if (families.size >= 100_000) throw new Error(t('it holds more than 100,000 families, more than this opens')); cur = { id: xref, husb: '', wife: '', kids: [], married: '' }; families.set(xref, cur); }
+      if (people.size > 100_000) throw new Error(t('it has more than 100,000 people, too many to open here'));
       continue;
     }
     if (lvl === 1) { l1 = tag; if (tag === 'NAME') named = false; }
@@ -159,7 +160,7 @@ export function readGedcom(src: string): { people: Person[]; families: Family[];
       else if (lvl === 2 && tag === 'DATE' && l1 === 'MARR') cur.married = val;
     }
   }
-  if (!people.size) throw new Error('no people in it');
+  if (!people.size) throw new Error(t('no people in it'));
   // every GEDCOM file ends with a 0 TRLR line: without it the file is cut short, and people after the cut are missing
   const cut = !lines.some(l => /^\s*0\s+TRLR\b/i.test(l));
   return { people: [...people.values()], families: [...families.values()], source, ...(cut ? { cut } : {}) };
@@ -183,9 +184,9 @@ export interface Camt { rows: string[][]; /** '' when the entries are in more th
 export function readCamt(src: string): Camt {
   const doc = parseXml(src), top = doc.kids[0];
   // a statement cut short would look complete with whatever entries came before the cut: it is refused
-  if (doc.unclosed?.length) throw new Error(`the file is cut short (it ends inside <${doc.unclosed[doc.unclosed.length - 1]}>), so entries may be missing`);
+  if (doc.unclosed?.length) throw new Error(t('the file is cut short (it ends inside <{tag}>), so entries may be missing', { tag: doc.unclosed[doc.unclosed.length - 1] }));
   const stmts = top ? all(top, 'Stmt') : [];
-  if (!top || top.name !== 'Document' || !stmts.length) throw new Error(top && all(top, 'Rpt').length ? 'it is a CAMT.052 intraday report, not a statement; only CAMT.053 statements are read' : 'it is not a CAMT.053 bank statement');
+  if (!top || top.name !== 'Document' || !stmts.length) throw new Error(top && all(top, 'Rpt').length ? t('it is a CAMT.052 intraday report, not a statement; only CAMT.053 statements are read') : t('it is not a CAMT.053 bank statement'));
   let opening: number | null = null, closing: number | null = null, booked = 0, pending = 0, info = 0, noAmount = 0, from = '', to = '';
   // the account number is shown by its last four characters only
   const last4 = (s: El) => { const id = text(s, 'Acct/Id/IBAN') || text(s, 'Acct/Id/Othr/Id'); return id ? `…${id.replace(/\s/g, '').slice(-4)}` : ''; };
@@ -222,7 +223,7 @@ export function readCamt(src: string): Camt {
       const what = [remit, text(n, 'AddtlNtryInf')].filter(Boolean).join(' · ') || party || text(n, 'BkTxCd/Prtry/Cd');
       entries.push({ row: [text(n, 'BookgDt/Dt') || text(n, 'BookgDt/DtTm').slice(0, 10), what.slice(0, 500), a, text(n, 'ValDt/Dt') || text(n, 'ValDt/DtTm').slice(0, 10), party, text(n, 'AcctSvcrRef') || text(tx, 'Refs/EndToEndId')], acct, ccy: find(n, 'Amt')?.attrs.Ccy || sCcy });
       booked++;
-      if (booked > 200_000) throw new Error('it has more than 200,000 entries, too many to open here');
+      if (booked > 200_000) throw new Error(t('it has more than 200,000 entries, too many to open here'));
     }
   }
   const currencies = [...new Set(entries.map(e => e.ccy).concat(stmts.map(s => text(s, 'Acct/Ccy'))).filter(Boolean))];
