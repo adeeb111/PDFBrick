@@ -172,6 +172,9 @@ export class DocumentController {
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the
       // one it started from
       if (d.revisions[d.cursor] !== base) throw new OperationError('The document changed while this was running, so it was not applied.');
+      // a change that changed nothing (already compact, no margins to trim) is not an undo step and does not mark the
+      // file as changed
+      if (sameBytes(out, base.bytes)) return base;
       const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount };
       d.revisions = d.revisions.slice(0, d.cursor + 1); /* drop the redo branch */
       d.revisions.push(rev);

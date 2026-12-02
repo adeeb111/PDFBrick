@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFRef, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFRef, PDFArray, decodePDFRawStream } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 
@@ -22,7 +22,13 @@ export async function run(ctx: ToolContext) {
     if (f === '/JPXDecode') { files.push({ name: `${name}.jp2`, bytes: obj.contents }); continue; }
     try {
       let cs = d.get(PDFName.of('ColorSpace')); if (cs instanceof PDFRef) cs = doc.context.lookup(cs);
-      const comps = cs?.toString() === '/DeviceGray' ? 1 : cs?.toString() === '/DeviceRGB' ? 3 : 0;
+      // ICCBased with one or three components (what cameras and scanners write) holds gray or RGB values too
+      let comps = cs?.toString() === '/DeviceGray' ? 1 : cs?.toString() === '/DeviceRGB' ? 3 : 0;
+      if (cs instanceof PDFArray && cs.get(0)?.toString() === '/ICCBased') {
+        const prof = doc.context.lookup(cs.get(1)), nn = prof instanceof PDFRawStream ? prof.dict.lookup(PDFName.of('N')) : undefined;
+        const k = nn instanceof PDFNumber ? nn.asNumber() : 0;
+        if (k === 1 || k === 3) comps = k;
+      }
       const bpc = (d.get(PDFName.of('BitsPerComponent')) as PDFNumber | undefined)?.asNumber();
       if (!comps || bpc !== 8) { skipped++; continue; }
       // a size the file claims is only believed when the picture data really holds that many pixels (and is not
