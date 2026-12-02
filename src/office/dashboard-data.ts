@@ -8,7 +8,8 @@ export interface Dash {
   rows: number;
   amount: string;                                   /* the main amount's column name */
   money: boolean;                                   /* its values carried a currency sign */
-  kpis: { label: string; value: number; money?: boolean; count?: boolean }[];
+  cur: string;                                      /* that sign ($, €, £…), or '' */
+  kpis: { label: string; value: number; money?: string | boolean; count?: boolean }[];
   byMonth?: Series; byCat?: Series; byCat2?: Series;
   catName?: string; cat2Name?: string;
   top: { label: string; value: number }[];
@@ -23,17 +24,26 @@ const toNum = (v: string): number | null => {
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** A date as year and month, from 2026-03-14, 2026/03, 14/03/2026, 3/14/2026, Mar 2026 or an Excel day number. */
-function month(v: string, excelHeader: boolean): [number, number] | null {
+/** A date as year and month, from 2026-03-14, 2026/03, 14/03/2026, 3/14/2026, Mar 2026 or an Excel day number.
+ *  dayFirst: the column writes the day before the month (decided once for the whole column, see dayFirstIn). */
+function month(v: string, excelHeader: boolean, dayFirst = false): [number, number] | null {
   const t = v.trim();
   let m = /^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?(?:[ T].*)?$/.exec(t);
   if (m) return [+m[1], +m[2]];
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t);
-  if (m) { const a = +m[1], b = +m[2]; return [+m[3], a > 12 ? b : a]; }        /* day first when it must be */
+  if (m) { const a = +m[1], b = +m[2]; return [+m[3], a > 12 || (dayFirst && b <= 12) ? b : a]; }
   m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(t);
   if (m) { const k = MONTHS.findIndex(x => x.toLowerCase() === m![1].toLowerCase()); return k >= 0 ? [+m[2], k + 1] : null; }
   if (excelHeader && /^\d{5}(\.\d+)?$/.test(t)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 86400000); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; }
   return null;
+}
+
+/** Whether a column of dates like 03/04/2026 is day first: any date whose first number is over 12 (14/03/2026) says
+ *  so for all of them, and any whose second is (3/14/2026) says month first. Left open, month first is kept. */
+function dayFirstIn(vals: string[]): boolean {
+  let day = 0, mon = 0;
+  for (const v of vals) { const m = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{4}$/.exec(v.trim()); if (m) { if (+m[1] > 12) day++; else if (+m[2] > 12) mon++; } }
+  return day > mon;
 }
 
 export function analyse(grid: string[][]): Dash | { error: string } {
@@ -56,13 +66,15 @@ export function analyse(grid: string[][]): Dash | { error: string } {
   // a category repeats: fewer kinds than rows, more than one kind
   const cats = texts.filter(i => { const d = distinct(i); return d >= 2 && d <= Math.max(2, Math.min(40, filled(i).length * 0.8)); }).sort((a, b) => distinct(a) - distinct(b));
   const val = (r: string[], i: number) => toNum(r[i] ?? '') ?? 0;
-  const money = filled(main).some(v => /[$€£¥₹]/.test(v));
+  // the currency sign the column uses most (a column in euros shows €, never $)
+  const signOf = (i: number) => { const n = new Map<string, number>(); for (const v of filled(i)) { const m = /[$€£¥₹]/.exec(v); if (m) n.set(m[0], (n.get(m[0]) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; };
+  const cur = signOf(main), money = !!cur;
 
   const sum = (i: number) => data.reduce((t, r) => t + val(r, i), 0);
-  const kpis: Dash['kpis'] = [{ label: `Total ${head[main].toLowerCase()}`, value: sum(main), money }, { label: 'Rows', value: data.length, count: true }];
-  kpis.push({ label: `Average ${head[main].toLowerCase()}`, value: sum(main) / Math.max(1, filled(main).length), money });
+  const kpis: Dash['kpis'] = [{ label: `Total ${head[main].toLowerCase()}`, value: sum(main), money: cur }, { label: 'Rows', value: data.length, count: true }];
+  kpis.push({ label: `Average ${head[main].toLowerCase()}`, value: sum(main) / Math.max(1, filled(main).length), money: cur });
   const other = nums.find(i => i !== main);
-  if (other !== undefined) kpis.push({ label: `Total ${head[other].toLowerCase()}`, value: sum(other), money: filled(other).some(v => /[$€£¥₹]/.test(v)) });
+  if (other !== undefined) kpis.push({ label: `Total ${head[other].toLowerCase()}`, value: sum(other), money: signOf(other) });
   else if (cats[0] !== undefined) kpis.push({ label: `${head[cats[0]]} (kinds)`, value: distinct(cats[0]), count: true });
 
   const group = (i: number, limit = 8): Series => {
@@ -76,9 +88,10 @@ export function analyse(grid: string[][]): Dash | { error: string } {
 
   let byMonth: Series | undefined;
   if (dateCol >= 0) {
-    const m = new Map<string, number>();
-    for (const r of data) { const ym = month(r[dateCol] ?? '', dateHead(head[dateCol])); if (ym) { const k = `${ym[0]}-${String(ym[1]).padStart(2, '0')}`; m.set(k, (m.get(k) ?? 0) + val(r, main)); } }
-    const keys = [...m.keys()].sort().slice(-24);
+    const m = new Map<string, number>(), dayFirst = dayFirstIn(col(dateCol));
+    for (const r of data) { const ym = month(r[dateCol] ?? '', dateHead(head[dateCol]), dayFirst); if (ym) { const k = `${ym[0]}-${String(ym[1]).padStart(2, '0')}`; m.set(k, (m.get(k) ?? 0) + val(r, main)); } }
+    // every month is charted (the line chart thins its labels), so the chart covers the same rows as the totals
+    const keys = [...m.keys()].sort();
     if (keys.length >= 2) byMonth = { name: head[main], labels: keys.map(k => `${MONTHS[+k.slice(5) - 1]} ${k.slice(2, 4)}`), values: keys.map(k => Math.round(m.get(k)! * 100) / 100) };
   }
   const byCat = cats[0] !== undefined ? group(cats[0]) : undefined;
@@ -87,12 +100,13 @@ export function analyse(grid: string[][]): Dash | { error: string } {
   const nameCol = texts.find(i => !cats.includes(i)) ?? cats[cats.length - 1] ?? texts[0];
   const top = [...data].sort((a, b) => val(b, main) - val(a, main)).slice(0, 5)
     .map(r => ({ label: (nameCol !== undefined ? r[nameCol] : '')?.trim() || (dateCol >= 0 ? r[dateCol] : '') || '—', value: val(r, main) }));
-  return { rows: data.length, amount: head[main], money, kpis, byMonth, byCat, byCat2, catName: cats[0] !== undefined ? head[cats[0]] : undefined, cat2Name: cats[1] !== undefined ? head[cats[1]] : undefined, top, topBy: nameCol !== undefined ? head[nameCol] : '' };
+  return { rows: data.length, amount: head[main], money, cur, kpis, byMonth, byCat, byCat2, catName: cats[0] !== undefined ? head[cats[0]] : undefined, cat2Name: cats[1] !== undefined ? head[cats[1]] : undefined, top, topBy: nameCol !== undefined ? head[nameCol] : '' };
 }
 
-/** 1234567.8 as "1.23M", 12345 as "12,345", with the currency sign when the column had one. */
-export function compact(v: number, money = false, count = false): string {
-  const sign = v < 0 ? '-' : '', a = Math.abs(v), cur = money ? '$' : '';
+/** 1234567.8 as "1.23M", 12345 as "12,345", with the currency sign when the column had one (money: that sign, or
+ *  true for $). */
+export function compact(v: number, money: string | boolean = false, count = false): string {
+  const sign = v < 0 ? '-' : '', a = Math.abs(v), cur = typeof money === 'string' ? money : money ? '$' : '';
   if (count) return `${sign}${Math.round(a).toLocaleString('en-US')}`;
   if (a >= 1e6) return `${sign}${cur}${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2)}M`;
   if (a >= 1e5) return `${sign}${cur}${(a / 1e3).toFixed(0)}k`;
