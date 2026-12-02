@@ -80,7 +80,30 @@ export function mountMobile() {
   document.addEventListener('pdfbrick:home', goHome);
   sync();
   backButton();
+  refitOnTurn();
 }
+
+/** The viewer's pages are drawn again for the new width when the phone is turned or the window resized, so they stay
+ *  sharp; the page in view stays in view. */
+function refitOnTurn() {
+  let wait = 0;
+  const refit = () => {
+    clearTimeout(wait);
+    wait = window.setTimeout(() => {
+      const id = root.dataset.viewing, list = root.querySelector<HTMLElement>('.mb-pages');
+      if (root.hidden || root.dataset.screen !== 'viewer' || !id || !list || Math.abs(list.clientWidth - drawnWidth) < 2) return;
+      if (!controller.list().some(d => d.id === id)) return;
+      shownRev = ''; showViewer(id, state.currentPage);
+    }, 200);
+  };
+  addEventListener('resize', refit);
+  addEventListener('orientationchange', refit);
+}
+
+/** The width the viewer's pages were last drawn for. */
+let drawnWidth = 0;
+/** The viewer's page loader stops when the viewer goes, so the pages it holds can be let go. */
+const stopPages = () => { pageSeen?.disconnect(); pageSeen = null; };
 
 /* What a phone's Back closes first, top one first: a sheet or dialog, the page editor, Scan, Sheets, Story, Redact */
 const LAYERS = '.mb-sheetwrap, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .storyapp, .studio, .redact';
@@ -141,7 +164,7 @@ function sync() {
   }
   if (hold === 'return') { if (other) { root.hidden = false; return; } hold = ''; }
   root.hidden = other;
-  if (other) return;
+  if (other) { stopPages(); return; }
   const id = state.activeDoc, open = id && !state.atStart && controller.list().some(d => d.id === id);
   if (open) showViewer(id!); else showHome();
 }
@@ -154,7 +177,7 @@ function goHome() {
 }
 
 function showHome() {
-  shownRev = '';
+  shownRev = ''; stopPages();
   const docs = controller.list();
   // the tools as a grouped list: a neutral icon, the name, a chevron (brick stays for the one main action)
   const tile = (id: string) => { const tool = toolById(id); return tool ? `<a class="mb-tool" href="#tool=${tool.id}"><span class="mb-ti">${toolIcon(tool.icon)}</span><span class="mb-tn">${esc(tool.label)}</span>${I.next}</a>` : ''; };
@@ -177,10 +200,10 @@ function showHome() {
 const isWritten = (id: string) => { try { return !!flowFrame(drawings.page(id, 0)); } catch { return false; } };
 
 
-function showViewer(id: string) {
+function showViewer(id: string, atPage?: number) {
   const d = controller.get(id), rev = d.revisions[d.cursor], key = `${id}@${rev.id}`;
   if (root.dataset.screen === 'viewer' && shownRev === key) return;
-  const keepTop = root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
+  const keepTop = atPage != null ? -1 - atPage : root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
   root.dataset.screen = 'viewer'; root.dataset.viewing = id; shownRev = key;
   const bar = (k: string, ic: string, l: string) => `<button class="mb-act press" data-m="${k}">${ic}<span>${esc(l)}</span></button>`;
   root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="${esc(t('Home'))}">${I.back}</button><b class="mb-name">${esc(d.name)}</b>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="${esc(t('Undo: {action}', { action: rev.label }))}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="${esc(t('Share'))}">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="${esc(t('More'))}">${I.more}</button></header>
@@ -190,15 +213,18 @@ function showViewer(id: string) {
   void renderPages(id, rev.id, rev.bytes, keepTop);
 }
 
+/** keepTop: where the list was scrolled to, or (below zero, -1 - page) the page to show at the top. */
 async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop: number) {
   const l = await renderer.sync(id, revId, bytes);
   const list = root.querySelector<HTMLElement>('.mb-pages'); if (!list || shownRev !== `${id}@${revId}`) return;
+  drawnWidth = list.clientWidth;
   const width = list.clientWidth - 24;
   // each page is sized before its picture arrives, so the list does not jump while it fills in
   for (const box of list.querySelectorAll<HTMLElement>('.mb-page')) {
     const p = l.doc.pages[+box.dataset.i!].size; box.style.aspectRatio = `${p.width} / ${p.height}`;
   }
-  list.scrollTop = keepTop;
+  if (keepTop >= 0) list.scrollTop = keepTop;
+  else list.querySelector<HTMLElement>(`.mb-page[data-i="${Math.min(-1 - keepTop, l.doc.pages.length - 1)}"]`)?.scrollIntoView({ block: 'start' });
   const scale = (i: number) => width * Math.min(2, devicePixelRatio || 1) / l.doc.pages[i].size.width;
   pageSeen?.disconnect();
   const seen = pageSeen = new IntersectionObserver(es => {
@@ -223,11 +249,19 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
   const wrap = document.createElement('div');
   wrap.className = 'mb-sheetwrap';
   wrap.innerHTML = `<div class="mb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mb-grip" aria-hidden="true"></div><h2>${esc(title)}</h2>${body}</div>`;
+  /* what opened it gets the focus back when it closes, unless something else took the focus meanwhile */
+  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   document.body.append(wrap);
-  const close = () => wrap.remove();
+  const close = () => {
+    if (!wrap.isConnected) return;
+    const inside = wrap.contains(document.activeElement);
+    wrap.remove();
+    if (opener?.isConnected && (inside || !document.activeElement || document.activeElement === document.body)) opener.focus({ preventScroll: true });
+  };
   wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
-  /* a keyboard (or a phone's Escape) closes it too, and focus starts inside it rather than on the screen behind */
-  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  /* a keyboard (or a phone's Escape) closes it too, and focus starts inside it rather than on the screen behind;
+     one Escape closes only this sheet, not a toast as well */
+  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
   const s = wrap.querySelector<HTMLElement>('.mb-sheet')!;
   s.tabIndex = -1; s.focus({ preventScroll: true });
   wire(s, close);
