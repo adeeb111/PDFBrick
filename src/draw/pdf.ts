@@ -295,12 +295,28 @@ async function stripArtFrom(bytes: Uint8Array): Promise<Uint8Array> {
   return doc.save();
 }
 
+/** The most captured-state text a saved file carries (about 8 MB): pictures in them are stored again in each one. */
+export const STATES_MAX_CHARS = 8_000_000;
+
+/** The newest captured states that fit the budget, in their order; older ones past it are left out of the file. */
+export function statesToKeep(states: DrawState[]): DrawState[] {
+  const out: DrawState[] = [];
+  let used = 0;
+  for (let i = states.length - 1; i >= 0; i--) {
+    const n = JSON.stringify(states[i]).length;
+    if (used + n > STATES_MAX_CHARS) break;
+    used += n; out.unshift(states[i]);
+  }
+  return out;
+}
+
 function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null, states: DrawState[] = []) {
   const legacy = doc.catalog.get(OLD_KEY);
   if (legacy) { if (legacy instanceof PDFRef) doc.context.delete(legacy); doc.catalog.delete(OLD_KEY); }
   const old = doc.catalog.get(KEY);
   if ((!pages || ![...pages.values()].some(p => !isEmpty(p) || p.title)) && !states.length) { if (old instanceof PDFRef) doc.context.delete(old); if (old) doc.catalog.delete(KEY); return; }
-  const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', pages: Object.fromEntries([...(pages ?? [])].filter(([, p]) => !isEmpty(p) || p.title)), ...(states.length ? { states } : {}) });
+  const kept = statesToKeep(states);
+  const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', pages: Object.fromEntries([...(pages ?? [])].filter(([, p]) => !isEmpty(p) || p.title)), ...(kept.length ? { states: kept } : {}) });
   const stream = doc.context.flateStream(new TextEncoder().encode(json));
   if (old instanceof PDFRef) doc.context.assign(old, stream); else doc.catalog.set(KEY, doc.context.register(stream));
 }
@@ -314,7 +330,8 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
     if (!page) continue;
     const old = page.node.lookup(PDFName.of('Annots'));
     const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = doc.context.lookup(r); return !(a instanceof PDFDict && a.get(PDFName.of('PDFBrickLink'))); }) : [];
-    const links = p.boxes.filter(b => b.go && b.go >= 1 && b.go <= all.length);
+    // only whole page numbers in the file: one bad jump must not stop the whole drawing being saved
+    const links = p.boxes.filter(b => Number.isInteger(b.go) && b.go! >= 1 && b.go! <= all.length);
     // the box is placed on the page as shown (turned pages included); the link's area is in PDF space
     const [ma, mb, mc, md, me, mf] = displayMatrix(page);
     const rect = (b: DBox) => { const xs: number[] = [], ys: number[] = []; for (const [u, v] of [[b.x - b.w / 2, b.y - b.h / 2], [b.x + b.w / 2, b.y + b.h / 2]]) { xs.push(u * ma + v * mc + me); ys.push(u * mb + v * md + mf); } return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };

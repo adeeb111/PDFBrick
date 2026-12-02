@@ -50,7 +50,9 @@ export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number, here?: s
   for (const t of c.tables) { re(t, 'TB:'); t.x += dx; t.y += dy; delete t.lock; p.tables.push(t); }
   for (const i of c.pics) { re(i, 'DP:'); i.x += dx; i.y += dy; delete i.lock; p.pics.push(i); }
   for (const f of c.frames ?? []) { re(f, 'TF:'); f.x += dx; f.y += dy; delete f.lock; p.frames.push(f); }
-  for (const v of c.covers ?? []) { re(v, 'CV:'); v.x += dx; v.y += dy; p.covers.push(v); }
+  // a cover hides the page content under it, which does not travel with the copy: it is pasted only back on the page
+  // it was copied from, never over unrelated content on another page or file
+  if (here && clip.from === here) for (const v of c.covers ?? []) { re(v, 'CV:'); v.x += dx; v.y += dy; p.covers.push(v); }
   for (const l of c.links) { const a = map.get(l.a), b = map.get(l.b); if (!a || !b) continue; re(l, 'DL:'); l.a = a; l.b = b; p.links.push(l); }
   return out;
 }
@@ -150,6 +152,7 @@ export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   for (const t of p.tables) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); t.cols = t.cols.map(w => w * f); t.fs = (t.fs || 10) * f; }
   for (const i of p.pics) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
   for (const i of p.frames) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
+  for (const i of p.covers ?? []) if (sel.has(i.id)) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
 }
 
 // ---------------------------------------------------------------- format painter

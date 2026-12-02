@@ -21,7 +21,14 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 export async function listBricks(): Promise<Brick[]> {
   try { return ((await tx('readonly', s => s.getAll())) as Brick[]).sort((a, b) => b.at - a.at); } catch { return []; }
 }
+/** The library's limits: bricks hold their pictures whole, and every list reads them all. */
+export const MAX_BRICKS = 200, MAX_BRICK_CHARS = 5_000_000;
+
 export async function saveBrick(name: string, clip: Clip): Promise<Brick> {
+  // covers hide content that is not part of the brick, and are never pasted from it (see pasteClip)
+  clip = { ...clip, page: { ...clip.page, covers: [] } };
+  if (JSON.stringify(clip).length > MAX_BRICK_CHARS) throw new Error('That is too big to keep as a brick (over 5 MB, mostly pictures). Pick fewer items, or smaller pictures.');
+  if ((await listBricks()).length >= MAX_BRICKS) throw new Error(`The brick library is full (${MAX_BRICKS} bricks). Delete some you no longer use, then save this one.`);
   const b: Brick = { id: `B${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name.trim().slice(0, 80) || 'Brick', clip, at: Date.now() };
   await tx('readwrite', s => s.put(b));
   return b;
