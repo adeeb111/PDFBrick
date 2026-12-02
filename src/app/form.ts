@@ -1,7 +1,7 @@
 // A small form dialog the tools use for their options (watermark text, page numbers, DPI…).
 import { t } from '../i18n/i18n';
 import { esc, $ } from './dom';
-import { onToolPage, forToolPage } from './tool-page-words';
+import { onToolPage, forToolPage, forPhone } from './tool-page-words';
 
 export type Field =
   | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean }
@@ -47,7 +47,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     // a phone has no keyboard shortcuts: the words name the Undo button instead
     if (document.body.classList.contains('mobile')) for (const n of wrap.querySelectorAll<HTMLElement>('p, small, span, label')) {
       if (n.childElementCount || !n.textContent?.includes('Ctrl+')) continue;
-      n.textContent = n.textContent.replace(/Ctrl\+Z undoes it\.?/g, 'Undo takes it back.').replace(/Ctrl\+Z/g, 'Undo');
+      n.textContent = forPhone(n.textContent);
     }
     const form = $<HTMLFormElement>('form', wrap)!;
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));

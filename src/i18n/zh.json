@@ -5221,6 +5221,7 @@
   "Redacted": "已涂黑",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然关闭它；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然打开 {name}；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
+  "the Undo button": "撤消按钮",
   "Sheet{n}": "工作表{n}",
   "Series {n}": "系列 {n}",
   "Column {n}": "列 {n}",
