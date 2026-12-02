@@ -2672,7 +2672,6 @@
   "Remove all {n} collected passage? Research Boards already made are not changed.|Remove all {n} collected passages? Research Boards already made are not changed.": {
     "other": "删除全部 {n} 段收集的段落？已制作的研究看板不会更改。"
   },
-  "Remove attached files": "删除附加的文件",
   "Remove blank pages": "删除空白页",
   "Remove comments": "删除批注",
   "Remove comments and marks": "删除批注和标记",
@@ -3498,7 +3497,6 @@
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "这些页面已有文字，因此未重新识别。如仍要识别，请取消勾选“跳过已有任何文字的页面”。",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.": "无法绘制这些页面。撤消上一次更改（{key}）即可回到可显示的版本。",
   "Thesis, three body paragraphs, counter-argument, conclusion": "论点、三个正文段落、反方论点、结论",
-  "They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.": "它们也存在于{places}中，涂黑不会更改这些位置：请在那里删除，或在涂黑后使用安全导出。",
   "Thin border round each page": "每页周围的细边框",
   "Thinner and thicker lines": "线条粗细",
   "Third-party notices": "第三方声明",
@@ -5219,5 +5217,22 @@
   "◦  hollow bullets": "◦  空心项目符号",
   "Discard your marks?": "放弃你的标记？",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "点按 Safari 顶部的<b>分享</b>（带箭头的方框）。",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "点按浏览器的<b>分享</b>按钮（带箭头的方框，在地址栏或浏览器菜单中）。"
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "点按浏览器的<b>分享</b>按钮（带箭头的方框，在地址栏或浏览器菜单中）。",
+  "Alternate text of {n} picture or part|Alternate text of {n} pictures or parts": {
+    "other": "{n} 个图片或部件的替代文字"
+  },
+  "Bookmarks": "书签",
+  "Bookmarks and alternate text": "书签和替代文字",
+  "FAILED: the words are still there": "失败：这些词仍然存在",
+  "Gone: replaced by a black bar": "已去除：替换为黑条",
+  "Remove attached files, sounds and movies": "移除附加的文件、声音和影片",
+  "Remove bookmarks and alternate text (what screen readers read for pictures)": "移除书签和替代文字（屏幕阅读器为图片朗读的内容）",
+  "The words in {n} place|The words in {n} places": {
+    "other": "{n} 处的这些词"
+  },
+  "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.": "它们还出现在{places}中，涂黑不会更改这些位置：请在那里编辑。安全导出可以移除批注和文档属性。",
+  "They are also in {places}: Redact takes them out of there too.": "它们还出现在{places}中：涂黑也会从那里去除。",
+  "{n} sound, movie or other media|{n} sounds, movies or other media": {
+    "other": "{n} 个声音、影片或其他媒体"
+  }
 }

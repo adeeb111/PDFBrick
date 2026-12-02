@@ -2826,7 +2826,6 @@
     "many": "Supprimer les {n} passages recueillis ? Les tableaux de recherche déjà créés ne sont pas modifiés.",
     "other": "Supprimer les {n} passages recueillis ? Les tableaux de recherche déjà créés ne sont pas modifiés."
   },
-  "Remove attached files": "Supprimer les fichiers joints",
   "Remove blank pages": "Supprimer les pages vierges",
   "Remove comments": "Supprimer les commentaires",
   "Remove comments and marks": "Supprimer les commentaires et les marques",
@@ -3704,7 +3703,6 @@
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "Ces pages ont déjà du texte : aucune n'a donc été relue. Pour les lire quand même, décochez « Ignorer les pages qui ont déjà du texte ».",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.": "Ces pages n'ont pas pu être dessinées. Annulez la dernière modification ({key}) pour revenir à la version qui s'affichait.",
   "Thesis, three body paragraphs, counter-argument, conclusion": "Thèse, trois paragraphes de développement, contre-argument, conclusion",
-  "They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.": "Ils se trouvent aussi dans {places}, que Caviarder ne modifie pas : supprimez-les là, ou utilisez Exportation sécurisée après le caviardage.",
   "Thin border round each page": "Fine bordure autour de chaque page",
   "Thinner and thicker lines": "Traits plus fins et plus épais",
   "Third-party notices": "Mentions de tiers",
@@ -5953,5 +5951,28 @@
   "◦  hollow bullets": "◦  puces creuses",
   "Discard your marks?": "Abandonner vos marques ?",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "Touchez <b>Partager</b> en haut de Safari (le carré avec une flèche).",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "Touchez le bouton <b>Partager</b> du navigateur (le carré avec une flèche, dans la barre d'adresse ou dans le menu du navigateur)."
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "Touchez le bouton <b>Partager</b> du navigateur (le carré avec une flèche, dans la barre d'adresse ou dans le menu du navigateur).",
+  "Alternate text of {n} picture or part|Alternate text of {n} pictures or parts": {
+    "one": "Texte de remplacement de {n} image ou partie",
+    "many": "Texte de remplacement de {n} images ou parties",
+    "other": "Texte de remplacement de {n} images ou parties"
+  },
+  "Bookmarks": "Signets",
+  "Bookmarks and alternate text": "Signets et texte de remplacement",
+  "FAILED: the words are still there": "ÉCHEC : les mots sont toujours là",
+  "Gone: replaced by a black bar": "Supprimés : remplacés par une barre noire",
+  "Remove attached files, sounds and movies": "Supprimer les fichiers joints, sons et vidéos",
+  "Remove bookmarks and alternate text (what screen readers read for pictures)": "Supprimer les signets et le texte de remplacement (ce que les lecteurs d'écran lisent pour les images)",
+  "The words in {n} place|The words in {n} places": {
+    "one": "Les mots à {n} endroit",
+    "many": "Les mots à {n} endroits",
+    "other": "Les mots à {n} endroits"
+  },
+  "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.": "Ils se trouvent aussi dans {places}, que Caviarder ne modifie pas : modifiez-les là. Exportation sécurisée peut supprimer les commentaires et les propriétés du document.",
+  "They are also in {places}: Redact takes them out of there too.": "Ils se trouvent aussi dans {places} : Caviarder les retire aussi de là.",
+  "{n} sound, movie or other media|{n} sounds, movies or other media": {
+    "one": "{n} son, vidéo ou autre média",
+    "many": "{n} sons, vidéos ou autres médias",
+    "other": "{n} sons, vidéos ou autres médias"
+  }
 }

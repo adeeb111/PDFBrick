@@ -3057,7 +3057,6 @@
     "many": "إزالة كل المقاطع المجمّعة الـ{n}؟ لا تتغير لوحات البحث المُنشأة سابقًا.",
     "other": "إزالة كل المقاطع المجمّعة الـ{n}؟ لا تتغير لوحات البحث المُنشأة سابقًا."
   },
-  "Remove attached files": "إزالة الملفات المرفقة",
   "Remove blank pages": "إزالة الصفحات الفارغة",
   "Remove comments": "إزالة التعليقات",
   "Remove comments and marks": "إزالة التعليقات والعلامات",
@@ -4013,7 +4012,6 @@
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "تحتوي هذه الصفحات على نص بالفعل، لذا لم يُقرأ أي منها مجددًا. لقراءتها على أي حال، ألغِ تحديد «تخطي الصفحات التي تحتوي على أي نص بالفعل».",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.": "تعذّر رسم هذه الصفحات. تراجع عن التغيير الأخير ({key}) للعودة إلى الإصدار الذي كان يُعرض.",
   "Thesis, three body paragraphs, counter-argument, conclusion": "الأطروحة، وثلاث فقرات للمتن، والحجة المضادة، والخاتمة",
-  "They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.": "توجد أيضًا في {places}، وهو ما لا يغيّره الحجب: أزلها من هناك، أو استخدم التصدير الآمن بعد الحجب.",
   "Thin border round each page": "حد رفيع حول كل صفحة",
   "Thinner and thicker lines": "خطوط أرفع وأسمك",
   "Third-party notices": "إشعارات الجهات الخارجية",
@@ -7054,5 +7052,37 @@
   "◦  hollow bullets": "◦  تعداد بدوائر مفرغة",
   "Discard your marks?": "تجاهل العلامات؟",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "اضغط <b>مشاركة</b> أعلى Safari (المربع الذي فيه سهم).",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "اضغط زر <b>مشاركة</b> في المتصفح (المربع الذي فيه سهم، في شريط العنوان أو في قائمة المتصفح)."
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "اضغط زر <b>مشاركة</b> في المتصفح (المربع الذي فيه سهم، في شريط العنوان أو في قائمة المتصفح).",
+  "Alternate text of {n} picture or part|Alternate text of {n} pictures or parts": {
+    "zero": "النص البديل لـ {n} صورة أو جزء",
+    "one": "النص البديل لصورة أو جزء واحد",
+    "two": "النص البديل لصورتين أو جزأين",
+    "few": "النص البديل لـ {n} صور أو أجزاء",
+    "many": "النص البديل لـ {n} صورة أو جزءًا",
+    "other": "النص البديل لـ {n} صورة أو جزء"
+  },
+  "Bookmarks": "الإشارات المرجعية",
+  "Bookmarks and alternate text": "الإشارات المرجعية والنص البديل",
+  "FAILED: the words are still there": "فشل: الكلمات لا تزال موجودة",
+  "Gone: replaced by a black bar": "أُزيلت: استُبدلت بشريط أسود",
+  "Remove attached files, sounds and movies": "إزالة الملفات المرفقة والأصوات والأفلام",
+  "Remove bookmarks and alternate text (what screen readers read for pictures)": "إزالة الإشارات المرجعية والنص البديل (ما تقرؤه قارئات الشاشة للصور)",
+  "The words in {n} place|The words in {n} places": {
+    "zero": "الكلمات في {n} موضع",
+    "one": "الكلمات في موضع واحد",
+    "two": "الكلمات في موضعين",
+    "few": "الكلمات في {n} مواضع",
+    "many": "الكلمات في {n} موضعًا",
+    "other": "الكلمات في {n} موضع"
+  },
+  "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.": "توجد أيضًا في {places}، ولا يغيّرها الحجب: عدّلها هناك. يمكن للتصدير الآمن إزالة التعليقات وخصائص المستند.",
+  "They are also in {places}: Redact takes them out of there too.": "توجد أيضًا في {places}: يزيلها الحجب من هناك أيضًا.",
+  "{n} sound, movie or other media|{n} sounds, movies or other media": {
+    "zero": "{n} صوت أو فيلم أو وسائط أخرى",
+    "one": "صوت أو فيلم أو وسائط أخرى واحدة",
+    "two": "صوتان أو فيلمان أو وسائط أخرى",
+    "few": "{n} أصوات أو أفلام أو وسائط أخرى",
+    "many": "{n} صوتًا أو فيلمًا أو وسائط أخرى",
+    "other": "{n} صوت أو فيلم أو وسائط أخرى"
+  }
 }
