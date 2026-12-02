@@ -4,6 +4,7 @@
 import { uid, type DPage } from '../draw/model';
 import type { Clip } from '../draw/features';
 import { measure, extentNote } from './parse';
+import { t, tn } from '../i18n/i18n';
 
 /** taken: the time to show (the camera's own clock, or the GPS time); utc: the same moment in milliseconds (UTC), for
  *  putting photos in order. */
@@ -71,7 +72,7 @@ export function photoMapClip(title: string, spots: PhotoSpot[], missing: string[
   const size = extentNote(lo1, lo2, la1, la2);
   const days = [...new Set(s.map(q => q.taken?.slice(0, 10)).filter(Boolean))].sort();
   p.texts.push({ id: uid('DT:'), text: title, x: -W / 2, y: -H / 2 - 86, size: 13, color: '#16181D', b: true });
-  p.texts.push({ id: uid('DT:'), text: [`${s.length} photo${s.length === 1 ? '' : 's'}`, days.length ? (days.length === 1 ? days[0] : `${days[0]} to ${days[days.length - 1]}`) : '', km ? `${km < 10 ? km.toFixed(2) : km.toFixed(1)} km from first to last` : '', `north is up${size ? `, ${size}` : ''}`].filter(Boolean).join(' · '), x: -W / 2, y: -H / 2 - 70, size: 8, color: '#5B6270' });
-  if (missing.length) p.texts.push({ id: uid('DT:'), text: `No place saved in: ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ` and ${missing.length - 6} more` : ''}`, x: -W / 2, y: H / 2 + 40, size: 8, color: '#5B6270' });
-  return { clip: { kind: 'pdfbrick-drawing', page: p }, note: `${s.length} photo${s.length === 1 ? '' : 's'} placed${missing.length ? `; ${missing.length} had no place saved in them` : ''}.` };
+  p.texts.push({ id: uid('DT:'), text: [tn(s.length, '{n} photo', '{n} photos'), days.length ? (days.length === 1 ? days[0] : t('{from} to {to}', { from: days[0] ?? '', to: days[days.length - 1] ?? '' })) : '', km ? t('{km} km from first to last', { km: km < 10 ? km.toFixed(2) : km.toFixed(1) }) : '', size ? t('north is up, {size}', { size }) : t('north is up')].filter(Boolean).join(' · '), x: -W / 2, y: -H / 2 - 70, size: 8, color: '#5B6270' });
+  if (missing.length) p.texts.push({ id: uid('DT:'), text: missing.length > 6 ? t('No place saved in: {names} and {n} more', { names: missing.slice(0, 6).join(', '), n: missing.length - 6 }) : t('No place saved in: {names}', { names: missing.join(', ') }), x: -W / 2, y: H / 2 + 40, size: 8, color: '#5B6270' });
+  return { clip: { kind: 'pdfbrick-drawing', page: p }, note: missing.length ? tn(s.length, '{n} photo placed; {missing} had no place saved in them.', '{n} photos placed; {missing} had no place saved in them.', { missing: missing.length }) : tn(s.length, '{n} photo placed.', '{n} photos placed.') };
 }
