@@ -1,7 +1,9 @@
 // Crash recovery: unsaved work is copied to local storage on this PC (IndexedDB)
 // a few seconds after each change, and cleared on save or close.
 
-export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array }
+/** `drawings`: the document's editable drawings and text boxes (JSON of their pages) when they had changes not yet in
+ *  the PDF, so work done in Draw is kept too. */
+export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string }
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
