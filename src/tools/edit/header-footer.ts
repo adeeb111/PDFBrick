@@ -21,6 +21,8 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: TOKENS },
   ], 'Add');
   if (!v) return;
+  // six empty boxes would add nothing, yet still be an undo step and a "changed" file
+  if (!(['hl', 'hc', 'hr', 'fl', 'fc', 'fr'] as const).some(f => String(v[f]).trim())) { ctx.toast('Type at least one header or footer.', 'bad'); return; }
   const { PDFDocument } = await import('pdf-lib');
   const { Stamper } = await import('../_text');
   const { place } = await import('./page-numbers');

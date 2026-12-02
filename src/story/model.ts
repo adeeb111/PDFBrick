@@ -56,7 +56,8 @@ export function cleanStory(raw: unknown): Story {
     const src = str(x?.src, 20_000_000);
     return newScene(kind, {
       caption: str(x?.caption, 400), text: str(x?.text, 4000),
-      src: /^data:image\/(jpeg|png);base64,/.test(src) ? src : '',
+      // the whole value is checked, not only its start: it goes into a web page's <img src>
+      src: /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=\s]*$/.test(src) ? src : '',
       // a scene shows for at least a second (0 becomes 1, not the 5 a missing value gets)
       seconds: typeof x?.seconds === 'number' && Number.isFinite(x.seconds) ? Math.min(30, Math.max(1, x.seconds)) : 5, zoom: !!x?.zoom, layout: x?.layout === 'half' ? 'half' : 'full',
     });

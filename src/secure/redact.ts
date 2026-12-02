@@ -11,6 +11,93 @@ export interface Box { x: number; y: number; w: number; h: number }
 export type Marks = Map<number, Box[]>;
 export interface RedactResult { out: Uint8Array; checks: string[][]; passed: boolean }
 
+type M = [number, number, number, number, number, number];
+const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+const inv = (m: M): M => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; };
+const apply = (m: M, x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] });
+/** A box through a matrix: the smallest upright box around its four corners. */
+const mapBox = (m: M, b: Box): Box => {
+  const pts = [apply(m, b.x, b.y), apply(m, b.x + b.w, b.y), apply(m, b.x, b.y + b.h), apply(m, b.x + b.w, b.y + b.h)];
+  const x1 = Math.min(...pts.map(p => p.x)), x2 = Math.max(...pts.map(p => p.x)), y1 = Math.min(...pts.map(p => p.y)), y2 = Math.max(...pts.map(p => p.y));
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+};
+
+/** Matrix from the page as PDFium shows it (and as the marks are made: the crop box, turned by /Rotate, top-left
+ *  origin, y down) to PDF space. displayMatrix starts from the media box, which is the same unless a crop box is set. */
+export function shownMatrix(page: PDFPage): M {
+  const box = page.getCropBox();
+  const W0 = box.width, H0 = box.height, x0 = box.x, y0 = box.y;
+  const r = ((page.getRotation().angle % 360) + 360) % 360;
+  if (r === 90) return [0, 1, 1, 0, x0, y0];
+  if (r === 180) return [-1, 0, 0, 1, x0 + W0, y0];
+  if (r === 270) return [0, -1, -1, 0, x0 + W0, y0 + H0];
+  return [1, 0, 0, -1, x0, y0 + H0];
+}
+
+/** Removes a form field from the form (with its value) and every box of it from every page. Returns its name. */
+function removeField(doc: PDFDocument, widget: PDFDict): string | null {
+  const ctx = doc.context;
+  const field = widget.get(PDFName.of('T')) ? widget : widget.lookup(PDFName.of('Parent'));
+  if (!(field instanceof PDFDict)) return null;
+  const name = (field.lookup(PDFName.of('T')) as { decodeText?: () => string } | undefined)?.decodeText?.() ?? '';
+  const boxes = new Set<PDFDict>([widget, field]);
+  const kids = field.lookup(PDFName.of('Kids'));
+  if (kids instanceof PDFArray) for (const k of kids.asArray()) { const d = k instanceof PDFRef ? ctx.lookup(k) : k; if (d instanceof PDFDict) boxes.add(d); }
+  for (const pg of doc.getPages()) {
+    const annots = pg.node.lookup(PDFName.of('Annots'));
+    if (annots instanceof PDFArray) for (let k = annots.size() - 1; k >= 0; k--) { const a = annots.lookup(k); if (a instanceof PDFDict && boxes.has(a)) annots.remove(k); }
+  }
+  field.delete(PDFName.of('V'));
+  // out of its parent's list (or the form's); a parent left with no fields goes too, so the form stays readable
+  const af = doc.catalog.lookup(PDFName.of('AcroForm'));
+  for (let node: PDFDict | undefined = field, depth = 0; node && depth < 20; depth++) {
+    const parent: unknown = node.lookup(PDFName.of('Parent'));
+    const list = parent instanceof PDFDict ? parent.lookup(PDFName.of('Kids')) : af instanceof PDFDict ? af.lookup(PDFName.of('Fields')) : undefined;
+    if (list instanceof PDFArray) for (let k = list.size() - 1; k >= 0; k--) if (list.lookup(k) === node) list.remove(k);
+    node = parent instanceof PDFDict && list instanceof PDFArray && list.size() === 0 ? parent : undefined;
+  }
+  return name;
+}
+
+/** The page's own picture list: a copy, the first time, of the resources and picture list it may share with other
+ *  pages (or inherit), so a change made for this page stays on it. */
+function ownXObjects(doc: PDFDocument, page: PDFPage, owned: Set<PDFPage>): PDFDict | undefined {
+  const res = page.node.Resources(), xo = res?.lookup(PDFName.of('XObject'));
+  if (!res || !(xo instanceof PDFDict)) return undefined;
+  if (owned.has(page)) return xo;
+  const nr = doc.context.obj({}), nx = doc.context.obj({});
+  for (const [k, v] of res.entries()) nr.set(k, v);
+  for (const [k, v] of xo.entries()) nx.set(k, v);
+  nr.set(PDFName.of('XObject'), nx);
+  page.node.set(PDFName.of('Resources'), nr);
+  owned.add(page);
+  return nx;
+}
+
+/** Gives each marked page its own copy of every picture or reused drawing it shares with another page (a logo, a
+ *  letterhead), so what is removed or blacked out for the marked page does not change the other pages. */
+async function separateShared(bytes: Uint8Array, marks: Marks): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = doc.getPages();
+  const xoOf = (p: PDFPage) => { const x = p.node.Resources()?.lookup(PDFName.of('XObject')); return x instanceof PDFDict ? x : undefined; };
+  const uses = new Map<PDFRef, number>();
+  for (const p of pages) for (const [, v] of xoOf(p)?.entries() ?? []) if (v instanceof PDFRef) uses.set(v, (uses.get(v) ?? 0) + 1);
+  const owned = new Set<PDFPage>();
+  let changed = false;
+  for (const i of marks.keys()) {
+    const p = pages[i], x = p && xoOf(p);
+    if (!x) continue;
+    for (const [k, v] of x.entries()) {
+      if (!(v instanceof PDFRef) || (uses.get(v) ?? 0) < 2) continue;
+      const s = doc.context.lookup(v);
+      if (!(s instanceof PDFRawStream)) continue;
+      ownXObjects(doc, p, owned)!.set(k, doc.context.register(PDFRawStream.of(s.dict.clone(doc.context), s.contents)));
+      changed = true;
+    }
+  }
+  return changed ? doc.save() : bytes;
+}
+
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** Text found under the marks before redacting (to check it is gone afterwards). */
@@ -25,10 +112,11 @@ async function textUnder(r: Renderer, bytes: Uint8Array, marks: Marks) {
   });
 }
 
-/** Blacks out the marked part of a picture in its own pixels. Returns false if the picture's format can't be edited. */
-async function blackOutImage(doc: PDFDocument, ref: PDFRef, imgBox: Box, marks: Box[]): Promise<boolean> {
+/** Blacks out the marked part of a picture in its own pixels. Returns the new picture, or null if the picture's
+ *  format can't be edited. */
+async function blackOutImage(doc: PDFDocument, ref: PDFRef, imgBox: Box, marks: Box[]): Promise<PDFRawStream | null> {
   const obj = doc.context.lookup(ref);
-  if (!(obj instanceof PDFRawStream)) return false;
+  if (!(obj instanceof PDFRawStream)) return null;
   const d = obj.dict, W = (d.get(PDFName.of('Width')) as PDFNumber).asNumber(), H = (d.get(PDFName.of('Height')) as PDFNumber).asNumber();
   const f = d.get(PDFName.of('Filter')), filter = (f instanceof PDFArray ? (f.size() === 1 ? f.get(0) : undefined) : f)?.toString();
   let cs = d.get(PDFName.of('ColorSpace')); if (cs instanceof PDFRef) cs = doc.context.lookup(cs);
@@ -40,8 +128,8 @@ async function blackOutImage(doc: PDFDocument, ref: PDFRef, imgBox: Box, marks: 
       const raw = decodePDFRawStream(obj).decode(), rgba = new Uint8ClampedArray(W * H * 4);
       for (let i = 0; i < W * H; i++) { const s = i * comps; rgba[i * 4] = raw[s]; rgba[i * 4 + 1] = raw[comps === 3 ? s + 1 : s]; rgba[i * 4 + 2] = raw[comps === 3 ? s + 2 : s]; rgba[i * 4 + 3] = 255; }
       bmp = await createImageBitmap(new ImageData(rgba, W, H));
-    } else return false;
-  } catch { return false; }
+    } else return null;
+  } catch { return null; }
   const c = new OffscreenCanvas(W, H), g = c.getContext('2d')!;
   g.drawImage(bmp, 0, 0); bmp.close();
   g.fillStyle = '#000';
@@ -57,50 +145,49 @@ async function blackOutImage(doc: PDFDocument, ref: PDFRef, imgBox: Box, marks: 
   // no soft mask: the old one could make the blacked-out part see-through (or carry the shape of what was there)
   const fs = doc.context.flateStream(rgbBytes);
   for (const [k, v] of nd.entries()) fs.dict.set(k, v);
-  doc.context.assign(ref, fs);
-  return true;
+  return fs;
 }
 
 function drawBoxes(page: PDFPage, boxes: Box[]) {
-  // boxes are in displayed space; map each corner into PDF space
-  const m = displayMatrix(page);
-  const P = (x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] });
+  // boxes are in shown space (the crop box, as PDFium shows the page); map each corner into PDF space
+  const m = shownMatrix(page);
   for (const b of boxes) {
-    const pts = [P(b.x, b.y), P(b.x + b.w, b.y), P(b.x, b.y + b.h), P(b.x + b.w, b.y + b.h)];
-    const x1 = Math.min(...pts.map(p => p.x)), x2 = Math.max(...pts.map(p => p.x)), y1 = Math.min(...pts.map(p => p.y)), y2 = Math.max(...pts.map(p => p.y));
-    page.drawRectangle({ x: x1, y: y1, width: x2 - x1, height: y2 - y1, color: rgb(0, 0, 0) });
+    const r = mapBox(m, b);
+    page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, color: rgb(0, 0, 0) });
   }
 }
 
 export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, strongest: boolean): Promise<RedactResult> {
   const before = await textUnder(r, bytes, marks);
-  // 1. text removed from the content stream
-  const step1 = await r.withDoc(bytes, async (e, doc) => {
+  // 1. text removed from the content stream; PDFium changes the pictures and drawings a marked page uses in place,
+  // so those also drawn on other pages are first copied for the marked pages
+  const own = await separateShared(bytes, marks);
+  const step1 = await r.withDoc(own, async (e, doc) => {
     for (const [i, boxes] of marks) await e.redactTextInRects(doc, doc.pages[i], boxes.map(b => ({ origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } })), { recurseForms: true, drawBlackBoxes: false }).toPromise();
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
   });
   const doc = await PDFDocument.load(step1, { updateMetadata: false });
   const notes: string[][] = [];
   const raster = new Set<number>();
-  // 2. pictures under the marks
+  const fieldsGone: string[] = [];
+  // pages given their own picture list, and the blacked-out copies only they draw (changed in place if marked again)
+  const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
   for (const [i, boxes] of marks) {
     const page = doc.getPage(i);
-    if (strongest) { raster.add(i); continue; }
-    for (const im of scanPage(doc, page).images) {
-      const hit = boxes.filter(b => overlap(b, im) > 0);
-      if (!hit.length || !im.ref) continue;
-      if (!(await blackOutImage(doc, im.ref, im, hit))) raster.add(i);
-    }
-    // 3. comments and links sitting on the marks go too
+    const toShown = inv(shownMatrix(page));
+    // 2. comments, links and form fields sitting on the marks go (a field from the whole form, with its value); their
+    // boxes are in PDF space, mapped into shown space like the marks
     const annots = page.node.lookup(PDFName.of('Annots'));
     if (annots instanceof PDFArray) {
       const gone = new Set<PDFDict>();
       for (let k = annots.size() - 1; k >= 0; k--) {
         const a = annots.lookup(k), rect = a instanceof PDFDict ? a.lookup(PDFName.of('Rect')) : undefined;
-        if (rect instanceof PDFArray) {
-          const [x1, y1, x2, y2] = rect.asArray().map(n => (n as PDFNumber).asNumber()), H = page.getHeight();
-          if (boxes.some(b => overlap(b, { x: Math.min(x1, x2), y: H - Math.max(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }) > 0)) { annots.remove(k); gone.add(a as PDFDict); }
-        }
+        if (!(a instanceof PDFDict) || !(rect instanceof PDFArray)) continue;
+        const [x1, y1, x2, y2] = rect.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : 0));
+        const shown = mapBox(toShown, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
+        if (!boxes.some(b => overlap(b, shown) > 0)) continue;
+        const field = a.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? removeField(doc, a) : null;
+        if (field !== null) fieldsGone.push(field); else { annots.remove(k); gone.add(a); }
       }
       // a removed comment's pop-up and replies go with it: they hold its text, or point back to it and so would keep
       // it in the file
@@ -109,9 +196,33 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         if (a instanceof PDFDict && ['Parent', 'IRT'].some(key => { const p = a.lookup(PDFName.of(key)); return p instanceof PDFDict && gone.has(p); })) annots.remove(k);
       }
     }
+    // 3. pictures under the marks
+    if (strongest) raster.add(i);
+    else {
+      // scanPage measures pictures from the media box; the marks are on the crop box
+      const fromScan = mul(displayMatrix(page) as M, toShown);
+      for (const placed of scanPage(doc, page).images) {
+        const im = mapBox(fromScan, placed);
+        const hit = boxes.filter(b => overlap(b, im) > 0);
+        if (!hit.length || !placed.ref) continue;
+        // the picture as the page names it now: an earlier mark may have given the page its own copy
+        const xo = ownXObjects(doc, page, owned), named = xo?.get(PDFName.of(placed.name));
+        const ref = named instanceof PDFRef ? named : placed.ref;
+        const black = await blackOutImage(doc, ref, im, hit);
+        if (!black) { raster.add(i); continue; }
+        if (copies.has(ref) || !xo || !(named instanceof PDFRef)) { doc.context.assign(ref, black); continue; }
+        // the same picture may be drawn on other pages (a logo, a letterhead): only this page gets the blacked-out copy
+        const copy = doc.context.register(black);
+        copies.add(copy);
+        xo.set(PDFName.of(placed.name), copy);
+      }
+    }
     drawBoxes(page, boxes);
   }
-  // what was taken off the pages (comments on the marks) is dropped from the file too, not left in it unreachable
+  if (fieldsGone.length) notes.push(['Form fields under the marks', `${fieldsGone.length} removed with their answers`, 'Done']);
+  // page thumbnails are pictures of the pages as they were before this redaction
+  for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
+  // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
   let out = await doc.save();
   // 4. pages whose pictures can't be edited (or all marked pages, in the strongest mode) become pictures
@@ -130,7 +241,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     });
     const d2 = await PDFDocument.load(out, { updateMetadata: false });
     for (const [i, jpg] of imgs) {
-      const old = d2.getPage(i), { width, height } = old.getSize(), rot = old.getRotation().angle % 180 !== 0;
+      const old = d2.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
       const [W, H] = rot ? [height, width] : [width, height];
       const img = await d2.embedJpg(jpg), p = d2.insertPage(i, [W, H]);
       p.drawImage(img, { x: 0, y: 0, width: W, height: H });
@@ -146,14 +257,29 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     const left = new Map<number, string[]>();
     for (const [i, boxes] of marks) {
       const runs = (await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs;
-      // text still under a mark counts even when it is a small part of a long line (a surname at its end); only a
-      // sliver (a neighbouring letter's box touching the mark's edge, under 2% of the run) is not text under the mark
-      left.set(i, runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > run.rect.size.width * run.rect.size.height * 0.02)).map(run => run.text.trim()).filter(Boolean));
+      // a run that touches a mark is looked at letter by letter: text still under a mark counts even when it is a
+      // small part of a long line (a surname at its end), but the rest of a line whose middle word was removed keeps
+      // one box spanning the gap, and is not text under the mark
+      const near = runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0));
+      const glyphs = near.length ? await e.getPageGlyphs(d, d.pages[i]).toPromise() : [];
+      const under = (k: number) => {
+        const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
+        if (!g) return false;
+        const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
+        return boxes.some(b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+      };
+      left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (under(k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
     }
     return left;
   });
   let passed = true;
   const checks: string[][] = [];
+  // the answers of removed fields must not be in the form any more
+  if (fieldsGone.length) {
+    const left = await PDFDocument.load(out, { updateMetadata: false }).then(d => d.getForm().getFields().map(f => f.getName())).catch(() => [] as string[]);
+    const still = fieldsGone.filter(n => left.includes(n));
+    if (still.length) { passed = false; checks.push(['Form', `FAILED: still in the form: ${still.join(', ')}`, '']); }
+  }
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];
     if (still.length) passed = false;

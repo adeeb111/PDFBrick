@@ -38,6 +38,8 @@ export interface DLink {
 export interface DInk {
   id: string; col: string; kind: 'pen' | 'marker' | 'hl' | 'arrow';
   straight?: boolean;                                      /* drawn point to point, not smoothed (CAD lines, area sides) */
+  dash?: 'dash' | 'dot';
+  fill?: string;                                           /* a closed outline filled (a triangle from Visio) */
   pts: [number, number, number][];                         /* x, y, width */
   lock?: boolean; layer?: 'drawing' | 'notes';
 }
@@ -119,7 +121,8 @@ export function sanitizePage(raw: unknown): DPage {
     ...(typeof r.title === 'string' && r.title.trim() ? { title: r.title.slice(0, 60) } : {}),
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
     // a page jump is a whole page number (1.5 would point at no page and break putting the drawing into the PDF)
-    boxes: boxes.map(b => cleanOrigin(size(colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill')))),
+    // fill 'none' (a see-through shape) is kept as well as a colour
+    boxes: boxes.map(b => cleanOrigin(size({ ...colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill'), ...(b.fill === 'none' ? { fill: 'none' } : {}) }))),
     texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color')))),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
     links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')),
@@ -131,7 +134,7 @@ export function sanitizePage(raw: unknown): DPage {
     pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin),
     frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20, flow: cleanFlow(f.flow) }, 'fill', 'border')),
     covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h)).map(c => ({ ...c, fill: HEX.test(c.fill) ? c.fill : '#FFFFFF' })),
-    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => colour({ ...k, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) })),
+    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => colour({ ...k, dash: k.dash === 'dash' || k.dash === 'dot' ? k.dash : undefined, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) }, 'fill')),
   };
 }
 

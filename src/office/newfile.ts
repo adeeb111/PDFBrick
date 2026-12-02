@@ -50,8 +50,9 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
   await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = navigator.language === 'en-US' ? 'letter' : 'a4', html?: string, name = 'Document.pdf', margin?: number, landscape = false) {
+export async function newDocument(paper: 'a4' | 'letter' = navigator.language === 'en-US' ? 'letter' : 'a4', html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false) {
   const b = blankDocument(paper, html, landscape);
+  if (numbers) b.page.frames[0].flow!.numbers = true;
   if (margin) { const f = b.page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
   await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit');
 }
@@ -110,7 +111,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land); keep();
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers); keep();
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`);
@@ -125,8 +126,10 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       const p = pptxToSlides(f.bytes);
       // no slides at all is a damaged file, not a new presentation (which would show "Click to add a title")
       if (!p.slides.length) throw new Error(p.missing ? 'none of its slides could be read (the file is damaged)' : 'there are no slides in it (the file may be damaged)');
-      const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns);
+      const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
       if (lostPics) rep.left.push(`${lostPics} picture${lostPics === 1 ? '' : 's'} in a format PDFBrick cannot show (such as EMF or WMF drawings)`);
+      if (p.hidden) rep.left.push(`${p.hidden} hidden slide${p.hidden === 1 ? '' : 's'} (shown here as ordinary slides)`);
+      if (p.turned) rep.left.push(`${p.turned} turned text box${p.turned === 1 ? '' : 'es'} (shown upright)`);
       if (p.missing) { rep.left.push(`${p.missing} slide${p.missing === 1 ? '' : 's'} listed in the file but missing from it`); toast(`${f.name}: ${p.missing} slide${p.missing === 1 ? ' is' : 's are'} missing from the file (it may be damaged); the rest opened.`, 'bad'); }
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
     } else {

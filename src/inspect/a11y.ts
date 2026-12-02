@@ -54,7 +54,12 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   }
 
   // tab order follows the structure on pages with links or fields
-  const pages = doc.getPages(), withAnnots = pages.filter(p => p.node.lookup(PDFName.of('Annots')) instanceof PDFArray);
+  // a page counts when it has at least one link or field; an empty /Annots list has nothing to tab to
+  const tabStop = (p: (typeof pages)[number]) => {
+    const a = p.node.lookup(PDFName.of('Annots'));
+    return a instanceof PDFArray && a.asArray().some(r => { const d = doc.context.lookup(r); const s = d instanceof PDFDict ? d.get(PDFName.of('Subtype'))?.toString() : ''; return s === '/Link' || s === '/Widget'; });
+  };
+  const pages = doc.getPages(), withAnnots = pages.filter(tabStop);
   if (withAnnots.length) {
     const wrong = withAnnots.filter(p => p.node.lookup(PDFName.of('Tabs'))?.toString() !== '/S').length;
     out.push(!wrong ? { check: 'Tab order', level: 'ok', found: 'Links and fields are reached in reading order.', fix: '' }

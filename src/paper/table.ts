@@ -40,7 +40,10 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   if (!s) return null;
   const money = new RegExp(MONEY_MARK.source, 'i').test(s);
   const cur = CUR.find(([re]) => re.test(s))?.[1];
-  s = s.replace(MONEY_MARK, '').replace(/\s+/g, '');
+  s = s.replace(MONEY_MARK, '').trim().replace(/^([(\-−–+])\s+/, '$1').replace(/\s+([)\-])$/, '$1');
+  // spaces inside: only thousands grouping (1 234,56) is one number; two numbers side by side (3 12.50) or digits
+  // in groups (a card number 4111 1111 1111 1111) are not one number
+  if (/\s/.test(s)) { if (/^[(\-−–+]?\d{1,3}(\s\d{3})+([.,]\d+)?[)\-]?$/.test(s)) s = s.replace(/\s+/g, ''); else return null; }
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
@@ -56,6 +59,8 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   if (!/^\d[\d.,]*$/.test(s) && !/^[.,]\d+$/.test(s)) return null;
   // 000123 is a number in name only (an invoice or account number): it stays text, zeros and all
   if (/^0\d+$/.test(s)) return null;
+  // more digits than a spreadsheet number keeps exactly (an account or parcel number): text, every digit kept
+  if (s.replace(/\D/g, '').replace(/^0+/, '').length > 15) return null;
   // 1.234,56 (decimal comma) against 1,234.56
   if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s) || /^\d+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   // 1.234.567: dots grouping thousands, twice or more (one dot, 1.234, stays a decimal and is flagged)
@@ -106,7 +111,8 @@ function segments(line: OcrWord[], colStart: (x: number, h: number) => boolean =
   for (const w of line) {
     const s = segs.at(-1);
     // a smaller gap still starts a cell where other rows start one too (a narrow column of numbers)
-    if (s && w.x - s.x1 < cut && !(w.x - s.x1 > h * 0.3 && colStart(w.x, h))) { s.text += ` ${w.s}`; s.x1 = w.x + w.w; s.y0 = Math.min(s.y0, w.y); s.y1 = Math.max(s.y1, w.y + w.h); s.conf = Math.min(s.conf, w.c ?? 100); }
+    // (but never at a plain word space: a phone or account number in groups, 613 555 0199, is one value)
+    if (s && w.x - s.x1 < cut && !(w.x - s.x1 > Math.max(h * 0.3, Math.min(space * 1.5, h * 0.6)) && colStart(w.x, h))) { s.text += ` ${w.s}`; s.x1 = w.x + w.w; s.y0 = Math.min(s.y0, w.y); s.y1 = Math.max(s.y1, w.y + w.h); s.conf = Math.min(s.conf, w.c ?? 100); }
     else segs.push({ x0: w.x, x1: w.x + w.w, y0: w.y, y1: w.y + w.h, text: w.s, conf: w.c ?? 100 });
   }
   return segs;
@@ -252,7 +258,10 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       s.cells.set(key(r, c), n !== null ? String(n) : v);
       // a cell's own currency first (EUR 10 then USD 10 on one page), then the paper's
       const isMoney = t.moneyCols ? t.moneyCols[c] || !!t.curs?.[r]?.[c] : t.money, cc = t.curs?.[r]?.[c] ?? t.cur;
-      if (n !== null) s.styles.set(key(r, c), { align: 'right', fmt: isMoney ? 'currency' : 'number', ...(isMoney && cc ? { cur: cc } : {}) });
+      // a whole number shows as printed (a year 2019, a postcode 90210, a count 3), decimals only where the paper has
+      // them; a code with leading zeros (0199) is text, so its zeros stay
+      if (n !== null) s.styles.set(key(r, c), { align: 'right', ...(isMoney ? { fmt: 'currency' as const } : /[.,]\d{1,2}\s*[)\-]?$|\.\d+/.test(v) ? { fmt: 'number' as const } : {}), ...(isMoney && cc ? { cur: cc } : {}) });
+      else if (/^0\d+$/.test(v.trim())) s.styles.set(key(r, c), { fmt: 'text' });
     }));
     for (const f of t.flags) {
       s.styles.set(key(f.r, f.c), { ...s.styles.get(key(f.r, f.c)), fill: AMBER });

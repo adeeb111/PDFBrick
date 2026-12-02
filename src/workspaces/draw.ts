@@ -14,7 +14,7 @@ import { listBricks, saveBrick, deleteBrick, brickBounds } from '../draw/bricks'
 import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
 import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, type LinkType } from '../draw/linktypes';
-import { toPrims, toSvg, linkRoute, cellRect, ROW_H } from '../draw/display';
+import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
 import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
@@ -377,8 +377,8 @@ function wirePointer() {
       change(q => q.boxes.push({ id, text: String(n), shape: 'stamp', x: pt.x, y: pt.y, w: 22, h: 22, color: ui.color, fs: 11 }));
       return;
     }
-    if (t === 'text') { const id = uid('DT:'); change(q => q.texts.push({ id, text: '', x: pt.x, y: pt.y, size: 12, color: ui.color === '#1F5FD6' ? '#16181D' : ui.color })); select(id); editText(id); return; }
-    if (t === 'note') { const id = uid('DN:'); change(q => q.notes.push({ id, text: '', x: pt.x, y: pt.y })); select(id); editText(id); return; }
+    if (t === 'text') { const id = uid('DT:'); change(q => q.texts.push({ id, text: '', x: pt.x, y: pt.y, size: 12, color: ui.color === '#1F5FD6' ? '#16181D' : ui.color })); select(id); editText(id, true); return; }
+    if (t === 'note') { const id = uid('DN:'); change(q => q.notes.push({ id, text: '', x: pt.x, y: pt.y })); select(id); editText(id, true); return; }
     if (t === 'line' || t === 'wireless') {
       const from = hitBox(p, pt);
       if (!from) { toast(t === 'wireless' ? 'Start the wireless link on a box (a tower, a phone, a router).' : 'Start the line on a box.'); return; }
@@ -624,7 +624,8 @@ function placeBox(shape: Shape, pt: Pt) {
 function select(id: string) { ui.sel.clear(); ui.sel.add(id); paint(); panel(); }
 
 // ---------------------------------------------------------------- inline text editing
-function editText(id: string) {
+/** fresh: the text or note was just made for this edit; left empty, it goes again with no undo step. */
+function editText(id: string, fresh = false) {
   const p = page();
   const bx = p.boxes.find(b => b.id === id), lk = p.links.find(l => l.id === id);
   const item = bx ?? p.texts.find(t => t.id === id) ?? p.notes.find(n => n.id === id) ?? lk;
@@ -636,13 +637,17 @@ function editText(id: string) {
   else if (lk) { const r = linkRoute(p, lk); x = (r?.mid.x ?? 0) - 60; y = (r?.mid.y ?? 0) - 10; w = 120; }
   else { x = (item as { x: number }).x; y = (item as { y: number }).y - 12; w = 180; }
   Object.assign(ta.style, { left: `${x * f}px`, top: `${y * f}px`, width: `${w * f}px` });
-  ta.value = lk ? lk.label ?? '' : (item as { text: string }).text;
+  const before = lk ? lk.label ?? '' : (item as { text: string }).text;
+  ta.value = before;
   ta.hidden = false; ta.focus({ preventScroll: true }); ta.select();
   const done = (save: boolean) => {
     ta.hidden = true;
     ta.onblur = null; ta.onkeydown = null;
     const v = ta.value;
+    if (fresh && (!save || !v.trim())) { drawings.discard(docId()); ui.sel.delete(id); return; }
     if (!save) return;
+    // nothing changed: no undo step, and the drawing is not marked as changed
+    if ((lk ? v.trim() : v) === before) return;
     change(q => {
       const it = q.boxes.find(b => b.id === id) ?? q.texts.find(t => t.id === id) ?? q.notes.find(n => n.id === id) ?? q.links.find(l => l.id === id);
       if (!it) return;
@@ -883,9 +888,17 @@ async function exportAs(kind: 'svg' | 'png' | 'drawio') {
   const base = (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, '') + `-p${pageIndex() + 1}`;
   const enc = (s: string) => new TextEncoder().encode(s);
   if (kind === 'drawio') { download(`${base}.drawio`, enc(exportDrawio(p, opts, base)), 'application/xml'); return; }
-  const s = exportSvg(p, opts);
+  let s = exportSvg(p, opts);
   if (!s) { toast('Nothing visible to export on this page.'); return; }
   if (kind === 'svg') { download(`${base}.svg`, enc(s), 'image/svg+xml'); return; }
+  // a picture holding HTML (a text box) cannot be turned into a PNG, so text boxes are drawn as words, as in the PDF
+  const shown = p.frames.filter(f => (f.layer === 'notes' ? opts.notes : opts.drawing));
+  if (shown.length) {
+    const { layoutFrame } = await import('../text/layout');
+    const frames = new Map<string, Prim[]>();
+    for (const f of shown) frames.set(f.id, (await layoutFrame(f, face => face.key)).filter(q => q.id !== '__break'));
+    s = exportSvg(p, opts, frames) ?? s;
+  }
   const img = new Image();
   img.src = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
   try {

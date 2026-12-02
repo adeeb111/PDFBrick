@@ -64,9 +64,10 @@ const hex = (c: string) => {
 };
 const col = (c: ReturnType<typeof rgb>) => [c.red, c.green, c.blue] as const;
 
-/** Matrix from displayed page space (top-left origin, y down) to the page's PDF user space. */
+/** Matrix from displayed page space (top-left origin, y down) to the page's PDF user space. Viewers show the crop box
+ *  (the media box when there is none), so that is what displayed space starts from. */
 export function displayMatrix(page: PDFPage): [number, number, number, number, number, number] {
-  const box = page.getMediaBox();
+  const box = page.getCropBox();
   const W0 = box.width, H0 = box.height, x0 = box.x, y0 = box.y;
   const r = ((page.getRotation().angle % 360) + 360) % 360;
   if (r === 90) return [0, 1, 1, 0, x0, y0];
@@ -90,6 +91,22 @@ function roundRectOps(x: number, y: number, w: number, h: number, r: number): PD
     lineTo(x + w, y + h - r), appendBezierCurve(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h),
     lineTo(x + r, y + h), appendBezierCurve(x + r - k, y + h, x, y + h - r + k, x, y + h - r),
     lineTo(x, y + r), appendBezierCurve(x, y + r - k, x + r - k, y, x + r, y), closePath()];
+}
+
+/** The same curve the screen draws for a smoothed stroke (display.ts polyPath): a quadratic curve through each middle
+ *  point to the halfway point of the next segment, written as the cubic curve PDF has. */
+function smoothOps(pts: { x: number; y: number }[]): PDFOperator[] {
+  if (pts.length < 3) return [moveTo(pts[0].x, pts[0].y), ...pts.slice(1).map(q => lineTo(q.x, q.y))];
+  const ops: PDFOperator[] = [moveTo(pts[0].x, pts[0].y)];
+  let cx = pts[0].x, cy = pts[0].y;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const q = pts[i], ex = (q.x + pts[i + 1].x) / 2, ey = (q.y + pts[i + 1].y) / 2;
+    ops.push(appendBezierCurve(cx + (2 / 3) * (q.x - cx), cy + (2 / 3) * (q.y - cy), ex + (2 / 3) * (q.x - ex), ey + (2 / 3) * (q.y - ey), ex, ey));
+    cx = ex; cy = ey;
+  }
+  const z = pts[pts.length - 1];
+  ops.push(lineTo(z.x, z.y));
+  return ops;
 }
 
 /** Text the standard font can show; anything else becomes '?', so the save never fails on a glyph. */
@@ -180,7 +197,7 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     if (p.dash === 'dash') ops.push(setDashPattern([6, 4], 0)); else if (p.dash === 'dot') ops.push(setDashPattern([1.5, 3], 0));
     // a filled outline (a diamond, a slanted box) is closed and filled under its stroke
     if (p.fill) ops.push(setFillingRgbColor(...col(hex(p.fill))), moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y)), closePath(), fillAndStroke());
-    else ops.push(moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y)), stroke());
+    else ops.push(...(p.smooth ? smoothOps(p.pts) : [moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y))]), stroke());
     if (p.dash) ops.push(setDashPattern([], 0));
     const heads = [p.arrowEnd ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null];
     for (const h of heads) if (h) ops.push(moveTo(h[0].x, h[0].y), lineTo(h[1].x, h[1].y), lineTo(h[2].x, h[2].y), stroke());

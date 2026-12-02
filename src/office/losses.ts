@@ -2,6 +2,7 @@ import { ask } from '../app/form';
 // What an Office file holds that PDFBrick's basic editors do not keep. Shown when the file
 // opens and again before it is saved back, so nothing is lost silently.
 import { unzipSync, strFromU8 } from 'fflate';
+import { isPageNumberPart } from './pagenum';
 
 // Keyed by the open document's id (two files of the same name keep their own warnings)
 const byDoc = new Map<string, string[]>();
@@ -11,7 +12,7 @@ export const UNCHECKED = 'parts PDFBrick could not check';
 const PEEK_PART = 16 * 1024 * 1024, PEEK_ALL = 96 * 1024 * 1024, MAX_PARTS = 5000;
 
 export function officeLosses(name: string, bytes: Uint8Array): string[] {
-  const names: string[] = [], peek = /^(word\/document\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml)$/;
+  const names: string[] = [], peek = /^(word\/document\.xml|word\/(header|footer)\d*\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml)$/;
   let files: Record<string, Uint8Array>, budget = PEEK_ALL, over = false;
   try {
     files = unzipSync(bytes, { filter: f => {
@@ -32,14 +33,19 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (has(/\/embeddings\//)) out.push('embedded files');
   if (/\.docx$/i.test(name)) {
     if (inside(/^word\/document\.xml$/, /<w:(ins|del)\b/)) out.push('tracked changes');
-    if (has(/^word\/(header|footer)\d*\.xml$/)) out.push('headers and footers');
+    // a footer that only holds the page number comes back as page numbers
+    if (Object.entries(files).some(([n, b]) => /^word\/(header|footer)\d*\.xml$/.test(n) && !isPageNumberPart(strFromU8(b)) && /<w:t[\s>]|<w:drawing|<w:pict/.test(strFromU8(b))) || names.some(n => /^word\/(header|footer)\d*\.xml$/.test(n) && !files[n])) out.push('headers and footers');
     if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push('text boxes');
     if (has(/^word\/(footnotes|endnotes)\.xml$/) && inside(/^word\/document\.xml$/, /<w:(footnote|endnote)Reference\b/)) out.push('footnotes');
+    // hidden text is not shown (as in Word), so a copy saved here does not have it
+    if (inside(/^word\/document\.xml$/, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push('hidden text');
+    // sections of another paper size or orientation: the document opens at the first section's size
+    const doc = files['word/document.xml'] ? strFromU8(files['word/document.xml']) : '';
+    if (new Set([...doc.matchAll(/<w:pgSz\b[^>]*?\bw:w="(\d+)"[^>]*?\bw:h="(\d+)"/g)].map(m => `${m[1]}x${m[2]}`)).size > 1) out.push('sections with another page size or orientation');
   }
   if (/\.pptx$/i.test(name)) {
     if (inside(/^ppt\/slides\//, /<p:timing\b/)) out.push('animations');
     if (inside(/^ppt\/slides\//, /<p:transition\b/)) out.push('slide transitions');
-    if (has(/^ppt\/notesSlides\//)) out.push('speaker notes');
     if (has(/^ppt\/media\/.*\.(mp4|mov|wmv|avi|m4v|mp3|wav|m4a)$/i)) out.push('video and sound');
   }
   if (/\.xlsx|\.xlsm$/i.test(name)) {
@@ -48,6 +54,9 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (inside(/^xl\/worksheets\//, /<dataValidations\b/)) out.push('data validation');
     if (inside(/^xl\/worksheets\//, /<mergeCells\b/)) out.push('merged cells');
     if (inside(/^xl\/worksheets\//, /<hyperlinks\b/)) out.push('cell links');
+    // formulas that name a table (Table1[Value]) or another workbook ([1]Sheet!A1) refer to nothing once these go
+    if (has(/^xl\/tables\//)) out.push('tables');
+    if (has(/^xl\/externalLinks\//)) out.push('links to other workbooks');
   }
   if (over) out.push(UNCHECKED);
   return out;

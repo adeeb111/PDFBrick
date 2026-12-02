@@ -1,6 +1,7 @@
 import { ask } from '../../app/form';
 import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
+import { whyNotOpened } from '../organize/_shared';
 
 /** PDFium reads damaged files leniently and writes a clean copy with a rebuilt cross-reference table. */
 export async function run(ctx: ToolContext) {
@@ -24,6 +25,6 @@ export async function run(ctx: ToolContext) {
       }
       await ctx.openAsNew(name, await check.save());
       ctx.toast(`${f.name}: repaired copy opened as a new tab (${check.getPageCount()} pages).`);
-    } catch (e) { ctx.toast(`${f.name} could not be repaired: ${(e as Error).message}`, 'bad'); }
+    } catch (e) { ctx.toast(`${f.name} could not be repaired: ${whyNotOpened(e).why}.`, 'bad'); }
   }
 }

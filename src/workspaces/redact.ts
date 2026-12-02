@@ -85,8 +85,22 @@ export async function openRedact() {
       // words typed count too, beside the pattern chosen
       if (q) strings.add(q);
       let n = 0;
-      for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) for (const rc of hit.rects) { add(hit.pageIndex, { x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 }); n++; }
-      toast(n ? `Marked ${n} place${n === 1 ? '' : 's'}. Check each page before you redact.` : 'Nothing found.');
+      const hitsOn = new Map<number, number>();
+      for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
+        hitsOn.set(hit.pageIndex, (hitsOn.get(hit.pageIndex) ?? 0) + 1);
+        for (const rc of hit.rects) { add(hit.pageIndex, { x: rc.origin.x - 1, y: rc.origin.y - 1, w: rc.size.width + 2, h: rc.size.height + 2 }); n++; }
+      }
+      // what the search cannot mark is said: the words split over lines, hyphenated or with joined letters, and the
+      // words in bookmarks, comments, form answers, alternate text or properties
+      const { looseCount, foundElsewhere } = await import('../secure/find-elsewhere');
+      const missed: number[] = [];
+      if (q) for (let i = 0; i < rev.pageCount; i++) if (looseCount(await renderer.pageText(key, i), q) > (hitsOn.get(i) ?? 0)) missed.push(i + 1);
+      const elsewhere = q ? await foundElsewhere(rev.bytes, q).catch(() => []) : [];
+      const more = [
+        missed.length ? `On page${missed.length === 1 ? '' : 's'} ${missed.slice(0, 8).join(', ')} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.` : '',
+        elsewhere.length ? `They are also in ${elsewhere.join(', ')}, which Redact does not change: remove them there, or use Secure Export after redacting.` : '',
+      ].filter(Boolean).join(' ');
+      toast(`${n ? `Marked ${n} place${n === 1 ? '' : 's'}. Check each page before you redact.` : 'Nothing found on the pages.'}${more ? ` ${more}` : ''}`, more ? 'bad' : undefined);
       drawMarks();
     }
     if (b.dataset.apply !== undefined) {

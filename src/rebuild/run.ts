@@ -6,7 +6,7 @@ import { extract } from './extract';
 import { stripText } from '../core/content';
 import { buildDocx } from './docx';
 import { buildPptx } from './pptx';
-import { buildXlsx } from './xlsx';
+import { buildXlsx, csvCell } from './xlsx';
 
 async function pageImages(ctx: ToolContext, bytes: Uint8Array, dpi: number): Promise<Uint8Array[]> {
   return ctx.renderer.withDoc(bytes, async (e, doc) => {
@@ -53,6 +53,11 @@ export async function tablesToExcel(ctx: ToolContext) {
   ], 'Save');
   if (!v) return;
   const d = await extract(ctx.renderer, ctx.controller.current(id).bytes, { pictures: false, pageImages: false });
+  // a scan has no text at all: an empty workbook would help no one
+  if (!d.pages.some(p => p.blocks.some(b => (b.kind === 'para' && (b as { spans: { text: string }[] }).spans.some(s => s.text.trim())) || b.kind === 'table'))) {
+    ctx.toast('No text was found in this PDF (it may be a scan), so no file was saved. Run Make searchable (OCR) first.', 'bad');
+    return;
+  }
   const tables = d.pages.flatMap((p, pi) => p.blocks.filter(b => b.kind === 'table').map((t, ti) => ({ name: `Page ${pi + 1}${ti ? ` (${ti + 1})` : ''}`, rows: (t as { rows: string[][] }).rows })));
   let sheets = v.layout === 'one' ? [{ name: 'Tables', rows: tables.flatMap(t => [[t.name], ...t.rows, []]) }] : tables;
   if (v.layout === 'text' || !tables.length) {
@@ -61,8 +66,7 @@ export async function tablesToExcel(ctx: ToolContext) {
     sheets[0].rows.unshift(['Page', 'Text']);
   }
   if (v.as === 'csv') {
-    const cell = (c: string) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c);
-    const csv = (rows: string[][]) => new TextEncoder().encode('\ufeff' + rows.map(r => r.map(c => cell(String(c ?? ''))).join(',')).join('\r\n'));
+    const csv = (rows: string[][]) => new TextEncoder().encode('\ufeff' + rows.map(r => r.map(c => csvCell(String(c ?? ''))).join(',')).join('\r\n'));
     await ctx.saveFiles(sheets.map(sh => ({ name: `${baseName(ctx.docName())} - ${sh.name}.csv`, bytes: csv(sh.rows), type: 'text/csv' })), `${baseName(ctx.docName())} tables.zip`);
     ctx.toast(`Saved ${sheets.length} CSV file${sheets.length === 1 ? '' : 's'}.`);
     return;

@@ -2,6 +2,7 @@ import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
+import { shownToPdf } from '../../core/pages-tools';
 
 const MM = 72 / 25.4;
 
@@ -40,6 +41,7 @@ export async function run(ctx: ToolContext) {
     }
   });
   const tooSmall: number[] = [];
+  let cropped = 0;
   await ctx.controller.apply(id, {
     kind: 'crop', label: `Cropped ${pages.length} page${pages.length === 1 ? '' : 's'}`,
     async run(bytes) {
@@ -50,14 +52,11 @@ export async function run(ctx: ToolContext) {
         if (v.mode === 'auto') {
           const bx = boxes.get(i); if (!bx) continue;
           const pad = Number(v.pad) * MM;
-          // pixel box is in displayed orientation; map it back to unrotated PDF space
-          const W = rot % 180 ? mb.height : mb.width, H = rot % 180 ? mb.width : mb.height;
+          // the pixel box is in the page as shown, which is its crop box (not always at 0,0), turned
+          const cb = p.getCropBox(), W = rot % 180 ? cb.height : cb.width, H = rot % 180 ? cb.width : cb.height;
           const d = { l: Math.max(0, bx.l - pad), t: Math.max(0, bx.t - pad), r: Math.min(W, bx.r + pad), b: Math.min(H, bx.b + pad) };
-          if (rot === 0) ({ l, r } = d), (b = H - d.b), (t = H - d.t);
-          else if (rot === 90) (l = d.t), (r = d.b), (b = d.l), (t = d.r);
-          else if (rot === 180) (l = W - d.r), (r = W - d.l), (b = d.t), (t = d.b);
-          else (l = H - d.b), (r = H - d.t), (b = W - d.r), (t = W - d.l);
-          l += mb.x; r += mb.x; b += mb.y; t += mb.y;
+          const box = shownToPdf(cb, rot, d.l, d.t, d.r - d.l, d.b - d.t);
+          l = box.x; b = box.y; r = box.x + box.width; t = box.y + box.height;
         } else {
           const m = sidesInPdf(rot, { top: Number(v.top) * MM, bottom: Number(v.bottom) * MM, left: Number(v.left) * MM, right: Number(v.right) * MM });
           l = mb.x + m.left; r = mb.x + mb.width - m.right; b = mb.y + m.bottom; t = mb.y + mb.height - m.top;
@@ -65,9 +64,12 @@ export async function run(ctx: ToolContext) {
         // a page the margins would crop to nothing is left as it is and named; the others are still cropped
         if (r - l < 10 || t - b < 10) { tooSmall.push(i + 1); continue; }
         p.setCropBox(l, b, r - l, t - b);
+        cropped++;
       }
       return doc.save();
     },
   });
+  // nothing was cropped (blank pages, margins too large): the controller kept no change, and the toast says so
+  if (!cropped) { ctx.toast(`No page was cropped.${tooSmall.length ? ` The margins would leave nothing on page${tooSmall.length === 1 ? '' : 's'} ${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}.` : ' Automatic crop found nothing printed on the pages.'}`, 'bad'); return; }
   ctx.toast(`Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.${tooSmall.length ? ` Not cropped, the margins would leave nothing: page${tooSmall.length === 1 ? '' : 's'} ${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}.` : ''}`, tooSmall.length ? 'bad' : undefined);
 }
