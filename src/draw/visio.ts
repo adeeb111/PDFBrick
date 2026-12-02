@@ -92,7 +92,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   if (list.length > 50) visioNotes.push(tn(list.length - 50, '{n} page after the first 50', '{n} pages after the first 50'));
   if (backs.length > 10) visioNotes.push(tn(backs.length - 10, '{n} background page after the first 10 (title blocks or borders on the pages that use them)', '{n} background pages after the first 10 (title blocks or borders on the pages that use them)'));
   const out: VisioPage[] = [], bgDone = new Map<string, { page: DPage; h: number }>();
-  let turned = 0, hidden = 0, outlined = 0;
+  let turned = 0, hidden = 0, outlined = 0, tiny = 0, big = 0;
   for (const pg of [...backs.slice(0, 10), ...list.slice(0, 50)]) {
     // a page part's own relationships sit beside it in _rels, whatever the part is called
     const doc = xml(text(pg.path)), prels = rels(pg.path!.replace(/([^/]+)$/, '_rels/$1.rels'));
@@ -143,7 +143,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         // the text's own size and colour (Character section, first run) and the line's weight, as the drawing set them
         const charCell = (e: Element | null, n: string) => { const sec = kids(e, 'Section').find(x => x.getAttribute('N') === 'Character'); const row = kid(sec ?? null, 'Row'); return kids(row, 'Cell').find(x => x.getAttribute('N') === n)?.getAttribute('V') ?? null; };
         const ch = (n: string) => charCell(sh, n) ?? charCell(ms, n);
-        const pt = (() => { const v = parseFloat(ch('Size') ?? ''); return isNaN(v) ? undefined : Math.max(6, Math.min(48, Math.round(v * 72))); })();
+        const pt = (() => { const v = parseFloat(ch('Size') ?? ''); if (isNaN(v)) return undefined; if (label && Math.round(v * 72) > 48 && (c('BeginX') == null || c('EndX') == null)) big++; /* a connector's words do not use it */ return Math.max(6, Math.min(48, Math.round(v * 72))); })();
         const lw = (() => { const v = parseFloat(c('LineWeight') ?? ''); return isNaN(v) ? 1.5 : Math.max(0.5, Math.min(8, v * 72)); })();
         const lineCol = c('LinePattern') === '0' ? null : col(c('LineColor')) ?? '#000000', pat = Number(c('LinePattern') ?? 1), dash: '' | 'dash' | 'dot' = pat === 3 || pat === 10 ? 'dot' : pat >= 2 ? 'dash' : '';
         // a shape's geometry rows, its own or its master's (the sections that are shown)
@@ -175,7 +175,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         const path = outline(secs, w, h);
         const fill = c('FillPattern') === '0' || path?.noFill ? null : col(c('FillForegnd'));
         if (!fill && !lineCol) { if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) }); continue; }
-        if (!label && !fill && w * h < 0.02) continue;
+        if (!label && !fill && w * h < 0.02) { tiny++; continue; }
         if (path && path.kind === 'diamond' && !path.open) {
           boxes.push({ key: id, id: uid('DB:'), text: label, shape: 'diamond', x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? '#FFFFFF', pt });
           continue;
@@ -249,6 +249,8 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   if (turned) visioNotes.push(tn(turned, '{n} shape turned at an angle Draw cannot show (they stand upright)', '{n} shapes turned at an angle Draw cannot show (they stand upright)'));
   if (hidden) visioNotes.push(tn(hidden, '{n} shape on hidden layers', '{n} shapes on hidden layers'));
   if (outlined) visioNotes.push(tn(outlined, '{n} shape with an outline of their own, kept as lines (they cannot be resized as boxes)', '{n} shapes with an outline of their own, kept as lines (they cannot be resized as boxes)'));
+  if (tiny) visioNotes.push(tn(tiny, '{n} tiny shape with no fill and no words, left out', '{n} tiny shapes with no fill and no words, left out'));
+  if (big) visioNotes.push(tn(big, '{n} text larger than 48 pt, shown at 48 pt', '{n} texts larger than 48 pt, shown at 48 pt'));
   if (!out.length) throw new Error(t('no page in this drawing'));
   return out;
 }

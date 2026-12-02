@@ -5671,6 +5671,16 @@
     "many": "{n} formes sur des calques masqués",
     "other": "{n} formes sur des calques masqués"
   },
+  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
+    "one": "{n} toute petite forme sans remplissage ni texte, laissée de côté",
+    "many": "{n} toutes petites formes sans remplissage ni texte, laissées de côté",
+    "other": "{n} toutes petites formes sans remplissage ni texte, laissées de côté"
+  },
+  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
+    "one": "{n} texte de plus de 48 pt, affiché en 48 pt",
+    "many": "{n} textes de plus de 48 pt, affichés en 48 pt",
+    "other": "{n} textes de plus de 48 pt, affichés en 48 pt"
+  },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
     "one": "{n} forme tournée selon un angle que Draw ne peut pas afficher (elle reste droite)",
     "many": "{n} formes tournées selon un angle que Draw ne peut pas afficher (elles restent droites)",

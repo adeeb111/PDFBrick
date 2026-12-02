@@ -5671,6 +5671,16 @@
     "many": "{n} de formas en capas ocultas",
     "other": "{n} formas en capas ocultas"
   },
+  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
+    "one": "{n} forma diminuta sin relleno ni texto, que se omitió",
+    "many": "{n} de formas diminutas sin relleno ni texto, que se omitieron",
+    "other": "{n} formas diminutas sin relleno ni texto, que se omitieron"
+  },
+  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
+    "one": "{n} texto de más de 48 pt, mostrado a 48 pt",
+    "many": "{n} de textos de más de 48 pt, mostrados a 48 pt",
+    "other": "{n} textos de más de 48 pt, mostrados a 48 pt"
+  },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
     "one": "{n} forma girada en un ángulo que Draw no puede mostrar (se muestra derecha)",
     "many": "{n} de formas giradas en un ángulo que Draw no puede mostrar (se muestran derechas)",

@@ -4400,6 +4400,8 @@
   "{n} text block in white|{n} text blocks in white",
   "{n} text change|{n} text changes",
   "{n} text is turned in the file and drawn level here.|{n} texts are turned in the file and drawn level here.",
+  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt",
+  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out",
   "{n} to fix",
   "{n} to know",
   "{n} transaction after the first {first}|{n} transactions after the first {first}",
