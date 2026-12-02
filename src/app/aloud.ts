@@ -6,6 +6,7 @@
 import { state, renderer, controller } from './state';
 import { toast, esc } from './dom';
 import { pieces, repeatedLines, withoutFurniture } from './aloud-text';
+import { t, tn } from '../i18n/i18n';
 
 const RATE = 'pdfbrick.aloud.rate', VOICE = 'pdfbrick.aloud.voice';
 let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean; repeated: Set<string>; resume?: number; chapters: number[]; read: Map<number, string>; rev?: number } | null = null;
@@ -21,7 +22,7 @@ const rate = () => Number(get(RATE)) || 1;
 const voices = () => (typeof speechSynthesis === 'undefined' ? [] : speechSynthesis.getVoices());
 
 
-const NO_VOICE = 'This computer has no voice for reading aloud. In Windows: Settings › Time & language › Speech › Add voices.';
+const NO_VOICE = () => t('This computer has no voice for reading aloud. In Windows: Settings › Time & language › Speech › Add voices.');
 
 /** Voices can arrive a moment after the page loads. */
 function voicesReady(): Promise<boolean> {
@@ -36,7 +37,7 @@ function voicesReady(): Promise<boolean> {
 
 export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   if (run) { stop(); return; }
-  if (!(await voicesReady())) { toast(NO_VOICE, 'bad'); return; }
+  if (!(await voicesReady())) { toast(NO_VOICE(), 'bad'); return; }
   slot = host; turn = goto;
   if (!slot.dataset.button) slot.dataset.button = slot.innerHTML;
   const id = state.activeDoc; if (!id) return;
@@ -67,15 +68,15 @@ async function readPage() {
     if (r.rev !== controller.current(r.doc).id) r.read.clear();
     const kept = r.read.get(r.page);
     r.read.delete(r.page);
-    const t = kept ?? await renderer.pageText(r.doc, r.page).catch(() => '');
+    const text = kept ?? await renderer.pageText(r.doc, r.page).catch(() => '');
     if (run !== r) return;
 
-    r.parts = pieces(withoutFurniture(t, r.repeated)); r.at = 0;
-    if (r.resume !== undefined) { r.at = Math.min(r.resume, Math.max(0, r.parts.length - 1)); r.resume = undefined; if (r.at > 0) toast('Going on from where you stopped.'); }
+    r.parts = pieces(withoutFurniture(text, r.repeated)); r.at = 0;
+    if (r.resume !== undefined) { r.at = Math.min(r.resume, Math.max(0, r.parts.length - 1)); r.resume = undefined; if (r.at > 0) toast(t('Going on from where you stopped.')); }
     if (r.parts.length) break;
     r.page++;
   }
-  if (r.page >= n) { toast('Read to the end.'); stop(); return; }
+  if (r.page >= n) { toast(t('Read to the end.')); stop(); return; }
   if (state.activeDoc === r.doc && state.currentPage !== r.page) turn(r.page);
   speak();
 }
@@ -89,15 +90,15 @@ function speak() {
   u.onend = () => {
     if (run !== r || r.paused || mine !== token) return;
     r.at++;
-    if (sleep.kind === 'time' && Date.now() >= sleep.at) { toast('Read-aloud timer: stopped. It goes on from here next time.'); stop(); return; }
+    if (sleep.kind === 'time' && Date.now() >= sleep.at) { toast(t('Read-aloud timer: stopped. It goes on from here next time.')); stop(); return; }
     if (r.at < r.parts.length) speak();
     else {
-      if (sleep.kind === 'page' && r.page >= sleep.page) { toast('Stopped at the end of the page.'); stop(); return; }
-      if (sleep.kind === 'chapter' && r.page + 1 >= sleep.before) { toast('Stopped at the end of the chapter.'); stop(); return; }
+      if (sleep.kind === 'page' && r.page >= sleep.page) { toast(t('Stopped at the end of the page.')); stop(); return; }
+      if (sleep.kind === 'chapter' && r.page + 1 >= sleep.before) { toast(t('Stopped at the end of the chapter.')); stop(); return; }
       r.page++; void readPage();
     }
   };
-  u.onerror = e => { if (mine !== token) return; if (e.error !== 'interrupted' && e.error !== 'canceled' && run === r) { toast(e.error === 'synthesis-failed' || e.error === 'voice-unavailable' ? NO_VOICE : `Reading aloud stopped: ${e.error}.`, 'bad'); stop(); } };
+  u.onerror = e => { if (mine !== token) return; if (e.error !== 'interrupted' && e.error !== 'canceled' && run === r) { toast(e.error === 'synthesis-failed' || e.error === 'voice-unavailable' ? NO_VOICE() : t('Reading aloud stopped: {reason}.', { reason: e.error }), 'bad'); stop(); } };
   speechSynthesis.speak(u);
 }
 
@@ -106,15 +107,16 @@ const sleepValue = () => (sleep.kind === 'time' ? sleep.label : sleep.kind);
 function controls() {
   if (!slot || !run) return;
   const vs = voices(), cur = get(VOICE);
-  slot.innerHTML = `<span class="aloudbar" role="group" aria-label="Reading aloud">
-    <button class="rbtn press" data-a="pause" aria-label="${run.paused ? 'Go on' : 'Pause'}" title="${run.paused ? 'Go on' : 'Pause'}">${run.paused
+  const go = run.paused ? t('Go on') : t('Pause'), stopL = t('Stop reading aloud'), prevL = t('Previous chapter'), nextL = t('Next chapter'), after = t('Stop reading after');
+  slot.innerHTML = `<span class="aloudbar" role="group" aria-label="${esc(t('Reading aloud'))}">
+    <button class="rbtn press" data-a="pause" aria-label="${esc(go)}" title="${esc(go)}">${run.paused
       ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>'
       : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>'}</button>
-    <button class="rbtn press" data-a="stop" aria-label="Stop reading aloud" title="Stop"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
-    ${run.chapters.length ? `<button class="rbtn press" data-a="prevch" aria-label="Previous chapter" title="Previous chapter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button><button class="rbtn press" data-a="nextch" aria-label="Next chapter" title="Next chapter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>` : ''}
-    <select data-a="sleep" aria-label="Stop reading after" title="Stop reading after">${[['off', 'No timer'], ['15', '15 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 hour'], ['page', 'End of page'], ...(run.chapters.length ? [['chapter', 'End of chapter']] : [])].map(([v, l]) => `<option value="${v}" ${sleepValue() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <select data-a="rate" aria-label="Speed">${[0.75, 1, 1.25, 1.5, 2].map(x => `<option value="${x}" ${x === rate() ? 'selected' : ''}>${x}×</option>`).join('')}</select>
-    ${vs.length > 1 ? `<select data-a="voice" aria-label="Voice">${vs.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === cur ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, '').replace(/ - .*$/, ''))}</option>`).join('')}</select>` : ''}
+    <button class="rbtn press" data-a="stop" aria-label="${esc(stopL)}" title="${esc(t('Stop'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
+    ${run.chapters.length ? `<button class="rbtn press" data-a="prevch" aria-label="${esc(prevL)}" title="${esc(prevL)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button><button class="rbtn press" data-a="nextch" aria-label="${esc(nextL)}" title="${esc(nextL)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>` : ''}
+    <select data-a="sleep" aria-label="${esc(after)}" title="${esc(after)}">${[['off', t('No timer')], ['15', tn(15, '{n} min', '{n} min')], ['30', tn(30, '{n} min', '{n} min')], ['45', tn(45, '{n} min', '{n} min')], ['60', t('1 hour')], ['page', t('End of page')], ...(run.chapters.length ? [['chapter', t('End of chapter')]] : [])].map(([v, l]) => `<option value="${v}" ${sleepValue() === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    <select data-a="rate" aria-label="${esc(t('Speed'))}">${[0.75, 1, 1.25, 1.5, 2].map(x => `<option value="${x}" ${x === rate() ? 'selected' : ''}>${x}×</option>`).join('')}</select>
+    ${vs.length > 1 ? `<select data-a="voice" aria-label="${esc(t('Voice'))}">${vs.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === cur ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, '').replace(/ - .*$/, ''))}</option>`).join('')}</select>` : ''}
   </span>`;
   slot.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
@@ -124,7 +126,7 @@ function controls() {
       // back: to the start of this chapter, or the one before when already near its start; before the first chapter
       // there is none to go back to
       const target = a === 'nextch' ? cs.find(p => p > r.page) : [...cs].reverse().find(p => p < r.page - (r.at < 2 ? 0 : -1));
-      if (target === undefined) { toast(a === 'nextch' ? 'This is the last chapter.' : 'This is the first chapter.'); return; }
+      if (target === undefined) { toast(a === 'nextch' ? t('This is the last chapter.') : t('This is the first chapter.')); return; }
       token++; speechSynthesis.cancel();
       r.page = target; r.at = 0; r.paused = false; r.resume = undefined;
       void readPage(); controls();
@@ -153,7 +155,7 @@ function controls() {
 
 /** Reads a piece of text aloud (a selection), with the chosen voice and speed. */
 export async function say(text: string) {
-  if (!(await voicesReady())) { toast(NO_VOICE, 'bad'); return; }
+  if (!(await voicesReady())) { toast(NO_VOICE(), 'bad'); return; }
   stop();
   const u = new SpeechSynthesisUtterance(text.replace(/\s+/g, ' ').trim().slice(0, 4000));
   u.rate = rate();

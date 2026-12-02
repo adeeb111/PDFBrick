@@ -3,6 +3,7 @@
 import { state, controller, refresh } from './state';
 import { toast, esc } from './dom';
 import { row } from '../ui/rows';
+import { t, tn } from '../i18n/i18n';
 
 export interface Pin { name: string; path: string }
 const KEY = 'pdfbrick.pinned.v1';
@@ -25,7 +26,7 @@ export function setPin(path: string, name: string, on: boolean) {
 export async function openPinned() {
   // started without waiting at launch, so a failure is said here rather than lost
   try { await openPinnedFiles(); }
-  catch (e) { toast(`The pinned files could not be opened: ${e instanceof Error ? e.message : String(e)}`, 'bad'); }
+  catch (e) { toast(t('The pinned files could not be opened: {reason}', { reason: e instanceof Error ? e.message : String(e) }), 'bad'); }
 }
 async function openPinnedFiles() {
   const list = pins(); if (!list.length) return;
@@ -36,9 +37,10 @@ async function openPinnedFiles() {
   // a pinned file that cannot be read now (a USB drive not plugged in, a network drive not yet connected, a file
   // another program holds) stays pinned and opens next time; one message says so, with a way to unpin it
   if (gone.length) {
-    const names = `${gone.map(p => p.name).slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''}`;
-    toast(`${names}: pinned, but cannot be opened now (moved, or on a drive not connected). ${gone.length === 1 ? 'It stays' : 'They stay'} pinned.`, 'bad',
-      { label: 'Unpin', run: () => { store(pins().filter(p => !gone.some(g => same(g.path, p.path)))); refresh('chrome'); } });
+    const first = gone.map(p => p.name).slice(0, 3).join(', ');
+    const names = gone.length > 3 ? t('{names} and {n} more', { names: first, n: gone.length - 3 }) : first;
+    toast(tn(gone.length, '{names}: pinned, but cannot be opened now (moved, or on a drive not connected). It stays pinned.', '{names}: pinned, but cannot be opened now (moved, or on a drive not connected). They stay pinned.', { names }), 'bad',
+      { label: t('Unpin'), run: () => { store(pins().filter(p => !gone.some(g => same(g.path, p.path)))); refresh('chrome'); } });
   }
   if (!files.length) return;
   const before = state.activeDoc;
@@ -57,9 +59,9 @@ export async function tabMenu(id: string, x: number, y: number) {
   m.className = 'menu newmenu tabmenu'; m.setAttribute('role', 'menu');
   Object.assign(m.style, { position: 'fixed', left: `${Math.max(8, Math.min(x, innerWidth - 328))}px`, top: `${y + 4}px` });
   m.innerHTML = (path
-    ? `<button role="menuitem" data-k="pin">${row('pin', on ? 'Unpin tab' : 'Pin tab', on ? 'It stops opening at start' : 'Opens each time PDFBrick starts')}</button>`
-    : `<button role="menuitem" disabled>${row('pin', 'Pin tab', 'Save it on this PC first')}</button>`)
-    + `<button role="menuitem" data-k="close">${row('close', 'Close', esc(name))}</button>`;
+    ? `<button role="menuitem" data-k="pin">${row('pin', on ? t('Unpin tab') : t('Pin tab'), on ? t('It stops opening at start') : t('Opens each time PDFBrick starts'))}</button>`
+    : `<button role="menuitem" disabled>${row('pin', t('Pin tab'), t('Save it on this PC first'))}</button>`)
+    + `<button role="menuitem" data-k="close">${row('close', t('Close'), esc(name))}</button>`;
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
@@ -68,7 +70,7 @@ export async function tabMenu(id: string, x: number, y: number) {
   m.addEventListener('click', e => {
     const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
     close();
-    if (k === 'pin' && path) { setPin(path, name, !on); toast(on ? `${name} is unpinned.` : `${name} is pinned: it opens each time PDFBrick starts.`); refresh('chrome'); }
+    if (k === 'pin' && path) { setPin(path, name, !on); toast(on ? t('{name} is unpinned.', { name }) : t('{name} is pinned: it opens each time PDFBrick starts.', { name })); refresh('chrome'); }
     if (k === 'close') void closeDoc(id);
   });
   m.querySelector<HTMLElement>('[data-k]')?.focus({ preventScroll: true });

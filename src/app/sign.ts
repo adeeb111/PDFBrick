@@ -1,6 +1,7 @@
 // Sign: draw a signature with a finger, pen or mouse (or reuse the saved one) and place it on the
 // page in view. It lands as a picture in Draw, where it can be moved and resized.
-import { toast } from './dom';
+import { toast, esc } from './dom';
+import { t } from '../i18n/i18n';
 import { state, controller, refresh, renderer } from './state';
 import { drawings } from '../draw/store';
 
@@ -19,16 +20,16 @@ export function trimmed(c: HTMLCanvasElement): { src: string; w: number; h: numb
 
 export function openSign() {
   const id = state.activeDoc;
-  if (!id) { toast('Open the PDF to sign first.'); return; }
+  if (!id) { toast(t('Open the PDF to sign first.')); return; }
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') as { src: string; w: number; h: number } | null; } catch { return null; } })();
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog wide signpad" role="dialog" aria-modal="true" aria-label="Sign"><h2>Sign</h2>
-    <p class="hint">Sign in the box with your finger, a pen or the mouse, or type your name.</p>
-    <input class="sig-type" data-type placeholder="Or type your name" aria-label="Type your name to sign" maxlength="60" autocomplete="name">
-    <canvas width="1000" height="360" aria-label="Signature area"></canvas>
-    <label class="chk"><input type="checkbox" data-keep checked> Keep this signature on this device for next time</label>
-    <div class="row">${saved ? '<button class="secondary press" data-saved>Use saved signature</button>' : ''}<button class="secondary press" data-clear>Clear</button><div class="spacer"></div><button class="secondary press" data-x>Cancel</button><button class="primary press" data-place>Place on page</button></div></div>`;
+  wrap.innerHTML = `<div class="dialog wide signpad" role="dialog" aria-modal="true" aria-label="${esc(t('Sign'))}"><h2>${esc(t('Sign'))}</h2>
+    <p class="hint">${esc(t('Sign in the box with your finger, a pen or the mouse, or type your name.'))}</p>
+    <input class="sig-type" data-type placeholder="${esc(t('Or type your name'))}" aria-label="${esc(t('Type your name to sign'))}" maxlength="60" autocomplete="name">
+    <canvas width="1000" height="360" aria-label="${esc(t('Signature area'))}"></canvas>
+    <label class="chk"><input type="checkbox" data-keep checked> ${esc(t('Keep this signature on this device for next time'))}</label>
+    <div class="row">${saved ? `<button class="secondary press" data-saved>${esc(t('Use saved signature'))}</button>` : ''}<button class="secondary press" data-clear>${esc(t('Clear'))}</button><div class="spacer"></div><button class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press" data-place>${esc(t('Place on page'))}</button></div></div>`;
   document.body.append(wrap);
   const c = wrap.querySelector('canvas')!, g = c.getContext('2d')!;
   g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#1B2A6B';
@@ -64,16 +65,16 @@ export function openSign() {
     drawings.change(id, page, q => { q.pics.push({ id: `DI:${Date.now().toString(36)}`, x, y, w, h, src: sig.src }); });
     close();
     state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc');
-    toast('Signature placed. Drag it where it belongs and pull a corner to size it, then save.');
+    toast(t('Signature placed. Drag it where it belongs and pull a corner to size it, then save.'));
   };
   wrap.addEventListener('click', e => {
-    const t = e.target as HTMLElement;
-    if (t.closest('[data-x]') || e.target === wrap) close();
-    if (t.closest('[data-clear]')) { g.clearRect(0, 0, c.width, c.height); wrap.querySelector<HTMLInputElement>('[data-type]')!.value = ''; }
-    if (t.closest('[data-saved]') && saved) void place(saved);
-    if (t.closest('[data-place]')) {
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-x]') || e.target === wrap) close();
+    if (el.closest('[data-clear]')) { g.clearRect(0, 0, c.width, c.height); wrap.querySelector<HTMLInputElement>('[data-type]')!.value = ''; }
+    if (el.closest('[data-saved]') && saved) void place(saved);
+    if (el.closest('[data-place]')) {
       const sig = trimmed(c);
-      if (!sig) { toast('Sign in the box first.'); return; }
+      if (!sig) { toast(t('Sign in the box first.')); return; }
       if (wrap.querySelector<HTMLInputElement>('[data-keep]')!.checked) try { localStorage.setItem(KEY, JSON.stringify(sig)); } catch { /* not fatal */ }
       void place(sig);
     }
@@ -89,5 +90,5 @@ export async function shareActive() {
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true); }
   const d = controller.get(id), file = new File([controller.current(id).bytes.slice()], /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, { type: 'application/pdf' });
   try { await navigator.share({ files: [file], title: d.name }); }
-  catch (e) { if ((e as Error).name !== 'AbortError') toast(`Could not share: ${(e as Error).message}`, 'bad'); }
+  catch (e) { if ((e as Error).name !== 'AbortError') toast(t('Could not share: {reason}', { reason: (e as Error).message }), 'bad'); }
 }

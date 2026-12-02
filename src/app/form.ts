@@ -81,18 +81,18 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
 
 /** "1-3, 5, 8-" → [0,1,2,4,7,…]; empty = all pages. 1-based in, 0-based out. */
 export function parsePages(s: string, total: number): number[] {
-  const t = s.trim();
-  if (!t) return Array.from({ length: total }, (_, i) => i);
+  const text = s.trim();
+  if (!text) return Array.from({ length: total }, (_, i) => i);
   const out = new Set<number>();
   // "1 - 3" is a range like "1-3" (spaces round the dash are closed up first)
-  for (const part of t.replace(/\s*-\s*/g, '-').split(/[,;\s]+/).filter(Boolean)) {
-    if (part === '-') throw new Error('"-" needs a page on at least one side, like 3-5 or 3-.');
+  for (const part of text.replace(/\s*-\s*/g, '-').split(/[,;\s]+/).filter(Boolean)) {
+    if (part === '-') throw new Error(t('"-" needs a page on at least one side, like 3-5 or 3-.'));
     const m = /^(\d*)\s*-\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
-    if (!m) throw new Error(`"${part}" is not a page or range.`);
+    if (!m) throw new Error(t('"{part}" is not a page or range.', { part }));
     let a = Number(m[1] || 1), b = m[2] === undefined ? a : Number(m[2] || total);
     // a range typed backwards ("3-1") means the same pages as "1-3"
     if (m[1] && m[2] && a > b) [a, b] = [b, a];
-    if (a < 1 || b > total || a > b) throw new Error(`Pages go from 1 to ${total}.`);
+    if (a < 1 || b > total || a > b) throw new Error(t('Pages go from 1 to {total}.', { total }));
     for (let i = a; i <= b; i++) out.add(i - 1);
   }
   return [...out].sort((x, y) => x - y);

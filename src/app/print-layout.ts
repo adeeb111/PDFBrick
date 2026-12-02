@@ -2,6 +2,7 @@
 // top left). The print window's preview, the print-ready PDF and the printout all come from this one layout, so they
 // always agree.
 import { parsePages } from './form';
+import { t } from '../i18n/i18n';
 
 export type Which = 'all' | 'current' | 'custom';
 export type Subset = 'all' | 'odd' | 'even';
@@ -112,7 +113,7 @@ export function chosenPages(o: PrintOpts, total: number, current: number): numbe
   // odd and even are the page numbers people see (page 1 is odd)
   if (o.which !== 'current' && !(o.area && !o.areaAll) && o.subset !== 'all') list = list.filter(i => (i % 2 === 0) === (o.subset === 'odd'));
   if (o.skip?.length) { const s = new Set(o.skip); list = list.filter(i => !s.has(i)); }
-  if (!list.length) throw new Error('No pages are left to print with these choices.');
+  if (!list.length) throw new Error(t('No pages are left to print with these choices.'));
   return o.reverse ? list.reverse() : list;
 }
 
@@ -224,7 +225,7 @@ function tiles(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts,
     const ov = Math.max(0, Math.min(Math.min(aw, ah) / 2, o.overlap ?? 18));
     if (pw <= aw && ph <= ah) { sheets.push({ w: W, h: H, cells: [{ i, x: (W - pw) / 2, y: (H - ph) / 2, w: pw, h: ph }] }); continue; }
     const cols = Math.ceil((pw - ov) / (aw - ov)), rows = Math.ceil((ph - ov) / (ah - ov));
-    if (rows * cols > POSTER_MAX) throw new Error(`As a poster, page ${i + 1} would take ${rows * cols} sheets (${rows} rows of ${cols}); at most ${POSTER_MAX} can be printed. Choose a smaller size or larger paper.`);
+    if (rows * cols > POSTER_MAX) throw new Error(t('As a poster, page {page} would take {sheets} sheets ({rows} rows of {cols}); at most {max} can be printed. Choose a smaller size or larger paper.', { page: i + 1, sheets: rows * cols, rows, cols, max: POSTER_MAX }));
     if (o.assembly) sheets.push(guideSheet(W, H, M, i, p, rows, cols, (aw - ov) / s, (ah - ov) / s, ov / s));
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
       sheets.push({ w: W, h: H, cells: [{ i, x: M - c * (aw - ov), y: M - r * (ah - ov), w: pw, h: ph, clip: { x: M, y: M, w: aw, h: ah } }], extra: { tile: { page: i, row: r, col: c, rows, cols } } });
@@ -283,7 +284,7 @@ function photos(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
   if (W > H) [W, H] = [H, W];
   M = marginOn(M, W, H);
   const gap = 9, cols = Math.max(1, Math.floor((W - 2 * M + gap) / (pw + gap))), rows = Math.max(1, Math.floor((H - 2 * M + gap) / (ph + gap)));
-  if (pw > W - 2 * M || ph > H - 2 * M) throw new Error('This photo size does not fit on the paper. Choose larger paper.');
+  if (pw > W - 2 * M || ph > H - 2 * M) throw new Error(t('This photo size does not fit on the paper. Choose larger paper.'));
   const per = cols * rows, list = o.photoFill !== false ? pages.flatMap(i => Array(per).fill(i) as number[]) : pages;
   const ox = (W - (cols * pw + (cols - 1) * gap)) / 2, oy = (H - (rows * ph + (rows - 1) * gap)) / 2;
   const sheets: Sheet[] = [];

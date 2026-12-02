@@ -3,6 +3,7 @@
 // (or starts it), and the tool runs on them. Files can also be dropped on the card.
 import { esc, readFiles } from './dom';
 import { state } from './state';
+import { t } from '../i18n/i18n';
 
 /** Tools that need the desktop app. */
 const DESKTOP_ONLY = new Set(['office-to-pdf', 'html-to-pdf']);
@@ -39,20 +40,20 @@ export async function openFromLink() {
   try { localStorage.setItem('pdfbrick.welcomed', '1'); } catch { /* not fatal */ }
   document.querySelector('.welcome')?.remove();
   const [{ toolById }, { ABOUT }, A, { toolIcon }] = await Promise.all([import('../tools/registry'), import('../tools/about'), import('./actions'), import('../ui/tool-icons')]);
-  const t = toolById(m[1]);
-  if (!t?.load) { const { toast } = await import('./dom'); toast(t ? `${t.label} is not in this version of PDFBrick yet.` : 'That link points at a tool this version of PDFBrick does not have.', 'bad'); return; }
+  const tool = toolById(m[1]);
+  if (!tool?.load) { const { toast } = await import('./dom'); toast(tool ? t('{tool} is not in this version of PDFBrick yet.', { tool: tool.label }) : t('That link points at a tool this version of PDFBrick does not have.'), 'bad'); return; }
   /* on the website a tool is a page of its own, not a card over the app */
-  if (!('__TAURI_INTERNALS__' in window)) { (await import('./solo')).openSolo(t, ABOUT[t.id] ?? '', toolIcon(t.icon)); return; }
-  document.title = `${t.label} · PDFBrick`;
-  const pdf = t.needsDocument;
+  if (!('__TAURI_INTERNALS__' in window)) { (await import('./solo')).openSolo(tool, ABOUT[tool.id] ?? '', toolIcon(tool.icon)); return; }
+  document.title = `${tool.label} · PDFBrick`;
+  const pdf = tool.needsDocument;
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap toolstart-wrap';
   wrap.innerHTML = `<div class="dialog toolstart" role="dialog" aria-modal="true" aria-labelledby="ts-h">
-    <header class="ts-head"><span class="ts-ic">${toolIcon(t.icon)}</span><div><h2 id="ts-h">${esc(t.label)}</h2>${ABOUT[t.id] ? `<p>${esc(ABOUT[t.id])}</p>` : ''}<button class="linkbtn" data-learn>Learn how this tool works</button></div></header>
-    <div class="ts-drop">${pdf ? `<svg class="ico ts-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg><span>${t.id === 'merge' ? 'Drop your PDFs here' : 'Drop a PDF here'}</span><span class="ts-or">or</span>` : ''}
-      <button class="primary press" data-go>${pdf ? (t.id === 'merge' ? 'Choose PDFs…' : 'Choose PDF…') : `Start ${esc(t.label)}`}</button></div>
-    <p class="hint">${DESKTOP_ONLY.has(t.id) && !('__TAURI_INTERNALS__' in window) ? 'This tool needs the PDFBrick Windows app, which uses the Office or LibreOffice on your PC.' : 'It runs in this browser. Your files are not uploaded. <button class="linkbtn" data-how>How?</button>'}</p>
-    <div class="row">${pdf && state.activeDoc ? '<button class="secondary press" data-open>Use the open file</button>' : ''}${'__TAURI_INTERNALS__' in window ? '' : '<button class="secondary press" data-tools>All tools</button>'}<button class="secondary press" data-x>All of PDFBrick</button></div>
+    <header class="ts-head"><span class="ts-ic">${toolIcon(tool.icon)}</span><div><h2 id="ts-h">${esc(tool.label)}</h2>${ABOUT[tool.id] ? `<p>${esc(ABOUT[tool.id])}</p>` : ''}<button class="linkbtn" data-learn>${esc(t('Learn how this tool works'))}</button></div></header>
+    <div class="ts-drop">${pdf ? `<svg class="ico ts-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg><span>${esc(tool.id === 'merge' ? t('Drop your PDFs here') : t('Drop a PDF here'))}</span><span class="ts-or">${esc(t('or'))}</span>` : ''}
+      <button class="primary press" data-go>${esc(pdf ? (tool.id === 'merge' ? t('Choose PDFs…') : t('Choose PDF…')) : t('Start {tool}', { tool: tool.label }))}</button></div>
+    <p class="hint">${DESKTOP_ONLY.has(tool.id) && !('__TAURI_INTERNALS__' in window) ? esc(t('This tool needs the PDFBrick Windows app, which uses the Office or LibreOffice on your PC.')) : `${esc(t('It runs in this browser. Your files are not uploaded.'))} <button class="linkbtn" data-how>${esc(t('How?'))}</button>`}</p>
+    <div class="row">${pdf && state.activeDoc ? `<button class="secondary press" data-open>${esc(t('Use the open file'))}</button>` : ''}${'__TAURI_INTERNALS__' in window ? '' : `<button class="secondary press" data-tools>${esc(t('All tools'))}</button>`}<button class="secondary press" data-x>${esc(t('All of PDFBrick'))}</button></div>
   </div>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); removeEventListener('keydown', key, true); document.title = 'PDFBrick'; };
@@ -62,12 +63,12 @@ export async function openFromLink() {
     // the tool works on PDFs: other files dropped here are named, not turned into something else first
     if (pdf && files) {
       const other = files.filter(f => !/\.pdf$/i.test(f.name));
-      if (other.length) { const { toast } = await import('./dom'); toast(`${other.map(f => f.name).slice(0, 3).join(', ')}: ${t.label} works on PDF files.`, 'bad'); }
+      if (other.length) { const { toast } = await import('./dom'); toast(t('{names}: {tool} works on PDF files.', { names: other.map(f => f.name).slice(0, 3).join(', '), tool: tool.label }), 'bad'); }
       files = files.filter(f => /\.pdf$/i.test(f.name));
       if (!files.length) return;
     }
     // Merge: the PDFs given here are the ones combined (the first opens, the others are added to it)
-    if (t.id === 'merge') {
+    if (tool.id === 'merge') {
       const list = files ?? await (await import('./dom')).pickPdfs(true);
       if (!list.length) return;
       const before = state.activeDoc;
@@ -84,17 +85,17 @@ export async function openFromLink() {
       if (!state.activeDoc || state.activeDoc === before) return;   /* nothing opened: the card stays */
     }
     close();
-    await A.runTool(t.id);
+    await A.runTool(tool.id);
   };
   wrap.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     if (el === wrap || el.closest('[data-x]')) { close(); return; }
     /* PDFBrick Web lives under the website: back to its list of tools */
     if (el.closest('[data-how]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
-    if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(t.id)); return; }
+    if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(tool.id)); return; }
     if (el.closest('[data-tools]')) { location.href = new URL('../#tools', location.href).href; return; }
     if (el.closest('[data-go]')) void go();
-    if (el.closest('[data-open]')) { close(); void A.runTool(t.id); }
+    if (el.closest('[data-open]')) { close(); void A.runTool(tool.id); }
   });
   const drop = wrap.querySelector<HTMLElement>('.ts-drop')!;
   if (pdf) {
