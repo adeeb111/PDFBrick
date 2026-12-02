@@ -298,6 +298,11 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     Ok(())
 }
 
+/// Characters that change the direction text is shown in.
+pub(crate) fn is_bidi(c: char) -> bool {
+    matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 fn job(app: &AppHandle) -> Result<tauri::State<'_, Cli>, String> { app.try_state::<Cli>().ok_or_else(|| "Only for pdfbrick run.".to_string()) }
 
 /// An input file's bytes, by its place on the command line.
@@ -318,7 +323,8 @@ pub fn cli_input(app: AppHandle, kind: String, index: usize) -> Result<Response,
 pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let s = job(&app)?;
     let raw = request.headers().get("x-name").and_then(|v| v.to_str().ok()).ok_or("No file name was given.")?;
-    let name = crate::files::percent_decode(raw)?;
+    // direction marks would show a false type ("run<RLO>txt.exe" shows as "runexe.txt"), so they are dropped
+    let name: String = crate::files::percent_decode(raw)?.chars().filter(|c| !is_bidi(*c)).collect();
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':', '\0']) { return Err("Not a plain file name.".into()); }
     let bytes = crate::files::body_bytes(&request)?;
     let mut written = s.written.lock().map_err(|_| "Busy.".to_string())?;
@@ -382,6 +388,13 @@ pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) {
 mod tests {
     use super::*;
     fn args(s: &[&str]) -> Vec<String> { s.iter().map(|x| x.to_string()).collect() }
+
+    #[test]
+    fn direction_marks_are_found() {
+        let name: String = "run\u{202e}txt.exe".chars().filter(|c| !is_bidi(*c)).collect();
+        assert_eq!(name, "runtxt.exe");
+        assert!(is_bidi('\u{2066}') && is_bidi('\u{200f}') && !is_bidi('a') && !is_bidi('\u{0627}'));
+    }
 
     #[test]
     fn a_quoted_folder_keeps_its_ending() {

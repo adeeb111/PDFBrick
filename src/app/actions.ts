@@ -213,13 +213,13 @@ export function pickFiles(accept: string, multiple: boolean): Promise<{ name: st
 
 async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string }[], zipName: string) {
   if (!files.length) return;
-  if (files.length === 1) { download(files[0].name, files[0].bytes, files[0].type ?? mimeOf(files[0].name)); return; }
+  // names can come from inside a PDF (attachments): only the last part is kept, with nothing that could climb out of
+  // the folder the zip is unpacked into (../, C:\, a leading /), upset Windows, or show a false type (direction marks)
+  const safe = (raw: string) => (raw.split(/[\\/]/).pop() ?? '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim().slice(0, 180) || 'file';
+  if (files.length === 1) { const nm = safe(files[0].name); download(nm, files[0].bytes, files[0].type ?? mimeOf(nm)); return; }
   const { zipSync } = await import('fflate');
   const seen = new Map<string, number>();
   const entries: Record<string, Uint8Array> = {};
-  // names can come from inside a PDF (attachments): only the last part is kept, with nothing that could climb out of
-  // the folder the zip is unpacked into (../, C:\, a leading /) or upset Windows
-  const safe = (raw: string) => (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim().slice(0, 180) || 'file';
   for (const f of files) { const nm = safe(f.name), n = seen.get(nm.toLowerCase()) ?? 0; seen.set(nm.toLowerCase(), n + 1); entries[n ? nm.replace(/(\.[^.]+)?$/, `-${n + 1}$1`) : nm] = f.bytes; }
   download(zipName, zipSync(entries, { level: 0 }), 'application/zip');
 }
