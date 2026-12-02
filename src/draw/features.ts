@@ -2,8 +2,10 @@
 // lasso, format painter, templates, exports and drawing text for search. Ported from TopoDraw
 // 2.9.2 including the DR292 review fixes (locked items are skipped, tables are bounded, etc.).
 import { uid, bbOf, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
-import { toPrims, toSvg, ROW_H } from './display';
+import { toPrims, toSvg, ROW_H, type Prim } from './display';
 import { type Pt } from './geometry';
+import { styled } from './linktypes';
+import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 
 // ---------------------------------------------------------------- selection helpers
 type AnyItem = { id: string; lock?: boolean };
@@ -145,7 +147,7 @@ export function lassoPick(p: DPage, poly: Pt[]): Set<string> {
 /** Scales the picked items about a centre (lasso resize). */
 export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   const sx = (x: number) => c.x + (x - c.x) * f, sy = (y: number) => c.y + (y - c.y) * f;
-  for (const b of p.boxes) if (sel.has(b.id) && !b.lock) { b.x = sx(b.x); b.y = sy(b.y); b.w *= f; b.h *= f; if (b.fs) b.fs *= f; }
+  for (const b of p.boxes) if (sel.has(b.id) && !b.lock) { b.x = sx(b.x); b.y = sy(b.y); b.w *= f; b.h *= f; b.fs = (b.fs || (b.icon ? 10 : 11)) * f; }   /* the default size scales too, as the box does */
   for (const t of [...p.texts, ...p.notes]) if (sel.has(t.id)) { t.x = sx(t.x); t.y = sy(t.y); }
   for (const t of p.texts) if (sel.has(t.id)) t.size = (t.size || 12) * f;
   for (const k of p.ink) if (sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [sx(q[0]), sy(q[1]), q[2] * f]);
@@ -156,10 +158,11 @@ export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
 }
 
 // ---------------------------------------------------------------- format painter
-export interface Fmt { color?: string; fill?: string; fs?: number; b?: boolean; shape?: Shape; dash?: DLink['dash']; arrow?: DLink['arrow']; width?: number }
+/** line: the format came from a line, so its look (type, colour, dash, weight) is copied whole, unset parts too */
+export interface Fmt { color?: string; fill?: string; fs?: number; b?: boolean; shape?: Shape; dash?: DLink['dash']; arrow?: DLink['arrow']; width?: number; lt?: string; line?: boolean }
 export function formatOf(p: DPage, id: string): Fmt | null {
   const b = p.boxes.find(x => x.id === id); if (b) return { color: b.color, fill: b.fill, fs: b.fs, b: b.b, shape: b.shape };
-  const l = p.links.find(x => x.id === id); if (l) return { color: l.color, dash: l.dash, arrow: l.arrow, width: l.width };
+  const l = p.links.find(x => x.id === id); if (l) return { color: l.color, dash: l.dash, arrow: l.arrow, width: l.width, lt: l.lt, line: true };
   const t = p.texts.find(x => x.id === id); if (t) return { color: t.color, fs: t.size, b: t.b };
   const k = p.ink.find(x => x.id === id); if (k) return { color: k.col };
   // tables carry their text size; text frames their fill and border colour
@@ -173,6 +176,7 @@ export function applyFormat(p: DPage, id: string, f: Fmt): boolean {
   const b = p.boxes.find(x => x.id === id);
   if (b) { Object.assign(b, { color: f.color ?? b.color, fill: f.fill ?? b.fill, fs: f.fs ?? b.fs, b: f.b ?? b.b }); if (f.shape && f.shape !== 'stamp' && b.shape !== 'stamp') b.shape = f.shape; return true; }
   const l = p.links.find(x => x.id === id);
+  if (l && f.line) { Object.assign(l, { color: f.color, dash: f.dash, arrow: f.arrow ?? l.arrow, width: f.width, lt: f.lt }); return true; }
   if (l) { Object.assign(l, { color: f.color ?? l.color, dash: f.dash ?? l.dash, arrow: f.arrow ?? l.arrow, width: f.width ?? l.width }); return true; }
   const t = p.texts.find(x => x.id === id);
   if (t) { Object.assign(t, { color: f.color ?? t.color, size: f.fs ?? t.size, b: f.b ?? t.b }); return true; }
@@ -408,10 +412,10 @@ function textW(t: string, size: number, bold = false): number {
   return [...t].reduce((n, ch) => n + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch) ? 1 : 0.62), 0) * size * (bold ? 1.08 : 1);
 }
 
-export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }) {
+export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }, prims: Prim[] = toPrims(p, opts)) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   const add = (x: number, y: number, pad = 0) => { x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad); x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad); };
-  for (const pr of toPrims(p, opts)) {
+  for (const pr of prims) {
     if (pr.t === 'frame') { add(pr.x, pr.y); add(pr.x + pr.w, pr.y + pr.h); continue; }
     if (pr.t === 'run') { add(pr.x, pr.y - pr.size); add(pr.x + textW(pr.s, pr.size), pr.y + pr.size * 0.3); continue; }
     if (pr.t === 'rect' || pr.t === 'image') { const sw = pr.t === 'rect' ? pr.sw : 0; add(pr.x, pr.y, sw); add(pr.x + pr.w, pr.y + pr.h, sw); }
@@ -425,11 +429,33 @@ export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }
   return { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m };
 }
 
-export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }): string | null {
-  const bb = drawnBounds(p, opts);
+/** A text box's HTML as XHTML, so it can sit inside an .svg file (an XML file: <br> and &nbsp; would break it). */
+export function xhtml(html: string): string {
+  if (typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+    const host = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html').body.firstElementChild;
+    if (host) { const ser = new XMLSerializer(); return Array.from(host.childNodes, n => ser.serializeToString(n)).join('').replace(/&nbsp;/g, '&#160;'); }
+  }
+  return html.replace(/<(br|hr|img|wbr)\b([^>]*?)\/?>/gi, '<$1$2/>').replace(/&nbsp;/g, '&#160;');
+}
+
+/** The page as an .svg file. `frames`: text boxes already laid out as words (Save as PNG draws those, since a picture
+ *  holding HTML cannot be turned into a PNG), else each text box goes in as XHTML. */
+export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }, frames?: Map<string, Prim[]>): string | null {
+  // worked out once: the bounds and the picture come from the same primitives
+  const prims = toPrims(p, opts).flatMap(pr => (pr.t !== 'frame' ? [pr] : frames ? frames.get(pr.id) ?? [] : [{ ...pr, html: xhtml(pr.html) }]));
+  const bb = drawnBounds(p, opts, prims);
   if (!bb) return null;
-  const body = toSvg(toPrims(p, opts), new Set()).replace(/ data-id="[^"]*"/g, '');
+  // characters XML does not allow (control codes pasted into a text) are left out
+  const body = toSvg(prims, new Set()).replace(/ data-id="[^"]*"/g, '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bb.x} ${bb.y} ${bb.w} ${bb.h}" width="${Math.round(bb.w)}" height="${Math.round(bb.h)}" font-family="Inter, Helvetica, Arial, sans-serif"><rect x="${bb.x}" y="${bb.y}" width="${bb.w}" height="${bb.h}" fill="#fff"/>${body}</svg>`;
+}
+
+/** A device icon as a picture draw.io can show: its path on the 24 x 24 grid, in the box's colour. */
+function glyphUri(icon: string, color: string): string {
+  const body = GFILL.has(icon) ? `<path d="${GLYPH[icon]} ${GHOLE[icon] ?? ''}" fill="${color}" fill-rule="evenodd"/>${GTOP[icon] ? `<path d="${GTOP[icon]}" fill="${color}" fill-rule="evenodd"/>` : ''}`
+    : `<path d="${GLYPH[icon]}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>`;
+  return `data:image/svg+xml,${btoa(svg)}`;
 }
 
 const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, '&#xa;');
@@ -439,9 +465,32 @@ export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean 
   const on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing);
   const cells: string[] = [];
   const shapeStyle: Record<string, string> = { box: 'rounded=1;', circle: 'ellipse;', router: 'rounded=1;arcSize=40;', server: 'shape=process;', switch: 'shape=process;', cloud: 'ellipse;shape=cloud;', stamp: 'ellipse;', diamond: 'rhombus;', slant: 'shape=parallelogram;perimeter=parallelogramPerimeter;' };
-  for (const b of p.boxes) if (on(b.layer)) cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="${shapeStyle[b.shape] || ''}whiteSpace=wrap;html=0;strokeColor=${b.color || '#1F5FD6'};fillColor=${b.fill || '#FFFFFF'};fontStyle=${b.b === false ? 0 : 1};" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
-  if (opts.drawing) for (const l of p.links) cells.push(`<mxCell id="${xmlEsc(l.id)}" value="${xmlEsc(l.label || '')}" style="${l.curve === 'elbow' ? 'edgeStyle=orthogonalEdgeStyle;' : ''}endArrow=${l.arrow === 'to' || l.arrow === 'both' ? 'block' : 'none'};startArrow=${l.arrow === 'from' || l.arrow === 'both' ? 'block' : 'none'};${l.dash ? 'dashed=1;' : ''}strokeColor=${l.color || '#16181D'};" edge="1" parent="1" source="${xmlEsc(l.a)}" target="${xmlEsc(l.b)}"><mxGeometry relative="1" as="geometry"/></mxCell>`);
-  for (const t of p.texts) if (on(t.layer)) cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(t.text)}" style="text;align=left;verticalAlign=top;fontSize=${t.size || 12};${t.mono ? 'fontFamily=Courier New;' : ''}${t.b ? 'fontStyle=1;' : ''}" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y - (t.size || 12)}" width="${Math.max(40, Math.max(...t.text.split('\n').map(s => s.length)) * (t.size || 12) * 0.6)}" height="${t.text.split('\n').length * (t.size || 12) * 1.3}" as="geometry"/></mxCell>`);
+  // covers first, so they sit behind, as on the page
+  for (const c of p.covers ?? []) cells.push(`<mxCell id="${xmlEsc(c.id)}" value="" style="rounded=0;fillColor=${c.fill};strokeColor=none;" vertex="1" parent="1"><mxGeometry x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" as="geometry"/></mxCell>`);
+  const written = new Set<string>();
+  for (const b of p.boxes) if (on(b.layer)) {
+    written.add(b.id);
+    const font = `fontSize=${b.fs ?? (b.icon ? 10 : 11)};fontStyle=${b.b === false ? 0 : 1};`;
+    // a device: its icon as a picture, its name under it, as Draw shows it
+    const icon = b.icon && GLYPH[b.icon] ? glyphUri(b.icon, b.color || '#1F5FD6') : '';
+    if (icon) cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="shape=image;image=${icon};aspect=fixed;imageAspect=0;verticalLabelPosition=bottom;verticalAlign=top;labelBackgroundColor=none;whiteSpace=wrap;html=0;${font}" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
+    else cells.push(`<mxCell id="${xmlEsc(b.id)}" value="${xmlEsc(b.text)}" style="${shapeStyle[b.shape] || ''}whiteSpace=wrap;html=0;strokeColor=${b.color || '#1F5FD6'};fillColor=${b.fill || '#FFFFFF'};${font}" vertex="1" parent="1"><mxGeometry x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`);
+  }
+  // a line keeps its type's look (colour, dash, weight, curve), its ports, and is left out with a box that is left out
+  const port = (j: DLink['ja'], k: 'exit' | 'entry') => (j ? `${k}X=${(j.u + 1) / 2};${k}Y=${(j.v + 1) / 2};${k}Dx=0;${k}Dy=0;` : '');
+  if (opts.drawing) for (const l of p.links) if (written.has(l.a) && written.has(l.b)) {
+    const st = styled(l), dash = l.radio ? 'dashed=1;dashPattern=2 3;' : st.dash === 'dot' ? 'dashed=1;dashPattern=1 3;' : st.dash ? 'dashed=1;' : '';
+    const look = `${st.double ? 'shape=link;' : ''}${st.curved ? 'curved=1;' : ''}${dash}strokeColor=${st.color || '#16181D'};strokeWidth=${st.width || 1.5};`;
+    cells.push(`<mxCell id="${xmlEsc(l.id)}" value="${xmlEsc(l.label || '')}" style="${l.curve === 'elbow' ? 'edgeStyle=orthogonalEdgeStyle;' : ''}endArrow=${l.arrow === 'to' || l.arrow === 'both' ? 'block' : 'none'};startArrow=${l.arrow === 'from' || l.arrow === 'both' ? 'block' : 'none'};${look}${port(l.ja, 'exit')}${port(l.jb, 'entry')}" edge="1" parent="1" source="${xmlEsc(l.a)}" target="${xmlEsc(l.b)}"><mxGeometry relative="1" as="geometry"/></mxCell>`);
+  }
+  for (const t of p.texts) if (on(t.layer)) cells.push(`<mxCell id="${xmlEsc(t.id)}" value="${xmlEsc(t.text)}" style="text;align=left;verticalAlign=top;fontSize=${t.size || 12};fontColor=${t.color || '#16181D'};${t.mono ? 'fontFamily=Courier New;' : ''}${t.b ? 'fontStyle=1;' : ''}" vertex="1" parent="1"><mxGeometry x="${t.x}" y="${t.y - (t.size || 12)}" width="${Math.max(40, Math.max(...t.text.split('\n').map(s => s.length)) * (t.size || 12) * 0.6)}" height="${t.text.split('\n').length * (t.size || 12) * 1.3}" as="geometry"/></mxCell>`);
+  // text boxes as rich text cells, pen strokes as lines through their points
+  for (const f of p.frames ?? []) if (on(f.layer)) cells.push(`<mxCell id="${xmlEsc(f.id)}" value="${xmlEsc(f.html)}" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;overflow=visible;${f.fill ? `fillColor=${f.fill};` : ''}${f.border ? `strokeColor=${f.border};` : ''}" vertex="1" parent="1"><mxGeometry x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" as="geometry"/></mxCell>`);
+  for (const k of p.ink) if (on(k.layer) && k.pts.length > 1) {
+    const w = k.pts.reduce((s, q) => s + (q[2] || 2), 0) / k.pts.length * (k.kind === 'marker' ? 2 : 1), pt = (q: number[], as: string) => `<mxPoint x="${q[0]}" y="${q[1]}"${as ? ` as="${as}"` : ''}/>`;
+    const style = `endArrow=${k.kind === 'arrow' ? 'block' : 'none'};startArrow=none;${k.straight ? '' : 'curved=1;'}${k.dash ? 'dashed=1;' : ''}${k.kind === 'hl' ? 'opacity=35;' : ''}strokeColor=${k.col};strokeWidth=${Math.round(w * 10) / 10};`;
+    cells.push(`<mxCell id="${xmlEsc(k.id)}" value="" style="${style}" edge="1" parent="1"><mxGeometry relative="1" as="geometry">${pt(k.pts[0], 'sourcePoint')}${pt(k.pts[k.pts.length - 1], 'targetPoint')}${k.pts.length > 2 ? `<Array as="points">${k.pts.slice(1, -1).map(q => pt(q, '')).join('')}</Array>` : ''}</mxGeometry></mxCell>`);
+  }
   if (opts.notes) for (const n of p.notes) cells.push(`<mxCell id="${xmlEsc(n.id)}" value="${xmlEsc(n.text)}" style="shape=note;whiteSpace=wrap;fillColor=#FFF4C2;strokeColor=#E2C94A;" vertex="1" parent="1"><mxGeometry x="${n.x}" y="${n.y}" width="160" height="${Math.max(60, 16 + 16 * n.text.split('\n').reduce((k, l) => k + Math.max(1, Math.ceil(l.length / 26)), 0))}" as="geometry"/></mxCell>`);   /* as tall as its wrapped lines */
   for (const t of p.tables) if (on(t.layer)) {
     const s = tableSize(t), html = `<table border="1" style="border-collapse:collapse">${t.rows.map((r, i) => `<tr>${r.map(c => `<${t.header && i === 0 ? 'th' : 'td'}>${c.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</${t.header && i === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('')}</table>`;

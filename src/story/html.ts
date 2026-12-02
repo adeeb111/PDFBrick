@@ -11,7 +11,7 @@ export function storyHtml(story: Story): string {
   const c = COLORS[story.theme];
   const body = story.scenes.map((s, i) => {
     if (s.kind === 'text') return i === 0 ? `<header><h1>${esc(s.caption)}</h1>${paras(s.text)}</header>` : `<section class="t"><h2>${esc(s.caption)}</h2>${paras(s.text)}</section>`;
-    return `<figure><img src="${s.src}" alt="${esc(s.caption || 'Picture')}" loading="lazy">${s.caption.trim() ? `<figcaption>${esc(s.caption)}</figcaption>` : ''}</figure>`;
+    return `<figure><img src="${esc(s.src)}" alt="${esc(s.caption || 'Picture')}" loading="lazy">${s.caption.trim() ? `<figcaption>${esc(s.caption)}</figcaption>` : ''}</figure>`;
   }).join('\n');
   const hasHeader = story.scenes[0]?.kind === 'text';
   return `<!doctype html>
