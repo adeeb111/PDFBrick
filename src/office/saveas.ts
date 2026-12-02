@@ -27,7 +27,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   if (kind === 'ppt') {
     const hasArt = [...pages.values()].some(p => !isEmpty(p));
     if (!hasArt || flow) return void runTool('pdf-to-ppt');
-    const { slidesToPptx } = await import('./pptx-io');
+    const { slidesToPptx, picturesToPng } = await import('./pptx-io');
     const rev = controller.current(id), n = rev.pageCount;
     // the PDF page itself (when it has content) becomes the slide's background picture
     const bytes = await withoutArt(rev.bytes);
@@ -43,10 +43,15 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
       }
       return bgs;
     });
-    const sz = renderer.get(id)?.doc.pages[0]?.size ?? { width: 960, height: 540 };
-    const slides = Array.from({ length: n }, (_, i) => drawings.page(id, i));
+    const sizes = renderer.get(id)?.doc.pages.map(p => p.size) ?? [], sz = sizes[0] ?? { width: 960, height: 540 };
+    // copies, so the pictures PowerPoint cannot take (GIF, WebP and others) are made PNG without changing the slides
+    const slides = Array.from({ length: n }, (_, i) => structuredClone(drawings.page(id, i)));
+    const lost = await picturesToPng(slides, new Map());
     download(`${base()}.pptx`, slidesToPptx(slides, { w: sz.width, h: sz.height }, base(), out), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-    toast('PowerPoint file saved to your downloads.');
+    // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
+    const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
+    const notes = [odd ? `${odd} slide${odd === 1 ? ' has' : 's have'} a different size from the first; PowerPoint uses one size for all, so ${odd === 1 ? 'it is' : 'they are'} shown at the first slide's size.` : '', lost ? `${lost} picture${lost === 1 ? '' : 's'} could not be read and ${lost === 1 ? 'was' : 'were'} left out.` : ''].filter(Boolean);
+    toast(`PowerPoint file saved to your downloads.${notes.length ? ` ${notes.join(' ')}` : ''}`, notes.length ? 'bad' : undefined);
     return;
   }
   if (flow) {
