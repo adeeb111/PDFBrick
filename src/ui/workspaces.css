@@ -1,4 +1,6 @@
 .ws { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* the last Edit view, held over the new one while it draws (shell.ts keepOver) */
+.ws-leaving { display: flex; flex-direction: column; background: var(--bg); }
 
 /* Toolbox (PDF24-style grid) */
 .toolbox { flex: 1; overflow: auto; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 26px; }
@@ -156,6 +158,9 @@
 .wribbon .rgroup .primary { height: 26px; }
 .wribbon .seg.mini { padding: 2px; }
 .wribbon .seg.mini button { height: 22px; padding: 0 8px; }
+/* groups that do not fit (a text box's own group on a narrower window) go onto a second row, never past the edge */
+.wribbon { flex-wrap: wrap; height: auto; min-height: 80px; row-gap: 4px; overflow-x: visible; }
+.wribbon .rgroup { min-height: 71px; }
 
 /* popovers */
 .ws { position: relative; }
@@ -341,6 +346,9 @@
 /* Workflow Studio */
 .studio { position: fixed; inset: 0; z-index: 65; display: flex; flex-direction: column; background: var(--bg); }
 .studio header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+/* the blurb gives way on a narrow window (two lines at most, then cut); the name and the buttons never shrink */
+.studio header > .navback, .studio header > .crumbs, .studio header > button { flex: none; white-space: nowrap; }
+.studio header > .hint { flex: 0 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sbody { flex: 1; display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
 .flows { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-inline-end: 1px solid var(--line); background: var(--surface); overflow-y: auto; }
 .flows button[data-flow] { display: flex; flex-direction: column; align-items: flex-start; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
@@ -401,6 +409,9 @@
 .sgroup { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-inline-end: 1px solid var(--line); }
 .sgroup:last-child { border-inline-end: 0; }
 .sname { width: 180px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: 600 14px/1 inherit; }
+.sbar .rb.sswitch { display: inline-flex; flex-direction: row; align-items: center; gap: 3px; padding: 0 6px; width: auto; }
+.sbar .rb.sswitch[hidden] { display: none; }
+.sswitch .scount { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sname:focus { border-color: var(--line-strong); } @media (hover: hover) { .sname:hover { border-color: var(--line-strong); } }
 .sbar select { height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
 .colorpick { position: relative; cursor: pointer; }
@@ -737,6 +748,8 @@ body { touch-action: pan-x pan-y; }
 @media (max-width: 760px) { .chartgrid { grid-template-columns: 1fr; } .chartprev { min-height: 200px; } }
 /* Draw has the most tools: tighter buttons so they all fit on a 1366-wide screen; touch mode keeps finger-sized ones */
 @media (min-width: 761px) { :root:not([data-touch="true"]) .drawtools .tool { min-width: 46px; padding: 6px 4px; } .drawtools { gap: 0; } .drawtools .sep { margin: 0 4px; } }
+/* tools that do not fit go onto a second row, never past the window's edge */
+@media (min-width: 761px) { .drawtools { flex-wrap: wrap; height: auto; min-height: calc(68px * var(--row)); align-content: center; overflow-x: visible; padding-block: 2px; } }
 .pdetail header { justify-content: flex-start; }
 .pdetail .pview { margin-inline-start: auto; order: 2; }
 .pdetail .pview button { height: 26px; font-size: 12px; }
@@ -989,7 +1002,7 @@ body { touch-action: pan-x pan-y; }
 :root[data-motion="off"] .hint-tip { transform: none; transition: none; }
 
 /* the tool row folded away: it slides down over the page from its tab, and back up */
-.app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon {
+.app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon, .app.tb-fold .ws-leaving > .wribbon {
   position: absolute; top: 0; inset-inline-start: 0; inset-inline-end: 0; z-index: 40;
   clip-path: inset(0 0 100% 0); opacity: 0; visibility: hidden; pointer-events: none;
   box-shadow: 0 10px 24px -8px rgb(0 0 0 / .18);

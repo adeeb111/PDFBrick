@@ -1,7 +1,7 @@
 // Markdown into a Write document: headings take Write's heading styles, code fences become
 // code blocks with colours, and pictures (which would need the internet) become their names.
 import { marked } from 'marked';
-import { sanitizeHtml } from '../text/sanitize';
+import { sanitizeHtml, dropHandlers } from '../text/sanitize';
 import { STYLES } from '../text/word';
 import { codeHtml } from '../text/code';
 import { cssStack } from '../text/fonts';
@@ -58,7 +58,7 @@ function tooDeep(md: string): boolean {
 
 /** Plain HTML (from Markdown, a book or a reader of another format) in Write's styles: headings, quotes, code, tables. */
 export async function styleHtml(raw: string, keepLinks = false): Promise<string> {
-  const doc = new DOMParser().parseFromString(`<body>${raw}</body>`, 'text/html');
+  const doc = new DOMParser().parseFromString(`<body>${dropHandlers(raw)}</body>`, 'text/html');
   const b = doc.body;
   for (const pre of [...b.querySelectorAll('pre')]) {
     const code = pre.querySelector('code');

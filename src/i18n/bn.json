@@ -5451,6 +5451,10 @@
     "one": "{n}টি কাগজ।",
     "other": "{n}টি কাগজ।"
   },
+  "{n} sheet open|{n} sheets open": {
+    "one": "{n}টি শিট খোলা",
+    "other": "{n}টি শিট খোলা"
+  },
   "{n} sheet|{n} sheets": {
     "one": "{n}টি শিট",
     "other": "{n}টি শিট"
