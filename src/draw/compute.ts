@@ -61,10 +61,11 @@ export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: str
       let more: CpWord[] = [];
       for (const r of again) { if (Date.now() > until) break; more = more.concat(await ocr.read({ x: r.x + 2, y: r.y + 2, w: Math.max(8, r.w - 4), h: Math.max(8, r.h - 4) }).catch(() => [])); }
       // a close-up read of a word replaces the whole-picture read at the same place when it says something different
-      // (that is what the close-up is for); the same word twice is kept once
+      // (that is what the close-up is for); the same word twice is kept once. A shorter close-up read counts when it
+      // covers the same width ("Routers" read again as "Router"); one cut short by the crop covers less and does not.
       const near = (w: CpWord, m: CpWord) => Math.abs(w.x - m.x) < 6 && Math.abs(w.y - m.y) < 6;
       const replaced = new Set<CpWord>();
-      for (const m of more) for (const w of words) if (near(w, m) && w.text !== m.text && m.text.length >= w.text.length) replaced.add(w);
+      for (const m of more) for (const w of words) if (near(w, m) && w.text !== m.text && (m.text.length >= w.text.length || m.w >= w.w * 0.85)) replaced.add(w);
       more = more.filter(m => !words!.some(w => near(w, m) && !replaced.has(w)));
       if (more.length) { words = words.filter(w => !replaced.has(w)).concat(more); plan = cpPlan(px, cv.width, cv.height, words); }
     }
@@ -72,14 +73,14 @@ export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: str
     if (/cp-timeout|cp-busy/.test((e as Error).message)) return { error: 'There is too much in this picture to build it (a photo or a busy screenshot?). Crop it to the diagram and try again.' };
     return { error: 'The picture could not be read.' };
   } finally { await ocr?.done().catch(() => undefined); }
-  if (!plan.boxes.length && !plan.lines.length && !plan.texts.length) return { error: 'Nothing to build was found. Boxes and lines on a plain background read best.' };
+  if (!plan.boxes.length && !plan.lines.length && !plan.texts.length && !plan.zones.length) return { error: 'Nothing to build was found. Boxes and lines on a plain background read best.' };
   // the picture may be stretched more one way than the other: each direction has its own scale
   const sx = pic.w / cv.width, sy = pic.h / cv.height, s = Math.min(sx, sy), X = (v: number) => pic.x + v * sx, Y = (v: number) => pic.y + v * sy;
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };
   for (const z of plan.zones) {
-    // four straight sides: one five-point pen stroke would be smoothed into a rounded blob
-    const c: [number, number][] = [[X(z.x), Y(z.y)], [X(z.x + z.w), Y(z.y)], [X(z.x + z.w), Y(z.y + z.h)], [X(z.x), Y(z.y + z.h)]];
-    c.forEach((a, k) => { const b = c[(k + 1) % 4]; p.ink.push({ id: uid('K:'), col: hex(z.color, '#5B6270'), kind: 'pen', pts: [[a[0], a[1], 1.2], [b[0], b[1], 1.2]] }); });
+    // one closed stroke drawn point to point (not smoothed into a rounded blob), so the area moves and deletes as one
+    const c: [number, number, number][] = [[X(z.x), Y(z.y), 1.2], [X(z.x + z.w), Y(z.y), 1.2], [X(z.x + z.w), Y(z.y + z.h), 1.2], [X(z.x), Y(z.y + z.h), 1.2], [X(z.x), Y(z.y), 1.2]];
+    p.ink.push({ id: uid('K:'), col: hex(z.color, '#5B6270'), kind: 'pen', straight: true, pts: c });
     if (z.label) p.texts.push({ id: uid('DT:'), text: z.label, x: X(z.x) + 4, y: Y(z.y) + 12, size: 10, color: '#3F4652', b: true });
   }
   const ids = new Map<string, string>();

@@ -86,6 +86,22 @@ function cleanFrameHtml(html: string): string {
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:/gi, '');
 }
 
+/** How far a right-angle link's middle may be moved from its natural place, in points (a page is about 600 to 1200). */
+export const LINK_MAX_SHIFT = 1500;
+
+/** A Word-style body's settings from a file: a margin that leaves room on the page, a known paper, a #rrggbb colour. */
+function cleanFlow(f: unknown): DFrame['flow'] {
+  if (!f || typeof f !== 'object') return undefined;
+  const o = f as Record<string, unknown>;
+  return {
+    margin: clamp(o.margin, 0, 200) ?? 72,
+    ...(typeof o.numbers === 'boolean' ? { numbers: o.numbers } : {}),
+    ...(o.paper === 'a4' || o.paper === 'letter' ? { paper: o.paper } : {}),
+    ...(typeof o.landscape === 'boolean' ? { landscape: o.landscape } : {}),
+    ...(typeof o.bg === 'string' && HEX.test(o.bg) ? { bg: o.bg } : {}),
+  };
+}
+
 /** Light validation of JSON read from a file, so a damaged or crafted drawing cannot break the editor or run anything:
  *  rich text is cleaned, colours must be #rrggbb, sizes are kept positive and sane, and lists are capped. */
 export function sanitizePage(raw: unknown): DPage {
@@ -102,17 +118,18 @@ export function sanitizePage(raw: unknown): DPage {
   return {
     ...(typeof r.title === 'string' && r.title.trim() ? { title: r.title.slice(0, 60) } : {}),
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
-    boxes: boxes.map(b => cleanOrigin(size(colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape }, 'color', 'fill')))),
+    // a page jump is a whole page number (1.5 would point at no page and break putting the drawing into the PDF)
+    boxes: boxes.map(b => cleanOrigin(size(colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill')))),
     texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color')))),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
-    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}) }, 'color')),
+    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')),
     // every row as wide as the column list, so no cell is drawn outside the table
     tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols) && (x.cols as unknown[]).length > 0).map(t => {
       const cols = t.cols.slice(0, TABLE_MAX_COLS).map(w => (Number.isFinite(w) && w > 0 ? Number(w) : 80));
       return cleanOrigin(size({ ...t, cols, rows: t.rows.slice(0, TABLE_MAX_ROWS).map(r => { const row = (Array.isArray(r) ? r : []).slice(0, cols.length).map(c => String(c ?? '')); while (row.length < cols.length) row.push(''); return row; }), header: !!t.header }));
     }),
     pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin),
-    frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20 }, 'fill', 'border')),
+    frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20, flow: cleanFlow(f.flow) }, 'fill', 'border')),
     covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h)).map(c => ({ ...c, fill: HEX.test(c.fill) ? c.fill : '#FFFFFF' })),
     ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => colour({ ...k, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) })),
   };

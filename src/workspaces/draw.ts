@@ -826,8 +826,10 @@ async function saveSelectionAsBrick() {
   const { askForm } = await import('../app/form');
   const v = await askForm('Save as a brick', [{ k: 'text', id: 'name', label: 'Name', value: '', placeholder: 'Company logo', required: true }], 'Save');
   if (!v) return;
-  const b = await saveBrick(String(v.name), copyItems(page(), ui.sel));
-  toast(`Saved "${b.name}". Add it to any page from Bricks.`);
+  try {
+    const b = await saveBrick(String(v.name), copyItems(page(), ui.sel));
+    toast(`Saved "${b.name}". Add it to any page from Bricks.`);
+  } catch (e) { toast((e as Error).message, 'bad'); }
 }
 async function insertBrick(id: string) {
   const b = (await listBricks()).find(x => x.id === id); if (!b) return;

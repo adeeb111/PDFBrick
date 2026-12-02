@@ -62,6 +62,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   visioNotes.length = 0;
   if (listed.length > list.length) visioNotes.push(`${listed.length - list.length} page${listed.length - list.length === 1 ? '' : 's'} listed in the file but missing from it`);
   if (list.length > 50) visioNotes.push(`${list.length - 50} pages after the first 50`);
+  if (backs.length > 10) visioNotes.push(`${backs.length - 10} background page${backs.length - 10 === 1 ? '' : 's'} after the first 10 (title blocks or borders on the pages that use them)`);
   const out: VisioPage[] = [], bgDone = new Map<string, DPage>();
   for (const pg of [...backs.slice(0, 10), ...list.slice(0, 50)]) {
     const doc = xml(text(pg.path)), prels = rels(pg.path!.replace(/pages\/(page\d+\.xml)$/, 'pages/_rels/$1.rels'));
