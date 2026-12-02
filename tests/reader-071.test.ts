@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { joinSplitWords, joinedWithMap } from '../src/search/split-words';
 import { pieces, isPageNumber, withoutFurniture } from '../src/app/aloud-text';
 import { words, alignPages } from '../src/inspect/diff';
+import { textUnits } from '../src/search/extract';
+import { zipSync, strToU8 } from 'fflate';
 
 describe('words split by a line-end hyphen (PT-248)', () => {
   it('joins the marker PDFium puts in place of the hyphen and line end', () => {
@@ -46,6 +48,42 @@ describe('read aloud text (PT-250, PT-251, PT-252)', () => {
     for (const l of ['xii', 'iv', 'Page ix', '- xl -', '12', 'XIV']) expect(isPageNumber(l)).toBe(true);
     for (const l of ['mix', 'civil', 'Index', 'vivid', '']) expect(isPageNumber(l)).toBe(false);
     expect(withoutFurniture('Body text here.\r\nxii', new Set())).toBe('Body text here.');
+  });
+});
+
+describe('folder search readers (PT-261 to PT-266, PT-370)', () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const units = (name: string, bytes: Uint8Array) => textUnits(name, bytes).map(u => `${u.where}: ${u.text.trim()}`);
+  it('Word: a tab is a space, and a line break stays inside its paragraph', () => {
+    const docx = zipSync({ 'word/document.xml': strToU8(`<w:document ${W}><w:body><w:p><w:r><w:t>Invoice</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>Total</w:t></w:r></w:p><w:p><w:r><w:t>First line</w:t><w:br/><w:t>second line</w:t></w:r></w:p><w:p><w:r><w:t>Third paragraph</w:t></w:r></w:p></w:body></w:document>`) });
+    expect(units('a.docx', docx)).toEqual(['Paragraph 1: Invoice Total', 'Paragraph 2: First line second line', 'Paragraph 3: Third paragraph']);
+  });
+  it('PowerPoint: slides numbered as the deck shows them', () => {
+    const slide = (t: string) => strToU8(`<p:sld ${P}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>${t}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`);
+    const pptx = zipSync({
+      'ppt/presentation.xml': strToU8(`<p:presentation ${P}><p:sldIdLst><p:sldId id="256" r:id="rId3"/><p:sldId r:id="rId2" id="257"/></p:sldIdLst></p:presentation>`),
+      'ppt/_rels/presentation.xml.rels': strToU8(`<Relationships><Relationship Id="rId2" Type="${REL}/slide" Target="slides/slide1.xml"/><Relationship Id="rId3" Type="${REL}/slide" Target="slides/slide2.xml"/></Relationships>`),
+      'ppt/slides/slide1.xml': slide('closing words'), 'ppt/slides/slide2.xml': slide('title words'),
+    });
+    expect(units('b.pptx', pptx)).toEqual(['Slide 1: title words', 'Slide 2: closing words']);
+  });
+  it('Excel: sheet names through the relationships, cells whatever their attribute order', () => {
+    const xlsx = zipSync({
+      'xl/workbook.xml': strToU8(`<workbook xmlns:r="${REL}"><sheets><sheet name="Summary" sheetId="2" r:id="rId2"/><sheet name="Data &amp; more" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+      'xl/_rels/workbook.xml.rels': strToU8(`<Relationships><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL}/worksheet" Target="/xl/worksheets/sheet2.xml"/></Relationships>`),
+      'xl/sharedStrings.xml': strToU8('<sst><si><t>apples</t></si><si><t>overview</t></si></sst>'),
+      'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c s="1" r="B1" t="s"><v>1</v></c><c s="2" r="C1"><v>42</v></c></row></sheetData></worksheet>'),
+      'xl/worksheets/sheet2.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c></row></sheetData></worksheet>'),
+    });
+    expect(units('c.xlsx', xlsx)).toEqual(['Summary · A1: overview', 'Data & more · A1: apples', 'Data & more · B1: overview', 'Data & more · C1: 42']);
+  });
+  it('text in UTF-16, and XML without its tags', () => {
+    const le = new Uint8Array([0xff, 0xfe, ...Array.from('hello there').flatMap(c => [c.charCodeAt(0), 0])]);
+    expect(units('d.txt', le)).toEqual(['Line 1: hello there']);
+    const xml = strToU8('<?xml version="1.0"?><notes><note kind="x">Fox &amp; friends &#233;t&#xE9;</note></notes>');
+    expect(units('f.xml', xml)).toEqual(['Paragraph 1: Fox & friends été']);
   });
 });
 
