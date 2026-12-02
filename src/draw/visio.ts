@@ -4,6 +4,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { uid, type DBox, type DPage } from './model';
+import { textWidth } from './display';
 
 const xml = (s: string) => parseSafeXml(s);
 // by local name, whatever the namespace prefix (some XML parsers do not match '*' namespaces)
@@ -31,6 +32,23 @@ export function shapeOf(name: string, ellipse: boolean): { shape: DBox['shape'];
   return { shape: 'box' };
 }
 
+/** Flowchart shapes by their master's name (only the master's: a box that merely says "Start" stays a box). */
+function flowShape(name: string): DBox['shape'] | null {
+  const s = name.toLowerCase();
+  if (/decision/.test(s)) return 'diamond';
+  if (/^data\b|\bdata$|input|output/.test(s)) return 'slant';
+  if (/start|terminat|\bend\b/.test(s)) return 'circle';
+  return null;
+}
+
+// Visio's standard colour indexes (a file can list its own in document.xml, read first)
+const PALETTE = ['#000000', '#FFFFFF', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#800000', '#008000', '#000080', '#808000', '#800080', '#008080', '#C0C0C0', '#808080'];
+
+/** A 2-D transform [a b c d e f]: (x, y) to (a x + c y + e, b x + d y + f). */
+type Mx = [number, number, number, number, number, number];
+const mul = (m: Mx, n: Mx): Mx => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+const app = (m: Mx, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
 export interface VisioPage { name: string; w: number; h: number; page: DPage; skipped: number }
 
 /** What the last readVsdx left out, in plain words. */
@@ -42,6 +60,10 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   const text = (p: string | null) => (p && z[p] ? strFromU8(z[p]) : '');
   const rels = (p: string) => { const out: Record<string, string> = {}; const d = text(p); if (d) for (const r of (all(xml(d), 'Relationship'))) out[r.getAttribute('Id') ?? ''] = r.getAttribute('Target') ?? ''; return out; };
   const cell = (sh: Element | null, n: string) => kids(sh, 'Cell').find(c => c.getAttribute('N') === n)?.getAttribute('V') ?? null;
+  // colour indexes as this file numbers them
+  const palette = [...PALETTE];
+  const docXml = text('visio/document.xml');
+  if (docXml) for (const e of all(xml(docXml), 'ColorEntry')) { const i = Number(e.getAttribute('IX')), v = e.getAttribute('RGB') ?? ''; if (Number.isInteger(i) && i >= 0 && i < 256 && /^#[0-9a-f]{6}$/i.test(v)) palette[i] = v.toUpperCase(); }
   const pagesXml = text('visio/pages/pages.xml');
   if (!pagesXml) throw new Error('no pages in this drawing');
   const prel = rels('visio/pages/_rels/pages.xml.rels');
@@ -63,26 +85,52 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   if (listed.length > list.length) visioNotes.push(`${listed.length - list.length} page${listed.length - list.length === 1 ? '' : 's'} listed in the file but missing from it`);
   if (list.length > 50) visioNotes.push(`${list.length - 50} pages after the first 50`);
   if (backs.length > 10) visioNotes.push(`${backs.length - 10} background page${backs.length - 10 === 1 ? '' : 's'} after the first 10 (title blocks or borders on the pages that use them)`);
-  const out: VisioPage[] = [], bgDone = new Map<string, DPage>();
+  const out: VisioPage[] = [], bgDone = new Map<string, { page: DPage; h: number }>();
+  let turned = 0, hidden = 0, outlined = 0;
   for (const pg of [...backs.slice(0, 10), ...list.slice(0, 50)]) {
-    const doc = xml(text(pg.path)), prels = rels(pg.path!.replace(/pages\/(page\d+\.xml)$/, 'pages/_rels/$1.rels'));
+    // a page part's own relationships sit beside it in _rels, whatever the part is called
+    const doc = xml(text(pg.path)), prels = rels(pg.path!.replace(/([^/]+)$/, '_rels/$1.rels'));
     let W = Number(cell(pg.ps, 'PageWidth')) || 0, H = Number(cell(pg.ps, 'PageHeight')) || 0;
+    // a scaled drawing (a floor plan at 1 in = 10 ft) is measured in drawing units: the paper is that times the scale
+    const scale = (() => { const p = parseFloat(cell(pg.ps, 'PageScale') ?? ''), d = parseFloat(cell(pg.ps, 'DrawingScale') ?? ''); return p > 0 && d > 0 && Number.isFinite(p / d) ? p / d : 1; })();
+    // layers that are neither shown nor printed: shapes only on those are left out, as Visio leaves them off the page
+    const offLayers = new Set(kids(kids(pg.ps, 'Section').find(x => x.getAttribute('N') === 'Layer') ?? null, 'Row')
+      .filter(r => kids(r, 'Cell').find(x => x.getAttribute('N') === 'Visible')?.getAttribute('V') === '0').map(r => r.getAttribute('IX') ?? ''));
     type Up = { x: number; y: number };
-    const boxes: (Omit<DBox, 'x' | 'y'> & Up & { key: string; pt?: number })[] = [], texts: { text: string; x: number; y: number; w: number; h: number; pt?: number; color?: string | null }[] = [];
-    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'from' | 'both'; width: number }> = {};
+    const boxes: (Omit<DBox, 'x' | 'y'> & Up & { key: string; pt?: number })[] = [], texts: { text: string; cx: number; cy: number; pt?: number; color?: string | null }[] = [];
+    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'from' | 'both'; width: number; bends: boolean; off: boolean }> = {};
+    const lines: { pts: [number, number][]; col: string; width: number; fill?: string; dash: '' | 'dash' | 'dot' }[] = [];
     let skipped = 0;
-    const walk = (shapes: Element | null, ox: number, oy: number, mParent: { name: string; sh: Element | null } | null, depth = 0) => {
+    // mParent: the master of the group being walked, mGroup: that group's own shape in the master (its subshapes are
+    // found there by MasterShape), T: from the group's coordinates to the page's
+    const walk = (shapes: Element | null, T: Mx, mParent: { name: string; sh: Element | null } | null, mGroup: Element | null, depth = 0) => {
       // groups inside groups past any real drawing's depth: a crafted file, refused before the stack overflows
       if (depth > 40) throw new Error('its groups are nested too deeply');
       for (const sh of kids(shapes, 'Shape')) {
-        const M = masters[sh.getAttribute('Master') ?? ''] ?? mParent, ms = M?.sh ?? null;
+        const own = masters[sh.getAttribute('Master') ?? ''], M = own ?? mParent;
+        const subId = sh.getAttribute('MasterShape');
+        // a subshape of a master's group takes its cells from the same subshape in the master, not from the master's top
+        const ms = own ? own.sh : subId && mGroup ? (all(mGroup, 'Shape').find(x => x.getAttribute('ID') === subId) ?? null) : null;
         const c = (n: string) => cell(sh, n) ?? cell(ms, n), num = (n: string, d: number) => { const v = parseFloat(c(n) ?? ''); return isNaN(v) ? d : v; };
         const id = sh.getAttribute('ID') ?? '', label = (kid(sh, 'Text') ?? (sh.getAttribute('Master') ? null : kid(ms, 'Text')))?.textContent?.replace(/\r/g, '').trim() ?? ''; /* an instance without its own text does not show its master's placeholder */
-        const w = num('Width', 1), h = num('Height', 0.75), left = ox + num('PinX', 0) - num('LocPinX', w / 2), bottom = oy + num('PinY', 0) - num('LocPinY', h / 2);
-        // colours as #rrggbb, or as RGB(r,g,b) / HSL as some writers store them
+        const layers = (c('LayerMember') ?? kids(kids(sh, 'Section').find(x => x.getAttribute('N') === 'LayerMem') ?? null, 'Row').map(r => kids(r, 'Cell').find(x => x.getAttribute('N') === 'LayerMember')?.getAttribute('V') ?? '')[0] ?? '').split(';').filter(Boolean);
+        if (layers.length && layers.every(l => offLayers.has(l))) { hidden++; continue; }
+        const w = num('Width', 1), h = num('Height', 0.75);
+        // the shape's place: moved to its pin, turned by Angle, mirrored by FlipX / FlipY (about its local pin)
+        const ang = num('Angle', 0), sx = c('FlipX') === '1' ? -1 : 1, sy = c('FlipY') === '1' ? -1 : 1, cos = Math.cos(ang), sin = Math.sin(ang);
+        const rs: Mx = [cos * sx, sin * sx, -sin * sy, cos * sy, 0, 0], lx = num('LocPinX', w / 2), ly = num('LocPinY', h / 2);
+        const S = mul(T, [rs[0], rs[1], rs[2], rs[3], num('PinX', 0) - (rs[0] * lx + rs[2] * ly), num('PinY', 0) - (rs[1] * lx + rs[3] * ly)]);
+        // where it lies on the page: its centre, and its size as the page shows it (a quarter turn swaps width and
+        // height; another angle cannot be shown, so the shape stands upright and that is said)
+        const [cx, cy] = app(S, w / 2, h / 2);
+        const square = Math.abs(S[0] * S[2] + S[1] * S[3]) < 1e-6 && (Math.abs(S[0]) < 1e-6 || Math.abs(S[1]) < 1e-6);
+        const pw = square ? Math.abs(S[0]) * w + Math.abs(S[2]) * h : w, ph = square ? Math.abs(S[1]) * w + Math.abs(S[3]) * h : h;
+        const left = cx - pw / 2, bottom = cy - ph / 2;
+        // colours as #rrggbb, as RGB(r,g,b) as some writers store them, or as an index into the file's colours
         const col = (v: string | null) => {
           if (!v) return null;
           if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase();
+          if (/^\d+$/.test(v.trim())) return palette[Number(v)] ?? null;
           const m = /^RGB\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(v.trim());
           return m ? `#${[m[1], m[2], m[3]].map(n => Math.min(255, +n).toString(16).padStart(2, '0')).join('').toUpperCase()}` : null;
         };
@@ -92,37 +140,63 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         const pt = (() => { const v = parseFloat(ch('Size') ?? ''); return isNaN(v) ? undefined : Math.max(6, Math.min(48, Math.round(v * 72))); })();
         const lw = (() => { const v = parseFloat(c('LineWeight') ?? ''); return isNaN(v) ? 1.5 : Math.max(0.5, Math.min(8, v * 72)); })();
         const lineCol = c('LinePattern') === '0' ? null : col(c('LineColor')) ?? '#000000', pat = Number(c('LinePattern') ?? 1), dash: '' | 'dash' | 'dot' = pat === 3 || pat === 10 ? 'dot' : pat >= 2 ? 'dash' : '';
+        // a shape's geometry rows, its own or its master's (the sections that are shown)
+        const geoSecs = (e: Element | null) => kids(e, 'Section').filter(x => x.getAttribute('N') === 'Geometry' && kids(x, 'Cell').find(q => q.getAttribute('N') === 'NoShow')?.getAttribute('V') !== '1');
+        const secs = geoSecs(sh).length ? geoSecs(sh) : geoSecs(ms);
+        const rows = secs.flatMap(g => kids(g, 'Row'));
         if (c('BeginX') != null && c('EndX') != null) {
           const ba = Number(c('BeginArrow')) > 0, ea = Number(c('EndArrow')) > 0;
-          oneD[id] = { a: [ox + num('BeginX', 0), oy + num('BeginY', 0)], b: [ox + num('EndX', 0), oy + num('EndY', 0)], label, color: lineCol, dash, arrow: ea && ba ? 'both' : ea ? 'to' : ba ? 'from' : '', width: lw };
+          // a connector drawn with bends (more than two points) comes in as a right-angle line
+          const bends = rows.filter(r => /^(Rel)?(MoveTo|LineTo)$/.test(r.getAttribute('T') ?? '')).length > 2;
+          oneD[id] = { a: app(T, num('BeginX', 0), num('BeginY', 0)), b: app(T, num('EndX', 0), num('EndY', 0)), label, color: lineCol, dash, arrow: ea && ba ? 'both' : ea ? 'to' : ba ? 'from' : '', width: lw, bends, off: c('LinePattern') === '0' };
           continue;
         }
         if (sh.getAttribute('Type') === 'Foreign') {
           const fd = kid(sh, 'ForeignData'), path = fd ? relPath(pg.path!, prels[rid(kid(fd, 'Rel')) ?? '']) : null, ext = path?.split('.').pop()?.toLowerCase() ?? '';
-          if (path && z[path] && MIME[ext]) { let s = ''; const b = z[path]; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); pics.push({ src: `data:${MIME[ext]};base64,${btoa(s)}`, x: left, y: bottom + h, w, h }); }
+          if (path && z[path] && MIME[ext]) { let s = ''; const b = z[path]; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); pics.push({ src: `data:${MIME[ext]};base64,${btoa(s)}`, x: left, y: bottom + ph, w: pw, h: ph }); }
           else skipped++;
           continue;
         }
-        if (sh.getAttribute('Type') === 'Group' && kid(sh, 'Shapes')) { walk(kid(sh, 'Shapes'), left, bottom, M, depth + 1); if (label) texts.push({ text: label, x: left, y: bottom + h, w, h, pt, color: col(ch('Color')) }); continue; }
-        const fill = c('FillPattern') === '0' ? null : col(c('FillForegnd'));
-        if (!fill && !lineCol) { if (label) texts.push({ text: label, x: left, y: bottom + h, w, h, pt, color: col(ch('Color')) }); continue; }
+        if (!square) turned++;
+        if (sh.getAttribute('Type') === 'Group' && kid(sh, 'Shapes')) {
+          const msub = own ? own.sh : subId ? ms : mGroup;
+          walk(kid(sh, 'Shapes'), S, M, msub, depth + 1);
+          if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) });
+          continue;
+        }
+        // geometry made of straight lines that is not the shape's rectangle: an open line (a bracket) is drawn as lines
+        // with no fill, a closed outline (a triangle) as that outline, filled; a diamond stays a diamond box
+        const path = outline(secs, w, h);
+        const fill = c('FillPattern') === '0' || path?.noFill ? null : col(c('FillForegnd'));
+        if (!fill && !lineCol) { if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) }); continue; }
         if (!label && !fill && w * h < 0.02) continue;
+        if (path && path.kind === 'diamond' && !path.open) {
+          boxes.push({ key: id, id: uid('DB:'), text: label, shape: 'diamond', x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? '#FFFFFF', pt });
+          continue;
+        }
+        if (path && path.kind === 'other') {
+          outlined++;
+          for (const sub of path.subs) lines.push({ pts: sub.pts.map(q => app(S, q[0], q[1])), col: lineCol ?? fill!, width: lineCol ? lw : 0.5, dash, ...(fill && !sub.open && !path.noFill ? { fill } : {}) });
+          if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) });
+          continue;
+        }
         // an ellipse by its geometry (a row of type Ellipse); by the master's name only when the shape has no geometry
-        const geoOf = (e: Element | null) => kids(e, 'Section').filter(x => x.getAttribute('N') === 'Geometry').flatMap(g => kids(g, 'Row'));
-        const rows = geoOf(sh).length ? geoOf(sh) : geoOf(ms);
         const ellipse = rows.length ? rows.some(r => r.getAttribute('T') === 'Ellipse') : /ellipse|circle/i.test(M?.name ?? '');
-        const kind = shapeOf(`${M?.name ?? ''} ${label}`, ellipse);
-        boxes.push({ key: id, id: uid('DB:'), text: label, ...kind, x: left, y: bottom + h, w, h, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? '#FFFFFF', pt });
+        const flow = ellipse ? null : flowShape(M?.name ?? '');
+        const kind = flow ? { shape: flow } : shapeOf(`${M?.name ?? ''} ${label}`, ellipse);
+        boxes.push({ key: id, id: uid('DB:'), text: label, ...kind, x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? (path?.noFill ? 'none' : '#FFFFFF'), pt });
       }
     };
-    walk(kid(doc.documentElement, 'Shapes'), 0, 0, null);
-    if (!W || !H) { let R = 1, T = 1; for (const b of [...boxes, ...texts, ...pics]) { R = Math.max(R, b.x + b.w); T = Math.max(T, b.y); } W = R + 0.5; H = T + 0.5; }
-    // Visio measures in inches from the bottom; a PDF page here in points from the top
-    const P = (x: number, y: number) => ({ x: x * 72, y: (H - y) * 72 });
+    walk(kid(doc.documentElement, 'Shapes'), [1, 0, 0, 1, 0, 0], null, null);
+    if (!W || !H) { let R = 1, T = 1; for (const b of [...boxes, ...pics]) { R = Math.max(R, b.x + b.w); T = Math.max(T, b.y); } for (const t of texts) { R = Math.max(R, t.cx + 1); T = Math.max(T, t.cy + 0.5); } W = R + 0.5; H = T + 0.5; }
+    // Visio measures in inches from the bottom (in drawing units on a scaled drawing); a PDF page here in points from
+    // the top
+    const k = 72 * scale;
+    const P = (x: number, y: number) => ({ x: x * k, y: (H - y) * k });
     const page: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };
     const ids = new Map<string, string>();
     for (const b of boxes) {
-      const tl = P(b.x, b.y), ww = b.w * 72, hh = b.h * 72;
+      const tl = P(b.x, b.y), ww = b.w * k, hh = b.h * k;
       ids.set(b.key, b.id);
       const { key: _k, pt: fsPt, ...rest } = b;
       page.boxes.push({ ...rest, ...(b.icon ? { w: Math.min(48, Math.max(28, Math.min(ww, hh))), h: Math.min(48, Math.max(28, Math.min(ww, hh))) } : { w: Math.max(18, ww), h: Math.max(14, hh) }), x: tl.x + ww / 2, y: tl.y + hh / 2, fs: fsPt ?? 10 });
@@ -130,27 +204,76 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     const glue: Record<string, { a?: string; b?: string }> = {};
     for (const cn of (all(doc, 'Connect'))) { const f = cn.getAttribute('FromSheet') ?? ''; (glue[f] ??= {})[cn.getAttribute('FromCell') === 'EndX' ? 'b' : 'a'] = cn.getAttribute('ToSheet') ?? ''; }
     for (const [id, d] of Object.entries(oneD)) {
-      // glued to a box: that box; glued to a group or a shape that did not come in as a box: the box under the end
+      const p1 = P(d.a[0], d.a[1]), p2 = P(d.b[0], d.b[1]);
+      // a connector with no line is a helper Visio does not draw: only its words come in
+      if (d.off) { if (d.label) page.texts.push({ id: uid('DT:'), text: d.label, x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, size: 10, color: '#16181D' }); continue; }
+      // glued to a box: that box; glued to a group or a shape that did not come in as a box: the box under the end. A
+      // connector glued at one end only joins the box its other end lies on, so it moves with both
       const under = (q: [number, number]) => { const pp = P(q[0], q[1]); return page.boxes.find(x => Math.abs(x.x - pp.x) <= x.w / 2 + 2 && Math.abs(x.y - pp.y) <= x.h / 2 + 2)?.id; };
-      const g = glue[id] ?? {}, a = (g.a && ids.get(g.a)) || (g.a ? under(d.a) : undefined), b = (g.b && ids.get(g.b)) || (g.b ? under(d.b) : undefined);
-      if (a && b) page.links.push({ id: uid('DL:'), a, b, color: d.color ?? '#16181D', width: d.width, curve: '', dash: d.dash, arrow: d.arrow, ...(d.label ? { label: d.label } : {}) });
+      const g = glue[id] ?? {}, glued = !!(g.a || g.b);
+      const a = (g.a && ids.get(g.a)) || (glued ? under(d.a) : undefined), b = (g.b && ids.get(g.b)) || (glued ? under(d.b) : undefined);
+      if (a && b) page.links.push({ id: uid('DL:'), a, b, color: d.color ?? '#16181D', width: d.width, curve: d.bends ? 'elbow' : '', dash: d.dash, arrow: d.arrow, ...(d.label ? { label: d.label } : {}) });
       else {
-        const p1 = P(d.a[0], d.a[1]), p2 = P(d.b[0], d.b[1]);
-        page.ink.push({ id: uid('K:'), col: d.color ?? '#16181D', kind: d.arrow ? 'arrow' : 'pen', pts: [[p1.x, p1.y, d.width], [p2.x, p2.y, d.width]] });
+        page.ink.push({ id: uid('K:'), col: d.color ?? '#16181D', kind: d.arrow ? 'arrow' : 'pen', straight: true, ...(d.dash ? { dash: d.dash } : {}), pts: [[p1.x, p1.y, d.width], [p2.x, p2.y, d.width]] });
         if (d.label) page.texts.push({ id: uid('DT:'), text: d.label, x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, size: 10, color: '#16181D' });
       }
     }
-    for (const t of texts) { const tl = P(t.x, t.y); page.texts.push({ id: uid('DT:'), text: t.text, x: tl.x, y: tl.y + (t.pt ?? 10) * 1.2, size: t.pt ?? 10, color: t.color ?? '#16181D' }); }
-    for (const p of pics) { const tl = P(p.x, p.y); page.pics.push({ id: uid('DP:'), x: tl.x, y: tl.y, w: p.w * 72, h: p.h * 72, src: p.src }); }
-    if (pg.bg) { bgDone.set(pg.id, page); continue; }
-    // its background's items go first, so they sit behind (a background can have a background of its own)
+    for (const l of lines) page.ink.push({ id: uid('K:'), col: l.col, kind: 'pen', straight: true, ...(l.dash ? { dash: l.dash } : {}), ...(l.fill ? { fill: l.fill } : {}), pts: l.pts.map(q => { const pp = P(q[0], q[1]); return [pp.x, pp.y, l.width] as [number, number, number]; }) });
+    // words on their own are centred in their shape, as Visio shows them
+    for (const t of texts) {
+      const size = t.pt ?? 10, rows = t.text.split('\n'), c0 = P(t.cx, t.cy), wide = Math.max(...rows.map(r => textWidth(r, size, false)));
+      page.texts.push({ id: uid('DT:'), text: t.text, x: c0.x - wide / 2, y: c0.y - ((rows.length - 1) * size * 1.3) / 2 + size * 0.35, size, color: t.color ?? '#16181D' });
+    }
+    for (const p of pics) { const tl = P(p.x, p.y); page.pics.push({ id: uid('DP:'), x: tl.x, y: tl.y, w: p.w * k, h: p.h * k, src: p.src }); }
+    if (pg.bg) { bgDone.set(pg.id, { page, h: H * k }); continue; }
+    // its background's items go first, so they sit behind (a background can have a background of its own). Visio lines a
+    // background up by the bottom-left corner, so on a page of another height its items move down by the difference
     for (let b = pg.back, n = 0; b && n < 5; n++) {
       const bp = bgDone.get(b); if (!bp) break;
-      for (const k of ['boxes', 'texts', 'notes', 'links', 'ink', 'tables', 'pics'] as const) (page[k] as unknown[]).unshift(...structuredClone(bp[k] as unknown[]));
+      const items = structuredClone(bp.page), dy = H * k - bp.h;
+      if (dy) {
+        for (const x of [...items.boxes, ...items.texts, ...items.notes, ...items.tables, ...items.pics]) x.y += dy;
+        for (const x of items.ink) x.pts = x.pts.map(q => [q[0], q[1] + dy, q[2]]);
+      }
+      for (const key of ['boxes', 'texts', 'notes', 'links', 'ink', 'tables', 'pics'] as const) (page[key] as unknown[]).unshift(...(items[key] as unknown[]));
       b = backs.find(x => x.id === b)?.back ?? '';
     }
-    page.title = pg.name.slice(0, 60); out.push({ name: pg.name, w: W * 72, h: H * 72, page, skipped });
+    page.title = pg.name.slice(0, 60); out.push({ name: pg.name, w: W * k, h: H * k, page, skipped });
   }
+  if (turned) visioNotes.push(`${turned} shape${turned === 1 ? '' : 's'} turned at an angle Draw cannot show (they stand upright)`);
+  if (hidden) visioNotes.push(`${hidden} shape${hidden === 1 ? '' : 's'} on hidden layers`);
+  if (outlined) visioNotes.push(`${outlined} shape${outlined === 1 ? '' : 's'} with an outline of their own, kept as lines (they cannot be resized as boxes)`);
   if (!out.length) throw new Error('no page in this drawing');
   return out;
+}
+
+/** A shape's straight-line geometry in its own inches: 'rect' (its rectangle, or nothing to go by), 'diamond', or 'other'
+ *  with each path's points. Null when a row is a curve (arcs, splines): the shape comes in as before. */
+function outline(secs: Element[], w: number, h: number): { kind: 'rect' | 'diamond' | 'other'; noFill: boolean; open?: boolean; subs: { pts: [number, number][]; open: boolean }[] } | null {
+  if (!secs.length) return { kind: 'rect', noFill: false, subs: [] };
+  const v = (r: Element, n: string) => parseFloat(kids(r, 'Cell').find(x => x.getAttribute('N') === n)?.getAttribute('V') ?? '');
+  const subs: { pts: [number, number][]; open: boolean }[] = [];
+  let noFill = false;
+  for (const sec of secs) {
+    if (kids(sec, 'Cell').find(x => x.getAttribute('N') === 'NoFill')?.getAttribute('V') === '1') noFill = true;
+    const rows = kids(sec, 'Row').sort((a, b) => Number(a.getAttribute('IX')) - Number(b.getAttribute('IX')));
+    let cur: [number, number][] = [];
+    for (const r of rows) {
+      const t = r.getAttribute('T') ?? '', rel = t.startsWith('Rel'), x = v(r, 'X') * (rel ? w : 1), y = v(r, 'Y') * (rel ? h : 1);
+      if (t === 'Ellipse') return { kind: 'rect', noFill, subs: [] };
+      if (!/^(Rel)?(MoveTo|LineTo)$/.test(t)) return null;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      if (/MoveTo$/.test(t)) { if (cur.length > 1) subs.push({ pts: cur, open: true }); cur = [[x, y]]; }
+      else { if (!cur.length) cur = [[0, 0]]; cur.push([x, y]); }
+    }
+    if (cur.length > 1) subs.push({ pts: cur, open: true });
+  }
+  const near = (a: [number, number], b: [number, number]) => Math.abs(a[0] - b[0]) < 1e-3 * Math.max(1, w) && Math.abs(a[1] - b[1]) < 1e-3 * Math.max(1, h);
+  for (const s of subs) s.open = !near(s.pts[0], s.pts[s.pts.length - 1]);
+  if (subs.length !== 1 || subs[0].open) return { kind: 'other', noFill, subs };
+  // the four corners (a rectangle) or the four side middles (a diamond), in any order
+  const pts = subs[0].pts.slice(0, -1), has = (q: [number, number][]) => pts.length === 4 && q.every(c => pts.some(p => near(p, c)));
+  if (has([[0, 0], [w, 0], [w, h], [0, h]])) return { kind: 'rect', noFill, subs };
+  if (has([[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]])) return { kind: 'diamond', noFill, open: false, subs };
+  return { kind: 'other', noFill, subs };
 }
