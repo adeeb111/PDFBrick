@@ -1,5 +1,6 @@
 // Form answers in and out: JSON (name to answer), CSV (field names as the header row, one row of answers; Excel opens
 // it), and XFDF (the XML form-data file other PDF programs read and write).
+import { parseSafeXml } from '../formats/zip';
 
 export type Answers = Record<string, string>;
 
@@ -39,7 +40,10 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x == null ? '' : String(x)]));
   }
   if (/\.(xfdf|xml)$/i.test(name)) {
-    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    // read like every other XML from elsewhere: a file that declares its own entities is refused
+    let doc: Document;
+    try { doc = parseSafeXml(text); }
+    catch (e) { throw new Error(`The XFDF file could not be read: ${(e as Error).message}.`); }
     if (doc.querySelector('parsererror')) throw new Error('The XFDF file could not be read.');
     const out: Answers = {};
     // nested fields make dotted names (person.name), as in the PDF itself
