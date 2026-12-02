@@ -1,0 +1,384 @@
+// @vitest-environment happy-dom
+// Saving, crash copies, undo history and projects: the 0.7.1 production-grade test's findings (PT ids in each test),
+// run through the app's own code with the desktop save calls, the browser storage and the questions replaced.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+const H = vi.hoisted(() => ({
+  store: new Map<string, { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string }>(),
+  toasts: [] as string[],
+  disk: new Map<string, Uint8Array>(),
+  gate: null as null | Promise<void>,
+  answer: true,
+  asked: [] as string[],
+  saveAsAnswer: 'C:\\Docs\\chosen.pdf' as string | null,
+  saveAsCalls: [] as { name: string; dir?: string; kind?: string }[],
+  listFails: 0,
+  saveError: null as null | string,
+}));
+vi.mock('../src/core/recovery', () => ({
+  MAX_RECOVERY_BYTES: 200 * 1024 * 1024,
+  recovery: {
+    put: async (e: { key: string; name: string; at: number; bytes: Uint8Array }) => { H.store.set(e.key, { ...e }); return true; },
+    remove: async (k: string) => { H.store.delete(k); },
+    list: async () => { if (H.listFails > 0) { H.listFails--; throw new Error('held'); } return [...H.store.values()].map(e => ({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength, path: e.path })); },
+    get: async (k: string) => H.store.get(k) ?? null,
+    clear: async () => { H.store.clear(); },
+  },
+}));
+vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (m: string, k?: string) => { H.toasts.push(`${k === 'bad' ? 'BAD ' : ''}${m}`); }, download: () => undefined }));
+vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async (q: string) => { H.asked.push(q); return H.answer; }, askForm: async () => (H.answer ? {} : null) }));
+vi.mock('../src/app/native', async orig => ({
+  ...(await orig<typeof import('../src/app/native')>()),
+  isTauri: () => true,
+  rememberRecent: () => undefined,
+  fileKey: async () => null,
+  saveToPath: async (path: string, bytes: Uint8Array) => { if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); H.disk.set(path.toLowerCase(), bytes.slice()); },
+  saveAsPath: async (name: string, bytes: Uint8Array, dir?: string, kind?: string) => { H.saveAsCalls.push({ name, dir, kind }); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); const p = H.saveAsAnswer; if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
+}));
+// a file whose name starts with "locked" needed a password to open
+vi.mock('../src/app/unlock', async orig => {
+  const real = await orig<typeof import('../src/app/unlock')>();
+  return { ...real, unlockForOpen: async (f: { name: string; bytes: Uint8Array }) => { if (!/^locked/.test(f.name)) return undefined; const out = f.bytes.slice(); real.passwordOpened.add(out); return out; } };
+});
+import { PDFDocument } from 'pdf-lib';
+import { zipSync, strToU8 } from 'fflate';
+import { drawings } from '../src/draw/store';
+import { rotate, reorder } from '../src/core/ops';
+import { controller, state, unsavedElsewhere } from '../src/app/state';
+import { DocumentController } from '../src/core/controller';
+import { checkRecovery, restoreRecovered, discardRecovered, wireController, saveActive, openFiles, closeDoc, runTool, dropCopies } from '../src/app/actions';
+import { unzipParts, cutName, readManifest, crc32 } from '../src/project/manifest';
+
+async function pdf(pages = 1, w = 200) { const d = await PDFDocument.create(); for (let i = 0; i < pages; i++) d.addPage([w + i, 300]); return d.save(); }
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+const angle = async (b?: Uint8Array) => (b ? (await PDFDocument.load(b)).getPage(0).getRotation().angle : -1);
+const box = (docId: string, t: string, page = 0) => drawings.change(docId, page, p => { p.boxes.push({ id: `DB:${t}`, text: t, shape: 'rect', x: 50, y: 50, w: 40, h: 20 } as never); });
+const boxes = (docId: string) => [...drawings.allPages(docId).values()].reduce((n, p) => n + p.boxes.length, 0);
+async function openAt(path: string, pages = 1) {
+  await openFiles([{ name: path.split('\\').pop()!, bytes: await pdf(pages), path }]);
+  return state.activeDoc!;
+}
+const copyOf = (id: string) => [...H.store.keys()].find(k => k.endsWith(`:${id}`));
+const unsaved = (id: string) => controller.isDirty(id) || drawings.isDirty(id);
+
+state.prefs.openPdf = 'edit' as never;
+wireController();
+beforeEach(() => { H.toasts.length = 0; H.asked.length = 0; H.gate = null; H.answer = true; H.saveAsAnswer = 'C:\\Docs\\chosen.pdf'; H.saveAsCalls.length = 0; H.saveError = null; H.listFails = 0; });
+
+describe('flatten and undo (PT-015, PT-016)', () => {
+  it('undoing a flatten brings the drawing back still unsaved, so Close asks', async () => {
+    const id = await openAt('C:\\Docs\\move.pdf', 2);
+    box(id, 'unsaved');
+    await runTool('', reorder([1, 0], 'Moved page 2'));
+    controller.undo(id); controller.undo(id);
+    expect(boxes(id)).toBe(1);
+    expect(unsaved(id)).toBe(true);
+    H.answer = false;
+    await closeDoc(id);
+    expect(controller.list().some(d => d.id === id)).toBe(true);
+  });
+
+  it('the revision a flatten keeps the drawing against survives a tight undo budget', async () => {
+    const id = await openAt('C:\\Docs\\large.pdf', 2);
+    await controller.apply(id, rotate([1], 90));
+    box(id, 'drawn');
+    const lim = (controller as unknown as { limits: { maxRevisionBytes: number } }).limits, was = lim.maxRevisionBytes;
+    lim.maxRevisionBytes = controller.current(id).bytes.byteLength * 3.5;
+    try {
+      await runTool('', reorder([1, 0], 'Moved page 2'));
+      while (controller.undo(id)) { /* all the way back */ }
+      // back past the flatten, the drawing is there again
+      expect(controller.get(id).revisions.some(r => r.keep)).toBe(true);
+      let found = false;
+      for (;;) { if (boxes(id) === 1) { found = true; break; } if (!controller.redo(id)) break; }
+      expect(found).toBe(true);
+    } finally { lim.maxRevisionBytes = was; }
+  });
+});
+
+describe('crash copies (PT-017, PT-019, PT-033, PT-273, PT-374, PT-378, PT-476, PT-051, PT-494)', () => {
+  it('Discard removes only the offered copies; a document open now keeps its copy', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\keepme.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    expect(copyOf(id)).toBeTruthy();
+    H.store.set('old8:doc1', { key: 'old8:doc1', name: 'crashed.pdf', at: Date.now() - 5000, bytes: await pdf() });
+    await checkRecovery();
+    expect(state.recoveryOffer.map(o => o.name)).toEqual(['crashed.pdf']);
+    await discardRecovered();
+    expect(copyOf(id)).toBeTruthy();
+    expect(H.store.has('old8:doc1')).toBe(false);
+  }, 15000);
+
+  it('Restore opens only the offered copies, once even when pressed twice', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\live.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    H.store.set('old9:doc1', { key: 'old9:doc1', name: 'crashed.pdf', at: Date.now() - 5000, bytes: await pdf(3) });
+    await checkRecovery();
+    const n = controller.list().length;
+    await Promise.all([restoreRecovered(), restoreRecovered()]);
+    expect(controller.list().slice(n).map(d => d.name)).toEqual(['crashed.pdf']);
+    expect(copyOf(id)).toBeTruthy();
+  }, 15000);
+
+  it('the start check tries again when the copies cannot be read, and says so', async () => {
+    vi.useFakeTimers();
+    try {
+      H.store.clear();
+      H.store.set('old5:doc1', { key: 'old5:doc1', name: 'late.pdf', at: Date.now() - 5000, bytes: await pdf() });
+      state.recoveryOffer = [];
+      H.listFails = 1;
+      await checkRecovery();
+      expect(state.recoveryOffer).toEqual([]);
+      expect(H.toasts.some(t => /cannot be read yet/.test(t))).toBe(true);
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(state.recoveryOffer.map(o => o.name)).toEqual(['late.pdf']);
+    } finally { vi.useRealTimers(); state.recoveryOffer = []; }
+  });
+
+  it('captured drawing states go into the copy and come back', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\states.pdf');
+    box(id, 'a'); drawings.capture(id, 'Version one');
+    box(id, 'b'); drawings.capture(id, 'Version two');
+    await wait(3300);
+    const e = H.store.get(copyOf(id)!)!;
+    H.store.delete(e.key);
+    H.store.set('old6:doc1', { ...e, key: 'old6:doc1' });
+    await checkRecovery();
+    await restoreRecovered(['old6:doc1']);
+    const d = controller.list().at(-1)!;
+    expect(drawings.states(d.id).map(s => s.label)).toEqual(['Version one', 'Version two']);
+    expect(boxes(d.id)).toBe(2);
+  }, 15000);
+
+  it('a document undone back to its saved version has its copy removed', async () => {
+    const id = await openAt('C:\\Docs\\later.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    expect(copyOf(id)).toBeTruthy();
+    controller.undo(id);
+    await wait(3300);
+    expect(copyOf(id)).toBeFalsy();
+  }, 15000);
+
+  it('a copy keeps where its file was: the offer shows it, and Save after restoring opens Save as there', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Work\\contract.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    const e = H.store.get(copyOf(id)!)!;
+    expect(e.path).toBe('C:\\Work\\contract.pdf');
+    H.store.delete(e.key); H.store.set('old7:doc3', { ...e, key: 'old7:doc3' });
+    await checkRecovery();
+    expect(state.recoveryOffer[0].path).toBe('C:\\Work\\contract.pdf');
+    await restoreRecovered();
+    state.activeDoc = controller.list().at(-1)!.id;
+    H.saveAsAnswer = null;
+    await saveActive();
+    expect(H.saveAsCalls.at(-1)).toMatchObject({ name: 'contract.pdf', dir: 'C:\\Work' });
+  }, 15000);
+
+  it('a file that needed a password gets no crash copy, and the person is told once', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\locked-tax.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    expect(copyOf(id)).toBeFalsy();
+    expect(H.toasts.filter(t => /protected by a password, so no crash copy/.test(t)).length).toBe(1);
+  }, 15000);
+
+  it('closing the window without saving removes the copies of the files let go', async () => {
+    const id = await openAt('C:\\Docs\\bye.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    expect(copyOf(id)).toBeTruthy();
+    await dropCopies([id]);
+    expect(copyOf(id)).toBeFalsy();
+  }, 15000);
+});
+
+describe('saving (PT-018, PT-271, PT-274, PT-372, PT-450)', () => {
+  it('one file opens once, however its path is spelled', async () => {
+    const n = controller.list().length;
+    await openAt('C:\\Docs\\same2.pdf');
+    await openAt('C:\\Docs\\sub\\..\\same2.pdf');
+    await openAt('C:\\Docs\\.\\same2.pdf');
+    expect(controller.list().length).toBe(n + 1);
+  });
+
+  it('a tab closed while its save is written: the message says it was saved', async () => {
+    const id = await openAt('C:\\Docs\\closing.pdf');
+    await controller.apply(id, rotate([0], 90));
+    let release!: () => void; H.gate = new Promise(r => { release = r; });
+    const p = saveActive();
+    await wait(20);
+    await closeDoc(id);
+    release(); await p;
+    expect(await angle(H.disk.get('c:\\docs\\closing.pdf'))).toBe(90);
+    expect(H.toasts).toContain('Saved to C:\\Docs\\closing.pdf.');
+  });
+
+  it('Save as onto the file another tab came from marks that tab unsaved', async () => {
+    const a = await openAt('C:\\Docs\\a.pdf');
+    const b = await openAt('C:\\Docs\\b.pdf', 2);
+    state.activeDoc = b;
+    await controller.apply(b, rotate([0], 90));
+    H.saveAsAnswer = 'C:\\Docs\\a.pdf';
+    await saveActive(true);
+    expect(controller.isDirty(a)).toBe(true);
+  });
+
+  it('a failure message for a file never saved: no "original", no system code, a full stop', async () => {
+    await openFiles([{ name: 'Combined.pdf', bytes: await pdf() }]);
+    const id = controller.list().at(-1)!.id; state.activeDoc = id;
+    controller.get(id).savedRevisionId = null;
+    H.saveError = 'The folder could not be written to: Access is denied. (os error 5)';
+    await saveActive();
+    expect(H.toasts.at(-1)).toBe("BAD Not saved: You can't save in this folder (no permission). Use Save as to put it somewhere else.");
+  });
+
+  it('a failure saving over the opened file says the original is unchanged', async () => {
+    const id = await openAt('C:\\Docs\\ro\\in-ro.pdf');
+    await controller.apply(id, rotate([0], 90));
+    H.saveError = 'Writing failed (is the disk full?): There is not enough space on the disk. (os error 112)';
+    await saveActive();
+    expect(H.toasts.at(-1)).toBe('BAD Not saved: Writing failed (is the disk full?): There is not enough space on the disk. The original file is unchanged.');
+  });
+});
+
+describe('the unsaved mark (PT-375, PT-376)', () => {
+  it('drawings undone back to what was saved are clean; redo makes them unsaved again', async () => {
+    const id = await openAt('C:\\Docs\\undoback.pdf');
+    box(id, 'saved');
+    await saveActive();
+    expect(unsaved(id)).toBe(false);
+    box(id, 'extra');
+    drawings.undo(id);
+    expect(drawings.isDirty(id)).toBe(false);
+    drawings.redo(id);
+    expect(drawings.isDirty(id)).toBe(true);
+  });
+
+  it('a new change after undoing past the save never counts as saved', () => {
+    const id = 'dsaved';
+    drawings.load(id, new Map());
+    box(id, 'a');
+    drawings.markSaved(id);
+    drawings.undo(id);
+    box(id, 'b');
+    drawings.undo(id);
+    // the saved drawing (with box a) is gone from the history: this is the empty drawing, not what was saved
+    expect(drawings.isDirty(id)).toBe(true);
+  });
+
+  it('a reorder that keeps the order is no undo step and leaves the file saved', async () => {
+    const id = await openAt('C:\\Docs\\phone.pdf', 3);
+    await controller.apply(id, reorder([0, 1, 2], 'Moved pages'));
+    expect(controller.isDirty(id)).toBe(false);
+    expect(controller.get(id).revisions.length).toBe(1);
+  });
+});
+
+describe('undo history budget (PT-341)', () => {
+  it('the original and saved copies go when they alone would pass the budget', async () => {
+    const bytes = await pdf(1);
+    const c = new DocumentController({ maxRevisions: 30, maxRevisionBytes: bytes.byteLength * 2.5, operationTimeoutMs: 60_000 });
+    const id = await c.open('big.pdf', bytes);
+    await c.apply(id, rotate([0], 90));
+    await c.save(id, { async writeAtomic() { /* written */ } });
+    for (let i = 0; i < 4; i++) await c.apply(id, rotate([0], 90));
+    const d = c.get(id), size = d.revisions.reduce((n, r) => n + r.bytes.byteLength, 0);
+    expect(size).toBeLessThanOrEqual(bytes.byteLength * 2.5);
+    expect(d.revisions[d.cursor].label).not.toBe('Opened');
+    expect(c.isDirty(id)).toBe(true);
+  });
+});
+
+describe('leaving with work outside the PDFs (PT-020)', () => {
+  it('a workbook kept only in the project counts as unsaved work', async () => {
+    const pr = await import('../src/project/project');
+    const { newSheet } = await import('../src/office/sheet-io');
+    await pr.keepWorkbook({ id: 'Wleave', name: 'Budget', book: [newSheet('Sheet1')] });
+    expect([...unsavedElsewhere].flatMap(f => f()).some(n => /\(project\)/.test(n))).toBe(true);
+    await pr.closeProject(false);
+    expect([...unsavedElsewhere].flatMap(f => f())).toEqual([]);
+  });
+});
+
+describe('projects (PT-021, PT-022, PT-272, PT-276, PT-377)', () => {
+  const man = (docs: number) => strToU8(JSON.stringify({ app: 'PDFBrick', kind: 'project', v: 1, name: 'P', docs: Array.from({ length: docs }, (_, i) => ({ file: `docs/${i + 1}.pdf`, name: `d${i + 1}.pdf` })), books: [], story: '' }));
+
+  it('a part that was changed after saving is found by its check value; the others open', () => {
+    const zipped = zipSync({ 'manifest.json': man(2), 'docs/1.pdf': strToU8('%PDF-1.7 one'), 'docs/2.pdf': strToU8('%PDF-1.7 two') }, { level: 0 });
+    // stored (not packed): change one byte of docs/2.pdf's data
+    const at = zipped.findIndex((_, i) => zipped[i] === 0x74 && zipped[i + 1] === 0x77 && zipped[i + 2] === 0x6f);
+    const bad = zipped.slice(); bad[at] = 0x54;
+    const { parts, damaged } = unzipParts(bad, /./);
+    expect([...damaged]).toEqual(['docs/2.pdf']);
+    expect(Object.keys(parts).sort()).toEqual(['docs/1.pdf', 'manifest.json']);
+    expect(crc32(strToU8('123456789'))).toBe(0xcbf43926);
+  });
+
+  it('a part that does not unpack is listed, never "not a zip file"', () => {
+    const text = strToU8(Array.from({ length: 4000 }, (_, i) => `line ${i} of a document that packs well`).join('\n'));
+    const zipped = zipSync({ 'manifest.json': man(1), 'docs/1.pdf': text }, { level: 6 });
+    // docs/1.pdf's packed data: after its local header (30 bytes, its name, its extra field)
+    const name = strToU8('docs/1.pdf'), head = zipped.findIndex((_, i) => name.every((b, k) => zipped[i + k] === b)) - 30;
+    const v = new DataView(zipped.buffer), start = head + 30 + 10 + v.getUint16(head + 28, true), size = v.getUint32(head + 18, true);
+    for (let k = 1; k < 20; k++) {
+      const bad = zipped.slice(); bad[start + Math.floor((size * k) / 20)] ^= 0x55;
+      const r = unzipParts(bad, /./);
+      expect(r.damaged.has('docs/1.pdf')).toBe(true);
+      expect(r.parts['manifest.json']).toBeTruthy();
+    }
+  });
+
+  it('long names are cut on a character boundary and keep their extension', () => {
+    const name = `${'L'.repeat(199)}\u{1F4CA} report.pdf`;
+    expect(cutName(name, 255)).toBe(name);
+    const cut = cutName(`${'L'.repeat(299)}\u{1F4CA} report.pdf`, 255);
+    expect(cut.endsWith('.pdf')).toBe(true);
+    expect(cut.length).toBeLessThanOrEqual(255);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(cut)).toBe(false);
+    const m = readManifest({ kind: 'project', name: 'N'.repeat(214), docs: [{ file: 'docs/1.pdf', name }] });
+    expect(m).toMatchObject({ name: 'N'.repeat(214), docs: [{ name }] });
+  });
+
+  it('Save project in the desktop app counts as saved only once the file is written', async () => {
+    // packed in place (no worker in the tests)
+    const g = globalThis as Record<string, unknown>, W = g.Worker; delete g.Worker;
+    try { await saveTwice(); } finally { g.Worker = W; }
+  });
+  async function saveTwice() {
+    const pr = await import('../src/project/project');
+    const { newSheet } = await import('../src/office/sheet-io');
+    await pr.keepWorkbook({ id: 'Wsave', name: 'Plan', book: [newSheet('Sheet1')] });
+    H.saveAsAnswer = null;
+    await pr.saveProject();
+    expect(H.saveAsCalls.at(-1)?.kind).toBe('brick');
+    expect(pr.currentProject()?.dirty).toBe(true);
+    H.saveAsAnswer = 'C:\\Docs\\Plan.brick';
+    await pr.saveProject();
+    expect(pr.currentProject()?.dirty).toBe(false);
+    await pr.closeProject(false);
+  }
+
+  it('opening the project file that is open now asks first', async () => {
+    const pr = await import('../src/project/project');
+    for (const d of controller.list()) await closeDoc(d.id, true);
+    const file = { name: 'Twice.brick', bytes: zipSync({ 'manifest.json': strToU8(JSON.stringify({ app: 'PDFBrick', kind: 'project', v: 1, name: 'Twice', saved: '2026-12-01T00:00:00Z', docs: [{ file: 'docs/1.pdf', name: 'one.pdf' }], books: [], story: '' })), 'docs/1.pdf': await pdf() }) };
+    await pr.openProject(file);
+    const n = controller.list().length;
+    H.answer = false;
+    await pr.openProject(file);
+    expect(H.asked.some(q => /is already open/.test(q))).toBe(true);
+    expect(controller.list().length).toBe(n);
+    await pr.closeProject(false);
+  });
+});

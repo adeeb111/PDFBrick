@@ -4,6 +4,8 @@ import { unzipSync, zipSync, strFromU8 } from 'fflate';
 
 export const MAX_ENTRY = 256 * 1024 * 1024;
 const MAX_TOTAL = 1024 * 1024 * 1024, MAX_DOCS = 100, MAX_BOOKS = 50;
+/** Longest names kept (a Windows file name is at most 255 characters). */
+const MAX_NAME = 255;
 
 /** What is wrong with a project file, or null: names, counts and the declared unpacked sizes, before unpacking. */
 export function checkArchive(bytes: Uint8Array): string | null {
@@ -12,10 +14,11 @@ export function checkArchive(bytes: Uint8Array): string | null {
     unzipSync(bytes, { filter: f => {
       count++; total += f.originalSize;
       if (count > MAX_DOCS + MAX_BOOKS + 8) bad = 'it holds too many parts';
-      else if (f.originalSize > MAX_ENTRY) bad = 'one of its parts is too big';
+      else if (f.originalSize > MAX_ENTRY) bad = 'one of its parts is larger than 256 MB';
       else if (total > MAX_TOTAL) bad = 'it unpacks to more than 1 GB';
-      // a tiny part claiming a huge size: a zip bomb, not a project
-      else if (f.originalSize > 1024 * 1024 && f.size > 0 && f.originalSize / f.size > 1000) bad = 'one of its parts is packed suspiciously tightly';
+      // a tiny part claiming a huge size: a zip bomb, not a project. Documents are left out: a real PDF can pack that
+      // tightly (a blank page scanned without compression), and their size is held by the limits above
+      else if (!/^docs\/\d+\.pdf$/.test(f.name) && f.originalSize > 1024 * 1024 && f.size > 0 && f.originalSize / f.size > 1000) bad = 'one of its parts is packed suspiciously tightly';
       return false;
     } });
   } catch { return 'it is not a zip file'; }
@@ -35,14 +38,15 @@ export function readManifest(raw: unknown): Manifest | string {
   if (!Number.isInteger(v) || v < 1) return 'its version is not valid';
   if (v > 1) return `it was saved by a newer PDFBrick (project version ${v}); update PDFBrick to open it`;
   const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : null);
+  const nameOf = (x: unknown) => (typeof x === 'string' ? cutName(x, MAX_NAME) : null);
   const docs = Array.isArray(m.docs) ? m.docs : m.docs === undefined ? [] : null;
   const books = Array.isArray(m.books) ? m.books : m.books === undefined ? [] : null;
   if (!docs || !books) return 'its contents list is damaged';
   if (docs.length > MAX_DOCS || books.length > MAX_BOOKS) return 'it lists too many files';
-  const out: Manifest = { app: 'PDFBrick', kind: 'project', v, name: str(m.name, 120) ?? '', docs: [], books: [], story: str(m.story, 40) ?? '' };
+  const out: Manifest = { app: 'PDFBrick', kind: 'project', v, name: nameOf(m.name) ?? '', docs: [], books: [], story: str(m.story, 40) ?? '' };
   const seen = new Set<string>();
   for (const d of docs) {
-    const file = str((d as Record<string, unknown>)?.file, 40), name = str((d as Record<string, unknown>)?.name, 200);
+    const file = str((d as Record<string, unknown>)?.file, 40), name = nameOf((d as Record<string, unknown>)?.name);
     if (!file || !/^docs\/\d+\.pdf$/.test(file)) return 'a file in its list is not valid';
     // the same part listed twice is a damaged list (it would open twice)
     if (seen.has(file)) return 'its contents list names a file twice';
@@ -54,12 +58,62 @@ export function readManifest(raw: unknown): Manifest | string {
     // two workbooks with one id or one file would overwrite each other on the next save
     if (seen.has(file) || seen.has(`id:${id}`)) return 'its contents list names a workbook twice';
     seen.add(file); seen.add(`id:${id}`);
-    out.books.push({ id, name: str(r.name, 120) || 'Workbook', file });
+    out.books.push({ id, name: nameOf(r.name) || 'Workbook', file });
   }
   if (out.story && out.story !== 'story.json') return 'its story entry is not valid';
   return out;
 }
 
+/** A name cut to `max` characters on a character boundary (never half an emoji), keeping its extension. */
+export function cutName(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const ext = /\.[^.\s]{1,10}$/.exec(s)?.[0] ?? '';
+  let out = '';
+  for (const ch of s.slice(0, s.length - ext.length)) { if (out.length + ch.length + ext.length > max) break; out += ch; }
+  return out + ext;
+}
+
+let crcTable: Uint32Array | null = null;
+/** CRC-32, the check value a zip keeps for each part. */
+export function crc32(b: Uint8Array): number {
+  const T = crcTable ??= (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  let c = 0xffffffff;
+  for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Each part's check value, by name, from the archive's own directory at its end. */
+function partCrcs(z: Uint8Array): Map<string, number> {
+  const out = new Map<string, number>(), v = new DataView(z.buffer, z.byteOffset, z.byteLength);
+  let e = -1;
+  for (let i = z.length - 22; i >= Math.max(0, z.length - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) return out;
+  let n = v.getUint16(e + 10, true), p = v.getUint32(e + 16, true);
+  const dec = new TextDecoder();
+  while (n-- > 0 && p + 46 <= z.length && v.getUint32(p, true) === 0x02014b50) {
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
+    out.set(dec.decode(z.subarray(p + 46, p + 46 + nl)), v.getUint32(p + 16, true));
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+
+/** The parts whose names match `want`, unpacked one at a time and each checked against its check value: a part that
+ *  does not unpack, or unpacks to something else than was saved, is listed in `damaged` and the others still open.
+ *  Throws only when the file is not a zip at all. */
+export function unzipParts(bytes: Uint8Array, want: RegExp): { parts: Record<string, Uint8Array>; damaged: Set<string> } {
+  const names: string[] = [];
+  unzipSync(bytes, { filter: f => { if (want.test(f.name)) names.push(f.name); return false; } });
+  const crcs = partCrcs(bytes), parts: Record<string, Uint8Array> = {}, damaged = new Set<string>();
+  for (const name of names) {
+    try {
+      const got = unzipSync(bytes, { filter: f => f.name === name })[name];
+      if (!got || crcs.get(name) === undefined || crc32(got) !== crcs.get(name)) throw new Error('damaged');
+      parts[name] = got;
+    } catch { damaged.add(name); }
+  }
+  return { parts, damaged };
+}
 
 /** Packs a project and checks it the way opening will read it: limits, the contents list, and every part it names
  *  present in the archive's own directory. Only the contents list is unpacked again, never the documents. Runs in a
