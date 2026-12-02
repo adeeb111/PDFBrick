@@ -5,6 +5,7 @@ import { hooks } from '../app/hooks';
 import { GLYPH } from '../draw/glyphs';
 import { deviceGroups, deviceName as nameOf, viewHasFewer } from '../draw/device-sets';
 import { row } from '../ui/rows';
+import { closePopupsOnOutside } from '../ui/phonetop';
 const deviceName = (id: string) => nameOf(id, state.prefs);
 import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
@@ -142,6 +143,7 @@ export function mountDraw(el: HTMLElement) {
     root.querySelector<HTMLElement>(`.devscope [data-devall="${at.dataset.devall === '1' ? '' : '1'}"]`)?.click();
   });
   // the phone layout's own buttons: back, undo, redo, more (the full menus) and Format (the properties as a sheet)
+  closePopupsOnOutside();
   root.addEventListener('click', e => {
     const p = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]')?.dataset.ph; if (!p) return;
     e.stopPropagation();
