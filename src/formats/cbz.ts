@@ -2,6 +2,7 @@
 // a zip bomb is refused rather than filling memory.
 import { unzipSync, strFromU8 } from 'fflate';
 import { decodeEntities } from './parse';
+import { unzipError } from './zip';
 
 const PAGE = /\.(jpe?g|png|webp|gif|bmp)$/i, MAX_PAGES = 2000, MAX_TOTAL = 1024 * 1024 * 1024, MAX_ONE = 150 * 1024 * 1024;
 
@@ -9,7 +10,8 @@ export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error(bytes[0] === 0x52 && bytes[1] === 0x61 ? 'it is a RAR archive (CBR) named .cbz; only zip comic books are read' : 'it is not a zip archive');
   let total = 0, count = 0;
   const skipped = new Set<string>();
-  const files = unzipSync(bytes, {
+  let files: ReturnType<typeof unzipSync>;
+  try { files = unzipSync(bytes, {
     filter: f => {
       const junk = /(^|\/)(__MACOSX|\.)/.test(f.name), page = PAGE.test(f.name) && !junk;
       if (!page && !/(^|\/)comicinfo\.xml$/i.test(f.name)) { if (!f.name.endsWith('/') && !junk) skipped.add(f.name.split('.').pop()!.toLowerCase()); return false; }
@@ -19,7 +21,7 @@ export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint
       if (count > MAX_PAGES + 1) throw new Error(`it has more than ${MAX_PAGES} pages`);
       return true;
     },
-  });
+  }); } catch (e) { throw unzipError(e); }
   // the file named exactly ComicInfo.xml (OldComicInfo.xml is something else), the one nearest the top first
   const info = Object.entries(files).filter(([n]) => /(^|\/)comicinfo\.xml$/i.test(n)).sort(([a], [b]) => a.split('/').length - b.split('/').length)[0];
   const title = info ? decodeEntities((/<(?:\w+:)?Title>([^<]{1,200})<\/(?:\w+:)?Title>/i.exec(strFromU8(info[1]))?.[1] ?? '').trim()) : '';

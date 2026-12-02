@@ -38,7 +38,12 @@ export const visioNotes: string[] = [];
 
 export function readVsdx(bytes: Uint8Array): VisioPage[] {
   let z: Record<string, Uint8Array>;
-  try { z = safeUnzip(bytes); } catch { throw new Error('not a .vsdx file (an older .vsd? Save it as .vsdx in Visio)'); }
+  try { z = safeUnzip(bytes); } catch (e) {
+    // the .vsd advice is for an old binary drawing only; a .vsdx (a zip) that cannot be unpacked is damaged
+    if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error('it is an older .vsd drawing; save it as .vsdx in Visio and open that');
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) throw new Error(/limit|more than/.test((e as Error).message) ? (e as Error).message : 'the drawing is damaged or cut short');
+    throw new Error('not a .vsdx file');
+  }
   const text = (p: string | null) => (p && z[p] ? strFromU8(z[p]) : '');
   const rels = (p: string) => { const out: Record<string, string> = {}; const d = text(p); if (d) for (const r of (all(xml(d), 'Relationship'))) out[r.getAttribute('Id') ?? ''] = r.getAttribute('Target') ?? ''; return out; };
   const cell = (sh: Element | null, n: string) => kids(sh, 'Cell').find(c => c.getAttribute('N') === n)?.getAttribute('V') ?? null;

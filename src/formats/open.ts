@@ -6,17 +6,18 @@ import * as P from './parse';
 import { newPassport, keepPassport, type Passport } from './passport';
 import { routeOf, formatOf, looksLike, sniff, decodeText } from './registry';
 import { runReader } from './run-reader';
+import { unzipError } from './zip';
 
 type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia' | 'packDev' | 'packNetwork';
 const KINDS: { re: RegExp; kind: string; pack: Pack; open: (f: { name: string; bytes: Uint8Array }, base: string) => Promise<void> }[] = [
-  { re: /\.ics$/i, kind: 'Calendar (iCalendar)', pack: 'packOffice', open: async (f, b) => { left('repeats beyond the first date (the Repeats column says which events repeat), reminders, attendees and time zones'); await sheet(`${b} calendar`, P.icsRows(txt(f)), 'events'); } },
-  { re: /\.vcf$/i, kind: 'Contacts (vCard)', pack: 'packOffice', open: async (f, b) => { left('photos, and notes past their first 300 characters'); await sheet(`${b} contacts`, P.vcfRows(txt(f)), 'contacts'); } },
+  { re: /\.ics$/i, kind: 'Calendar (iCalendar)', pack: 'packOffice', open: async (f, b) => { left('repeats beyond the first date (the Repeats column says which events repeat), reminders, attendees and time zones'); const c = await runReader('ics', f.bytes, f.name); cutShort(f, c.cut); await sheet(`${b} calendar`, c.rows, 'events'); } },
+  { re: /\.vcf$/i, kind: 'Contacts (vCard)', pack: 'packOffice', open: async (f, b) => { left('photos, and notes past their first 300 characters'); const c = await runReader('vcf', f.bytes, f.name); cutShort(f, c.cut); await sheet(`${b} contacts`, c.rows, 'contacts'); } },
   { re: /\.epub$/i, kind: 'EPUB ebook', pack: 'packOffice', open: openEpub },
-  { re: /\.(ofx|qfx)$/i, kind: 'Bank statement (OFX)', pack: 'packFinance', open: async (f, b) => { const { rows, currency } = P.ofxRows(txt(f)); await money(b, rows, currency); } },
-  { re: /\.qif$/i, kind: 'Bank statement (QIF)', pack: 'packFinance', open: async (f, b) => money(b, P.qifRows(txt(f)), '') },
+  { re: /\.(ofx|qfx)$/i, kind: 'Bank statement (OFX)', pack: 'packFinance', open: async (f, b) => { const { rows, currency } = await runReader('ofx', f.bytes, f.name); await money(b, rows, currency); } },
+  { re: /\.qif$/i, kind: 'Bank statement (QIF)', pack: 'packFinance', open: async (f, b) => money(b, await runReader('qif', f.bytes, f.name), '') },
   { re: /\.(gpx|kml|geojson)$/i, kind: 'Map (GPX, KML or GeoJSON)', pack: 'packMaps', open: openMap },
   { re: /\.(bib|ris)$/i, kind: 'References (BibTeX or RIS)', pack: 'packResearch', open: openRefs },
-  { re: /\.(fasta|fa|fna|faa|ffn)$/i, kind: 'Sequences (FASTA)', pack: 'packResearch', open: async (f, b) => sheet(`${b} sequences`, P.fastaRows(txt(f)), 'sequences') },
+  { re: /\.(fasta|fa|fna|faa|ffn)$/i, kind: 'Sequences (FASTA)', pack: 'packResearch', open: async (f, b) => sheet(`${b} sequences`, await runReader('fasta', f.bytes, f.name), 'sequences') },
   { re: /\.(srt|vtt)$/i, kind: 'Subtitles', pack: 'packMedia', open: openSubtitles },
   { re: /\.(stl|obj|glb)$/i, kind: '3D model', pack: 'packMedia', open: open3d },
   { re: /\.dxf$/i, kind: 'CAD drawing (DXF)', pack: 'packMedia', open: openDxf },
@@ -52,6 +53,10 @@ export const MAX_FILE = 512 * 1024 * 1024;
 /** A reader's own message ("no messages in it") is kept; a slip inside a damaged file becomes a plain sentence. */
 export function friendly(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
+  // valid but nested thousands of levels deep (lists, quotes, tables in tables): not damage, and said so
+  if (/maximum call stack|too much recursion/i.test(m)) { console.warn('[PDFBrick reader]', e); return 'it is nested too deeply to open here'; }
+  // the unzip library's words (invalid distance, unexpected EOF) carry a number code
+  if (typeof (e as { code?: unknown })?.code === 'number' && /^(unexpected EOF|invalid |unknown compression)/.test(m)) return unzipError(e).message;
   if (e instanceof RangeError || e instanceof TypeError || /out of (range|bounds)|offset|undefined|null|is not a function|Invalid array length/i.test(m)) {
     // the person sees a plain sentence; the real error stays in the console, so a bug in a reader can still be found
     console.warn('[PDFBrick reader]', e);
@@ -121,8 +126,28 @@ export async function openRows(name: string, rows: string[][], ours = rows.lengt
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name, book: [s] });
 }
 
+/** The most rows a reader of a text format opens in Sheets (as Parquet, statistics and HAR files stop at theirs). */
+export const SHEET_ROWS = 100_000;
+
+/** A file that ends part-way through: what was read opens, and the person is told the rest is missing. */
+function cutShort(f: { name: string }, why: string) {
+  if (!why) return;
+  left(why.replace(/^the file is cut short: /, 'whatever came after the cut: '));
+  setTimeout(() => toast(`${f.name}: ${why}.`, 'bad'), 400);
+}
+
+/** A huge file opens its first rows, and says so, rather than holding the window for a minute. */
+function capRows(name: string, rows: P.Rows, what: string): P.Rows {
+  const total = rows.length - 1;
+  if (total <= SHEET_ROWS) return rows;
+  left(`${(total - SHEET_ROWS).toLocaleString('en-US')} ${what} after the first ${SHEET_ROWS.toLocaleString('en-US')}`);
+  setTimeout(() => toast(`${name}: the first ${SHEET_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${what} opened.`, 'bad'), 400);
+  return rows.slice(0, SHEET_ROWS + 1);
+}
+
 async function sheet(name: string, rows: P.Rows, what: string, count = rows.length - 1, ours = rows.length) {
   if (rows.length < 2) throw new Error(`no ${what} in it`);
+  if (ours === rows.length && rows.length > SHEET_ROWS + 1) { rows = capRows(name, rows, what); ours = rows.length; count = Math.min(count, SHEET_ROWS); }
   await openRows(name, rows, ours);
   into('Sheets'); came(`${count} ${what}`, `${rows[0].length} columns: ${rows[0].slice(0, 12).join(', ')}`);
   toast(`${count} ${what} opened in Sheets.`);
@@ -130,6 +155,7 @@ async function sheet(name: string, rows: P.Rows, what: string, count = rows.leng
 
 async function money(base: string, rows: P.Rows, currency: string) {
   if (rows.length < 2) throw new Error('no transactions in it');
+  rows = capRows(`${base} transactions`, rows, 'transactions');
   // the money in and out, as formulas so they stay right when rows are changed
   const n = rows.length, col = 'C', count = n - 1;
   rows.push([], ['Money in', '', `=SUMIF(${col}2:${col}${n},">0")`], ['Money out', '', `=SUMIF(${col}2:${col}${n},"<0")`], ['Net', '', `=SUM(${col}2:${col}${n})`]);
@@ -157,8 +183,9 @@ async function openEpub(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
-  const refs = /\.bib$/i.test(f.name) ? P.bibtex(txt(f)) : P.ris(txt(f));
-  if (!refs.length) throw new Error('no references in it');
+  const { refs, cut } = await runReader('refs', f.bytes, f.name);
+  if (!refs.length) throw new Error(cut ? 'the file is cut short inside its first reference' : 'no references in it');
+  if (cut) cutShort(f, 'the file is cut short: it ends part-way through its last reference, which was left out');
   refs.sort((a, b) => P.refLine(a).localeCompare(P.refLine(b)));
   const { styleHtml } = await import('../office/markdown');
   await doc(`${base} references`, await styleHtml(`${h('h1', 'References')}${refs.map(r => `<p style="padding-left:24px;text-indent:-24px">${esc(P.refLine(r))}</p>`).join('')}`),
@@ -166,7 +193,7 @@ async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: string) {
-  const cues = P.subtitles(txt(f));
+  const cues = await runReader('subtitles', f.bytes, f.name);
   left('styling and positions of the subtitles');
   if (!cues.length) throw new Error('no subtitles in it');
   const { styleHtml } = await import('../office/markdown');
@@ -176,14 +203,17 @@ async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: strin
 }
 
 async function openMap(f: { name: string; bytes: Uint8Array }, base: string) {
-  const t = txt(f), shapes = /\.gpx$/i.test(f.name) ? P.gpx(t) : /\.kml$/i.test(f.name) ? P.kml(t) : P.geojson(t);
+  // GeoJSON is read in the reader worker; GPX and KML need the page's XML parser
+  let shapes: P.Shape[], bad = 0;
+  if (/\.geojson$/i.test(f.name)) ({ shapes, bad } = await runReader('geojson', f.bytes, f.name));
+  else { const t = txt(f); shapes = /\.gpx$/i.test(f.name) ? P.gpx(t) : P.kml(t); bad = P.badPoints; }
   if (!shapes.length) throw new Error('no places, routes or areas in it');
   const { mapClip } = await import('./map');
   const { newBlankDrawing, placeClip } = await import('../workspaces/draw');
   await newBlankDrawing();
   const { clip, note: said } = mapClip(base, shapes);
   into('A drawing'); came(said.replace(/\.$/, '')); left('a background map (none offline)');
-  if (P.badPoints) left(`${P.badPoints} point${P.badPoints === 1 ? '' : 's'} that are not real places (missing or impossible coordinates); the rest of each route or area is drawn`);
+  if (bad) left(`${bad} point${bad === 1 ? '' : 's'} that are not real places (missing or impossible coordinates); the rest of each route or area is drawn`);
   await placeClip(clip, said);
 }
 
