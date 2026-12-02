@@ -1,7 +1,7 @@
 import { ask } from '../../app/form';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { readMarks, writeMarks, type FlatMark } from '../_bookmarks';
+import { readMarks, writeMarks, unkeepable, targetText, type FlatMark } from '../_bookmarks';
 import { esc } from '../../app/dom';
 
 /** Bookmark editor: titles, target pages and nesting, like the bookmarks pane in Acrobat. */
@@ -21,7 +21,8 @@ export async function run(ctx: ToolContext) {
     const draw = () => {
       list.innerHTML = marks.length ? marks.map((m, i) => `<div class="bm" style="display:flex;gap:6px;align-items:center;margin:3px 0;padding-left:${m.level * 18}px">
         <input data-t="${i}" value="${esc(m.title)}" aria-label="Title" style="flex:1;height:30px">
-        <input data-p="${i}" type="number" min="1" max="${rev.pageCount}" value="${m.page + 1}" aria-label="Page" style="width:64px;height:30px">
+        ${m.page < 0 && m.target ? `<span class="hint" title="${esc(targetText(m.target))}" style="width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Link</span>`
+          : `<input data-p="${i}" type="number" min="1" max="${rev.pageCount}" value="${m.page + 1}" aria-label="Page" style="width:64px;height:30px">`}
         <button class="iconbtn" data-mv="${i}:-1" aria-label="Move up">↑</button><button class="iconbtn" data-mv="${i}:1" aria-label="Move down">↓</button>
         <button class="iconbtn" data-lv="${i}:-1" aria-label="Less indent">←</button><button class="iconbtn" data-lv="${i}:1" aria-label="More indent">→</button>
         <button class="iconbtn" data-rm="${i}" aria-label="Remove">✕</button></div>`).join('') : '<p class="hint">No bookmarks yet.</p>';
@@ -61,6 +62,9 @@ export async function run(ctx: ToolContext) {
     });
   });
   if (!result) return;
+  // bookmarks that open another file's page or run an action cannot be written back: asked before they lose it
+  const lost = unkeepable(result);
+  if (lost.length && !await ask(`${lost.length} bookmark${lost.length === 1 ? ' opens' : 's open'} another file or ${lost.length === 1 ? 'runs an action' : 'run actions'} that cannot be kept (${lost.slice(0, 3).map(m => m.title).join(', ')}). Saving leaves ${lost.length === 1 ? 'it' : 'them'} with no target. Save anyway?`)) return;
   await ctx.controller.apply(id, { kind: 'bookmarks', label: 'Edited bookmarks', run: bytes => writeMarks(ctx.renderer, bytes, result) });
   ctx.toast(`Saved ${result.length} bookmark${result.length === 1 ? '' : 's'}.`);
 }

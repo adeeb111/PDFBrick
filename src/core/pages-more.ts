@@ -13,6 +13,16 @@ export function fillEmpty(d: PDFDocument) {
 
 export const PAPER: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008], a3: [841.89, 1190.55], a5: [419.53, 595.28] };
 
+/** A paper size by name; a name that is not one of them is an error, not a quiet A4. */
+function paperSize(name: string): [number, number] {
+  const p = PAPER[name];
+  if (!p) throw new OperationError(`${name || 'That paper'} is not a paper size here; use A4, Letter, Legal, A3 or A5.`);
+  return p;
+}
+
+/** An opacity from 0 to 1 (a bad value is fully shown rather than an invalid graphics state). */
+export const opacityOf = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1);
+
 /** Sheet order for a folded booklet: pages padded to a multiple of 4, each sheet side holds two pages. */
 export function bookletOrder(n: number): [number | null, number | null][] {
   const total = Math.ceil(n / 4) * 4, out: [number | null, number | null][] = [];
@@ -28,7 +38,7 @@ export function bookletOrder(n: number): [number | null, number | null][] {
 export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Array> {
   const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false }));
   const out = await PDFDocument.create(), pages = await out.embedPages(src.getPages());
-  const [pw, ph] = PAPER[paper] ?? PAPER.a4, W = ph, H = pw; /* landscape sheet, two portrait halves */
+  const [pw, ph] = paperSize(paper), W = ph, H = pw; /* landscape sheet, two portrait halves */
   for (const side of bookletOrder(pages.length)) {
     const sheet = out.addPage([W, H]);
     side.forEach((i, k) => {
@@ -44,7 +54,7 @@ export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Arr
 export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Promise<Uint8Array> {
   const src = fillEmpty(await PDFDocument.load(bytes, { updateMetadata: false }));
   const out = await PDFDocument.create(), pages = await out.embedPages(src.getPages());
-  const [a, b] = PAPER[paper] ?? PAPER.a4;
+  const [a, b] = paperSize(paper);
   if (!Number.isFinite(margin) || margin < 0 || margin * 2 >= Math.min(a, b) - 36) throw new OperationError('That margin leaves no room for the page.');
   for (const ep of pages) {
     const land = ep.width > ep.height, W = land ? b : a, H = land ? a : b;
@@ -60,13 +70,15 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
 export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind: boolean; matchPages: boolean; opacity: number; skipped?: (n: number) => void }): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const o = fillEmpty(await PDFDocument.load(over, { updateMetadata: false, ignoreEncryption: true }));
+  // an overlay with no pages would change nothing but still be a new Undo step
+  if (!o.getPageCount()) throw new OperationError('The overlay PDF has no pages, so there is nothing to put on the pages.');
   const emb = await doc.embedPages(o.getPages());
   if (opt.matchPages) opt.skipped?.(Math.max(0, doc.getPageCount() - emb.length));
   doc.getPages().forEach((p, i) => {
     const ep = opt.matchPages ? emb[i] : emb[0];
     if (!ep) return;
     const { width, height } = p.getSize(), sc = Math.min(width / ep.width, height / ep.height);
-    const draw = { x: (width - ep.width * sc) / 2, y: (height - ep.height * sc) / 2, xScale: sc, yScale: sc, opacity: opt.opacity };
+    const draw = { x: (width - ep.width * sc) / 2, y: (height - ep.height * sc) / 2, xScale: sc, yScale: sc, opacity: opacityOf(opt.opacity) };
     if (!opt.behind) { p.drawPage(ep, draw); return; }
     // behind: the overlay goes first in the page's content, so the page draws over it
     p.drawPage(ep, draw);
@@ -130,7 +142,7 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
     const top = opt.spot.startsWith('top') ? m : opt.spot.startsWith('bottom') ? height - h - m : (height - h) / 2;
     // the picture's bottom-left corner, from shown space to PDF space; turned with the page so it stands upright
     const [a, b, c, d, e, f] = displayMatrix(p), u = x, v = top + h;
-    p.drawImage(pic, { x: u * a + v * c + e, y: u * b + v * d + f, width: w, height: h, opacity: opt.opacity, rotate: degrees(angle + (opt.rotate ?? 0)) });
+    p.drawImage(pic, { x: u * a + v * c + e, y: u * b + v * d + f, width: w, height: h, opacity: opacityOf(opt.opacity), rotate: degrees(angle + (opt.rotate ?? 0)) });
   }
   return doc.save();
 }
@@ -216,11 +228,19 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
       });
       if (keep.length) p.node.set(PDFName.of('Annots'), out.context.obj(keep)); else p.node.delete(PDFName.of('Annots'));
     };
-    const box = src.getPage(i).getCropBox(), w = box.width / cols, h = box.height / rows;
+    // the grid is laid on the page as it is shown, so "left and right halves" on a turned page are its shown halves;
+    // each piece is then turned back into the page's own (unturned) space
+    const page = src.getPage(i), box = page.getCropBox(), turn = ((page.getRotation().angle % 360) + 360) % 360;
+    const DW = turn % 180 ? box.height : box.width, DH = turn % 180 ? box.width : box.height, w = DW / cols, h = DH / rows;
+    const [a, b, cc, d, e, f] = turn === 90 ? [0, 1, 1, 0, box.x, box.y] : turn === 180 ? [-1, 0, 0, 1, box.x + box.width, box.y]
+      : turn === 270 ? [0, -1, -1, 0, box.x + box.width, box.y + box.height] : [1, 0, 0, -1, box.x, box.y + box.height];
     copies.forEach((p, k) => {
-      const c = k % cols, r = Math.floor(k / cols), x = box.x + c * w, y = box.y + box.height - (r + 1) * h;
-      p.setMediaBox(x, y, w, h); p.setCropBox(x, y, w, h);
-      keepOn(p, x, y, w, h);
+      const u0 = (k % cols) * w, v0 = Math.floor(k / cols) * h;
+      const pts = [[u0, v0], [u0 + w, v0 + h]].map(([u, v]) => [u * a + v * cc + e, u * b + v * d + f]);
+      const x = Math.min(pts[0][0], pts[1][0]), y = Math.min(pts[0][1], pts[1][1]);
+      const pw = Math.abs(pts[1][0] - pts[0][0]), ph = Math.abs(pts[1][1] - pts[0][1]);
+      p.setMediaBox(x, y, pw, ph); p.setCropBox(x, y, pw, ph);
+      keepOn(p, x, y, pw, ph);
       out.addPage(p);
     });
   }
@@ -246,9 +266,11 @@ export async function poster(bytes: Uint8Array, index: number, paper: string, ac
   if (!Number.isInteger(across) || across < 1 || across > 20) throw new OperationError('Sheets across must be a whole number from 1 to 20.');
   if (!Number.isInteger(index) || index < 0 || index >= src.getPageCount()) throw new OperationError('That page is not in this file.');
   const [ep] = await out.embedPages([src.getPage(index)]);
-  const [W, H] = PAPER[paper] ?? PAPER.a4, land = ep.width > ep.height, [pw, ph] = land ? [H, W] : [W, H];
+  const [W, H] = paperSize(paper), land = ep.width > ep.height, [pw, ph] = land ? [H, W] : [W, H];
   if (!Number.isFinite(overlap) || overlap < 0 || overlap >= Math.min(pw, ph) / 2) throw new OperationError('The overlap must be less than half the paper.');
   const sc = (across * (pw - overlap) + overlap) / ep.width, total = ep.height * sc, down = Math.max(1, Math.ceil((total - overlap) / (ph - overlap)));
+  // a very tall page at many sheets across would need thousands of sheets: that is refused, not made
+  if (down * across > 400) throw new OperationError(`That would take ${down * across} sheets (${across} across, ${down} down); at most 400. Use fewer sheets across.`);
   for (let r = 0; r < down; r++) for (let c = 0; c < across; c++) {
     const sheet = out.addPage([pw, ph]);
     sheet.drawPage(ep, { x: -c * (pw - overlap), y: ph - total + r * (ph - overlap), xScale: sc, yScale: sc });
@@ -256,10 +278,18 @@ export async function poster(bytes: Uint8Array, index: number, paper: string, ac
   return out.save();
 }
 
+/** A file name fit to carry inside a PDF: the last part of any path (a viewer saving it must not be sent up or into
+ *  folders), no control characters, never empty. */
+export function attachmentName(name: string): string {
+  const last = String(name).split(/[\\/]/).pop() ?? '';
+  const clean = last.replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/^\.+$/, '');
+  return clean.slice(0, 200) || 'attachment';
+}
+
 /** Files carried inside the PDF (a spreadsheet behind a report, the photos behind an inspection). */
 export async function attach(bytes: Uint8Array, files: { name: string; bytes: Uint8Array; type?: string }[]): Promise<Uint8Array> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false });
-  for (const f of files) await d.attach(f.bytes, f.name, { mimeType: f.type || 'application/octet-stream', creationDate: new Date(), modificationDate: new Date() });
+  for (const f of files) await d.attach(f.bytes, attachmentName(f.name), { mimeType: f.type || 'application/octet-stream', creationDate: new Date(), modificationDate: new Date() });
   return d.save();
 }
 

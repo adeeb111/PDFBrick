@@ -7,12 +7,17 @@ import { requireDoc } from '../organize/_shared';
  *  apply, and answers that do not fit (a number, an email, a needed answer) are pointed out before saving. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
-  const { formFields, fillForm } = await import('../../core/pages-tools');
+  const { formFields, fillForm, signatureFields } = await import('../../core/pages-tools');
   const M = await import('../../forms/model'), E = await import('../../forms/expr');
   const bytes = ctx.controller.current(id).bytes;
   const rules = M.readRules(await M.load(bytes));
   const fields = (await formFields(bytes)).filter(f => !f.readOnly || rules[f.name]?.calc);
-  if (!fields.length) { ctx.toast('This PDF has no fields to fill in. Form Studio, or Make a fillable form, adds them.', 'bad'); return; }
+  if (!fields.length) {
+    // a form of only signature fields is not empty: those are signed, not typed into
+    const sigs = await signatureFields(bytes);
+    ctx.toast(sigs ? `This PDF has only ${sigs === 1 ? 'a signature field' : `${sigs} signature fields`}, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.` : 'This PDF has no fields to fill in. Form Studio, or Make a fillable form, adds them.', 'bad');
+    return;
+  }
   const formulas = Object.fromEntries(Object.entries(rules).filter(([, r]) => r.calc).map(([n, r]) => [n, r.calc!]));
   let answers: Record<string, string> = Object.fromEntries(fields.map(f => [f.name, f.value]));
   const shows = (name: string, vals: Record<string, string>) => {

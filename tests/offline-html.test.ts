@@ -14,4 +14,9 @@ describe('web pages are made self-contained before Office converts them', () => 
     expect(out).toContain('Logo');
     expect(out).toContain('text');
   });
+  it('a picture list with a web address after an inside picture is dropped', () => {
+    const out = new TextDecoder().decode(offlineHtml(new TextEncoder().encode('<img src="data:image/png;base64,AAAA" srcset="data:image/png;base64,AAAA 1x, https://x.example/big.png 2x"><img srcset="data:image/png;base64,BBBB 1x, data:image/png;base64,CCCC 2x">')));
+    expect(out).not.toContain('x.example');
+    expect(out).toContain('CCCC');
+  });
 });
