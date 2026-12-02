@@ -234,6 +234,15 @@ function saveFailed(e: unknown, original: boolean) {
 }
 
 /** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
+/** The website's tool pages: a result handed over by its Download button (or one that is the file as it came) counts as
+ *  saved, so leaving the page does not ask about unsaved changes and no crash copy of it is kept. `hand` gets the bytes
+ *  to download; without it nothing is downloaded. */
+export async function savedOnToolPage(id: string, hand?: (bytes: Uint8Array) => void) {
+  if (!controller.list().some(d => d.id === id)) return;
+  await controller.save(id, { async writeAtomic(_name, bytes, check) { await check(bytes); hand?.(bytes); } });
+  if (!controller.isDirty(id) && !drawings.isDirty(id)) await recovery.remove(rkey(id));
+}
+
 export async function saveActive(as = false) {
   const id = state.activeDoc;
   if (!id) return;
