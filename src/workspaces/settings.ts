@@ -118,7 +118,7 @@ async function resetAll() {
   toast(t('Settings are back as PDFBrick starts.'));
 }
 
-/** Settings ▸ Language. The new words are loaded, then the app redraws in place: the shell sets its fixed words again
+/** Settings ▸ Language (the menu at the top of the window, app/langmenu.ts, sets the same setting). The new words are loaded, then the app redraws in place: the shell sets its fixed words again
  *  and refreshes, and this page is drawn again. Nothing reloads, so open files,
  *  their undo history and the Terminal stay as they were. A workspace not showing now is drawn in the new language
  *  when it is next opened. */

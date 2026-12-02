@@ -79,6 +79,46 @@ export function mountMobile() {
   new MutationObserver(() => sync()).observe(document.body, { childList: true });
   document.addEventListener('pdfbrick:home', goHome);
   sync();
+  backButton();
+}
+
+/* What a phone's Back closes first, top one first: a sheet or dialog, the page editor, Scan, Sheets, Story, Redact */
+const LAYERS = '.mb-sheetwrap, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .storyapp, .studio, .redact';
+const layers = () => [...document.body.children].filter(e => e.matches(LAYERS)) as HTMLElement[];
+/** Off the home screen: a PDF in the viewer, or a part (Write, Draw) open under this layer. */
+const away = () => root.dataset.screen === 'viewer' || state.workspace !== 'home';
+
+/** Android's Back (and the browser's) steps back inside PDFBrick before it leaves it: one history entry stands in
+ *  front while anything is open, and Back closes the top thing, or returns to the home screen. */
+function backButton() {
+  let skip = false, tidy = 0;
+  const depth = () => layers().length + (away() ? 1 : 0);
+  const follow = () => {
+    if (depth() && !history.state?.pbBack) history.pushState({ pbBack: true }, '');
+    clearTimeout(tidy);
+    /* closed by its own button: the entry left in front is taken back, unless the next thing opens straight after
+       (Sign's sheet closes, then its editor opens) */
+    if (!depth() && history.state?.pbBack) tidy = window.setTimeout(() => { if (!depth() && history.state?.pbBack) { skip = true; history.back(); } }, 400);
+  };
+  const later = () => setTimeout(follow, 0);
+  new MutationObserver(later).observe(document.body, { childList: true });
+  new MutationObserver(later).observe(root, { attributes: true, attributeFilter: ['data-screen', 'hidden'] });
+  controller.on(later);
+  addEventListener('popstate', () => {
+    if (skip) { skip = false; return; }
+    const top = layers().pop();
+    if (top) closeLayer(top);
+    else if (away()) goHome();
+    later();
+  });
+}
+
+function closeLayer(el: HTMLElement) {
+  if (el.matches('.mb-sheetwrap')) { el.click(); return; }
+  /* the part's own Cancel or Close, so it asks about unsaved work as it would on a tap */
+  const own = el.querySelector<HTMLElement>('[data-x], [data-e="cancel"], [data-c="close"]');
+  if (own) { own.click(); return; }
+  (el.querySelector<HTMLElement>('[role="dialog"]') ?? el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 }
 
 /** While a part is starting (Write making its blank page) or closing, this layer stays in front, so the PC window
@@ -352,7 +392,7 @@ function sendToPc() {
   const mail = `mailto:?subject=${encodeURIComponent(t('PDFBrick for my PC'))}&body=${encodeURIComponent(t('Download PDFBrick for Windows: {url}', { url: GET }))}`;
   const cal = svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'), mailI = svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'), copyI = svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>');
   sheet(t('PDFBrick for PC'), `<p class="mb-note">${esc(t('It\'s a Windows app. Type this on your PC, or send it there:'))}</p><p class="mb-url">pdfbrick.com/get</p>
-    ${choice('share', I.share, t('Send it to my PC'), t('Quick Share, AirDrop, a chat to yourself'))}<a class="mb-row press" href="${mail}">${mailI}<span><b>${esc(t('Email it to me'))}</b><small>${esc(t('Open the mail on your PC'))}</small></span></a>
+    ${choice('share', I.share, t('Send it to my PC'), t('Nearby sharing, a chat to yourself'))}<a class="mb-row press" href="${mail}">${mailI}<span><b>${esc(t('Email it to me'))}</b><small>${esc(t('Open the mail on your PC'))}</small></span></a>
     ${choice('remind', cal, t('Remind me tonight'), t('A calendar note for 7 pm, with the link'))}${choice('copy', copyI, t('Copy the link'), t('Paste it wherever you like'))}<p class="mb-note mb-said" aria-live="polite"></p>`, (s) => {
     const said = (msg: string) => { s.querySelector('.mb-said')!.textContent = msg; };
     s.addEventListener('click', async e => {

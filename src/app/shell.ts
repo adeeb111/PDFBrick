@@ -22,6 +22,7 @@ import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
 import { topLayer, wireLayers } from './layers';
 import { t, tn, locale } from '../i18n/i18n';
+import { langChip, toggleLangMenu, closeLangMenu, chooseLangFromMenu } from './langmenu';
 
 const TABS: Workspace[] = ['home', 'edit', 'draw', 'tools', 'inspect'];
 /** The tabs' names, read each time so a change of language shows at once. */
@@ -109,6 +110,7 @@ export function mountShell(app: HTMLElement) {
       <button class="iconbtn press" data-act="newmenu" style="align-self:center">${icons.plus}</button>
       <div class="spacer"></div>
       <div class="menuwrap projwrap" hidden><button class="projchip press" data-act="projmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu projmenu" role="menu" hidden></div></div>
+      <div class="menuwrap langwrap"><button class="langchip press" data-act="langmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu langmenu" role="menu" hidden></div></div>
       <div class="menuwrap viewwrap"><button class="viewchip press" data-act="viewmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu viewmenu" role="menu" hidden></div></div>
       <button class="iconbtn press daynight" data-act="daynight" style="align-self:center"><span class="dn-moon">${icons.moon}</span><span class="dn-sun">${icons.sun}</span></button>
       <button class="iconbtn press" data-act="settings" style="align-self:center;margin-inline-end:10px">${icons.settings}</button>
@@ -134,6 +136,7 @@ export function mountShell(app: HTMLElement) {
 
   labelShell(app);
   viewChip(app);
+  langChip(app);
   wireLayers(app);
   void import('./toolfold').then(m => m.wireToolFold(app.querySelector<HTMLElement>('.app')!));
   // the start screen is a place of its own in Back and Forward, beside the workspaces
@@ -162,6 +165,9 @@ export function mountShell(app: HTMLElement) {
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
     if (act === 'daynight') toggleDayNight(app);
     if (act === 'viewmenu') toggleViewMenu(app);
+    if (act === 'langmenu') toggleLangMenu(app);
+    const lpick = el.closest<HTMLElement>('.langmenu [data-lang-pick]')?.dataset.langPick;
+    if (lpick) void chooseLangFromMenu(app, lpick);
     // only the View menu's items; the Tools screen's tiles/list/question switch also uses data-view
     const vid = el.closest<HTMLElement>('.viewmenu [data-view]')?.dataset.view;
     if (vid) chooseView(app, vid);
@@ -290,7 +296,7 @@ export function mountShell(app: HTMLElement) {
   });
 
   onRefresh(parts => {
-    if (parts.has('chrome')) { renderChrome(app); viewChip(app); }
+    if (parts.has('chrome')) { renderChrome(app); viewChip(app); langChip(app); }
     if (parts.has('chrome') || parts.has('workspace') || parts.has('doc')) void import('./reader').then(m => m.apply());
     if (parts.has('workspace') || mounted !== state.workspace) mountWorkspace(app);
     if (state.workspace !== 'home') state.atStart = false;
@@ -303,9 +309,9 @@ export function mountShell(app: HTMLElement) {
   refresh('chrome', 'workspace', 'status');
   syncDayNight(app);
   document.addEventListener('pdfbrick-project', () => void syncProject(app));
-  // Settings ▸ Language: the shell's fixed words are set again in place (open files, the Terminal and the search box
+  // A new language (the menu at the top, or Settings ▸ Language): the shell's fixed words are set again in place (open files, the Terminal and the search box
   // keep their state), then the rest redraws through refresh
-  document.addEventListener('pdfbrick-lang', () => { closeViewMenu?.(); labelShell(app); refresh('chrome', 'status'); });
+  document.addEventListener('pdfbrick-lang', () => { closeViewMenu?.(); closeLangMenu?.(); labelShell(app); refresh('chrome', 'status'); });
   void listenForFiles((mode, paths) => void fromExplorer(mode, paths).finally(() => void import('./opening').then(m => m.hideOpening())));
   void import('../ui/settings').then(m => { if (m.loadPrefs().explorerMenu !== 'off') void import('./native').then(n => n.setContextMenu(true)); });
   // listed in Windows' Open with and Default apps as a PDF reader (the person still chooses it there)
@@ -433,12 +439,20 @@ function renderChrome(app: HTMLElement) {
         <div class="spacer"></div><button class="secondary press" data-act="discard">${esc(n === 1 ? t('Discard') : t('Discard all'))}</button>${n > 1 ? `<button class="secondary press" data-act="restore-pick">${esc(t('Choose…'))}</button>` : ''}<button class="primary press" data-act="restore">${esc(n === 1 ? t('Restore') : t('Restore all'))}</button></div>` : '';
 }
 
+/* a studio opening or closing (they are placed straight in the body), or its name being typed, changes the title */
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  new MutationObserver(() => windowTitle()).observe(document.body, { childList: true });
+  document.addEventListener('input', e => { if ((e.target as Element | null)?.matches?.('.sheetapp .sname, .storyapp .sname')) windowTitle(); });
+}
+
 /** The window's title names the file shown, with a dot while it has unsaved changes, so the taskbar, Alt+Tab and the
  *  browser tab say which file is open ("• contract.pdf - PDFBrick"). A web tool page keeps its own title. */
 function windowTitle() {
   if (document.body.classList.contains('solo') || document.querySelector('.toolstart')) return;
+  /* Sheets and Story open over the file shown: while one is open, the title names what is being worked on */
+  const studio = document.querySelector<HTMLInputElement>('body > .sheetapp .sname, body > .storyapp .sname');
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
-  const title = d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
+  const title = studio ? `${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
   if (document.title === title) return;
   document.title = title;
   if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
