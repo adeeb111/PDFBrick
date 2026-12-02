@@ -59,18 +59,34 @@ const openFiles: OpenFiles = {
   // like pdftotext: one page after another, a form feed between pages
   async text(name) { const id = fileNames().get(name); if (!id) return null; return (await pageTexts(id)).map(t => t.replace(/\s+$/, '') + '\n').join('\f'); },
   size(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes.length : 0; },
-  time() { return Date.now(); },
+  // when the document last changed in PDFBrick (opened, or its last edit)
+  time(name) { const id = fileNames().get(name); return id ? controller.current(id).at : 0; },
   bytes(name) { const id = fileNames().get(name); return id ? controller.current(id).bytes : null; },
   dirty(name) { const id = fileNames().get(name); return !!id && (controller.isDirty(id) || drawings.isDirty(id)); },
 };
 // a save the computer will not keep throws, so the change is undone and the command says so
-/** A PDF in a mounted folder, as its pages' text (like /files), so grep and wc work on it. */
-const pdfText = (b: Uint8Array) => renderer.withDoc(b, async (e, doc) => { const out: string[] = []; for (const p of doc.pages.slice(0, 500)) out.push((await e.getPageTextRuns(doc, p).toPromise()).runs.map(r => r.text).join(' ').replace(/\s+$/, '') + '\n'); return out.join('\f'); });
+/** A PDF in a mounted folder, as its pages' text (like /files), so grep and wc work on it. The first 500 pages are
+ *  read (a longer file would keep the Terminal busy for minutes); the Terminal says so when more were left out. */
+const MOUNT_PAGES = 500;
+const pdfText = (b: Uint8Array, shown: string) => renderer.withDoc(b, async (e, doc) => {
+  const out: string[] = [];
+  for (const p of doc.pages.slice(0, MOUNT_PAGES)) out.push((await e.getPageTextRuns(doc, p).toPromise()).runs.map(r => r.text).join(' ').replace(/\s+$/, '') + '\n');
+  if (doc.pages.length > MOUNT_PAGES) note(`${shown}: only its first ${MOUNT_PAGES} of ${doc.pages.length} pages were read`);
+  return out.join('\f');
+});
 const mounted: Mounted = {
   names: () => mounts().map(m => m.name),
   async files(name) { const m = mountNamed(name); if (!m) return null; try { return (await listMount(m)).map(f => f.name); } catch { return null; } },
-  async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b) : new TextDecoder().decode(b); } catch { return null; } },
-  async write(name, file, text) { const m = mountNamed(name); return m ? writeMount(m, file, new TextEncoder().encode(text)) : null; },
+  async stat(name, file) { const m = mountNamed(name); if (!m) return null; try { const f = (await listMount(m)).find(x => x.name === file); return f ? { size: f.size, time: f.modified } : null; } catch { return null; } },
+  async text(name, file) { const m = mountNamed(name); if (!m) return null; try { const b = await readMount(m, file); return /\.pdf$/i.test(file) ? await pdfText(b, `/mnt/${name}/${file}`) : new TextDecoder().decode(b); } catch { return null; } },
+  async bytes(name, file) { const m = mountNamed(name); if (!m) return null; try { return await readMount(m, file); } catch { return null; } },
+  async write(name, file, text) {
+    const m = mountNamed(name); if (!m) return null;
+    // a name already there is never replaced: the file gets " (2)", and that is said, or it would look updated
+    const used = await writeMount(m, file, new TextEncoder().encode(text));
+    if (used !== file) note(`/mnt/${name}/${file} was there already, so this was written as /mnt/${name}/${used}`);
+    return used;
+  },
   writable: name => !!mountNamed(name)?.write,
 };
 const fs = new Folders(openFiles, data => { localStorage.setItem(FKEY, data); }, mounted);
@@ -115,7 +131,7 @@ def('pages', 'pages [--json]', 'How many pages the file in view has, and their s
   for (const p of l.doc.pages) { const k = `${Math.round(p.size.width / 72 * 25.4)} × ${Math.round(p.size.height / 72 * 25.4)} mm`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
   io.out(`${plural(r.pageCount, 'page')}: ${[...sizes].map(([k, n]) => `${n} × ${k}`).join(', ')}\n`); return 0;
 });
-/** Delete and reverse move pages: editable drawings are kept per page, so they would land on the wrong ones. */
+/** Delete, reverse and rotate change pages: editable drawings are kept per page, so they would land on the wrong ones. */
 function noDrawings(id: string, what: string) {
   if ([...drawings.allPages(id).values()].some(p => !isEmpty(p)))
     throw new ShError(`this file has drawings you can still edit; ${what} would put them on the wrong pages. Flatten them in Draw first, or use the Pages tool, which offers to.`);
@@ -123,6 +139,8 @@ function noDrawings(id: string, what: string) {
 def('rotate', 'rotate pages 90|180|270', 'Turns pages of the file in view clockwise.', async (a, io) => {
   const id = active(), deg = Number(a[1]);
   if (![90, 180, 270].includes(deg)) throw new ShError('say how far: 90, 180 or 270, for example rotate 3-5 90');
+  // the Rotate tool in the app flattens drawings first too: they would stay upright on a turned page
+  noDrawings(id, 'turning pages');
   const p = pagesOf(a[0], id); await controller.apply(id, rotate(p, deg as 90)); io.out(`rotated ${plural(p.length, 'page')}\n`); return 0;
 });
 def('delete', 'delete pages', 'Removes pages from the file in view (undo brings them back).', async (a, io) => {
@@ -195,19 +213,37 @@ def('less', 'less file  (or … | less)', 'Shows text a screen at a time: arrows
 });
 BUILTINS.more = (args, io, sh) => app.less.cmd(args, io, sh);
 // the old way of working, when grep, wc, sed and cat are given no file and nothing is piped in
+// grepdocs PATTERN FLAGS OPTIONS: grep has already made the pattern a regular expression (basic, -E or -F, with -w -x
+// -i), so a pattern finds the same lines here as in a file; OPTIONS are grep's -v -n -c -l -o -q
 def('grepdocs', '', '', async (a, io) => {
-  const ic = a[0] === '-i', pat = ic ? a[1] : a[0];
-  let re: RegExp; try { re = new RegExp(pat, ic ? 'i' : ''); } catch { re = new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), ic ? 'i' : ''); }
+  const [src = '', flags = '', o = ''] = a, re = new RegExp(src, flags), has = (c: string) => o.includes(c);
   let hits = 0;
-  for (const [name, id] of fileNames()) (await pageTexts(id)).forEach((t, p) => t.split(/\r?\n/).forEach(line => { if (re.test(line)) { hits++; io.out(`${name}:p${p + 1}: ${line}\n`); } }));
-  if (!hits) io.err('not found in the open files\n');
+  for (const [name, id] of fileNames()) {
+    let count = 0;
+    (await pageTexts(id)).forEach((t, p) => t.split(/\r?\n/).forEach((line, k) => {
+      if (re.test(line) === has('v')) return;
+      count++; hits++;
+      if (has('l') || has('c') || has('q')) return;
+      const at = `${name}:p${p + 1}:${has('n') ? `${k + 1}:` : ''} `;
+      if (has('o')) { for (const m of line.matchAll(new RegExp(re.source, re.flags + 'g'))) if (m[0]) io.out(at + m[0] + '\n'); }
+      else io.out(at + line + '\n');
+    }));
+    if (has('l') && count) io.out(name + '\n');
+    if (has('c')) io.out(`${name}:${count}\n`);
+  }
+  if (!hits && !has('q') && !has('c')) io.err('not found in the open files\n');
   return hits ? 0 : 1;
 });
+// the same text cat /files/NAME gives, so wc counts the same characters either way
 def('wcdoc', '', '', async (_a, io) => {
-  const t = await pageTexts(active()), all = t.join('\n');
-  io.out(`${plural(t.length, 'page')}, ${plural((all.match(/\S+/g) ?? []).length, 'word')}, ${plural(all.replace(/\s/g, '').length, 'character')}\n`); return 0;
+  const t = await pageTexts(active()), all = t.map(x => x.replace(/\s+$/, '') + '\n').join('\f');
+  io.out(`${plural(t.length, 'page')}, ${plural((all.match(/\S+/g) ?? []).length, 'word')}, ${plural([...all].length, 'character')}\n`); return 0;
 });
-def('page', '', '', async (a, io) => { const id = active(), [p] = pagesOf(a[0], id), t = (await pageTexts(id))[p]; if (!t.trim()) { io.err('this page has no text: scanned pages need Make searchable (OCR) first\n'); return 1; } io.out(t.replace(/\s*$/, '\n')); return 0; });
+def('page', '', '', async (a, io) => {
+  const id = active(), ps = pagesOf(a[0], id), texts = await pageTexts(id), shown = ps.map(p => texts[p]);
+  if (shown.every(t => !t.trim())) { io.err(`${ps.length > 1 ? 'these pages have' : 'this page has'} no text: scanned pages need Make searchable (OCR) first\n`); return 1; }
+  io.out(shown.map(t => t.replace(/\s*$/, '\n')).join('\f')); return 0;
+});
 def('seddoc', '', '', async (a, io) => {
   const id = active(); let find: RegExp, replace: string;
   try { ({ find, replace } = parseSed(a[0])); } catch (e) { throw new ShError((e as Error).message); }
