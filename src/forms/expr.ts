@@ -83,7 +83,19 @@ export function refs(n: Node, out = new Set<string>()): Set<string> {
 }
 
 /** A typed answer as a number: "$1,250.50" is 1250.5; empty or text is 0. */
-export const toNum = (v: string | number) => (typeof v === 'number' ? v : Number(String(v).replace(/[$€£¥,\s]/g, '').replace(/^\((.*)\)$/, '-$1')) || 0);
+/** A number as people type it: $1,234.56, 1.234,56 and 1 234,56 (a decimal comma), (12) for -12. With both marks the
+ *  last one is the decimal point; a lone comma is a thousands mark only before groups of three digits (1,234). */
+export const toNum = (v: string | number) => {
+  if (typeof v === 'number') return v;
+  let t = String(v).replace(/[$€£¥\s\u00a0\u202f]/g, '').replace(/^\((.*)\)$/, '-$1');
+  const dot = t.lastIndexOf('.'), comma = t.lastIndexOf(',');
+  if (dot >= 0 && comma >= 0) t = comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else if (comma >= 0) t = /^-?\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(/,/g, '.');
+  return Number(t) || 0;
+};
+
+/** A division by zero is an error for that field (shown as such), not a quiet 0 that looks like a real answer. */
+const divZero = (): never => { throw new FormulaError('Divides by zero.'); };
 
 export function evaluate(n: Node, get: (name: string) => string): number | string {
   const num = (x: Node) => toNum(evaluate(x, get));
@@ -103,7 +115,7 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
         return r ? 1 : 0;
       }
       const a = num(n.a), b = num(n.b);
-      return n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? (b === 0 ? 0 : a / b) : a ** b;
+      return n.op === '+' ? a + b : n.op === '-' ? a - b : n.op === '*' ? a * b : n.op === '/' ? (b === 0 ? divZero() : a / b) : a ** b;
     }
     case 'call': {
       const vs = () => n.args.map(num);
@@ -111,10 +123,11 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
         case 'SUM': return vs().reduce((s, x) => s + x, 0);
         case 'PRODUCT': return vs().reduce((s, x) => s * x, 1);
         case 'AVG': case 'AVERAGE': { const v = vs(); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0; }
-        case 'MIN': return Math.min(...vs());
-        case 'MAX': return Math.max(...vs());
+        /* of nothing (no values given) the answer is 0, not Infinity */
+        case 'MIN': { const v = vs(); return v.length ? Math.min(...v) : 0; }
+        case 'MAX': { const v = vs(); return v.length ? Math.max(...v) : 0; }
         case 'COUNT': return n.args.filter(a => String(evaluate(a, get)).trim() !== '').length;
-        case 'ROUND': { const [x, d = 0] = vs(); const k = 10 ** Math.max(0, Math.min(10, Math.round(d))); return Math.round(x * k) / k; }
+        case 'ROUND': { const [x, d = 0] = vs(); /* negative places round to tens, hundreds…, as in spreadsheets */ const k = 10 ** Math.max(-10, Math.min(10, Math.round(d))); return Math.round(x * k) / k; }
         case 'ABS': return Math.abs(vs()[0] ?? 0);
         case 'IF': return toNum(evaluate(n.args[0], get)) ? evaluate(n.args[1], get) : (n.args[2] ? evaluate(n.args[2], get) : '');
         case 'AND': return vs().every(Boolean) ? 1 : 0;
@@ -153,7 +166,8 @@ export function calculate(formulas: Record<string, string>, values: Record<strin
   const get = (name: string) => out[name] ?? out[lower.get(name.toLowerCase()) ?? ''] ?? '';
   for (const f of order) {
     if (errors[f]) continue;
-    const v = evaluate(trees.get(f)!, get);
+    let v: number | string;
+    try { v = evaluate(trees.get(f)!, get); } catch (e) { errors[f] = (e as Error).message; out[f] = ''; continue; }
     out[f] = typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6) : v;
   }
   return { values: out, errors };

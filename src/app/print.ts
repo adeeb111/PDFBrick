@@ -338,7 +338,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   };
   const draw = async () => {
     const me = ++drawn, sh = sheets[at];
-    $('.pcount').textContent = bad || (sheets.length ? `Sheet ${at + 1} of ${sheets.length}` : '');
+    /* a booklet's sheets are printed on both sides: two of these are one sheet of paper, as the paper count says */
+    const bk = o.handling === 'booklet';
+    $('.pcount').textContent = bad || (sheets.length ? (bk ? `Sheet ${Math.floor(at / 2) + 1} of ${Math.ceil(sheets.length / 2)}, ${at % 2 ? 'back' : 'front'}` : `Sheet ${at + 1} of ${sheets.length}`) : '');
     ($('[data-p="prev"]') as HTMLButtonElement).disabled = at <= 0;
     ($('[data-p="next"]') as HTMLButtonElement).disabled = at >= sheets.length - 1;
     showArea();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculate, LIMITS } from '../src/forms/expr';
+import { calculate, LIMITS, toNum } from '../src/forms/expr';
 
 describe('form formulas from untrusted PDFs', () => {
   it('works out a chain in order', () => {
@@ -28,5 +28,24 @@ describe('form formulas from untrusted PDFs', () => {
     const r = calculate(f, {});
     expect(r.values[`F${LIMITS.formulas - 1}`]).toBe(String(LIMITS.formulas));
     expect(r.errors[`F${LIMITS.formulas}`]).toMatch(/more than/);
+  });
+});
+
+describe('form formulas (0.7.1 data findings ML4 to ML7)', () => {
+  it('a division by zero is an error for that field, not 0', () => {
+    const r = calculate({ Out: 'A / B' }, { A: '5', B: '0' });
+    expect(r.errors.Out).toMatch(/zero/);
+    expect(r.values.Out).toBe('');
+  });
+  it('reads decimal commas and thousands marks', () => {
+    expect(toNum('1.234,56')).toBe(1234.56);
+    expect(toNum('1,234.56')).toBe(1234.56);
+    expect(toNum('1 234,56')).toBe(1234.56);
+    expect(toNum('12,5')).toBe(12.5);
+    expect(toNum('1,234')).toBe(1234);
+    expect(toNum('(12)')).toBe(-12);
+  });
+  it('MIN and MAX of nothing are 0; ROUND with negative places rounds to tens', () => {
+    expect(calculate({ A: 'MIN()', B: 'MAX()', C: 'ROUND(1234, -2)' }, {}).values).toMatchObject({ A: '0', B: '0', C: '1200' });
   });
 });
