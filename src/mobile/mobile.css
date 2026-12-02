@@ -97,9 +97,37 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-seg button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 11px; }
 .mb-seg button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
 .mb-swatches { display: flex; gap: 6px; }
-.mb-sw { width: 28px; height: 28px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line-strong); }
+.mb-sw { width: 36px; height: 36px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line-strong); }
 .mb-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
 .mb-signhint { justify-content: center; min-height: 56px; font-size: 14px; color: var(--muted); }
 /* messages sit above the bottom bar, across the phone */
 body.mobile .toasts { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); align-items: stretch; }
 body.mobile .toast { min-width: 0; max-width: none; }
+
+/* a part that is starting: its tile shows it was heard */
+.mb-mk.mb-busy { background: var(--accent-tint); color: var(--accent-text); border-color: var(--accent); }
+/* unsaved work from last time, offered on the home screen */
+.mb-rec { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.mb-rec p { margin: 0; }
+.mb-rec b { display: block; font-size: 15px; }
+.mb-rec small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+/* the PC window's banners are not shown on a phone: the home screen offers the same */
+body.mobile .banner-slot { display: none; }
+
+/* Open now: each file has its own close button */
+.mb-docrow { display: flex; align-items: stretch; gap: 6px; }
+.mb-docrow .mb-doc { flex: 1; min-width: 0; }
+.mb-docx { flex: none; width: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); display: grid; place-items: center; }
+/* the tool pages' app name is a button on a phone (back to the app's home) */
+button.sp-mark { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; font-size: 18px; color: inherit; cursor: pointer; }
+
+/* the home bar's right side: the Light/Dark switch, then ⋯ */
+.mb-top > span { display: flex; align-items: center; gap: 2px; }
+
+/* keyboard focus shows on every control of the phone screens, in the accent */
+.mob :is(button, a):focus-visible, .mb-sheet :is(button, a):focus-visible, .mb-ed button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* PDFBrick for PC: the short link, large enough to type from */
+.mb-url { margin: 0; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); text-align: center; font-weight: 700; font-size: 18px; user-select: all; }
+.mb-sheet .mb-note { margin: 0; color: var(--muted); font-size: 14px; }
+.mb-said:empty { display: none; }

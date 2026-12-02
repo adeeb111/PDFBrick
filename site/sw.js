@@ -1,7 +1,7 @@
 // pdfbrick.com itself, kept for reading without internet: the page is fetched fresh when the network is there and
 // comes from this cache when it is not. The app under /app/ has its own worker and is left entirely to it.
-const CACHE = 'pdfbrick-site-v1';
-const FILES = ['./', 'index.html', 'assets/site.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png',
+const CACHE = 'pdfbrick-site-v2';
+const FILES = ['./', 'index.html', 'assets/site.js', 'assets/theme.js', 'assets/send.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png',
   'assets/doc.webp', 'assets/sheet.webp', 'assets/story.webp', 'assets/terminal.webp', 'assets/tools.webp'];
 
 self.addEventListener('install', e => {

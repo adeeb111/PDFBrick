@@ -40,6 +40,11 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       ${fields.map(row).join('')}
       <div class="row">${formTool ? `<button type="button" class="linkbtn learnlink" data-learn="${esc(formTool)}">How it works</button><span class="grow"></span>` : ''}<button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">${esc(ok)}</button></div></form>`;
     document.body.append(wrap);
+    // a phone has no keyboard shortcuts: the words name the Undo button instead
+    if (document.body.classList.contains('mobile')) for (const n of wrap.querySelectorAll<HTMLElement>('p, small, span, label')) {
+      if (n.childElementCount || !n.textContent?.includes('Ctrl+')) continue;
+      n.textContent = n.textContent.replace(/Ctrl\+Z undoes it\.?/g, 'Undo takes it back.').replace(/Ctrl\+Z/g, 'Undo');
+    }
     const form = $<HTMLFormElement>('form', wrap)!;
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
     (form.querySelector('input, select, textarea') as HTMLElement | null)?.focus();

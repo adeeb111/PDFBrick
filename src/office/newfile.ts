@@ -59,7 +59,8 @@ export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 
   const list = slides?.length ? slides : [titleSlide(size)];
   list.forEach(() => doc.addPage([size.w, size.h]));
   await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), slides ? 'edit' : 'edit');
-  toast(slides ? 'Presentation opened. Edit text here, shapes in Draw; Present is in Draw.' : 'New presentation. Add slides with Blank page in Draw; Present shows it full screen.');
+  if (document.body.classList.contains('mobile')) toast(slides ? 'Presentation opened. Tap a text box to edit it.' : 'New presentation. ⋯ ▸ New slide adds the next one.');
+  else toast(slides ? 'Presentation opened. Edit text here, shapes in Draw; Present is in Draw.' : 'New presentation. Add slides with Blank page in Draw; Present shows it full screen.');
 }
 
 function titleSlide(size: { w: number; h: number }): DPage {

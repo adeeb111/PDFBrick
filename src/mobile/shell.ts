@@ -9,12 +9,16 @@ import { icons } from '../ui/icons';
 import { toolIcon } from '../ui/tool-icons';
 import { toolById } from '../tools/registry';
 import { lead } from '../ui/rows';
+import { THEME_ICON } from '../app/solo';
 import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { refresh } from '../app/state';
 
+/** A phone held either way: narrow, or short with a finger for a pointer (a phone on its side). */
+export const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)';
+
 /** The phone screens are used on a narrow screen in the browser, unless someone chose the PC version in this tab. */
-export const wantsMobile = () => !('__TAURI_INTERNALS__' in window) && matchMedia('(max-width: 720px)').matches
+export const wantsMobile = () => !('__TAURI_INTERNALS__' in window) && matchMedia(PHONE).matches
   && (() => { try { return sessionStorage.getItem('pdfbrick.pcview') !== '1'; } catch { return true; } })();
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -54,7 +58,7 @@ const EVERYDAY = ['merge', 'split', 'compress', 'pdf-to-word', 'images-to-pdf', 
 const ON_THIS = ['compress', 'rotate', 'ocr', 'protect', 'unlock', 'page-numbers', 'watermark', 'remove-pages', 'extract-pages', 'split', 'merge', 'pdf-to-word', 'pdf-to-images', 'remove-blank', 'reverse'];
 
 let root: HTMLElement;
-let shownRev = '';
+let shownRev = '', lastHome = '';
 
 export function mountMobile() {
   document.body.classList.add('mobile');
@@ -68,32 +72,59 @@ export function mountMobile() {
   controller.on(() => queueMicrotask(sync));
   // the parts with their own screens are added to and removed from the page: this layer follows them
   new MutationObserver(() => sync()).observe(document.body, { childList: true });
+  document.addEventListener('pdfbrick:home', goHome);
   sync();
 }
+
+/** While a part is starting (Write making its blank page) or closing, this layer stays in front, so the PC window
+ *  underneath never shows for the moment in between. */
+let hold: '' | 'launch' | 'return' = '', holdTimer = 0;
+const holdFor = (h: typeof hold) => { hold = h; clearTimeout(holdTimer); holdTimer = window.setTimeout(() => { hold = ''; sync(); }, 15000); };
+
+/** Documents made here in Write, Slides or Draw open in that part again, not as a plain PDF. */
+const madeIn = new Map<string, 'edit' | 'draw'>();
+let launching: 'edit' | 'draw' | null = null;
 
 /** Which screen shows: away while another part is open, else the viewer for an open PDF, else home. */
 function sync() {
   const other = document.body.classList.contains('solo') || !!document.querySelector('.sheetapp, .storyapp, .scanapp, .studio, .redact')
     || state.workspace !== 'home';
+  if (hold === 'launch') {
+    if (!other) return;
+    hold = ''; if (launching && state.activeDoc && state.workspace === launching) madeIn.set(state.activeDoc, launching);
+    launching = null;
+  }
+  if (hold === 'return') { if (other) { root.hidden = false; return; } hold = ''; }
   root.hidden = other;
   if (other) return;
   const id = state.activeDoc, open = id && !state.atStart && controller.list().some(d => d.id === id);
   if (open) showViewer(id!); else showHome();
 }
 
+/** Back from a part with its own phone layout: home shows at once, then the part closes behind it. */
+function goHome() {
+  holdFor('return'); root.hidden = false;
+  showHome();
+  document.querySelector<HTMLElement>('.hometab')?.click();
+}
+
 function showHome() {
-  if (root.dataset.screen === 'home' && root.dataset.docs === String(controller.list().length)) return;
-  root.dataset.screen = 'home'; root.dataset.docs = String(controller.list().length); shownRev = '';
+  shownRev = '';
   const docs = controller.list();
   const tile = (id: string) => { const t = toolById(id); return t ? `<a class="mb-tool press" href="#tool=${t.id}"><span class="mb-ti">${toolIcon(t.icon)}</span><span>${esc(short(t.label))}</span></a>` : ''; };
-  root.innerHTML = `<header class="mb-top"><span class="mb-brand">${icons.logo}<b>PDFBrick</b></span><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></header>
+  const rec = state.recoveryOffer;
+  const html = `<header class="mb-top"><span class="mb-brand">${icons.logo}<b>PDFBrick</b></span><span><button class="mb-icon mb-theme press" data-m="theme" aria-label="Light or dark">${THEME_ICON}</button><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></span></header>
     <main class="mb-home">
       <button class="mb-open press" data-m="open">${I.open}<span><b>Open a PDF</b><small>It stays on this phone</small></span></button>
-      ${docs.length ? `<h2>Open now</h2><div class="mb-list">${docs.map(d => `<button class="mb-doc press" data-doc="${d.id}">${isWritten(d.id) ? MAKE[2][2] : I.doc}<span><b>${esc(d.name)}</b><small>${d.revisions[d.cursor].pageCount} page${d.revisions[d.cursor].pageCount === 1 ? '' : 's'}</small></span></button>`).join('')}</div>` : ''}
+      ${rec.length ? `<div class="mb-rec" role="alert"><p><b>Not saved last time</b>${rec.map(r => `<small>${esc(r.name)}, ${esc(new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">Discard</button><button class="primary press" data-m="restore">Restore</button></div></div>` : ''}
+      ${docs.length ? `<h2>Open now</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? MAKE[1][2] : isWritten(d.id) || madeIn.has(d.id) ? MAKE[2][2] : I.doc}<span><b>${esc(d.name)}</b><small>${d.revisions[d.cursor].pageCount} page${d.revisions[d.cursor].pageCount === 1 ? '' : 's'}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="Close ${esc(d.name)}">${I.close}</button></div>`).join('')}</div>` : ''}
       <h2>Make</h2><div class="mb-make">${MAKE.map(([id, l, ic]) => `<button class="mb-mk press" data-make="${id}">${ic}<span>${l}</span></button>`).join('')}</div>
       <h2>Tools</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}</div>
       <a class="mb-all" href="../#tools">All tools</a>
     </main>`;
+  /* drawn again only when something on it changed (a document opened, a Write file recognised, a copy to restore) */
+  if (root.dataset.screen === 'home' && html === lastHome) return;
+  root.dataset.screen = 'home'; root.innerHTML = html; lastHome = html;
 }
 
 /** A document made in Write (a flowing page), which opens in Write again rather than as a PDF. */
@@ -157,13 +188,23 @@ const choice = (k: string, ic: string, label: string, hint = '') => `<button cla
 
 async function onClick(e: MouseEvent) {
   const t = e.target as Element;
+  const shut = t.closest<HTMLElement>('[data-close]')?.dataset.close;
+  if (shut) { await (await import('../app/actions')).closeDoc(shut); madeIn.delete(shut); state.atStart = true; sync(); return; }
   const doc = t.closest<HTMLElement>('[data-doc]')?.dataset.doc;
   if (doc) {
-    if (isWritten(doc)) { state.activeDoc = doc; state.atStart = false; state.currentPage = 0; state.workspace = 'edit'; refresh('chrome', 'doc', 'workspace', 'status'); return; }
+    const part = madeIn.get(doc) ?? (isWritten(doc) ? 'edit' : null);
+    if (part) { state.activeDoc = doc; state.atStart = false; state.currentPage = 0; state.workspace = part; refresh('chrome', 'doc', 'workspace', 'status'); return; }
     (await import('../app/actions')).switchDoc(doc); return;
   }
   const make = t.closest<HTMLElement>('[data-make]')?.dataset.make;
-  if (make) { await (await import('../app/start')).runTile(make); return; }
+  if (make) {
+    holdFor('launch'); launching = make === 'draw' ? 'draw' : make === 'write' || make === 'slides' ? 'edit' : null;
+    t.closest('[data-make]')!.classList.add('mb-busy');
+    await (await import('../app/start')).runTile(make);
+    /* a part that opened nothing (Scan closed at once, a cancelled pick) leaves home as it was */
+    setTimeout(() => { root.querySelector('.mb-busy')?.classList.remove('mb-busy'); if (hold === 'launch' && state.workspace === 'home' && !document.querySelector('.sheetapp, .storyapp, .scanapp')) { hold = ''; sync(); } }, 1500);
+    return;
+  }
   const m = t.closest<HTMLElement>('[data-m]')?.dataset.m;
   if (!m) return;
   const a = await import('../app/actions');
@@ -172,6 +213,9 @@ async function onClick(e: MouseEvent) {
   else if (m === 'sign') signSheet();
   else if (m === 'mark') (await import('./pageedit')).openPageEdit('mark');
   else if (m === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
+  else if (m === 'theme') (await import('../ui/settings')).flipTheme();
+  else if (m === 'restore') await a.restoreRecovered();
+  else if (m === 'discard') await a.discardRecovered();
   else if (m === 'share') await share();
   else if (m === 'save') saveSheet();
   else if (m === 'pages') pagesSheet();
@@ -277,10 +321,37 @@ async function signSheet() {
 
 function menuSheet() {
   const viewing = root.dataset.screen === 'viewer';
-  sheet('More', (viewing ? choice('close', I.close, 'Close this PDF') : '') + choice('install', I.save, 'Save as an app', 'On your home screen, works offline') + choice('pc', I.pc, 'PC version', 'Every tool and studio, made for a big screen') + `<a class="mb-row press" href="../privacy.html">${lead('shield')}<span><b>Your files stay on this phone</b><small>How PDFBrick handles them</small></span></a>`, (s, close) => s.addEventListener('click', async e => {
+  sheet('More', (viewing ? choice('close', I.close, 'Close this PDF') : '') + choice('install', I.save, 'Save as an app', 'On your home screen, works offline') + choice('getpc', I.pc, 'PDFBrick for PC', 'Send the Windows app to your computer') + choice('pc', I.pc, 'Full layout', 'Every tool and studio, as on a big screen') + `<a class="mb-row press" href="../privacy.html">${lead('shield')}<span><b>Your files stay on this phone</b><small>How PDFBrick handles them</small></span></a>`, (s, close) => s.addEventListener('click', async e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
     if (k === 'close' && state.activeDoc) await (await import('../app/actions')).closeDoc(state.activeDoc);
     if (k === 'install') (await import('./install')).showInstall();
+    if (k === 'getpc') sendToPc();
     if (k === 'pc') { try { sessionStorage.setItem('pdfbrick.pcview', '1'); } catch { /* not fatal */ } location.reload(); }
   }));
+}
+
+/** PDFBrick for PC from a phone: the short link goes to the computer (share sheet, mail, a calendar reminder or a copy);
+ *  typed on the PC, pdfbrick.com/get starts the download. The same four ways as the website's. */
+function sendToPc() {
+  const GET = 'https://pdfbrick.com/get';
+  const mail = `mailto:?subject=${encodeURIComponent('PDFBrick for my PC')}&body=${encodeURIComponent(`Download PDFBrick for Windows: ${GET}`)}`;
+  const cal = svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'), mailI = svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'), copyI = svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>');
+  sheet('PDFBrick for PC', `<p class="mb-note">It's a Windows app. Type this on your PC, or send it there:</p><p class="mb-url">pdfbrick.com/get</p>
+    ${choice('share', I.share, 'Send it to my PC', 'Quick Share, AirDrop, a chat to yourself')}<a class="mb-row press" href="${mail}">${mailI}<span><b>Email it to me</b><small>Open the mail on your PC</small></span></a>
+    ${choice('remind', cal, 'Remind me tonight', 'A calendar note for 7 pm, with the link')}${choice('copy', copyI, 'Copy the link', 'Paste it wherever you like')}<p class="mb-note mb-said" aria-live="polite"></p>`, (s) => {
+    const said = (t: string) => { s.querySelector('.mb-said')!.textContent = t; };
+    s.addEventListener('click', async e => {
+      const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
+      if (k === 'share' && navigator.share) { try { await navigator.share({ title: 'PDFBrick for Windows', text: 'Download PDFBrick on my PC', url: GET }); said('Sent. Open it on your PC.'); } catch { /* closed */ } return; }
+      if (k === 'share' || k === 'copy') { try { await navigator.clipboard.writeText(GET); said('Link copied.'); } catch { said('Type pdfbrick.com/get on your PC.'); } return; }
+      if (k === 'remind') {
+        // tonight at 7 (tomorrow if it is already past 6): a calendar file the phone offers to add
+        const t = new Date(); if (t.getHours() >= 18) t.setDate(t.getDate() + 1); t.setHours(19, 0, 0, 0);
+        const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PDFBrick//EN', 'BEGIN:VEVENT', `UID:${Date.now()}@pdfbrick.com`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(t)}`, `DTEND:${f(new Date(t.getTime() + 15 * 60000))}`, 'SUMMARY:Install PDFBrick on my PC', `DESCRIPTION:Download: ${GET}`, `URL:${GET}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+        (await import('../app/dom')).download('PDFBrick-reminder.ics', new TextEncoder().encode(ics), 'text/calendar');
+        said('Add it to your calendar.');
+      }
+    });
+  });
 }

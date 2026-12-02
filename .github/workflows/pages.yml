@@ -44,7 +44,7 @@ jobs:
           v=${tag#v}
           if [ -z "$v" ]; then v=$(node -p "require('./package.json').version"); fi
           echo "Download points at $v"
-          sed -i "s/__PDFBRICK_VERSION__/$v/g" site/index.html
+          sed -i "s/__PDFBRICK_VERSION__/$v/g" site/index.html site/get.html
       - name: Put the app under site/app (without source maps)
         run: |
           rm -rf site/app

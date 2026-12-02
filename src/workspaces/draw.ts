@@ -80,7 +80,7 @@ export function mountDraw(el: HTMLElement) {
   el.innerHTML = `
     <div class="phonetop" aria-label="Drawing">
       <div class="pt-pill"><button class="iconbtn press" data-ph="back" aria-label="Back">${icons.back}</button><span class="pt-name"></span></div>
-      <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="Undo">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="Redo">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="Save or download"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="All menus">⋯</button></div>
+      <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="Undo">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="Redo">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="Save or download"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="More"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
     </div>
     <div class="phsave" role="menu" aria-label="Save" hidden>
       <button role="menuitem" data-ph="save-pdf">${row('pdf', 'Save as PDF', 'Stays editable in PDFBrick')}</button>
@@ -89,7 +89,7 @@ export function mountDraw(el: HTMLElement) {
       <button role="menuitem" data-ph="add-pdf">${row('open', 'Draw on a PDF', 'Open a PDF and draw on its pages')}</button>
     </div>
     <div class="toolbar drawtools" role="toolbar" aria-label="Drawing tools">
-      <button class="tool press phone-only" data-ph="format" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Format</button>
+      <button class="tool press phone-only" data-ph="format" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Style</button>
       ${TOOLS.map(t => t.id === 'router' ? deviceButton() : `<button class="tool press" data-tool="${t.id}" title="${t.label} (${t.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg>${t.label}</button>`).join('')}
       <div class="sep"></div>
       <button class="tool press" data-act="undo" title="Ctrl+Z">${icons.undo}Undo</button>
@@ -134,7 +134,10 @@ export function mountDraw(el: HTMLElement) {
     if (p === 'undo') drawings.undo(docId());
     if (p === 'redo') drawings.redo(docId());
     if (p === 'format') { const on = document.body.classList.toggle('ph-format'); root.querySelector('[data-ph="format"]')?.setAttribute('aria-expanded', String(on)); }
-    if (p === 'more') document.body.classList.toggle('ph-chrome');
+    if (p === 'more') void import('../ui/phonetop').then(m => m.phoneMore([
+      ['page', 'page', 'Add a page', 'A blank page after this one', () => void addBlankPage()],
+      ['present', 'slides', 'Present', 'This page full screen', () => root.querySelector<HTMLElement>('[data-act="present"]')?.click()],
+    ]));
     const sheet = root.querySelector<HTMLElement>('.phsave')!;
     if (p === 'save') { sheet.hidden = !sheet.hidden; return; }
     sheet.hidden = true;
@@ -146,8 +149,9 @@ export function mountDraw(el: HTMLElement) {
       document.body.classList.remove('ph-format', 'ph-chrome');
       /* came from the website's Draw card: back is the website; otherwise PDFBrick's own start screen */
       let site = false; try { site = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
-      /* the phone screens have their own home, which the back arrow returns to */
-      if (site && !document.body.classList.contains('mobile')) location.href = new URL('../', location.href).href;
+      /* the phone screens have their own home, which shows at once */
+      if (document.body.classList.contains('mobile')) { document.dispatchEvent(new Event('pdfbrick:home')); return; }
+      if (site) location.href = new URL('../', location.href).href;
       else document.querySelector<HTMLElement>('.hometab')?.click();
     }
   }, true);
@@ -1077,7 +1081,7 @@ function panel() {
       ${ui.sel.size > 1 ? `<div class="frow">Size <span class="stepper"><button class="secondary press" data-scale="0.9">Smaller</button><button class="secondary press" data-scale="1.1">Larger</button></span></div>` : ''}
       ${inkSel.length ? `<button class="secondary press" data-hw ${hwSupported() ? '' : 'disabled'}>Turn handwriting into text</button>${hwSupported() ? '' : '<p class="hint">Handwriting recognition is not offered by this computer.</p>'}` : ''}
       ${ui.tool === 'line' ? ltPicker(ui.lt, true) : ui.sel.size > 1 && p.links.some(l => ui.sel.has(l.id)) ? ltPicker(undefined, false) : usedTypes(p).length ? `<div class="ltpick" data-pack="network">${legendControls(p)}</div>` : ''}
-      <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : ui.tool === 'paint' ? (ui.fmt ? 'Click items to paint the picked-up format on. Locked items are skipped. Esc stops.' : 'Click an item to pick up its format.') : 'Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, K wireless, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.'}</p></section>`;
+      <p class="hint">${ui.sel.size > 1 ? `${ui.sel.size} items selected. Drag to move them; Delete removes them.` : ui.tool === 'paint' ? (ui.fmt ? 'Click items to paint the picked-up format on. Locked items are skipped. Esc stops.' : 'Click an item to pick up its format.') : (document.body.classList.contains('mobile') ? 'Hold the pen still at the end of a stroke to turn a rough shape into a clean one.' : 'Tool keys: V select, Q lasso, B box, R router, T text, N note, G table, L line, K wireless, D pen, H highlight, E eraser, S stamp, F format. Hold the pen still at the end of a stroke to turn a rough shape into a clean one. Paste pictures, Excel cells or command output straight in.')}</p></section>`;
   }
   const dirty = drawings.isDirty(docId());
   const hasArt = [...drawings.allPages(docId()).values()].some(p => allItems(p).length > 0);
@@ -1227,6 +1231,8 @@ export async function newBlankDrawing() {
   await openFiles([{ name: 'Drawing.pdf', bytes: await doc.save() }]);
   const d = controller.list().at(-1);
   if (d) d.savedRevisionId = null;
+  /* a phone draws with a finger first; Select is one tap away */
+  if (document.body.classList.contains('mobile')) ui.tool = 'pen';
   state.workspace = 'draw';
   refresh('chrome', 'workspace', 'status');
 }
