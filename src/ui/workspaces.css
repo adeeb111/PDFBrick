@@ -40,7 +40,7 @@
 .dialog-wrap { position: fixed; inset: 0; background: rgba(16,18,22,.35); display: flex; align-items: center; justify-content: center; z-index: 90; transition: opacity 200ms var(--ease-out); }
 @starting-style { .dialog-wrap { opacity: 0; } }
 .dialog { width: 340px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px rgba(16,24,40,.25); display: flex; flex-direction: column; gap: 6px; }
-.dialog input { height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+.dialog input { height: 36px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); }
 .dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
 /* Draw workspace */
@@ -64,7 +64,7 @@
 .drawpanel h2 { margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawpanel h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
 .frow { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text-2); }
-.frow select { height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); padding: 0 6px; }
+.frow select { height: 28px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--surface); padding: 0 6px; }
 .frow .seg { flex: 1; max-width: 200px; }
 .frow .seg button { height: 26px; font-size: 12px; padding: 0 6px; }
 .swatches { display: flex; gap: 6px; }
@@ -72,7 +72,7 @@
 .swatch-sm[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fields { display: flex; flex-direction: column; gap: 6px; }
 .field { display: grid; grid-template-columns: 1fr 1.3fr 28px; gap: 6px; align-items: center; }
-.field input { min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.field input { min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--surface); font-size: 12px; }
 .layer { display: flex; align-items: center; gap: 8px; }
 .layer.locked { color: var(--muted); }
 .drawpanel .primary[disabled] { opacity: .5; }
@@ -86,7 +86,7 @@
 :where([dir="rtl"] .menuwrap) > .menu { left: auto; right: 0; transform-origin: top right; }
 @starting-style { .menu:not([hidden]) { opacity: 0; transform: scale(.97); } }
 .menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); text-align: start; font: inherit; cursor: pointer; }
-.menu button:focus-visible { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); outline: none; } @media (hover: hover) { .menu button:hover { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); outline: none; } }
+.menu button:focus-visible { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); outline: 2px solid var(--accent); outline-offset: -2px; } @media (hover: hover) { .menu button:hover { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); outline: none; } }
 .menu button b { font-weight: 600; font-size: 13px; }
 .menu button span { font-size: 12px; color: var(--muted); }
 .stepper { display: inline-flex; align-items: center; gap: 8px; }
@@ -209,9 +209,11 @@
 
 /* tool option dialogs */
 .dialog.wide { width: 420px; max-height: calc(100vh - 80px); overflow-y: auto; }
+/* a tool window taller than the screen scrolls its fields; its buttons stay in sight at the bottom */
+.dialog.wide > .row:last-child { position: sticky; bottom: 0; z-index: 1; margin: 8px -20px -20px; padding: 10px 20px 20px; background: var(--surface); }
 .dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
-.dialog select { height: 36px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
-.dialog textarea { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; font: inherit; }
+.dialog select { height: 36px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); }
+.dialog textarea { padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; font: inherit; }
 .dialog textarea.mono { font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; }
 .dialog .lbl { margin-top: 6px; font-size: 13px; font-weight: 500; }
 .dialog .chk { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; justify-content: flex-start; color: var(--text); }
@@ -254,7 +256,7 @@
 .fprint dd { margin: 0; display: flex; align-items: center; gap: 4px; min-width: 0; }
 .fprint code { font: 12px/1.4 "Noto Sans Mono", Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
 .fcheck { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
-.fcheck input { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: 12px "Noto Sans Mono", Consolas, monospace; }
+.fcheck input { height: 32px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); font: 12px "Noto Sans Mono", Consolas, monospace; }
 .fresult { margin: 6px 0 0; font-size: 13px; min-height: 1.4em; }
 .fresult.ok { color: #1E8E5A; } .fresult.warn { color: #E5484D; }
 .dsec details { margin-top: 6px; font-size: 13px; } .dsec summary { cursor: pointer; color: var(--accent-text); }
@@ -810,7 +812,7 @@ body { touch-action: pan-x pan-y; }
 .viewchip b { font-weight: 600; }
 .viewmenu { inset-inline-end: 0; inset-inline-start: auto; width: 320px; }
 .viewmenu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding-block: 7px 7px; padding-inline: 30px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: start; font: inherit; cursor: pointer; position: relative; }
-.viewmenu button:focus-visible { background: var(--hover); } @media (hover: hover) { .viewmenu button:hover { background: var(--hover); } }
+.viewmenu button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; } @media (hover: hover) { .viewmenu button:hover { background: var(--hover); } }
 .viewmenu button b { font-size: 13px; font-weight: 600; }
 .viewmenu button span { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
 .viewmenu button[aria-checked="true"]::before { content: ''; position: absolute; inset-inline-start: 11px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
@@ -1099,9 +1101,10 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .viewer.grabbing { cursor: grabbing; }
 .readbar .rzoom .rbtn { padding: 0 6px; }
 .readbar .rzoom .rz { min-width: 52px; justify-content: center; color: var(--text-2); }
-.ribbon .readmode { display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 30px; padding-block: 0 0; padding-inline: 10px 12px; margin-inline-end: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
+.ribbon .readmode { display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 30px; padding-block: 0 0; padding-inline: 10px 12px; margin-inline-end: 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
 .ribbon .readmode:active { transform: scale(0.97); }
-@media (hover: hover) { .ribbon .readmode:hover { background: var(--hover); } }
+/* the way back to reading from every tab, so it stands out in the accent, as the reading view's Edit button does (issue #1) */
+@media (hover: hover) { .ribbon .readmode:hover { background: color-mix(in srgb, var(--accent) 88%, black); } }
 .ribbon .readmode .ico { width: 16px; height: 16px; }
 .ribbon .readmode[hidden] { display: none; }
 /* the print window: choices on the left, the sheet as it will print on the right */
@@ -1503,7 +1506,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .studiosdlg { width: min(520px, 94vw); }
 .stlist { list-style: none; margin: 8px 0 12px; padding: 0; }
 .stitem { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: start; cursor: pointer; transition: background-color 120ms ease; }
-.stitem:focus-visible { background: var(--hover, rgba(0,0,0,.05)); } @media (hover: hover) { .stitem:hover { background: var(--hover, rgba(0,0,0,.05)); } }
+.stitem:focus-visible { background: var(--hover, rgba(0,0,0,.05)); outline: 2px solid var(--accent); outline-offset: -2px; } @media (hover: hover) { .stitem:hover { background: var(--hover, rgba(0,0,0,.05)); } }
 .stitem .ri { width: 36px; height: 36px; border-radius: 9px; }
 .stitem .ri .ico { width: 20px; height: 20px; }
 .stitem .rt b { font-size: 14px; }
