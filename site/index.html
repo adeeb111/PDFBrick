@@ -17,7 +17,6 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <script src="assets/theme.js"></script>
-<link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Archivo; src: url(assets/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 :root {
@@ -365,6 +364,68 @@ footer nav button.linkish:hover { text-decoration: underline; }
 .howlist li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 0.97rem; color: var(--ink-2); }
 .howlist b { color: var(--ink); }
 @media (max-width: 720px) { .pcband { padding-top: 48px; } .feat { grid-template-columns: 1fr; gap: 8px; } .feat button { padding: 12px 14px; } }
+
+/* ---- Premium pass (Dec 2026): the phone's own type, neutral surfaces, brick only where it acts. Same look as the app. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+  --paper: #FFFFFF; --mortar: #F5F5F7; --line: #E5E5EA; --ink: #1D1D1F; --ink-2: #6E6E73; --chip: #F2F2F7; --card: #FFFFFF;
+  --tint: #F7ECE8; --tint-line: #EBD3CB;
+  --lift: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px -8px rgba(0,0,0,.10);
+  --lift-hover: 0 1px 2px rgba(0,0,0,.05), 0 14px 32px -12px rgba(0,0,0,.18);
+}
+:root[data-theme="dark"] {
+  --paper: #0E0E10; --mortar: #161618; --line: #2C2C2E; --ink: #F5F5F7; --ink-2: #A1A1A6; --chip: #2C2C2E; --card: #1C1C1E;
+  --tint: #3B2621; --tint-line: #5A3A30; --brick-text: #FF9F87; --link-hover: #FFC2B3;
+  --lift: 0 0 0 1px rgba(255,255,255,.04); --lift-hover: 0 0 0 1px rgba(255,255,255,.10);
+}
+body { font-family: var(--font); font-size: 1.0625rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .mark, .feat b, .tcard b { font-family: var(--display); font-stretch: 100%; }
+h1 { font-weight: 700; letter-spacing: -0.035em; }
+h2 { font-weight: 700; letter-spacing: -0.025em; }
+.hero-tools h1 { font-size: clamp(2.3rem, 5vw, 4rem); line-height: 1.05; }
+.lede { font-size: clamp(1.1rem, 1.5vw, 1.3rem); line-height: 1.45; }
+/* the bar floats over the page as glass; everything below it is content */
+header.top { position: sticky; top: 0; z-index: 20; padding: 12px 0; background: color-mix(in srgb, var(--paper) 72%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+@media (prefers-reduced-transparency: reduce) { header.top { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.mark { font-weight: 700; font-size: 1.2rem; letter-spacing: -0.02em; }
+.mark img { border-radius: 8px; }
+nav.links a { color: var(--ink); opacity: .8; text-decoration: none; }
+nav.links a:hover { opacity: 1; color: var(--ink); }
+.hero-tools { background: var(--paper); }
+/* buttons: rounded like the phone's own; brick only on the main one */
+.btn { border-radius: 999px; font-weight: 600; letter-spacing: -0.01em; }
+.toolbar-row .open-app { border-radius: 14px; height: 56px; }
+.btn.plain { box-shadow: none; border: 0; background: var(--chip); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.btn:focus-visible { outline: 2px solid var(--brick-text); outline-offset: 2px; }
+.btn.plain:hover { background: var(--line); }
+.tsearch { height: 56px; border-radius: 14px; background: var(--chip); box-shadow: none; }
+.tsearch:focus-within { background: var(--card); box-shadow: 0 0 0 2px var(--brick-text); }
+.safe { border: 0; background: var(--tint); font-size: .95rem; }
+/* filters: quiet pills; the chosen one is the text colour, not brick */
+.chips button { border: 0; background: var(--chip); font-weight: 500; padding: 8px 16px; }
+.chips button:hover { border-color: transparent; background: var(--line); }
+/* tools: soft cards on the page, neutral icons (brick is for what you press) */
+.tgrid, .feat { gap: 14px; }
+.tcard, .feat button { border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--lift); transition: box-shadow 200ms var(--ease-out), transform 160ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .tcard:hover, .feat button:hover { border-color: transparent; box-shadow: var(--lift-hover); } }
+.tcard .ti, .feat .fi { border-radius: 12px; background: var(--chip); color: var(--ink); }
+.tcard b, .feat b { font-weight: 600; letter-spacing: -0.01em; }
+.hero-tools, section.block, .pcband, .faq-sec { background: var(--paper); }
+.wall { padding: 2px; }
+section.block { border-top: 0; background: var(--mortar); }
+.facts div { border-top: 2px solid var(--line); }
+.faq, .faq details { border-color: var(--line); }
+.donate-box { border: 0; background: var(--card); box-shadow: var(--lift); border-radius: 20px; }
+.amts a { border: 0; background: var(--chip); }
+footer { border-top: 1px solid var(--line); background: var(--mortar); }
+dialog.pop { border-radius: 20px; background: var(--card); }
+dialog.pop .phead { background: var(--card); }
+dialog.pop .pclose { background: var(--chip); }
+.sendlist button, .sendlist a { border: 0; background: var(--chip); }
+.sendlist .si { background: var(--card); color: var(--ink); }
+.sendurl { background: var(--chip); }
+::selection { background: color-mix(in srgb, var(--brick) 24%, transparent); color: inherit; }
 </style>
 </head>
 <body>

@@ -30,8 +30,9 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
   const many = t.id === 'merge', pdf = t.needsDocument;
   const site = new URL('../', location.href).href;
   // on a phone the page belongs to the app: its name leads back to the app's home, and the app itself is offered
-  const phone = document.body.classList.contains('mobile');
-  const head = `<header class="sp-top">${phone ? `<button class="sp-mark" data-apphome><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</button>` : `<a class="sp-mark" href="${site}"><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="Light or dark">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">All tools</a></span></header>`;
+  let fromSite = false; try { fromSite = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
+  const phone = document.body.classList.contains('mobile'), appHome = phone && !fromSite;
+  const head = `<header class="sp-top">${appHome ? `<button class="sp-mark" data-apphome><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</button>` : `<a class="sp-mark" href="${site}"><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="Light or dark">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">All tools</a></span></header>`;
   const foot = `<p class="sp-safe"><span>${SHIELD} Done on your device. Your files are not uploaded. <button class="sp-link" data-how>How?</button></span></p>
     ${phone ? '<p class="sp-pc">Works offline as an app: <button class="sp-link" data-install>Save PDFBrick as an app</button></p>' : `<p class="sp-pc">Use it offline, without a browser: <a href="${site}#pc">PDFBrick for PC</a></p>`}`;
 

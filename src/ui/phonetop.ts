@@ -35,6 +35,21 @@ export async function phoneMore(extra: MoreItem[] = []) {
   }));
 }
 
+/** Back from an editor: to the website when the website's card opened it (unsaved work is kept for Restore), else to the phone home on a phone, else the start screen. */
+export function goBackOut() {
+  document.body.classList.remove('ph-format', 'ph-chrome');
+  let site = false; try { site = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
+  if (site) {
+    // unsaved work is not lost: a copy is kept, and the app offers Restore next time it opens
+    // the website is the page before this one: going back keeps its place; opened straight, its address is used
+    if (document.referrer.startsWith(location.origin) && history.length > 1) history.back();
+    else location.href = new URL('../', location.href).href;
+    return;
+  }
+  if (document.body.classList.contains('mobile')) { document.dispatchEvent(new Event('pdfbrick:home')); return; }
+  document.querySelector<HTMLElement>('.hometab')?.click();
+}
+
 /** Wires the bar inside `root`. `act` gets undo, redo and save-<key>; back and ⋯ are handled here. */
 export function wirePhoneTop(root: HTMLElement, name: string, act: (what: string) => void, more: () => MoreItem[] = () => []) {
   const nm = root.querySelector('.pt-name'); if (nm) nm.textContent = name;
@@ -44,17 +59,7 @@ export function wirePhoneTop(root: HTMLElement, name: string, act: (what: string
     if (p === 'save') { if (sheet) sheet.hidden = !sheet.hidden; e.stopPropagation(); return; }
     if (sheet && (p === 'undo' || p === 'redo' || p === 'more' || p === 'back' || p.startsWith('save-'))) sheet.hidden = true;
     if (p === 'more') { e.stopPropagation(); void phoneMore(more()); return; }
-    if (p === 'back') {
-      e.stopPropagation();
-      document.body.classList.remove('ph-format', 'ph-chrome');
-      /* came from the website's card: back is the website; otherwise PDFBrick's own start screen */
-      let site = false; try { site = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
-      /* the phone screens have their own home, which shows at once */
-      if (document.body.classList.contains('mobile')) { document.dispatchEvent(new Event('pdfbrick:home')); return; }
-      if (site) location.href = new URL('../', location.href).href;
-      else document.querySelector<HTMLElement>('.hometab')?.click();
-      return;
-    }
+    if (p === 'back') { e.stopPropagation(); void goBackOut(); return; }
     if (p === 'undo' || p === 'redo' || p.startsWith('save-')) { e.stopPropagation(); act(p); }
   }, true);
 }
