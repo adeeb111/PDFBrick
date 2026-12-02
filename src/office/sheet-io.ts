@@ -44,6 +44,9 @@ export { guessSeparator, parseDelimited, toDelimited, decimalCommas } from './de
 
 // ---------------------------------------------------------------- .xlsx in
 const LAST_ROW = 1_048_575, LAST_COL = 16_383;
+/** The most XML elements read from one sheet part: about a million cells with their values (a 200,000-row export of
+ *  five columns opens whole); a bigger sheet opens its first rows and says so. */
+const SHEET_NODES = 3_500_000;
 
 /** Moves the relative references in a formula by a number of rows and columns ($-fixed parts stay put), for
  *  shared formulas and pasting: Excel writes the formula once and the cells below just say "same as B1". Whole
@@ -188,23 +191,46 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (cur) s.cur = cur;
     return s;
   });
+  let missing = 0;
   const out = each(wb, 'sheet').map(sh => {
     // r:id: the reader keeps names without their prefix, so it is "id" (the plain sheetId is a different attribute)
-    const target = rel.get(sh.attrs.id ?? '') ?? '';
-    const d = xml(`xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`);
+    const target = rel.get(sh.attrs.id ?? '') ?? '', part = `xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`;
     const s = newSheet(sh.attrs.name ?? 'Sheet');
+    // a sheet whose part is not in the file (or not linked to it) is said to be missing, never shown as an empty sheet
+    if (!target || !z[part]) { missing++; readNotes.push(`${s.name}: the sheet's cells are missing from the file (it is damaged), so it is empty.`); }
+    // a sheet part too big to read whole stops at a limit, and says how far it got
+    const d = z[part] ? parseXml(strFromU8(z[part]), SHEET_NODES) : parseXml('<x/>');
     if (sh.attrs.state === 'hidden' || sh.attrs.state === 'veryHidden') s.hidden = true;
     const data = each(d, 'sheetData')[0];
+    const rowEls = data ? kids(data, 'row') : [];
+    if (d.stopped) rowEls.pop(); /* the last row read may be only part of its row */
+    // where each cell is: its r (B3), or, where the file leaves r out (it may), the next column of its row; a row
+    // with no r is the row after the one before, as Excel reads them
+    const placed: [El, number, number][] = [];
+    let r = -1, guessed = 0;
+    for (const row of rowEls) {
+      const rn = Number(row.attrs.r);
+      r = row.attrs.r !== undefined && Number.isInteger(rn) && rn >= 1 ? rn - 1 : r + 1;
+      let col = -1;
+      for (const c of kids(row, 'c')) {
+        const ref = c.attrs.r !== undefined ? parseRef(c.attrs.r) : null;
+        if (ref) { col = ref.c; r = ref.r; placed.push([c, ref.r, ref.c]); continue; }
+        if (c.attrs.r !== undefined) guessed++;
+        col++;
+        if (r <= LAST_ROW && col <= LAST_COL) placed.push([c, r, col]);
+      }
+    }
+    if (guessed) readNotes.push(`${s.name}: ${guessed} cell${guessed === 1 ? ' had a damaged' : 's had damaged'} position${guessed === 1 ? '' : 's'}, so ${guessed === 1 ? 'it was' : 'they were'} placed by ${guessed === 1 ? 'its' : 'their'} order in the row.`);
     // shared formulas: the first cell holds the text, the others only its number (si)
     // (found first, over the whole sheet: a cell that uses one may come before the cell that holds it)
     const masters = new Map<string, { f: string; r: number; c: number }>();
     let lostShared = 0, lostText = 0;
-    for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
-      const fEl = kids(c, 'f')[0], ref = fEl?.attrs.t === 'shared' && fEl.text && fEl.attrs.si !== undefined ? parseRef(c.attrs.r ?? '') : null;
-      if (ref && !masters.has(fEl!.attrs.si!)) masters.set(fEl!.attrs.si!, { f: fromFileFormula(fEl!.text), r: ref.r, c: ref.c });
+    for (const [c, cr, cc] of placed) {
+      const fEl = kids(c, 'f')[0];
+      if (fEl?.attrs.t === 'shared' && fEl.text && fEl.attrs.si !== undefined && !masters.has(fEl.attrs.si)) masters.set(fEl.attrs.si, { f: fromFileFormula(fEl.text), r: cr, c: cc });
     }
-    for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
-      const ref = parseRef(c.attrs.r ?? ''); if (!ref) continue;
+    for (const [c, cr, cc] of placed) {
+      const ref = { r: cr, c: cc };
       const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], v = kids(c, 'v')[0]?.text ?? '';
       let f = fEl?.text ? fromFileFormula(fEl.text) : fEl?.text;
       if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined && !f) {
@@ -224,12 +250,14 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     }
     if (lostText) readNotes.push(`${s.name}: ${lostText} cell${lostText === 1 ? '' : 's'} pointed at text missing from the file, so ${lostText === 1 ? 'it is' : 'they are'} empty.`);
     if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
+    if (d.stopped) readNotes.push(`${s.name} is too big to read whole here: its first ${rowEls.length.toLocaleString('en-US')} rows were read, and the rest left out.`);
     for (const col of each(d, 'col')) { const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS); if (!Number.isFinite(w) || !(lo >= 1)) continue; for (let i = lo; i <= hi; i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
     const pane = each(d, 'pane').find(p => p.attrs.state === 'frozen');
     s.freeze = !!pane;
     if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
     return s;
   });
+  if (out.length && missing === out.length) throw new Error('none of its sheets could be found in the file (it is damaged)');
   // defined names: a workbook-wide one goes to every sheet, one for one sheet (localSheetId) to that sheet only
   const allDefs = each(wb, 'definedName').filter(n => n.attrs.name && !/^_xlnm\./i.test(n.attrs.name) && n.text.trim()), defs = allDefs.slice(0, MAX_NAMES);
   if (allDefs.length > MAX_NAMES) readNotes.push(`The workbook has ${allDefs.length.toLocaleString('en-US')} defined names; the first ${MAX_NAMES.toLocaleString('en-US')} were kept, so formulas using the others show #NAME?.`);

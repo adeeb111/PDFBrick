@@ -48,13 +48,18 @@ export function harRows(h: Har): string[][] {
 }
 
 // ---------------------------------------------------------------- GraphML and GEXF
-export interface Graph { nodes: { id: string; label: string; x?: number; y?: number; group?: string }[]; edges: { a: string; b: string; label: string; /** set when the edge says so itself, overriding the graph's default */ directed?: boolean }[]; directed: boolean; kind: string; /** more graphs were in the file than the one shown */ more?: number }
+export interface Graph { nodes: { id: string; label: string; x?: number; y?: number; group?: string }[]; edges: { a: string; b: string; label: string; /** set when the edge says so itself, overriding the graph's default */ directed?: boolean }[]; directed: boolean; kind: string; /** more graphs were in the file than the one shown */ more?: number;
+  /** every node and edge in the file (nodes and edges hold only the first ones read) */ totalNodes?: number; totalEdges?: number;
+  /** the file is cut short: the element it ends inside */ cut?: string }
 export const GRAPH_MAX = 3000;
 
 export function readGraph(src: string): Graph {
   const doc = parseXml(src), top = doc.kids[0];
   if (!top || !/^(graphml|gexf)$/i.test(top.name)) throw new Error('it is not a GraphML or GEXF graph');
-  return top.name.toLowerCase() === 'gexf' ? gexf(top) : graphml(top);
+  const g = top.name.toLowerCase() === 'gexf' ? gexf(top) : graphml(top);
+  // a file cut short opens what was read, and says where it ends (as CAMT does)
+  if (doc.unclosed?.length) g.cut = doc.unclosed[doc.unclosed.length - 1];
+  return g;
 }
 function graphml(top: El): Graph {
   const keys = new Map(kids(top, 'key').map(k => [k.attrs.id, (k.attrs['attr.name'] ?? k.attrs.id ?? '').toLowerCase()]));
@@ -68,6 +73,8 @@ function graphml(top: El): Graph {
   // several graphs in one file are drawn together. GraphML ids are meant to be unique in the whole file (edges may
   // join graphs); a graph that reuses another's ids anyway gets its own, so its nodes are not merged into the other's
   const nodes: Graph['nodes'] = [], edges: Graph['edges'] = [], seen = new Set<string>();
+  let totalNodes = 0, totalEdges = 0;
+  for (const one of graphs) { totalNodes += all(one, 'node', [], Infinity).length; totalEdges += all(one, 'edge', [], Infinity).length; }
   for (const [gi, one] of graphs.entries()) {
     const own = all(one, 'node').map(n => n.attrs.id).filter(Boolean);
     const pre = own.some(id => seen.has(id)) ? `${gi + 1}:` : '';
@@ -79,7 +86,7 @@ function graphml(top: El): Graph {
     edges.push(...all(one, 'edge', [], GRAPH_MAX * 4 + 1 - edges.length).map(e => ({ a: e.attrs.source ? pre + e.attrs.source : '', b: e.attrs.target ? pre + e.attrs.target : '', label: (() => { const d = data(e, edgeDef); return d.label || d.name || d.weight || ''; })(), directed: e.attrs.directed === 'true' ? true : e.attrs.directed === 'false' ? false : undefined })).filter(e => e.a && e.b));
     if (nodes.length > GRAPH_MAX && edges.length > GRAPH_MAX * 4) break;
   }
-  return { nodes, edges, directed: g.attrs.edgedefault !== 'undirected', kind: 'GraphML', more: graphs.length > 1 ? graphs.length - 1 : undefined };
+  return { nodes, edges, directed: g.attrs.edgedefault !== 'undirected', kind: 'GraphML', more: graphs.length > 1 ? graphs.length - 1 : undefined, totalNodes, totalEdges };
 }
 function gexf(top: El): Graph {
   const g = find(top, 'graph'); if (!g) throw new Error('no graph in it');
@@ -91,13 +98,13 @@ function gexf(top: El): Graph {
   }).filter(n => n.id);
   // an edge without a label shows its weight, as GraphML edges do
   const edges = all(g, 'edge', [], GRAPH_MAX * 4 + 1).map(e => ({ a: e.attrs.source, b: e.attrs.target, label: e.attrs.label || e.attrs.weight || '', directed: e.attrs.type === 'directed' ? true : e.attrs.type === 'undirected' ? false : undefined })).filter(e => e.a && e.b);
-  return { nodes, edges, directed: g.attrs.defaultedgetype !== 'undirected', kind: 'GEXF' };
+  return { nodes, edges, directed: g.attrs.defaultedgetype !== 'undirected', kind: 'GEXF', totalNodes: all(g, 'node', [], Infinity).length, totalEdges: all(g, 'edge', [], Infinity).length };
 }
 
 // ---------------------------------------------------------------- OPML
 export interface Outline { text: string; note: string; url: string; /** a subscription's website, when it has one besides its feed (url) */ site?: string; kids: Outline[] }
 export const OPML_DEPTH = 150;
-export function readOpml(src: string): { title: string; items: Outline[]; count: number; cut: number } {
+export function readOpml(src: string): { title: string; items: Outline[]; count: number; cut: number; /** the file is cut short inside this element */ unclosed?: string } {
   const doc = parseXml(src), top = doc.kids.find(k => k.name.toLowerCase() === 'opml');
   if (!top) throw new Error('it is not an OPML outline');
   let count = 0, cut = 0;
@@ -110,13 +117,13 @@ export function readOpml(src: string): { title: string; items: Outline[]; count:
   }));
   const items = walk(find(top, 'body') ?? top, 0);
   if (!count) throw new Error('the outline is empty');
-  return { title: text(top, 'head/title') || 'Outline', items, count, cut };
+  return { title: text(top, 'head/title') || 'Outline', items, count, cut, ...(doc.unclosed?.length ? { unclosed: doc.unclosed[doc.unclosed.length - 1] } : {}) };
 }
 
 // ---------------------------------------------------------------- GEDCOM
 export interface Person { id: string; name: string; sex: string; born: string; place: string; died: string; famc: string[]; fams: string[] }
 export interface Family { id: string; husb: string; wife: string; kids: string[]; married: string }
-export function readGedcom(src: string): { people: Person[]; families: Family[]; source: string } {
+export function readGedcom(src: string): { people: Person[]; families: Family[]; source: string; cut?: boolean } {
   const people = new Map<string, Person>(), families = new Map<string, Family>();
   let cur: Person | Family | null = null, l1 = '', source = '', named = false;
   const lines = src.replace(/^﻿/, '').split(/\r\n?|\n/);
@@ -153,7 +160,9 @@ export function readGedcom(src: string): { people: Person[]; families: Family[];
     }
   }
   if (!people.size) throw new Error('no people in it');
-  return { people: [...people.values()], families: [...families.values()], source };
+  // every GEDCOM file ends with a 0 TRLR line: without it the file is cut short, and people after the cut are missing
+  const cut = !lines.some(l => /^\s*0\s+TRLR\b/i.test(l));
+  return { people: [...people.values()], families: [...families.values()], source, ...(cut ? { cut } : {}) };
 }
 export function gedcomRows(g: ReturnType<typeof readGedcom>): { people: string[][]; families: string[][] } {
   const name = new Map(g.people.map(p => [p.id, p.name || p.id]));
