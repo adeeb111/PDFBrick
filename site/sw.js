@@ -2,7 +2,8 @@
 // comes from this cache when it is not. The app under /app/ has its own worker and is left entirely to it.
 // the publish stamps the commit into the name, so each version of the site starts a fresh cache and drops the old one
 const CACHE = 'pdfbrick-site-dev';
-const FILES = ['./', 'index.html', 'assets/site.js', 'assets/theme.js', 'assets/send.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png', 'assets/icon-512.png',
+// privacy.html and get (the app links to the first; offline they fell back to the home page) are kept too
+const FILES = ['./', 'index.html', 'privacy.html', 'get', 'assets/get.js', 'assets/site.js', 'assets/theme.js', 'assets/send.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png', 'assets/icon-512.png',
   'assets/doc.webp', 'assets/sheet.webp', 'assets/story.webp', 'assets/terminal.webp', 'assets/tools.webp'];
 
 self.addEventListener('install', e => {
@@ -14,7 +15,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/app/') || url.pathname.startsWith('/app')) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname === '/app' || url.pathname.startsWith('/app/')) return;
   // offline, only a page falls back to the home page: a picture, font or sitemap that is not kept gets an error, not HTML
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok && r.type === 'basic') { const copy = r.clone(); void caches.open(CACHE).then(c => c.put(e.request, copy)); }
