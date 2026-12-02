@@ -1,6 +1,7 @@
 // pdfbrick.exe run TOOL in.pdf [more.pdf …] [--setting value …] [--with FILE] [-o OUT] (Adeeb 2026-11-30).
 // Runs one tool with no window and prints what it says; the exit code is 0 (done), 1 (the tool could not, or a
-// question was answered no) or 2 (the command line was wrong). The paths stay here: the page gets only the files'
+// question was answered no), 2 (the command line was wrong) or 3 (stopped at the time limit, --timeout). The paths
+// stay here: the page gets only the files'
 // bytes (cli_input) and hands results back (cli_output), which are written only where -o says, or beside the first
 // input, and never over a file that is there (unless -o names that one file). It never starts another program, and
 // it keeps its own browser data, so an open PDFBrick and its settings are not touched.
@@ -27,8 +28,11 @@ pub const USAGE: &str = "PDFBrick on the command line
   --with FILE   another file the tool needs (merge, overlay, images to PDF)
   --yes         answers yes when the tool asks (removing pages, for example)
   --json        one line of JSON a file: what was written, whether it changed, the messages
-  --timeout T   stops a run after T (90s, 10m; 30m without it)
+  --timeout T   stops a run after T (90s, 10m, up to 24h; 30m without it)
   --name=value  a setting written this way is never mistaken for a file
+  FILE          *.pdf and scan?.pdf name the files that match, in any console
+
+Exit codes: 0 done, 1 a file could not be done, 2 the command line was wrong, 3 stopped by --timeout.
 
 Examples
   pdfbrick run compress bill.pdf --level high -o bill-small.pdf
@@ -47,7 +51,7 @@ Checks what a document must be before it goes out. Each condition passes or fail
   --pages N  --min-pages N  --max-pages N   page count
   --contains TEXT                           the text is on a page (repeat for more)
   --fonts-embedded                          every font that needs its file has it
-  --no-metadata                             author, subject and keywords are empty
+  --no-metadata                             no title, author, subject, keywords, programs or XMP
   --no-javascript                           no scripts in the file
   --signed                                  signed, every signature valid, nothing changed after
   --fields-filled                           no empty form field
@@ -65,6 +69,42 @@ fn seconds(s: &str) -> Option<u64> {
     let n: u64 = n.parse().ok()?;
     let k = match unit { "" | "s" => 1, "m" => 60, "h" => 3600, _ => return None };
     Some(n * k).filter(|&v| v > 0 && v <= 24 * 3600)
+}
+const TIMEOUT_HELP: &str = "--timeout takes a length of time up to 24h, like 90s or 10m";
+/// The checks of pdfbrick check that take a value; the others never do.
+const CHECK_VALUED: [&str; 5] = ["pages", "min-pages", "max-pages", "contains", "max-size"];
+/// A negative number (--offset -5) is a value, not a flag.
+fn negative(n: &str) -> bool { n.strip_prefix('-').is_some_and(|r| !r.is_empty() && r.parse::<f64>().is_ok()) }
+
+/// * and ? in a name: case does not matter (as on Windows).
+fn wild(p: &str, s: &str) -> bool {
+    let (p, s): (Vec<char>, Vec<char>) = (p.to_lowercase().chars().collect(), s.to_lowercase().chars().collect());
+    let (mut i, mut j, mut star, mut mark) = (0, 0, None, 0);
+    while j < s.len() {
+        if i < p.len() && (p[i] == '?' || p[i] == s[j]) { i += 1; j += 1; }
+        else if i < p.len() && p[i] == '*' { star = Some(i); mark = j; i += 1; }
+        else if let Some(st) = star { i = st + 1; mark += 1; j = mark; }
+        else { return false; }
+    }
+    while i < p.len() && p[i] == '*' { i += 1; }
+    i == p.len()
+}
+
+/// cmd.exe hands *.pdf over as it is (PowerShell expands it itself), so a * or ? in the name of an input names the
+/// files there that match, in name order; hidden ones (starting with .) are left out, as shells do.
+fn expand(a: &str) -> Result<Vec<PathBuf>, String> {
+    let p = typed_path(a);
+    let Some(pat) = p.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| n.contains(['*', '?'])) else { return Ok(vec![p]) };
+    let parent = p.parent().filter(|d| !d.as_os_str().is_empty());
+    let dir = parent.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let mut found: Vec<PathBuf> = std::fs::read_dir(&dir).map(|l| l.flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| { let n = e.file_name().to_string_lossy().to_string(); !n.starts_with('.') && wild(&pat, &n) })
+        .map(|e| if parent.is_some() { e.path() } else { PathBuf::from(e.file_name()) })
+        .collect()).unwrap_or_default();
+    if found.is_empty() { return Err(format!("no file matches {a}")); }
+    found.sort();
+    Ok(found)
 }
 pub struct Cli { job: Job, written: Mutex<Vec<PathBuf>> }
 
@@ -85,7 +125,16 @@ pub fn parse(args: &[String]) -> Parsed {
     let Some(verb) = args.get(1) else { return Parsed::App };
     match verb.as_str() {
         "help" | "--help" | "-h" | "/?" => Parsed::Usage(USAGE.into(), 0),
-        "tools" => Parsed::Run(Job { mode: "tools", tool: String::new(), flags: args[2..].iter().filter(|a| *a == "--json").cloned().collect(), inputs: vec![], withs: vec![], out: None, timeout: LIMIT_SECONDS }),
+        // pdfbrick tools [word…] [--json]: words pick the tools that match them; anything else is a mistake, said
+        "tools" => {
+            let (mut flags, mut words) = (vec![], vec![]);
+            for a in &args[2..] {
+                if a == "--json" { flags.push(a.clone()); }
+                else if a.starts_with('-') { return Parsed::Usage(format!("{a}: pdfbrick tools takes words to look for and --json"), 2); }
+                else { words.push(a.clone()); }
+            }
+            Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, timeout: LIMIT_SECONDS })
+        }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
         "flow" => {
@@ -93,7 +142,8 @@ pub fn parse(args: &[String]) -> Parsed {
             let mut rest = vec![args[0].clone(), "run".into(), "flow".into()];
             rest.extend(args[3..].iter().cloned());
             match parse(&rest) {
-                Parsed::Run(mut j) => { j.mode = "flow"; j.withs.insert(0, f); j.flags.clear(); Parsed::Run(j) }
+                // the flags go to the page, which takes --json and says what it does not take
+                Parsed::Run(mut j) => { j.mode = "flow"; j.withs.insert(0, f); Parsed::Run(j) }
                 other => other,
             }
         }
@@ -114,16 +164,27 @@ pub fn parse(args: &[String]) -> Parsed {
                     "-o" | "--out" => { let Some(o) = next else { return Parsed::Usage("-o needs a file or a folder".into(), 2) }; out = Some(typed_path(o)); i += 1; }
                     "--with" => { let Some(w) = next else { return Parsed::Usage("--with needs a file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
                     "--help" => help = true,
-                    "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage("--timeout takes a length of time, like 90s or 10m".into(), 2) }; timeout = t; i += 1; }
+                    "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; i += 1; }
+                    // the same written --name=value
+                    _ if a.starts_with("--out=") => out = Some(typed_path(&a[6..])),
+                    _ if a.starts_with("--with=") => withs.push(typed_path(&a[7..])),
+                    _ if a.starts_with("--timeout=") => { let Some(t) = seconds(&a[10..]) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; }
                     _ if a.starts_with("--") => {
                         flags.push(a.clone());
-                        // a value follows unless it is another flag or a file that is there (then it is an input)
-                        if !a.contains('=') { if let Some(n) = next.filter(|n| !n.starts_with('-') && !Path::new(n).is_file()) { flags.push(n.clone()); i += 1; } }
+                        // check knows which of its conditions take a value, and takes the next word as it even when a
+                        // file has that name (--contains Invoice); a tool's settings are not known here, so the next
+                        // word is its value unless it is a flag or a file that is there (then it is an input). A
+                        // negative number is a value; --yes, --json and --no-x never take one.
+                        let name = &a[2..];
+                        let bare = a.contains('=') || if check { !CHECK_VALUED.contains(&name) } else { matches!(name, "yes" | "json" | "dry-run") || name.starts_with("no-") };
+                        let value = next.filter(|n| if check { !n.starts_with("--") } else { (!n.starts_with('-') || negative(n)) && !Path::new(n).is_file() });
+                        if let (false, Some(n)) = (bare, value) { flags.push(n.clone()); i += 1; }
                     }
-                    _ => inputs.push(typed_path(a)),
+                    _ => match expand(a) { Ok(found) => inputs.extend(found), Err(e) => return Parsed::Usage(e, 2) },
                 }
                 i += 1;
             }
+            if check && (out.is_some() || !withs.is_empty()) { return Parsed::Usage("pdfbrick check only reads the files: it takes no -o or --with".into(), 2); }
             for p in inputs.iter().chain(withs.iter()) {
                 match std::fs::metadata(p) {
                     Ok(m) if m.is_file() && m.len() <= MAX_BYTES => {}
@@ -142,13 +203,19 @@ pub fn parse(args: &[String]) -> Parsed {
 }
 
 /// Prints to the console PDFBrick was started from (it has none of its own). Errors go to the error stream kept aside
-/// before the hidden window started (see mute_children_stderr).
-fn print(out: &str, err: &str) {
+/// before the hidden window started (see mute_children_stderr). False when the output could not be written in full
+/// (a pipe closed early): the run then does not end with 0, as a script would take a cut list for the whole one.
+fn print(out: &str, err: &str) -> bool {
     attach_console();
     use std::io::Write;
-    if !out.is_empty() { let _ = std::io::stdout().write_all(out.as_bytes()); let _ = std::io::stdout().flush(); }
+    let mut ok = true;
+    if !out.is_empty() { let mut so = std::io::stdout(); ok = so.write_all(out.as_bytes()).and_then(|_| so.flush()).is_ok(); }
     if !err.is_empty() { write_err(err.as_bytes()); }
+    if !ok { write_err(b"PDFBrick: the output could not be written in full\n"); }
+    ok
 }
+/// The exit code, made 1 when a run that went well could not print what it did.
+fn code_after(printed: bool, code: i32) -> i32 { if printed || code != 0 { code } else { 1 } }
 
 /// The real error stream, kept while WebView2 runs with a muted one (0 when there was none to keep).
 static KEPT_ERR: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
@@ -189,7 +256,7 @@ fn write_err(bytes: &[u8]) {
 #[cfg(not(windows))]
 fn write_err(bytes: &[u8]) { use std::io::Write; let _ = std::io::stderr().write_all(bytes); }
 /// Prints and ends at once (before any window exists, or when a run is stopped).
-pub fn finish(out: &str, err: &str, code: i32) -> ! { print(out, err); std::process::exit(code) }
+pub fn finish(out: &str, err: &str, code: i32) -> ! { let printed = print(out, err); std::process::exit(code_after(printed, code)) }
 
 #[cfg(windows)]
 fn attach_console() {
@@ -202,7 +269,9 @@ fn attach_console() {}
 /// The hidden window that runs the job, with its own browser data, and a limit on how long it may take.
 pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::Error>> {
     let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>() });
+    // outFile: -o names one file, so a run with several results writes none (the page checks before writing)
+    let out_file = job.out.as_deref().is_some_and(|o| !is_dir_like(o));
+    let page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>(), "outFile": out_file });
     let script = format!("window.__PDFBRICK_CLI__ = {page};");
     mute_children_stderr();
     let limit = job.timeout;
@@ -237,6 +306,9 @@ pub fn cli_input(app: AppHandle, kind: String, index: usize) -> Result<Response,
     let s = job(&app)?;
     let list = if kind == "with" { &s.job.withs } else { &s.job.inputs };
     let p = list.get(index).ok_or("No such file on the command line.")?;
+    // the size again: the file may have been swapped for a larger one since the command line was read
+    let len = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?.len();
+    if len > MAX_BYTES { return Err(format!("{} is larger than 512 MB", p.display())); }
     std::fs::read(p).map(Response::new).map_err(|e| format!("{}: {e}", p.display()))
 }
 
@@ -273,7 +345,13 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let temp = dir.join(format!(".{stem}.pdfbrick-{}.part", std::process::id()));
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let new_temp = || std::fs::OpenOptions::new().write(true).create_new(true).open(&temp);
+    // the temporary name holds this run's process number, so one that is there was left by an earlier run that was
+    // stopped (a crash, the time limit) and happened to have the same number: it is removed, not a reason to fail
+    let mut f = match new_temp() {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => { let _ = std::fs::remove_file(&temp); new_temp() }
+        other => other,
+    }.map_err(|e| format!("{}: {e}", dir.display()))?;
     if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) { drop(f); let _ = std::fs::remove_file(&temp); return Err(format!("{}: writing failed: {e}", dir.display())); }
     drop(f);
     let result = (1..10000).find_map(|n| {
@@ -297,7 +375,7 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) {
     // the hidden window is closed properly (ending at once left WebView2 complaining in the console)
-    if job(&app).is_ok() { print(&out, &err); app.exit(code); }
+    if job(&app).is_ok() { let printed = print(&out, &err); app.exit(code_after(printed, code)); }
 }
 
 #[cfg(test)]
@@ -341,7 +419,38 @@ mod tests {
         // several files need a folder for -o
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, &sb, "-o", "one.pdf"])), Parsed::Usage(_, 2)));
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", "missing.pdf"])), Parsed::Usage(_, 2)));
+        // --name=value for -o, --with and --timeout
+        let Parsed::Run(j) = parse(&args(&["pdfbrick", "run", "overlay", &sa, &format!("--with={sb}"), "--out=x.pdf", "--timeout=90s"])) else { panic!("not a run") };
+        assert_eq!((j.withs.clone(), j.out.clone(), j.timeout, j.flags.len()), (vec![b.clone()], Some(PathBuf::from("x.pdf")), 90, 0));
+        // a negative number is a value; --yes never takes one
+        let Parsed::Run(j) = parse(&args(&["pdfbrick", "run", "x", &sa, "--offset", "-5", "--yes", "--level", "high"])) else { panic!("not a run") };
+        assert_eq!(j.flags, vec!["--offset", "-5", "--yes", "--level", "high"]);
+        // check takes the word after --contains even when a file has that name, and refuses -o
+        let Parsed::Run(j) = parse(&args(&["pdfbrick", "check", &sa, "--contains", &sb, "--fonts-embedded", &sb])) else { panic!("not a check") };
+        assert_eq!((j.flags.clone(), j.inputs.clone()), (vec!["--contains".to_string(), sb.clone(), "--fonts-embedded".to_string()], vec![a.clone(), b.clone()]));
+        assert!(matches!(parse(&args(&["pdfbrick", "check", &sa, "--pages", "1", "-o", "x.pdf"])), Parsed::Usage(_, 2)));
+        // *.pdf names the files that match, in order; a pattern with no match is said
+        let Parsed::Run(j) = parse(&args(&["pdfbrick", "run", "grayscale", &dir.join("*.PDF").to_string_lossy()])) else { panic!("not a run") };
+        assert_eq!(j.inputs, vec![a.clone(), b.clone()]);
+        assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &dir.join("z*.pdf").to_string_lossy()])), Parsed::Usage(_, 2)));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tools_words_and_flags() {
+        let Parsed::Run(j) = parse(&args(&["pdfbrick", "tools", "page", "--json"])) else { panic!("not tools") };
+        assert_eq!((j.tool.as_str(), j.flags.clone()), ("page", vec!["--json".to_string()]));
+        assert!(matches!(parse(&args(&["pdfbrick", "tools", "--bogus"])), Parsed::Usage(_, 2)));
+    }
+
+    #[test]
+    fn wildcards() {
+        assert!(wild("*.pdf", "Report.PDF"));
+        assert!(wild("scan?.pdf", "scan1.pdf"));
+        assert!(!wild("scan?.pdf", "scan12.pdf"));
+        assert!(wild("a*b*c", "aXXbYYc"));
+        assert!(!wild("a*b", "ac"));
+        assert!(negative("-5") && negative("-0.5") && !negative("-x") && !negative("-"));
     }
 }
 
@@ -360,6 +469,10 @@ mod writing {
         assert_eq!(std::fs::read(&p).unwrap(), b"one");
         // no temporary file is left behind
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        // one left by a stopped run with the same process number does not block the name
+        std::fs::write(dir.join(format!(".b.pdfbrick-{}.part", std::process::id())), b"stale").unwrap();
+        assert_eq!(write_new(&dir.join("b.pdf"), b"four").unwrap(), dir.join("b.pdf"));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
