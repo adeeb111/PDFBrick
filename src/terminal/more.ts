@@ -1,6 +1,6 @@
 // The Terminal's deeper text tools, AdeeboShell's second batch brought over: strings, bc, numfmt, xxd and hexdump, od,
-// jq and file. The byte tools (strings, xxd, hexdump, od, file) read an open PDF's own bytes under /files; anything
-// else is read as its text in UTF-8. All of it only reads: bc and jq are small parsers of their own, never eval.
+// jq and file. The byte tools (strings, xxd, hexdump, od, file) read a file's own bytes: an open PDF's under /files, a
+// file's in a mounted folder under /mnt; anything else (~, piped text) is read as its text in UTF-8. All of it only reads: bc and jq are small parsers of their own, never eval.
 import { builtin, ShError, type Io, type Shell } from './sh';
 
 const noInput = 'give a file, or pipe something in (for example: cat notes.txt | sort)';
@@ -10,7 +10,7 @@ const words = (a: string[]) => a.filter(z => z === '-' || !z.startsWith('-'));
 function optVal(a: string[], opt: string, def: string | null): string | null {
   const long = opt.startsWith('--');
   for (let i = 0; i < a.length; i++) {
-    if (a[i] === opt && i + 1 < a.length) { const v = a[i + 1]; a.splice(i, 2); return v; }
+    if (a[i] === opt) { if (i + 1 >= a.length) throw new ShError(`${opt} needs a value`); const v = a[i + 1]; a.splice(i, 2); return v; }
     if (!long && a[i].startsWith(opt) && a[i].length > opt.length) { const v = a[i].slice(opt.length); a.splice(i, 1); return v; }
     if (long && a[i].startsWith(opt + '=')) { const v = a[i].slice(opt.length + 1); a.splice(i, 1); return v; }
   }
@@ -22,7 +22,7 @@ const drop = (a: string[], ...flags: string[]) => { let hit = false; for (const 
 const toInt = (s: string | null) => (s !== null && /^\s*[-+]?\d+\s*$/.test(s) ? parseInt(s, 10) : null);
 const lines = (t: string) => { const l = t.split(/\r?\n/); if (l[l.length - 1] === '') l.pop(); return l; };
 const utf8 = (t: string) => new TextEncoder().encode(t);
-const rawBytes = (sh: Shell, p: string) => (sh.fs as { bytes?(p: string): Uint8Array | null }).bytes?.(p) ?? null;
+const rawBytes = async (sh: Shell, p: string) => (await (sh.fs as { bytes?(p: string): Promise<Uint8Array | null> }).bytes?.(p)) ?? null;
 const HEX = Array.from({ length: 256 }, (_, k) => k.toString(16).padStart(2, '0'));
 const stopped = (sh: Shell) => { if (sh.stop) throw new ShError('^C'); };
 
@@ -37,12 +37,13 @@ async function readText(sh: Shell, f: string | undefined, io: Io): Promise<strin
 }
 /** Past this a dump is no use on a screen, and the whole file would sit in memory twice. */
 const MAX_BYTES = 20 * 1024 * 1024;
-/** A file's bytes: an open PDF's own bytes when /files has them, else its text as UTF-8; piped text as UTF-8. */
+/** A file's bytes: its own bytes when /files or /mnt has them (never its text read and written back, which changes a
+ *  binary file), else its text as UTF-8; piped text as UTF-8. */
 async function readBytes(sh: Shell, f: string | undefined, io: Io): Promise<Uint8Array | null> {
   if (f === undefined || f === '-') { if (io.stdin === null) throw new ShError(noInput); return utf8(io.stdin); }
   const p = sh.path(f);
   if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); return null; }
-  let b = rawBytes(sh, p);
+  let b = await rawBytes(sh, p);
   if (!b) { const t = await sh.fs.read(p); if (t === null) { io.err(`${f}: no such file\n`); return null; } b = utf8(t); }
   if (b.length > MAX_BYTES) { io.err(`${f}: over 20 MB\n`); return null; }
   return b;
@@ -92,6 +93,8 @@ function parseDec(t: string): Dec | null {
   if (!m || (!m[2] && !m[3])) return null;
   let n = BigInt((m[2] || '0') + (m[3] ?? '')), s = (m[3] ?? '').length;
   const e = Number(m[4] ?? 0);
+  // past this the number is too big for MAX_DIGITS (or all its digits are past KEEP): a billion-digit power is never built
+  if (Math.abs(e) > MAX_DIGITS + KEEP) throw new BcError('number too big');
   if (e > 0 && e >= s) { n *= p10(e - s); s = 0; } else s -= e;
   return { n: m[1] ? -n : n, s };
 }
@@ -179,11 +182,12 @@ builtin('bc', 'bc [-l] [file]', 'A calculator: + - * / % ^ ( ), variables, scale
   const vars = new Map<string, Dec>();
   let scale = math ? 20 : 0, ex = 0;
   for (const raw of text.split(/\r?\n|;/)) {
+    sh.tick();
     const line = raw.replace(/\/\*.*?\*\/|#.*$/g, '').trim();
     if (!line || line === 'quit') continue;
     try {
       const sm = /^scale\s*=\s*(\d+)$/.exec(line);
-      if (sm) { scale = Math.min(28, Number(sm[1])); continue; }
+      if (sm) { scale = Math.min(28, Number(sm[1])); if (Number(sm[1]) > 28) io.err('bc: scale goes up to 28 here; 28 is used\n'); continue; }
       const am = /^([a-z][a-z0-9_]*)\s*=\s*(.+)$/.exec(line);
       if (am) { vars.set(am[1], bcEval(am[2], vars, scale, math)); continue; }
       const v = bcEval(line, vars, scale, math); vars.set('last', v);
@@ -206,7 +210,8 @@ const roundTo = (d: number, places: number) => {
 builtin('numfmt', 'numfmt [--to=si|iec|iec-i] [--from=si|iec|auto] [--suffix=X] [numbers]', 'Numbers as 1.5K, 2.0M… (--to), or back from them (--from); the numbers given, or one a line piped in.', async (a, io) => {
   a = [...a];
   const to = optVal(a, '--to', null), from = optVal(a, '--from', null), suffix = optVal(a, '--suffix', '') ?? '';
-  let vals = words(a);
+  // a negative number is a value, not a flag
+  let vals = a.filter(z => !z.startsWith('-') || /^-\.?\d/.test(z));
   if (!vals.length) { if (io.stdin === null) throw new ShError(noInput); vals = lines(io.stdin).filter(z => z.trim()); }
   let ex = 0;
   for (const v0 of vals) {
@@ -216,15 +221,22 @@ builtin('numfmt', 'numfmt [--to=si|iec|iec-i] [--from=si|iec|auto] [--suffix=X] 
     let d = Number(m[1]); const p = m[2] ? 'KMGTPE'.indexOf(m[2].toUpperCase()) + 1 : 0;
     if (p > 0) {
       if (from === null) { io.err(`numfmt: ${v}: a suffix needs --from=si, iec or auto\n`); ex = 2; continue; }
-      d *= (from === 'si' ? 1000 : 1024) ** p;
+      // si counts in 1000s and iec in 1024s; auto reads it from the suffix, as GNU does: 1K is 1000, 1Ki is 1024
+      d *= (from === 'si' || (from === 'auto' && !m[3]) ? 1000 : 1024) ** p;
     }
     if (to === null) { io.out(roundTo(d, 2) + suffix + '\n'); continue; }
-    const base = to === 'si' ? 1000 : 1024; let k = 0;
-    while (Math.abs(d) >= base && k < 6) { d /= base; k++; }
+    const base = to === 'si' ? 1000 : 1024, minus = d < 0;
+    let mag = Math.abs(d), k = 0;
+    while (mag >= base && k < 6) { mag /= base; k++; }
+    // like GNU numfmt, a shortened number goes up (away from zero), never down: 1001 bytes is 1.1K and -1001 is -1.1K;
+    // a number that goes up to the next unit takes that unit (999999 is 1.0M, not 1000K). The small amount taken off
+    // keeps 1.1 * 10 (11.000000000000002 in binary) from going up to 1.2.
+    const shown = (x: number, unit: number) => (unit === 0 ? Number(roundTo(x, 0)) : x < 10 && Math.ceil(x * 10 - 1e-9) < 100 ? Math.ceil(x * 10 - 1e-9) / 10 : Math.ceil(x - 1e-9));
+    let w = shown(mag, k);
+    if (w >= base && k < 6) { mag /= base; k++; w = shown(mag, k); }
     const unit = k === 0 ? '' : 'KMGTPE'[k - 1] + (to === 'iec-i' ? 'i' : '');
-    // like GNU numfmt, a shortened number goes up, never down: 1001 bytes is 1.1K, not 1.0K
-    const num = k === 0 ? roundTo(d, 0) : Math.abs(d) < 10 ? (Math.ceil(d * 10) / 10).toFixed(1) : Math.ceil(d).toFixed(0);
-    io.out(num + unit + suffix + '\n');
+    const num = k === 0 ? String(w) : w < 10 ? w.toFixed(1) : w.toFixed(0);
+    io.out((minus && w ? '-' : '') + num + unit + suffix + '\n');
   }
   return ex;
 });
@@ -318,8 +330,10 @@ const inside = (v: J): J[] | null => (Array.isArray(v) ? v : v instanceof Map ? 
 function jqWrite(v: J, ind: number): string {
   if (v === null) return 'null';
   if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (typeof v === 'number') return String(v);
-  if (typeof v === 'string') return `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')}"`;
+  // too big for a double: jq writes the largest one there is (Infinity is not JSON)
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : Number.isNaN(v) ? 'null' : `${v < 0 ? '-' : ''}1.7976931348623157e+308`;
+  // every control character escaped, so what is written is JSON that reads back
+  if (typeof v === 'string') return JSON.stringify(v);
   const one = ind < 0, pad = one ? '' : ' '.repeat((ind + 1) * 2), end = one ? '' : ' '.repeat(ind * 2), nl = one ? '' : '\n', sep = one ? ':' : ': ', next = one ? -1 : ind + 1;
   if (Array.isArray(v)) return v.length ? `[${nl}${v.map(x => pad + jqWrite(x, next)).join(',' + nl)}${nl}${end}]` : '[]';
   return v.size ? `{${nl}${[...v].map(([k, x]) => pad + jqWrite(k, -1) + sep + jqWrite(x, next)).join(',' + nl)}${nl}${end}}` : '{}';
@@ -351,7 +365,8 @@ function jqOne(f: string, v: J): J[] {
   const d = v instanceof Map ? v : null, l = Array.isArray(v) ? v : null;
   switch (f) {
     case 'keys': if (d) return [[...d.keys()].sort()]; if (l) return [l.map((_, k) => k)]; throw new JqError(`keys of a ${jqType(v)}`);
-    case 'length': return [d ? d.size : l ? l.length : typeof v === 'string' ? v.length : typeof v === 'number' ? Math.abs(v) : 0];
+    // as jq: a number's length is its size, null's is 0, a boolean has none
+    case 'length': if (typeof v === 'boolean') throw new JqError('boolean has no length'); return [d ? d.size : l ? l.length : typeof v === 'string' ? v.length : typeof v === 'number' ? Math.abs(v) : 0];
     case 'type': return [jqType(v)];
     case 'values': case '.[]': { const x = inside(v); if (!x) throw new JqError(`can't iterate over a ${jqType(v)}`); return x; }
     case 'not': return [!jqTrue(v)];
@@ -361,7 +376,7 @@ function jqOne(f: string, v: J): J[] {
   if (fm) {
     const arg = fm[2].trim();
     if (fm[1] === 'select') return jqCond(arg, v) ? [v] : [];
-    if (fm[1] === 'has') { const k = arg.replace(/^"+|"+$/g, ''); return [d ? d.has(k) : !!l && /^\d+$/.test(k) && Number(k) < l.length]; }
+    if (fm[1] === 'has') { const k = arg.startsWith('"') ? jqKey(arg) : arg; return [d ? d.has(k) : !!l && /^\d+$/.test(k) && Number(k) < l.length]; }
     const items = inside(v); if (!items) throw new JqError(`map over a ${jqType(v)}`);
     const out: J[] = []; for (const x of items) for (const r of jqRun(arg, [x])) out.push(r);
     return [out];
@@ -377,13 +392,17 @@ function jqOne(f: string, v: J): J[] {
     if (ch === '[') {
       const e = f.indexOf(']', i); if (e < 0) throw new JqError("a [ isn't closed");
       const sel = f.slice(i + 1, e).trim(); i = e + 1;
+      // a ? after ] makes this step quiet too, as after a name
+      const opt = f[i] === '?'; if (opt) i++;
       for (const x of cur) {
-        if (sel === '') { const xs = inside(x); if (!xs) throw new JqError(`can't iterate over a ${jqType(x)}`); for (const y of xs) next.push(y); continue; }
-        if (sel.startsWith('"')) { const k = sel.replace(/^"+|"+$/g, ''); next.push(x instanceof Map && x.has(k) ? x.get(k)! : null); continue; }
-        let n = toInt(sel); if (n === null) throw new JqError(`[${sel}]: a number or a "key"`);
-        if (!Array.isArray(x)) { if (x === null) { next.push(null); continue; } throw new JqError(`can't index a ${jqType(x)} with a number`); }
-        if (n < 0) n += x.length;
-        next.push(n >= 0 && n < x.length ? x[n] : null);
+        try {
+          if (sel === '') { const xs = inside(x); if (!xs) throw new JqError(`can't iterate over a ${jqType(x)}`); for (const y of xs) next.push(y); continue; }
+          if (sel.startsWith('"')) { const k = jqKey(sel); if (!(x instanceof Map) && x !== null) throw new JqError(`can't index a ${jqType(x)} with "${k}"`); next.push(x instanceof Map && x.has(k) ? x.get(k)! : null); continue; }
+          let n = toInt(sel); if (n === null) throw new JqError(`[${sel}]: a number or a "key"`);
+          if (!Array.isArray(x)) { if (x === null) { next.push(null); continue; } throw new JqError(`can't index a ${jqType(x)} with a number`); }
+          if (n < 0) n += x.length;
+          next.push(n >= 0 && n < x.length ? x[n] : null);
+        } catch (err) { if (!(opt && err instanceof JqError)) throw err; }
       }
     } else {
       const st = i; while (i < f.length && /[\p{L}\p{N}_$-]/u.test(f[i])) i++;
@@ -398,6 +417,12 @@ function jqOne(f: string, v: J): J[] {
     cur = next;
   }
   return cur;
+}
+/** A key written as a JSON string ("a", "say \"hi\""): its text, read as JSON reads it. */
+function jqKey(sel: string): string {
+  const s = parseJson(sel);
+  if (!s || s.v.length !== 1 || typeof s.v[0] !== 'string') throw new JqError(`${sel}: a key is written in quotes, like "name"`);
+  return s.v[0];
 }
 /** Where op is in e outside quotes (a lone < or > is not the start of <= or >=): the two sides, or null. */
 function splitOp(e: string, op: string): [string, string] | null {
@@ -421,7 +446,8 @@ function jqCond(e: string, v: J): boolean {
   return jqTrue(jqRun(e, [v])[0]);
 }
 builtin('jq', "jq [-r] [-c] 'filter' [file]", 'Picks from JSON: .a.b[0] .[] | keys length type values select( ) map( ) has( ); -r strings bare, -c on one line.', async (a, io, sh) => {
-  a = [...a];
+  // -rc is -r and -c
+  a = a.flatMap(x => (/^-[rc]{2,}$/.test(x) ? [...x.slice(1)].map(c => `-${c}`) : [x]));
   const raw = drop(a, '-r', '--raw-output'), compact = drop(a, '-c', '--compact-output');
   const files = words(a);
   if (!files.length) { io.err("usage: jq [-r -c] '<filter>' [file]   e.g.  cat data.json | jq '.items[0].name'\n"); return 2; }
@@ -478,8 +504,9 @@ function magic(h: Uint8Array, size: number): string {
   const txt = new TextDecoder().decode(h).trimStart();
   const kind = txt.startsWith('<?xml') ? 'XML document'
     : /^<(!doctype html|html)/i.test(txt) ? 'HTML document'
-    : txt.startsWith('#!') ? `script, ${txt.split('\n')[0].trim()},`
-    : (txt.startsWith('{') || txt.startsWith('[')) && parseJson(txt) ? 'JSON data' : '';
+    : txt.startsWith('#!') ? `script, ${txt.split('\n')[0].trim()}`
+    // a file longer than the bytes looked at is cut off in the middle, so there it only has to start as JSON does
+    : (txt.startsWith('{') || txt.startsWith('[')) && (parseJson(txt) || (size > n && /^[[{]\s*(["[{\]}]|-?\d|true\b|false\b|null\b)/.test(txt))) ? 'JSON data' : '';
   return (kind ? kind + ', ' : '') + (h.every(b => b < 128) ? 'ASCII text' : 'UTF-8 Unicode text') + crlf(h);
 }
 builtin('file', 'file name…', 'What a file is, from its first bytes: PDF document, PNG image, Zip archive, ASCII text…', async (a, io, sh) => {
@@ -489,7 +516,7 @@ builtin('file', 'file name…', 'What a file is, from its first bytes: PDF docum
   for (const f of files) {
     const p = sh.path(f);
     if (await sh.fs.isDir(p)) { io.out(`${f}: directory\n`); continue; }
-    let b = rawBytes(sh, p);
+    let b = await rawBytes(sh, p);
     if (!b) { const t = await sh.fs.read(p); b = t === null ? null : utf8(t); }
     if (!b) { io.out(`${f}: cannot open (No such file or directory)\n`); ex = 1; continue; }
     io.out(`${f}: ${magic(b.subarray(0, 600), b.length)}\n`);
