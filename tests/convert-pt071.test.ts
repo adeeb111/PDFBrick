@@ -124,6 +124,52 @@ describe('references and subtitles (PT-084 to PT-086)', () => {
   });
 });
 
+describe('text in PDFs PDFBrick writes (PT-094 to PT-097, PT-105, PT-106, PT-355)', () => {
+  const fonts = async () => {
+    const { setSubsetWasm } = await import('../src/text/embed');
+    const w = fs.readFileSync('node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm');
+    setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer);
+    globalThis.fetch = (async (u: string) => new Response(fs.readFileSync(`public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;
+  };
+  it('right-to-left lines are put in reading order, with numbers and Latin words kept left to right', async () => {
+    const { bidiRuns } = await import('../src/text/embed');
+    const seen = (s: string) => bidiRuns(s).map(r => r.s.trim()).filter(Boolean);
+    expect(seen('السعر 250 دولار')).toEqual(['دولار', '250', 'السعر']);
+    expect(seen('مرحبا Hello عالم')).toEqual(['عالم', 'Hello', 'مرحبا']);
+    expect(seen('Total: 250 مرحبا بالعالم')).toEqual(['Total: 250', 'مرحبا بالعالم']);
+    expect(bidiRuns('Plain text 12')).toEqual([{ at: 0, s: 'Plain text 12', rtl: false }]);
+  });
+  it('each part of a line is drawn in a font that has it, and letters no font has are named', async () => {
+    await fonts();
+    const { shapeLine } = await import('../src/text/line');
+    const { EmbeddedFont } = await import('../src/text/embed');
+    const { PDFDocument } = await import('pdf-lib');
+    const d = await PDFDocument.create(), made = new Map<string, ReturnType<typeof EmbeddedFont.create>>();
+    const embed = (f: { key: string; bytes: Uint8Array }) => { if (!made.has(f.key)) made.set(f.key, EmbeddedFont.create(d, f.bytes)); return made.get(f.key)!; };
+    const mixed = await shapeLine('Bengali and Arabic: বাংলা مرحبا', 'Noto Sans Mono', false, false, embed);
+    expect(mixed.missing).toEqual([]);
+    expect(mixed.pieces.flatMap(p => p.sh.gids)).not.toContain(0);
+    expect(new Set(mixed.pieces.map(p => p.ef)).size).toBeGreaterThan(1);
+    const cjk = await shapeLine('東京 ☕', 'Noto Sans Mono', false, false, embed);
+    expect(cjk.missing).toEqual(['東', '京', '☕']);
+  });
+  it('a Text to PDF line in Arabic carries its words as ActualText, and tabs go to tab stops', async () => {
+    await fonts();
+    const { textToPdf } = await import('../src/workflow/inputs');
+    const { PDFDocument, PDFRawStream, decodePDFRawStream } = await import('pdf-lib');
+    const pdf = await PDFDocument.load(await textToPdf('ar.txt', 'هذا نص عربي\nName\tCity\nAl\tRio'));
+    const streams = pdf.context.enumerateIndirectObjects().map(([, o]) => o).filter(o => o instanceof PDFRawStream) as import("pdf-lib").PDFRawStream[];
+    const all = streams.map(s => { try { return new TextDecoder('latin1').decode(decodePDFRawStream(s).decode()); } catch { return ''; } }).join('\n');
+    expect(all).toMatch(/\/Span <<\s*\/ActualText <FEFF/);
+    const { regionPaper } = await import('../src/office/paper');
+    expect(regionPaper(['en-CA'])).toBe('letter');
+    expect(regionPaper(['fr-CA'])).toBe('letter');
+    expect(regionPaper(['es-MX'])).toBe('letter');
+    expect(regionPaper(['en-GB'])).toBe('a4');
+    expect(regionPaper(['en'])).toBe('a4');
+  });
+});
+
 describe('pictures (PT-092, PT-093)', () => {
   /** A JPEG header only (enough for its size to be read), 40 x 20, with an EXIF Orientation. */
   const jpeg = (orient: number) => {

@@ -9,6 +9,8 @@ import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
 import { newSheet, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
+import { missingSentence } from '../text/line';
+import { paperSize } from './paper';
 import { backCrumb } from '../app/nav';
 import { readTable, csvSafe, type Table } from './delimited';
 import { friendly } from '../formats/open';
@@ -547,7 +549,12 @@ export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.repla
 export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }): Promise<Uint8Array> {
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
-  else book = [tableSheet(readTable(file.bytes, file.name), 'Sheet1')];
+  else {
+    book = [tableSheet(readTable(file.bytes, file.name), 'Sheet1')];
+    // a first row of names over the data is a header: it is repeated at the top of every page, as a frozen row is
+    const s = book[0], { rows, cols } = used(s), first = Array.from({ length: cols }, (_, c) => s.cells.get(key(0, c)) ?? '');
+    if (rows > 1 && first.some(v => v.trim()) && first.every(v => !v.trim() || typeof literal(v) === 'string')) s.freeze = true;
+  }
   const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text', fmt: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt });
   return sheetsToPdf(book, calc);
 }
@@ -557,8 +564,9 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
   for (const s of book) {
     const { rows, cols } = used(s); if (!rows) continue;
     const widths = Array.from({ length: cols }, (_, c) => (s.colW.get(c) ?? DEF_W) * 0.75), total = widths.reduce((a, b) => a + b, 0);
-    const land = total > 595 - 72;
-    const [PW, PH] = land ? [841.89, 595.28] : [595.28, 841.89], m = 36;
+    // on the paper of the person's region (Letter in the Americas, A4 elsewhere)
+    const [pw, ph] = paperSize(), land = total > pw - 72;
+    const [PW, PH] = land ? [ph, pw] : [pw, ph], m = 36;
     const k = Math.min(1, (PW - 2 * m) / total), rh = 18 * k, size = 9 * k;
     const perPage = Math.floor((PH - 2 * m - 20) / rh);
     const head = frozenRow(s) ? 1 : 0;
@@ -576,9 +584,14 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
           page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
           if (raw) {
             const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
-            const max = Math.floor((w - 4) / (size * 0.55)); if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
+            const max = Math.floor((w - 4) / (size * 0.55));
+            // a number is never cut (123456789012… would read as another number): it is drawn smaller to fit, and
+            // shown as #### when even that is too small, as spreadsheets do; text is cut with …
+            let cs = size;
+            if (txt.length > max && typeof v === 'number') { cs = size * Math.max(1, max) / txt.length; if (cs < size * 0.55) { txt = '#'.repeat(Math.max(1, max)); cs = size; } }
+            else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
             const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
-            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'start', bold: !!sty?.b });
+            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size: cs, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'start', bold: !!sty?.b });
           }
           x += w;
         }
@@ -594,7 +607,10 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
     const img = await doc.embedPng(png.src), [PW, PH] = [841.89, 595.28], k = Math.min((PW - 72) / ch.w, (PH - 72) / ch.h);
     doc.addPage([PW, PH]).drawImage(img, { x: (PW - ch.w * k) / 2, y: (PH - ch.h * k) / 2, width: ch.w * k, height: ch.h * k });
   }
-  if (!doc.getPageCount()) doc.addPage([595.28, 841.89]);
+  if (!doc.getPageCount()) doc.addPage(paperSize());
   await st.finish();
+  // letters no font here has (emoji, or Chinese with no Chinese font installed) are said, not silently boxed
+  const boxes = missingSentence([...st.missing]);
+  if (boxes) setTimeout(() => toast(boxes, 'bad'), 400);
   return doc.save();
 }
