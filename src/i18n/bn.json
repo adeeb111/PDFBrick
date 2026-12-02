@@ -5588,6 +5588,7 @@
   "Redacted": "রিড্যাক্ট করা হয়েছে",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও এটি বন্ধ করে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও {name} খোলে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
+  "the Undo button": "আনডু বোতাম",
   "Sheet{n}": "শিট{n}",
   "Series {n}": "সিরিজ {n}",
   "Column {n}": "কলাম {n}",

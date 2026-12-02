@@ -5955,6 +5955,7 @@
   "Redacted": "Censurado",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} tiene cambios en libros que aún no se guardaron en un archivo de proyecto.\n\nAceptar lo cierra de todos modos; esos cambios se pierden del proyecto (los archivos abiertos siguen abiertos).\nCancelar vuelve atrás, para que puedas guardar primero el proyecto.",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} tiene cambios en libros que aún no se guardaron en un archivo de proyecto.\n\nAceptar abre {name} de todos modos; esos cambios se pierden del proyecto (los archivos abiertos siguen abiertos).\nCancelar vuelve atrás, para que puedas guardar primero el proyecto.",
+  "the Undo button": "el botón Deshacer",
   "Sheet{n}": "Hoja{n}",
   "Series {n}": "Serie {n}",
   "Column {n}": "Columna {n}",

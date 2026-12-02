@@ -3931,6 +3931,7 @@
   "the PDF has no pages (it may be damaged).",
   "the PDF is damaged or cut short.",
   "the RAW sensor data itself (it is not developed here)",
+  "the Undo button",
   "the attachments themselves (listed by name: {names})",
   "the book is empty",
   "the camera's preview picture ({n} found inside, the largest shown)",

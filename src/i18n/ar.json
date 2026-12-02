@@ -7056,6 +7056,7 @@
   "Redacted": "حُجب",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "في {project} تغييرات على المصنفات لم تُحفظ في ملف مشروع بعد.\n\n«موافق» يغلقه على أي حال؛ تُفقد تلك التغييرات من المشروع (تبقى الملفات المفتوحة مفتوحة).\n«إلغاء» يعود، لتتمكن من حفظ المشروع أولاً.",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "في {project} تغييرات على المصنفات لم تُحفظ في ملف مشروع بعد.\n\n«موافق» يفتح {name} على أي حال؛ تُفقد تلك التغييرات من المشروع (تبقى الملفات المفتوحة مفتوحة).\n«إلغاء» يعود، لتتمكن من حفظ المشروع أولاً.",
+  "the Undo button": "زر التراجع",
   "Sheet{n}": "ورقة{n}",
   "Series {n}": "السلسلة {n}",
   "Column {n}": "العمود {n}",
