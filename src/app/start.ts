@@ -65,7 +65,7 @@ async function showTemplates(el: HTMLElement) {
   const back = () => { mountStart(el); el.querySelector<HTMLElement>('[data-tile="templates"]')?.focus(); };
   page.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-back]')) back(); });
   page.addEventListener('keydown', e => { if (e.key === 'Escape') back(); });
-  await (await import('../office/templates')).templateGallery(page, { title: 'Templates', lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>Home</span></button>` });
+  await (await import('../office/templates')).templateGallery(page, { title: 'Templates', lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>Back</span></button>` });
 }
 
 export function mountStart(el: HTMLElement) {
@@ -83,13 +83,14 @@ export function mountStart(el: HTMLElement) {
       ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<div class="stwrap"><button class="stile" data-tile="${t.id}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>${hintBtn(t.hint, t.label)}</div>`).join('')}
     </div>
     <section class="recent creading" aria-label="Continue reading" hidden></section>
-    <div class="start-links"><button class="lnk tpl-link" data-studios>Studios</button><button class="lnk tpl-link" data-library>Library</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
+    <div class="start-links"><button class="lnk tpl-link" data-studios>Studios</button><button class="lnk tpl-link" data-library>Library</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link" data-privacy>Privacy</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
     ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>
       ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
     <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>Drop files here to open them. Nothing leaves this PC.</span></div>
   </div></div>`;
 
   el.querySelector('[data-donate]')!.addEventListener('click', () => openDonate());
+  el.querySelector('[data-privacy]')!.addEventListener('click', () => void import('../onboard/privacy').then(m => m.showPrivacy()));
   el.querySelector('[data-studios]')!.addEventListener('click', () => void import('./studios').then(m => m.openStudios()));
   el.querySelector('[data-library]')!.addEventListener('click', () => void import('../reader/shelf').then(m => m.showLibrary()));
   void import('../reader/shelf').then(m => m.continueRow(el.querySelector<HTMLElement>('.creading')!));

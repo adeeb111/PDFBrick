@@ -1,0 +1,94 @@
+// A tool's own page on the website (pdfbrick.com/app/#tool=merge): the app itself stays out of sight. The page shows
+// the tool, one big button to pick the file, the tool's own questions, and at the end the result with a Download
+// button, like any web tool page. Tools that need the editor itself (sign, organize, mark up...) open it once the
+// file is chosen, because placing things on a page needs the page on screen.
+import { esc, readFiles, downloads } from './dom';
+import { state, controller } from './state';
+import type { ToolDef } from '../tools/types';
+
+/** Tools done by hand on the page: the editor opens for them. */
+const IN_EDITOR = new Set(['annotate', 'organize', 'sign', 'fill-form', 'make-fillable', 'form-studio', 'redact', 'add-picture', 'crop', 'compare', 'stamp', 'factory', 'workflow', 'screenshots', 'compare-forms', 'fill-many']);
+const DESKTOP_ONLY = new Set(['office-to-pdf', 'html-to-pdf']);
+
+const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>';
+const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>';
+const OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>';
+const size = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+export function openSolo(t: ToolDef, about: string, icon: string) {
+  document.body.classList.add('solo');
+  document.title = `${t.label} · PDFBrick`;
+  const page = document.createElement('div');
+  page.className = 'solopage';
+  document.body.append(page);
+  const many = t.id === 'merge', pdf = t.needsDocument;
+  const site = new URL('../', location.href).href;
+  const head = `<header class="sp-top"><a class="sp-mark" href="${site}"><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</a><a class="sp-all" href="${site}#tools">All tools</a></header>`;
+  const foot = `<p class="sp-safe"><span>${SHIELD} Done on your device. Your files are not uploaded. <button class="sp-link" data-how>How?</button></span></p>
+    <p class="sp-pc">Use it offline, without a browser: <a href="${site}#pc">PDFBrick for PC</a></p>`;
+
+  const pick = () => {
+    page.innerHTML = `${head}<main class="sp-main"><span class="sp-ic">${icon}</span><h1>${esc(t.label)}</h1>${about ? `<p class="sp-lede">${esc(about)}</p>` : ''}<p class="sp-learn"><button class="sp-link" data-learn>Learn how this tool works</button></p>
+      ${DESKTOP_ONLY.has(t.id) ? `<p class="sp-note">This one needs the PDFBrick Windows app, which uses Word or LibreOffice on your PC.</p><a class="sp-big" href="${site}#pc">Get PDFBrick for PC</a>`
+        : `<button class="sp-big" data-go>${pdf ? (many ? 'Select PDF files' : 'Select PDF file') : `Start ${esc(t.label)}`}</button>${pdf ? `<p class="sp-drop">${UP}<span>or drop ${many ? 'them' : 'it'} here</span></p>` : ''}`}
+      ${foot}</main>`;
+  };
+  const done = (name: string, bytes: Uint8Array | null, was?: number) => {
+    page.innerHTML = `${head}<main class="sp-main"><span class="sp-ic sp-ok">${OK}</span><h1>Done</h1>
+      ${bytes ? `<p class="sp-lede">${esc(name)} · ${size(bytes.length)}${was ? ` <span class="sp-was">(was ${size(was)})</span>` : ''}</p>
+      ${was ? `<div class="sp-bars" aria-hidden="true"><i style="width:100%"></i><i class="now" style="width:${Math.max(2, Math.min(100, bytes.length / was * 100)).toFixed(0)}%"></i></div>` : ''}
+      <button class="sp-big" data-save>Download</button>` : '<p class="sp-lede">Your file is in your Downloads.</p>'}
+      <div class="sp-row"><button class="sp-btn" data-again>Another file</button>${bytes ? '<button class="sp-btn" data-editor>Keep working on it</button>' : ''}<a class="sp-btn" href="${site}#tools">All tools</a></div>
+      ${foot}</main>`;
+  };
+
+  const leave = () => { page.remove(); document.body.classList.remove('solo'); document.title = 'PDFBrick'; };
+  const clear = () => { for (const d of controller.list()) controller.close(d.id); state.activeDoc = null; };
+  let result: { name: string; bytes: Uint8Array } | null = null;
+
+  const run = async (files?: { name: string; bytes: Uint8Array }[]) => {
+    const A = await import('./actions');
+    if (pdf) {
+      files = files ?? await (await import('./dom')).pickPdfs(many);
+      files = files.filter(f => /\.pdf$/i.test(f.name));
+      if (!files.length) return;
+      clear();
+      await A.openFiles([files[0]]);
+      if (!state.activeDoc) return;
+    }
+    // a tool worked by hand on the page: the editor is the tool page from here
+    if (IN_EDITOR.has(t.id)) { leave(); await A.runTool(t.id); return; }
+    const id = state.activeDoc, before = id ? controller.current(id).id : -1, docs = controller.list().length, saved = downloads, size0 = files?.reduce((n, f) => n + f.bytes.length, 0);
+    if (many && files && files.length > 1) {
+      const { merge } = await import('../core/ops');
+      await controller.apply(id!, merge(files.slice(1)));
+    } else await A.runTool(t.id);
+    const now = state.activeDoc;
+    const changed = now && (now !== id || controller.current(now).id !== before || controller.list().length > docs);
+    if (changed && now) {
+      const d = controller.get(now), name = /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`;
+      result = { name, bytes: controller.current(now).bytes };
+      done(name, result.bytes, t.id === 'compress' ? size0 : undefined);
+    } else if (downloads > saved) done('', null);
+    /* nothing happened (the tool was cancelled): the page stays as it is */
+  };
+
+  page.addEventListener('click', e => {
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-go]')) { void run(); return; }
+    if (el.closest('[data-how]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
+    if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(t.id)); return; }
+    if (el.closest('[data-save]') && result) { void import('./dom').then(m => m.download(result!.name, result!.bytes)); return; }
+    if (el.closest('[data-again]')) { clear(); result = null; pick(); return; }
+    if (el.closest('[data-editor]')) { leave(); return; }
+    /* the app stops links inside documents from leaving it; this page's own links go where they say */
+    const a = el.closest<HTMLAnchorElement>('a[href]');
+    if (a) { e.stopPropagation(); location.href = a.href; }
+  }, true);
+  if (pdf) {
+    page.addEventListener('dragover', e => { e.preventDefault(); page.classList.add('over'); });
+    page.addEventListener('dragleave', e => { if (e.target === page) page.classList.remove('over'); });
+    page.addEventListener('drop', async e => { e.preventDefault(); page.classList.remove('over'); if (!result) await run(await readFiles([...(e.dataTransfer?.files ?? [])])); });
+  }
+  pick();
+}

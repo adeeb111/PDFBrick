@@ -1,0 +1,286 @@
+// PDFBrick on a phone: its own screens, not the PC window made smaller. A phone gets a home screen (open a PDF,
+// what is open now, the everyday tools, make something new) and a viewer where the PDF fills the screen with five
+// actions along the bottom. Everything underneath (opening, the tools, saving) is the same code the PC app runs.
+// The deeper parts (Draw, Write, Sheets, Slides, Story, Scan) keep their own phone layouts; this layer steps aside
+// while one of them is open and comes back when it closes.
+import { state, controller, renderer, onRefresh } from '../app/state';
+import { esc } from '../app/dom';
+import { icons } from '../ui/icons';
+import { toolIcon } from '../ui/tool-icons';
+import { toolById } from '../tools/registry';
+import { lead } from '../ui/rows';
+import { drawings } from '../draw/store';
+import { flowFrame } from '../office/flow';
+import { refresh } from '../app/state';
+
+/** The phone screens are used on a narrow screen in the browser, unless someone chose the PC version in this tab. */
+export const wantsMobile = () => !('__TAURI_INTERNALS__' in window) && matchMedia('(max-width: 720px)').matches
+  && (() => { try { return sessionStorage.getItem('pdfbrick.pcview') !== '1'; } catch { return true; } })();
+
+const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  back: svg('<path d="m15 18-6-6 6-6"/>'),
+  more: svg('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
+  open: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14l3-3 3 3"/>'),
+  sign: svg('<path d="M3 18c3-1 4-6 6-6s0 5 2 5 3-3 4-3 1 2 2 2"/><path d="m14 4 5 5-6 6h-5v-5z"/>'),
+  mark: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>'),
+  pages: svg('<rect x="4" y="3" width="7" height="9" rx="1"/><rect x="13" y="3" width="7" height="9" rx="1"/><rect x="4" y="14" width="7" height="7" rx="1"/><rect x="13" y="14" width="7" height="7" rx="1"/>'),
+  tools: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
+  save: svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
+  share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v8h14v-8"/>'),
+  pc: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>'),
+  close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
+  rotate: svg('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  up: svg('<path d="m6 15 6-6 6 6"/>'), down: svg('<path d="m6 9 6 6 6-6"/>'),
+  eye: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  doc: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>'),
+};
+
+/** Make something new: each opens that part's own phone layout. */
+const MAKE: [id: string, label: string, icon: string][] = [
+  ['scan', 'Scan', svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>')],
+  ['draw', 'Draw', I.mark],
+  ['write', 'Write', svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>')],
+  ['sheets', 'Sheets', svg('<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 10h16M4 15h16M10 4v16"/>')],
+  ['slides', 'Slides', svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>')],
+];
+
+/** The everyday tools on the home screen: each opens its own one-file page. */
+const EVERYDAY = ['merge', 'split', 'compress', 'pdf-to-word', 'images-to-pdf', 'pdf-to-images', 'rotate', 'ocr', 'protect', 'unlock', 'page-numbers', 'watermark'];
+
+/** Tools in the viewer's Tools sheet: each runs on the PDF on screen and asks its questions in a sheet. */
+const ON_THIS = ['compress', 'rotate', 'ocr', 'protect', 'unlock', 'page-numbers', 'watermark', 'remove-pages', 'extract-pages', 'split', 'merge', 'pdf-to-word', 'pdf-to-images', 'remove-blank', 'reverse'];
+
+let root: HTMLElement;
+let shownRev = '';
+
+export function mountMobile() {
+  document.body.classList.add('mobile');
+  document.querySelector('.welcome')?.remove();
+  try { localStorage.setItem('pdfbrick.welcomed', '1'); } catch { /* not fatal */ }
+  root = document.createElement('div');
+  root.className = 'mob';
+  document.body.append(root);
+  root.addEventListener('click', onClick);
+  onRefresh(() => sync());
+  controller.on(() => queueMicrotask(sync));
+  // the parts with their own screens are added to and removed from the page: this layer follows them
+  new MutationObserver(() => sync()).observe(document.body, { childList: true });
+  sync();
+}
+
+/** Which screen shows: away while another part is open, else the viewer for an open PDF, else home. */
+function sync() {
+  const other = document.body.classList.contains('solo') || !!document.querySelector('.sheetapp, .storyapp, .scanapp, .studio, .redact')
+    || state.workspace !== 'home';
+  root.hidden = other;
+  if (other) return;
+  const id = state.activeDoc, open = id && !state.atStart && controller.list().some(d => d.id === id);
+  if (open) showViewer(id!); else showHome();
+}
+
+function showHome() {
+  if (root.dataset.screen === 'home' && root.dataset.docs === String(controller.list().length)) return;
+  root.dataset.screen = 'home'; root.dataset.docs = String(controller.list().length); shownRev = '';
+  const docs = controller.list();
+  const tile = (id: string) => { const t = toolById(id); return t ? `<a class="mb-tool press" href="#tool=${t.id}"><span class="mb-ti">${toolIcon(t.icon)}</span><span>${esc(short(t.label))}</span></a>` : ''; };
+  root.innerHTML = `<header class="mb-top"><span class="mb-brand">${icons.logo}<b>PDFBrick</b></span><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></header>
+    <main class="mb-home">
+      <button class="mb-open press" data-m="open">${I.open}<span><b>Open a PDF</b><small>It stays on this phone</small></span></button>
+      ${docs.length ? `<h2>Open now</h2><div class="mb-list">${docs.map(d => `<button class="mb-doc press" data-doc="${d.id}">${isWritten(d.id) ? MAKE[2][2] : I.doc}<span><b>${esc(d.name)}</b><small>${d.revisions[d.cursor].pageCount} page${d.revisions[d.cursor].pageCount === 1 ? '' : 's'}</small></span></button>`).join('')}</div>` : ''}
+      <h2>Make</h2><div class="mb-make">${MAKE.map(([id, l, ic]) => `<button class="mb-mk press" data-make="${id}">${ic}<span>${l}</span></button>`).join('')}</div>
+      <h2>Tools</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}</div>
+      <a class="mb-all" href="../#tools">All tools</a>
+    </main>`;
+}
+
+/** A document made in Write (a flowing page), which opens in Write again rather than as a PDF. */
+const isWritten = (id: string) => { try { return !!flowFrame(drawings.page(id, 0)); } catch { return false; } };
+
+/** Tool names made short enough for a phone grid ("Merge PDF" → "Merge"). */
+const short = (l: string) => l.replace(/^(Merge|Split|Compress) PDF$/, '$1').replace(/^Make searchable \(OCR\)$/, 'Make searchable').replace(/^Add /, '').replace(/^(\w)/, c => c.toUpperCase());
+
+function showViewer(id: string) {
+  const d = controller.get(id), rev = d.revisions[d.cursor], key = `${id}@${rev.id}`;
+  if (root.dataset.screen === 'viewer' && shownRev === key) return;
+  const keepTop = root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
+  root.dataset.screen = 'viewer'; root.dataset.viewing = id; shownRev = key;
+  const bar = (k: string, ic: string, l: string) => `<button class="mb-act press" data-m="${k}">${ic}<span>${l}</span></button>`;
+  root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="Home">${I.back}</button><b class="mb-name">${esc(d.name)}</b>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="Undo: ${esc(rev.label)}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="Share">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></header>
+    <main class="mb-pages" aria-label="Pages">${Array.from({ length: rev.pageCount }, (_, i) => `<div class="mb-page" data-i="${i}"><img alt="Page ${i + 1}"></div>`).join('')}</main>
+    <span class="mb-count" aria-live="polite">1 / ${rev.pageCount}</span>
+    <nav class="mb-bar">${bar('sign', I.sign, 'Sign')}${bar('mark', I.mark, 'Mark')}${bar('pages', I.pages, 'Pages')}${bar('tools', I.tools, 'Tools')}${bar('save', I.save, 'Save')}</nav>`;
+  void renderPages(id, rev.id, rev.bytes, keepTop);
+}
+
+async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop: number) {
+  const l = await renderer.sync(id, revId, bytes);
+  const list = root.querySelector<HTMLElement>('.mb-pages'); if (!list || shownRev !== `${id}@${revId}`) return;
+  const width = list.clientWidth - 24;
+  // each page is sized before its picture arrives, so the list does not jump while it fills in
+  for (const box of list.querySelectorAll<HTMLElement>('.mb-page')) {
+    const p = l.doc.pages[+box.dataset.i!].size; box.style.aspectRatio = `${p.width} / ${p.height}`;
+  }
+  list.scrollTop = keepTop;
+  const scale = (i: number) => width * Math.min(2, devicePixelRatio || 1) / l.doc.pages[i].size.width;
+  const seen = new IntersectionObserver(es => {
+    for (const e of es) {
+      if (!e.isIntersecting) continue;
+      const box = e.target as HTMLElement, i = +box.dataset.i!; seen.unobserve(box);
+      void renderer.page(id, i, scale(i)).then(u => { if (shownRev === `${id}@${revId}`) box.querySelector('img')!.src = u; }).catch(() => {});
+    }
+  }, { root: list, rootMargin: '100% 0px' });
+  list.querySelectorAll('.mb-page').forEach(b => seen.observe(b));
+  const count = root.querySelector('.mb-count')!;
+  list.addEventListener('scroll', () => {
+    const mid = list.scrollTop + list.clientHeight / 2;
+    const at = [...list.querySelectorAll<HTMLElement>('.mb-page')].findIndex(b => b.offsetTop + b.offsetHeight > mid);
+    state.currentPage = Math.max(0, at);
+    count.textContent = `${state.currentPage + 1} / ${l.doc.pages.length}`;
+  }, { passive: true });
+}
+
+/** A sheet that slides up from the bottom, closed by a tap outside it or the back of a choice. */
+export function sheet(title: string, body: string, wire: (s: HTMLElement, close: () => void) => void) {
+  const wrap = document.createElement('div');
+  wrap.className = 'mb-sheetwrap';
+  wrap.innerHTML = `<div class="mb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mb-grip" aria-hidden="true"></div><h2>${esc(title)}</h2>${body}</div>`;
+  document.body.append(wrap);
+  const close = () => wrap.remove();
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  wire(wrap.querySelector('.mb-sheet')!, close);
+}
+
+const choice = (k: string, ic: string, label: string, hint = '') => `<button class="mb-row press" data-k="${k}">${ic}<span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`;
+
+async function onClick(e: MouseEvent) {
+  const t = e.target as Element;
+  const doc = t.closest<HTMLElement>('[data-doc]')?.dataset.doc;
+  if (doc) {
+    if (isWritten(doc)) { state.activeDoc = doc; state.atStart = false; state.currentPage = 0; state.workspace = 'edit'; refresh('chrome', 'doc', 'workspace', 'status'); return; }
+    (await import('../app/actions')).switchDoc(doc); return;
+  }
+  const make = t.closest<HTMLElement>('[data-make]')?.dataset.make;
+  if (make) { await (await import('../app/start')).runTile(make); return; }
+  const m = t.closest<HTMLElement>('[data-m]')?.dataset.m;
+  if (!m) return;
+  const a = await import('../app/actions');
+  if (m === 'open') await a.openFiles();
+  else if (m === 'home') document.querySelector<HTMLElement>('.hometab')?.click();
+  else if (m === 'sign') signSheet();
+  else if (m === 'mark') (await import('./pageedit')).openPageEdit('mark');
+  else if (m === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
+  else if (m === 'share') await share();
+  else if (m === 'save') saveSheet();
+  else if (m === 'pages') pagesSheet();
+  else if (m === 'tools') toolsSheet();
+  else if (m === 'menu') menuSheet();
+}
+
+async function share() {
+  const s = await import('../app/sign');
+  if (s.canShareFiles()) await s.shareActive(); else await (await import('../app/actions')).saveActive();
+}
+
+function saveSheet() {
+  sheet('Save', choice('pdf', I.save, 'Download the PDF', 'To this phone\'s Downloads') + choice('share', I.share, 'Share', 'Mail, messages, Files, Drive'), (s, close) => s.addEventListener('click', async e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
+    if (k === 'pdf') await (await import('../app/actions')).saveActive(); else await share();
+  }));
+}
+
+function toolsSheet() {
+  const rows = ON_THIS.map(id => toolById(id)).filter(Boolean).map(t => `<button class="mb-row press" data-k="${t!.id}">${toolIcon(t!.icon)}<span><b>${esc(t!.label)}</b></span></button>`).join('');
+  sheet('Tools for this PDF', `<div class="mb-scroll">${rows}</div>`, (s, close) => s.addEventListener('click', async e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
+    await (await import('../app/actions')).runTool(k);
+  }));
+}
+
+/** Pages: tap pages to pick them, then turn, move or remove them; one picked page can also be shown. */
+function pagesSheet() {
+  const id = state.activeDoc; if (!id) return;
+  let picked = new Set<number>();
+  sheet('Pages', `<p class="mb-note">Tap pages to pick them.</p><div class="mb-thumbs"></div><div class="mb-pgacts">
+      <button class="press" data-k="show">${I.eye}<span>Show</span></button><button class="press" data-k="rotate">${I.rotate}<span>Turn</span></button>
+      <button class="press" data-k="up">${I.up}<span>Earlier</span></button><button class="press" data-k="down">${I.down}<span>Later</span></button>
+      <button class="press" data-k="delete">${I.trash}<span>Remove</span></button></div>`, (s, close) => {
+    const grid = s.querySelector<HTMLElement>('.mb-thumbs')!;
+    const acts = () => {
+      const n = controller.current(id).pageCount;
+      s.querySelector<HTMLButtonElement>('[data-k="show"]')!.disabled = picked.size !== 1;
+      s.querySelectorAll<HTMLButtonElement>('.mb-pgacts [data-k]:not([data-k="show"])').forEach(b => { b.disabled = !picked.size; });
+      s.querySelector<HTMLButtonElement>('[data-k="delete"]')!.disabled = !picked.size || picked.size >= n;
+      s.querySelector('.mb-note')!.textContent = picked.size ? `${picked.size} picked` : 'Tap pages to pick them.';
+    };
+    const fill = async () => {
+      const rev = controller.current(id), l = await renderer.sync(id, rev.id, rev.bytes);
+      grid.innerHTML = Array.from({ length: rev.pageCount }, (_, i) => `<button class="mb-thumb press" data-p="${i}" aria-pressed="${picked.has(i)}"><img alt="Page ${i + 1}"><span>${i + 1}</span></button>`).join('');
+      grid.querySelectorAll<HTMLElement>('.mb-thumb').forEach(b => {
+        const i = +b.dataset.p!; void renderer.page(id, i, 200 / l.doc.pages[i].size.width).then(u => { b.querySelector('img')!.src = u; }).catch(() => {});
+      });
+      acts();
+    };
+    s.addEventListener('click', async e => {
+      const t = e.target as Element, p = t.closest<HTMLElement>('[data-p]')?.dataset.p;
+      if (p != null) { const i = +p; if (picked.has(i)) picked.delete(i); else picked.add(i); t.closest('[data-p]')!.setAttribute('aria-pressed', String(picked.has(i))); acts(); return; }
+      const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
+      const ops = await import('../core/ops'), list = [...picked].sort((a, b) => a - b), n = controller.current(id).pageCount;
+      if (k === 'show') { close(); root.querySelector<HTMLElement>(`.mb-page[data-i="${list[0]}"]`)?.scrollIntoView({ block: 'start' }); return; }
+      if (k === 'rotate') await controller.apply(id, ops.rotate(list, 90));
+      if (k === 'delete') { await controller.apply(id, ops.deletePages(list)); picked = new Set(); }
+      if (k === 'up' || k === 'down') {
+        // the picked pages move one place together, keeping their order
+        const order = Array.from({ length: n }, (_, i) => i), step = k === 'up' ? -1 : 1;
+        const seq = k === 'up' ? list : [...list].reverse();
+        for (const i of seq) { const at = order.indexOf(i), to = at + step; if (to < 0 || to >= n || picked.has(order[to])) continue; [order[at], order[to]] = [order[to], order[at]]; }
+        await controller.apply(id, ops.reorder(order, 'Moved pages'));
+        picked = new Set(list.map(i => order.indexOf(i)));
+      }
+      await fill();
+    });
+    void fill();
+  });
+}
+
+/** Sign: draw with a finger (or reuse the saved signature), then place it on the page. */
+async function signSheet() {
+  const { KEY, trimmed } = await import('../app/sign');
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') as { src: string; w: number; h: number } | null; } catch { return null; } })();
+  sheet('Sign', `${saved ? `<button class="mb-row press" data-k="saved"><img class="mb-sigprev" src="${saved.src}" alt="Your saved signature"><span><b>Use my signature</b><small>Saved on this phone</small></span></button><h3 class="mb-sub">Or sign again</h3>` : ''}
+    <canvas class="mb-pad" width="1000" height="420" aria-label="Sign here with your finger"></canvas>
+    <label class="mb-keep"><input type="checkbox" data-keepsig checked> Keep it on this phone for next time</label>
+    <div class="mb-btns"><button class="secondary press" data-k="clear">Clear</button><button class="primary press" data-k="place">Place on page</button></div>`, (s, close) => {
+    const c = s.querySelector('canvas')!, g = c.getContext('2d')!;
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#1B2A6B'; g.lineWidth = 6;
+    let last: { x: number; y: number } | null = null;
+    const at = (e: PointerEvent) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height }; };
+    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); last = at(e); });
+    c.addEventListener('pointermove', e => { if (!last) return; const p = at(e); g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke(); last = p; });
+    c.addEventListener('pointerup', () => { last = null; });
+    s.addEventListener('click', async e => {
+      const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
+      if (k === 'clear') { g.clearRect(0, 0, c.width, c.height); return; }
+      let sig = k === 'saved' ? saved : null;
+      if (k === 'place') {
+        sig = trimmed(c);
+        if (!sig) { (await import('../app/dom')).toast('Sign in the box first.'); return; }
+        if (s.querySelector<HTMLInputElement>('[data-keepsig]')!.checked) try { localStorage.setItem(KEY, JSON.stringify(sig)); } catch { /* not fatal */ }
+      }
+      if (!sig) return;
+      close(); (await import('./pageedit')).openPageEdit('sign', sig);
+    });
+  });
+}
+
+function menuSheet() {
+  const viewing = root.dataset.screen === 'viewer';
+  sheet('More', (viewing ? choice('close', I.close, 'Close this PDF') : '') + choice('install', I.save, 'Save as an app', 'On your home screen, works offline') + choice('pc', I.pc, 'PC version', 'Every tool and studio, made for a big screen') + `<a class="mb-row press" href="../privacy.html">${lead('shield')}<span><b>Your files stay on this phone</b><small>How PDFBrick handles them</small></span></a>`, (s, close) => s.addEventListener('click', async e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
+    if (k === 'close' && state.activeDoc) await (await import('../app/actions')).closeDoc(state.activeDoc);
+    if (k === 'install') (await import('./install')).showInstall();
+    if (k === 'pc') { try { sessionStorage.setItem('pdfbrick.pcview', '1'); } catch { /* not fatal */ } location.reload(); }
+  }));
+}

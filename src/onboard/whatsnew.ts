@@ -28,6 +28,8 @@ export const NEWS: Record<string, Item[]> = {
 const KEY = 'pdfbrick.seenVersion';
 /** On start: the notes for this version, once, if this is an update. */
 export function maybeShowNews() {
+  // the list is about the PC app's parts; the phone screens do not interrupt with it
+  if (document.body.classList.contains('mobile')) return;
   let seen: string | null = null;
   try { seen = localStorage.getItem(KEY); localStorage.setItem(KEY, __APP_VERSION__); } catch { return; }
   const { welcomed } = { welcomed: () => { try { return localStorage.getItem('pdfbrick.welcomed') === '1'; } catch { return false; } } };
