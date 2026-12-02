@@ -74,7 +74,11 @@ describe('Second wave of page tools', () => {
   it('divides spreads, stacks pages and tiles a poster', async () => {
     expect(await sizes(await divide(await doc(2, [842, 595]), 2, 1))).toEqual([[421, 595], [421, 595], [421, 595], [421, 595]]);
     expect(await sizes(await combineToOne(await doc(3)))).toEqual([[612, 792 * 3 + 24]]);
-    await expect(combineToOne(await doc(30))).rejects.toThrow(/at most 508 cm/);
+    /* 30 pages are shrunk to fit the 508 cm a page can be; 200 would be too small to read */
+    let k = 1;
+    expect((await sizes(await combineToOne(await doc(30), 12, s => { k = s; })))[0][1]).toBeLessThanOrEqual(14400);
+    expect(k).toBeLessThan(1);
+    await expect(combineToOne(await doc(200))).rejects.toThrow(/at most 508 cm/);
     const p = await sizes(await poster(await doc(1), 0, 'a4', 2));
     expect(p.length).toBe(4); /* 2 across, 2 down for a Letter page on A4 */
   });
