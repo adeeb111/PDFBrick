@@ -199,6 +199,7 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
     get(t, k) { const v = Reflect.get(t, k); return typeof v === 'function' ? (...a: unknown[]) => { if (gate.over) throw new Over(); return (v as (...a: unknown[]) => unknown).apply(t, a); } : v; },
   }));
   return shut({
+    unattended: true,
     controller: shut(controller), renderer: shut(renderer), docId, selection: [], currentPage: 0,
     docName: () => (docId ? controller.get(docId).name : 'document.pdf'),
     async form(_title, fields) {

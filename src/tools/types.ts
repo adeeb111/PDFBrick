@@ -29,6 +29,8 @@ export interface ToolContext {
   openAsNew(name: string, bytes: Uint8Array): Promise<void>;
   download(name: string, bytes: Uint8Array, type?: string): void;
   toast(message: string, kind?: 'ok' | 'bad'): void;
+  /** Run from the command line (no window): hints name settings as flags. */
+  unattended?: boolean;
   /** Asks for a tool's options; null when cancelled. */
   form(title: string, fields: Field[], ok?: string, intro?: string): Promise<FormValues | null>;
   /** Any files (images, Office documents…). */

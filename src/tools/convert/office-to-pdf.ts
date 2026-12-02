@@ -61,25 +61,72 @@ export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
  * ./Object 1) and not a hyperlink in the text (text:a, draw:a) is changed. The mimetype entry stays first and
  * uncompressed. A file that is not a readable package is returned as it was.
  */
+/**
+ * Every link attribute (an href under any prefix, and xml:base) in an XML part whose address is not `inside` the
+ * package is changed to "removed-link"; text:a and draw:a hyperlinks stay. A single pass over the text, so a crafted
+ * part cannot make it slow; a quoted value may hold ">" (allowed in XML), and each attribute is read whole, name then
+ * value, so an href written inside another value is never mistaken for one (round 1 and 2, CODE-1/3/4).
+ */
+export function cleanLinks(xml: string, inside: (v: string) => boolean): string {
+  let out = '', i = 0;
+  const n = xml.length, space = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\r';
+  while (i < n) {
+    const lt = xml.indexOf('<', i);
+    if (lt < 0) { out += xml.slice(i); break; }
+    out += xml.slice(i, lt);
+    const c = xml[lt + 1];
+    /* comments, processing instructions, CDATA and end tags are copied as they are */
+    if (c === undefined || c === '/' || c === '!' || c === '?') {
+      const end = c === '!' && xml.startsWith('<!--', lt) ? xml.indexOf('-->', lt + 4) + 2 : c === '!' && xml.startsWith('<![CDATA[', lt) ? xml.indexOf(']]>', lt + 9) + 2 : xml.indexOf('>', lt + 1);
+      const to = end < lt ? n : end + 1;
+      out += xml.slice(lt, to); i = to; continue;
+    }
+    let j = lt + 1;
+    while (j < n && !space(xml[j]) && xml[j] !== '>' && xml[j] !== '/') j++;
+    const el = xml.slice(lt + 1, j), keep = /^(text|draw):a$/.test(el);
+    out += xml.slice(lt, j);
+    /* attributes, to the ">" outside quotes */
+    while (j < n && xml[j] !== '>') {
+      if (space(xml[j]) || xml[j] === '/') { out += xml[j++]; continue; }
+      const ns = j;
+      while (j < n && !space(xml[j]) && xml[j] !== '=' && xml[j] !== '>' && xml[j] !== '/') j++;
+      const name = xml.slice(ns, j);
+      let k = j;
+      while (k < n && space(xml[k])) k++;
+      if (xml[k] !== '=') { out += xml.slice(ns, k); j = k; continue; }
+      k++;
+      while (k < n && space(xml[k])) k++;
+      const q = xml[k];
+      if (q !== '"' && q !== "'") { out += xml.slice(ns, k); j = k; continue; }
+      const close = xml.indexOf(q, k + 1), ve = close < 0 ? n : close;
+      const value = xml.slice(k + 1, ve);
+      const link = /(^|:)href$/i.test(name) || /^xml:base$/i.test(name);
+      out += link && !keep && !inside(value) ? `${name}="removed-link"` : xml.slice(ns, Math.min(n, ve + 1));
+      j = Math.min(n, ve + 1);
+    }
+    if (j < n) out += '>';
+    i = j + 1;
+  }
+  return out;
+}
+
 export async function offlineOdf(bytes: Uint8Array): Promise<Uint8Array> {
   const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
   let files: Record<string, Uint8Array>;
   try { files = unzipSync(bytes); } catch { return bytes; }
   /* an address with a scheme (http:, file:, vnd.sun.star.script:), a path from the root or a share, or one that leaves
-     the package (../); written with character references too */
-  const inside = (v: string) => !/^\s*([a-z][a-z0-9+.-]*:|[\\/]|\.\.)/i.test(v.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => { const c = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : parseInt(n, 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }).replace(/&amp;/gi, '&'));
+     the package (../); written with character references too, and with tabs or line ends inside, which address
+     readers drop (round 2, CODE-3) */
+  const inside = (v: string) => !/^\s*([a-z][a-z0-9+.-]*:|[\\/]|\.\.)/i.test(v.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => { const c = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : parseInt(n, 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }).replace(/&amp;/gi, '&').replace(/[\u0000-\u001f\u007f]/g, ''));
   let changed = false;
   for (const [path, data] of Object.entries(files)) {
     if (!/\.xml$/i.test(path)) continue;
+    /* a part not in UTF-8 (UTF-16 has a byte-order mark or zero bytes) or one with a DTD (entities can spell a link
+       this does not see) is not converted at all: ODF never needs either (round 2, CODE-3) */
+    if ((data[0] === 0xfe && data[1] === 0xff) || (data[0] === 0xff && data[1] === 0xfe) || data.subarray(0, 64).includes(0)) throw new Error(t('it has a part this cannot check for outside links, so it was not converted'));
     const xml = strFromU8(data);
-    /* a quoted attribute value may hold ">" (allowed in XML), so a tag runs to the first ">" outside quotes, and each
-       attribute is read whole, name then value, so an href written inside another value is never mistaken for one */
-    const out = xml.replace(/<([\w.-]+:[\w.-]+|[\w.-]+)(\s(?:[^"'>]|"[^"]*"|'[^']*')*)>/g, (tag, el: string, attrs: string) => {
-      if (/^(text|draw):a$/.test(el)) return tag;
-      const a2 = attrs.replace(/(\s+)([^\s=/>]+)(\s*=\s*)("[^"]*"|'[^']*')/g, (m, sp: string, name: string, eq: string, v: string) =>
-        (/^(?:[\w.-]+:)?href$/i.test(name) && !inside(v.slice(1, -1)) ? `${sp}${name}${eq}"removed-link"` : m));
-      return a2 === attrs ? tag : `<${el}${a2}>`;
-    });
+    if (/<!(DOCTYPE|ENTITY)/i.test(xml)) throw new Error(t('it has a part this cannot check for outside links, so it was not converted'));
+    const out = cleanLinks(xml, inside);
     if (out !== xml) { files[path] = strToU8(out); changed = true; }
   }
   if (!changed) return bytes;

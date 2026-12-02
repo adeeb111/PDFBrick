@@ -13,7 +13,7 @@ describe('merge with bad files', () => {
     await expect(merge([fx('10-truncated.pdf')]).run(base)).rejects.toThrow(/could not be read, so nothing was merged/);
   });
   it('a password-protected file says it has a password', async () => {
-    await expect(merge([fx('08-password-open-qa1234.pdf')]).run(base)).rejects.toThrow(/has a password/);
+    await expect(merge([fx('08-password-open-qa1234.pdf')]).run(base)).rejects.toThrow(/is protected/);
   });
   it('a whole file still merges', async () => {
     const out = await merge([fx('01-multipage-bookmarks-links.pdf')]).run(base);

@@ -25,8 +25,9 @@ let ROWS = 1000, COLS = 52;
 let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
 /** The open sheet windows, each with whether it has changes not saved or kept: closing PDFBrick asks about them. */
 const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean }>();
-/** Names of the sheet windows open now with unsaved changes. */
+/* the window title's unsaved dot asks by window, not by name (two sheets can share a name) */
 studioUnsaved.of = (inside: Element) => [...openWindows].some(w => w.el.contains(inside) && w.dirty());
+/** Names of the sheet windows open now with unsaved changes. */
 export const unsavedSheets = () => [...openWindows].filter(w => w.el.isConnected && w.dirty()).map(w => w.name());
 unsavedElsewhere.add(unsavedSheets);
 
