@@ -141,6 +141,6 @@ describe('checks and messages (PT-326, PT-427, PT-430, PT-431)', () => {
   });
   it('renderer errors are said in plain words', () => {
     expect(whyNotOpened(new Error('Task rejected: {"code":4,"message":"FPDF_LoadMemDocument failed"}')).password).toBe(true);
-    expect(whyNotOpened(new Error('Task rejected: {"code":3,"message":"FPDF_LoadMemDocument failed"}')).text).toMatch(/too damaged/);
+    expect(whyNotOpened(new Error('Task rejected: {"code":3,"message":"FPDF_LoadMemDocument failed"}')).why).toMatch(/too damaged/);
   });
 });
