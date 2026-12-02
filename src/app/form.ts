@@ -15,6 +15,10 @@ export type Field =
 export type FormValues = Record<string, string | number | boolean>;
 
 /** Shows a form; resolves to the values, or null when cancelled. */
+/** The tool whose questions are on screen: its form shows "How it works" (set by runTool while a tool runs). */
+let formTool = '';
+export function setFormTool(id: string) { formTool = id; }
+
 export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''): Promise<FormValues | null> {
   return new Promise(resolve => {
     const wrap = document.createElement('div');
@@ -34,7 +38,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     };
     wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(intro)}</p>` : ''}
       ${fields.map(row).join('')}
-      <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">${esc(ok)}</button></div></form>`;
+      <div class="row">${formTool ? `<button type="button" class="linkbtn learnlink" data-learn="${esc(formTool)}">How it works</button><span class="grow"></span>` : ''}<button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">${esc(ok)}</button></div></form>`;
     document.body.append(wrap);
     const form = $<HTMLFormElement>('form', wrap)!;
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
@@ -57,6 +61,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     });
     form.addEventListener('input', e => (e.target as HTMLInputElement).setCustomValidity?.(''));
     $('[data-x]', wrap)!.addEventListener('click', () => done(null));
+    wrap.querySelector<HTMLElement>('[data-learn]')?.addEventListener('click', e => { const id = (e.currentTarget as HTMLElement).dataset.learn!; void import('../onboard/learn-tool').then(m => m.showLearn(id)); });
     wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); });
   });
 }

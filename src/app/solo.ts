@@ -28,7 +28,7 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
     <p class="sp-pc">Use it offline, without a browser: <a href="${site}#pc">PDFBrick for PC</a></p>`;
 
   const pick = () => {
-    page.innerHTML = `${head}<main class="sp-main"><span class="sp-ic">${icon}</span><h1>${esc(t.label)}</h1>${about ? `<p class="sp-lede">${esc(about)}</p>` : ''}
+    page.innerHTML = `${head}<main class="sp-main"><span class="sp-ic">${icon}</span><h1>${esc(t.label)}</h1>${about ? `<p class="sp-lede">${esc(about)}</p>` : ''}<p class="sp-learn"><button class="sp-link" data-learn>Learn how this tool works</button></p>
       ${DESKTOP_ONLY.has(t.id) ? `<p class="sp-note">This one needs the PDFBrick Windows app, which uses Word or LibreOffice on your PC.</p><a class="sp-big" href="${site}#pc">Get PDFBrick for PC</a>`
         : `<button class="sp-big" data-go>${pdf ? (many ? 'Select PDF files' : 'Select PDF file') : `Start ${esc(t.label)}`}</button>${pdf ? `<p class="sp-drop">${UP}<span>or drop ${many ? 'them' : 'it'} here</span></p>` : ''}`}
       ${foot}</main>`;
@@ -77,6 +77,7 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
     const el = e.target as HTMLElement;
     if (el.closest('[data-go]')) { void run(); return; }
     if (el.closest('[data-how]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
+    if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(t.id)); return; }
     if (el.closest('[data-save]') && result) { void import('./dom').then(m => m.download(result!.name, result!.bytes)); return; }
     if (el.closest('[data-again]')) { clear(); result = null; pick(); return; }
     if (el.closest('[data-editor]')) { leave(); return; }
