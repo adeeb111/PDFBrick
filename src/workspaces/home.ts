@@ -41,6 +41,7 @@ const READBAR = `<div class="readbar" role="toolbar" aria-label="Reading">
   <button class="rbtn press" data-r="hand" aria-pressed="false" aria-label="Hand tool" title="Hand tool: drag the pages to move around (hold Space for a moment)">${ICO('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.6 15.4a1.5 1.5 0 0 1 2.2-2L8 14.6"/>')}</button>
   <button class="rbtn press" data-r="view" aria-haspopup="menu" title="Zoom, fit, one or two pages, page tint">${ICO('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>View</span>${CARET}</button>
   <span class="aloud"><button class="rbtn press" data-r="aloud" aria-pressed="false" title="Read the pages out loud with this computer's voices">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>')}<span>Read aloud</span></button></span>
+  <button class="rbtn press" data-r="annot" aria-pressed="false" title="Annotate: with this on, text you select is highlighted at once. Without it, selecting text offers highlight colours, Note and more">${ICO('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="m15 9 2-2 3 3-2 2"/><path d="M4 20h7"/>')}<span>Annotate</span></button>
   <button class="rbtn press" data-r="print" aria-label="Print" title="Print (Ctrl+P)">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
   <button class="rbtn press" data-r="full" aria-label="Full screen" title="Full screen (F11)">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
   <button class="primary press redit" data-r="edit" title="Bring out the tools: edit, sign, fill, organise, convert">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}Edit</button>
@@ -50,7 +51,7 @@ const toolBtn = (id: string, icon: string, label: string, extra = '') =>
   `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
 
 /** Leaving Home: its page watchers let go of the pages (they would keep them in memory until Home comes back). */
-export function unmountHome() { hand = spaceHeld = false; observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
+export function unmountHome() { hand = spaceHeld = marking = false; observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
 /** Forgets what Home kept for a closed document (the phone fit, its page text). */
 export function forgetHomeDoc(docId: string) { fitDone.delete(docId); resumed.delete(docId); for (const k of runCache.keys()) if (k.startsWith(`${docId}@`)) runCache.delete(k); }
 
@@ -507,6 +508,7 @@ function wireReadbar() {
     if (r === 'zin' || r === 'zout') setZoom(state.zoom * (r === 'zin' ? 1.2 : 1 / 1.2));
     if (r === 'zfit') fit('page');
     if (r === 'hand') setHand(!hand);
+    if (r === 'annot') setMarking(!marking);
     if (r === 'edit') void import('../app/aloud').then(m => { m.stop(); void import('../app/reader').then(x => x.stopReading('edit')); });
   });
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
@@ -541,6 +543,13 @@ function wireReadbar() {
 }
 let keysHooked = false;
 let hand = false, spaceHeld = false;
+/** Annotate is on: a selection is highlighted at once (yellow), as a highlighter pen. */
+let marking = false;
+function setMarking(on: boolean) {
+  marking = on;
+  root.querySelector('[data-r="annot"]')?.setAttribute('aria-pressed', String(on));
+  if (on) { if (hand) setHand(false); toast('Select text to highlight it. Turn Annotate off to get the menu with Note and other colours.'); }
+}
 function setHand(on: boolean) {
   hand = on;
   root?.querySelector('.readbar [data-r="hand"]')?.setAttribute('aria-pressed', String(on));
@@ -750,6 +759,7 @@ function selectionPop() {
   document.querySelector('.selpop')?.remove();
   if (!reading() || !state.activeDoc) return;
   const boxes = selectionBoxes(); if (!boxes) return;
+  if (marking) { getSelection()?.removeAllRanges(); void highlight(boxes, HL[0][0]); return; }
   const end = [...getSelection()!.getRangeAt(0).getClientRects()].filter(r => r.width > 0).pop(); if (!end) return;
   const pop = document.createElement('div');
   pop.className = 'selpop'; pop.setAttribute('role', 'toolbar'); pop.setAttribute('aria-label', 'Selected text');
