@@ -2,8 +2,21 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { decodeText } from '../formats/registry';
+import { t } from '../i18n/i18n';
 
 export interface Unit { where: string; page?: number; text: string }
+
+/** A unit's place as shown to the person. The places are kept in English in the index (it lasts across language
+ *  changes); "Page 3", "Slide 2", "Paragraph 4", "Line 9", "Note" and "File name" are put in the chosen language here.
+ *  A sheet's "name · A1" is the file's own words and stays as it is. */
+export function whereLabel(where: string): string {
+  const m = /^(Page|Slide|Paragraph|Line) (\d+)$/.exec(where);
+  if (m) {
+    const n = m[2];
+    return m[1] === 'Page' ? t('Page {n}', { n }) : m[1] === 'Slide' ? t('Slide {n}', { n }) : m[1] === 'Paragraph' ? t('Paragraph {n}', { n }) : t('Line {n}', { n });
+  }
+  return where === 'Note' ? t('Note') : where === 'File name' ? t('File name') : where;
+}
 const MAX_TEXT = 2_000_000;
 // a file in a searched folder may be anyone's: the parts read are unpacked only when their declared size is sane, so a
 // small Office file that claims gigabytes is skipped instead of filling memory while the index is built

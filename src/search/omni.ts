@@ -3,16 +3,19 @@
 // list, Enter picks; nothing is searched until you type, and the list closes with Escape or a click elsewhere.
 import { esc, toast } from '../app/dom';
 import { state, controller } from '../app/state';
+import { t, tn } from '../i18n/i18n';
 
 interface Hit { kind: 'Tool' | 'Open file' | 'Recent' | 'Workbook' | 'Lesson'; label: string; sub: string; run: () => unknown }
 const MAX = 5;
+/** Each group's heading in the list. */
+const HEADS: Record<Hit['kind'], () => string> = { 'Tool': () => t('Tools'), 'Open file': () => t('Open files'), 'Recent': () => t('Recent files'), 'Workbook': () => t('Workbooks'), 'Lesson': () => t('Lessons') };
 
 async function hits(q: string): Promise<Hit[]> {
   const s = q.trim().toLowerCase();
   if (!s) return [];
   const [{ findTools }, A, N, L] = await Promise.all([import('../tools/registry'), import('../app/actions'), import('../app/native'), import('../onboard/lessons')]);
   const tools = findTools(s).slice(0, MAX).map<Hit>(t => ({ kind: 'Tool', label: t.label, sub: t.keywords.slice(0, 3).join(', '), run: () => A.runTool(t.id) }));
-  const open = controller.list().filter(d => d.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(d => ({ kind: 'Open file', label: d.name, sub: d.id === state.activeDoc ? 'open now' : 'switch to it', run: () => A.switchDoc(d.id) }));
+  const open = controller.list().filter(d => d.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(d => ({ kind: 'Open file', label: d.name, sub: d.id === state.activeDoc ? t('open now') : t('switch to it'), run: () => A.switchDoc(d.id) }));
   const recent = N.isTauri() ? N.recentFiles().filter(r => r.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(r => ({ kind: 'Recent', label: r.name, sub: r.path, run: async () => { const f = await N.readPaths([r.path]); if (f.length) await A.openFiles(f); } })) : [];
   // Brick Graph: a project workbook by name, or "used" / "where", answers where its values are shown
   const P = await import('../project/project'), books = P.currentProject()?.books ?? [];
@@ -22,7 +25,8 @@ async function hits(q: string): Promise<Hit[]> {
   const named = (n: string) => rest.some(w => n.toLowerCase().includes(w));
   const workbooks = books.filter(b => (asksWhere && (!rest.length || named(b.name))) || b.name.toLowerCase().includes(s)).slice(0, MAX).map<Hit>(b => {
     const uses = P.usesOf(b.id), docs = [...new Set(uses.map(u => u.doc))];
-    return { kind: 'Workbook', label: `Where ${b.name} is used`, sub: uses.length ? `${uses.length} on ${docs.slice(0, 2).join(', ')}${docs.length > 2 ? ` and ${docs.length - 2} more` : ''}` : 'not on any page yet', run: async () => (await import('../office/sheet')).openSheet(undefined, b, { usedIn: true }) };
+    const on = docs.slice(0, 2).join(', ');
+    return { kind: 'Workbook', label: t('Where {name} is used', { name: b.name }), sub: uses.length ? (docs.length > 2 ? t('{n} on {docs} and {more} more', { n: uses.length, docs: on, more: docs.length - 2 }) : t('{n} on {docs}', { n: uses.length, docs: on })) : t('not on any page yet'), run: async () => (await import('../office/sheet')).openSheet(undefined, b, { usedIn: true }) };
   });
   const lessons = L.LESSONS.filter(l => `${l.title} ${l.text}`.toLowerCase().includes(s)).slice(0, 2).map<Hit>(l => ({ kind: 'Lesson', label: l.title, sub: l.try, run: l.run }));
   return [...open, ...workbooks, ...tools, ...recent, ...lessons];
@@ -37,12 +41,12 @@ export function attachOmni(input: HTMLInputElement, textSearch: () => void) {
   input.setAttribute('role', 'combobox'); input.setAttribute('aria-controls', 'omni-list'); input.setAttribute('aria-expanded', 'false');
   let items: Hit[] = [], at = -1, asked = 0;
   const close = () => { list.hidden = true; at = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
-  const textHit = (): Hit => ({ kind: 'Tool', label: `Search the text of open files for “${input.value.trim()}”`, sub: controller.list().length ? `${controller.list().length} open` : 'no files open', run: textSearch });
+  const textHit = (): Hit => ({ kind: 'Tool', label: t('Search the text of open files for “{q}”', { q: input.value.trim() }), sub: controller.list().length ? tn(controller.list().length, '{n} open', '{n} open') : t('no files open'), run: textSearch });
   const draw = () => {
     const all = [...items, textHit()];
     let last = '';
     list.innerHTML = all.map((h, i) => {
-      const head = i < items.length && h.kind !== last ? `<div class="omni-h">${h.kind === 'Open file' ? 'Open files' : h.kind === 'Recent' ? 'Recent files' : `${h.kind}s`}</div>` : i === items.length && items.length ? '<div class="omni-sep"></div>' : '';
+      const head = i < items.length && h.kind !== last ? `<div class="omni-h">${esc(HEADS[h.kind]())}</div>` : i === items.length && items.length ? '<div class="omni-sep"></div>' : '';
       if (i < items.length) last = h.kind;
       return `${head}<div class="omni-i${i === at ? ' on' : ''}" role="option" id="omni-${i}" data-i="${i}" aria-selected="${i === at}"><span>${esc(h.label)}</span>${h.sub ? `<small>${esc(h.sub)}</small>` : ''}</div>`;
     }).join('');
@@ -66,7 +70,7 @@ export function attachOmni(input: HTMLInputElement, textSearch: () => void) {
       const typed = input.value;
       void (list.hidden ? hits(typed) : Promise.resolve(items)).then(h => {
         close();
-        if (h[0]) { input.value = ''; void h[0].run(); } else toast('No files are open to search, and no tool matches.');
+        if (h[0]) { input.value = ''; void h[0].run(); } else toast(t('No files are open to search, and no tool matches.'));
       });
       return;
     }
