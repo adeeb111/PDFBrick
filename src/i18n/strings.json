@@ -4450,6 +4450,7 @@
   "{n} shape with an outline of their own, kept as lines (they cannot be resized as boxes)|{n} shapes with an outline of their own, kept as lines (they cannot be resized as boxes)",
   "{n} sheet each|{n} sheets each",
   "{n} sheet of paper.|{n} sheets of paper.",
+  "{n} sheet open|{n} sheets open",
   "{n} sheet|{n} sheets",
   "{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide's size.|{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide's size.",
   "{n} slide listed in the file but missing from it|{n} slides listed in the file but missing from it",

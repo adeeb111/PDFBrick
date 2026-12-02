@@ -12,10 +12,18 @@ const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-s
 
 /** keepLinks: web and mail links stay (Word and Markdown); everywhere else (mail, the web, PDFs) they become text. */
 export function sanitizeHtml(html: string, keepLinks = false): string {
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const doc = new DOMParser().parseFromString(`<body>${dropHandlers(html)}</body>`, 'text/html');
   links = keepLinks;
   clean(doc.body);
   return doc.body.innerHTML;
+}
+
+/** on…= attributes (onerror, onload) are taken out of the markup before it is parsed: the browser checks them against
+ *  the page's security policy as soon as it reads them, even in a document that never runs, and logs an error. */
+const TAG = /<[a-zA-Z][^\s/>]*(?:\s+[^\s/>"'=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/g;
+const HANDLER = /\s+on[a-z0-9_-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?(?=[\s/>])/gi;
+export function dropHandlers(html: string): string {
+  return /\son/i.test(html) ? html.replace(TAG, tag => tag.replace(HANDLER, '')) : html;
 }
 
 let links = false;
