@@ -5,15 +5,16 @@ import { esc } from '../app/dom';
 import { icons } from './icons';
 import { row, lead } from './rows';
 import { state, controller } from '../app/state';
+import { t } from '../i18n/i18n';
 
 export type SaveItem = [key: string, icon: string, label: string, hint: string];
 
 export const phoneTop = (saves: SaveItem[]) => `
-  <div class="phonetop" aria-label="File">
-    <div class="pt-pill"><button class="iconbtn press" data-ph="back" aria-label="Back">${icons.back}</button><span class="pt-name"></span></div>
-    <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="Undo">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="Redo">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="Save or download"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="More"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
+  <div class="phonetop" aria-label="${esc(t('File'))}">
+    <div class="pt-pill"><button class="iconbtn press" data-ph="back" aria-label="${esc(t('Back'))}">${icons.back}</button><span class="pt-name"></span></div>
+    <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="${esc(t('Undo'))}">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="${esc(t('Redo'))}">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="${esc(t('Save or download'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="${esc(t('More'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
   </div>
-  <div class="phsave" role="menu" aria-label="Save" hidden>${saves.map(([k, i, l, h]) => `<button role="menuitem" data-ph="save-${esc(k)}">${row(i, l, h)}</button>`).join('')}</div>`;
+  <div class="phsave" role="menu" aria-label="${esc(t('Save'))}" hidden>${saves.map(([k, i, l, h]) => `<button role="menuitem" data-ph="save-${esc(k)}">${row(i, l, h)}</button>`).join('')}</div>`;
 
 export type MoreItem = [key: string, icon: string, label: string, hint: string, run: () => void];
 
@@ -23,13 +24,13 @@ export async function phoneMore(extra: MoreItem[] = []) {
   if (!document.body.classList.contains('mobile') || document.body.classList.contains('ph-chrome')) { document.body.classList.toggle('ph-chrome'); return; }
   const { sheet } = await import('../mobile/shell');
   const items: MoreItem[] = [...extra,
-    ['close', 'close', 'Close this file', 'Asks first if it is not saved', async () => {
+    ['close', 'close', t('Close this file'), t('Asks first if it is not saved'), async () => {
       const id = state.activeDoc; if (!id) return;
       await (await import('../app/actions')).closeDoc(id);
       if (!controller.list().some(d => d.id === id)) document.dispatchEvent(new Event('pdfbrick:home'));
     }],
-    ['menus', 'contents', 'All menus', 'Every tool, laid out as on a PC', () => document.body.classList.add('ph-chrome')]];
-  sheet('More', items.map(([k, i, l, h]) => `<button class="mb-row press" data-k="${esc(k)}">${lead(i)}<span><b>${esc(l)}</b><small>${esc(h)}</small></span></button>`).join(''), (s, close) => s.addEventListener('click', e => {
+    ['menus', 'contents', t('All menus'), t('Every tool, laid out as on a PC'), () => document.body.classList.add('ph-chrome')]];
+  sheet(t('More'), items.map(([k, i, l, h]) => `<button class="mb-row press" data-k="${esc(k)}">${lead(i)}<span><b>${esc(l)}</b><small>${esc(h)}</small></span></button>`).join(''), (s, close) => s.addEventListener('click', e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k, it = items.find(x => x[0] === k); if (!it) return;
     close(); it[4]();
   }));

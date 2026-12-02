@@ -4,6 +4,7 @@
 import { PDFDocument, rgb, degrees, LineCapStyle, BlendMode, StandardFonts } from 'pdf-lib';
 import { state, controller, renderer } from '../app/state';
 import { esc, toast } from '../app/dom';
+import { t } from '../i18n/i18n';
 
 type Pt = [number, number];
 type Mark =
@@ -66,14 +67,14 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   let page = Math.min(state.currentPage, n - 1), tool: 'pen' | 'hl' | 'text' = 'pen', color = PEN[0];
   const wrap = document.createElement('div');
   wrap.className = 'mb-ed';
-  wrap.innerHTML = `<header class="mb-edtop"><button class="mb-icon press" data-e="cancel" aria-label="Cancel">${I.close}</button>
-      <span class="mb-edpg"><button class="mb-icon press" data-e="prev" aria-label="Previous page">${I.prev}</button><b></b><button class="mb-icon press" data-e="next" aria-label="Next page">${I.next}</button></span>
-      <button class="mb-done press" data-e="done">Done</button></header>
+  wrap.innerHTML = `<header class="mb-edtop"><button class="mb-icon press" data-e="cancel" aria-label="${esc(t('Cancel'))}">${I.close}</button>
+      <span class="mb-edpg"><button class="mb-icon press" data-e="prev" aria-label="${esc(t('Previous page'))}">${I.prev}</button><b></b><button class="mb-icon press" data-e="next" aria-label="${esc(t('Next page'))}">${I.next}</button></span>
+      <button class="mb-done press" data-e="done">${esc(t('Done'))}</button></header>
     <div class="mb-edstage"><div class="mb-edpage"><img alt=""><svg class="mb-edsvg"></svg></div></div>
     ${mode === 'mark'
-      ? `<nav class="mb-edtools"><div class="mb-seg">${(['pen', 'hl', 'text'] as const).map(t => `<button class="press" data-t="${t}" aria-pressed="${t === tool}">${I[t]}<span>${{ pen: 'Pen', hl: 'Highlight', text: 'Text' }[t]}</span></button>`).join('')}</div>
-        <div class="mb-swatches"></div><button class="mb-icon press" data-e="undo" aria-label="Undo the last mark">${I.undo}</button></nav>`
-      : `<nav class="mb-edtools mb-signhint"><span>Drag it into place. Pull the corner to size it.</span></nav>`}`;
+      ? `<nav class="mb-edtools"><div class="mb-seg">${(['pen', 'hl', 'text'] as const).map(k => `<button class="press" data-t="${k}" aria-pressed="${k === tool}">${I[k]}<span>${esc({ pen: t('Pen'), hl: t('Highlight'), text: t('Text') }[k])}</span></button>`).join('')}</div>
+        <div class="mb-swatches"></div><button class="mb-icon press" data-e="undo" aria-label="${esc(t('Undo the last mark'))}">${I.undo}</button></nav>`
+      : `<nav class="mb-edtools mb-signhint"><span>${esc(t('Drag it into place. Pull the corner to size it.'))}</span></nav>`}`;
   document.body.append(wrap);
   const box = wrap.querySelector<HTMLElement>('.mb-edpage')!, img = box.querySelector('img')!, art = box.querySelector<SVGSVGElement>('svg')!;
   let dispW = 600, dispH = 800;
@@ -83,7 +84,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     const s = wrap.querySelector('.mb-swatches'); if (!s) return;
     const set = tool === 'hl' ? HL : PEN;
     if (!set.includes(color)) color = set[0];
-    s.innerHTML = set.map(c => `<button class="mb-sw press" data-c="${c}" style="--sw:${c}" aria-label="Colour" aria-pressed="${c === color}"></button>`).join('');
+    s.innerHTML = set.map(c => `<button class="mb-sw press" data-c="${c}" style="--sw:${c}" aria-label="${esc(t('Colour'))}" aria-pressed="${c === color}"></button>`).join('');
   };
 
   const paint = () => {
@@ -118,8 +119,8 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     if (mode !== 'mark') return;
     if (tool === 'text') {
       const { askText } = await import('../app/form');
-      const t = (await askText('Text'))?.trim(); if (!t) return;
-      list().push({ kind: 'text', u: p[0], v: p[1], text: t, color, size: Math.max(10, Math.round(dispW / 40)) }); paint(); return;
+      const typed = (await askText(t('Text')))?.trim(); if (!typed) return;
+      list().push({ kind: 'text', u: p[0], v: p[1], text: typed, color, size: Math.max(10, Math.round(dispW / 40)) }); paint(); return;
     }
     art.setPointerCapture(e.pointerId);
     ink = { kind: 'ink', pts: [p], color, width: tool === 'hl' ? Math.max(8, dispW / 40) : Math.max(1.5, dispW / 300), hl: tool === 'hl' };
@@ -138,12 +139,12 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   art.addEventListener('pointerup', up); art.addEventListener('pointercancel', up);
 
   wrap.addEventListener('click', async e => {
-    const t = e.target as Element;
-    const pick = t.closest<HTMLElement>('[data-t]')?.dataset.t as typeof tool | undefined;
+    const el = e.target as Element;
+    const pick = el.closest<HTMLElement>('[data-t]')?.dataset.t as typeof tool | undefined;
     if (pick) { tool = pick; wrap.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.t === tool))); swatches(); return; }
-    const c = t.closest<HTMLElement>('[data-c]')?.dataset.c;
+    const c = el.closest<HTMLElement>('[data-c]')?.dataset.c;
     if (c) { color = c; swatches(); return; }
-    const a = t.closest<HTMLElement>('[data-e]')?.dataset.e;
+    const a = el.closest<HTMLElement>('[data-e]')?.dataset.e;
     if (a === 'undo') { list().pop(); paint(); }
     if (a === 'prev' && page > 0) { page--; void show(); }
     if (a === 'next' && page < n - 1) { page++; void show(); }
@@ -151,12 +152,12 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     if (a === 'done') {
       const any = [...marks.values()].some(l => l.length);
       if (!any) { wrap.remove(); return; }
-      const b = t.closest<HTMLButtonElement>('button')!; b.disabled = true;
+      const b = el.closest<HTMLButtonElement>('button')!; b.disabled = true;
       try {
-        await controller.apply(id, { kind: mode, label: mode === 'sign' ? 'Signed' : 'Marked pages', run: bytes => write(bytes, marks) });
+        await controller.apply(id, { kind: mode, label: mode === 'sign' ? t('Signed') : t('Marked pages'), run: bytes => write(bytes, marks) });
         state.currentPage = page; wrap.remove();
-        toast(mode === 'sign' ? 'Signed. Save to keep it.' : 'Marks added. Save to keep them.');
-      } catch (err) { b.disabled = false; toast(`Not done: ${String((err as Error).message ?? err)}`, 'bad'); }
+        toast(mode === 'sign' ? t('Signed. Save to keep it.') : t('Marks added. Save to keep them.'));
+      } catch (err) { b.disabled = false; toast(t('Not done: {reason}', { reason: String((err as Error).message ?? err) }), 'bad'); }
     }
   });
   swatches();
