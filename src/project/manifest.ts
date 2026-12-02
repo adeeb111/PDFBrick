@@ -1,6 +1,7 @@
 // A .brick project file checked before anything in it is used: its size and parts before unpacking (no zip bombs),
 // and its contents list (manifest) field by field. Kept apart from the project engine so it can be tested alone.
 import { unzipSync, zipSync, strFromU8 } from 'fflate';
+import { t } from '../i18n/i18n';
 
 export const MAX_ENTRY = 256 * 1024 * 1024;
 const MAX_TOTAL = 1024 * 1024 * 1024, MAX_DOCS = 100, MAX_BOOKS = 50;
@@ -13,54 +14,54 @@ export function checkArchive(bytes: Uint8Array): string | null {
   try {
     unzipSync(bytes, { filter: f => {
       count++; total += f.originalSize;
-      if (count > MAX_DOCS + MAX_BOOKS + 8) bad = 'it holds too many parts';
-      else if (f.originalSize > MAX_ENTRY) bad = 'one of its parts is larger than 256 MB';
-      else if (total > MAX_TOTAL) bad = 'it unpacks to more than 1 GB';
+      if (count > MAX_DOCS + MAX_BOOKS + 8) bad = t('it holds too many parts');
+      else if (f.originalSize > MAX_ENTRY) bad = t('one of its parts is larger than 256 MB');
+      else if (total > MAX_TOTAL) bad = t('it unpacks to more than 1 GB');
       // a tiny part claiming a huge size: a zip bomb, not a project. Documents are left out: a real PDF can pack that
       // tightly (a blank page scanned without compression), and their size is held by the limits above
-      else if (!/^docs\/\d+\.pdf$/.test(f.name) && f.originalSize > 1024 * 1024 && f.size > 0 && f.originalSize / f.size > 1000) bad = 'one of its parts is packed suspiciously tightly';
+      else if (!/^docs\/\d+\.pdf$/.test(f.name) && f.originalSize > 1024 * 1024 && f.size > 0 && f.originalSize / f.size > 1000) bad = t('one of its parts is packed suspiciously tightly');
       return false;
     } });
-  } catch { return 'it is not a zip file'; }
+  } catch { return t('it is not a zip file'); }
   return bad;
 }
 
 type Manifest = { app: string; kind: 'project'; v: number; name: string; docs: { file: string; name: string }[]; books: { id: string; name: string; file: string }[]; story: string };
 /** The manifest as this version reads it: right kind, a version it knows, and every list and name the right type. */
 export function readManifest(raw: unknown): Manifest | string {
-  if (!raw || typeof raw !== 'object') return 'its contents list is missing';
+  if (!raw || typeof raw !== 'object') return t('its contents list is missing');
   const m = raw as Record<string, unknown>;
-  if (m.kind !== 'project') return 'it is not a PDFBrick project';
-  if (m.app !== undefined && m.app !== 'PDFBrick') return 'it was made by another program';
+  if (m.kind !== 'project') return t('it is not a PDFBrick project');
+  if (m.app !== undefined && m.app !== 'PDFBrick') return t('it was made by another program');
   // version 1 only when the field is absent: "2", null or 1.5 are not versions
   const v = m.v === undefined ? 1 : m.v;
-  if (typeof v !== 'number') return 'its version is not valid';
-  if (!Number.isInteger(v) || v < 1) return 'its version is not valid';
-  if (v > 1) return `it was saved by a newer PDFBrick (project version ${v}); update PDFBrick to open it`;
+  if (typeof v !== 'number') return t('its version is not valid');
+  if (!Number.isInteger(v) || v < 1) return t('its version is not valid');
+  if (v > 1) return t('it was saved by a newer PDFBrick (project version {v}); update PDFBrick to open it', { v });
   const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : null);
   const nameOf = (x: unknown) => (typeof x === 'string' ? cutName(x, MAX_NAME) : null);
   const docs = Array.isArray(m.docs) ? m.docs : m.docs === undefined ? [] : null;
   const books = Array.isArray(m.books) ? m.books : m.books === undefined ? [] : null;
-  if (!docs || !books) return 'its contents list is damaged';
-  if (docs.length > MAX_DOCS || books.length > MAX_BOOKS) return 'it lists too many files';
+  if (!docs || !books) return t('its contents list is damaged');
+  if (docs.length > MAX_DOCS || books.length > MAX_BOOKS) return t('it lists too many files');
   const out: Manifest = { app: 'PDFBrick', kind: 'project', v, name: nameOf(m.name) ?? '', docs: [], books: [], story: str(m.story, 40) ?? '' };
   const seen = new Set<string>();
   for (const d of docs) {
     const file = str((d as Record<string, unknown>)?.file, 40), name = nameOf((d as Record<string, unknown>)?.name);
-    if (!file || !/^docs\/\d+\.pdf$/.test(file)) return 'a file in its list is not valid';
+    if (!file || !/^docs\/\d+\.pdf$/.test(file)) return t('a file in its list is not valid');
     // the same part listed twice is a damaged list (it would open twice)
-    if (seen.has(file)) return 'its contents list names a file twice';
+    if (seen.has(file)) return t('its contents list names a file twice');
     seen.add(file); out.docs.push({ file, name: name || 'Document.pdf' });
   }
   for (const b of books) {
     const r = b as Record<string, unknown>, file = str(r?.file, 80), id = str(r?.id, 40)?.replace(/[^\w-]/g, '');
-    if (!file || !/^books\/[\w-]+\.json$/.test(file) || !id) return 'a workbook in its list is not valid';
+    if (!file || !/^books\/[\w-]+\.json$/.test(file) || !id) return t('a workbook in its list is not valid');
     // two workbooks with one id or one file would overwrite each other on the next save
-    if (seen.has(file) || seen.has(`id:${id}`)) return 'its contents list names a workbook twice';
+    if (seen.has(file) || seen.has(`id:${id}`)) return t('its contents list names a workbook twice');
     seen.add(file); seen.add(`id:${id}`);
     out.books.push({ id, name: nameOf(r.name) || 'Workbook', file });
   }
-  if (out.story && out.story !== 'story.json') return 'its story entry is not valid';
+  if (out.story && out.story !== 'story.json') return t('its story entry is not valid');
   return out;
 }
 
