@@ -55,7 +55,7 @@ describe('Redact takes the words out of bookmark titles and alternate text', () 
     const res = await redact(fake, await (await withWords()).save(), new Map([[0, [{ x: 10, y: 10, w: 20, h: 20 }]]]), false, ['jane roe']);
     expect(res.passed).toBe(true);
     expect(await everything(res.out)).not.toMatch(/jane roe/i);
-    expect(res.checks.some(r => r[0] === 'Bookmarks and alternate text' && /Gone/.test(r[2]))).toBe(true);
+    expect(res.checks.some(r => r[0] === 'Outside the page text (bookmarks, comments, form fields, properties)' && /Gone/.test(r[2]))).toBe(true);
   });
 });
 
@@ -125,5 +125,50 @@ describe('Secure Export', () => {
     expect(removed.join(' ')).toMatch(/2 sounds, movies or other media/);
     /* the link stays, without the action that played the media */
     expect((await PDFDocument.load(out)).getPage(0).node.lookup(PDFName.of('Annots'))?.toString()).toBeDefined();
+  });
+});
+
+describe('Redact takes the words out of every place outside the page text', () => {
+  it('comment text, author and appearance, form names and answers, properties, XMP, inline actual text, attached file names', async () => {
+    const doc = await PDFDocument.create(), ctx = doc.context, p = doc.addPage([600, 800]);
+    p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream('/Span << /ActualText <FEFF004A0061006E006500200052006F0065> /Lang (en) >> BDC EMC /Span <</Actual#54ext (Jane Roe)>> BDC EMC /Span <</ActualText (keep me)>> BDC EMC')));
+    const ap = ctx.register(ctx.stream('BT (Jane Roe said) Tj ET', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9] }));
+    p.node.set(PDFName.of('Annots'), ctx.obj([ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'FreeText', Rect: [0, 0, 9, 9], Contents: PDFString.of('Call Jane Roe'), T: PDFString.of('Jane Roe'), RC: PDFString.of('<body>Jane Roe</body>'), AP: { N: ap } }))]));
+    const f = doc.getForm().createTextField('jane roe field'); f.setText('Jane Roe'); f.addToPage(p, { x: 10, y: 10, width: 100, height: 20 });
+    doc.setAuthor('Jane Roe'); doc.setTitle('About jane  roe');
+    doc.catalog.set(PDFName.of('Metadata'), ctx.register(ctx.flateStream('<x:xmpmeta><dc:creator>Jane Roe</dc:creator></x:xmpmeta>', { Type: 'Metadata', Subtype: 'XML' })));
+    await doc.attach(new TextEncoder().encode('data'), 'jane roe.txt', { description: 'For Jane Roe' });
+    const fake = { withDoc: async (b: Uint8Array, fn: (e: unknown, d: unknown) => Promise<unknown>) => fn({
+      getPageTextRuns: () => ({ toPromise: async () => ({ runs: [] }) }),
+      redactTextInRects: () => ({ toPromise: async () => true }),
+      saveAsCopy: () => ({ toPromise: async () => b.slice().buffer }),
+    }, { pages: [{ index: 0 }] }) } as unknown as Renderer;
+    const bytes = await doc.save();
+    const { foundElsewhere } = await import('../src/secure/find-elsewhere');
+    expect((await foundElsewhere(bytes, 'jane roe')).sort()).toEqual(['alternate text of pictures or parts', 'comments', 'document properties', 'form answers', 'names of attached files']);
+    const res = await redact(fake, bytes, new Map([[0, [{ x: 500, y: 10, w: 5, h: 5 }]]]), false, ['jane roe']);
+    expect(res.passed).toBe(true);
+    const all = await everything(res.out);
+    expect(all).not.toMatch(/jane\s*roe/i);
+    expect(all).not.toContain('004A0061006E0065');
+    expect(all).toContain('keep me');
+    expect(all).toContain('/Lang (en)');
+    expect(await foundElsewhere(res.out, 'jane roe')).toEqual([]);
+  });
+
+  it('the check fails when the words are still in a comment', async () => {
+    const { leftElsewhere } = await import('../src/secure/find-elsewhere');
+    const doc = await PDFDocument.create(), ctx = doc.context, p = doc.addPage();
+    p.node.set(PDFName.of('Annots'), ctx.obj([ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [0, 0, 9, 9], T: PDFString.of('Jane Roe') }))]));
+    expect(leftElsewhere(doc, ['jane roe'])).toBe(true);
+  });
+
+  it('a number pattern leaves the document dates alone (they are not words anyone wrote)', async () => {
+    const doc = await PDFDocument.create();
+    doc.setCreationDate(new Date(Date.UTC(2024, 0, 1, 12))); doc.setModificationDate(new Date(Date.UTC(2024, 0, 2, 12)));
+    const info = doc.context.lookup(doc.context.trailerInfo.Info) as PDFDict, was = info.lookup(PDFName.of('CreationDate'))!.toString();
+    const phone = /(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g;
+    expect(blankElsewhere(doc, [phone])).toBe(0);
+    expect(info.lookup(PDFName.of('CreationDate'))!.toString()).toBe(was);
   });
 });

@@ -3,7 +3,7 @@ import fs from 'fs';
 import { execFileSync } from 'child_process';
 import os from 'os';
 import path from 'path';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, StandardFonts, PDFName, PDFHexString, PDFString } from 'pdf-lib';
 import { readIdentity } from '../src/secure/certs';
 import { signPdf, checkSignatures } from '../src/secure/sign-pdf';
 
@@ -104,4 +104,30 @@ describe('broken hashes', () => {
     expect(judge(weak)).toMatchObject({ verdict: 'bad', result: 'Broken hash (not trusted)' });
     expect(checks(weak).join('\n')).toMatch(/SHA-1.*broken/);
   });
+});
+
+describe('a signed file carried inside another', () => {
+  it('a signature whose range names the carried copy, not the file, is not valid', async () => {
+    const id = readIdentity(F('signer-aes.p12'), 'test-only');
+    const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica);
+    d.addPage().drawText('ORIGINAL', { x: 60, y: 760, size: 18, font: f });
+    const A = await signPdf(await d.save({ useObjectStreams: false }), id, { reason: 'Approved' });
+    const [sa] = await checkSignatures(A);
+    // B carries A's bytes in a stream, and a signature field whose range points at them, with A's signature
+    const b = await PDFDocument.create();
+    b.addPage().drawText('FORGED', { x: 60, y: 760, size: 18, font: await b.embedFont(StandardFonts.Helvetica) });
+    b.context.register(b.context.stream(A, {}));
+    const cms = Buffer.from(A).toString('latin1').slice(sa.range[1] + 1, sa.range[2] - 1);
+    const v = b.context.register(b.context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite', SubFilter: 'adbe.pkcs7.detached', ByteRange: [11111111111, 22222222222, 33333333333, 44444444444], Contents: PDFHexString.of(cms) }));
+    const fld = b.context.register(b.context.obj({ FT: 'Sig', T: PDFString.of('S'), V: v, Type: 'Annot', Subtype: 'Widget', Rect: [0, 0, 0, 0] }));
+    b.catalog.set(PDFName.of('AcroForm'), b.context.obj({ Fields: [fld], SigFlags: 3 }));
+    let s = Buffer.from(await b.save({ useObjectStreams: false })).toString('latin1');
+    const at = s.indexOf(Buffer.from(A.subarray(0, 200)).toString('latin1'));
+    const r = sa.range.map((n, i) => (i === 3 ? n : n + at));
+    s = s.replace('[ 11111111111 22222222222 33333333333 44444444444 ]', `[${r.join(' ')}]`.padEnd(53, ' '));
+    const sigs = await checkSignatures(new Uint8Array(Buffer.from(s, 'latin1')));
+    const { judge } = await import('../src/secure/sig-words');
+    expect(sigs.length).toBeGreaterThan(0);
+    for (const x of sigs) expect(judge(x).verdict).toBe('bad');
+  }, 30_000);
 });

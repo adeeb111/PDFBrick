@@ -16,7 +16,9 @@ export const OID = {
   cn: '2.5.4.3', o: '2.5.4.10', email: '1.2.840.113549.1.9.1',
 };
 const HASH: Record<string, string> = { [OID.sha1]: 'SHA-1', [OID.sha256]: 'SHA-256', [OID.sha384]: 'SHA-384', [OID.sha512]: 'SHA-512' };
-const SIG_HASH: Record<string, string> = { [OID.sha256Rsa]: 'SHA-256', [OID.sha384Rsa]: 'SHA-384', [OID.sha512Rsa]: 'SHA-512', [OID.sha1Rsa]: 'SHA-1', [OID.ecdsaSha256]: 'SHA-256', [OID.ecdsaSha384]: 'SHA-384', [OID.ecdsaSha512]: 'SHA-512' };
+const SIG_HASH: Record<string, string> = { [OID.sha256Rsa]: 'SHA-256', [OID.sha384Rsa]: 'SHA-384', [OID.sha512Rsa]: 'SHA-512', [OID.sha1Rsa]: 'SHA-1', [OID.ecdsaSha256]: 'SHA-256', [OID.ecdsaSha384]: 'SHA-384', [OID.ecdsaSha512]: 'SHA-512', '1.2.840.10045.4.1': 'SHA-1', '1.2.840.10040.4.3': 'SHA-1' };
+/** Signature methods with a hash broken long ago (MD2, MD5): a certificate made with one can be forged. */
+const BROKEN_SIG: Record<string, string> = { '1.2.840.113549.1.1.2': 'MD2', '1.2.840.113549.1.1.4': 'MD5' };
 
 export const bin = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return s; };
 export const bytes = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
@@ -147,6 +149,7 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
   // SHA-1 can be forged: a signature (or signer certificate) made with it is checked, but never shown as trusted
   const weak = [hash === 'SHA-1' && t('the document hash'), SIG_HASH[sigAlg] === 'SHA-1' && t('the signature'), SIG_HASH[signer.sigAlg] === 'SHA-1' && t('the signer\u2019s certificate')].filter(Boolean);
   if (weak.length) out.weak = t('SHA-1 in {parts}', { parts: weak.join(', ') });
+  if (BROKEN_SIG[signer.sigAlg] || BROKEN_SIG[sigAlg]) out.weak = BROKEN_SIG[signer.sigAlg] ?? BROKEN_SIG[sigAlg];
   const parent = chain.find(c => c !== signer && c.subjectDer === signer!.issuerDer);
   if (parent) out.issuedByIncluded = await verifyWith(parent, SIG_HASH[signer.sigAlg] ?? 'SHA-256', signer.sig, signer.tbs, signer.sigAlg);
   return out;

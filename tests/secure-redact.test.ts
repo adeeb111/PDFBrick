@@ -83,3 +83,27 @@ describe('Redact: what lies under the marks, wherever the page is turned or crop
     expect(logo(0)).not.toBe(logo(1));
   });
 });
+
+describe('Redact: a tagged file keeps nothing of what was removed', () => {
+  it('a field and a comment the structure (or calculation order) still points to are emptied', async () => {
+    const doc = await PDFDocument.create();
+    const p = doc.addPage([612, 792]);
+    const f = doc.getForm().createTextField('ssn'); f.setText('SECRETFIELD'); f.addToPage(p, { x: 100, y: 600, width: 200, height: 20 });
+    const wref = doc.context.getObjectRef(f.acroField.getWidgets()[0].dict)!;
+    const note = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [100, 600, 120, 620], Contents: PDFString.of('SECRETNOTE') }));
+    (p.node.lookup(PDFName.of('Annots')) as PDFArray).push(note);
+    const objr = (o: PDFRef) => doc.context.register(doc.context.obj({ Type: 'StructElem', S: 'Form', K: doc.context.obj({ Type: 'OBJR', Obj: o }) }));
+    doc.catalog.set(PDFName.of('StructTreeRoot'), doc.context.register(doc.context.obj({ Type: 'StructTreeRoot', K: [objr(wref), objr(note)] })));
+    doc.getForm().acroForm.dict.set(PDFName.of('CO'), doc.context.obj([doc.context.getObjectRef(f.acroField.dict)!]));
+    const res = await redact(passThrough, await doc.save(), new Map([[0, [{ x: 90, y: 160, w: 240, h: 40 }]]]), false);
+    expect(res.passed).toBe(true);
+    // everything the file holds, its streams decoded
+    const back = await PDFDocument.load(res.out);
+    let all = '';
+    for (const [, o] of back.context.enumerateIndirectObjects()) all += o instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()) : o.toString();
+    for (const secret of ['SECRETFIELD', 'SECRETNOTE']) {
+      expect(all).not.toContain(secret);
+      expect(all.toUpperCase()).not.toContain(Buffer.from(secret).toString('hex').toUpperCase());
+    }
+  });
+});

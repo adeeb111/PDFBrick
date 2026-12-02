@@ -74,3 +74,18 @@ describe('Detective: links, launches and form sends written inside a link are co
     expect(countActions(back)).toEqual({ js: 2, launch: 0, uri: 1, submit: 0, fileLink: 2, remote: 3, media: 0 });
   });
 });
+
+describe('Detective: scripts outside actions', () => {
+  it('an XFA form with scripts, and a 3D model with its script, are not "nothing can run code"', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage(), c = doc.context;
+    const xfa = c.register(c.flateStream('<template><subform><script contentType="application/x-javascript">app.alert(1)</script></subform></template>'));
+    doc.catalog.set(PDFName.of('AcroForm'), c.obj({ Fields: [], XFA: [PDFString.of('template'), xfa] }));
+    const d3 = c.register(c.stream('U3D', { Type: '3D', Subtype: 'U3D', OnInstantiate: c.register(c.stream('x()')) }));
+    page.node.set(PDFName.of('Annots'), c.obj([c.register(c.obj({ Type: 'Annot', Subtype: '3D', Rect: [0, 0, 10, 10], '3DD': d3 }))]) as PDFArray);
+    expect(countActions(doc)).toMatchObject({ js: 1, media: 1 });
+    const s = await investigate(await doc.save(), { withDoc: async () => { throw new Error('no renderer in this test'); } } as never);
+    const active = s.find(x => x.id === 'active')!.findings;
+    expect(active.some(f => /JavaScript: 2 scripts/.test(f.title))).toBe(true);
+    expect(active.map(f => f.detail).join(' ')).not.toContain('Nothing in the file can run code.');
+  });
+});

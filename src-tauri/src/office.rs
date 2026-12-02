@@ -67,13 +67,19 @@ fn stop_office(ext: &str, since_secs: u64) {
     let _ = cmd.status();
 }
 
+/// PowerShell run on the open presentation `$p`: deletes every linked picture (type 11) and linked object (type 10),
+/// also inside a placeholder (14) or a group (6), from the masters, layouts, slides and notes pages.
+const PPT_UNLINK: &str = "$L={param($ss) for($k=$ss.Count;$k -ge 1;$k--){$h=$ss.Item($k); $t=$h.Type; if($t -eq 14){$t=$h.PlaceholderFormat.ContainedType}; if($t -eq 10 -or $t -eq 11 -or ($h.Type -eq 6 -and @($h.GroupItems | Where-Object {$_.Type -eq 10 -or $_.Type -eq 11}).Count)){$h.Delete()}}}; foreach($d in $p.Designs){& $L $d.SlideMaster.Shapes; foreach($c in $d.SlideMaster.CustomLayouts){& $L $c.Shapes}}; foreach($x in $p.Slides){& $L $x.Shapes; if($x.HasNotesPage){& $L $x.NotesPage.Shapes}};";
+
 fn ms_office(input: &Path, output: &Path, ext: &str) -> Result<(), String> {
     let (i, o) = (ps_quote(input), ps_quote(output));
     // AutomationSecurity 3 = msoAutomationSecurityForceDisable: macros in the file never run while it is converted.
     // Links to other files are not updated (Word when opening and printing, Excel's UpdateLinks 0), so nothing is
-    // fetched from another computer while converting
+    // fetched from another computer while converting. PowerPoint has no such switch, and reads a linked picture again
+    // when it draws the slide (a .ppt cannot be cleaned before, as the newer files are): linked pictures and objects,
+    // on their own, in a group, in a placeholder, or on a master, layout or notes page, are taken out before saving
     let script = match ext {
-        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("$a=New-Object -ComObject PowerPoint.Application; $a.AutomationSecurity=3; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); $p.SaveAs({o}, 32); $p.Close() }} finally {{ $a.Quit() }}"),
+        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("$a=New-Object -ComObject PowerPoint.Application; $a.AutomationSecurity=3; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); {PPT_UNLINK} $p.SaveAs({o}, 32); $p.Close() }} finally {{ $a.Quit() }}"),
         "xls" | "xlsx" | "xlsm" | "ods" | "csv" => format!("$a=New-Object -ComObject Excel.Application; $a.DisplayAlerts=$false; $a.AskToUpdateLinks=$false; $a.AutomationSecurity=3; $a.EnableEvents=$false; try {{ $w=$a.Workbooks.Open({i}, 0, $true); $w.ExportAsFixedFormat(0, {o}); $w.Close($false) }} finally {{ $a.Quit() }}"),
         _ => format!("$a=New-Object -ComObject Word.Application; $a.Visible=$false; $a.DisplayAlerts=0; $a.AutomationSecurity=3; $a.Options.UpdateLinksAtOpen=$false; $a.Options.UpdateLinksAtPrint=$false; $a.Options.UpdateFieldsAtPrint=$false; try {{ $d=$a.Documents.Open({i}, $false, $true, $false); $d.ExportAsFixedFormat({o}, 17); $d.Close(0) }} finally {{ $a.Quit() }}"),
     };
@@ -159,10 +165,12 @@ impl Drop for TempDir {
 }
 
 /// A name a conversion leaves in its folder: the copy and the PDF (input.*), the lock files the converters keep beside
-/// an open file (~$input.docx, .~lock.input.docx#), and LibreOffice's throwaway profile.
+/// an open file (~$input.docx, .~lock.input.docx#), Word's own temporary files beside the file it works on
+/// (~WRL0001.tmp, ~WRD0000.tmp), and LibreOffice's throwaway profile.
 fn ours_inside(name: &str, is_dir: bool) -> bool {
     if is_dir { return name == PROFILE; }
-    name.starts_with("input.") || name.starts_with("~$input.") || (name.starts_with(".~lock.input.") && name.ends_with('#'))
+    let word_temp = name.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("~WR")) && name.to_ascii_lowercase().ends_with(".tmp");
+    name.starts_with("input.") || name.starts_with("~$input.") || (name.starts_with(".~lock.input.") && name.ends_with('#')) || word_temp
 }
 
 /// A folder this code made for a conversion: pdfbrick-<process>-<time>, holding only what a conversion leaves.
@@ -248,6 +256,11 @@ mod tests {
         assert!(is_ours(&profiled));
         std::fs::write(locked.join("~$other.docx"), b"x").unwrap();
         assert!(!is_ours(&locked), "a lock file of another document is not ours");
+        std::fs::remove_file(locked.join("~$other.docx")).unwrap();
+        /* Word leaves its own temporary files beside the copy when it is stopped mid-conversion */
+        for f in ["~WRL0001.tmp", "~wrd0000.TMP"] { std::fs::write(locked.join(f), b"x").unwrap(); }
+        assert!(is_ours(&locked), "Word's temporary files are a conversion's");
+        assert!(!ours_inside("~WRL0001.docx", false) && !ours_inside("~W.tmp", false));
         assert!(!ours_inside("profile", false) && !ours_inside("input.docx", true));
         // a fresh one stays: another PDFBrick may be converting
         sweep(&tmp);
@@ -259,6 +272,14 @@ mod tests {
         }
         assert!(!tmp.join("pdfbrick-9-9").exists(), "the conversion folder goes when the conversion ends");
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn powerpoint_takes_out_linked_pictures_and_objects_everywhere_before_saving() {
+        for part in ["$t -eq 10 -or $t -eq 11", "PlaceholderFormat.ContainedType", "GroupItems", "SlideMaster.Shapes", "CustomLayouts", "NotesPage.Shapes", "$h.Delete()"] {
+            assert!(PPT_UNLINK.contains(part), "{part}");
+        }
+        assert_eq!(PPT_UNLINK.matches('{').count(), PPT_UNLINK.matches('}').count());
     }
 
     #[test]

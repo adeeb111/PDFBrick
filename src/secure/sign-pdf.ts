@@ -274,10 +274,20 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
     if (!cms || r.length !== 4 || r.some(n => !Number.isFinite(n) || n < 0)) continue;
     const s = known!.shown.get(key);
     const base = { name: s?.name ?? '', reason: s?.reason ?? '', location: s?.location ?? '', when: s?.when ?? '', range: r, coversAll: false, changedAfter: true, attached: true, mdp: known!.ranges.get(key) ?? null };
-    const parts = [b.subarray(Math.min(r[0], b.length), Math.min(r[1], b.length)), b.subarray(Math.min(r[2], b.length), Math.min(r[2] + r[3], b.length))];
+    // a range is an offset and a length each time. Only a range that starts the file and leaves out nothing but the
+    // signature's own hex string (its numbers written in an unusual way, not seen above) can hold: any other range
+    // can name bytes that are not this document (a signed file carried inside it, whose signature would then match)
+    const intact = r[0] === 0 && r[1] < r[2] && r[2] + r[3] <= b.length && /^<[0-9A-Fa-f\s]*>$/.test(text.slice(r[1], r[2]));
+    const parts = [b.subarray(Math.min(r[0], b.length), Math.min(r[0] + r[1], b.length)), b.subarray(Math.min(r[2], b.length), Math.min(r[2] + r[3], b.length))];
     try {
+      if (intact) {
+        const gap = text.slice(r[1], r[2]).replace(/[<>\s]/g, '');
+        out.push({ ...base, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length, ...(await checkCms(Uint8Array.from(gap.match(/../g) ?? [], h => parseInt(h, 16)), parts)) });
+        found.add(key);
+        continue;
+      }
       const res = await checkCms(cms, parts);
-      out.push({ ...base, ...res, problem: res.problem ?? t('The file was saved again after signing, in a way that rewrote it: the signature no longer matches the document') });
+      out.push({ ...base, ...res, digestOk: false, problem: res.problem ?? t('The file was saved again after signing, in a way that rewrote it: the signature no longer matches the document') });
       found.add(key);
     } catch { /* unreadable: counted below */ }
   }

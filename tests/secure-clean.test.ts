@@ -62,6 +62,19 @@ describe('Secure Export removes what the person asked, everywhere it can be', ()
     expect((await contains(out, 'KEEPLINK')).length).toBe(1);
   });
 
+  it('a javascript: link with a tab inside, and a 3D model script', async () => {
+    const doc = await PDFDocument.create(), ctx = doc.context;
+    const p = await page(doc, 'BT /F1 12 Tf 72 700 Td (x) Tj ET');
+    const d3 = ctx.register(ctx.stream('U3D', { Type: '3D', Subtype: 'U3D', OnInstantiate: ctx.register(ctx.stream('THREEDJS()')) }));
+    p.node.set(PDFName.of('Annots'), ctx.obj([
+      ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], A: { S: 'URI', URI: PDFString.of('java\tscript:TABJS()') } })),
+      ctx.register(ctx.obj({ Type: 'Annot', Subtype: '3D', Rect: [0, 20, 10, 30], '3DD': d3 })),
+    ]));
+    const { out } = await secureClean(await doc.save(), { ...CLEAN_DEFAULTS });
+    expect(await contains(out, 'TABJS')).toEqual([]);
+    expect(await contains(out, 'THREEDJS')).toEqual([]);
+  });
+
   it('files associated with a page, and page thumbnails (PT-044, PT-045)', async () => {
     const doc = await PDFDocument.create(), ctx = doc.context;
     const p = await page(doc, 'BT /F1 12 Tf 72 700 Td (x) Tj ET');
