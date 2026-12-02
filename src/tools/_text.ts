@@ -4,8 +4,9 @@ import {
   PDFDocument, pushGraphicsState, popGraphicsState, concatTransformationMatrix, beginText, endText, setFontAndSize,
   setTextMatrix, showText, setFillingRgbColor, setGraphicsState, rgb, setTextRenderingMode, TextRenderingMode, PDFOperator, PDFOperatorNames, PDFNumber, PDFHexString, PDFString, type PDFPage, type PDFRef,
 } from 'pdf-lib';
-import { EmbeddedFont, gidHex } from '../text/embed';
-import { faceFor } from '../text/fonts';
+import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
+import { faceFor, type LoadedFace } from '../text/fonts';
+import { shapeLine } from '../text/line';
 import { displayMatrix } from '../draw/pdf';
 
 export interface Stamp { s: string; x: number; y: number; size: number; color: string; anchor?: 'start' | 'middle' | 'end'; rotate?: number; opacity?: number; bold?: boolean }
@@ -21,24 +22,27 @@ export class Stamper {
   /** Size of a page as displayed (rotation applied), in points. */
   static size(page: PDFPage) { const { width, height } = page.getSize(); const r = page.getRotation().angle % 180 !== 0; return r ? { w: height, h: width } : { w: width, h: height }; }
 
-  /** How wide text is drawn at a size, in points, in the font draw() would use (for wrapping lines). */
-  async width(s: string, size: number, bold = false) {
-    const face = await faceFor(s, 'Noto Sans', bold, false);
-    if (!face) return 0;
+  /** Characters drawn as empty boxes so far (no font here has them), for telling the person. */
+  readonly missing = new Set<string>();
+  private embed = async (face: LoadedFace) => {
     let ef = this.fonts.get(face.key);
     if (!ef) { ef = await EmbeddedFont.create(this.doc, face.bytes, face.fakeBold, false); this.fonts.set(face.key, ef); }
-    return (ef.shape(s).width * size) / ef.upem;
+    return ef;
+  };
+
+  /** How wide text is drawn at a size, in points, in the fonts draw() would use (for wrapping lines). */
+  async width(s: string, size: number, bold = false) {
+    return (await shapeLine(s, 'Noto Sans', bold, false, this.embed)).width * size;
   }
 
   async draw(page: PDFPage, stamps: Stamp[]) {
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page))];
     for (const st of stamps) {
-      const face = await faceFor(st.s, 'Noto Sans', !!st.bold, false);
-      if (!face) continue;
-      let ef = this.fonts.get(face.key);
-      if (!ef) { ef = await EmbeddedFont.create(this.doc, face.bytes, face.fakeBold, false); this.fonts.set(face.key, ef); }
-      const name = page.node.newFontDictionary('OrkS', ef.ref);
-      const sh = ef.shape(st.s), k = st.size / ef.upem, w = sh.width * k;
+      // each part in a font that has its letters, and right-to-left words in reading order with the numbers among them
+      const line = await shapeLine(st.s, 'Noto Sans', !!st.bold, false, this.embed);
+      if (!line.pieces.length) continue;
+      line.missing.forEach(c => this.missing.add(c));
+      const w = line.width * st.size;
       const off = st.anchor === 'middle' ? -w / 2 : st.anchor === 'end' ? -w : 0;
       ops.push(pushGraphicsState());
       if (st.opacity != null && st.opacity < 1) {
@@ -49,9 +53,14 @@ export class Stamper {
       // rotate about the anchor point; y down, so the text matrix flips glyphs upright
       ops.push(concatTransformationMatrix(c, s, -s, c, st.x, st.y));
       const cl = hexRgb(st.color);
-      ops.push(setFillingRgbColor(cl.red, cl.green, cl.blue), beginText(), setFontAndSize(name, st.size));
-      if (sh.simple) ops.push(setTextMatrix(1, 0, 0, -1, off, st.size * 0.35), showText(gidHex(sh.gids)));
-      else { let pen = 0; sh.gids.forEach((g, i) => { ops.push(setTextMatrix(1, 0, 0, -1, off + (pen + sh.dx[i]) * k, st.size * 0.35 - sh.dy[i] * k), showText(gidHex([g]))); pen += sh.adv[i]; }); }
+      ops.push(setFillingRgbColor(cl.red, cl.green, cl.blue), beginText());
+      for (const p of line.pieces) {
+        const sh = p.sh, k = st.size / p.ef.upem, x0 = off + p.x * st.size;
+        ops.push(setFontAndSize(page.node.newFontDictionary('OrkS', p.ef.ref), st.size));
+        if (sh.simple) ops.push(setTextMatrix(1, 0, 0, -1, x0, st.size * 0.35), showText(gidHex(sh.gids)));
+        // (Arabic and Indic glyphs that are not their letters one by one carry the letters as ActualText)
+        else { let pen = 0; ops.push(...withSpans(p.ef, sh, i => { const o = [setTextMatrix(1, 0, 0, -1, x0 + (pen + sh.dx[i]) * k, st.size * 0.35 - sh.dy[i] * k), showText(gidHex([sh.gids[i]]))]; pen += sh.adv[i]; return o; })); }
+      }
       ops.push(endText(), popGraphicsState());
     }
     ops.push(popGraphicsState());

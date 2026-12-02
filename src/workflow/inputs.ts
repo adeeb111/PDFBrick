@@ -49,8 +49,12 @@ export function asText(b: Uint8Array, named: boolean): string | null {
 export async function textToPdf(name: string, text: string): Promise<Uint8Array> {
   const western = (s: string) => !/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/.test(s);
   const d = await PDFDocument.create(), bold = await d.embedFont(StandardFonts.HelveticaBold);
-  const W = 595, H = 842, M = 48, size = 9, lh = size * 1.35, cols = Math.floor((W - 2 * M) / (size * 0.6));
-  const wrap = (l: string) => { const s = [...l.replace(/\t/g, '    ')]; if (!s.length) return ['']; const out: string[] = []; for (let i = 0; i < s.length; i += cols) out.push(s.slice(i, i + cols).join('')); return out; };
+  // the paper of the person's region (Letter in the Americas, A4 elsewhere)
+  const { paperSize } = await import('../office/paper');
+  const [W, H] = paperSize(), M = 48, size = 9, lh = size * 1.35, cols = Math.floor((W - 2 * M) / (size * 0.6));
+  // a tab goes to the next tab stop, every 8 columns as editors and terminals have them, so columns stay lined up
+  const tabs = (l: string) => { let out = ''; for (const ch of l) out += ch === '\t' ? ' '.repeat(8 - ([...out].length % 8)) : ch; return out; };
+  const wrap = (l: string) => { const s = [...tabs(l)]; if (!s.length) return ['']; const out: string[] = []; for (let i = 0; i < s.length; i += cols) out.push(s.slice(i, i + cols).join('')); return out; };
   const lines = text.replace(/\r\n?/g, '\n').split('\n').flatMap(wrap);
   const per = Math.floor((H - 2 * M - 24) / lh), pages = Math.max(1, Math.ceil(lines.length / per));
   const ink = rgb(0.09, 0.09, 0.11);
@@ -74,34 +78,34 @@ async function standardWriter(d: PDFDocument): Promise<Writer> {
   return (pg, s, x, y, size) => pg.drawText(s, { x, y, size, font, color: rgb(0.09, 0.09, 0.11) });
 }
 
-/** Draws each line with the first of the app's fonts that has all its characters, shaped by HarfBuzz. */
+/** Draws each line shaped by HarfBuzz: each part in the first of the app's fonts (then the PC's) that has its letters,
+ *  and right-to-left words with the numbers and Latin words among them in the order they are read. */
 async function shapedWriter(d: PDFDocument): Promise<Writer> {
   const plain = await standardWriter(d);
-  const { faceFor } = await import('../text/fonts');
-  const { EmbeddedFont, gidHex } = await import('../text/embed');
+  const { shapeLine, noteMissing } = await import('../text/line');
+  const { EmbeddedFont, gidHex, withSpans } = await import('../text/embed');
   const L = await import('pdf-lib');
   // one embedded font per face, created once even when many lines ask for it at the same moment
   const byKey = new Map<string, Promise<EF>>();
-  const pick = async (s: string) => {
-    const f = await faceFor(s, 'Noto Sans Mono', false, false);
-    if (!f) return null;
-    if (!byKey.has(f.key)) byKey.set(f.key, EmbeddedFont.create(d, f.bytes));
-    return byKey.get(f.key)!;
-  };
-  // loading a font is async and drawing is not: each line's drawing waits for its font, and done() waits for all
-  const ready = new Map<string, Promise<EF | null>>();
-  const fontFor = (s: string) => { if (!ready.has(s)) ready.set(s, pick(s)); return ready.get(s)!; };
+  const embed = (f: { key: string; bytes: Uint8Array }) => { if (!byKey.has(f.key)) byKey.set(f.key, EmbeddedFont.create(d, f.bytes)); return byKey.get(f.key)!; };
   const names = new WeakMap<object, Map<EF, PDFName>>();
   const queue: Promise<void>[] = [];
+  // loading a font is async and drawing is not: each line's drawing waits for its fonts, and done() waits for all
   const w: Writer = (pg, s, x, y, size) => {
-    queue.push(fontFor(s).then(ef => {
+    queue.push(shapeLine(s, 'Noto Sans Mono', false, false, embed).then(line => {
       // no font could be loaded: the standard one, with "?" for what it lacks, rather than losing the line
-      if (!ef) { plain(pg, s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'), x, y, size); return; }
+      if (!line.pieces.length) { plain(pg, s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'), x, y, size); return; }
+      noteMissing(line.missing);
       let m = names.get(pg.node); if (!m) names.set(pg.node, (m = new Map()));
-      if (!m.has(ef)) m.set(ef, pg.node.newFontDictionary(`PbT${m.size}`, ef.ref));
-      const sh = ef.shape(s), k = size / ef.upem, ops: PDFOperator[] = [L.pushGraphicsState(), L.setFillingRgbColor(0.09, 0.09, 0.11), L.beginText(), L.setFontAndSize(m.get(ef)!, size)];
-      let pen = 0;
-      sh.gids.forEach((g, i) => { ops.push(L.setTextMatrix(1, 0, 0, 1, x + (pen + sh.dx[i]) * k, y + sh.dy[i] * k), L.showText(gidHex([g]))); pen += sh.adv[i]; });
+      const ops: PDFOperator[] = [L.pushGraphicsState(), L.setFillingRgbColor(0.09, 0.09, 0.11), L.beginText()];
+      for (const p of line.pieces) {
+        if (!m.has(p.ef)) m.set(p.ef, pg.node.newFontDictionary(`PbT${m.size}`, p.ef.ref));
+        const sh = p.sh, k = size / p.ef.upem;
+        ops.push(L.setFontAndSize(m.get(p.ef)!, size));
+        let pen = 0;
+        // Arabic and Indic glyphs that are not their letters one by one carry the letters as ActualText
+        ops.push(...withSpans(p.ef, sh, i => { const o = [L.setTextMatrix(1, 0, 0, 1, x + p.x * size + (pen + sh.dx[i]) * k, y + sh.dy[i] * k), L.showText(gidHex([sh.gids[i]]))]; pen += sh.adv[i]; return o; }));
+      }
       ops.push(L.endText(), L.popGraphicsState());
       pg.pushOperators(...ops);
     }));

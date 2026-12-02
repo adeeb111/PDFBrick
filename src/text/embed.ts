@@ -1,7 +1,7 @@
 // Embeds a font into a PDF and writes shaped text with it. HarfBuzz shapes the text (the same
 // shaper browsers use, so Bengali conjuncts, Arabic joining and kerning match the screen), and
 // HarfBuzz's subsetter keeps only the glyphs used, with their original glyph ids.
-import { PDFHexString, PDFName, PDFNumber, PDFArray, type PDFDocument, type PDFRef, type PDFDict } from 'pdf-lib';
+import { PDFHexString, PDFName, PDFNumber, PDFArray, PDFOperator, PDFOperatorNames, type PDFDocument, type PDFRef, type PDFDict } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 
 type HB = typeof import('harfbuzzjs');
@@ -80,13 +80,30 @@ export function scriptRuns(text: string): [number, string][] {
   return out.filter(([, t]) => t.length);
 }
 
-export interface Shaped { gids: number[]; adv: number[]; dx: number[]; dy: number[]; clusterStart: boolean[]; simple: boolean; width: number }
+export interface Shaped { gids: number[]; adv: number[]; dx: number[]; dy: number[]; clusterStart: boolean[]; simple: boolean; width: number;
+  /** glyphs from..to (inclusive) drawn for `text` that the font's ToUnicode map cannot express: drawn inside an
+   *  ActualText span (EmbeddedFont.span). Set only when there are some; the text is then not simple. */
+  spans?: { from: number; to: number; text: string }[] }
+
+/** Each glyph's operators wrapped in the ActualText spans the shaping asked for. */
+export function withSpans(ef: { span(t: string): [PDFOperator, PDFOperator] }, sh: Shaped, glyph: (i: number) => PDFOperator[]): PDFOperator[] {
+  const out: PDFOperator[] = [], at = new Map((sh.spans ?? []).map(s => [s.from, s]));
+  let end = -1, close: PDFOperator | null = null;
+  sh.gids.forEach((_, i) => {
+    const s = at.get(i);
+    if (s) { const [b, e] = ef.span(s.text); out.push(b); end = s.to; close = e; }
+    out.push(...glyph(i));
+    if (i === end && close) { out.push(close); close = null; }
+  });
+  return out;
+}
 
 interface FkMeta { postscriptName?: string; unitsPerEm: number; ascent: number; descent: number; capHeight?: number; italicAngle?: number; bbox: { minX: number; minY: number; maxX: number; maxY: number } }
 
 export class EmbeddedFont {
   readonly ref: PDFRef;
   private used = new Map<number, string>();
+  private exact = new Set<number>();
   private text = '';
   private constructor(private doc: PDFDocument, private bytes: Uint8Array, private hbFont: InstanceType<HB['Font']>, private H: HB,
     private meta: FkMeta, readonly fakeBold: boolean, readonly fakeItalic: boolean) {
@@ -103,13 +120,17 @@ export class EmbeddedFont {
 
   get upem() { return this.meta.unitsPerEm; }
 
-  shape(text: string): Shaped {
+  /** `dir`: the direction the text is laid out in, already put in its place by the bidi rules (shapeLine); a right to
+   *  left piece is drawn last part first. Without it each script run keeps its own direction, in logical order. */
+  shape(text: string, dir?: 'ltr' | 'rtl'): Shaped {
     // each script shaped on its own: HarfBuzz takes one script per buffer, so "Reason: অনুমোদিত" shaped as one Latin
     // run would leave Bengali vowel signs unordered and unjoined
     const gl: { codepoint: number; cluster: number; xAdvance?: number; xOffset?: number; yOffset?: number }[] = [];
-    for (const [start, part] of scriptRuns(text)) {
+    const runs = scriptRuns(text);
+    for (const [start, part] of dir === 'rtl' ? runs.reverse() : runs) {
       const buf = new this.H.Buffer();
       buf.addText(part); buf.guessSegmentProperties();
+      if (dir) buf.setDirection(dir === 'rtl' ? 5 : 4);
       this.H.shape(this.hbFont, buf);
       for (const g of buf.getGlyphInfosAndPositions()) gl.push({ ...g, cluster: g.cluster + start });
     }
@@ -117,6 +138,8 @@ export class EmbeddedFont {
     const starts = [...new Set(gl.map(g => g.cluster))].sort((a, b) => a - b);
     const clusterText = (c: number) => text.slice(c, starts[starts.indexOf(c) + 1] ?? text.length);
     const out: Shaped = { gids: [], adv: [], dx: [], dy: [], clusterStart: [], simple: true, width: 0 };
+    const glyphsIn = new Map<number, number>();
+    for (const g of gl) glyphsIn.set(g.cluster, (glyphsIn.get(g.cluster) ?? 0) + 1);
     let prev = -1;
     for (const g of gl) {
       const gid = g.codepoint, adv = g.xAdvance ?? 0, dx = g.xOffset ?? 0, dy = g.yOffset ?? 0;
@@ -124,11 +147,27 @@ export class EmbeddedFont {
       const first = g.cluster !== prev; out.clusterStart.push(first); prev = g.cluster;
       if (dx || dy || adv !== this.hbFont.glyphHAdvance(gid)) out.simple = false;
       out.width += adv;
-      if (!this.used.has(gid)) this.used.set(gid, first ? clusterText(g.cluster) : '');
+      // the glyph for a missing letter (0) stands for nothing; a glyph that is a whole cluster maps exactly, and wins
+      // over a mapping made from part of a cluster (Arabic draws a dotted letter as its base and a dot, shared by others)
+      if (gid === 0) { if (!this.used.has(0)) this.used.set(0, ''); continue; }
+      if (glyphsIn.get(g.cluster) === 1 && !this.exact.has(gid)) { this.used.set(gid, clusterText(g.cluster)); this.exact.add(gid); }
+      else if (!this.used.has(gid)) this.used.set(gid, first ? clusterText(g.cluster) : '');
     }
+    // where the map cannot say what the glyphs stand for (a cluster of several glyphs, or a glyph mapped for another
+    // letter), the cluster's text goes with them as ActualText, so copy and search read the letters as typed
+    for (let i = 0; i < gl.length;) {
+      let j = i + 1; while (j < gl.length && gl[j].cluster === gl[i].cluster) j++;
+      const t = clusterText(gl[i].cluster);
+      if (t.trim() && (j - i > 1 || this.used.get(gl[i].codepoint) !== t)) (out.spans ??= []).push({ from: i, to: j - 1, text: t });
+      i = j;
+    }
+    if (out.spans) out.simple = false;
     this.text += text;
     return out;
   }
+
+  /** The operators that open and close an ActualText span (see Shaped.spans). */
+  span(text: string): [PDFOperator, PDFOperator] { return actualText(this.doc, text); }
 
   /** Writes the font objects. Call once after all text is drawn. */
   async finalize() {
@@ -156,6 +195,68 @@ export class EmbeddedFont {
     const toUni = ctx.flateStream(new TextEncoder().encode(cmap(this.used)));
     ctx.assign(this.ref, ctx.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: name, Encoding: 'Identity-H', DescendantFonts: [ctx.register(cid)], ToUnicode: ctx.register(toUni) }));
   }
+}
+
+/** A marked-content span that tells copy and search the text as typed, whatever glyphs are drawn inside it. */
+export function actualText(doc: PDFDocument, s: string): [PDFOperator, PDFOperator] {
+  // (the dictionary is written inline, as BDC takes it; pdf-lib's operator type lists arrays only)
+  const props = doc.context.obj({ ActualText: PDFHexString.fromText(s) }) as unknown as PDFArray;
+  return [PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, [PDFName.of('Span'), props]), PDFOperator.of(PDFOperatorNames.EndMarkedContent)];
+}
+
+// ---------------------------------------------------------------- bidi (right to left lines with numbers and Latin)
+type BidiType = 'L' | 'R' | 'AL' | 'EN' | 'AN' | 'NSM' | 'N';
+const bidiType = (ch: string): BidiType => {
+  const c = ch.codePointAt(0)!;
+  if (/\p{M}/u.test(ch)) return 'NSM';
+  if ((c >= 0x0660 && c <= 0x0669) || (c >= 0x06f0 && c <= 0x06f9)) return 'AN';
+  if (/\p{Nd}/u.test(ch)) return 'EN';
+  if ((c >= 0x0600 && c <= 0x07bf) || (c >= 0x0860 && c <= 0x08ff) || (c >= 0xfb50 && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff)) return 'AL';
+  if ((c >= 0x0590 && c <= 0x05ff) || (c >= 0x07c0 && c <= 0x085f) || (c >= 0xfb1d && c <= 0xfb4f)) return 'R';
+  return /\p{L}/u.test(ch) ? 'L' : 'N';
+};
+
+/** The Unicode bidi algorithm for one line, simplified to what plain text needs (no embeddings or isolates): the
+ *  line cut into runs of one direction, in the order they are seen left to right. "السعر 250 دولار" gives
+ *  دولار, 250, السعر. Offsets are in UTF-16 units. A line with no right-to-left letters is one left-to-right run. */
+export function bidiRuns(text: string): { at: number; s: string; rtl: boolean }[] {
+  const chars = [...text];
+  if (!chars.some(ch => { const t = bidiType(ch); return t === 'R' || t === 'AL'; })) return text ? [{ at: 0, s: text, rtl: false }] : [];
+  const types = chars.map(bidiType);
+  // the paragraph's direction is its first strong letter's
+  const first = types.find(t => t === 'L' || t === 'R' || t === 'AL'), para = first === 'L' ? 0 : 1;
+  // a mark after a letter goes with it (W1); European digits after an Arabic letter are Arabic numbers (W2);
+  // a . , : or / between two digits is part of the number (W4); digits after a left-to-right letter are L (W7)
+  types.forEach((t, i) => { if (t === 'NSM') types[i] = i ? types[i - 1] : para ? 'R' : 'L'; });
+  let strong: BidiType = para ? 'R' : 'L';
+  types.forEach((t, i) => { if (t === 'L' || t === 'R' || t === 'AL') strong = t; else if (t === 'EN') types[i] = strong === 'AL' ? 'AN' : strong === 'L' ? 'L' : 'EN'; });
+  types.forEach((t, i) => { if (t === 'N' && /^[.,:/]$/.test(chars[i]) && i > 0 && i + 1 < types.length && (types[i - 1] === 'EN' || types[i - 1] === 'AN') && types[i + 1] === types[i - 1]) types[i] = types[i - 1]; });
+  // neutrals between two of the same direction take it (numbers count as right to left), else the paragraph's (N1, N2)
+  const dirOf = (t: BidiType) => (t === 'L' ? 'L' : t === 'N' ? null : 'R');
+  for (let i = 0; i < types.length;) {
+    if (types[i] !== 'N') { i++; continue; }
+    let j = i; while (j < types.length && types[j] === 'N') j++;
+    const before = i ? dirOf(types[i - 1]) : para ? 'R' : 'L', after = j < types.length ? dirOf(types[j]) : para ? 'R' : 'L';
+    const d = before === after ? before : para ? 'R' : 'L';
+    for (let k = i; k < j; k++) types[k] = d === 'L' ? 'L' : 'R';
+    i = j;
+  }
+  // levels (I1, I2), then runs of one level
+  const level = types.map(t => (para === 0 ? (t === 'L' ? 0 : t === 'R' || t === 'AL' ? 1 : 2) : (t === 'R' || t === 'AL' ? 1 : 2)));
+  const runs: { at: number; s: string; level: number }[] = [];
+  let at = 0;
+  chars.forEach((ch, i) => { const r = runs[runs.length - 1]; if (r && r.level === level[i]) r.s += ch; else runs.push({ at, s: ch, level: level[i] }); at += ch.length; });
+  // L2: from the highest level down to the lowest odd one, every stretch at that level or higher is turned round
+  const max = Math.max(...runs.map(r => r.level)), minOdd = Math.min(...runs.map(r => r.level).filter(l => l % 2)) || 1;
+  for (let l = max; l >= minOdd; l--) {
+    for (let i = 0; i < runs.length;) {
+      if (runs[i].level < l) { i++; continue; }
+      let j = i; while (j < runs.length && runs[j].level >= l) j++;
+      runs.splice(i, j - i, ...runs.slice(i, j).reverse());
+      i = j;
+    }
+  }
+  return runs.map(r => ({ at: r.at, s: r.s, rtl: r.level % 2 === 1 }));
 }
 
 const hex4 = (n: number) => n.toString(16).padStart(4, '0').toUpperCase();
