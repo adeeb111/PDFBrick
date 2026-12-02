@@ -4,7 +4,7 @@ import { PDFDocument } from 'pdf-lib';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast, download, readFiles } from '../app/dom';
 import { askForm, ask } from '../app/form';
-import { STEPS, sessionPasswords, type Workflow, type Params } from './steps';
+import { STEPS, sessionPasswords, stepWhy, said, mergeName, type Workflow, type Params } from './steps';
 
 import { load, save } from './store';
 export { loadFlows } from './store';
@@ -52,9 +52,18 @@ export function openStudio() {
     if (!f) return;
     if (ds.watch !== undefined) { await setUpWatch(f); draw(); return; }
     if (ds.unwatch !== undefined) { const W = await import('./watch'); W.removeWatch(f.id); draw(); return; }
-    // the flow as a file, and a script that runs it on every PDF in a folder (workflow/flowfile.ts)
+    // the flow as a file, and a script that runs it on every PDF in a folder (workflow/flowfile.ts);
+    // an Add password step's password is never saved, so a script could never run it: said now, not at every file
+    if (ds.export !== undefined && f.steps.some(s => s.step === 'protect')) { toast('This workflow has an Add password step, which cannot run as a script: its password is never saved. Remove the step to export it, or run the workflow here.', 'bad'); return; }
+    if (ds.export !== undefined && !f.steps.length) { toast('Add a step first.'); return; }
     if (ds.export !== undefined) { void import('./flowfile').then(m => { download(m.flowFileName(f.name), new TextEncoder().encode(m.flowToFile(f)), 'application/json'); download(m.flowFileName(f.name).replace(/\.flow\.json$/, '.ps1'), new TextEncoder().encode(m.flowScript(f)), 'text/plain'); toast(`Saved ${m.flowFileName(f.name)} and its script. Keep them together; run the script in PowerShell.`); }); return; }
-    if (ds.del !== undefined && await ask(`Delete the workflow "${f.name}"?`)) { flows = flows.filter(w => w !== f); cur = flows[0]?.id ?? ''; save(flows); draw(); return; }
+    if (ds.del !== undefined) {
+      // a workflow that watches a folder stops watching it when deleted: its folder is not left with files no one runs
+      const W = await import('./watch'), watching = W.watches().find(w => w.flowId === f.id);
+      if (!await ask(`Delete the workflow "${f.name}"?${watching ? ` It stops watching ${watching.inDir}.` : ''}`)) return;
+      if (watching) W.removeWatch(f.id);
+      flows = flows.filter(w => w !== f); cur = flows[0]?.id ?? ''; save(flows); draw(); return;
+    }
     const i = Number(ds.edit ?? ds.up ?? ds.down ?? ds.rm);
     if (ds.up !== undefined && i > 0) [f.steps[i - 1], f.steps[i]] = [f.steps[i], f.steps[i - 1]];
     if (ds.down !== undefined && i < f.steps.length - 1) [f.steps[i + 1], f.steps[i]] = [f.steps[i], f.steps[i + 1]];
@@ -129,54 +138,71 @@ function pick(): Promise<{ name: string; bytes: Uint8Array }[]> {
   });
 }
 
-/** Runs the steps on the files and returns the results, without saving them anywhere (the caller decides). */
-/** Runs the steps. Each input that cannot go through is named in `failed` with why (by its own name), never just left
- *  out: a merge with a file missing does not happen at all. */
-export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed = new Map<string, string>()): Promise<{ name: string; bytes: Uint8Array }[]> {
+/** A result of the steps. from: the inputs it came from (their places in the list given): one, or all of a merge. */
+export interface Made { name: string; bytes: Uint8Array; from: number[] }
+
+/** Runs the steps on the files and returns the results, without saving them anywhere (the caller decides). Each input
+ *  that cannot go through is named in `failed` with why, by its place in the list (two files of one name from two
+ *  folders are two entries; -1 is the merged file), never just left out: a merge with a file missing does not happen
+ *  at all. */
+export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed = new Map<number, string>()): Promise<Made[]> {
+  const fail = (k: number, why: string) => { if (!failed.has(k)) failed.set(k, why); };
+  // a workflow with every step removed would only copy the files: it is refused, each file told why
+  if (!f.steps.length) { log('This workflow has no steps. Add one in Workflow Studio, then run it again.'); inputs.forEach((_, k) => fail(k, 'the workflow has no steps')); return []; }
   // every file a PDF first: pictures, workbooks, Office files and plain text are turned into pages
   const { asPdf } = await import('./inputs');
-  let files: { name: string; bytes: Uint8Array; from: string }[] = [];
-  const fail = (from: string, why: string) => { if (!failed.has(from)) failed.set(from, why); };
+  let files: { name: string; bytes: Uint8Array; from: number[] }[] = [];
+  let todo = inputs.map((x, k) => ({ ...x, k }));
   // in the browser, Word and PowerPoint files cannot be turned into PDFs (that needs Office on a PC): said once, up front
   if (!('__TAURI_INTERNALS__' in window)) {
-    const office = inputs.filter(x => /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i.test(x.name));
-    if (office.length) { log(`${office.length} Word or PowerPoint file${office.length === 1 ? ' is' : 's are'} left out: turning them into PDFs needs the PDFBrick Windows app.`); office.forEach(x => fail(x.name, 'needs the PDFBrick Windows app')); inputs = inputs.filter(x => !office.includes(x)); }
+    const office = todo.filter(x => /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i.test(x.name));
+    if (office.length) { log(`${office.length} Word or PowerPoint file${office.length === 1 ? ' is' : 's are'} left out: turning them into PDFs needs the PDFBrick Windows app.`); office.forEach(x => fail(x.k, 'needs the PDFBrick Windows app')); todo = todo.filter(x => !office.includes(x)); }
   }
-  for (const x of inputs) {
+  for (const x of todo) {
     const r = await asPdf(x);
-    if (typeof r === 'string') { log(r); fail(x.name, r); continue; }
+    if (typeof r === 'string') { log(r); fail(x.k, r); continue; }
     if (r.name !== x.name) log(`${x.name}: made into ${r.name}`);
-    files.push({ ...r, from: x.name });
+    files.push({ name: r.name, bytes: r.bytes, from: [x.k] });
   }
   if (!files.length) { log('Nothing to run the steps on.'); return []; }
+  /** A step that failed on a file: said in the log, and kept against each input the file came from. */
+  const stopped = (x: { name: string; from: number[] }, label: string, e: unknown) => {
+    const why = stepWhy(e, label);
+    log(said(x.name, why));
+    if (x.from.length === 1) fail(x.from[0], why); else fail(-1, why);
+  };
   for (const s of f.steps) {
     const d = STEPS.find(x => x.id === s.step)!;
     if (d.id === 'merge') {
       // a merge with a file missing would look complete: it is not made, and the files that stopped are named
-      if (failed.size) { log(`Not merged: ${[...failed.keys()].slice(0, 5).join(', ')}${failed.size > 5 ? ` and ${failed.size - 5} more` : ''} did not get this far. Fix ${failed.size === 1 ? 'it' : 'them'} or leave ${failed.size === 1 ? 'it' : 'them'} out, then run again.`); return []; }
+      const notMerged = () => { const names = [...failed.keys()].map(k => inputs[k]?.name ?? 'the merged file'); log(`Not merged: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''} did not get this far. Fix ${names.length === 1 ? 'it' : 'them'} or leave ${names.length === 1 ? 'it' : 'them'} out, then run again.`); };
+      if (failed.size) { notMerged(); return []; }
       const out = await PDFDocument.create();
       const marks: { title: string; page: number; level: number }[] = [];
       for (const x of files) {
-        const src = await PDFDocument.load(x.bytes, { updateMetadata: false });
+        // a file that cannot be read (one that needs a password) stops the merge, named, like a file that failed a step
+        let src: PDFDocument;
+        try { src = await PDFDocument.load(x.bytes, { updateMetadata: false }); } catch (e) { stopped(x, d.label, e); continue; }
         marks.push({ title: x.name.replace(/\.[^.]+$/, ''), page: out.getPageCount(), level: 0 });
         (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
       }
+      if (failed.size) { notMerged(); return []; }
       let merged = await out.save();
       // a bookmark at the first page of each file, so the merged PDF can be found through
       if (s.params.marks && marks.length > 1) { const { writeMarks } = await import('../tools/_bookmarks'); merged = await writeMarks(renderer, merged, marks); }
-      files = [{ name: `${String(s.params.name || 'Combined')}.pdf`, bytes: merged, from: '' }];
+      files = [{ name: `${mergeName(s.params)}.pdf`, bytes: merged, from: files.flatMap(x => x.from) }];
       log(`Merged into ${files[0].name}`);
       continue;
     }
     const next = [];
     for (const x of files) {
       log(`${x.name}: ${d.label}…`);
-      try { next.push({ name: x.name, from: x.from, bytes: await d.run!(x.bytes, s.params, { renderer, name: x.name, log, flowId: f.id }) }); }
-      catch (e) { log(`${x.name}: stopped at "${d.label}": ${(e as Error).message}`); if (x.from) fail(x.from, `stopped at "${d.label}": ${(e as Error).message}`); else failed.set('', `stopped at "${d.label}": ${(e as Error).message}`); }
+      try { next.push({ ...x, bytes: await d.run!(x.bytes, s.params, { renderer, name: x.name, log, flowId: f.id }) }); }
+      catch (e) { stopped(x, d.label, e); }
     }
     files = next;
   }
-  return files.map(({ name, bytes }) => ({ name, bytes }));
+  return files;
 }
 
 async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean) {
@@ -189,15 +215,18 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
   const started = Date.now();
   log(`— ${f.name}: ${inputs.length} file${inputs.length === 1 ? '' : 's'} —`);
   const lines: string[] = [];
-  const failed = new Map<string, string>();
-  const files = await runSteps(f, inputs, s => { lines.push(s); log(s); }, failed);
+  const failed = new Map<number, string>();
+  let files: Made[] = [];
+  // anything the steps did not expect still ends in the log and the run log, never in a run that just stops
+  try { files = await runSteps(f, inputs, s => { lines.push(s); log(s); }, failed); }
+  catch (e) { const why = stepWhy(e, 'the workflow'); log(`Stopped: ${why}`); inputs.forEach((_, k) => { if (!failed.has(k)) failed.set(k, why); }); files = []; }
   const { logRun } = await import('./runlog');
-  // one line in the run log per input file
-  for (const x of inputs) {
+  // one line in the run log per input file, with only what came from it (a merge: the merged file, for each input)
+  inputs.forEach((x, k) => {
     // a file is Done only when it went through every step (a step after a merge that stops is everyone's problem)
-    const problem = failed.get(x.name) ?? failed.get('') ?? (files.length ? undefined : lines.at(-1));
-    logRun({ at: Date.now(), flow: f.name, file: x.name, ok: !problem, result: problem ? `${x.name}: ${problem}` : 'Done', outputs: files.length === 1 && inputs.length > 1 ? [files[0].name] : files.filter(o => o.name.replace(/\.[^.]+$/, '') === x.name.replace(/\.[^.]+$/, '')).map(o => o.name), ms: Date.now() - started, source: 'manual' });
-  }
+    const problem = failed.get(k) ?? failed.get(-1) ?? (files.length ? undefined : lines.at(-1));
+    logRun({ at: Date.now(), flow: f.name, file: x.name, ok: !problem, result: problem ? said(x.name, problem) : 'Done', outputs: problem ? [] : files.filter(o => o.from.includes(k)).map(o => o.name), ms: Date.now() - started, source: 'manual' });
+  });
   if (!files.length) { log('Nothing left to save.'); return; }
   if (openRes) {
     const { openFiles } = await import('../app/actions');

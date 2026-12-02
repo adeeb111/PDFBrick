@@ -189,12 +189,15 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     if (!flow) { const p = sh.path(want), t = await sh.fs.read(p); if (t === null) throw new ShError(`no workflow called ${want}, and no flow file there`); flow = flowFromFile(t); }
     const words = rest.slice(1), inputs = words.length ? await Promise.all(words.map(w => bytesOf(w, sh))) : activeDoc() ? [{ name: controller.get(activeDoc()!).name, bytes: controller.current(activeDoc()!).bytes }] : [];
     if (!inputs.length) throw new ShError('name the files, or open one first');
-    const made = await runSteps(flow, inputs, s => io.out(`${s}\n`));
+    const failed = new Map<number, string>();
+    const made = await runSteps(flow, inputs, s => io.out(`${s}\n`), failed);
+    // a file that stopped part way is named, and the command ends with 1 (the others' results are still delivered)
+    for (const [k, why] of failed) io.err(`not done: ${k < 0 ? 'the merged file' : inputs[k].name}: ${why}\n`);
     if (!made.length) { io.out('the workflow made nothing\n'); return 1; }
     // the steps work on copies of the files, so a dry run only leaves out writing the results
-    if (dry) { io.out(`dry run: it would make ${made.map(o => `${o.name} (${(o.bytes.length / 1024).toFixed(0)} KB)`).join(', ')}\n`); return 0; }
+    if (dry) { io.out(`dry run: it would make ${made.map(o => `${o.name} (${(o.bytes.length / 1024).toFixed(0)} KB)`).join(', ')}\n`); return failed.size ? 1 : 0; }
     await deliver(made, out, made.length > 1, io, sh);
-    return 0;
+    return failed.size ? 1 : 0;
   });
   def('mount', 'mount [pick [--write]]', 'Lists the folders you granted, or (pick) grants one in Windows\' folder window. It shows as /mnt/NAME.', async (a, io) => {
     if (a[0] === 'pick') {
