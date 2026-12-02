@@ -170,7 +170,7 @@ describe('PowerPoint pictures of other kinds', () => {
 
 describe('Word tabs and small capitals', () => {
   it('a tab stays a tab and small capitals stay small capitals, both ways', () => {
-    const docx = htmlToDocx('<p>Name\tValue <span style="font-variant-caps:small-caps">Nokia Canada</span></p>', { w: 595, h: 842, margin: 72 }, 'T');
+    const docx = htmlToDocx('<p>Name\tValue <span style="font-variant-caps:small-caps">Example Company</span></p>', { w: 595, h: 842, margin: 72 }, 'T');
     const xml = new TextDecoder().decode(unzipSync(docx)['word/document.xml']);
     expect(xml).toContain('<w:tab/>');
     expect(xml).toContain('<w:smallCaps/>');
