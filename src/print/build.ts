@@ -65,7 +65,9 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
       if (c.clip) page.pushOperators(popGraphicsState());
     }
     marks(page, sh, o, font, bold);
-    await texts(page, sh, o, font, bold, { sheet: n + 1, sheets: sheets.length, page: (sh.cells[0]?.i ?? 0) + 1, date, file: info.name }, uni);
+    // a booklet's sheets are its printed sides, two to a sheet of paper: {sheet} and {sheets} count paper
+    const bk = o.handling === 'booklet';
+    await texts(page, sh, o, font, bold, { sheet: bk ? Math.floor(n / 2) + 1 : n + 1, sheets: bk ? Math.ceil(sheets.length / 2) : sheets.length, page: (sh.cells[0]?.i ?? 0) + 1, date, file: info.name }, uni);
   }
   await uni?.stamper.finish();
   // Grayscale shows in the preview and in Save as PDF too, not only in the printer's own setting
