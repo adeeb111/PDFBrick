@@ -2,7 +2,7 @@
 // writes document state. Font fallback is off so the engine makes no network calls.
 
 import { createPdfiumEngine } from '@embedpdf/engines/pdfium-worker-engine';
-import { MatchFlag, PdfAnnotationSubtype, PdfActionType, type PdfDocumentObject, type SearchResult, type PdfLinkAnnoObject } from '@embedpdf/models';
+import { MatchFlag, PdfAnnotationSubtype, PdfActionType, Task, PdfErrorCode, type PdfErrorReason, type PdfDocumentObject, type SearchResult, type PdfLinkAnnoObject } from '@embedpdf/models';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 
 /** A link on a page, in page points: a page of this file, or a web or mail address. */
@@ -24,6 +24,25 @@ const REVOKE_DELAY_MS = 10_000;
 
 const revokeLater = (url: string) => { setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS); };
 
+/** The engine's extractText reads a page's text into a buffer it never ends when the page has no text at all, so a
+ *  page with only pictures came back as random characters (different each time). A page whose text runs are empty is
+ *  given empty text instead; the others are read as before. */
+function safeExtractText(engine: Engine): Engine['extractText'] {
+  return (doc, pageIndexes) => {
+    const task = new Task<string, PdfErrorReason>();
+    (async () => {
+      const out: string[] = [];
+      for (const i of pageIndexes) {
+        const text = await engine.extractText(doc, [i]).toPromise(), page = doc.pages[i];
+        // only text that might be the unended buffer is checked against the page's text runs
+        out.push(text.trim() && page && !(await engine.getPageTextRuns(doc, page).toPromise()).runs.length ? '' : text);
+      }
+      return out.join('\n\n');
+    })().then(t => task.resolve(t), e => task.reject({ code: PdfErrorCode.Unknown, message: String((e as Error)?.message ?? e) }));
+    return task;
+  };
+}
+
 export class Renderer {
   private engine: Engine;
   private loaded = new Map<string, Loaded>();
@@ -36,7 +55,9 @@ export class Renderer {
   constructor() {
     // the engine's worker is made from a blob, where a relative address means nothing: in dev mode the wasm's address
     // is /node_modules/..., and without a full address the engine never starts and no page is drawn
-    this.engine = createPdfiumEngine(new URL(wasmUrl, location.href).href, { fontFallback: null });
+    const engine = createPdfiumEngine(new URL(wasmUrl, location.href).href, { fontFallback: null });
+    // the engine itself is left as it is; this one answers extractText safely and passes everything else on
+    this.engine = Object.assign(Object.create(engine) as Engine, { extractText: safeExtractText(engine) });
   }
 
   /** The revision each document last asked for: a slower, older load must not replace it. */

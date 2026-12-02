@@ -4,6 +4,7 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError } from './controller';
+import { carryAlong, readOutline, moveOutline, writeOutline } from './carry';
 
 /** A page listed twice is still one page in the label, as it is in the change. */
 const pages = (list: number[]) => {
@@ -47,7 +48,10 @@ export function deletePages(indexes: number[]): Operation {
       checkIndexes(doc, indexes);
       if (new Set(indexes).size >= doc.getPageCount()) throw new OperationError('A PDF needs at least one page; keep one or close the file instead.');
       dropFieldsOn(doc, new Set(indexes));
-      for (const i of [...new Set(indexes)].sort((a, b) => b - a)) doc.removePage(i);
+      // a bookmark that opened a deleted page would open nothing: it goes, and the others follow their pages
+      const gone = new Set(indexes), marks = readOutline(doc), kept = doc.getPages().filter((_, i) => !gone.has(i));
+      for (const i of [...gone].sort((a, b) => b - a)) doc.removePage(i);
+      if (marks.length) writeOutline(doc, moveOutline(marks, p => (gone.has(p) ? undefined : p - [...gone].filter(g => g < p).length)), kept);
       return doc.save();
     },
   };
@@ -145,8 +149,10 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
       for (const o of others) {
         let src: PDFDocument;
         try { src = await load(o.bytes); } catch { throw new OperationError(`${o.name} could not be read, so nothing was merged.`); }
-        const copied = await out.copyPages(src, src.getPageIndices());
+        const at = out.getPageCount(), copied = await out.copyPages(src, src.getPageIndices());
         copied.forEach(p => out.addPage(p));
+        // the added file's bookmarks, form fields and page labels come too
+        carryAlong(src, out, src.getPageIndices(), copied, at);
       }
       return out.save();
     },
@@ -159,10 +165,11 @@ function copyInfo(src: PDFDocument, out: PDFDocument) {
   if (t) out.setTitle(t); if (a) out.setAuthor(a); if (s) out.setSubject(s); if (k) out.setKeywords([k]);
 }
 
-async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
+export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   const copied = await out.copyPages(src, indexes);
   copied.forEach(p => out.addPage(p));
+  carryAlong(src, out, indexes, copied);
   copyInfo(src, out);
   return out.save();
 }
