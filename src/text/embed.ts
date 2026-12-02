@@ -3,6 +3,7 @@
 // HarfBuzz's subsetter keeps only the glyphs used, with their original glyph ids.
 import { PDFHexString, PDFName, PDFNumber, PDFArray, PDFOperator, PDFOperatorNames, type PDFDocument, type PDFRef, type PDFDict } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
+import { noteMissing } from './missing';
 
 type HB = typeof import('harfbuzzjs');
 let hbP: Promise<HB> | null = null;
@@ -98,7 +99,7 @@ export function withSpans(ef: { span(t: string): [PDFOperator, PDFOperator] }, s
   return out;
 }
 
-interface FkMeta { postscriptName?: string; unitsPerEm: number; ascent: number; descent: number; capHeight?: number; italicAngle?: number; bbox: { minX: number; minY: number; maxX: number; maxY: number } }
+interface FkMeta { hasGlyphForCodePoint(c: number): boolean; postscriptName?: string; unitsPerEm: number; ascent: number; descent: number; capHeight?: number; italicAngle?: number; bbox: { minX: number; minY: number; maxX: number; maxY: number } }
 
 export class EmbeddedFont {
   readonly ref: PDFRef;
@@ -141,6 +142,7 @@ export class EmbeddedFont {
     const glyphsIn = new Map<number, number>();
     for (const g of gl) glyphsIn.set(g.cluster, (glyphsIn.get(g.cluster) ?? 0) + 1);
     let prev = -1;
+    const missing: string[] = [];
     for (const g of gl) {
       const gid = g.codepoint, adv = g.xAdvance ?? 0, dx = g.xOffset ?? 0, dy = g.yOffset ?? 0;
       out.gids.push(gid); out.adv.push(adv); out.dx.push(dx); out.dy.push(dy);
@@ -149,7 +151,7 @@ export class EmbeddedFont {
       out.width += adv;
       // the glyph for a missing letter (0) stands for nothing; a glyph that is a whole cluster maps exactly, and wins
       // over a mapping made from part of a cluster (Arabic draws a dotted letter as its base and a dot, shared by others)
-      if (gid === 0) { if (!this.used.has(0)) this.used.set(0, ''); continue; }
+      if (gid === 0) { if (!this.used.has(0)) this.used.set(0, ''); missing.push(clusterText(g.cluster)); continue; }
       if (glyphsIn.get(g.cluster) === 1 && !this.exact.has(gid)) { this.used.set(gid, clusterText(g.cluster)); this.exact.add(gid); }
       else if (!this.used.has(gid)) this.used.set(gid, first ? clusterText(g.cluster) : '');
     }
@@ -162,6 +164,8 @@ export class EmbeddedFont {
       i = j;
     }
     if (out.spans) out.simple = false;
+    /* letters this font has no glyph for print as nothing: the person is told which */
+    if (missing.length) noteMissing(missing.flatMap(m => [...m].filter(ch => /[^\p{M}\p{Cf}\s]/u.test(ch) && !this.meta.hasGlyphForCodePoint(ch.codePointAt(0)!))));
     this.text += text;
     return out;
   }

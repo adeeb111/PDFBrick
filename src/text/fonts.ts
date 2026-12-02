@@ -18,6 +18,20 @@ const BUNDLED: Face[] = [
   B('Noto Sans Arabic', 'NotoSansArabic_400Regular'), B('Noto Sans Arabic', 'NotoSansArabic_700Bold', true),
   B('Noto Sans Devanagari', 'NotoSansDevanagari_400Regular'), B('Noto Sans Devanagari', 'NotoSansDevanagari_700Bold', true),
 ];
+/** Fonts used only for the letters the others lack, fetched only when text needs them (Noto Sans SC is 10 MB):
+ *  the browser through each face's unicode-range, the PDF writers through LAZY_RANGES. Not in the font menu.
+ *  Noto Sans SC also has Japanese kana; Noto Sans KR is cut down to Hangul. vite.config.ts keeps these files out of
+ *  PDFBrick Web's first-visit offline download (they are kept once used). */
+const LAZY_FACES: Face[] = [B('Noto Sans Symbols 2', 'NotoSansSymbols2_400Regular'), B('Noto Sans SC', 'NotoSansSC_400Regular'), B('Noto Sans KR', 'NotoSansKR_400Regular')];
+export const LAZY_RANGES: Record<string, [number, number][]> = {
+  'Noto Sans Symbols 2': [[0x2190, 0x21FF], [0x2300, 0x23FF], [0x2460, 0x24FF], [0x25A0, 0x27BF], [0x2900, 0x2BFF], [0x1F000, 0x1F0FF], [0x1F300, 0x1FBFF]],
+  'Noto Sans SC': [[0x2E80, 0x2FDF], [0x3000, 0x30FF], [0x3100, 0x312F], [0x31A0, 0x31FF], [0x3200, 0x33FF], [0x3400, 0x4DBF], [0x4E00, 0x9FFF], [0xF900, 0xFAFF], [0xFE30, 0xFE4F], [0xFF00, 0xFFEF], [0x20000, 0x2FA1F]],
+  'Noto Sans KR': [[0x1100, 0x11FF], [0x3130, 0x318F], [0xA960, 0xA97F], [0xAC00, 0xD7FF], [0xFFA0, 0xFFDC]],
+};
+const inLazy = (family: string, c: number) => (LAZY_RANGES[family] ?? []).some(([a, b]) => c >= a && c <= b);
+/** The fallback fonts worth trying for these letters: a lazy one only when one of them is in its ranges. */
+const fallbacksFor = (cps: number[]) => FALLBACK.filter(f => !LAZY_RANGES[f] || cps.some(c => inLazy(f, c)));
+
 /** What each bundled font is for, shown under its name in the font menu (in the chosen language when read; the
  *  languages' own names stay in their own script). */
 export const BUNDLED_NOTES: Record<string, string> = {
@@ -25,13 +39,15 @@ export const BUNDLED_NOTES: Record<string, string> = {
   'Noto Sans Bengali': 'বাংলা', 'Noto Sans Arabic': 'العربية', 'Noto Sans Devanagari': 'हिन्दी',
 };
 /** The browser and the PDF both fall back through this list for characters a font lacks. */
-export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Mono', 'Noto Serif'];
+export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Mono', 'Noto Serif', 'Noto Sans Symbols 2', 'Noto Sans SC', 'Noto Sans KR'];
 export const cssStack = (family: string) => [family, ...FALLBACK.filter(f => f !== family)].map(f => `"${f}"`).join(', ');
 
 /** @font-face rules so the bundled faces render in the app exactly as they embed. */
 export function installFontFaces() {
   if (document.getElementById('ork-fonts')) return;
-  const css = BUNDLED.map(f => `@font-face{font-family:"${f.family}";src:url("${f.url}") format("truetype");font-weight:${f.bold ? 700 : 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:block}`).join('\n');
+  const range = (f: Face) => LAZY_RANGES[f.family]?.map(([a, b]) => `U+${a.toString(16)}-${b.toString(16)}`).join(',');
+  /* a lazy face is fetched by the browser only for letters in its range, and shows the text in another font meanwhile */
+  const css = [...BUNDLED, ...LAZY_FACES].map(f => `@font-face{font-family:"${f.family}";src:url("${f.url}") format("truetype");font-weight:${f.bold ? 700 : 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:${range(f) ? `swap;unicode-range:${range(f)}` : 'block'}}`).join('\n');
   const st = document.createElement('style'); st.id = 'ork-fonts'; st.textContent = css; document.head.append(st);
 }
 
@@ -81,7 +97,8 @@ function pickFace(fam: FontFamily, bold: boolean, italic: boolean): Face {
 export function loadFace(family: string, bold: boolean, italic: boolean): Promise<LoadedFace | null> {
   const k = `${family}|${bold}|${italic}`;
   if (!cache.has(k)) cache.set(k, (async () => {
-    const fam = (await listFamilies()).find(f => f.family === family);
+    const lazy = LAZY_FACES.filter(f => f.family === family);
+    const fam = (await listFamilies()).find(f => f.family === family) ?? (lazy.length ? { family, source: 'bundled' as const, faces: lazy } : undefined);
     if (!fam) return null;
     const face = pickFace(fam, bold, italic);
     let bytes: Uint8Array;
@@ -102,7 +119,7 @@ export function loadFace(family: string, bold: boolean, italic: boolean): Promis
 /** First font in family + fallback list that has every character of the text. */
 export async function faceFor(text: string, family: string, bold: boolean, italic: boolean): Promise<LoadedFace | null> {
   const cps = [...text].map(c => c.codePointAt(0)!).filter(c => c > 32 && !(c >= 0x200B && c <= 0x200F));
-  for (const f of [family, ...FALLBACK]) {
+  for (const f of [family, ...fallbacksFor(cps)]) {
     const lf = await loadFace(f, bold, italic);
     if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf;
   }
@@ -140,9 +157,13 @@ async function installedFaceFor(cps: number[], bold: boolean, italic: boolean): 
 export async function facesFor(text: string, family: string, bold: boolean, italic: boolean): Promise<{ s: string; at: number; face: LoadedFace }[]> {
   const one = await faceFor(text, family, bold, italic);
   const cover = (f: LoadedFace | null, s: string) => !!f && [...s].every(c => { const cp = c.codePointAt(0)!; return cp <= 32 || (cp >= 0x200B && cp <= 0x200F) || f.fk.hasGlyphForCodePoint(cp); });
-  if (!one || cover(one, text)) return one ? [{ s: text, at: 0, face: one }] : [];
+  // a lazy font has Latin letters too, but the screen shows only the letters of its ranges with it: the rest is
+  // written in the font the screen shows it in
+  const fam = one?.key.split('|')[0] ?? '';
+  const onlyItsOwn = !LAZY_RANGES[fam] || fam === family || [...text].every(ch => { const c = ch.codePointAt(0)!; return c <= 32 || inLazy(fam, c); });
+  if (!one || (cover(one, text) && onlyItsOwn)) return one ? [{ s: text, at: 0, face: one }] : [];
   const faces: LoadedFace[] = [];
-  for (const f of [family, ...FALLBACK]) { const lf = await loadFace(f, bold, italic); if (lf) faces.push(lf); }
+  for (const f of [family, ...fallbacksFor([...text].map(c => c.codePointAt(0)!))]) { const lf = await loadFace(f, bold, italic); if (lf) faces.push(lf); }
   const out: { s: string; at: number; face: LoadedFace }[] = [];
   // letters no bundled font has (Chinese in a line of Arabic) are looked for in the installed fonts, once per script
   const installed = new Map<number, LoadedFace | null>();
