@@ -35,6 +35,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
+      # the tool pages, blog, fact sheet, llms.txt and sitemap must match their sources (npm run seo writes them)
+      - run: npm run seo:check
       - name: Point Download at the newest installer that is there
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
