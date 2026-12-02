@@ -94,13 +94,14 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
     const { width, height } = p.getSize(), sc = Math.min(width / ep.width, height / ep.height);
     const draw = { x: (width - ep.width * sc) / 2, y: (height - ep.height * sc) / 2, xScale: sc, yScale: sc, opacity: opacityOf(opt.opacity) };
     if (!opt.behind) { p.drawPage(ep, draw); return; }
-    // behind: the overlay goes first in the page's content, so the page draws over it
+    // behind: the overlay goes first in the page's content, so the page draws over it. pdf-lib appends the overlay
+    // as the last stream of the page's content list (a single stream becomes a list first); that list may also be
+    // stored as an indirect object, so it is read through and written back as a fresh list with the overlay first.
     p.drawPage(ep, draw);
-    const contents = p.node.get(PDFName.of('Contents'));
+    const contents = p.node.context.lookup(p.node.get(PDFName.of('Contents')));
     if (contents instanceof PDFArray && contents.size() > 1) {
-      const last = contents.get(contents.size() - 1);
-      contents.remove(contents.size() - 1);
-      contents.insert(0, last);
+      const all = contents.asArray();
+      p.node.set(PDFName.of('Contents'), p.node.context.obj([all[all.length - 1], ...all.slice(0, -1)]));
     }
   });
   return doc.save();
