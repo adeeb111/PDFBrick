@@ -253,7 +253,10 @@ function markThumbs() {
   shown.sel = want;
   if (shown.cur !== state.currentPage) {
     at(shown.cur)?.setAttribute('aria-current', 'false');
-    at(state.currentPage)?.setAttribute('aria-current', 'true');
+    const now = at(state.currentPage);
+    now?.setAttribute('aria-current', 'true');
+    /* the list follows the page shown, so a jump to page 250 shows its thumbnail (round 1, WEBSPACES-7) */
+    now?.scrollIntoView({ block: 'nearest' });
     shown.cur = state.currentPage;
   }
 }
@@ -421,7 +424,7 @@ function renderPanel() {
   const chip = (k: string, label: string, on: boolean) => `<button class="chip press" data-opt="${k}" aria-pressed="${on}">${label}</button>`;
   const groups = new Map<string, number[]>();
   s.hits.forEach((h, k) => { const g = groups.get(h.docId) ?? []; g.push(k); groups.set(h.docId, g); });
-  const body = s.running ? `<p class="hint" style="padding:8px">${t('Searching…')}</p>`
+  const body = s.running ? `<p class="hint" style="padding:8px">${s.at ? esc(t('Searching {name}…', { name: s.at })) : t('Searching…')}</p>`
     : s.error ? `<p class="hint" style="padding:8px;color:var(--bad)">${esc(s.error)}</p>`
     : !s.query ? `<p class="hint" style="padding:8px">${t('Type in the search box and press Enter. All open files are searched.')}</p>`
     : !s.hits.length ? `<p class="hint" style="padding:8px">${s.scope ? t('No matches in this file.') : tn(controller.list().length, 'No matches in {n} open file.', 'No matches in {n} open files.')}</p>`
@@ -544,6 +547,8 @@ function wireReadbar() {
     const n = controller.current(state.activeDoc).pageCount, v = Math.round(Number(page.value));
     if (v >= 1 && v <= n) { scrollToPage(v - 1); page.blur(); } else { page.select(); toast(t('This file has pages 1 to {n}.', { n })); }
   });
+  /* a number that was not a page goes when the box is left: it shows the page on screen again (round 1, WEBSPACES-8) */
+  page.addEventListener('blur', () => { if (state.activeDoc) page.value = String(state.currentPage + 1); });
   const find = bar.querySelector<HTMLInputElement>('.rsearch input')!;
   find.addEventListener('keydown', e => {
     if (e.key === 'Escape') { find.value = ''; state.search.open = false; state.search.hits = []; find.blur(); refresh('search', 'pages'); return; }

@@ -35,6 +35,8 @@ export async function runSearch(only?: string) {
     const started = Date.now();
     for (const d of controller.list().filter(x => (!only || x.id === only) && (!s.scope || x.id === s.scope))) {
       const rev = controller.current(d.id);
+      /* the file being searched is said while it runs: a long file takes a while (round 1, WEBSPACES-3) */
+      s.at = d.name; refresh('search');
       await renderer.sync(d.id, rev.id, rev.bytes);
       // where each match sits: the page renderer searches for the matched words themselves, and a match takes the box
       // of the occurrence of those words at the same place in the page's text (the k-th one before it on the page is
@@ -117,7 +119,7 @@ export async function runSearch(only?: string) {
   if (my !== runId) return;
   // in the order of the open documents, as a full search lists them
   if (only) { const order = new Map(controller.list().map((d, i) => [d.id, i])); hits.sort((a, b) => (order.get(a.docId) ?? 0) - (order.get(b.docId) ?? 0)); }
-  s.hits = hits; s.running = false;
+  s.hits = hits; s.running = false; s.at = undefined;
   if (hits.length) s.active = 0;
   refresh('search', 'status');
 }
