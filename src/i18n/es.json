@@ -1,6 +1,9 @@
 {
+  "Full layout opens without {names}. Save first to keep your changes.": "El diseño completo se abre sin {names}. Guarde primero para conservar sus cambios.",
+  "Go to page": "Ir a la página",
   "PDFBrick does not open this type of file.": "PDFBrick no abre este tipo de archivo.",
   "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick no abre páginas web directamente. Usa Herramientas, HTML a PDF para convertir una en PDF.",
+  "Save to keep it.": "Guárdelo para conservarlo.",
   "The file was not found. It may have been moved or deleted.": "No se encontró el archivo. Puede que se haya movido o eliminado.",
   "What would be written is not a complete file, so nothing was saved.": "Lo que se iba a escribir no es un archivo completo, así que no se guardó nada.",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "No se pudo abrir {name}: no es un PDF, aunque su nombre termine en .pdf.",

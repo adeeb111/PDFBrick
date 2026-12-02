@@ -2,7 +2,7 @@ import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFRef, decode
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { collectGarbage } from '../../core/gc';
-import { t, tn } from '../../i18n/i18n';
+import { t, tn, locale } from '../../i18n/i18n';
 
 /* each label is read when shown, so it is in the chosen language */
 const LEVELS: Record<string, { max: number; q: number; label: string }> = {
@@ -10,7 +10,8 @@ const LEVELS: Record<string, { max: number; q: number; label: string }> = {
   medium: { max: 2200, q: 0.72, get label() { return t('Recommended: good for screen and printing'); } },
   high: { max: 1300, q: 0.55, get label() { return t('Strong: smallest file, pictures get softer'); } },
 };
-const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+/** A size in the chosen language, its unit on the side that language puts it (Arabic: the number, then the unit). */
+const kb = (n: number) => { const mb = n > 1048576; return new Intl.NumberFormat(locale(), { style: 'unit', unit: mb ? 'megabyte' : 'kilobyte', unitDisplay: 'short', maximumFractionDigits: mb ? 1 : 0 }).format(mb ? n / 1048576 : n / 1024); };
 
 /** Re-encodes large pictures as JPEG at a sensible size, removes unused objects, and packs the rest. */
 export async function compress(bytes: Uint8Array, level: string, onImage?: (n: number) => void): Promise<{ out: Uint8Array; images: number }> {
@@ -82,5 +83,5 @@ export async function run(ctx: ToolContext) {
   if (after >= before) { ctx.toast(t('This file is already compact; nothing more could be saved.')); return; }
   const { showResult } = await import('../../ui/result');
   showResult(t('{pct}% smaller', { pct: Math.round((1 - after / before) * 100) }), [{ label: t('Before'), value: before, text: kb(before), tone: 'ghost' }, { label: t('After'), value: after, text: kb(after) }],
-    tn(images, '{n} picture re-encoded. Save to keep it.', '{n} pictures re-encoded. Save to keep it.'));
+    images ? tn(images, '{n} picture re-encoded. Save to keep it.', '{n} pictures re-encoded. Save to keep it.') : t('Save to keep it.'));
 }
