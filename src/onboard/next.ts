@@ -4,6 +4,7 @@
 import { esc } from '../app/dom';
 import { state, controller, renderer, refresh } from '../app/state';
 import { drawings } from '../draw/store';
+import { t } from '../i18n/i18n';
 
 type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
 /** `keep`: the strip stays after the step, for finishing touches done one after another. */
@@ -23,44 +24,45 @@ const isOff = () => state.prefs.suggestions === 'off';
 const tool = (id: string) => async () => (await import('../app/actions')).runTool(id);
 const ws = (w: 'edit' | 'draw' | 'inspect') => () => { state.workspace = w; refresh('chrome', 'workspace', 'doc'); };
 
-const STEPS: Record<Kind, Step[]> = {
+/** The steps, read when the strip is shown so they are in the chosen language. */
+const STEPS = (): Record<Kind, Step[]> => ({
   scan: [
-    { label: 'Make it searchable', hint: 'Read the text on the pages (OCR), so you can search and copy it', run: tool('ocr') },
-    { label: 'Turn into a sheet', hint: 'Paper to Data: receipts, statements and printed tables into a workbook', run: tool('paper-to-data') },
-    { label: 'Clean up the scan', hint: 'Straighten pages and remove shadows', run: tool('clean-scans') },
-    { label: 'Make it smaller', hint: 'Compress the PDF', run: tool('compress') },
+    { label: t('Make it searchable'), hint: t('Read the text on the pages (OCR), so you can search and copy it'), run: tool('ocr') },
+    { label: t('Turn into a sheet'), hint: t('Paper to Data: receipts, statements and printed tables into a workbook'), run: tool('paper-to-data') },
+    { label: t('Clean up the scan'), hint: t('Straighten pages and remove shadows'), run: tool('clean-scans') },
+    { label: t('Make it smaller'), hint: t('Compress the PDF'), run: tool('compress') },
   ],
   pdf: [
-    { label: 'Edit or sign', hint: 'Change text, add text, pictures and a signature', run: ws('edit'), to: 'edit' },
-    { label: 'Mark it', hint: 'Confidential, Internal only, Draft and more, across every page', keep: true, run: async a => (await import('../office/finish')).addMark(a) },
-    { label: 'Black out text', hint: 'Redact: text under the marks is removed for real, and checked', run: tool('redact') },
-    { label: 'Make it smaller', hint: 'Compress the PDF', run: tool('compress') },
-    { label: 'See what it hides', hint: 'PDF Detective: scripts, hidden text, signatures', run: ws('inspect'), to: 'inspect' },
+    { label: t('Edit or sign'), hint: t('Change text, add text, pictures and a signature'), run: ws('edit'), to: 'edit' },
+    { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
+    { label: t('Black out text'), hint: t('Redact: text under the marks is removed for real, and checked'), run: tool('redact') },
+    { label: t('Make it smaller'), hint: t('Compress the PDF'), run: tool('compress') },
+    { label: t('See what it hides'), hint: t('PDF Detective: scripts, hidden text, signatures'), run: ws('inspect'), to: 'inspect' },
   ],
   drawing: [
-    { label: 'Save as a picture', hint: 'PNG or SVG, or in a hand-drawn look', run: async () => {
+    { label: t('Save as a picture'), hint: t('PNG or SVG, or in a hand-drawn look'), run: async () => {
       const id = state.activeDoc!, { PDFDocument } = await import('pdf-lib');
       const size = (await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false })).getPage(Math.min(state.currentPage, controller.current(id).pageCount - 1)).getSize();
       const { openLooks } = await import('../draw/look-dialog');
       openLooks(drawings.page(id, state.currentPage), size.width, size.height, (controller.list().find(d => d.id === id)?.name ?? 'drawing').replace(/\.pdf$/i, ''));
     } },
-    { label: 'Add a logo', hint: 'Your logo in the top corner of page 1; remembered for next time', keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
-    { label: 'Mark it', hint: 'Confidential, Internal only, Draft and more, across every page', keep: true, run: async a => (await import('../office/finish')).addMark(a) },
-    { label: 'Present it', hint: 'Full screen, page by page', run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
-    { label: 'Compare with another version', hint: 'Compare files: what boxes and links changed', run: async () => (await import('../workspaces/inspect')).openTab('files') },
+    { label: t('Add a logo'), hint: t('Your logo in the top corner of page 1; remembered for next time'), keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
+    { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
+    { label: t('Present it'), hint: t('Full screen, page by page'), run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
+    { label: t('Compare with another version'), hint: t('Compare files: what boxes and links changed'), run: async () => (await import('../workspaces/inspect')).openTab('files') },
   ],
   write: [
-    { label: 'Add a logo', hint: 'Your logo in the top corner of page 1; remembered for next time', keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
-    { label: 'Add a drawing', hint: 'One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead', keep: true, run: async a => (await import('../office/finish')).addDrawing(a) },
-    { label: 'Mark it', hint: 'Confidential, Internal only, Draft and more, across every page', keep: true, run: async a => (await import('../office/finish')).addMark(a) },
-    { label: 'Page colour', hint: 'A soft colour on every page; Print can leave it out', keep: true, run: async a => (await import('../office/finish')).addPageColor(a) },
-    { label: 'Lock with a password', hint: 'Protect: a password to open it, and whether printing and copying are allowed', run: tool('protect') },
-    { label: 'Print', hint: 'Ctrl+P', keep: true, run: async () => (await import('../app/print')).printActive() },
-    { label: 'Save as Word or PDF', hint: 'Save as… keeps it editable as a .docx, or makes a PDF', run: async () => (await import('../app/actions')).saveActive() },
+    { label: t('Add a logo'), hint: t('Your logo in the top corner of page 1; remembered for next time'), keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
+    { label: t('Add a drawing'), hint: t('One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead'), keep: true, run: async a => (await import('../office/finish')).addDrawing(a) },
+    { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
+    { label: t('Page colour'), hint: t('A soft colour on every page; Print can leave it out'), keep: true, run: async a => (await import('../office/finish')).addPageColor(a) },
+    { label: t('Lock with a password'), hint: t('Protect: a password to open it, and whether printing and copying are allowed'), run: tool('protect') },
+    { label: t('Print'), hint: t('Ctrl+P'), keep: true, run: async () => (await import('../app/print')).printActive() },
+    { label: t('Save as Word or PDF'), hint: t('Save as… keeps it editable as a .docx, or makes a PDF'), run: async () => (await import('../app/actions')).saveActive() },
   ],
-};
+});
 
-const hasImage = (b: Uint8Array) => { const t = new TextDecoder('latin1').decode(b); return /\/Subtype\s*\/Image/.test(t); };
+const hasImage = (b: Uint8Array) => { const s = new TextDecoder('latin1').decode(b); return /\/Subtype\s*\/Image/.test(s); };
 
 async function kindOf(id: string): Promise<Kind> {
   const k = kinds.get(id); if (k) return k;
@@ -93,23 +95,24 @@ export async function renderNext(slot: HTMLElement) {
   const kind = await kindOf(id!);
   if (state.activeDoc !== id) return;
   /* a step that only goes to the workspace already shown (Edit or sign, in Edit) would do nothing */
-  const steps = STEPS[kind].filter(s => s.to !== state.workspace);
+  const steps = STEPS()[kind].filter(s => s.to !== state.workspace);
   const name = controller.list().find(d => d.id === id)?.name ?? '';
-  slot.innerHTML = `<div class="nextbar" role="region" aria-label="Next steps"><span class="nb-lead">${kind === 'scan' ? 'This looks like a scan.' : 'Next with'} <b>${esc(name)}</b></span>
+  const b = `<b>${esc(name)}</b>`;
+  slot.innerHTML = `<div class="nextbar" role="region" aria-label="${esc(t('Next steps'))}"><span class="nb-lead">${esc(kind === 'scan' ? t('This looks like a scan. {name}') : t('Next with {name}')).replace('{name}', b)}</span>
     ${steps.map((s, i) => `<button class="nb-step press" data-step="${i}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
-    <div class="spacer"></div><button class="lnk nb-off" data-off>Turn off</button><button class="iconbtn nb-x" data-x aria-label="Close these suggestions"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
+    <div class="spacer"></div><button class="lnk nb-off" data-off>${esc(t('Turn off'))}</button><button class="iconbtn nb-x" data-x aria-label="${esc(t('Close these suggestions'))}"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
   slot.onclick = e => {
-    const t = e.target as HTMLElement;
-    if (t.closest('[data-x]')) { closed.add(id!); slot.innerHTML = ''; return; }
-    if (t.closest('[data-off]')) {
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-x]')) { closed.add(id!); slot.innerHTML = ''; return; }
+    if (el.closest('[data-off]')) {
       slot.innerHTML = '';
       void import('../ui/settings').then(m => { state.prefs = { ...state.prefs, suggestions: 'off' }; m.savePrefs(state.prefs); });
-      void import('../app/dom').then(d => d.toast('Suggestions are off. Settings ▸ Opening and saving turns them back on.'));
+      void import('../app/dom').then(d => d.toast(t('Suggestions are off. Settings ▸ Opening and saving turns them back on.')));
       return;
     }
-    const i = t.closest<HTMLElement>('[data-step]')?.dataset.step;
+    const i = el.closest<HTMLElement>('[data-step]')?.dataset.step;
     if (i !== undefined) {
-      const st = steps[Number(i)], b = t.closest<HTMLElement>('[data-step]')!;
+      const st = steps[Number(i)], b = el.closest<HTMLElement>('[data-step]')!;
       if (!st.keep) { closed.add(id!); slot.innerHTML = ''; }
       void st.run(b);
     }
@@ -121,17 +124,17 @@ export async function renderNext(slot: HTMLElement) {
 export function mountWorkbookNext(slot: HTMLElement, bookId: string, name: string, act: (c: 'live' | 'chart' | 'usedin') => void) {
   if (isOff() || closed.has(bookId)) { slot.innerHTML = ''; return; }
   const steps: { c: 'live' | 'chart' | 'usedin'; label: string; hint: string }[] = [
-    { c: 'live', label: 'Put a value on a page', hint: 'Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes' },
-    { c: 'chart', label: 'Chart the selection', hint: 'Select cells with their headings first' },
-    { c: 'usedin', label: 'Where it is used', hint: 'Every page that shows a value or chart from this workbook' },
+    { c: 'live', label: t('Put a value on a page'), hint: t('Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes') },
+    { c: 'chart', label: t('Chart the selection'), hint: t('Select cells with their headings first') },
+    { c: 'usedin', label: t('Where it is used'), hint: t('Every page that shows a value or chart from this workbook') },
   ];
-  slot.innerHTML = `<div class="nextbar" role="region" aria-label="Next steps"><span class="nb-lead">Next with <b>${esc(name)}</b></span>
+  slot.innerHTML = `<div class="nextbar" role="region" aria-label="${esc(t('Next steps'))}"><span class="nb-lead">${esc(t('Next with {name}')).replace('{name}', `<b>${esc(name)}</b>`)}</span>
     ${steps.map(s => `<button class="nb-step press" data-wstep="${s.c}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
-    <div class="spacer"></div><button class="iconbtn nb-x" data-x aria-label="Close these suggestions"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
+    <div class="spacer"></div><button class="iconbtn nb-x" data-x aria-label="${esc(t('Close these suggestions'))}"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
   slot.onclick = e => {
-    const t = e.target as HTMLElement;
-    if (t.closest('[data-x]')) { closed.add(bookId); slot.innerHTML = ''; return; }
-    const c = t.closest<HTMLElement>('[data-wstep]')?.dataset.wstep as 'live' | 'chart' | 'usedin' | undefined;
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-x]')) { closed.add(bookId); slot.innerHTML = ''; return; }
+    const c = el.closest<HTMLElement>('[data-wstep]')?.dataset.wstep as 'live' | 'chart' | 'usedin' | undefined;
     if (c) act(c);
   };
 }
