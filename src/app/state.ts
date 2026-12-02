@@ -65,6 +65,10 @@ export const onRefresh = (fn: (parts: Set<Part>) => void) => listeners.add(fn);
 
 /** Work kept outside the open PDFs (a project's workbooks, an open sheet window): each part of the app that holds some
  *  adds a function naming what is unsaved, so closing or leaving PDFBrick asks about it too. */
+/** A document made from an Office file (Write, Slides) is a PDF inside, but its tab and the window title show the file's
+ *  own name ("report.docx", OFFICE-3); saving never writes to that file (no path is kept for it). */
+export const shownNames = new Map<string, string>();
+export const shownName = (d: { id: string; name: string }) => shownNames.get(d.id) ?? d.name;
 export const unsavedElsewhere = new Set<() => string[]>();
 /** Whether the studio window (a sheet) holding an element has unsaved changes, by window rather than by name: Sheets
  *  sets it when it loads (before, no sheet is open). */
