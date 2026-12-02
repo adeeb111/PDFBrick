@@ -31,14 +31,48 @@ export interface Prefs {
 const KEY = 'pdfbrick.prefs.v1', MIGRATED = 'pdfbrick.prefs.brick', THEME = 'pdfbrick.theme';
 export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
 
+/** The values each setting may take; a setting not listed here is a string (lang, view). */
+const ALLOWED: Partial<Record<keyof Prefs, readonly unknown[]>> = {
+  theme: ['light', 'dark', 'system'], accent: ['brick', 'blue', 'teal', 'violet', 'graphite'], density: ['comfortable', 'compact'],
+  textSize: [100, 115, 130], motion: ['system', 'reduced', 'off'], pageBackground: ['grey', 'white', 'dark'], touch: ['auto', 'on', 'off'],
+  openPdf: ['read', 'edit'], undoMemory: ['normal', 'low'],
+};
+const ONOFF = ['on', 'off'];
+
+/** Stored settings checked one by one: a value of the wrong type or not allowed (storage edited by hand, written by a
+ *  broken build) gives way to the default, instead of a text size of 0 px or a Tools screen with no tools. */
+export function cleanPrefs(stored: unknown): Prefs {
+  const p: Prefs = { ...DEFAULT_PREFS }, out = p as unknown as Record<string, unknown>;
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return p;
+  const s = stored as Record<string, unknown>;
+  for (const k of Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]) {
+    const v = s[k];
+    if (k === 'viewPacks') {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const packs: Prefs['viewPacks'] = {};
+      for (const [view, set] of Object.entries(v)) {
+        if (!set || typeof set !== 'object' || Array.isArray(set)) continue;
+        packs[view] = Object.fromEntries(Object.entries(set).filter(([, x]) => ONOFF.includes(x as string))) as Partial<Record<string, 'on' | 'off'>>;
+      }
+      p.viewPacks = packs;
+      continue;
+    }
+    const allowed = ALLOWED[k] ?? (typeof DEFAULT_PREFS[k] === 'string' && ONOFF.includes(DEFAULT_PREFS[k] as string) ? ONOFF : null);
+    if (allowed ? allowed.includes(v) : typeof v === 'string' && v !== '') out[k] = v;
+  }
+  return p;
+}
+
 export function loadPrefs(): Prefs {
   let p: Prefs = { ...DEFAULT_PREFS };
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) p = { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    if (raw) { try { p = cleanPrefs(JSON.parse(raw)); } catch { /* unreadable: the defaults */ } }
     // once: the old defaults (blue, following the system) become the new ones (brick, light), so the app matches the
-    // website; a choice made after this is kept
-    if (raw && localStorage.getItem(MIGRATED) !== '1') {
+    // website. Only for settings written by a version before the change: savePrefs marks its own, and a first start
+    // has nothing to change, so a choice made in this version (Blue, Match Windows) is kept.
+    if (!raw) localStorage.setItem(MIGRATED, '1');
+    else if (localStorage.getItem(MIGRATED) !== '1') {
       if (p.accent === 'blue') p.accent = 'brick';
       if (p.theme === 'system') p.theme = 'light';
       localStorage.setItem(MIGRATED, '1'); localStorage.setItem(KEY, JSON.stringify(p));
@@ -52,7 +86,7 @@ export function loadPrefs(): Prefs {
 
 export function savePrefs(p: Prefs) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(MIGRATED, '1');
     if (p.theme === 'system') localStorage.removeItem(THEME); else localStorage.setItem(THEME, p.theme);
   } catch { /* not fatal */ }
 }
