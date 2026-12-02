@@ -25,8 +25,11 @@ const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Arra
   return headers ? invoke<T>(cmd, args as Uint8Array, { headers }) : invoke<T>(cmd, args as Record<string, unknown>);
 };
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Characters that change the direction text is shown in: in a file name they hide the real type ("run<RLO>txt.exe"
+ *  shows as "runexe.txt"), so names written to disk never keep them. */
+export const BIDI = /[؜‎‏‪-‮⁦-⁩]/g;
 /** A result's name as a Windows file can have it: a document titled "Report: final" gives "Report - final.pdf". */
-export const fileName = (n: string) => n.replace(/[\x00-\x1f]+/g, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').trim() || 'result';
+export const fileName = (n: string) => n.replace(/[\x00-\x1f]+/g, '').replace(BIDI, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').trim() || 'result';
 /** A PDF starts with %PDF- in its first kilobyte; anything else (a photo, a Word file) is a file for the tool to use. */
 const isPdf = (b: Uint8Array) => new TextDecoder('latin1').decode(b.subarray(0, 1024)).includes('%PDF-');
 /** The tool named exactly: its id, or its name. A near miss is said, never run (a script must not run another tool). */

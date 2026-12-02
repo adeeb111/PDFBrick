@@ -8,7 +8,10 @@ import { MAX_ROWS, MAX_COLS } from './delimited';
 
 import type { Chart } from './chart';
 
-export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string }
+export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
+  /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
+   *  the cell keeps the format it was read as (fmt), so saving does not change how Excel shows it */
+  xl?: { code: string; fmt?: NumFmt } }
 export interface Sheet {
   /** stays the same when the sheet is renamed: live items find their sheet by it */ id?: string; name: string; cells: Map<string, string>; styles: Map<string, Style>; colW: Map<number, number>; freeze: boolean; charts?: Chart[];
   /** names usable in this sheet's formulas (Excel's defined names): name → what it stands for, such as Sheet1!$A$1:$A$9 */
@@ -17,6 +20,8 @@ export interface Sheet {
   hidden?: boolean;
   /** frozen rows and columns as Excel had them (freeze shows the first row; these are written back as they were) */
   split?: { rows: number; cols: number };
+  /** rows and columns hidden in Excel (0-based): written back hidden */
+  hiddenRows?: number[]; hiddenCols?: number[];
   /** what the Excel file it came from held that PDFBrick does not keep (macros, merged cells…): asked about again
    *  before saving as .xlsx, also after the workbook has been kept in a project and reopened */
   lost?: string[];
@@ -32,6 +37,8 @@ export { MAX_ROWS, MAX_COLS };
 export const MAX_NAMES = 20_000;
 /** What the last read could not carry over exactly (shown to the person after opening). */
 export const readNotes: string[] = [];
+/** What the last write to .xlsx had to change (cells cut to Excel's limit), to say after saving. */
+export const writeNotes: string[] = [];
 
 export function used(s: Sheet) {
   let rows = 0, cols = 0;
@@ -149,7 +156,9 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   const rel = new Map(each(rels, 'Relationship').map(r => [r.attrs.Id ?? '', r.attrs.Target ?? '']));
   // a string's text is its own <t> and the <t> of each run; a reading guide (<rPh>, added by Japanese Excel) is not
   // part of the text
-  const textOf = (e: El) => e.kids.flatMap(k => (k.name === 't' ? [k.text] : k.name === 'r' ? kids(k, 't').map(t => t.text) : [])).join('');
+  // Excel writes a character XML cannot hold (a carriage return, a tab in some files) as _xHHHH_, and a written
+  // "_x" as _x005F_x
+  const textOf = (e: El) => e.kids.flatMap(k => (k.name === 't' ? [k.text] : k.name === 'r' ? kids(k, 't').map(t => t.text) : [])).join('').replace(/_x([0-9A-Fa-f]{4})_/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
   const shared = each(xml('xl/sharedStrings.xml'), 'si').map(textOf);
   // styles: cellXfs → bold/italic/colour/fill/alignment/number format
   const st = xml('xl/styles.xml');
@@ -181,7 +190,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const bare = code.replace(/"[^"]*"|\[[^\]]*\]/g, '');
     // a time of day alone (h:mm, h:mm:ss AM/PM) is a time; with a day, month or year it is a date (shown with its time)
     const time = [18, 19, 20, 21, 45, 46, 47].includes(n) || (n >= 164 && /[hs]/i.test(bare) && !/[dy]/i.test(bare));
-    const fmt: NumFmt | undefined = time ? 'time' : [9, 10].includes(n) || (n >= 164 && /%/.test(bare)) ? 'percent' : cur ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
+    const dollar = n >= 164 && (/\[\$\$/.test(code) || /\$/.test(code.replace(/\[[^\]]*\]/g, '')));
+    const fmt: NumFmt | undefined = time ? 'time' : [9, 10].includes(n) || (n >= 164 && /%/.test(bare)) ? 'percent' : cur || dollar ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
     const s: Style = {};
     if (f?.b) s.b = true; if (f?.i) s.i = true;
     if (f?.color && f.color !== '000000') s.color = `#${f.color}`;
@@ -189,6 +199,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (al === 'center' || al === 'right' || al === 'left') s.align = al;
     if (fmt) s.fmt = fmt;
     if (cur) s.cur = cur;
+    // any number format other than General is kept to be written back as it was (PDFBrick shows it in its nearest form)
+    if (n) s.xl = { code: n >= 164 ? code : `builtin:${n}`, ...(fmt ? { fmt } : {}) };
     return s;
   });
   let missing = 0;
@@ -224,7 +236,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // shared formulas: the first cell holds the text, the others only its number (si)
     // (found first, over the whole sheet: a cell that uses one may come before the cell that holds it)
     const masters = new Map<string, { f: string; r: number; c: number }>();
-    let lostShared = 0, lostText = 0;
+    let lostShared = 0, lostText = 0, cached = 0;
     for (const [c, cr, cc] of placed) {
       const fEl = kids(c, 'f')[0];
       if (fEl?.attrs.t === 'shared' && fEl.text && fEl.attrs.si !== undefined && !masters.has(fEl.attrs.si)) masters.set(fEl.attrs.si, { f: fromFileFormula(fEl.text), r: cr, c: cc });
@@ -236,6 +248,9 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined && !f) {
         const m = masters.get(fEl.attrs.si); if (m) f = shiftFormula(m.f, ref.r - m.r, ref.c - m.c); else lostShared++;
       }
+      // a formula using an Excel table (Table1[Value]) or another workbook ([1]Rates!B2) cannot be worked out here:
+      // the value Excel last saved is shown instead (the opening note says so)
+      if (f && v !== '' && /\[\d+\]|[A-Za-z_\\][\w.]*\[/.test(f.replace(/"[^"]*"/g, '').replace(/'[^']*'/g, ''))) { f = ''; cached++; }
       const xs = xfs[Number(c.attrs.s ?? 0)], st: Style = xs ? { ...xs } : {};
       let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' ? textOf(kids(c, 'is')[0] ?? c) || v : t === 'str' ? v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
       // text that looks like a number (00123, 1e3) stays text: it is marked Text, as Excel shows it
@@ -249,9 +264,23 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       if (Object.keys(st).length) s.styles.set(k, st);
     }
     if (lostText) readNotes.push(`${s.name}: ${lostText} cell${lostText === 1 ? '' : 's'} pointed at text missing from the file, so ${lostText === 1 ? 'it is' : 'they are'} empty.`);
+    if (cached) readNotes.push(`${s.name}: ${cached} formula${cached === 1 ? ' uses' : 's use'} an Excel table or another workbook, which PDFBrick cannot work out; ${cached === 1 ? 'it shows its' : 'they show their'} last saved value${cached === 1 ? '' : 's'}, not recalculated.`);
     if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
     if (d.stopped) readNotes.push(`${s.name} is too big to read whole here: its first ${rowEls.length.toLocaleString('en-US')} rows were read, and the rest left out.`);
-    for (const col of each(d, 'col')) { const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS); if (!Number.isFinite(w) || !(lo >= 1)) continue; for (let i = lo; i <= hi; i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
+    // hidden rows and columns are kept hidden in the saved file; the opening note says they show here
+    const hr = (data ? kids(data, 'row') : []).filter(r => /^(1|true)$/.test(r.attrs.hidden ?? '')).map(r => Number(r.attrs.r) - 1).filter(r => r >= 0 && r < MAX_ROWS);
+    const hc: number[] = [];
+    for (const col of each(d, 'col')) {
+      const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS);
+      if (!(lo >= 1)) continue;
+      const hid = /^(1|true)$/.test(col.attrs.hidden ?? '');
+      if (hid) for (let i = lo; i <= Math.min(hi, lo + 1000); i++) hc.push(i - 1);
+      if (!Number.isFinite(w) || (hid && w === 0)) continue;
+      for (let i = lo; i <= hi; i++) s.colW.set(i - 1, Math.round(w * 7 + 5));
+    }
+    if (hr.length) s.hiddenRows = hr;
+    if (hc.length) s.hiddenCols = hc;
+    if (hr.length || hc.length) readNotes.push(`${s.name}: ${[hr.length ? `${hr.length} row${hr.length === 1 ? '' : 's'}` : '', hc.length ? `${hc.length} column${hc.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} hidden in Excel ${hr.length + hc.length === 1 ? 'shows' : 'show'} here; saved as Excel, ${hr.length + hc.length === 1 ? 'it stays' : 'they stay'} hidden.`);
     const pane = each(d, 'pane').find(p => p.attrs.state === 'frozen');
     s.freeze = !!pane;
     if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
@@ -308,6 +337,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const styleKeys: string[] = [''];
   const styleId = (s?: Style) => { if (!s) return 0; const k = JSON.stringify(s); let i = styleKeys.indexOf(k); if (i < 0) { styleKeys.push(k); i = styleKeys.length - 1; } return i; };
   const files: Record<string, string> = {};
+  let cut = 0;
   sheets.forEach((s, i) => {
     const byRow = new Map<number, string[]>();
     // only the cells that exist, in order: a lone cell far down the sheet costs one cell, not the whole rectangle
@@ -328,25 +358,35 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(fileFormula(raw.slice(1)))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
       else if (typeof lv === 'number') cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
       else if (/^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
-      else cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(raw)}</t></is></c>` : `<c r="${ref}"${sa}/>`;
+      // a cell holds at most 32,767 characters in Excel (the cut is counted, so it can be said); a written _xHHHH_ is
+      // escaped so Excel does not read it as a character code
+      else { if (raw.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(raw.slice(0, 32_767).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_'))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
       (byRow.get(r) ?? byRow.set(r, []).get(r)!).push(cell);
     }
-    const colsXml = [...s.colW].sort((a, b) => a[0] - b[0]).map(([c, w]) => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, (w - 5) / 7).toFixed(2)}" customWidth="1"/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}">${cs.join('')}</row>`).join('')}</sheetData></worksheet>`;
+    const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
+    for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
+    const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData></worksheet>`;
   });
   // styles: one font, fill and format entry per used style
   const st = styleKeys.map(k => (k ? JSON.parse(k) as Style : {}));
   // a currency keeps its code (EUR stays EUR) through its own number format
   const curs = [...new Set(st.filter(s => s.fmt === 'currency' && s.cur).map(s => s.cur!))];
+  // number formats kept from the Excel file the cell came from, while the cell still has the format it was read as
+  const kept = (s: Style) => (s.xl && s.xl.fmt === s.fmt ? s.xl.code : undefined);
+  const codes = [...new Set(st.map(kept).filter((c): c is string => !!c && !c.startsWith('builtin:')))];
+  const fmtOf = (s: Style) => { const k = kept(s); return k ? (k.startsWith('builtin:') ? Number(k.slice(8)) || 0 : 164 + curs.length + codes.indexOf(k)) : fmtId(s.fmt, s.cur); };
   const fmtId = (f?: NumFmt, cur?: string) => (f === 'currency' && cur && curs.includes(cur) ? 164 + curs.indexOf(cur) : f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 14 : f === 'time' ? 20 : f === 'text' ? 49 : 0);
-  const numFmtsXml = curs.length ? `<numFmts count="${curs.length}">${curs.map((c, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(curFmt(c))}"/>`).join('')}</numFmts>` : '';
+  const numFmtsXml = curs.length + codes.length ? `<numFmts count="${curs.length + codes.length}">${[...curs.map(curFmt), ...codes].map((c, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(c)}"/>`).join('')}</numFmts>` : '';
   const fontsXml = st.map(s => `<font>${s.b ? '<b/>' : ''}${s.i ? '<i/>' : ''}<sz val="11"/>${s.color ? `<color rgb="FF${s.color.slice(1).toUpperCase()}"/>` : ''}<name val="Calibri"/></font>`).join('');
   const fillsXml = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + st.map(s => s.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill>` : '<fill><patternFill patternType="none"/></fill>').join('');
-  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtId(s.fmt, s.cur)}" fontId="${i}" fillId="${i + 2}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
+  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  writeNotes.length = 0;
+  if (cut) writeNotes.push(`${cut} cell${cut === 1 ? '' : 's'} longer than Excel's limit of 32,767 characters ${cut === 1 ? 'was' : 'were'} cut to it in the Excel file.`);
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
   files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
@@ -355,7 +395,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -376,12 +416,16 @@ export function bookFromJson(raw: unknown): Sheet[] {
       if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
       if (typeof st.fmt === 'string' && /^[a-z]{1,12}$/.test(st.fmt)) ok.fmt = st.fmt;
       if (typeof st.cur === 'string' && /^[A-Z]{3}$/.test(st.cur)) ok.cur = st.cur;
+      if (st.xl && typeof st.xl === 'object' && typeof st.xl.code === 'string' && st.xl.code.length <= 255) ok.xl = { code: st.xl.code, ...(typeof st.xl.fmt === 'string' && /^[a-z]{1,12}$/.test(st.xl.fmt) ? { fmt: st.xl.fmt } : {}) };
       s.styles.set(c[0], ok);
     }
     // a width for a column that cannot exist is left out, never moved onto column A
     if (Array.isArray(x?.colW)) for (const c of x.colW.slice(0, MAX_COLS)) if (Array.isArray(c) && Number.isInteger(c[0]) && c[0] >= 0 && c[0] < MAX_COLS) s.colW.set(c[0], Math.min(800, Math.max(20, Number(c[1]) || 96)));
     s.freeze = !!x?.freeze;
     if (x?.hidden === true) s.hidden = true;
+    const lines = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, 100_000).filter(n => Number.isInteger(n) && n >= 0 && n < max) as number[] : []);
+    const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);
+    if (hr.length) s.hiddenRows = hr; if (hc.length) s.hiddenCols = hc;
     const sp = x?.split as { rows?: unknown; cols?: unknown } | undefined;
     if (sp && typeof sp === 'object') s.split = { rows: int(sp.rows, 1000), cols: int(sp.cols, 200) };
     if (x?.names && typeof x.names === 'object' && !Array.isArray(x.names)) {

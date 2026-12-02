@@ -1,7 +1,7 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
 // hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, type PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
 
 export interface CleanOptions {
@@ -101,6 +101,68 @@ export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo): str
 
 const RISKY = new Set(['/JavaScript', '/Launch', '/SubmitForm', '/ImportData', '/GoToE', '/GoToR', '/Movie', '/Sound', '/RichMediaExecute', '/Rendition']);
 
+const textOf = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
+
+/** True when an action, or any action after it in its /Next chain, runs code, opens other files, plays media or
+ *  sends data; a link to a javascript:, vbscript: or data: address counts as code (the address is decoded first: it
+ *  may be written in hex or UTF-16). */
+function riskyAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): boolean {
+  if (a instanceof PDFRef) a = ctx.lookup(a);
+  if (seen.has(a)) return false;
+  seen.add(a);
+  if (a instanceof PDFArray) return a.asArray().some(x => riskyAction(x, ctx, seen));
+  if (!(a instanceof PDFDict)) return false;
+  const S = a.get(PDFName.of('S'))?.toString() ?? '';
+  if (RISKY.has(S) || a.get(PDFName.of('JS'))) return true;
+  if (S === '/URI' && /^(javascript|vbscript|data):/.test(textOf(a.lookup(PDFName.of('URI'))).replace(/^[\s\x00-\x1f]+/, '').toLowerCase())) return true;
+  return riskyAction(a.get(PDFName.of('Next')), ctx, seen);
+}
+
+/** The layers hidden in the default view: those in /OFF, or, when /BaseState is /OFF, every layer not in /ON. */
+function hiddenLayers(oc: PDFDict): Set<string> {
+  const d = oc.lookup(PDFName.of('D'));
+  const refs = (k: string, from: PDFDict | undefined) => { const a = from?.lookup(PDFName.of(k)); return a instanceof PDFArray ? a.asArray().filter((r): r is PDFRef => r instanceof PDFRef).map(r => r.toString()) : []; };
+  const dd = d instanceof PDFDict ? d : undefined;
+  if (dd?.get(PDFName.of('BaseState'))?.toString() === '/OFF') {
+    const on = new Set(refs('ON', dd));
+    return new Set(refs('OCGs', oc).filter(r => !on.has(r)));
+  }
+  return new Set(refs('OFF', dd));
+}
+
+/** Whether optional content (a layer, or a membership dictionary that combines layers) is hidden in the default
+ *  view. A membership dictionary follows its /VE expression, else its /P rule over its /OCGs (AnyOn by default). */
+function isHidden(o: unknown, off: Set<string>, ctx: PDFContext, depth = 0): boolean {
+  if (depth > 20) return false;
+  const ref = o instanceof PDFRef ? o.toString() : '';
+  const d = o instanceof PDFRef ? ctx.lookup(o) : o;
+  if (!(d instanceof PDFDict)) return false;
+  if (d.get(PDFName.of('Type'))?.toString() !== '/OCMD') return !!ref && off.has(ref);
+  const on = (x: unknown): boolean => !isHidden(x, off, ctx, depth + 1);
+  const ve = d.lookup(PDFName.of('VE'));
+  if (ve instanceof PDFArray) {
+    const evalVe = (e: unknown, k: number): boolean => {
+      if (k > 20) return true;
+      const v = e instanceof PDFRef ? ctx.lookup(e) : e;
+      if (!(v instanceof PDFArray)) return on(e);
+      const op = v.get(0)?.toString(), args = v.asArray().slice(1);
+      if (op === '/Not') return !evalVe(args[0], k + 1);
+      if (op === '/And') return args.every(a => evalVe(a, k + 1));
+      return args.some(a => evalVe(a, k + 1));
+    };
+    return !evalVe(ve, 0);
+  }
+  const g = d.get(PDFName.of('OCGs')), list = g instanceof PDFArray ? g.asArray() : g ? [g] : [];
+  if (!list.length) return false;
+  const states = list.map(on);
+  switch (d.get(PDFName.of('P'))?.toString()) {
+    case '/AllOn': return !states.every(Boolean);
+    case '/AnyOff': return !states.some(s => !s);
+    case '/AllOff': return !states.every(s => !s);
+    default: return !states.some(Boolean);
+  }
+}
+
 export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[] }> {
   let input = bytes;
   const removed: string[] = [];
@@ -125,6 +187,10 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     }
     if (parts) removed.push(`Metadata or private data in ${parts} picture${parts === 1 ? '' : 's'} or other part${parts === 1 ? '' : 's'}`);
   }
+  // page thumbnails are pictures of the pages as they were when the thumbnail was made, before any redaction
+  let thumbs = 0;
+  for (const p of doc.getPages()) if (p.node.get(PDFName.of('Thumb'))) { p.node.delete(PDFName.of('Thumb')); thumbs++; }
+  if (thumbs) removed.push(`${thumbs} page thumbnail${thumbs === 1 ? '' : 's'} (small pictures of the pages as they once were)`);
   if (o.scripts) {
     let n = 0;
     drop(cat, 'OpenAction', 'Action that runs on opening'); drop(cat, 'AA', 'Document event actions');
@@ -132,12 +198,10 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     if (names instanceof PDFDict && names.get(PDFName.of('JavaScript'))) { names.delete(PDFName.of('JavaScript')); n++; }
     for (const [, obj] of ctx.enumerateIndirectObjects()) {
       if (!(obj instanceof PDFDict)) continue;
-      const a = obj.lookup(PDFName.of('A'));
-      const S = a instanceof PDFDict ? a.get(PDFName.of('S'))?.toString() ?? '' : '';
-      // actions that run code, open other files (embedded or on disk), play media or send data; a link to a
-      // javascript: address counts as code
-      const uri = a instanceof PDFDict ? a.lookup(PDFName.of('URI'))?.toString() ?? '' : '';
-      if (a instanceof PDFDict && (RISKY.has(S) || (S === '/URI' && /^\(?\s*javascript:/i.test(uri.replace(/^<|>$/g, ''))))) { obj.delete(PDFName.of('A')); n++; }
+      // actions that run code, open other files (embedded or on disk), play media or send data, anywhere in the
+      // chain of actions that follow one another (/Next)
+      const a = obj.get(PDFName.of('A'));
+      if (a && riskyAction(a, ctx)) { obj.delete(PDFName.of('A')); n++; }
       if (obj.get(PDFName.of('AA'))) { obj.delete(PDFName.of('AA')); n++; }
       if (obj.get(PDFName.of('JS'))) { obj.delete(PDFName.of('JS')); n++; }
     }
@@ -150,6 +214,27 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     const names = cat.lookup(PDFName.of('Names'));
     if (names instanceof PDFDict) drop(names, 'EmbeddedFiles', 'Attached files');
     drop(cat, 'AF', 'Associated files');
+    // files can also be associated with a page, a comment, a picture or a part of the document's structure
+    let af = 0;
+    for (const [, obj] of ctx.enumerateIndirectObjects()) {
+      const d = obj instanceof PDFDict ? obj : obj instanceof PDFRawStream ? obj.dict : undefined;
+      if (d?.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
+    }
+    if (af) removed.push(`${af} file${af === 1 ? '' : 's'} associated with pages or parts of them`);
+  }
+  // flattened forms keep no form: fields the flattening did not draw (hidden ones) and every field's value would
+  // otherwise stay in the copy
+  if (o.forms) {
+    let widgets = 0;
+    for (const p of doc.getPages()) {
+      const annots = p.node.lookup(PDFName.of('Annots'));
+      if (!(annots instanceof PDFArray)) continue;
+      for (let i = annots.size() - 1; i >= 0; i--) {
+        const a = annots.lookup(i);
+        if (a instanceof PDFDict && a.get(PDFName.of('Subtype'))?.toString() === '/Widget') { annots.remove(i); widgets++; }
+      }
+    }
+    if (cat.get(PDFName.of('AcroForm'))) { cat.delete(PDFName.of('AcroForm')); removed.push(`The form and its answers${widgets ? ` (${widgets} field${widgets === 1 ? '' : 's'} not drawn on the pages)` : ''}`); }
   }
   // annotations: comments go when asked; file attachments always go with attachments
   let annRemoved = 0;
@@ -165,12 +250,33 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   }
   if (annRemoved) removed.push(`${annRemoved} comment${annRemoved === 1 ? '' : 's'} or attachment icon${annRemoved === 1 ? '' : 's'}`);
   // hidden layers and hidden text inside the page content
-  const offRefs = new Set<string>();
+  let offRefs = new Set<string>();
   const oc = cat.lookup(PDFName.of('OCProperties'));
-  if (o.layers && oc instanceof PDFDict) {
-    const d = oc.lookup(PDFName.of('D')), off = d instanceof PDFDict ? d.lookup(PDFName.of('OFF')) : undefined;
-    if (off instanceof PDFArray) off.asArray().forEach(r => r instanceof PDFRef && offRefs.add(r.toString()));
+  if (o.layers && oc instanceof PDFDict) offRefs = hiddenLayers(oc);
+  const hidden = (v: unknown) => offRefs.size > 0 && isHidden(v, offRefs, ctx);
+  if (offRefs.size) {
+    // pictures and reused drawings on a hidden layer (their own /OC entry) are emptied wherever they are drawn, and
+    // comments on one are removed: once the layers are gone, a reader would show them
+    for (const [ref, obj] of [...ctx.enumerateIndirectObjects()]) {
+      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('OC')) && hidden(obj.dict.get(PDFName.of('OC')))) {
+        ctx.assign(ref, ctx.stream('', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 0, 0] }));
+      }
+    }
+    for (const p of doc.getPages()) {
+      const annots = p.node.lookup(PDFName.of('Annots'));
+      if (!(annots instanceof PDFArray)) continue;
+      for (let i = annots.size() - 1; i >= 0; i--) {
+        const a = annots.lookup(i);
+        if (a instanceof PDFDict && a.get(PDFName.of('OC')) && hidden(a.get(PDFName.of('OC')))) annots.remove(i);
+      }
+    }
   }
+  /** The names a content stream uses for hidden optional content (layers, or memberships that are hidden). */
+  const offNamesOf = (props: unknown) => {
+    const names = new Set<string>();
+    if (props instanceof PDFDict) for (const [k, v] of props.entries()) if (hidden(v)) names.add(k.toString().slice(1));
+    return names;
+  };
   if (offRefs.size || o.hiddenText) {
     let changed = 0;
     // a reused part drawn while text is invisible (3 Tr, then /Fx Do) inherits that mode, so its text is invisible
@@ -199,9 +305,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       return fresh.replace(/[^!-~]|[#()<>[\]{}/%]/g, c => `#${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
     };
     for (const p of doc.getPages()) {
-      const props = p.node.Resources()?.lookup(PDFName.of('Properties'));
-      const offNames = new Set<string>();
-      if (props instanceof PDFDict) for (const [k, v] of props.entries()) if (v instanceof PDFRef && offRefs.has(v.toString())) offNames.add(k.toString().slice(1));
+      const offNames = offNamesOf(p.node.Resources()?.lookup(PDFName.of('Properties')));
       const c = p.node.get(PDFName.of('Contents'));
       const refs = c instanceof PDFArray ? c.asArray() : [c];
       const src = refs.map(r => { const s = r instanceof PDFRef ? ctx.lookup(r) : r; return s instanceof PDFRawStream ? latin(decodePDFRawStream(s).decode()) : ''; }).join('\n');
@@ -215,8 +319,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Form') continue;
       const props = obj.dict.lookup(PDFName.of('Resources'));
       const pr = props instanceof PDFDict ? props.lookup(PDFName.of('Properties')) : undefined;
-      const offNames = new Set<string>();
-      if (pr instanceof PDFDict) for (const [k, v] of pr.entries()) if (v instanceof PDFRef && offRefs.has(v.toString())) offNames.add(k.toString().slice(1));
+      const offNames = offNamesOf(pr);
       let src: string;
       try { src = latin(decodePDFRawStream(obj).decode()); } catch { continue; }
       const cleaned = cleanStream(src, offNames, o.hiddenText, copies.has(ref.toString()) ? undefined : onDoIn(props, 0));

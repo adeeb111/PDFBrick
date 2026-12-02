@@ -18,14 +18,18 @@ const desktop = () => '__TAURI_INTERNALS__' in window;
 /** What PDFBrick keeps on this PC, each with what clearing it does. */
 const KEPT: { id: string; name: string; what: string; clear: () => Promise<void> }[] = [
   { id: 'crash', name: 'Crash copies', what: 'Copies of unsaved work, offered after a crash.', clear: async () => { (await import('../core/recovery')).recovery.clear(); state.recoveryOffer = []; } },
-  { id: 'recent', name: 'Recent files', what: 'The list of files you opened lately, on the start screen.', clear: async () => (await import('../app/native')).clearRecent() },
+  { id: 'recent', name: 'Recent files', what: 'The list of files you opened lately, on the start screen, and the fonts you used lately.', clear: async () => { (await import('../app/native')).clearRecent(); localStorage.removeItem('pdfbrick.recentFonts'); } },
+  { id: 'pinned', name: 'Pinned tabs', what: 'The files that open again each time PDFBrick starts (their names and places).', clear: async () => localStorage.removeItem('pdfbrick.pinned.v1') },
+  { id: 'reader', name: 'Reading library', what: 'The books you read, with their places, covers and progress; your study cards; the passages you collected; and the page you stopped at in each file.', clear: async () => { const s = await import('../reader/store'); for (const k of ['books', 'cards', 'clips'] as const) await s.clear(k); localStorage.removeItem('pdfbrick.lastpage'); } },
+  { id: 'bricks', name: 'Bricks', what: 'The drawings you saved by name to drop into other pages.', clear: async () => (await import('../draw/bricks')).clearBricks() },
+  { id: 'logo', name: 'Saved logo', what: 'The logo added to documents made from Word, PowerPoint and Excel files.', clear: async () => localStorage.removeItem('pdfbrick.logo') },
   { id: 'index', name: 'Folder search index', what: 'The words read from files in the folders you search. The folders you chose stay.', clear: async () => (await import('../search/folders')).forgetIndex() },
   { id: 'story', name: 'Story', what: 'The story you are making (scenes and their pictures).', clear: () => new Promise<void>(res => { const r = indexedDB.deleteDatabase('pdfbrick-story'); r.onsuccess = r.onerror = r.onblocked = () => res(); }) },
   { id: 'workflows', name: 'Saved workflows', what: 'Your workflows, with the passwords of any Add password step in them.', clear: async () => { for (const k of ['pdfbrick.workflows', 'pdfbrick.workflows.offered']) localStorage.removeItem(k); } },
   { id: 'watches', name: 'Watched folders', what: 'The folders that run a workflow when files arrive, and where each file got to.', clear: async () => { (await import('../workflow/watch')).stop(); for (const k of ['pdfbrick.watches', 'pdfbrick.watch.journal']) localStorage.removeItem(k); } },
   { id: 'runlog', name: 'Workflow run log', what: 'Which files each workflow ran on, and how it went.', clear: async () => localStorage.removeItem('pdfbrick.runlog') },
   { id: 'signature', name: 'Saved signature', what: 'The signature you drew or typed, for signing again.', clear: async () => localStorage.removeItem('pdfbrick.signature') },
-  { id: 'terminal', name: 'Terminal files and history', what: 'Files in ~ in the Terminal, and the commands typed there.', clear: async () => { for (const k of ['pdfbrick.terminal.history', 'pdfbrick.terminal.home']) localStorage.removeItem(k); } },
+  { id: 'terminal', name: 'Terminal files and history', what: 'Files in ~ in the Terminal, the commands typed there, and the folders it can reach.', clear: async () => { for (const k of ['pdfbrick.terminal.history', 'pdfbrick.terminal.home', 'pdfbrick.terminal.mounts']) localStorage.removeItem(k); } },
 ];
 
 export function mountSettings(el: HTMLElement) {
@@ -136,7 +140,7 @@ function draw() {
 
       <h1 class="packs-h" id="set-privacy">${esc(t('Privacy and data'))}</h1>
       <p class="hint packs-hint">${esc(t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
-      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}</div>
+      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches', 'pinned'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}</div>
 
       <h1 class="packs-h" id="set-performance">${esc(t('Performance'))}</h1>
       <div><p class="lbl">${esc(t('Undo history'))}</p><p class="hint">${esc(t('How many earlier versions of each open file are kept for undo. Low memory keeps half, for a PC that slows down with large PDFs. The original and the last saved version are always kept. Open files take {size} now.', { size: mb(controller.memoryUsed()) }))}</p>

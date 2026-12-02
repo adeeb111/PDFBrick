@@ -1,6 +1,6 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
 import { ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 
@@ -15,10 +15,15 @@ const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
  *  document-level scripts in the name tree). */
 export function countScripts(doc: PDFDocument): number { return countActions(doc).js; }
 
+/** The text of a string entry (a /URI written as plain or hex text, in PDFDocEncoding or UTF-16). */
+const textOf = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
+
 /** Every action in the file, each counted once, inline ones too (a link's /A is usually written inside the link, not
- *  as an object of its own): scripts, actions that open files or programs, web links and form sends. */
-export function countActions(doc: PDFDocument): { js: number; launch: number; uri: number; submit: number } {
-  const seen = new Set<PDFDict>(), n = { js: 0, launch: 0, uri: 0, submit: 0 };
+ *  as an object of its own): scripts (a javascript:, vbscript: or data: web link runs code too), actions that open
+ *  files or programs, links to files on this PC or another computer, actions that open other PDFs or load data from
+ *  a file, web links and form sends. */
+export function countActions(doc: PDFDocument): { js: number; launch: number; uri: number; submit: number; fileLink: number; remote: number } {
+  const seen = new Set<PDFDict>(), n = { js: 0, launch: 0, uri: 0, submit: 0, fileLink: 0, remote: 0 };
   const visit = (o: unknown) => {
     if (o instanceof PDFArray) { for (let i = 0; i < o.size(); i++) visit(o.get(i)); return; }
     if (!(o instanceof PDFDict) || seen.has(o)) return;
@@ -26,7 +31,14 @@ export function countActions(doc: PDFDocument): { js: number; launch: number; ur
     const s = o.get(PDFName.of('S'))?.toString();
     if (s === '/JavaScript' || o.get(PDFName.of('JS'))) n.js++;
     else if (s === '/Launch') n.launch++;
-    else if (s === '/URI') n.uri++;
+    else if (s === '/URI') {
+      /* spaces and control characters before the scheme are ignored by browsers, so they are here too */
+      const u = textOf(o.lookup(PDFName.of('URI'))).replace(/^[\s\x00-\x1f]+/, '').toLowerCase();
+      if (/^(javascript|vbscript|data):/.test(u)) n.js++;
+      else if (/^file:/.test(u) || /^[\\/]{2}/.test(u)) n.fileLink++;
+      else n.uri++;
+    }
+    else if (s === '/GoToR' || s === '/GoToE' || s === '/ImportData') n.remote++;
     else if (s === '/SubmitForm') n.submit++;
     for (const [, v] of o.entries()) visit(v);
   };
@@ -85,12 +97,15 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (acro instanceof PDFDict && acro.get(PDFName.of('XFA'))) xfa = true;
   // each script counted once, from the file's own objects; the reader's list of document scripts counts only when
   // those objects could not be read for them (the two lists overlap, so they are not added or compared)
-  ({ js, launch, uri, submit } = countActions(doc));
+  let fileLink = 0, remote = 0;
+  ({ js, launch, uri, submit, fileLink, remote } = countActions(doc));
   if (!js) js = (await r.withDoc(bytes, async (e, d) => e.getDocumentJavaScriptActions(d).toPromise()).catch(() => [])).length;
   act.push({ level: js ? 'warn' : 'ok', title: js ? `JavaScript: ${js} script${js === 1 ? '' : 's'}` : 'No JavaScript', detail: js ? 'Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
 
   if (openAction || aa) act.push({ level: 'note', title: 'Does something when opened', detail: 'The file asks the reader to jump somewhere or run an action as it opens.' });
   if (launch) act.push({ level: 'warn', title: `${launch} action${launch === 1 ? '' : 's'} that open files or programs`, detail: 'A click could try to start a program. Treat this file with care.' });
+  if (remote) act.push({ level: 'warn', title: `${remote} action${remote === 1 ? '' : 's'} that open or load other files`, detail: 'A click could open another PDF or a file attached to one, or load data from a file, possibly on another computer on the network. Treat this file with care.' });
+  if (fileLink) act.push({ level: 'warn', title: `${fileLink} link${fileLink === 1 ? '' : 's'} to files on this PC or the network`, detail: 'Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.' });
   if (submit) act.push({ level: 'note', title: `${submit} form submit action${submit === 1 ? '' : 's'}`, detail: 'Form data can be sent to a web address when you press a button.' });
   act.push({ level: 'ok', title: `${uri} web link${uri === 1 ? '' : 's'}`, detail: 'List links shows where each one goes.' });
   if (fields) act.push({ level: 'ok', title: `${fields} form field${fields === 1 ? '' : 's'}${xfa ? ' (XFA form)' : ''}`, detail: xfa ? 'XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.' : 'Fillable form.' });

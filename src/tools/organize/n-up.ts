@@ -15,24 +15,28 @@ export async function run(ctx: ToolContext) {
   ], 'Make new file');
   if (!v) return;
   const n = Number(v.n), cols = n === 2 ? 2 : n === 6 || n === 8 ? (n === 6 ? 3 : 4) : Math.sqrt(n), rows = n / cols;
-  // an empty page cannot be placed as it is: it gets an empty content stream first
-  const { fillEmpty } = await import('../../core/pages-more');
-  const src = fillEmpty(await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false }));
+  // each page as it shows on screen (turned, cropped), with its form answers and printed comments
+  const { readyToPlace, embedShown, drawShown, placeLinks } = await import('../../core/place');
+  const src = readyToPlace(await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false }));
   const out = await PDFDocument.create();
-  const pages = await out.embedPages(src.getPages());
+  const pages = await embedShown(out, src.getPages());
   let [W, H] = SHEETS[String(v.paper)];
   if (cols > rows) [W, H] = [H, W]; /* landscape for 2 and 8 up */
   const m = Number(v.margin), cw = (W - m * (cols + 1)) / cols, ch = (H - m * (rows + 1)) / rows;
+  // links are placed once every sheet exists, so a link can open a later sheet
+  const placed: (() => void)[] = [];
   for (let s = 0; s < pages.length; s += n) {
     const sheet = out.addPage([W, H]);
     for (let k = 0; k < n && s + k < pages.length; k++) {
       const ep = pages[s + k], r = v.order === 'row' ? Math.floor(k / cols) : k % rows, c = v.order === 'row' ? k % cols : Math.floor(k / rows);
-      const sc = Math.min(cw / ep.width, ch / ep.height), w = ep.width * sc, h = ep.height * sc;
+      const sc = Math.min(cw / ep.w, ch / ep.h), w = ep.w * sc, h = ep.h * sc;
       const x = m + c * (cw + m) + (cw - w) / 2, y = H - (m + r * (ch + m)) - ch + (ch - h) / 2;
-      sheet.drawPage(ep, { x, y, xScale: sc, yScale: sc });
+      drawShown(sheet, ep, x, y, sc);
+      placed.push(() => placeLinks(out, sheet, ep, x, y, sc, i => out.getPage(Math.floor(i / n))?.ref, src.getPages()));
       if (v.border) sheet.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.75, 0.77, 0.8), borderWidth: 0.5 });
     }
   }
+  placed.forEach(f => f());
   await ctx.openAsNew(`${baseName(ctx.docName())}-${n}up.pdf`, await out.save());
   ctx.toast(`Made a ${n}-up file. It opened as a new tab.`);
 }

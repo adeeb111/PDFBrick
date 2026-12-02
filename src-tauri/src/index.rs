@@ -43,6 +43,11 @@ fn allowed(app: &AppHandle, path: &Path) -> Option<PathBuf> {
     roots(app).iter().filter_map(|r| r.canonicalize().ok()).any(|r| real.starts_with(&r)).then_some(real)
 }
 
+/// For `read_file`: a search result is opened from inside a folder the person added.
+pub fn in_search_folder(app: &AppHandle, path: &Path) -> bool {
+    allowed(app, path).is_some()
+}
+
 fn ext_ok(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).map(|e| INDEXES.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false)
 }

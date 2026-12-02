@@ -13,7 +13,11 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   const addImg = (b: Uint8Array) => { const ext = b[0] === 0x89 ? 'png' : 'jpeg'; const m = { name: `image${media.length + 1}.${ext}`, bytes: b, rid: `rIdImg${media.length + 1}` }; media.push(m); return m; };
   let shapeId = 1;
 
-  const run = (s: Span, forceSize?: number) => `<w:r><w:rPr><w:rFonts w:ascii="${x(s.font)}" w:hAnsi="${x(s.font)}" w:cs="${x(s.font)}" w:eastAsia="${x(s.font)}"/>${s.bold ? '<w:b/><w:bCs/>' : ''}${s.italic ? '<w:i/><w:iCs/>' : ''}${s.color && s.color !== '000000' ? `<w:color w:val="${s.color}"/>` : ''}<w:sz w:val="${Math.round((forceSize ?? s.size) * 2)}"/><w:szCs w:val="${Math.round((forceSize ?? s.size) * 2)}"/></w:rPr><w:t xml:space="preserve">${x(s.text)}</w:t></w:r>`;
+  // a link on the page stays a link (its web or mail address)
+  const links: string[] = [];
+  const run = (s: Span, forceSize?: number) => s.link ? `<w:hyperlink r:id="rIdLink${links.push(s.link)}">${runOf({ ...s, color: s.color && s.color !== '000000' ? s.color : '0563C1' }, forceSize, true)}</w:hyperlink>` : runOf(s, forceSize);
+  const runOf = (s: Span, forceSize?: number, u = false) => `<w:r><w:rPr><w:rFonts w:ascii="${x(s.font)}" w:hAnsi="${x(s.font)}" w:cs="${x(s.font)}" w:eastAsia="${x(s.font)}"/>${s.bold ? '<w:b/><w:bCs/>' : ''}${s.italic ? '<w:i/><w:iCs/>' : ''}${s.color && s.color !== '000000' ? `<w:color w:val="${s.color}"/>` : ''}<w:sz w:val="${Math.round((forceSize ?? s.size) * 2)}"/><w:szCs w:val="${Math.round((forceSize ?? s.size) * 2)}"/>${u ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${x(s.text)}</w:t></w:r>`;
+  // (alignment comes after spacing and indents, in the order Word's file format sets)
   const jc = (p: Para) => (p.align === 'left' ? '' : `<w:jc w:val="${p.align === 'center' ? 'center' : 'right'}"/>`);
   const style = (p: Para) => (p.heading ? `<w:pStyle w:val="Heading${p.heading}"/>` : p.list ? '<w:pStyle w:val="ListParagraph"/>' : '');
 
@@ -44,15 +48,18 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     const first = d.pages[0] ?? { w: 595, h: 842, blocks: [] };
     const left = Math.max(36, Math.min(90, Math.min(...d.pages.flatMap(p => p.blocks.map(b => b.x)), 72)));
     const textW = first.w - 2 * left;
+    // a page of another size or orientation starts a section of its own (a landscape page stays landscape)
+    let cur = first;
     d.pages.forEach((p, pi) => {
-      if (pi) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+      if (pi && (Math.abs(p.w - cur.w) > 1 || Math.abs(p.h - cur.h) > 1)) { body += sect(cur.w, cur.h, left, false); cur = p; }
+      else if (pi) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       for (const b of p.blocks) {
-        if (b.kind === 'para') body += `<w:p><w:pPr>${style(b)}${jc(b)}<w:spacing w:after="${TW(Math.min(12, b.size * 0.6))}"/>${b.x - left > 20 && b.align === 'left' ? `<w:ind w:left="${TW(b.x - left)}"/>` : ''}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
+        if (b.kind === 'para') body += `<w:p><w:pPr>${style(b)}<w:spacing w:after="${TW(Math.min(12, b.size * 0.6))}"/>${b.x - left > 20 && b.align === 'left' ? `<w:ind w:left="${TW(b.x - left)}"/>` : ''}${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
         else if (b.kind === 'table') body += table(b) + '<w:p/>';
         else { const img = b.jpg ?? b.png; if (img) { const k = Math.min(1, textW / b.w); body += `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${inlinePic(img, b.w * k, b.h * k)}</w:p>`; } }
       }
     });
-    body += sect(first.w, first.h, left, true);
+    body += sect(cur.w, cur.h, left, true);
   } else {
     d.pages.forEach((p, pi) => {
       const last = pi === d.pages.length - 1;
@@ -63,7 +70,7 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
         if (b.kind === 'para') {
           // each paragraph sits in its own frame at its place on the page
           const fp = `<w:framePr w:w="${TW(b.w + b.size * 1.5)}" w:hAnchor="page" w:vAnchor="page" w:x="${TW(b.x)}" w:y="${TW(b.y - b.size * 0.15)}" w:wrap="around"/>`;
-          pageXml += `<w:p><w:pPr>${fp}${jc(b)}<w:spacing w:before="0" w:after="0" w:line="${Math.round(b.size * 1.18 * 20)}" w:lineRule="exact"/></w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
+          pageXml += `<w:p><w:pPr>${fp}<w:spacing w:before="0" w:after="0" w:line="${Math.round(b.size * 1.18 * 20)}" w:lineRule="exact"/>${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
         } else if (b.kind === 'table') pageXml += table(b, { x: b.x, y: b.y }) + '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
         else if (!bg) { const img = b.jpg ?? b.png; if (img) pageXml += `<w:p>${anchoredPic(img, b.x, b.y, b.w, b.h, false)}</w:p>`; }
       }
@@ -74,7 +81,7 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   const doc = `${XML}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}</w:body></w:document>`;
   const H = (n: number, sz: number, color: string) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="${n === 1 ? 240 : 120}" w:after="60"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:color w:val="${color}"/><w:sz w:val="${sz}"/></w:rPr></w:style>`;
   const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${H(1, 32, '2F5496')}${H(2, 26, '2F5496')}${H(3, 24, '1F3763')}<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="34"/><w:qFormat/><w:pPr><w:ind w:left="360"/></w:pPr></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`;
-  const rels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}</Relationships>`;
+  const rels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${links.map((u, k) => `<Relationship Id="rIdLink${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(u)}" TargetMode="External"/>`).join('')}</Relationships>`;
   const files: Record<string, string | Uint8Array> = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="pdf" ContentType="application/pdf"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>${original ? `<Relationship Id="rId3" Type="${ORIGINAL_REL}" Target="pdfbrick/original.pdf"/>` : ''}</Relationships>`,
