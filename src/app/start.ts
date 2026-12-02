@@ -35,7 +35,9 @@ export async function runTile(id: string) {
   if (id === 'write') return nf.newDocument();
   if (id === 'sheets') return nf.newSpreadsheet();
   if (id === 'slides') return nf.newPresentation();
-  if (id === 'templates') return startHost ? showTemplates(startHost) : (await import('../office/templates')).pickTemplate();
+  // the start screen's own page only while that screen is in the window; from anywhere else (What's new, Learn) the
+  // picker opens as a window, since the last start screen may have been taken out of the page
+  if (id === 'templates') return startHost?.isConnected && startHost.querySelector('.start') ? showTemplates(startHost) : (await import('../office/templates')).pickTemplate();
   if (id === 'draw') return (await import('../workspaces/draw')).newBlankDrawing();
   if (id === 'story') return (await import('../story/editor')).openStory();
   if (id === 'scan') return (await import('../phone/scan')).openScanStudio();
@@ -48,7 +50,9 @@ export async function runTile(id: string) {
 }
 
 const ago = (at: number) => {
-  const d = Math.floor((Date.now() - at) / 86400000);
+  // calendar days, not whole 24-hour periods: a file opened late last night was opened Yesterday
+  const day = (ms: number) => { const x = new Date(ms); return Math.round(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 86400000); };
+  const d = day(Date.now()) - day(at);
   // a date in the future (a clock that was wrong, a restored file) is shown as the date, not as today
   if (at > Date.now() + 60_000) return new Date(at).toLocaleDateString();
   return d <= 0 ? t('Today') : d === 1 ? t('Yesterday') : d < 7 ? tn(d, '{n} day ago', '{n} days ago') : new Date(at).toLocaleDateString();
@@ -113,7 +117,8 @@ export function mountStart(el: HTMLElement) {
     e.preventDefault();
     tiles[Math.max(0, Math.min(tiles.length - 1, next))].focus();
   });
-  el.querySelector('.recent')?.addEventListener('click', async e => {
+  // .recent:not(.creading): the hidden "Continue reading" row also has the class recent and comes first.
+  el.querySelector('.recent:not(.creading)')?.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-clear]')) { clearRecent(); mountStart(el); return; }
     const path = t.closest<HTMLElement>('[data-path]')?.dataset.path;
