@@ -18,11 +18,17 @@ const cell = (v: unknown, dateOnly = false): string => {
   return String(v);
 };
 
+/** Our own messages pass through; anything the Parquet reader throws is damage. */
+const damaged = (e: unknown) => (e instanceof Error && /^(it would unpack|the file looks damaged)/.test(e.message) ? e : new Error('the file looks damaged or cut short'));
+
 export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(bytes.length - 4)) !== 'PAR1') throw new Error('not a Parquet file');
-  const metadata = parquetMetadata(file), total = Number(metadata.num_rows);
-  const kids = parquetSchema(metadata).children, names = kids.map(c => c.element.name);
+  const starts = bytes.length >= 4 && new TextDecoder().decode(bytes.subarray(0, 4)) === 'PAR1';
+  if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(bytes.length - 4)) !== 'PAR1') throw new Error(starts ? 'the file is cut short (it has no end marker)' : 'not a Parquet file');
+  // the Parquet reader's own words ("thrift unhandled type: 15") mean a damaged file, and are said so
+  let metadata: ReturnType<typeof parquetMetadata>, kids: ReturnType<typeof parquetSchema>['children'];
+  try { metadata = parquetMetadata(file); kids = parquetSchema(metadata).children; } catch (e) { throw damaged(e); }
+  const total = Number(metadata.num_rows), names = kids.map(c => c.element.name);
   // hyparquet starts reading every column chunk the row groups list, but waits only for the first chunk under each
   // top-level column: in a damaged file a chunk naming no column, or a second chunk for the same leaf, fails later
   // with nobody listening. Such a file is refused here, before any read starts.
@@ -51,6 +57,7 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
     ZSTD: (input: Uint8Array, size: number) => decompress(input, room(size)),
     SNAPPY: (input: Uint8Array, size: number) => { const out = room(size); snappyUncompress(input, out); return out; },
   };
-  const objs = await parquetReadObjects({ file, metadata, rowEnd: Math.min(total, MAX_ROWS), compressors: compressors as never }) as Record<string, unknown>[];
+  let objs: Record<string, unknown>[];
+  try { objs = await parquetReadObjects({ file, metadata, rowEnd: Math.min(total, MAX_ROWS), compressors: compressors as never }) as Record<string, unknown>[]; } catch (e) { throw damaged(e); }
   return { rows: [names, ...objs.map(o => names.map((n, i) => cell(o[n], dateOnly[i])))], total, columns: names.length };
 }

@@ -1,6 +1,8 @@
 // 3D models (STL, OBJ, glTF binary) read into one triangle mesh, and drawn into pixels with a small z-buffer
 // renderer: no WebGL and no library, so a picture of the model can go into a page, a drawing or a PNG anywhere.
-export interface Mesh { pos: Float32Array; tri: Uint32Array; name: string; /** parts made of lines or points (a GLB can hold them), not drawn */ notDrawn?: number }
+export interface Mesh { pos: Float32Array; tri: Uint32Array; name: string; /** parts made of lines or points (a GLB can hold them), not drawn */ notDrawn?: number;
+  /** triangles left out because the file is damaged there (an ASCII STL facet without three good corners) */ skipped?: number;
+  /** the file ends early (an ASCII STL with no endsolid line): triangles after the cut are missing */ cut?: boolean }
 export const MAX_TRIS = 2_000_000;
 
 const tooBig = () => new Error(`more than ${(MAX_TRIS / 1e6).toFixed(0)} million triangles`);
@@ -24,10 +26,24 @@ function stl(b: Uint8Array, name: string): Mesh {
     for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) pos[i * 9 + k] = dv.getFloat32(84 + i * 50 + 12 + k * 4, true);
     return { pos, tri: seq(n * 3), name };
   }
-  const t = new TextDecoder().decode(b), v: number[] = [], re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
-  for (let m; (m = re.exec(t));) { v.push(+m[1], +m[2], +m[3]); if (v.length > MAX_TRIS * 9) throw tooBig(); }
-  if (!v.length) throw new Error('no triangles in it');
-  return { pos: Float32Array.from(v), tri: seq(v.length / 3), name };
+  // read facet by facet: one damaged vertex line leaves out its own triangle, never shifts every later one onto the
+  // wrong corners
+  const t = new TextDecoder().decode(b), v: number[] = [], facets = /facet\b([\s\S]*?)\bendfacet\b/gi, vert = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+  let skipped = 0, read = 0;
+  for (let f; (f = facets.exec(t));) {
+    read++;
+    const p: number[] = [];
+    for (let m; (m = vert.exec(f[1]));) p.push(+m[1], +m[2], +m[3]);
+    vert.lastIndex = 0;
+    if (p.length !== 9 || p.some(x => !Number.isFinite(x))) { skipped++; continue; }
+    v.push(...p);
+    if (v.length > MAX_TRIS * 9) throw tooBig();
+  }
+  // a facet opened but never closed, or no endsolid line: the file is cut short
+  const opened = (t.match(/\bfacet\s+normal\b/gi) ?? []).length;
+  const cut = opened > read || !/\bendsolid\b/i.test(t.slice(-4096));
+  if (!v.length) throw new Error(cut ? 'no whole triangles in it (the file is cut short)' : 'no triangles in it');
+  return { pos: Float32Array.from(v), tri: seq(v.length / 3), name, ...(skipped ? { skipped } : {}), ...(cut ? { cut: true } : {}) };
 }
 
 function obj(t: string, name: string): Mesh {
@@ -56,7 +72,8 @@ function glb(b: Uint8Array, name: string): Mesh {
   let at = 12, json: GL | null = null, bin: Uint8Array | null = null;
   while (at + 8 <= b.length) {
     const len = dv.getUint32(at, true), type = dv.getUint32(at + 4, true), body = b.subarray(at + 8, at + 8 + len);
-    if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(body)) as GL;
+    // (the parser's own words would quote the damaged bytes)
+    if (type === 0x4E4F534A) { try { json = JSON.parse(new TextDecoder().decode(body)) as GL; } catch { throw new Error("the model's description is damaged (the file may be cut short)"); } }
     else if (type === 0x004E4942) bin = body;
     at += 8 + len;
   }

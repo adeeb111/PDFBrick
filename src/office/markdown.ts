@@ -8,8 +8,27 @@ import { cssStack } from '../text/fonts';
 
 const css = (id: string) => STYLES.find(s => s.id === id)!.css;
 
+/** The most levels of lists and quotes opened: the Markdown reader slows down much faster than the file grows (a list
+ *  800 levels deep takes ten seconds, on the page), and no real document nests a hundred deep. */
+export const MD_DEPTH = 100;
+
 export async function markdownToHtml(md: string): Promise<string> {
+  if (tooDeep(md)) throw new Error(`it is nested too deeply to open here (lists or quotes more than ${MD_DEPTH} levels deep)`);
   return styleHtml(await marked.parse(md.replace(/^\uFEFF/, ''), { gfm: true, async: true }), true);
+}
+
+/** Quotes (>) more than MD_DEPTH deep, or a line indented as far as a list that deep (two spaces a level), outside
+ *  code fences. */
+function tooDeep(md: string): boolean {
+  let fence = false;
+  for (const line of md.split('\n')) {
+    if (/^\s{0,3}(```|~~~)/.test(line)) { fence = !fence; continue; }
+    if (fence) continue;
+    const quotes = (/^[ \t>]*/.exec(line)![0].match(/>/g) ?? []).length;
+    const cols = [.../^[ \t]*/.exec(line)![0]].reduce((n, c) => n + (c === '\t' ? 4 : 1), 0);
+    if (quotes > MD_DEPTH || (cols > MD_DEPTH * 2 && /^[ \t]*([-*+]|\d+[.)])[ \t]/.test(line))) return true;
+  }
+  return false;
 }
 
 /** Plain HTML (from Markdown, a book or a reader of another format) in Write's styles: headings, quotes, code, tables. */

@@ -38,10 +38,26 @@ export function jsonSheet(rows: string[][], name: string) {
   return s;
 }
 
+/** The most columns records make before they are shown as record / field / value rows instead (a sheet of 3,000
+ *  records with a field each of their own would be 9 million mostly empty cells), and the most rows kept. */
+export const JSON_MAX_COLS = 1000, JSON_MAX_ROWS = 1_000_000;
+/** What the last jsonRows left out or changed, for the person. */
+export const jsonNotes: string[] = [];
+
 /** The table for a JSON text: header row first. Throws a plain message when it is not JSON. */
 export function jsonRows(text: string): string[][] {
+  jsonNotes.length = 0;
+  let rows: string[][];
+  // valid JSON nested thousands of levels deep runs the reader out of stack: that is said as it is, not as damage
+  try { rows = tableOf(text); } catch (e) { if (e instanceof RangeError && /call stack/i.test(e.message)) throw new Error('it is nested too deeply to open here'); throw e; }
+  if ((rows[0]?.length ?? 0) > 16_384) { jsonNotes.push(`The data has ${rows[0].length.toLocaleString('en-US')} columns; a sheet holds 16,384, so the columns after that were left out.`); for (const r of rows) r.length = Math.min(r.length, 16_384); }
+  if (rows.length > JSON_MAX_ROWS + 1) { jsonNotes.push(`The file has ${(rows.length - 1).toLocaleString('en-US')} rows; the first ${JSON_MAX_ROWS.toLocaleString('en-US')} were opened.`); rows.length = JSON_MAX_ROWS + 1; }
+  return rows;
+}
+
+function tableOf(text: string): string[][] {
   let v: J;
-  try { v = parseExact(text.replace(/^﻿/, '')); } catch (e) { throw new Error(`This is not valid JSON: ${(e as Error).message}`); }
+  try { v = parseExact(text.replace(/^﻿/, '')); } catch (e) { if (e instanceof RangeError) throw e; throw new Error(`This is not valid JSON: ${(e as Error).message}`); }
   // { "items": [ … ] } with one list inside: use the list; the other fields ({ "version": 2 }) become columns on every row
   let meta: Map<string, string> | null = null;
   if (isObj(v)) {
@@ -55,14 +71,21 @@ export function jsonRows(text: string): string[][] {
   }
   if (Array.isArray(v) && v.some(isObj)) {
     const recs = v.map(x => { const m = new Map<string, string>(); flat(isObj(x) ? x : { value: x }, '', m); return m; });
-    const cols: string[] = [];
-    for (const r of recs) for (const k of r.keys()) if (!cols.includes(k)) cols.push(k);
-    if (meta) for (const [k, x] of meta) { const c = cols.includes(k) ? `${k} (outside the list)` : k; cols.push(c); recs.forEach(r => r.set(c, x)); }
+    const seen = new Set<string>();
+    for (const r of recs) for (const k of r.keys()) seen.add(k);
+    if (seen.size > JSON_MAX_COLS) {
+      jsonNotes.push(`The records have ${seen.size.toLocaleString('en-US')} different fields, too many for columns, so each field is a row of its own (record, field, value).`);
+      const out = [['record', 'field', 'value']];
+      recs.forEach((r, i) => { for (const [k, x] of r) out.push([String(i + 1), k, x]); if (meta) for (const [k, x] of meta) out.push([String(i + 1), k, x]); });
+      return out;
+    }
+    const cols = [...seen];
+    if (meta) for (const [k, x] of meta) { const c = seen.has(k) ? `${k} (outside the list)` : k; cols.push(c); recs.forEach(r => r.set(c, x)); }
     return [cols, ...recs.map(r => cols.map(c => r.get(c) ?? ''))];
   }
   // a list of lists ([[1, 2], [3, 4]]) is a grid; a first row of words is its header
   if (Array.isArray(v) && v.length && v.every(x => Array.isArray(x) && x.every(y => !isObj(y) && !Array.isArray(y)))) {
-    const rows = (v as J[][]).map(r => r.map(cell)), width = Math.max(...rows.map(r => r.length));
+    const rows = (v as J[][]).map(r => r.map(cell)), width = rows.reduce((w, r) => Math.max(w, r.length), 0);
     const head = (v[0] as J[]).every(x => typeof x === 'string' && x.trim() !== '' && isNaN(Number(x)));
     const pad = (r: string[]) => [...r, ...Array(width - r.length).fill('')];
     return head ? rows.map(pad) : [Array.from({ length: width }, (_, i) => `Column ${i + 1}`), ...rows.map(pad)];
@@ -75,7 +98,7 @@ export function jsonRows(text: string): string[][] {
     if (vals.length && vals.every(isObj)) {
       const fields = new Set(vals.flatMap(x => Object.keys(x as object)));
       const id = ['name', 'key', 'id', 'entry'].find(n => !fields.has(n)) ?? '(key)';
-      return jsonRows(JSON.stringify(Object.entries(v).map(([k, x]) => ({ [id]: k, ...(x as object) }))));
+      return tableOf(JSON.stringify(Object.entries(v).map(([k, x]) => ({ [id]: k, ...(x as object) }))));
     }
     const m = new Map<string, string>(); flat(v, '', m);
     return [['key', 'value'], ...[...m].map(([k, x]) => [k, x])];

@@ -10,21 +10,37 @@ const MB = 1024 * 1024;
 export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
   const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? 1024 * MB, maxFiles = o.maxFiles ?? 20000;
   let total = 0, count = 0;
-  return unzipSync(bytes, {
+  // (fflate's own errors carry a code; ours do not, and keep their words)
+  try { return unzipSync(bytes, {
     filter: f => {
       if (o.want && !o.want(f.name)) return false;
       if (++count > maxFiles) throw new Error(`it holds more than ${maxFiles.toLocaleString('en-US')} files`);
+      // packed data grows at most about 1,032 times when unpacked (stored data not at all), and cannot be bigger than
+      // the file: sizes beyond that are a damaged directory, not a big file
+      if (f.size > bytes.length || f.originalSize > (f.compression === 0 ? f.size : f.size * 1032 + 1024)) throw new Error('the file looks damaged or cut short (a part says it is bigger than the data packed for it)');
       if (f.originalSize > maxEntry) throw new Error(`${f.name} would unpack to more than ${Math.round(maxEntry / MB)} MB`);
       total += f.originalSize;
       if (total > maxTotal) throw new Error(`it would unpack to more than ${Math.round(maxTotal / MB)} MB`);
       return true;
     },
-  });
+  }); } catch (e) { throw unzipError(e); }
+}
+
+/** fflate's own words ("invalid distance", "unexpected EOF") as a plain sentence; our own limits pass through. */
+export function unzipError(e: unknown): Error {
+  const code = (e as { code?: unknown })?.code;
+  if (typeof code !== 'number') return e instanceof Error ? e : new Error(String(e));
+  if (/unknown compression/i.test((e as Error).message)) return new Error('it is packed in a way PDFBrick does not read (not the usual ZIP compression)');
+  return new Error('the file looks damaged or cut short');
 }
 
 /** XML from a file, parsed only when it declares no entities of its own: entity tricks ("billion laughs") can make
  *  a small file expand to gigabytes inside the browser's XML parser, before any of our limits see it. */
 export function parseSafeXml(text: string): Document {
   if (/<!ENTITY/i.test(text)) throw new Error('it declares its own XML entities, which PDFBrick does not read');
-  return new DOMParser().parseFromString(text, 'application/xml');
+  // an empty part reads as an empty document, as before; a part that is not well-formed (cut inside a tag, not XML at
+  // all) is damage, said so, never an empty document or slide
+  const doc = new DOMParser().parseFromString(text.trim() ? text : '<x/>', 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('part of it is damaged (not well-formed XML)');
+  return doc;
 }

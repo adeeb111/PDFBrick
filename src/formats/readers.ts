@@ -14,6 +14,8 @@ import { readHar, readGraph, readOpml, readGedcom, readCamt } from './cheap';
 import { readCbz } from './cbz';
 import { decodeText } from './registry';
 import { readCapture } from '../packets/capture';
+import * as P from './parse';
+import { readTable } from '../office/delimited';
 
 const txt = (b: Uint8Array) => decodeText(b);
 
@@ -34,6 +36,17 @@ export const READERS = {
   camt: (b: Uint8Array) => readCamt(txt(b)),
   cbz: (b: Uint8Array) => readCbz(b),
   capture: (b: Uint8Array, name: string) => readCapture(name, b),
+  // the plain text formats: a 30 MB calendar or table takes seconds to read, and must not freeze the window meanwhile
+  table: (b: Uint8Array, name: string) => readTable(b, name),
+  json: async (b: Uint8Array) => { const J = await import('../office/json-table'); const rows = J.jsonRows(txt(b)); return { rows, notes: [...J.jsonNotes] }; },
+  ics: (b: Uint8Array) => { const rows = P.icsRows(txt(b)); return { rows, cut: P.cutShort }; },
+  vcf: (b: Uint8Array) => { const rows = P.vcfRows(txt(b)); return { rows, cut: P.cutShort }; },
+  ofx: (b: Uint8Array) => P.ofxRows(txt(b)),
+  qif: (b: Uint8Array) => P.qifRows(txt(b)),
+  refs: (b: Uint8Array, name: string) => { const refs = /\.bib$/i.test(name) ? P.bibtex(txt(b)) : P.ris(txt(b)); return { refs, cut: P.cutRefs }; },
+  fasta: (b: Uint8Array) => P.fastaRows(txt(b)),
+  subtitles: (b: Uint8Array) => P.subtitles(txt(b)),
+  geojson: (b: Uint8Array) => { const shapes = P.geojson(txt(b)); return { shapes, bad: P.badPoints }; },
   mbox: async (b: Uint8Array) => {
     const { messages, total } = splitMbox(b), list = [];
     for (const raw of messages) { try { list.push(await readMessage(raw)); } catch { /* a damaged message is counted as missing */ } }
