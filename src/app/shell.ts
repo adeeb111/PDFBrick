@@ -192,6 +192,18 @@ export function mountShell(app: HTMLElement) {
     void import('./pins').then(m => m.tabMenu(ft.dataset.doc!, e.clientX || r.left, e.clientY || r.bottom));
   });
 
+  // The file tabs as a tab list: arrows, Home and End move between tabs, Enter or Space shows one, Delete closes it.
+  // Shift+F10 on a focused tab opens its Pin menu (the contextmenu event above).
+  app.querySelector<HTMLElement>('.filetabs')!.addEventListener('keydown', e => {
+    const tabs = [...app.querySelectorAll<HTMLElement>('.filetabs [role="tab"]')], at = tabs.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    const rtl = document.documentElement.dir === 'rtl';
+    const to = { ArrowRight: at + (rtl ? -1 : 1), ArrowLeft: at + (rtl ? 1 : -1), Home: 0, End: tabs.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); tabs[(to + tabs.length) % tabs.length].focus(); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tabs[at].click(); return; }
+    if (e.key === 'Delete' && tabs[at].dataset.doc) { e.preventDefault(); void closeDoc(tabs[at].dataset.doc); }
+  });
+
   // Drop PDFs anywhere in the window to open them.
   app.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   app.addEventListener('drop', async e => {
@@ -241,6 +253,17 @@ export function mountShell(app: HTMLElement) {
     else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
     else if (mod && !typing && (e.key === '=' || e.key === '+' || e.key === '-') && state.workspace === 'home') { e.preventDefault(); document.querySelector<HTMLElement>(e.key === '-' ? '[data-act="zoom-out"]' : '[data-act="zoom-in"]')?.click(); }
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
+    // F11: the same full screen as the reading view's button (title and status bars hidden); Escape or F11 leaves it
+    else if (e.key === 'F11' && !mod && !e.altKey) { e.preventDefault(); void import('./reader').then(m => m.toggleFullscreen()); }
+    // Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous file, Ctrl+W closes the file shown, as in other tabbed apps
+    else if (e.ctrlKey && e.key === 'Tab') {
+      const ids = [...app.querySelectorAll<HTMLElement>('.filetabs [data-doc]')].map(x => x.dataset.doc!);
+      if (!ids.length) return;
+      e.preventDefault();
+      const at = state.atStart ? -1 : ids.indexOf(state.activeDoc ?? '');
+      switchDoc(ids[((at < 0 ? (e.shiftKey ? 0 : -1) : at) + (e.shiftKey ? -1 : 1) + ids.length) % ids.length]);
+    }
+    else if (mod && !e.shiftKey && e.key.toLowerCase() === 'w' && state.activeDoc && !state.atStart) { e.preventDefault(); void closeDoc(state.activeDoc); }
   });
 
   // Unsaved work. In a browser, the browser's own "Leave site?" warning. In the desktop app that warning cannot show, and a
@@ -382,10 +405,16 @@ function renderChrome(app: HTMLElement) {
   const pinned = (id: string) => pinnedNow.has((pathOf(id) ?? '').toLowerCase());
   const docs = [...controller.list()].sort((a, b) => Number(pinned(b.id)) - Number(pinned(a.id)));
   const start = esc(t('Start screen'));
-  $('.filetabs', app)!.innerHTML = `<div class="filetab hometab" role="tab" data-start aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
-    `<div class="filetab" role="tab" data-doc="${d.id}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: d.name }) : t('{name} (right-click to pin)', { name: d.name }))}">
+  // the strip is drawn again on every refresh: the control that had the focus (a tab, its Close) gets it back after
+  const strip = $('.filetabs', app)!, had = strip.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  const again = had ? (had.dataset.closeDoc ? `[data-close-doc="${had.dataset.closeDoc}"]` : had.dataset.doc ? `[data-doc="${had.dataset.doc}"]` : '[data-start]') : '';
+  // a tab list: the selected tab takes the focus with Tab, the arrows move between tabs (filetabKeys)
+  strip.innerHTML = `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
+    `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${!atStart && d.id === state.activeDoc ? 0 : -1}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: d.name }) : t('{name} (right-click to pin)', { name: d.name }))}">
       ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(d.name)}</span>
-      <button class="iconbtn" data-close-doc="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: d.name }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+  if (again) strip.querySelector<HTMLElement>(again)?.focus();
+  windowTitle();
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const rm = app.querySelector<HTMLButtonElement>('[data-act="readmode"]');
   /* on every tab while a PDF is open, File too: File's own Read is in its tool row, which folding hides */
@@ -393,10 +422,26 @@ function renderChrome(app: HTMLElement) {
   const slot = $('.banner-slot', app)!;
   // a short line whatever the number of files (three names at most); Choose lists each with its time, size and folder
   const offer = state.recoveryOffer, n = offer.length;
+  // drawn once per offer and left in place: drawn again, the alert was read out at every tab change and the focus on
+  // Restore or Discard was lost
+  const sig = `${n}|${offer.map(r => r.key).join(',')}|${t('Restore')}`;
+  if (slot.dataset.sig === sig) return;
+  slot.dataset.sig = sig;
   const files = n === 1 ? t('{name} ({time})', { name: offer[0].name, time: when(offer[0].at) }) : n <= 3 ? offer.map(r => r.name).join(', ') : t('{names} and {n} more', { names: offer.slice(0, 2).map(r => r.name).join(', '), n: n - 2 });
   slot.innerHTML = n
     ? `<div class="banner" role="alert">${esc(tn(n, 'PDFBrick closed before {files} was saved.', 'PDFBrick closed before {files} were saved.', { files }))}
         <div class="spacer"></div><button class="secondary press" data-act="discard">${esc(n === 1 ? t('Discard') : t('Discard all'))}</button>${n > 1 ? `<button class="secondary press" data-act="restore-pick">${esc(t('Choose…'))}</button>` : ''}<button class="primary press" data-act="restore">${esc(n === 1 ? t('Restore') : t('Restore all'))}</button></div>` : '';
+}
+
+/** The window's title names the file shown, with a dot while it has unsaved changes, so the taskbar, Alt+Tab and the
+ *  browser tab say which file is open ("• contract.pdf - PDFBrick"). A web tool page keeps its own title. */
+function windowTitle() {
+  if (document.body.classList.contains('solo') || document.querySelector('.toolstart')) return;
+  const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
+  const title = d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
+  if (document.title === title) return;
+  document.title = title;
+  if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
 }
 
 const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
