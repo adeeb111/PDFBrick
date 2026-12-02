@@ -128,10 +128,9 @@ export async function viewDicom(d: Dicom, base: string) {
     if (t.dataset.draw !== undefined) { s.close(); void toDrawing(cv, base, 'The image'); }
     if (t.dataset.sheet !== undefined) {
       const rows = [['Field', 'Tag', 'Type', 'Value'], ...d.tags.filter(x => showPatient || !x.patient).map(x => [x.name, x.tag, x.vr, x.value])];
-      const { toDelimited } = await import('../office/sheet-io');
-      const { newSpreadsheet } = await import('../office/newfile');
+      const { openRows } = await import('./open');
       s.close();
-      await newSpreadsheet({ name: `${base} fields.csv`, bytes: new TextEncoder().encode(toDelimited(rows)) });
+      await openRows(`${base} fields`, rows);
       toast(`${rows.length - 1} fields opened in Sheets${showPatient ? ', patient details included' : '; patient details left out'}.`);
     }
   });

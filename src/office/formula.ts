@@ -17,6 +17,8 @@ export interface Book {
   text?(sheet: string, r: number, c: number): boolean;
   /** Excel's defined names usable from a sheet: name (upper case) → what it stands for (Sheet1!$A$1:$A$9, 0.2) */
   names?(sheet: string): Record<string, string> | undefined;
+  /** the number format a cell was given, so a formula working on a date can show a date too */
+  fmt?(sheet: string, r: number, c: number): NumFmt | undefined;
 }
 
 // ---------------------------------------------------------------- addresses
@@ -158,18 +160,67 @@ export class Calc {
     if (this.cache.has(key)) return this.cache.get(key)!;
     if (this.busy.has(key)) return ERR.circ;
     const raw = this.book.raw(sheet, r, c);
-    if (!raw.startsWith('=') || raw.length < 2) { const v = raw !== '' && this.book.text?.(sheet, r, c) ? raw : literal(raw); this.cache.set(key, v); return v; }
+    // a cell formatted as Text shows what was typed, even =A1 (as in Excel): imported text that starts with = is
+    // kept this way so it is never run as a formula
+    const text = raw !== '' && !!this.book.text?.(sheet, r, c);
+    if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? raw : literal(raw); this.cache.set(key, v); return v; }
     this.busy.add(key);
     let v: Val;
     try {
       let n = this.parsed.get(raw);
       if (!n) { try { n = parse(raw.slice(1)); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(raw, n); }
       v = n instanceof Err ? n : this.eval(n, sheet);
-      if (Array.isArray(v)) v = (v as Val[][])[0]?.[0] ?? null;
+      if (Array.isArray(v)) v = this.one(v as Val[][], n as Node, sheet, r, c);
     } catch (e) { v = e instanceof Err ? e : ERR.val; }
     this.busy.delete(key);
     this.cache.set(key, v);
     return v;
+  }
+
+  /** A formula that gives a block of cells shows one value, as in Excel before spilling: a single cell is itself, and a
+   *  column (or row) of cells gives the one in this cell's row (or column). Anything else is #VALUE!, never quietly
+   *  the top-left cell. */
+  private one(v: Val[][], n: Node, sheet: string, r: number, c: number): Val {
+    if (v.length === 1 && v[0]?.length === 1) return v[0][0];
+    // a defined name standing for a range is that range
+    for (let k = 0; n.k === 'nm' && k < 50; k++) {
+      const to = this.book.names?.(sheet)?.[n.name], p = to === undefined ? undefined : this.parsed.get(`=${to.replace(/^=/, '')}`);
+      if (!p || p instanceof Err) break;
+      n = p;
+    }
+    if (n.k !== 'range' || n.sheet2 !== undefined) return ERR.val;
+    const r0 = n.whole === 'col' ? 0 : Math.min(n.a.r, n.b.r), c0 = n.whole === 'row' ? 0 : Math.min(n.a.c, n.b.c);
+    if (v[0]?.length === 1 && r - r0 >= 0 && r - r0 < v.length) return v[r - r0][0];
+    if (v.length === 1 && c - c0 >= 0 && c - c0 < v[0].length) return v[0][c - c0];
+    return ERR.val;
+  }
+
+  /** The format a cell shows in: its own; a date for a typed date; and a date for a formula whose answer is a date
+   *  (=A1+1 where A1 is a date, =DATE(…), =TODAY()) while the cell itself is still General. */
+  fmtAt(sheet: string, r: number, c: number, fmt?: NumFmt): NumFmt | undefined {
+    const raw = this.book.raw(sheet, r, c), own = cellFmt(raw, fmt);
+    if (own && own !== 'general') return own;
+    return raw.startsWith('=') && this.isDate(raw, sheet, 0) ? 'date' : own;
+  }
+  private isDate(raw: string, sheet: string, depth: number): boolean {
+    if (depth > 8) return false;
+    let n = this.parsed.get(raw);
+    if (!n) { try { n = parse(raw.slice(1)); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(raw, n); }
+    if (n instanceof Err) return false;
+    const dated = (x: Node): boolean => {
+      if (x.k === 'fn') return DATE_FNS.has(x.name) || ((x.name === 'MIN' || x.name === 'MAX') && x.args.some(dated));
+      if (x.k === 'ref') {
+        const s = this.sheetName(x.sheet, sheet); if (s === null) return false;
+        const f = this.book.fmt?.(s, x.r, x.c), rw = this.book.raw(s, x.r, x.c);
+        if (cellFmt(rw, f) === 'date') return true;
+        return (!f || f === 'general') && rw.startsWith('=') && this.isDate(rw, s, depth + 1);
+      }
+      // a date plus or minus days is a date; a date minus a date is a number of days
+      if (x.k === 'bin' && x.op === '+') return dated(x.a) !== dated(x.b);
+      if (x.k === 'bin' && x.op === '-') return dated(x.a) && !dated(x.b);
+      return false;
+    };
+    return dated(n);
   }
 
   /** Excel finds sheets whatever the case: =data!A1 reads the sheet named Data */
@@ -207,7 +258,9 @@ export class Calc {
       case 'range': return this.range(n, sheet) as unknown as Val;
       case 'nm': {
         const to = this.book.names?.(sheet)?.[n.name];
-        if (to === undefined || this.naming.has(n.name) || this.naming.size > 20) return ERR.name;
+        // a name that leads back to itself is an error; a long chain of names that each stand for the next is fine
+        if (to === undefined || this.naming.has(n.name)) return ERR.name;
+        if (this.naming.size > 500) return ERR.num;
         let p = this.parsed.get(`=${to.replace(/^=/, '')}`);
         if (!p) { try { p = parse(to.replace(/^=/, '')); } catch (e) { p = e instanceof Err ? e : ERR.name; } this.parsed.set(`=${to.replace(/^=/, '')}`, p); }
         if (p instanceof Err) return p;
@@ -266,6 +319,9 @@ export class Calc {
   }
 }
 
+/** Functions whose answer is a date. */
+const DATE_FNS = new Set(['DATE', 'TODAY', 'NOW', 'EDATE', 'EOMONTH', 'DATEVALUE', 'WORKDAY', 'WORKDAY.INTL']);
+
 /** Dates are numbers of days as in Excel: 1 is 1900-01-01. Excel counts a 29 February 1900 that never was (serial 60),
  *  so serials before 1 March 1900 sit one day later than a plain day count from 1899-12-30. */
 export const excelDate = (d: Date) => { const n = (d.getTime() - Date.UTC(1899, 11, 30)) / 86400000 - d.getTimezoneOffset() / 1440; return n < 61 ? n - 1 : n; };
@@ -285,7 +341,8 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
     if (fmt === 'number') return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (fmt === 'currency') { try { return v.toLocaleString(undefined, { style: 'currency', currency: cur || 'CAD', currencyDisplay: 'narrowSymbol' }); } catch { return v.toLocaleString(undefined, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' }); } }
     if (fmt === 'percent') return `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
-    if (fmt === 'date') return fromExcelDate(v).toISOString().slice(0, 10);
+    // a day number before 1900 or after the year 9999 is no date: it shows #####, as in Excel, rather than breaking
+    if (fmt === 'date') { const d = fromExcelDate(v); return v >= 0 && v < 2_958_466 && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : '#####'; }
     // a very small number shows in E notation, not as 0
     if (!Number.isInteger(v) && v !== 0 && Math.abs(v) < 1e-9) return v.toExponential(2).toUpperCase();
     return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e10) / 1e10);

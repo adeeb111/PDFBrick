@@ -25,22 +25,26 @@ export async function dashboardFromFile() {
 /** From a workbook already open (Sheets › Dashboard): `sheetIndex` is the sheet in view, used when it has data. */
 export async function dashboardFromBook(got: { name: string; book: import('./sheet-io').Sheet[] }, sheetIndex?: number, quiet = false): Promise<boolean> {
   const { used, key } = await import('./sheet-io');
-  const { Calc, show, cellFmt } = await import('./formula');
+  const { Calc, show } = await import('./formula');
   // the sheet in view, or else the biggest sheet, is taken to hold the data
   const inView = sheetIndex !== undefined ? got.book[sheetIndex] : undefined;
   const sheet = inView && used(inView).rows > 2 ? inView : [...got.book].sort((a, b) => used(b).rows * used(b).cols - used(a).rows * used(a).cols)[0];
   const u = sheet ? used(sheet) : { rows: 0, cols: 0 };
   if (!sheet || !u.rows) { toast(`${got.name} has no cells with values.`, 'bad'); return false; }
-  const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
+  const st = (sn: string, r: number, c: number) => got.book.find(b => b.name === sn)?.styles.get(key(r, c));
+  const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name), text: (s, r, c) => st(s, r, c)?.fmt === 'text', fmt: (s, r, c) => st(s, r, c)?.fmt });
+  // the first 20,000 rows and 200 columns are read; the page says so when the sheet is bigger
+  const MAX_R = 20000, MAX_C = 200, rows = Math.min(u.rows, MAX_R), cols = Math.min(u.cols, MAX_C);
   const grid: string[][] = [];
-  for (let r = 0; r < Math.min(u.rows, 20000); r++) { const row: string[] = []; for (let c = 0; c < Math.min(u.cols, 60); c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)))) : ''); grid.push(row); }
+  for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : ''); grid.push(row); }
   const d = analyse(grid);
   if ('error' in d) { toast(`${got.name}: ${d.error} The first row should name the columns.`, 'bad'); return false; }
 
   const base = got.name.replace(/\.[^.]+$/, ''), p: DPage = emptyPage();
   const text = (s: string, x: number, y: number, size: number, color = INK, b = false) => p.texts.push({ id: uid('DT:'), text: s, x, y, size, color, b });
   text(base, M, 40, 22, INK, true);
-  text(`${d.rows.toLocaleString('en-US')} rows from ${got.name} · ${new Date().toLocaleDateString()}`, M, 62, 10.5, SOFT);
+  const cut = u.rows > MAX_R || u.cols > MAX_C ? ` · only the first ${u.rows > MAX_R ? `${MAX_R.toLocaleString('en-US')} rows` : ''}${u.rows > MAX_R && u.cols > MAX_C ? ' and ' : ''}${u.cols > MAX_C ? `${MAX_C} columns` : ''} were read` : '';
+  text(`${d.rows.toLocaleString('en-US')} rows from ${got.name} · ${new Date().toLocaleDateString()}${cut}`, M, 62, 10.5, SOFT);
 
   // the headline numbers
   const cw = (W - 2 * M - 3 * 12) / 4;
@@ -59,7 +63,7 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   // the five biggest rows, and a third view when there is one
   const ty = top + ch + 16;
   text(`Biggest by ${d.amount.toLowerCase()}`, M, ty + 10, 12, INK, true);
-  p.tables.push({ id: uid('DT:'), x: M, y: ty + 20, cols: [250, 110], rows: [[d.topBy || 'Row', d.amount], ...d.top.map(t => [t.label, compact(t.value, d.money)])], header: true, fs: 10.5 });
+  p.tables.push({ id: uid('DT:'), x: M, y: ty + 20, cols: [250, 110], rows: [[d.topBy || 'Row', d.amount], ...d.top.map(t => [t.label, compact(t.value, d.cur)])], header: true, fs: 10.5 });
   const third = d.byMonth && d.byCat2 ? d.byCat2 : null;
   if (third) await pic('bar', third, by(d.cat2Name), M + 380, ty, W - 2 * M - 380, H - ty - 34);
   text('Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.', M, H - 16, 9, SOFT);

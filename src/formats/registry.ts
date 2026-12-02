@@ -80,12 +80,22 @@ export function byContent(b: Uint8Array): string | undefined {
   if (root === 'document') return /urn:iso:std:iso:20022:tech:xsd:camt\.053/.test(attrs) ? 'camt' : undefined;
   return ['graphml', 'gexf', 'opml', 'gpx', 'kml'].includes(root) ? root : undefined;
 }
-/** Text in UTF-8, or UTF-16 when it starts with a byte-order mark (Windows tools save XML that way). */
+/** Text in UTF-8, or UTF-16 when it starts with a byte-order mark (Windows tools save XML that way), or when it has
+ *  none but every other byte is zero, as UTF-16 text in a Latin script is. */
 export function decodeText(b: Uint8Array): string {
-  const enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : 'utf-8';
+  const enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : utf16Guess(b) ?? 'utf-8';
   return new TextDecoder(enc).decode(b).replace(/^\uFEFF/, '');
 }
-export const formatOf = (name: string) => { const dot = name.lastIndexOf('.'), e = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''; return FORMATS.find(f => f.exts.includes(e)); };
+/** UTF-16 with no byte-order mark: in the first bytes, zeros on one side of each pair and almost none on the other. */
+function utf16Guess(b: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
+  const n = Math.min(b.length, 1024) & ~1; if (n < 8) return undefined;
+  let even = 0, odd = 0;
+  for (let i = 0; i < n; i += 2) { if (b[i] === 0) even++; if (b[i + 1] === 0) odd++; }
+  const pairs = n / 2;
+  return odd > pairs * 0.4 && even < pairs * 0.05 ? 'utf-16le' : even > pairs * 0.4 && odd < pairs * 0.05 ? 'utf-16be' : undefined;
+}
+/** A file's format by its extension; a file named only ".csv" is a CSV too. */
+export const formatOf = (name: string) => { const dot = name.lastIndexOf('.'), e = dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''; return FORMATS.find(f => f.exts.includes(e)); };
 export const routeOf = (name: string): Route | null => formatOf(name)?.route ?? null;
 
 const hex = (b: Uint8Array, n: number) => Array.from(b.subarray(0, n), x => x.toString(16).padStart(2, '0')).join('');

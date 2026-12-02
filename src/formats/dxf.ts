@@ -61,7 +61,7 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
   ents = fold(ents); blocks.forEach(b => { b.ents = fold(b.ents); });
 
   // every shape as polylines (and texts) in drawing units, y up
-  type Shape = { pts: [number, number][]; col: string; closed?: boolean } | { text: string; x: number; y: number; h: number; col: string };
+  type Shape = { pts: [number, number][]; col: string; closed?: boolean; dot?: boolean } | { text: string; x: number; y: number; h: number; col: string };
   const shapes: Shape[] = [], counts: Record<string, number> = {}, layers = new Set<string>();
   let skipped = 0, turned = 0, damaged = 0;
   // a true colour (group 420, 0xRRGGBB) wins over the colour number
@@ -82,7 +82,8 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
   const emit = (list: Ent[], T: (x: number, y: number) => [number, number], s: number, depth: number, inherit?: string) => {
     for (const e of list) {
       // counted as the file has them: a block placed ten times is ten INSERTs, not ten copies of each line inside it
-      const col = colOf(e, inherit); if (!depth) counts[e.type] = (counts[e.type] ?? 0) + 1; if (str(e, 8)) layers.add(str(e, 8));
+      const col = colOf(e, inherit); if (!depth) counts[e.type] = (counts[e.type] ?? 0) + 1;
+      const had = shapes.length;
       // a coordinate that is not a number leaves that one shape out (and is counted), never the drawing's size
       const t = (pts: [number, number][], closed = false) => { if (!pts.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))) { damaged++; return; } shapes.push({ pts: pts.map(p => T(p[0], p[1])), col, closed }); };
       switch (e.type) {
@@ -114,9 +115,13 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
         case 'INSERT': { const b = blocks.get(str(e, 2)); if (!b || depth > 8) { skipped++; break; }
           const ix = num(e, 10), iy = num(e, 20), sx = num(e, 41, 1), sy = num(e, 42, 1), r = (num(e, 50) * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
           emit(b.ents, (x, y) => { const lx = (x - b.bx) * sx, ly = (y - b.by) * sy; return T(ix + lx * c - ly * sn, iy + lx * sn + ly * c); }, s * Math.abs(sx), depth + 1, col); break; }
-        case 'POINT': case 'ATTDEF': case 'VIEWPORT': case 'HATCH': case 'DIMENSION': case 'IMAGE': case 'MLINE': case 'LEADER': case 'MULTILEADER': skipped++; break;
+        // a point (a survey point, a marker) is drawn as a small dot
+        case 'POINT': { const x = num(e, 10), y = num(e, 20); if (!Number.isFinite(x) || !Number.isFinite(y)) { damaged++; break; } shapes.push({ pts: [T(x, y)], col, dot: true }); break; }
+        case 'ATTDEF': case 'VIEWPORT': case 'HATCH': case 'DIMENSION': case 'IMAGE': case 'MLINE': case 'LEADER': case 'MULTILEADER': skipped++; break;
         default: skipped++;
       }
+      // a layer is listed when something on it was drawn (one holding only hatching or dimensions is not)
+      if (shapes.length > had && str(e, 8)) layers.add(str(e, 8));
     }
   };
   emit(ents, (x, y) => [x, y], 1, 0);
@@ -129,7 +134,8 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
   const X = (x: number) => m + (x - x0) * k + ((pageW - 2 * m) - (x1 - x0) * k) / 2, Y = (y: number) => pageH - m - (y - y0) * k - ((pageH - 2 * m) - (y1 - y0) * k) / 2;
   const page = emptyPage();
   for (const s of shapes) {
-    if ('pts' in s) page.ink.push({ id: uid('K:'), col: s.col, kind: 'pen', straight: true, pts: s.pts.slice(0, 5000).map(([x, y]) => [X(x), Y(y), 0.8] as [number, number, number]) });
+    if ('pts' in s && s.dot) { const [cx, cy] = [X(s.pts[0][0]), Y(s.pts[0][1])]; page.ink.push({ id: uid('K:'), col: s.col, kind: 'pen', straight: true, pts: Array.from({ length: 9 }, (_, i) => [cx + 1.2 * Math.cos((i * Math.PI) / 4), cy + 1.2 * Math.sin((i * Math.PI) / 4), 1.2] as [number, number, number]) }); }
+    else if ('pts' in s) page.ink.push({ id: uid('K:'), col: s.col, kind: 'pen', straight: true, pts: s.pts.slice(0, 5000).map(([x, y]) => [X(x), Y(y), 0.8] as [number, number, number]) });
     else page.texts.push({ id: uid('DT:'), text: s.text.slice(0, 2000), x: X(s.x), y: Y(s.y), size: Math.max(5, Math.min(36, s.h * k)), color: s.col });
   }
   return { page, w: pageW, h: pageH, layers: [...layers].sort(), counts, skipped, units, turned, damaged, cut };

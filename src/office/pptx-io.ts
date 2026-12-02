@@ -15,29 +15,39 @@ const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmln
 const hex6 = (c?: string) => (c ?? '').replace('#', '').toUpperCase().slice(0, 6) || '000000';
 const rgbHex = (c: string) => { const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c); return m ? [m[1], m[2], m[3]].map(v => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase() : /^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).toUpperCase() : ''; };
 
-/** HTML paragraphs → DrawingML paragraphs. */
-function htmlParas(html: string, tables?: { el: HTMLTableElement; before: number }[]): string {
+/** HTML paragraphs → DrawingML paragraphs. link: gives the relationship id for a web or mail link (the slide's own list of links); without it links are text.
+ *  tables: where each table sits, as the height of the text before it. */
+function htmlParas(html: string, tables?: { el: HTMLTableElement; before: number }[], link?: (url: string) => string): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const paras: string[] = [];
-  const runs = (node: Node, st: { b?: boolean; i?: boolean; u?: boolean; size?: number; color?: string; font?: string }): string => {
+  let height = 0;
+  const runs = (node: Node, st: { b?: boolean; i?: boolean; u?: boolean; size?: number; color?: string; font?: string; rid?: string }): string => {
     let out = '';
     for (const n of node.childNodes) {
-      if (n.nodeType === 3) { const t = (n as Text).data; if (t) out += `<a:r><a:rPr lang="en-US"${st.size ? ` sz="${Math.round(st.size * 100)}"` : ''} b="${st.b ? 1 : 0}" i="${st.i ? 1 : 0}"${st.u ? ' u="sng"' : ''} dirty="0">${st.color ? `<a:solidFill><a:srgbClr val="${st.color}"/></a:solidFill>` : ''}${st.font ? `<a:latin typeface="${x(st.font)}"/><a:cs typeface="${x(st.font)}"/>` : ''}</a:rPr><a:t>${x(t)}</a:t></a:r>`; continue; }
+      if (n.nodeType === 3) { const t = (n as Text).data; if (t) out += `<a:r><a:rPr lang="en-US"${st.size ? ` sz="${Math.round(st.size * 100)}"` : ''} b="${st.b ? 1 : 0}" i="${st.i ? 1 : 0}"${st.u ? ' u="sng"' : ''} dirty="0">${st.color ? `<a:solidFill><a:srgbClr val="${st.color}"/></a:solidFill>` : ''}${st.font ? `<a:latin typeface="${x(st.font)}"/><a:cs typeface="${x(st.font)}"/>` : ''}${st.rid ? `<a:hlinkClick r:id="${st.rid}"/>` : ''}</a:rPr><a:t>${x(t)}</a:t></a:r>`; continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement, s = el.style, t = el.tagName;
       if (t === 'BR') { out += '<a:br/>'; continue; }
-      out += runs(el, { b: st.b || t === 'B' || t === 'STRONG' || parseInt(s.fontWeight) >= 600, i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), size: s.fontSize ? parseFloat(s.fontSize) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
+      // a web or mail link stays a link in PowerPoint
+      const href = t === 'A' ? el.getAttribute('href') ?? '' : '';
+      const rid = link && /^(https?:|mailto:)/i.test(href) ? link(href) : st.rid;
+      out += runs(el, { rid, b: st.b || t === 'B' || t === 'STRONG' || parseInt(s.fontWeight) >= 600, i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), size: s.fontSize ? parseFloat(s.fontSize) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
     }
     return out;
   };
+  // a list's own bullet (list-style-type: "►") goes out as that character
+  const bulletOf = (el: HTMLElement) => /^\s*["'](.+?)\s*["']\s*$/.exec(el.style.listStyleType)?.[1] || '•';
   const walk = (parent: Element, bullet = '') => {
     for (const el of parent.children) {
       const t = el.tagName;
-      if (t === 'UL' || t === 'OL') { walk(el, t === 'UL' ? '•' : '1'); continue; }
-      if (t === 'TABLE' && tables) { tables.push({ el: el as HTMLTableElement, before: paras.length }); continue; }
+      if (t === 'UL' || t === 'OL') { walk(el, t === 'UL' ? bulletOf(el as HTMLElement) : '1'); continue; }
+      if (t === 'TABLE' && tables) { tables.push({ el: el as HTMLTableElement, before: height }); continue; }
       if (t === 'TABLE') { for (const r of (el as HTMLTableElement).rows) paras.push(`<a:p>${runs({ childNodes: [document.createTextNode([...r.cells].map(c => c.textContent?.trim()).join('   '))] } as unknown as Node, {})}</a:p>`); continue; }
       const s = (el as HTMLElement).style, algn = { center: 'ctr', right: 'r', justify: 'just' }[s.textAlign as string];
-      const bu = t === 'LI' ? (bullet === '•' ? '<a:buChar char="•"/>' : '<a:buAutoNum type="arabicPeriod"/>') : '<a:buNone/>';
+      const bu = t === 'LI' ? (bullet !== '1' ? `<a:buChar char="${x(bullet || '•')}"/>` : '<a:buAutoNum type="arabicPeriod"/>') : '<a:buNone/>';
+      // the height this paragraph takes, from its largest text, so a table after it is placed below it
+      const sizes = [s.fontSize, ...[...el.querySelectorAll<HTMLElement>('[style*="font-size"]')].map(e => e.style.fontSize)].map(v => parseFloat(v ?? '')).filter(v => v > 0);
+      height += (sizes.length ? Math.max(...sizes) : 18) * 1.2;
       paras.push(`<a:p><a:pPr${algn ? ` algn="${algn}"` : ''}${t === 'LI' ? ' marL="285750" indent="-285750"' : ''}>${bu}</a:pPr>${runs(el, { size: s.fontSize ? parseFloat(s.fontSize) : undefined, color: rgbHex(s.color) || undefined, b: parseInt(s.fontWeight) >= 600 })}</a:p>`);
     }
   };
@@ -113,12 +123,13 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     }
     const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
     // a table inside a text frame goes out as a real PowerPoint table, below whatever text comes before it
+    const link = (url: string) => { const rid = `rIdH${rels.length}`; rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`); return rid; };
     const frame = (f: DFrame) => {
-      const tables: { el: HTMLTableElement; before: number }[] = [], paras = htmlParas(f.html, tables);
+      const tables: { el: HTMLTableElement; before: number }[] = [], paras = htmlParas(f.html, tables, link);
       if (!tables.length) return textFrame(f, paras);
       let out = paras ? textFrame(f, paras) : '';
       for (const t of tables) {
-        const { xml, h } = htmlTable(t.el, f.w), y = f.y + t.before * 16;
+        const { xml, h } = htmlTable(t.el, f.w), y = f.y + t.before;
         out += `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id++}" name="Table"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(f.x)}" y="${EMU(y)}"/><a:ext cx="${EMU(f.w)}" cy="${EMU(h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">${xml}</a:graphicData></a:graphic></p:graphicFrame>`;
       }
       return out;
@@ -193,7 +204,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const path = target.startsWith('/') ? target.slice(1) : `ppt/${target.replace(/^\.\//, '')}`;
     if (!z[path]) { missing++; continue; }
     const s = xml(path);
-    const rels = relMap(xml(path.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels')));
+    const relsOf = (part: string) => relMap(xml(part.replace(/([^/]+)$/, '_rels/$1.rels')));
+    const rels = relsOf(path);
     const page = emptyPage();
     // PNG and JPEG are used as they are; GIF, BMP, WebP and SVG are carried along and turned into PNG afterwards
     // (picturesToPng); pictures a browser cannot read (EMF, WMF, TIFF) are counted as left out
@@ -201,7 +213,15 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
     const color = (el: Element | null) => { const v = el ? colourOf(el) : null; return v ? `#${v}` : undefined; };
     // background colour
-    const bgFill = [...s.getElementsByTagName('*')].find(e => e.localName === 'bgPr');
+    // (a slide with no background of its own has its layout's, or else its master's)
+    const bgIn = (d: Document) => [...d.getElementsByTagName('*')].find(e => e.localName === 'bgPr');
+    let bgFill = bgIn(s);
+    for (let from = path, k = 0; !bgFill && k < 2; k++) {
+      const r = [...relsOf(from).values()].find(t => (k === 0 ? /slideLayout/ : /slideMaster/).test(t));
+      if (!r) break;
+      from = r.startsWith('/') ? r.slice(1) : `ppt/${from.split('/').slice(1, -1).join('/')}/${r}`.replace(/[^/]+\/\.\.\//g, '');
+      bgFill = bgIn(xml(from));
+    }
     const bgc = bgFill ? color(bgFill) : undefined;
     if (bgc) page.covers.push({ id: uid('CV:'), x: 0, y: 0, w: size.w, h: size.h, fill: bgc });
     const walk = (parent: Element, tx: (X: number, Y: number) => [number, number], k: [number, number]) => {
@@ -247,12 +267,20 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             const lw = Math.max(0.5, Number(line?.getAttribute('w') ?? 12700) / 12700), head = line ? first(line, 'tailEnd')?.getAttribute('type') : null;
             const pts = path ? [...byLocal(path, 'pt')].map(q => [px + (pw ? Number(q.getAttribute('x')) / pw * W : 0), py + (ph ? Number(q.getAttribute('y')) / ph * H : 0), lw] as [number, number, number]) : [];
             if (pts.length >= 2 && (lineColor || !bgColor)) { page.ink.push({ id: uid('K:'), col: lineColor ?? '#16181D', kind: head && head !== 'none' ? 'arrow' : 'pen', pts }); continue; }
+            // a filled freeform with no outline keeps its shape, drawn round in its fill colour (ink has no fill)
+            if (pts.length >= 3 && bgColor) { page.ink.push({ id: uid('K:'), col: bgColor, kind: 'pen', pts: [...pts, pts[0]] }); continue; }
           }
           // a shape (ellipse, diamond, parallelogram, others as a box) with a short text stays a shape with that text
           const plain = html.replace(/<br>/g, '\n').replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n+$/, '').trim();
           const shapeOfGeom = (g: string | null | undefined): DBox['shape'] => g === 'ellipse' ? 'circle' : g === 'diamond' ? 'diamond' : g === 'parallelogram' ? 'slant' : 'box';
           if (geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html)) {
             page.boxes.push({ id: uid('DB:'), text: plain, shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
+            continue;
+          }
+          // a longer or richer text in a shape keeps the shape, with the text in a frame over it
+          if ((geom === 'ellipse' || geom === 'diamond' || geom === 'parallelogram') && plain) {
+            page.boxes.push({ id: uid('DB:'), text: '', shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
+            page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html });
             continue;
           }
           if (geom === 'ellipse' && !html.replace(/<[^>]+>/g, '').trim()) { page.boxes.push({ id: uid('DB:'), text: '', shape: 'circle', x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor, fill: bgColor ?? '#FFFFFF' }); continue; }
@@ -268,7 +296,19 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
         } else if (ln === 'graphicFrame') {
           const tbl = first(el, 'tbl');
           if (tbl) {
-            const rows = [...byLocal(tbl, 'tr')].map(tr => `<tr>${[...byLocal(tr, 'tc')].map(tc => `<td style="border:0.75px solid #8E95A1;padding:2px 5px">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`).join('')}</tr>`).join('');
+            // each cell keeps its fill and its borders (a side with no line has none)
+            const cellStyle = (tc: Element) => {
+              const pr = [...tc.children].find(c => c.localName === 'tcPr'), st = ['padding:2px 5px'];
+              const fill = pr ? [...pr.children].find(c => c.localName === 'solidFill') : undefined, fc = fill ? color(fill) : undefined;
+              if (fc) st.push(`background-color:${fc}`);
+              for (const [tag, side] of [['lnT', 'top'], ['lnR', 'right'], ['lnB', 'bottom'], ['lnL', 'left']]) {
+                const ln = pr ? [...pr.children].find(c => c.localName === tag) : undefined;
+                if (ln && first(ln, 'noFill')) st.push(`border-${side}:none`);
+                else st.push(`border-${side}:${ln?.getAttribute('w') ? Math.max(0.25, Number(ln.getAttribute('w')) / 12700) : 0.75}px solid ${(ln ? color(ln) : undefined) ?? '#8E95A1'}`);
+              }
+              return st.join(';');
+            };
+            const rows = [...byLocal(tbl, 'tr')].map(tr => `<tr>${[...byLocal(tr, 'tc')].map(tc => `<td style="${cellStyle(tc)}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`).join('')}</tr>`).join('');
             page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
           }
         }
@@ -315,13 +355,15 @@ function txHtml(tb: Element, defaultSize = 18): string {
     const style = `margin:0;line-height:1.1;${end && !inner ? `font-size:${Number(end) / 100}px;` : `font-size:${defaultSize}px;`}${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : ''}`;
     // numbered (1., a., i.) or bulleted; consecutive items of one kind make one list
     const auto = bullet?.localName === 'buAutoNum' ? bullet.getAttribute('type') ?? 'arabicPeriod' : null;
-    const kind = !bullet ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}` : 'ul';
+    // a bullet of its own (►, –, ✓) is kept as that character
+    const ch = bullet?.localName === 'buChar' ? bullet.getAttribute('char') ?? '' : '';
+    const kind = !bullet ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}` : ch && ch !== '•' && !/["\\\u0000]/.test(ch) ? `ul:${ch}` : 'ul';
     out.push(kind ? `\u0000${kind}\u0000<li style="${style}">${inner || '<br>'}</li>` : `<p style="${style}">${inner || '<br>'}</p>`);
   }
   let html = '', open = '';
   for (const part of out) {
     const m = /^\u0000([^\u0000]+)\u0000/.exec(part), kind = m?.[1] ?? '';
-    if (kind !== open) { if (open) html += open.startsWith('ol') ? '</ol>' : '</ul>'; if (kind) html += kind.startsWith('ol') ? `<ol style="margin:0;padding-left:22px;list-style-type:${kind.slice(3)}">` : '<ul style="margin:0;padding-left:22px">'; open = kind; }
+    if (kind !== open) { if (open) html += open.startsWith('ol') ? '</ol>' : '</ul>'; if (kind) html += kind.startsWith('ol') ? `<ol style="margin:0;padding-left:22px;list-style-type:${kind.slice(3)}">` : kind.length > 3 ? `<ul style="margin:0;padding-left:22px;list-style-type:&quot;${kind.slice(3).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))} &quot;">` : '<ul style="margin:0;padding-left:22px">'; open = kind; }
     html += m ? part.slice(m[0].length) : part;
   }
   if (open) html += open.startsWith('ol') ? '</ol>' : '</ul>';

@@ -2,7 +2,7 @@
 // shows on the sheet, goes into the PDF and becomes a brick for documents and slides.
 export type ChartType = 'bar' | 'line' | 'pie';
 /** A blank cell is null: a line has a gap there and a bar is left out, never a made-up zero. */
-export interface ChartData { labels: string[]; series: { name: string; values: (number | null)[] }[] }
+export interface ChartData { labels: string[]; series: { name: string; values: (number | null)[] }[]; /** written after each axis number (%) */ unit?: string }
 export interface Chart { id: string; type: ChartType; title: string; range: { r: number; c: number; r2: number; c2: number }; x: number; y: number; w: number; h: number }
 
 export const PALETTE = ['#A6321F', '#3F6E95', '#3B7A57', '#B7791F', '#6B5CA5', '#5B6270'];
@@ -77,9 +77,12 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     const L = 44, R = 12, B = 26 + legendH, T = top + 6, pw = W - L - R, ph = H - T - B;
     let max = 0, min = 0;
     for (const s of d.series) for (const v of s.values) if (v !== null) { if (v > max) max = v; if (v < min) min = v; }
-    const step = niceStep(max - min || 1), lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step || step;
+    const step = niceStep(max - min || 1), lo = Math.floor(min / step) * step;
+    // the axis always spans at least one step: a series whose values are all the same still draws
+    let hi = Math.ceil(max / step) * step || step;
+    if (!(hi > lo)) hi = lo + step;
     const y = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
-    for (let v = lo; v <= hi + step / 2; v += step) body += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${fmt(v, step)}</text>`;
+    for (let v = lo; v <= hi + step / 2; v += step) body += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${fmt(v, step)}${esc(d.unit ?? '')}</text>`;
     const n = d.labels.length, slot = pw / n, every = Math.ceil(n / Math.max(1, Math.floor(pw / 56)));
     d.labels.forEach((l, i) => { if (i % every === 0) body += `<text x="${(L + slot * (i + 0.5)).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${esc(l.length > 12 ? `${l.slice(0, 11)}…` : l)}</text>`; });
     if (type === 'bar') {
