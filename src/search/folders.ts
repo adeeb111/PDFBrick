@@ -38,6 +38,13 @@ export async function forgetIndex() {
   await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); });
 }
 async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
+/** Folders removed while the app runs: their words are dropped at once, and an update already reading one stops
+ *  adding to it (it checks before each file), so a removed folder's words never stay searchable. */
+const removedFolders = new Set<string>();
+async function dropFolder(folder: string) {
+  removedFolders.add(folder);
+  for (const e of await all()) if (e.folder === folder) await drop(e.path);
+}
 async function drop(path: string) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).delete(path); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === path); if (i >= 0) l.splice(i, 1); } }
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
@@ -71,6 +78,7 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
     for (const e of have.values()) if (e.folder === folder && !seen.has(e.path)) await drop(e.path);
     for (const f of files) {
       if (stop()) return;
+      if (removedFolders.has(folder)) break;
       done++;
       const old = have.get(f.path);
       // times are to the millisecond; Read all again also catches an edit that kept the size and the time
@@ -78,6 +86,7 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
       try {
         const buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
         const units = /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
+        if (removedFolders.has(folder)) break;
         await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units });
         read++;
       } catch (e) { if (e instanceof Stopped) return; /* damaged or locked file: skipped, tried again next time */ }
@@ -90,7 +99,7 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
 }
 
 async function find(q: string, regex: boolean, matchCase: boolean) {
-  return findIn(await all(), q, regex, matchCase);
+  return findIn((await all()).filter(e => !removedFolders.has(e.folder)), q, regex, matchCase);
 }
 
 /** Places counted beyond the ones shown stop at this many: past it the count says "over". */
@@ -174,10 +183,10 @@ export async function openFolderSearch() {
   const reindex = async (all = false) => { if (busy) return; busy = true; try { await update(status, () => stop, all); } finally { busy = false; } };
   p.querySelector('.fs-folders')!.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
-    if (t.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { await folders(); await reindex(); } }
+    if (t.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { removedFolders.delete(added); await folders(); await reindex(); } }
     if (t.closest('[data-up]')) await reindex();
     if (t.closest('[data-all]')) await reindex(true);
-    const rm = t.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await folders(); await reindex(); }
+    const rm = t.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await dropFolder(rm); await folders(); await reindex(); }
   });
   const run = async () => {
     const box = p.querySelector('.fs-results')!;
