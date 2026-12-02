@@ -11,6 +11,10 @@
   tools.sort((a, b) => rank(a) - rank(b));
   tools.unshift(...parts);
   const search = document.getElementById('tq'), none = document.querySelector('.hero-tools .none');
+  // on a phone the examples do not fit and were cut mid-word: just "Search 79 tools" there
+  const fullHint = search.placeholder, narrow = matchMedia('(max-width: 560px)');
+  const hint = () => { search.placeholder = narrow.matches ? fullHint.replace(/:.*$/, '') : fullHint; };
+  hint(); narrow.addEventListener('change', hint);
   let words = [];
   const Q = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/></svg>';
   const attr = x => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -20,6 +24,9 @@
   let chip = '';
   function build() {
     const list = tools.filter(t => (!chip || t.g === chip) && words.every(w => `${t.name} ${t.d} ${t.k}`.toLowerCase().includes(w)));
+    // a result whose name has the words comes before one that only mentions them (Sign before Inspect for "sign"),
+    // since Enter goes to the first; otherwise the order stays as it was
+    if (words.length) { const named = t => words.every(w => t.name.toLowerCase().includes(w)) ? 0 : 1; list.sort((a, b) => named(a) - named(b)); }
     none.hidden = list.length > 0;
     const cnt = document.getElementById('tcount'); if (cnt) cnt.textContent = words.length || chip ? `${list.length} tool${list.length === 1 ? '' : 's'}` : '';
     wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${list.map(card).join('')}</ul>`;
