@@ -447,16 +447,16 @@ async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) 
 async function openCbz(f: { name: string; bytes: Uint8Array }, base: string) {
   const c = await runReader('cbz', f.bytes, f.name);
   const { PDFDocument } = await import('pdf-lib');
-  const { toEmbeddable } = await import('../tools/convert/images-to-pdf');
+  const { toEmbeddable, shownSize, drawPicture } = await import('../tools/convert/images-to-pdf');
   const pdf = await PDFDocument.create();
   const bad: string[] = [];
   for (const p of c.pages) {
     try {
       const e = await toEmbeddable(p.name, p.bytes);
       const img = e.kind === 'png' ? await pdf.embedPng(e.bytes) : await pdf.embedJpg(e.bytes);
-      // a picture at 96 dpi, held to at most 20 inches on its long side
-      const k = Math.min(0.75, 1440 / Math.max(img.width, img.height)), w = img.width * k, h = img.height * k;
-      pdf.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+      // a picture at 96 dpi, upright as its EXIF orientation says, held to at most 20 inches on its long side
+      const [iw, ih] = shownSize(img, e.orient), k = Math.min(0.75, 1440 / Math.max(iw, ih)), w = iw * k, h = ih * k;
+      drawPicture(pdf.addPage([w, h]), img, 0, 0, w, h, e.orient);
     } catch { bad.push(p.name.split('/').pop()!); }
   }
   if (!pdf.getPageCount()) throw new Error('none of its pictures could be read');

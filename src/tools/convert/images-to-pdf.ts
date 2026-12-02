@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, type PDFPage, type PDFImage } from 'pdf-lib';
 import { unzlibSync } from 'fflate';
 import type { ToolContext } from '../types';
 
@@ -93,8 +93,52 @@ export function pngProblem(b: Uint8Array): string {
   return rows.length < need ? 'the picture is damaged or cut short' : '';
 }
 
-export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array }> {
-  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes };
+/** The EXIF Orientation of a JPEG (1 to 8; 1 when it has none): how the stored picture is turned to be shown upright.
+ *  A phone keeps the sensor's landscape pixels and says 6 for a photo taken upright. */
+export function exifOrientation(b: Uint8Array): number {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return 1;
+  for (let i = 2; i + 4 <= b.length && i < 1 << 20;) {
+    if (b[i] !== 0xff) break;
+    const marker = b[i + 1], len = (b[i + 2] << 8) | b[i + 3], at = i + 4;
+    if (marker === 0xda || len < 2) break;
+    if (marker === 0xe1 && String.fromCharCode(...b.subarray(at, at + 4)) === 'Exif') {
+      const t = b.subarray(at + 6, i + 2 + len);
+      if (t.length < 8) return 1;
+      const le = t[0] === 0x49, u16 = (o: number) => (le ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1]);
+      const ifd = (le ? (t[4] | (t[5] << 8) | (t[6] << 16) | (t[7] << 24)) : ((t[4] << 24) | (t[5] << 16) | (t[6] << 8) | t[7])) >>> 0;
+      if (ifd + 2 > t.length) return 1;
+      for (let k = 0, n = u16(ifd); k < n; k++) {
+        const e = ifd + 2 + k * 12;
+        if (e + 12 > t.length) break;
+        if (u16(e) === 0x0112) { const o = u16(e + 8); return o >= 1 && o <= 8 ? o : 1; }
+      }
+      return 1;
+    }
+    i += 2 + len;
+  }
+  return 1;
+}
+
+/** The size a picture is shown at: turned a quarter (orientations 5 to 8), its width and height swap. */
+export const shownSize = (img: { width: number; height: number }, orient = 1): [number, number] => (orient >= 5 ? [img.height, img.width] : [img.width, img.height]);
+
+/** Draws a picture upright in the box x, y, w, h (the shown size), turned and mirrored as its EXIF orientation says. */
+export function drawPicture(page: PDFPage, img: PDFImage, x: number, y: number, w: number, h: number, orient = 1) {
+  if (orient <= 1 || orient > 8) { page.drawImage(img, { x, y, width: w, height: h }); return; }
+  // where the stored picture's unit square goes on the page, for each orientation (EXIF 2.3, tag 274)
+  const m: Record<number, number[]> = {
+    2: [-w, 0, 0, h, x + w, y], 3: [-w, 0, 0, -h, x + w, y + h], 4: [w, 0, 0, -h, x, y + h],
+    5: [0, -h, -w, 0, x + w, y + h], 6: [0, -h, w, 0, x, y + h], 7: [0, h, w, 0, x, y], 8: [0, h, -w, 0, x + w, y],
+  };
+  const [a, b, c, d, e, f] = m[orient], name = page.node.newXObject('Image', img.ref);
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(a, b, c, d, e, f), drawObject(name), popGraphicsState());
+}
+
+/** The longest side a PDF page may have: 200 inches, what PDF readers accept. */
+export const MAX_PAGE = 14_400;
+
+export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array; orient?: number }> {
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes, orient: exifOrientation(bytes) };
   if (bytes[0] === 0x89 && bytes[1] === 0x50) {
     const why = pngProblem(bytes);
     if (why) throw new Error(`${name} could not be read: ${why}`);
@@ -127,23 +171,26 @@ export async function run(ctx: ToolContext) {
   const bad: string[] = [];
   for (const f of files) {
     // one picture that cannot be read is skipped and named, the rest still make the PDF
-    let img: Awaited<ReturnType<typeof doc.embedPng>>;
-    try { const e = await toEmbeddable(f.name, f.bytes); img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes); }
+    let img: Awaited<ReturnType<typeof doc.embedPng>>, orient = 1;
+    try { const e = await toEmbeddable(f.name, f.bytes); orient = e.orient ?? 1; img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes); }
     catch { bad.push(f.name); continue; }
     const m = Number(v.margin), paper = PAPER[String(v.paper)];
+    // the picture as it is shown: a phone photo taken upright is stored on its side and says so (EXIF orientation)
+    const [iw, ih] = shownSize(img, orient);
     // at its own size: a scan made at 150, 300 or 600 dpi says so, and keeps its real print size; pictures that say
-    // less than 96 (phone photos often say 72) are taken at 96, so a page is not metres wide
-    const dpi = dpiOf(f.bytes), pt = 72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96);
-    let W = img.width * pt + 2 * m, H = img.height * pt + 2 * m;
+    // less than 96 (phone photos often say 72) are taken at 96, so a page is not metres wide; and no side is longer
+    // than PDF readers accept
+    const dpi = dpiOf(f.bytes), pt = Math.min(72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96), (MAX_PAGE - 2 * m) / Math.max(iw, ih));
+    let W = iw * pt + 2 * m, H = ih * pt + 2 * m;
     if (paper) {
       [W, H] = paper;
-      const land = v.orient === 'landscape' || (v.orient === 'auto' && img.width > img.height);
+      const land = v.orient === 'landscape' || (v.orient === 'auto' && iw > ih);
       if (land) [W, H] = [H, W];
     }
-    const k = Math.min((W - 2 * m) / img.width, (H - 2 * m) / img.height), w = img.width * k, h = img.height * k;
-    doc.addPage([W, H]).drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+    const k = Math.min((W - 2 * m) / iw, (H - 2 * m) / ih), w = iw * k, h = ih * k;
+    drawPicture(doc.addPage([W, H]), img, (W - w) / 2, (H - h) / 2, w, h, orient);
   }
-  if (!doc.getPageCount()) { ctx.toast(`None of the pictures could be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? 'â€¦' : ''}.`, 'bad'); return; }
+  if (!doc.getPageCount()) { ctx.toast(`None of the pictures could be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}.`, 'bad'); return; }
   await ctx.openAsNew(files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Images.pdf', await doc.save());
   ctx.toast(`Made a ${doc.getPageCount()}-page PDF. It opened as a new tab.${bad.length ? ` Skipped, could not be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}`, bad.length ? 'bad' : undefined);
 }
