@@ -1,5 +1,6 @@
 // A story is an ordered list of scenes (a picture, a page from a PDF, or a text card), each
 // with a caption. The same story comes out as a video, a scrolling story page or a photo book.
+import { t } from '../i18n/i18n';
 export type Output = 'video' | 'scroll' | 'photo';
 export type SceneKind = 'text' | 'picture' | 'page';
 
@@ -37,9 +38,9 @@ export function newScene(kind: SceneKind, over: Partial<Scene> = {}): Scene {
 
 export function newStory(): Story {
   return {
-    title: 'My story', output: 'video', theme: 'light', video: '1080p',
+    title: t('My story'), output: 'video', theme: 'light', video: '1080p',
     paper: typeof navigator !== 'undefined' && navigator.language === 'en-US' ? 'letter' : 'a4',
-    scenes: [newScene('text', { caption: 'My story', text: '' })],
+    scenes: [newScene('text', { caption: t('My story'), text: '' })],
   };
 }
 
