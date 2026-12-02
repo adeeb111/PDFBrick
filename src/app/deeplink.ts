@@ -21,6 +21,13 @@ async function openPart(id: string) {
 }
 
 export async function openFromLink() {
+  // the website's Save as an app button (app/#install): how to put PDFBrick Web on this device
+  if (location.hash === '#install') {
+    history.replaceState(null, '', location.pathname + location.search);
+    try { localStorage.setItem('pdfbrick.welcomed', '1'); } catch { /* not fatal */ }
+    document.querySelector('.welcome')?.remove();
+    return (await import('../mobile/install')).showInstall();
+  }
   const o = /^#open=([\w-]+)$/.exec(location.hash);
   if (o && OPENS.has(o[1])) return openPart(o[1]);
   const m = /^#tool=([\w-]+)$/.exec(location.hash);

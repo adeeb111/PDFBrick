@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import './styles.css';
 import './ui/workspaces.css';
+import './mobile/mobile.css';
 import { state } from './app/state';
 import { applyPrefs } from './ui/settings';
 import { mountShell } from './app/shell';
@@ -8,7 +9,10 @@ import { wireController, checkRecovery } from './app/actions';
 import { wireKeys } from './app/keys';
 import { wireContextMenu } from './app/contextmenu';
 import { wireHints } from './ui/hint';
+import { wantsMobile, mountMobile } from './mobile/shell';
 
+// the browser offers to install PDFBrick Web (Chrome, Edge, Android): kept for the Save as an app button
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); (window as unknown as { __install?: Event }).__install = e; });
 document.documentElement.dataset.web = String(!('__TAURI_INTERNALS__' in window));
 applyPrefs(state.prefs);
 // pdfbrick.exe run TOOL …: no window to see, only the job (app/cli.ts); the documents and their renderer still work
@@ -22,6 +26,8 @@ function startApp() {
   if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));
   wireController();
   mountShell(document.getElementById('app')!);
+  // a phone gets its own screens on top; the PC window stays underneath for the parts with their own phone layouts
+  if (wantsMobile()) mountMobile();
   wireKeys();
   wireContextMenu();
   wireHints();
