@@ -75,5 +75,7 @@
   addEventListener('scroll', hide, { passive: true });
 })();
 
-// the page keeps working without internet once it has been opened (the app under /app/ has its own worker)
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+// the page keeps working without internet once it has been opened (the app under /app/ has its own worker). Browsers
+// allow a worker on https and on this computer (localhost) only; where one cannot start, the page simply needs the
+// internet, which it does anyway the first time, so a failure is noted in the console and nothing more.
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(e => console.warn('No offline copy of this page:', e));
