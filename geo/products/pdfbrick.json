@@ -11,12 +11,12 @@
   "license": "Apache-2.0",
   "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
   "features": [
-    {"text": "79 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.", "url": "https://pdfbrick.com/tools/"},
-    {"text": "Write, Sheets and Slides: documents, spreadsheets with formulas and charts, and presentations, saved as PDF, Word, Excel or PowerPoint.", "url": "https://pdfbrick.com/how-to-use.html#make"},
-    {"text": "Draw: diagrams, network maps and sketches, on their own or on a PDF.", "url": "https://pdfbrick.com/how-to-use.html#draw"},
-    {"text": "Scan paper with a phone camera into a clean PDF.", "url": "https://pdfbrick.com/tools/"},
-    {"text": "PDFBrick Web works in the browser and keeps working offline after the first visit; it can be saved as an app on a phone, Mac or PC.", "url": "https://pdfbrick.com/app/"},
-    {"text": "Learn how each everyday tool works: the method, the numbers it uses and links to its code.", "url": "https://pdfbrick.com/theory-of-everything.html"}
+    {"text": "79 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.", "url": "https://pdfbrick.com/tools/", "link": "See all tools"},
+    {"text": "Write, Sheets and Slides: documents, spreadsheets with formulas and charts, and presentations, saved as PDF, Word, Excel or PowerPoint.", "url": "https://pdfbrick.com/how-to-use.html#make", "link": "How to make documents"},
+    {"text": "Draw: diagrams, network maps and sketches, on their own or on a PDF.", "url": "https://pdfbrick.com/how-to-use.html#draw", "link": "How to draw"},
+    {"text": "Scan paper with a phone camera into a clean PDF.", "url": "https://pdfbrick.com/tools/", "link": "Scanning tools"},
+    {"text": "PDFBrick Web works in the browser and keeps working offline after the first visit; it can be saved as an app on a phone, Mac or PC.", "url": "https://pdfbrick.com/app/", "link": "Open PDFBrick Web"},
+    {"text": "Learn how each everyday tool works: the method, the numbers it uses and links to its code.", "url": "https://pdfbrick.com/theory-of-everything.html", "link": "Read how it works"}
   ],
   "limitations": [
     "This is a tester pre-release. The Windows installer is not code-signed yet, so Windows may warn that the publisher is unknown.",

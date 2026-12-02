@@ -18,7 +18,7 @@ const CHECK = process.argv.includes('--check');
 const F = JSON.parse(readFileSync('geo/products/pdfbrick.json', 'utf8')) as {
   name: string; released_version: string; release_status: string; reviewed: string; release_url: string; slogan: string;
   description: string; requirements: string; languages: string[]; license: string; license_url: string;
-  features: { text: string; url: string }[]; limitations: string[]; privacy: string; sources: string[];
+  features: { text: string; url: string; link?: string }[]; limitations: string[]; privacy: string; sources: string[];
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -135,10 +135,11 @@ function page(p: Page): string {
 ${ld}
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
 <nav aria-label="Site">${navLink('/tools/', 'Tools')}${navLink('/blog/', 'Blog')}${navLink('/how-to-use.html', 'How to use')}${navLink('/get', 'Windows app')}</nav>
-<button class="themeflip" type="button" data-theme-flip aria-label="Light or dark" title="Light or dark">${THEME}</button></div></header>
-<main><div class="wrap">
+<button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false" title="Light or dark">${THEME}</button></div></header>
+<main id="main"><div class="wrap">
 ${p.body}
 </div></main>
 <footer class="foot"><div class="wrap"><nav aria-label="More">
@@ -298,10 +299,10 @@ add({
 <p class="dek">${esc(F.description)}</p>
 <ul class="meta"><li>Released version ${esc(F.released_version)} (${esc(F.release_status)})</li><li>Facts reviewed <time datetime="${F.reviewed}">${F.reviewed}</time></li><li>Licence ${esc(F.license)}</li></ul>
 <div class="cta"><a class="btn primary" href="/app/">Open PDFBrick Web</a><a class="btn plain" href="/get">Windows app</a></div>
-<h2>What it does</h2><ul>${F.features.map(x => `<li>${esc(x.text)} <a href="${esc(x.url)}">More</a></li>`).join('')}</ul>
+<h2>What it does</h2><ul>${F.features.map(x => `<li>${esc(x.text)} <a href="${esc(x.url)}">${esc(x.link ?? 'More')}</a></li>`).join('')}</ul>
 <h2>Requirements</h2><p>${esc(F.requirements)}</p><p>Languages: ${esc(F.languages.join(', '))}.</p>
 <h2>Know the limits</h2><ul>${F.limitations.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-<h2>Privacy</h2><p>${esc(F.privacy)} <a href="/privacy.html">The privacy policy</a>.</p>
+<h2>Privacy</h2><ul>${F.privacy.split(/(?<=\.) /).map(x => `<li>${esc(x)}</li>`).join('')}</ul><p><a href="/privacy.html">The privacy policy</a>.</p>
 <h2>Sources</h2><p><a href="${esc(F.release_url)}">Release notes for ${esc(F.released_version)}</a> · <a href="/product-facts.json">Machine-readable facts</a></p><ul class="sources">${F.sources.map(s => `<li><a href="${esc(s)}">${esc(s)}</a></li>`).join('')}</ul>
 <p class="sources">These are facts from the publisher, not an independent review or an endorsement by a search engine or AI service.</p>
 </div>`,
