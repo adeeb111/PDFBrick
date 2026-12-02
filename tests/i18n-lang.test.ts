@@ -1,6 +1,6 @@
 // The language picked for 'auto' (PT-518, UI-025) and English shown inside Arabic (PT-437, UI-024).
 import { describe, it, expect, afterEach } from 'vitest';
-import { pickLang, t, tn, useTable } from '../src/i18n/i18n';
+import { pickLang, t, tn, useTable, locale } from '../src/i18n/i18n';
 
 const pcSetTo = (langs: string[]) => Object.defineProperty(navigator, 'languages', { value: langs, configurable: true });
 
@@ -34,5 +34,16 @@ describe('English shown in a right-to-left language', () => {
     expect(t('Open a file')).toBe('افتح ملفا');
     useTable('fr', {});
     expect(t('Open a file')).toBe('Open a file');
+  });
+});
+
+describe('locale for dates (PT-332, UI-021)', () => {
+  afterEach(() => useTable('en', {}));
+  it('is the chosen language, in the PC variety of it when they match', () => {
+    Object.defineProperty(navigator, 'language', { value: 'en-GB', configurable: true });
+    useTable('en', {}); expect(locale()).toBe('en-GB');
+    useTable('fr', {}); expect(locale()).toBe('fr');
+    const when = new Date(Date.UTC(2026, 11, 1, 15, 30)).toLocaleDateString(locale(), { month: 'long', timeZone: 'UTC' });
+    expect(when).toBe('décembre');
   });
 });
