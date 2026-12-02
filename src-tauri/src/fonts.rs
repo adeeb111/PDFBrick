@@ -64,6 +64,10 @@ fn family_of(face: &ttf_parser::Face) -> Option<String> {
 /// async: it reads every installed font file, which on the window's thread froze the window for seconds.
 #[tauri::command]
 pub async fn list_system_fonts() -> Vec<FontFace> {
+    crate::files::off_thread(|| Ok(system_fonts())).await.unwrap_or_default()
+}
+
+fn system_fonts() -> Vec<FontFace> {
     let mut files = Vec::new();
     for d in font_dirs() { walk(&d, &mut files, 0); }
     let mut out = Vec::new();
@@ -84,9 +88,11 @@ pub async fn list_system_fonts() -> Vec<FontFace> {
 /// Reads one font file. Only files inside the system font folders can be read.
 #[tauri::command]
 pub async fn read_font(path: String) -> Result<tauri::ipc::Response, String> {
-    let p = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
-    let ok = font_dirs().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
-    if !ok { return Err("Only installed fonts can be read.".into()); }
-    let data = std::fs::read(&p).map_err(|e| e.to_string())?;
-    Ok(tauri::ipc::Response::new(data))
+    crate::files::off_thread(move || {
+        let p = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
+        let ok = font_dirs().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
+        if !ok { return Err("Only installed fonts can be read.".into()); }
+        let data = std::fs::read(&p).map_err(|e| e.to_string())?;
+        Ok(tauri::ipc::Response::new(data))
+    }).await
 }
