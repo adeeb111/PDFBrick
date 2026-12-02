@@ -4,12 +4,13 @@
 // of showing ports that are not there. Payload bytes are stepped over, never shown.
 import { SBI_PORT, isPreface } from './core5g';
 
-export interface Pkt { t: number | null; fr: Uint8Array; orig: number; link: number | null; meta: { sec: number; ifn: number; dir: string; bad: string; fcs: number } }
+/** t: seconds since 1970 (a double, for a glance); tns: the same in whole nanoseconds, exact, for times between packets. */
+export interface Pkt { t: number | null; tns: bigint | null; fr: Uint8Array; orig: number; link: number | null; meta: { sec: number; ifn: number; dir: string; bad: string; fcs: number } }
 export type Rec =
   | { k: 'pkt'; p: Pkt }
   | { k: 'damaged' | 'note'; why: string }
   | { k: 'drops'; n: bigint; sec: number; ifn: number; kind: 'if' | 'os' }
-  | { k: 'iface'; sec: number; ifn: number; link: number; name: string; desc: string; snap: number }
+  | { k: 'iface'; sec: number; ifn: number; link: number; name: string; desc: string; snap: number; nano: boolean }
   | { k: 'comment'; n: number }
   | { k: 'format'; kind: 'pcap' | 'pcapng'; link?: number; nano?: boolean };
 
@@ -70,7 +71,7 @@ function* classicFile(f: Src, le: boolean, res: number): Generator<Rec> {
   const fcs = lt & 0x04000000 ? ((lt >>> 28) & 0xf) * 2 : 0;
   yield { k: 'format', kind: 'pcap', link, nano: res < 1e-6 };
   if (lt >>> 16 && !fcs) yield { k: 'note', why: `the file's link type field has bits set that are not defined (0x${lt.toString(16).padStart(8, '0')}) - read as ${LINKS[link] ?? `link ${link}`}` };
-  yield { k: 'iface', sec: 0, ifn: 0, link, name: '', desc: '', snap };
+  yield { k: 'iface', sec: 0, ifn: 0, link, name: '', desc: '', snap, nano: res < 1e-6 };
   let n = 0;
   const unit = res >= 1e-6 ? 1_000_000 : 1_000_000_000;
   for (;;) {
@@ -88,10 +89,10 @@ function* classicFile(f: Src, le: boolean, res: number): Generator<Rec> {
     const meta = { sec: 0, ifn: 0, dir: '', bad, fcs };
     if (frac >= unit) {
       yield { k: 'note', why: `packet ${n} has a fraction of a second of ${frac} (${unit > 1_000_000 ? 'ns' : 'us'}) - its time is not read` };
-      yield { k: 'pkt', p: { t: null, fr, orig, link, meta } };
+      yield { k: 'pkt', p: { t: null, tns: null, fr, orig, link, meta } };
       continue;
     }
-    yield { k: 'pkt', p: { t: sec + frac / unit, fr, orig, link, meta } };
+    yield { k: 'pkt', p: { t: sec + frac / unit, tns: BigInt(sec) * 1_000_000_000n + BigInt(unit === 1_000_000 ? frac * 1000 : frac), fr, orig, link, meta } };
   }
 }
 
@@ -172,7 +173,7 @@ function* pcapng(f: Src, first: Uint8Array): Generator<Rec> {
       }
       if (note) yield { k: 'note', why: note };
       ifaces.push(info);
-      yield { k: 'iface', sec, ifn: info.ifn, link, name: info.name, desc: info.desc, snap: info.snap };
+      yield { k: 'iface', sec, ifn: info.ifn, link, name: info.name, desc: info.desc, snap: info.snap, nano: info.k10 !== null ? info.k10 > 6 : info.k2! > 19 };
       continue;
     }
     if (bt === 6 || bt === 2 || bt === 3) {
@@ -181,26 +182,28 @@ function* pcapng(f: Src, first: Uint8Array): Generator<Rec> {
         const orig = bv.getUint32(0, le);
         if (!ifaces.length) {
           yield { k: 'note', why: `packet ${n} (a simple packet block) comes before any interface is described` };
-          yield { k: 'pkt', p: { t: null, fr: new Uint8Array(0), orig, link: null, meta: { sec, ifn: 0, dir: '', bad: 'no interface described for it', fcs: 0 } } };
+          yield { k: 'pkt', p: { t: null, tns: null, fr: new Uint8Array(0), orig, link: null, meta: { sec, ifn: 0, dir: '', bad: 'no interface described for it', fcs: 0 } } };
           continue;
         }
         const ifc = ifaces[0], want = Math.min(orig, ifc.snap), have = body.length - 4;
         const bad = have >= want ? '' : `says ${want} bytes, the block holds ${have}`;
-        yield { k: 'pkt', p: { t: null, fr: body.subarray(4, 4 + Math.min(want, have)), orig, link: ifc.link, meta: { sec, ifn: 0, dir: '', bad, fcs: ifc.fcs } } };
+        yield { k: 'pkt', p: { t: null, tns: null, fr: body.subarray(4, 4 + Math.min(want, have)), orig, link: ifc.link, meta: { sec, ifn: 0, dir: '', bad, fcs: ifc.fcs } } };
         continue;
       }
       let ifn: number, th: number, tl: number, cap: number, orig: number;
       if (bt === 6) { ifn = bv.getUint32(0, le); th = bv.getUint32(4, le); tl = bv.getUint32(8, le); cap = bv.getUint32(12, le); orig = bv.getUint32(16, le); }
       else { ifn = bv.getUint16(0, le); th = bv.getUint32(4, le); tl = bv.getUint32(8, le); cap = bv.getUint32(12, le); orig = bv.getUint32(16, le); }
-      const oj = 20 + ((cap + 3) & ~3);
       const meta = { sec, ifn, dir: '', bad: '', fcs: 0 };
-      if (ifn >= ifaces.length) { meta.bad = `names interface ${ifn} - this section describes ${ifaces.length}`; yield { k: 'pkt', p: { t: null, fr: new Uint8Array(0), orig, link: null, meta } }; continue; }
+      if (ifn >= ifaces.length) { meta.bad = `names interface ${ifn} - this section describes ${ifaces.length}`; yield { k: 'pkt', p: { t: null, tns: null, fr: new Uint8Array(0), orig, link: null, meta } }; continue; }
       const ifc = ifaces[ifn];
       meta.fcs = ifc.fcs;
       const have = body.length - 20;
       if (cap > have) { meta.bad = `says ${cap} bytes captured, the block holds ${have}`; cap = have; }
       else if (cap > ifc.snap) yield { k: 'note', why: `packet ${n} holds ${cap} bytes - more than its interface's snap length (${ifc.snap})` };
       if (cap > orig && !meta.bad) meta.bad = `holds ${cap} bytes but says it was ${orig} on the wire`;
+      // the options start after the packet bytes, padded to 4; worked out after cap is held to the block (a length of
+      // 2^31 or more would overflow 32-bit arithmetic and point before the block)
+      const oj = 20 + Math.ceil(cap / 4) * 4;
       const [ops, note] = oj < body.length ? opts(body, oj, le, `packet ${n}`) : [[], ''] as [[number, Uint8Array][], string];
       if (note) yield { k: 'note', why: note };
       for (const [oc, v] of ops) {
@@ -212,7 +215,7 @@ function* pcapng(f: Src, first: Uint8Array): Generator<Rec> {
       if (ifc.k10 !== null) { const k = ifc.k10; ns = k <= 9 ? tk * 10n ** BigInt(9 - k) : tk / 10n ** BigInt(k - 9); }
       else ns = (tk * 1_000_000_000n) >> BigInt(ifc.k2!);
       ns += ifc.off * 1_000_000_000n;
-      yield { k: 'pkt', p: { t: Number(ns) / 1e9, fr: body.subarray(20, 20 + cap), orig, link: ifc.link, meta } };
+      yield { k: 'pkt', p: { t: Number(ns) / 1e9, tns: ns, fr: body.subarray(20, 20 + cap), orig, link: ifc.link, meta } };
       continue;
     }
     if (bt === 5) {
@@ -257,20 +260,30 @@ export function ip6(b: Uint8Array, i: number) {
 }
 
 /** A signalling message found in the packet, for the 4G / 5G reader (mobile.ts). */
-export interface Sig { kind: 's1ap' | 'ngap' | 'gtpc' | 'diameter' | 'pfcp' | 'sbi'; bytes: Uint8Array; /** sbi: the connection and direction, for its HTTP/2 header table */ conn?: string }
+export interface Sig {
+  kind: 's1ap' | 'ngap' | 'gtpc' | 'diameter' | 'pfcp' | 'sbi'; bytes: Uint8Array;
+  /** sbi: the connection and direction, for its HTTP/2 header table, and the TCP sequence number of the bytes */
+  conn?: string; seq?: number;
+}
 
 class H {
   L: string[] = []; src = ''; dst = ''; proto = ''; depth = 0; sig: Sig[] = [];
+  /** what the headers break, for the row (only said of a frame captured whole: a cut frame is short by design) */
+  bad = '';
+  /** the IP packet is a first fragment (more fragments follow): its UDP length counts bytes that are not in it */
+  frag = false;
+  constructor(readonly whole: boolean) {}
   add(s: string) { this.L.push(s); }
 }
 
-export interface Headers { line: string; layers: string[]; src: string; dst: string; proto: string; sig: Sig[] }
+export interface Headers { line: string; layers: string[]; src: string; dst: string; proto: string; sig: Sig[]; bad: string }
 
-/** The header stack of one frame: each layer as a short line, and (src, dst, protocol). */
-export function headers(fr: Uint8Array, link: number | null, fcs = 0): Headers {
-  if (!fr.length) return { line: 'no bytes captured', layers: ['no bytes captured'], src: '', dst: '', proto: 'no bytes', sig: [] };
+/** The header stack of one frame: each layer as a short line, and (src, dst, protocol). whole: the frame was captured
+ *  whole (not cut by the snap length), so a length field that runs past it is the packet's own fault. */
+export function headers(fr: Uint8Array, link: number | null, fcs = 0, whole = false): Headers {
+  if (!fr.length) return { line: 'no bytes captured', layers: ['no bytes captured'], src: '', dst: '', proto: 'no bytes', sig: [], bad: '' };
   const end = fcs && fr.length > fcs ? fr.length - fcs : fr.length;
-  const h = new H();
+  const h = new H(whole);
   try {
     if (link === 1) eth(fr, 0, end, h);
     else if (link === 101 || link === 228 || link === 229) {
@@ -299,7 +312,7 @@ export function headers(fr: Uint8Array, link: number | null, fcs = 0): Headers {
     else if (e instanceof Cut || e instanceof RangeError || e instanceof TypeError) h.add('(cut short)');
     else throw e;
   }
-  return { line: h.L.join(' › '), layers: h.L, src: h.src, dst: h.dst, proto: h.proto || 'unknown', sig: h.sig };
+  return { line: h.L.join(' › '), layers: h.L, src: h.src, dst: h.dst, proto: h.proto || 'unknown', sig: h.sig, bad: h.bad };
 }
 
 function eth(b: Uint8Array, i: number, end: number, h: H): void {
@@ -471,7 +484,10 @@ function v4(b: Uint8Array, i: number, end: number, h: H): void {
   const src = ip4(b, i + 12), dst = ip4(b, i + 16);
   h.src = src; h.dst = dst;
   const flags = (df ? ' DF' : '') + (mf || off ? ` frag id ${ident} offset ${off}${mf ? ' MF' : ''}` : '');
-  h.add(`IPv4 ${src} → ${dst} ttl ${b[i + 8]}${b[i + 1] >> 2 ? ` dscp ${b[i + 1] >> 2}` : ''} len ${tot}${flags}`);
+  const over = h.whole && i + tot > end ? ` (the frame holds ${end - i} bytes)` : '';
+  if (over && !h.bad) h.bad = `says its IPv4 total length is ${tot}, the frame holds ${end - i} bytes`;
+  h.frag = !!mf;
+  h.add(`IPv4 ${src} → ${dst} ttl ${b[i + 8]}${b[i + 1] >> 2 ? ` dscp ${b[i + 1] >> 2}` : ''} len ${tot}${flags}${over}`);
   if (tot < ihl) throw new Bad(`total length ${tot} is below its header length ${ihl}`);
   if (i + ihl > end) throw new Cut();
   end = Math.min(end, i + tot);
@@ -488,7 +504,10 @@ function v6(b: Uint8Array, i: number, end: number, h: H): void {
   let nh = b[i + 6];
   const src = ip6(b, i + 8), dst = ip6(b, i + 24);
   h.src = src; h.dst = dst;
-  h.add(`IPv6 ${src} → ${dst} hop ${b[i + 7]}`);
+  const over = h.whole && plen && i + 40 + plen > end ? ` (payload length ${plen}, the frame holds ${end - i - 40} bytes)` : '';
+  if (over && !h.bad) h.bad = `says its IPv6 payload length is ${plen}, the frame holds ${end - i - 40} bytes`;
+  h.frag = false;
+  h.add(`IPv6 ${src} → ${dst} hop ${b[i + 7]}${over}`);
   let j = i + 40;
   if (plen === 0) {
     if (nh === 0 && j + 8 <= end && b[j + 2] === 0xc2) { h.add('jumbogram - not read'); h.proto = 'IPv6 jumbogram'; }
@@ -503,6 +522,7 @@ function v6(b: Uint8Array, i: number, end: number, h: H): void {
     if (nh === 44) {
       const fo = u16(b, j + 2, end), off = (fo >> 3) * 8, m = fo & 1;
       exts.push(`fragment id ${u32(b, j + 4, end)} offset ${off}${m ? ' M' : ''}`);
+      h.frag = !!m;
       nh = b[j]; j += 8;
       if (off) { h.add(exts.join(' · ') + ` - later fragment, ${IPP[nh] ?? `next header ${nh}`}`); h.proto = 'IPv6 fragment'; return; }
       continue;
@@ -553,6 +573,10 @@ function l4(p: number, b: Uint8Array, i: number, end: number, h: H): void {
       j += ln;
     }
     let txt = `TCP ${sp} → ${dp} [${flags.join(' ') || '-'}] seq ${seq}${fl & 0x10 ? ` ack ${ack}` : ''} win ${win}${os.length ? ' ' + os.join(' ') : ''}`;
+    if (h.whole && i + doff > end) {
+      txt += ` (header length ${doff}, the segment holds ${end - i} bytes)`;
+      if (!h.bad) h.bad = `says its TCP header is ${doff} bytes, the segment holds ${end - i}`;
+    }
     const pl = i + doff;
     if (sp === 179 || dp === 179) {
       if (pl + 19 <= end && isFF(b, pl)) txt += ` › BGP ${({ 1: 'OPEN', 2: 'UPDATE', 3: 'NOTIFICATION', 4: 'KEEPALIVE', 5: 'ROUTE-REFRESH' } as Record<number, string>)[b[pl + 18]] ?? `type ${b[pl + 18]}`}`;
@@ -562,7 +586,8 @@ function l4(p: number, b: Uint8Array, i: number, end: number, h: H): void {
     else {
       txt += hint(sp, dp);
       // 5G Service-Based Interface: HTTP/2 between the core functions (core5g.ts reads it, connection by connection)
-      if (pl + 9 <= end && (SBI_PORT(sp) || SBI_PORT(dp) || isPreface(b.subarray(pl, end)))) h.sig.push({ kind: 'sbi', bytes: b.subarray(pl, end), conn: `${h.src}:${sp}>${h.dst}:${dp}` });
+      // (any payload: a frame may be split over several segments, which the connection joins in order)
+      if (pl < end && (SBI_PORT(sp) || SBI_PORT(dp) || isPreface(b.subarray(pl, end)))) h.sig.push({ kind: 'sbi', bytes: b.subarray(pl, end), conn: `${h.src}:${sp}>${h.dst}:${dp}`, seq });
     }
     h.add(txt);
     return;
@@ -574,7 +599,8 @@ function l4(p: number, b: Uint8Array, i: number, end: number, h: H): void {
     }
     const sp = u16(b, i, end), dp = u16(b, i + 2, end), ul = u16(b, i + 4, end);
     const room = end - i;
-    const note = (8 <= ul && ul <= room) || (ul > room && end === b.length) ? '' : ` (UDP length ${ul}, the IP packet has ${room})`;
+    // a first fragment holds only the start of the datagram, so its UDP length is bigger than the room: no note then
+    const note = (8 <= ul && ul <= room) || (ul > room && (end === b.length || h.frag)) ? '' : ` (UDP length ${ul}, the IP packet has ${room})`;
     h.add(`UDP ${sp} → ${dp}${note}`);
     const pl = i + 8, uend = ul >= 8 ? Math.min(end, i + ul) : end;
     const has = (x: number) => sp === x || dp === x;
@@ -700,6 +726,7 @@ function dns(b: Uint8Array, i: number, end: number, how: string): string {
   if (i + 12 > end) return 'DNS by its port (too short for a DNS header)';
   const fl = u16(b, i + 2, end), qd = u16(b, i + 4, end), an = u16(b, i + 6, end);
   const op = (fl >> 11) & 15, rc = fl & 15;
-  if (op > 6 || qd > 64 || an > 1024 || (((fl >> 4) & 7) && !(fl & 0x8000))) return 'DNS by its port (not a DNS message)';
+  // the Z bit must be 0 in a query; AD and CD (the two bits after it) are allowed in queries (RFC 6840 5.7, RFC 4035)
+  if (op > 6 || qd > 64 || an > 1024 || (fl & 0x40 && !(fl & 0x8000))) return 'DNS by its port (not a DNS message)';
   return `DNS${how} ${fl & 0x8000 ? 'response' : 'query'} id ${u16(b, i, end)}${rc && fl & 0x8000 ? ` rcode ${rc}` : ''}`;
 }

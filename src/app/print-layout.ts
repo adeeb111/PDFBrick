@@ -67,12 +67,13 @@ export const PHOTOS = {
 export interface LabelSheet { name: string; paper: keyof typeof PAPERS; cols: number; rows: number; w: number; h: number; left: number; top: number; dx: number; dy: number }
 const L = (name: string, paper: keyof typeof PAPERS, cols: number, rows: number, w: number, h: number, left: number, top: number, dx: number, dy: number): LabelSheet => ({ name, paper, cols, rows, w, h, left, top, dx, dy });
 export const LABELS = {
-  'avery-5160': L('Address, 30 a sheet (Avery 5160)', 'letter', 3, 10, 2.625 * IN, 1 * IN, 0.1875 * IN, 0.5 * IN, 2.75 * IN, 1 * IN),
-  'avery-5163': L('Shipping, 10 a sheet (Avery 5163)', 'letter', 2, 5, 4 * IN, 2 * IN, 0.15625 * IN, 0.5 * IN, 4.1875 * IN, 2 * IN),
-  'avery-5167': L('Return address, 80 a sheet (Avery 5167)', 'letter', 4, 20, 1.75 * IN, 0.5 * IN, 0.28125 * IN, 0.5 * IN, 2.0625 * IN, 0.5 * IN),
-  'avery-22805': L('Square 1.5 in, 24 a sheet (Avery 22805)', 'letter', 4, 6, 1.5 * IN, 1.5 * IN, 0.625 * IN, 0.75 * IN, 1.875 * IN, 1.6667 * IN),
-  'avery-5395': L('Name badge, 8 a sheet (Avery 5395)', 'letter', 2, 4, 3.375 * IN, 2.3333 * IN, 0.6875 * IN, 0.5833 * IN, 3.75 * IN, 2.6667 * IN),
-  'avery-8371': L('Business card, 10 a sheet (Avery 8371)', 'letter', 2, 5, 3.5 * IN, 2 * IN, 0.75 * IN, 0.5 * IN, 3.5 * IN, 2 * IN),
+  // the ids are kept as they were (they are stored in people's print settings); the names say the sheet's size
+  'avery-5160': L('Address, 30 a sheet (2.625 × 1 in)', 'letter', 3, 10, 2.625 * IN, 1 * IN, 0.1875 * IN, 0.5 * IN, 2.75 * IN, 1 * IN),
+  'avery-5163': L('Shipping, 10 a sheet (4 × 2 in)', 'letter', 2, 5, 4 * IN, 2 * IN, 0.15625 * IN, 0.5 * IN, 4.1875 * IN, 2 * IN),
+  'avery-5167': L('Return address, 80 a sheet (1.75 × 0.5 in)', 'letter', 4, 20, 1.75 * IN, 0.5 * IN, 0.28125 * IN, 0.5 * IN, 2.0625 * IN, 0.5 * IN),
+  'avery-22805': L('Square, 24 a sheet (1.5 × 1.5 in)', 'letter', 4, 6, 1.5 * IN, 1.5 * IN, 0.625 * IN, 0.75 * IN, 1.875 * IN, 1.6667 * IN),
+  'avery-5395': L('Name badge, 8 a sheet (3.375 × 2.33 in)', 'letter', 2, 4, 3.375 * IN, 2.3333 * IN, 0.6875 * IN, 0.5833 * IN, 3.75 * IN, 2.6667 * IN),
+  'avery-8371': L('Business card, 10 a sheet (3.5 × 2 in)', 'letter', 2, 5, 3.5 * IN, 2 * IN, 0.75 * IN, 0.5 * IN, 3.5 * IN, 2 * IN),
   'l7163': L('Address, 14 a sheet (L7163, A4)', 'a4', 2, 7, 99.1 * MM, 38.1 * MM, 4.65 * MM, 15.15 * MM, 101.6 * MM, 38.1 * MM),
   'l7160': L('Address, 21 a sheet (L7160, A4)', 'a4', 3, 7, 63.5 * MM, 38.1 * MM, 7.25 * MM, 15.15 * MM, 66 * MM, 38.1 * MM),
   'card-a4': L('Business card, 10 a sheet (A4)', 'a4', 2, 5, 85 * MM, 55 * MM, 15 * MM, 11 * MM, 95 * MM, 55 * MM),
@@ -116,6 +117,11 @@ export function chosenPages(o: PrintOpts, total: number, current: number): numbe
 }
 
 const turn = (W: number, H: number, land: boolean): [number, number] => ((W > H) !== land ? [H, W] : [W, H]);
+/** The margin as it can be on this paper: at most a quarter of its shorter side, so half the paper is always left to
+ *  print on (margins as wide as the paper left no room: a page drawn upside down, or a poster of endless sheets). */
+export const marginOn = (M: number, W: number, H: number) => Math.max(0, Math.min(M, Math.min(W, H) / 4));
+/** A poster larger than this many sheets is refused, as the Poster tool does. */
+export const POSTER_MAX = 400;
 
 /** Lays the pages out on sheets (sizes in points). The same layout is used by the preview and the printout. */
 export function layoutSheets(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts): Sheet[] {
@@ -141,7 +147,7 @@ function single(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
     const p = a ? { w: a.w, h: a.h } : sizes[i];
     const land = o.orient === 'auto' ? p.w > p.h : o.orient === 'landscape';
     const [W, H] = turn(...paperSize(o, sizes[i]), land);
-    const m = o.paper === 'auto' && o.sizing !== 'fit' && !a ? 0 : M;
+    const m = o.paper === 'auto' && o.sizing !== 'fit' && !a ? 0 : marginOn(M, W, H);
     const fit = Math.min((W - 2 * m) / p.w, (H - 2 * m) / p.h);
     const eng = o.handling === 'engineering' ? Math.max(0.01, (o.scaleFrom ?? 1) / Math.max(0.01, o.scaleTo ?? 1)) : 0;
     const s = eng || (o.sizing === 'fit' ? fit : o.sizing === 'actual' ? 1 : o.sizing === 'shrink' ? Math.min(1, fit) : Math.max(0.1, o.scale / 100));
@@ -185,7 +191,8 @@ function booklet(sizes: { w: number; h: number }[], pages: number[], o: PrintOpt
   const first = sizes[pages[0]] ?? { w: 612, h: 792 };
   let [W, H] = o.paper === 'auto' ? [first.w * 2, first.h] : paperSize(o, first);
   if (W < H) [W, H] = [H, W];
-  const g = Math.max(0, o.gutter ?? 0) / 2, half = (W - 2 * M) / 2 - g;
+  M = marginOn(M, W, H);
+  const g = Math.min(Math.max(0, o.gutter ?? 0) / 2, (W - 2 * M) / 4), half = (W - 2 * M) / 2 - g;
   const per = o.signature && o.signature > 0 ? o.signature * 4 : Infinity;
   const sheets: Sheet[] = [];
   for (let start = 0; start < pages.length; start += per === Infinity ? pages.length : per) {
@@ -212,10 +219,12 @@ function tiles(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts,
     const p = sizes[i];
     const land = o.orient === 'auto' ? p.w > p.h : o.orient === 'landscape';
     const [W, H] = turn(...(o.paper === 'auto' ? [612, 792] as [number, number] : paperSize(o, p)), land);
+    M = marginOn(M, W, H);
     const s = Math.max(0.1, o.scale / 100), pw = p.w * s, ph = p.h * s, aw = W - 2 * M, ah = H - 2 * M;
     const ov = Math.max(0, Math.min(Math.min(aw, ah) / 2, o.overlap ?? 18));
     if (pw <= aw && ph <= ah) { sheets.push({ w: W, h: H, cells: [{ i, x: (W - pw) / 2, y: (H - ph) / 2, w: pw, h: ph }] }); continue; }
     const cols = Math.ceil((pw - ov) / (aw - ov)), rows = Math.ceil((ph - ov) / (ah - ov));
+    if (rows * cols > POSTER_MAX) throw new Error(`As a poster, page ${i + 1} would take ${rows * cols} sheets (${rows} rows of ${cols}); at most ${POSTER_MAX} can be printed. Choose a smaller size or larger paper.`);
     if (o.assembly) sheets.push(guideSheet(W, H, M, i, p, rows, cols, (aw - ov) / s, (ah - ov) / s, ov / s));
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
       sheets.push({ w: W, h: H, cells: [{ i, x: M - c * (aw - ov), y: M - r * (ah - ov), w: pw, h: ph, clip: { x: M, y: M, w: aw, h: ah } }], extra: { tile: { page: i, row: r, col: c, rows, cols } } });
@@ -225,7 +234,7 @@ function tiles(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts,
 
 /** The poster's map: the page small, with the grid of sheets drawn over it and each sheet's name. */
 function guideSheet(W: number, H: number, M: number, i: number, p: { w: number; h: number }, rows: number, cols: number, stepX: number, stepY: number, ov: number): Sheet {
-  const top = M + 36, s = Math.min((W - 2 * M) / p.w, (H - top - M) / p.h), w = p.w * s, h = p.h * s;
+  const top = M + 36, s = Math.max(0.001, Math.min((W - 2 * M) / p.w, (H - top - M) / p.h)), w = p.w * s, h = p.h * s;
   // where each sheet starts once its overlap is cut off (page points, scaled to the guide's picture)
   const xs = Array.from({ length: cols - 1 }, (_, c) => ((c + 1) * stepX + ov) * s), ys = Array.from({ length: rows - 1 }, (_, r) => ((r + 1) * stepY + ov) * s);
   return { w: W, h: H, cells: [{ i, x: (W - w) / 2, y: top, w, h }], extra: { guide: { page: i, rows, cols, pw: w, ph: h, xs, ys } } };
@@ -237,11 +246,12 @@ function grid(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts, 
   const first = sizes[pages[0]] ?? { w: 612, h: 792 };
   let [W, H] = o.paper === 'auto' ? [first.w, first.h] : paperSize(o, first);
   if (W > H) [W, H] = [H, W];
+  M = marginOn(M, W, H);
   const [a, b] = GRID[n] ?? [n, 1];
   const lines = handout && o.noteLines !== false;
   const besides = handout && n === 3;
   const tryOn = (SW: number, SH: number, cols: number, rows: number) => {
-    const cw = (SW - 2 * M - (cols - 1) * GAP) / cols, ch = (SH - 2 * M - (rows - 1) * GAP) / rows;
+    const cw = Math.max(1, (SW - 2 * M - (cols - 1) * GAP) / cols), ch = Math.max(1, (SH - 2 * M - (rows - 1) * GAP) / rows);
     // the slide's own share of the cell: half beside the lines for three a sheet, two thirds above them otherwise
     const sw = besides ? cw / 2 - GAP / 2 : cw, sh = lines && !besides ? ch * (n === 1 ? 0.6 : 0.66) : ch;
     return { SW, SH, cols, rows, cw, ch, sw, sh, s: Math.min(sw / first.w, sh / first.h) };
@@ -271,6 +281,7 @@ function photos(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
   const [, pw, ph] = PHOTOS[kind];
   let [W, H] = o.paper === 'auto' ? [612, 792] : paperSize(o, { w: 612, h: 792 });
   if (W > H) [W, H] = [H, W];
+  M = marginOn(M, W, H);
   const gap = 9, cols = Math.max(1, Math.floor((W - 2 * M + gap) / (pw + gap))), rows = Math.max(1, Math.floor((H - 2 * M + gap) / (ph + gap)));
   if (pw > W - 2 * M || ph > H - 2 * M) throw new Error('This photo size does not fit on the paper. Choose larger paper.');
   const per = cols * rows, list = o.photoFill !== false ? pages.flatMap(i => Array(per).fill(i) as number[]) : pages;
@@ -306,11 +317,24 @@ function labels(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
   return sheets;
 }
 
+/** Modes printed on one side of the paper whatever two-sided setting was remembered: poster tiles are cut and taped,
+ *  label and photo sheets are fed once. */
+export const ONE_SIDED: Handling[] = ['tile', 'labels', 'photo'];
+
+/** The two-sided setting a job is sent with. A booklet always flips on the short edge (its sheets lie sideways, so a
+ *  long-edge flip prints every back upside down); posters, labels and photos print on one side. */
+export function duplexFor(o: Pick<PrintOpts, 'duplex' | 'handling'>, oneSided = false): Duplex {
+  if (oneSided) return 'off';
+  if (o.handling === 'booklet') return 'short';
+  if (ONE_SIDED.includes(o.handling)) return 'off';
+  return o.duplex ?? 'off';
+}
+
 /** Sheets of paper used and printed sides, for the estimate (duplex prints two sides a sheet). */
 export function paperUse(sheets: number, o: Pick<PrintOpts, 'copies' | 'duplex' | 'handling'>, oneSided = false) {
   const copies = Math.max(1, Math.floor(o.copies ?? 1)), sides = sheets * copies;
   // a booklet is printed on both sides, unless the printer can only print one
-  const two = (o.handling === 'booklet' && !oneSided) || (o.duplex ?? 'off') !== 'off';
+  const two = duplexFor(o, oneSided) !== 'off';
   const perCopy = two ? Math.ceil(sheets / 2) : sheets;
   return { sides, paper: perCopy * copies, saved: two ? sides - perCopy * copies : 0 };
 }

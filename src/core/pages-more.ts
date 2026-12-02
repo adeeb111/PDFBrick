@@ -212,9 +212,12 @@ export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each
   const d = await PDFDocument.load(bytes, { updateMetadata: false });
   // the size as shown, so a blank beside a turned page has the same shape
   const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getSize(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
-  if (where === 'start') d.insertPage(0, sz(0));
-  else if (where === 'end') d.addPage(sz(d.getPageCount() - 1));
-  else for (let i = d.getPageCount() - 1; i >= 0; i--) d.insertPage(i + 1, sz(i));
+  // page labels (i, ii, 1, 2 …) stay with their pages; a blank page has an empty label of its own
+  const labels = readLabels(d), blank = { style: '', prefix: '', n: 1 };
+  if (where === 'start') { d.insertPage(0, sz(0)); labels?.unshift(blank); }
+  else if (where === 'end') { d.addPage(sz(d.getPageCount() - 1)); labels?.push(blank); }
+  else for (let i = d.getPageCount() - 1; i >= 0; i--) { d.insertPage(i + 1, sz(i)); labels?.splice(i + 1, 0, blank); }
+  if (labels) writeLabels(d, labels);
   return d.save();
 }
 

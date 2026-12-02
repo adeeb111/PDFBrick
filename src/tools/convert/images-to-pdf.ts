@@ -1,5 +1,6 @@
 import { PDFDocument, PDFName, PDFRawStream, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, type PDFImage, type PDFPage } from 'pdf-lib';
 import { stripJpegMeta, jpegOrientation, turnsSideways, orientMatrix, iccProfile } from '../../formats/photo-meta';
+import { unzlibSync } from 'fflate';
 import type { ToolContext } from '../types';
 
 const PAPER: Record<string, [number, number] | null> = { fit: null, a4: [595.28, 841.89], letter: [612, 792] };
@@ -51,13 +52,58 @@ function exifDpi(t: Uint8Array): number {
   return unit === 2 ? res : unit === 3 ? res * 2.54 : 0;
 }
 
+/** Why a PNG cannot be used whole, or '' when it can. The PNG reader that makes the PDF never returns on a picture cut
+ *  short (it loops for ever, on the page), so the chunks and the packed picture data are checked here first: every
+ *  chunk inside the file, IHDR first, IEND at the end, and the picture data unpacking to all the rows it says. */
+export function pngProblem(b: Uint8Array): string {
+  const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (b.length < 8 || SIG.some((v, i) => b[i] !== v)) return 'it is not a PNG picture';
+  const u32 = (o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  let w = 0, h = 0, depth = 0, color = 0, interlace = 0, ended = false, size = 0;
+  const parts: Uint8Array[] = [];
+  for (let i = 8, first = true; i < b.length;) {
+    if (i + 12 > b.length) return 'the picture is cut short';
+    const len = u32(i), type = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+    if (i + 12 + len > b.length) return 'the picture is cut short';
+    if (first) {
+      if (type !== 'IHDR' || len < 13) return 'the picture is damaged';
+      w = u32(i + 8); h = u32(i + 12); depth = b[i + 16]; color = b[i + 17]; interlace = b[i + 20];
+      first = false;
+    }
+    if (type === 'IDAT') { parts.push(b.subarray(i + 8, i + 8 + len)); size += len; }
+    if (type === 'IEND') { ended = true; break; }
+    i += 12 + len;
+  }
+  if (!ended) return 'the picture is cut short';
+  const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[color];
+  if (!w || !h || !channels || ![1, 2, 4, 8, 16].includes(depth) || !parts.length) return 'the picture is damaged';
+  const packed = new Uint8Array(size);
+  for (let o = 0, k = 0; k < parts.length; o += parts[k].length, k++) packed.set(parts[k], o);
+  let rows: Uint8Array;
+  try { rows = unzlibSync(packed); } catch { return 'the picture is damaged or cut short'; }
+  // each row is one filter byte and its pixels; an interlaced picture is seven smaller pictures one after the other
+  const line = (pw: number) => (pw ? 1 + Math.ceil((pw * channels * depth) / 8) : 0);
+  let need = 0;
+  if (interlace) {
+    for (const [x0, y0, dx, dy] of [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]) {
+      const pw = Math.ceil((w - x0) / dx), ph = Math.ceil((h - y0) / dy);
+      if (pw > 0 && ph > 0) need += ph * line(pw);
+    }
+  } else need = h * line(w);
+  return rows.length < need ? 'the picture is damaged or cut short' : '';
+}
+
 /** A picture as PDF-ready bytes. A JPEG goes in as it is, without what it says about where, when and with what it was
  *  taken (place, camera serial number: nobody sees it in the PDF, and it went along with every copy); turn is its EXIF
  *  orientation, for drawPicture. A PNG goes in as it is; an animated PNG, which the PDF library cannot take, and other
  *  formats (HEIC excepted) are drawn by the browser first (as its first frame, already turned the right way up). */
 export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array; turn: number }> {
   if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(bytes), turn: jpegOrientation(bytes) };
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && !animatedPng(bytes)) return { kind: 'png', bytes, turn: 1 };
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) {
+    const why = pngProblem(bytes);
+    if (why) throw new Error(`${name} could not be read: ${why}`);
+    if (!animatedPng(bytes)) return { kind: 'png', bytes, turn: 1 };
+  }
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer]));
   try {
     const img = new Image(); img.src = url; await img.decode();
@@ -128,7 +174,7 @@ export async function run(ctx: ToolContext) {
     try { pic = await embedPicture(doc, f.name, f.bytes); } catch { bad.push(f.name); continue; }
     addPicturePage(doc, pic, dpiOf(f.bytes), String(v.paper), String(v.orient), Number(v.margin));
   }
-  if (!doc.getPageCount()) { ctx.toast(`None of the pictures could be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}.`, 'bad'); return; }
+  if (!doc.getPageCount()) { ctx.toast(`None of the pictures could be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? 'â€¦' : ''}.`, 'bad'); return; }
   await ctx.openAsNew(files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Images.pdf', await doc.save());
   ctx.toast(`Made a ${doc.getPageCount()}-page PDF. It opened as a new tab.${bad.length ? ` Skipped, could not be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}`, bad.length ? 'bad' : undefined);
 }

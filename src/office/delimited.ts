@@ -1,0 +1,99 @@
+// CSV and TSV: reading and writing the text. Kept apart from the rest of Sheets so the reader worker can read a big
+// table away from the page without loading the formula engine.
+import { readText } from '../formats/registry';
+
+/** Excel's own limits for one sheet. */
+export const MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
+
+/** The separator of a CSV or TSV: tab, comma or semicolon (Excel's export in much of Europe), by which one splits the
+ *  first lines most evenly, counting only outside quotes. */
+export function guessSeparator(text: string, name = ''): string {
+  if (/\.tsv$/i.test(name)) return '\t';
+  const lines = text.slice(0, 1 << 20).split(/\r?\n/).filter(l => l.trim()).slice(0, 20);
+  let best = ',', bestScore = -1;
+  for (const sep of ['\t', ',', ';']) {
+    const counts = lines.map(l => { let n = 0, q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) n++; } return n; });
+    if (!counts.length || counts[0] === 0) continue;
+    // the same count on most lines is what a real separator gives
+    const same = counts.filter(c => c === counts[0]).length / counts.length, score = same * 1000 + counts[0];
+    if (score > bestScore) { best = sep; bestScore = score; }
+  }
+  return best;
+}
+
+/** Line breaks inside quotes are kept exactly as written (CRLF stays CRLF). Damage (a quote never closed, or text
+ *  after a closing quote) is still read as best it can be, and described in `problems` when that list is given.
+ *  Each field is cut from the text in one piece rather than built a character at a time: a 60 MB file is read in
+ *  seconds, not a minute. At most `maxRows` rows are read. */
+export function parseDelimited(text: string, sep: string, problems?: string[], maxRows = Infinity): string[][] {
+  const rows: string[][] = [];
+  const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const n = t.length, S = sep.charCodeAt(0);
+  if (!n) return rows;
+  let row: string[] = [], line = 1, i = 0;
+  for (;;) {
+    let cell = '', quoted = false;
+    if (t.charCodeAt(i) === 34) {
+      quoted = true; const opened = line; i++;
+      for (;;) {
+        const j = t.indexOf('"', i), part = t.slice(i, j < 0 ? n : j);
+        for (let k = part.indexOf('\n'); k >= 0; k = part.indexOf('\n', k + 1)) line++;
+        cell += part;
+        if (j < 0) { problems?.push(`Line ${opened}: a quoted field is never closed, so the rest of the file was read into it.`); i = n; break; }
+        if (t.charCodeAt(j + 1) === 34) { cell += '"'; i = j + 2; continue; }
+        i = j + 1; break;
+      }
+    }
+    let k = i;
+    while (k < n) { const c = t.charCodeAt(k); if (c === S || c === 10 || c === 13) break; k++; }
+    if (k > i) { if (quoted) problems?.push(`Line ${line}: text after a closing quote was joined to the field.`); cell += t.slice(i, k); }
+    row.push(cell);
+    if (k >= n) { rows.push(row); return rows; }
+    const c = t.charCodeAt(k);
+    i = k + 1;
+    if (c !== S) {
+      if (c === 13 && t.charCodeAt(i) === 10) i++;
+      line++; rows.push(row); row = [];
+      if (i >= n || rows.length >= maxRows) return rows;
+    }
+  }
+}
+
+export function toDelimited(rows: string[][], sep = ','): string {
+  const q = (v: string) => (v.includes(sep) || /["\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return rows.map(r => r.map(q).join(sep)).join('\r\n');
+}
+
+/** Numbers written with a decimal comma (1,25 and 1.234,56), as Excel writes CSV files where the comma is the decimal
+ *  mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56. */
+export function decimalCommas(rows: string[][]): string[][] {
+  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/\./g, '').replace(',', '.') : v)));
+}
+
+/** A value for a CSV file: text that a spreadsheet would run as a formula (=, +, -, @ at the start) gets a leading '
+ *  so opening the CSV never runs anything. A plain phone number or amount (+1 555 0100, -5) cannot run anything and
+ *  is written as it is. */
+export function csvSafe(t: string): string {
+  return /^[=+\-@\t\r]/.test(t) && !/^[+-][\d\s().\/-]*$/.test(t) ? `'${t}` : t;
+}
+
+export interface Table { rows: string[][]; notes: string[]; text: [number, number][] }
+
+/** A CSV or TSV file as the rows of one sheet. Only what fits a sheet is kept, and what did not is said in `notes`;
+ *  the ' that csvSafe (PDFBrick's own CSV export) put before text such as =SUM(A1) is taken off again, and those
+ *  cells are listed in `text` so they stay text. Runs in the reader worker. */
+export function readTable(bytes: Uint8Array, name: string): Table {
+  const notes: string[] = [];
+  const { text: s, enc } = readText(bytes);
+  if (enc === 'windows-1252') notes.push('The file is not in UTF-8, so it was read as Windows text (Windows-1252); check that accented letters look right.');
+  const sep = guessSeparator(s, name);
+  let rows = parseDelimited(s, sep, notes, MAX_ROWS + 1);
+  if (sep === ';') rows = decimalCommas(rows);
+  if (rows.length > MAX_ROWS) { rows.length = MAX_ROWS; notes.push(`The file has more than ${MAX_ROWS.toLocaleString('en-US')} rows, the most a sheet holds; the rows after that were left out.`); }
+  let wide = 0;
+  for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }
+  if (wide) notes.push(`The file has rows of ${wide.toLocaleString('en-US')} columns; a sheet holds ${MAX_COLS.toLocaleString('en-US')}, so the columns after that were left out.`);
+  const text: [number, number][] = [];
+  rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^'[=+\-@]/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
+  return { rows, notes, text };
+}

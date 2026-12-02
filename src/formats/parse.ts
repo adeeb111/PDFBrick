@@ -35,10 +35,16 @@ function props(block: string): Prop[] {
   }
   return out;
 }
-function blocks(text: string, kind: string): string[] {
-  const out: string[] = [], re = new RegExp(`BEGIN:${kind}\\n([\\s\\S]*?)\\nEND:${kind}`, 'gi');
+/** Set by icsRows and vcfRows: what is missing when the file is cut short (it ends inside an entry, or before the
+ *  calendar's END line), or ''. The entries before the cut are still read. */
+export let cutShort = '';
+function blocks(text: string, kind: string, what: string, wrapper?: string): string[] {
+  const out: string[] = [], re = new RegExp(`BEGIN:${kind}\\n([\\s\\S]*?)\\nEND:${kind}`, 'gi'), t = unfold(text);
   // components inside (an event's VALARM) are left out: their DESCRIPTION is the reminder's, not the event's
-  for (const m of unfold(text).matchAll(re)) out.push(m[1].replace(/^BEGIN:(\w[\w-]*)\n[\s\S]*?\nEND:\1$/gim, ''));
+  for (const m of t.matchAll(re)) out.push(m[1].replace(/^BEGIN:(\w[\w-]*)\n[\s\S]*?\nEND:\1$/gim, ''));
+  const begun = (t.match(new RegExp(`^BEGIN:${kind}\\s*$`, 'gim')) ?? []).length;
+  cutShort = begun > out.length ? `the file is cut short: it ends part-way through ${what} ${out.length + 1}, which was left out`
+    : wrapper && new RegExp(`^BEGIN:${wrapper}`, 'im').test(t) && !new RegExp(`^END:${wrapper}`, 'im').test(t) ? `the file is cut short: it has no END:${wrapper} line, so ${what}s after the last one read may be missing` : '';
   return out;
 }
 /** 20261128T190000Z → 2026-11-28 19:00 UTC; 20261128 → 2026-11-28 (all day). The zone is said, never converted. */
@@ -70,7 +76,7 @@ function icsEnd(start: Prop | undefined, dur: Prop | undefined): string {
 }
 
 export function icsRows(text: string): Rows {
-  const rows = blocks(text, 'VEVENT').map(b => {
+  const rows = blocks(text, 'VEVENT', 'event', 'VCALENDAR').map(b => {
     const ps = props(b), get = (n: string) => ps.find(p => p.name === n);
     const org = get('ORGANIZER');
     return [icsDate(get('DTSTART')), get('DTEND') ? icsDate(get('DTEND')) : icsEnd(get('DTSTART'), get('DURATION')), unesc(get('SUMMARY')?.value ?? ''), unesc(get('LOCATION')?.value ?? ''),
@@ -80,7 +86,7 @@ export function icsRows(text: string): Rows {
 }
 
 export function vcfRows(text: string): Rows {
-  const rows = blocks(text, 'VCARD').map(b => {
+  const rows = blocks(text, 'VCARD', 'contact').map(b => {
     const ps = props(b), all = (n: string) => ps.filter(p => p.name === n), one = (n: string) => unesc(all(n)[0]?.value ?? '');
     // N is family;given;additional;prefix;suffix → "Dr. Jane Alice Doe Jr."
     const n = splitEsc(all('N')[0]?.value ?? '', ';').map(unesc);
@@ -153,8 +159,11 @@ function bibNames(v: string): string[] {
   out.push(cur);
   return out.map(a => a.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
+/** Entries the last bibtex or ris left out because the file ends inside them. */
+export let cutRefs = 0;
 export function bibtex(text: string): Ref[] {
   const out: Ref[] = [], strings: Record<string, string> = {};
+  cutRefs = 0;
   // entries open with { or ( and run to the matching close
   const re = /@(\w+)\s*([{(])/g;
   let m: RegExpExecArray | null;
@@ -162,6 +171,8 @@ export function bibtex(text: string): Ref[] {
     const open = m[2];
     let depth = 1, i = re.lastIndex;
     for (; i < text.length && depth; i++) { const c = text[i]; if (c === '{' || (open === '(' && c === '(')) depth++; else if (c === '}' || (open === '(' && c === ')')) depth--; }
+    // the file ends before the entry closes: it is cut short, and a half entry is not listed as a reference
+    if (depth) { cutRefs++; break; }
     const kind = m[1].toLowerCase(), whole = text.slice(re.lastIndex, i - 1);
     re.lastIndex = i;
     if (kind === 'comment' || kind === 'preamble') continue;
@@ -219,6 +230,8 @@ export function ris(text: string): Ref[] {
     else if (k === 'DO') r.doi = v.trim();
     else if (k === 'UR' && !r.url) r.url = v.trim();
   }
+  // a reference with no ER line at the end of the file: the file is cut short inside it
+  cutRefs = r ? 1 : 0;
   return out;
 }
 
@@ -347,8 +360,12 @@ export function geojson(text: string): Shape[] {
     else if (g.type === 'GeometryCollection') { const bad = badShapes; list(g.geometries).forEach(x => add(x as typeof g, name, depth + 1)); if (out.length === before && badShapes === bad) badShapes++; return; }
     if (out.length === before || out.slice(before).every(s => !s.pts.length)) badShapes++;
   };
-  const j = JSON.parse(text); badPoints = 0; badShapes = 0;
-  const feats: unknown[] = j?.type === 'FeatureCollection' ? list(j.features) : j?.type === 'Feature' ? [j] : [{ geometry: j, properties: {} }];
+  // the JSON parser's own words name positions and quote damaged bytes; the person is told what it means
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error('it is not valid GeoJSON (the file may be damaged or cut short)'); }
+  if (!j || typeof j !== 'object') throw new Error('it is not valid GeoJSON (the file may be damaged or cut short)');
+  badPoints = 0; badShapes = 0;
+  const feats: unknown[] = j.type === 'FeatureCollection' ? list(j.features) : j.type === 'Feature' ? [j] : [{ geometry: j, properties: {} }];
   for (const f of feats) {
     const ft = f as { geometry?: Parameters<typeof add>[0]; properties?: { name?: unknown; title?: unknown } } | null;
     add(ft?.geometry, String(ft?.properties?.name ?? ft?.properties?.title ?? ''));

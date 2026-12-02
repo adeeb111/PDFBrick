@@ -4,6 +4,7 @@ import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
 import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, type NumFmt, type RefEnd } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
+import { MAX_ROWS, MAX_COLS } from './delimited';
 
 import type { Chart } from './chart';
 
@@ -30,7 +31,8 @@ export const unkey = (k: string) => k.split(',').map(Number) as [number, number]
 export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 export const newSheet = (name: string): Sheet => ({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
-export const MAX_SHEETS = 255, MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
+export const MAX_SHEETS = 255;
+export { MAX_ROWS, MAX_COLS };
 /** The most defined names kept from a workbook (more is said when the file opens). */
 export const MAX_NAMES = 20_000;
 /** What the last read could not carry over exactly (shown to the person after opening). */
@@ -45,47 +47,13 @@ export function used(s: Sheet) {
 }
 
 // ---------------------------------------------------------------- CSV / TSV
-/** Line breaks inside quotes are kept exactly as written (CRLF stays CRLF). Damage — a quote never closed, or text
- *  after a closing quote — is still read as best it can be, and described in `problems` when that list is given. */
-/** The separator of a CSV or TSV: tab, comma or semicolon (Excel's export in much of Europe), by which one splits the
- *  first lines most evenly, counting only outside quotes. */
-export function guessSeparator(text: string, name = ''): string {
-  if (/\.tsv$/i.test(name)) return '\t';
-  const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 20);
-  let best = ',', bestScore = -1;
-  for (const sep of ['\t', ',', ';']) {
-    const counts = lines.map(l => { let n = 0, q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) n++; } return n; });
-    if (!counts.length || counts[0] === 0) continue;
-    // the same count on most lines is what a real separator gives
-    const same = counts.filter(c => c === counts[0]).length / counts.length, score = same * 1000 + counts[0];
-    if (score > bestScore) { best = sep; bestScore = score; }
-  }
-  return best;
-}
-
-export function parseDelimited(text: string, sep: string, problems?: string[]): string[][] {
-  const rows: string[][] = []; let row: string[] = [], cell = '', q = false, quoted = false, after = false, line = 1, opened = 0;
-  const t = text.replace(/^﻿/, '');
-  const end = () => { row.push(cell); cell = ''; quoted = false; after = false; };
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i];
-    if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') { q = false; after = true; } else { if (c === '\n') line++; cell += c; } continue; }
-    if (c === '"' && cell === '' && !quoted) { q = true; quoted = true; opened = line; }
-    else if (c === sep) end();
-    else if (c === '\n' || c === '\r') { end(); rows.push(row); row = []; if (c === '\r' && t[i + 1] === '\n') i++; line++; }
-    else { if (after) { problems?.push(`Line ${line}: text after a closing quote was joined to the field.`); after = false; } cell += c; }
-  }
-  if (q) problems?.push(`Line ${opened}: a quoted field is never closed, so the rest of the file was read into it.`);
-  if (cell || quoted || row.length) { end(); rows.push(row); }
-  return rows;
-}
-export function toDelimited(rows: string[][], sep = ','): string {
-  const q = (v: string) => (v.includes(sep) || /["\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return rows.map(r => r.map(q).join(sep)).join('\r\n');
-}
+export { guessSeparator, parseDelimited, toDelimited, decimalCommas } from './delimited';
 
 // ---------------------------------------------------------------- .xlsx in
 const LAST_ROW = 1_048_575, LAST_COL = 16_383;
+/** The most XML elements read from one sheet part: about a million cells with their values (a 200,000-row export of
+ *  five columns opens whole); a bigger sheet opens its first rows and says so. */
+const SHEET_NODES = 3_500_000;
 
 /** Moves the relative references in a formula by a number of rows and columns ($-fixed parts stay put), for
  *  shared formulas and pasting: Excel writes the formula once and the cells below just say "same as B1". Whole
@@ -167,12 +135,6 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
   book[i].name = to;
 }
 
-/** Numbers written with a decimal comma (1,25 and 1.234,56), as Excel writes CSV files where the comma is the decimal
- *  mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56. */
-export function decimalCommas(rows: string[][]): string[][] {
-  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/\./g, '').replace(',', '.') : v)));
-}
-
 /** Currency number formats: PDFBrick writes "#,##0.00 [$EUR]"; Excel's own forms carry a symbol. */
 const CUR_SYMBOL: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', '৳': 'BDT', '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', 'CHF': 'CHF' };
 function currencyOf(code: string): string | undefined {
@@ -241,23 +203,46 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (n) s.xl = { code: n >= 164 ? code : `builtin:${n}`, ...(fmt ? { fmt } : {}) };
     return s;
   });
+  let missing = 0;
   const out = each(wb, 'sheet').map(sh => {
     // r:id: the reader keeps names without their prefix, so it is "id" (the plain sheetId is a different attribute)
-    const target = rel.get(sh.attrs.id ?? '') ?? '';
-    const d = xml(`xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`);
+    const target = rel.get(sh.attrs.id ?? '') ?? '', part = `xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`;
     const s = newSheet(sh.attrs.name ?? 'Sheet');
+    // a sheet whose part is not in the file (or not linked to it) is said to be missing, never shown as an empty sheet
+    if (!target || !z[part]) { missing++; readNotes.push(`${s.name}: the sheet's cells are missing from the file (it is damaged), so it is empty.`); }
+    // a sheet part too big to read whole stops at a limit, and says how far it got
+    const d = z[part] ? parseXml(strFromU8(z[part]), SHEET_NODES) : parseXml('<x/>');
     if (sh.attrs.state === 'hidden' || sh.attrs.state === 'veryHidden') s.hidden = true;
     const data = each(d, 'sheetData')[0];
+    const rowEls = data ? kids(data, 'row') : [];
+    if (d.stopped) rowEls.pop(); /* the last row read may be only part of its row */
+    // where each cell is: its r (B3), or, where the file leaves r out (it may), the next column of its row; a row
+    // with no r is the row after the one before, as Excel reads them
+    const placed: [El, number, number][] = [];
+    let r = -1, guessed = 0;
+    for (const row of rowEls) {
+      const rn = Number(row.attrs.r);
+      r = row.attrs.r !== undefined && Number.isInteger(rn) && rn >= 1 ? rn - 1 : r + 1;
+      let col = -1;
+      for (const c of kids(row, 'c')) {
+        const ref = c.attrs.r !== undefined ? parseRef(c.attrs.r) : null;
+        if (ref) { col = ref.c; r = ref.r; placed.push([c, ref.r, ref.c]); continue; }
+        if (c.attrs.r !== undefined) guessed++;
+        col++;
+        if (r <= LAST_ROW && col <= LAST_COL) placed.push([c, r, col]);
+      }
+    }
+    if (guessed) readNotes.push(`${s.name}: ${guessed} cell${guessed === 1 ? ' had a damaged' : 's had damaged'} position${guessed === 1 ? '' : 's'}, so ${guessed === 1 ? 'it was' : 'they were'} placed by ${guessed === 1 ? 'its' : 'their'} order in the row.`);
     // shared formulas: the first cell holds the text, the others only its number (si)
     // (found first, over the whole sheet: a cell that uses one may come before the cell that holds it)
     const masters = new Map<string, { f: string; r: number; c: number }>();
     let lostShared = 0, lostText = 0, cached = 0;
-    for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
-      const fEl = kids(c, 'f')[0], ref = fEl?.attrs.t === 'shared' && fEl.text && fEl.attrs.si !== undefined ? parseRef(c.attrs.r ?? '') : null;
-      if (ref && !masters.has(fEl!.attrs.si!)) masters.set(fEl!.attrs.si!, { f: fromFileFormula(fEl!.text), r: ref.r, c: ref.c });
+    for (const [c, cr, cc] of placed) {
+      const fEl = kids(c, 'f')[0];
+      if (fEl?.attrs.t === 'shared' && fEl.text && fEl.attrs.si !== undefined && !masters.has(fEl.attrs.si)) masters.set(fEl.attrs.si, { f: fromFileFormula(fEl.text), r: cr, c: cc });
     }
-    for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
-      const ref = parseRef(c.attrs.r ?? ''); if (!ref) continue;
+    for (const [c, cr, cc] of placed) {
+      const ref = { r: cr, c: cc };
       const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], v = kids(c, 'v')[0]?.text ?? '';
       let f = fEl?.text ? fromFileFormula(fEl.text) : fEl?.text;
       if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined && !f) {
@@ -281,6 +266,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (lostText) readNotes.push(`${s.name}: ${lostText} cell${lostText === 1 ? '' : 's'} pointed at text missing from the file, so ${lostText === 1 ? 'it is' : 'they are'} empty.`);
     if (cached) readNotes.push(`${s.name}: ${cached} formula${cached === 1 ? ' uses' : 's use'} an Excel table or another workbook, which PDFBrick cannot work out; ${cached === 1 ? 'it shows its' : 'they show their'} last saved value${cached === 1 ? '' : 's'}, not recalculated.`);
     if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
+    if (d.stopped) readNotes.push(`${s.name} is too big to read whole here: its first ${rowEls.length.toLocaleString('en-US')} rows were read, and the rest left out.`);
     // hidden rows and columns are kept hidden in the saved file; the opening note says they show here
     const hr = (data ? kids(data, 'row') : []).filter(r => /^(1|true)$/.test(r.attrs.hidden ?? '')).map(r => Number(r.attrs.r) - 1).filter(r => r >= 0 && r < MAX_ROWS);
     const hc: number[] = [];
@@ -300,6 +286,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
     return s;
   });
+  if (out.length && missing === out.length) throw new Error('none of its sheets could be found in the file (it is damaged)');
   // defined names: a workbook-wide one goes to every sheet, one for one sheet (localSheetId) to that sheet only
   const allDefs = each(wb, 'definedName').filter(n => n.attrs.name && !/^_xlnm\./i.test(n.attrs.name) && n.text.trim()), defs = allDefs.slice(0, MAX_NAMES);
   if (allDefs.length > MAX_NAMES) readNotes.push(`The workbook has ${allDefs.length.toLocaleString('en-US')} defined names; the first ${MAX_NAMES.toLocaleString('en-US')} were kept, so formulas using the others show #NAME?.`);
@@ -359,8 +346,9 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       const k = key(r, c), raw = s.cells.get(k) ?? '';
       // what was typed as a number, a percentage or a date goes to Excel as one (1,000 → 1000; 50% → 0.5 shown as a
       // percentage; 2024-01-31 → a date), not as text
-      // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept)
-      const lv = raw && !raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) ? literal(raw) : null;
+      // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept, and so does a
+      // whole number of more than 15 digits, such as a card or parcel number: Excel keeps 15 and loses the rest)
+      const lv = raw && !raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
       const tf = typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined, auto: Style | undefined = tf ? { fmt: tf } : undefined;
       const st = auto ? { ...s.styles.get(k), ...auto } : s.styles.get(k), sid = styleId(st);
       if (!raw && !sid) continue;

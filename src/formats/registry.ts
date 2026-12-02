@@ -83,8 +83,21 @@ export function byContent(b: Uint8Array): string | undefined {
 /** Text in UTF-8, or UTF-16 when it starts with a byte-order mark (Windows tools save XML that way), or when it has
  *  none but every other byte is zero, as UTF-16 text in a Latin script is. */
 export function decodeText(b: Uint8Array): string {
-  const enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : utf16Guess(b) ?? 'utf-8';
-  return new TextDecoder(enc).decode(b).replace(/^\uFEFF/, '');
+  return readText(b).text;
+}
+/** A file's text and the encoding it was read in. Text that is not valid UTF-8 is read as Windows-1252, what Excel
+ *  and Notepad write on Windows in Western Europe and the Americas (Ren\u00E9 stays Ren\u00E9 rather than Ren?). A file cut in
+ *  the middle of its last character is still UTF-8. */
+export function readText(b: Uint8Array): { text: string; enc: string } {
+  let enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : utf16Guess(b) ?? 'utf-8';
+  if (enc === 'utf-8' && !validUtf8(b)) enc = 'windows-1252';
+  return { text: new TextDecoder(enc).decode(b).replace(/^\uFEFF/, ''), enc };
+}
+function validUtf8(b: Uint8Array): boolean {
+  const strict = new TextDecoder('utf-8', { fatal: true });
+  try { strict.decode(b); return true; } catch { /* perhaps only the last character is cut */ }
+  for (let k = 1; k <= 3 && k < b.length; k++) { try { strict.decode(b.subarray(0, b.length - k)); return true; } catch { /* go on */ } }
+  return false;
 }
 /** UTF-16 with no byte-order mark: in the first bytes, zeros on one side of each pair and almost none on the other. */
 function utf16Guess(b: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
@@ -152,7 +165,9 @@ export function looksLike(f: Format, b: Uint8Array): boolean {
     const head = new TextDecoder().decode(b.subarray(0, 512)).replace(/^﻿/, '').trimStart().toLowerCase();
     return f.starts.some(s => head.startsWith(s.replace(/^﻿/, '')));
   }
-  if (f.binary) return true;
+  // a binary format with no fixed start of its own (RAW, STL, DICOM, MOBI) is still not a file whose start says it is
+  // something else: a PDF or Word file with the wrong name is named and offered as what it is
+  if (f.binary) { const other = sniff(b); return !(other && other.id !== f.id); }
   // a text format with no fixed start: binary contents (a PDF or a picture renamed .csv) are not it
   const other = sniff(b);
   return isText(b.subarray(0, b[0] === 0xff || b[0] === 0xfe ? 0 : 4096)) && !(other && other.id !== f.id);

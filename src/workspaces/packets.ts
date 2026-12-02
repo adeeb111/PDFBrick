@@ -5,7 +5,7 @@ import { packetBoxes, boxName, boxKind } from '../packets/boxes';
 import { fieldsOf, compileFilter, looksLikeFilter, readColourRules, type Fields, type ColourRule } from '../packets/dfilter';
 import { row } from '../ui/rows';
 
-import { MAX_PACKETS, type Row, type Cap } from '../packets/capture';
+import { MAX_PACKETS, wallClock, type Row, type Cap } from '../packets/capture';
 
 const ROW_H = 26;
 let cap: Cap | null = null;
@@ -66,7 +66,8 @@ export async function openCapture(f: { name: string; bytes: Uint8Array }) {
 }
 
 
-const secs = (t: number | null) => (t === null ? '—' : t.toFixed(6));
+// a capture that keeps nanoseconds shows them; others show microseconds
+const secs = (t: number | null) => (t === null ? '—' : t.toFixed(cap?.nano ? 9 : 6));
 const line = (r: Row) => r.layers.join(' › ');
 // the list leaves out Ethernet addresses so the interesting part of each line is visible; the details keep them
 const brief = (r: Row) => r.layers.map(l => l.replace(/^Eth [0-9a-f:]{17} → [0-9a-f:]{17}$/, 'Eth')).join(' › ');
@@ -86,7 +87,7 @@ export function mountPackets(el: HTMLElement) {
   const span = c.rows.reduce((m, r) => (r.t !== null && r.t > m ? r.t : m), 0);
   el.innerHTML = `<div class="cmpbar pbar">
       ${caps.length > 1 ? `<select class="pcapsel" data-capsel aria-label="Capture" title="${caps.length} captures open">${caps.map((x, k) => `<option value="${k}"${x === c ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<span class="pill" title="${esc(c.name)}">${esc(c.name)}</span>`}
-      <span class="hint">${c.rows.length.toLocaleString()} packet${c.rows.length === 1 ? '' : 's'}${c.capped ? ` (first ${MAX_PACKETS.toLocaleString()})` : ''} · ${span.toFixed(3)} s · ${esc(c.link || 'no interfaces')} · ${c.kind}</span>
+      <span class="hint"${c.start ? ` title="First packet at ${esc(wallClock(c.start, 0, c.nano ? 9 : 6))}"` : ''}>${c.rows.length.toLocaleString()} packet${c.rows.length === 1 ? '' : 's'}${c.capped ? ` (first ${MAX_PACKETS.toLocaleString()})` : ''} · ${c.start ? `from ${esc(wallClock(c.start, 0, 0))} · ` : ''}${span.toFixed(3)} s · ${esc(c.link || 'no interfaces')} · ${c.kind}</span>
       <span class="grow"></span>
       <label class="pfilter"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input data-q placeholder="Filter: 10.0.0.1 bgp, or ip.addr == 10.0.0.0/8 && tcp.port == 179" value="${esc(query)}" spellcheck="false" autocomplete="off" aria-label="Filter packets: words, or a Wireshark display filter"><span class="pfmode" aria-live="polite"></span></label>
       <div class="menuwrap"><button class="secondary press" data-colours aria-haspopup="menu" aria-expanded="false" title="Wireshark's colouring rules for the rows">Colours</button><div class="menu pcolmenu" role="menu" hidden></div></div>
@@ -146,16 +147,34 @@ export function choose() {
   input.click();
 }
 
+// each filter run has a number: a newer keystroke stops an older run that is still going
+let filterRun = 0;
+
 function filter() {
   if (!cap || !body) return;
+  const c = cap, run = ++filterRun;
   const label = body.querySelector<HTMLElement>('.pfmode'), box = body.querySelector<HTMLElement>('.pfilter');
   const mode = (text: string, bad: boolean, title = '') => { if (label) { label.textContent = text; label.title = title; } box?.classList.toggle('bad', bad); box?.classList.toggle('df', !!text && !bad); };
   if (looksLikeFilter(query)) {
     // a Wireshark display filter: one it cannot read is shown in red and the list stays as it was
     const test = compileFilter(query);
-    if ('error' in test) { mode('Not read', true, `Not a filter PDFBrick reads: ${test.error}`); return; }
-    mode('Filter', false, 'Read as a Wireshark display filter');
-    shown = cap.rows.filter(r => test(fieldsFor(r)));
+    if ('error' in test) { mode(/ is not a (field|protocol) PDFBrick reads$/.test(test.error) ? `Unknown: ${test.error.split(' ')[0]}` : 'Not read', true, `Not read as a filter: ${test.error}`); return; }
+    // the fields of each packet are read the first time a filter needs them: on a big capture that is done in slices
+    // of about 30 ms, so the window keeps answering while it runs
+    const out: Row[] = [];
+    let k = 0;
+    const step = () => {
+      if (run !== filterRun || cap !== c || !body) return;
+      const stop = performance.now() + 30;
+      while (k < c.rows.length && performance.now() < stop) for (const e = Math.min(c.rows.length, k + 1000); k < e; k++) if (test(fieldsFor(c.rows[k]))) out.push(c.rows[k]);
+      if (k < c.rows.length) { mode(`Filter ${Math.floor((k * 100) / c.rows.length)}%`, false, 'Reading the packets for the filter'); setTimeout(step, 0); return; }
+      mode('Filter', false, 'Read as a Wireshark display filter');
+      shown = out;
+      body.querySelector<HTMLElement>('.pspace')!.style.height = `${shown.length * ROW_H}px`;
+      paint();
+    };
+    step();
+    return;
   } else {
     mode('', false);
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -199,7 +218,7 @@ function detail() {
   const r = cap.rows[focus - 1];
   if (!r) return;
   d.onclick = e => { const v = (e.target as HTMLElement).closest<HTMLElement>('[data-v]')?.dataset.v as typeof view | undefined; if (v && v !== view) { view = v; detail(); } };
-  d.innerHTML = `<header><b>Packet ${r.n}</b><div class="seg pview" role="radiogroup" aria-label="Show as"><button type="button" role="radio" data-v="lines" aria-checked="${view === 'lines'}">Lines</button><button type="button" role="radio" data-v="boxes" aria-checked="${view === 'boxes'}">Boxes</button></div><span class="hint">${secs(r.t)} s · ${r.len} of ${r.orig} bytes captured${r.dir ? ` · ${r.dir === 'in' ? 'received' : 'sent'}` : ''}${cap.ifaces.length > 1 ? ` · ${esc(cap.ifaces[r.ifn] ?? '')}` : ''}${picked.size > 1 ? ` · ${picked.size} selected` : ''}</span></header>
+  d.innerHTML = `<header><b>Packet ${r.n}</b><div class="seg pview" role="radiogroup" aria-label="Show as"><button type="button" role="radio" data-v="lines" aria-checked="${view === 'lines'}">Lines</button><button type="button" role="radio" data-v="boxes" aria-checked="${view === 'boxes'}">Boxes</button></div><span class="hint">${secs(r.t)} s${cap.start && r.t !== null ? ` (${esc(wallClock(cap.start, r.t, cap.nano ? 9 : 6))})` : ''} · ${r.len} of ${r.orig} bytes captured${r.dir ? ` · ${r.dir === 'in' ? 'received' : 'sent'}` : ''}${cap.ifaces.length > 1 ? ` · ${esc(cap.ifaces[r.ifn] ?? '')}` : ''}${picked.size > 1 ? ` · ${picked.size} selected` : ''}</span></header>
     ${view === 'boxes' ? `<pre class="pboxes">${esc(packetBoxes(r.layers))}</pre>` : `<ol>${r.layers.map((l, i) => `<li style="--i:${i}">${esc(l)}</li>`).join('')}</ol>`}${r.bad ? `<p class="pbad">This packet ${esc(r.bad)}.</p>` : ''}`;
 }
 
@@ -273,7 +292,8 @@ function arrowLabel(r: Row): string {
 /** The packets showing as a network drawing (who talked to whom, over what), placed in Draw. */
 async function toNetworkMap() {
   if (!cap) return;
-  const rows = shown.length || !query.trim() ? shown : cap.rows;
+  // the packets the list shows: with a filter that matches none, there is nothing to draw (said below)
+  const rows = query.trim() ? shown : cap.rows;
   const { uid } = await import('../draw/model');
   const { captureMap } = await import('../packets/netmap');
   const m = captureMap(rows, cap.name, uid);

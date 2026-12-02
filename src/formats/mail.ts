@@ -6,12 +6,20 @@ import PostalMime from 'postal-mime';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const MAX_MESSAGES = 500;
 
-export interface Mail { subject: string; from: string; to: string; cc: string; date: string; when: Date | null; html: string; text: string; attachments: { name: string; type: string; size: number }[] }
+export interface Mail { subject: string; from: string; to: string; cc: string; date: string; when: Date | null; html: string; text: string; attachments: { name: string; type: string; size: number }[]; /** the message ends before its last part closes */ cut?: boolean }
 
 type Addr = { name?: string; address?: string; group?: Addr[] };
 const who = (a: Addr | Addr[] | undefined): string => (!a ? '' : (Array.isArray(a) ? a : [a]).map(x => x.group ? who(x.group) : x.name && x.address ? `${x.name} <${x.address}>` : x.address || x.name || '').filter(Boolean).join(', '));
 
 export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
+  // the mail reader takes anything as a message: a file with no mail headers at all is not one
+  const t = typeof raw === 'string' ? raw : new TextDecoder('latin1').decode(raw);
+  const headers = t.slice(0, 65536).split(/\r?\n\r?\n/)[0];
+  if (!/^(from|to|subject|date|message-id|received|mime-version|return-path|delivered-to|cc|sender|reply-to)[ \t]*:/im.test(headers)) throw new Error('it is not an e-mail message (it has no mail headers)');
+  // a message in parts ends with its closing boundary (--boundary--): without it the file is cut short, and the rest
+  // of the text and attachments are missing
+  const boundary = /boundary\s*=\s*"?([^";\r\n]+)"?/i.exec(headers)?.[1];
+  const cut = !!boundary && /^content-type:\s*multipart\//im.test(headers) && !t.includes(`--${boundary.trim()}--`);
   const m = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' } as never);
   const when = m.date ? new Date(m.date) : null;
   return {
@@ -20,6 +28,7 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     html: m.html ?? '', text: m.text ?? '',
     // every attachment is listed, pictures shown inside the message too (marked as such)
     attachments: (m.attachments ?? []).map(a => ({ name: `${a.filename || '(unnamed)'}${a.disposition === 'inline' && a.contentId ? ' (shown in the message)' : ''}`, type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
+    ...(cut ? { cut } : {}),
   };
 }
 

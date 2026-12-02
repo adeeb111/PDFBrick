@@ -54,13 +54,24 @@ function readStream(doc: PDFDocument, obj: unknown): string | null {
 
 const lookupDict = (doc: PDFDocument, o: unknown): PDFDict | undefined => { const v = o instanceof PDFRef ? doc.context.lookup(o) : o; return v instanceof PDFDict ? v : undefined; };
 
-/** Reads one page. Image boxes come back in displayed page space (top-left origin, y down, points). */
+/** The short filter names an inline picture may use, by their full names. */
+const INLINE_FILTERS: Record<string, string> = { AHx: 'ASCIIHexDecode', A85: 'ASCII85Decode', LZW: 'LZWDecode', Fl: 'FlateDecode', RL: 'RunLengthDecode', CCF: 'CCITTFaxDecode', DCT: 'DCTDecode' };
+
+/** Reads one page. Image boxes come back in displayed page space (top-left origin, y down, points). Inline pictures
+ *  are listed too, with no ref. */
 export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
   const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0, thinStrokes: 0 };
   const toDisplay = inv(displayMatrix(page));
   const { width: W, height: H } = page.getSize(), rot = page.getRotation().angle % 180 !== 0;
   const DW = rot ? H : W, DH = rot ? W : H;
   const resources = page.node.Resources();
+  /** A picture drawn into the unit square under the matrix: its box on the displayed page, or off the page. */
+  const placed = (im: Omit<PlacedImage, 'x' | 'y' | 'w' | 'h'>, ctm: M) => {
+    const full = mul(ctm, toDisplay);
+    const pts = [apply(full, 0, 0), apply(full, 1, 0), apply(full, 0, 1), apply(full, 1, 1)];
+    const x1 = Math.min(...pts.map(p => p.x)), x2 = Math.max(...pts.map(p => p.x)), y1 = Math.min(...pts.map(p => p.y)), y2 = Math.max(...pts.map(p => p.y));
+    if (x2 < 0 || y2 < 0 || x1 > DW || y1 > DH) out.offPage++; else out.images.push({ ...im, x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+  };
   const run = (src: string, res: PDFDict | undefined, ctm0: M, depth: number) => {
     let ctm = ctm0;
     const stack: { ctm: M; tr: number; white: boolean; lw: number }[] = [];
@@ -88,6 +99,15 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
       else if (op === 'sc' || op === 'scn') white = a.length === 4 ? a.every(v => v === 0) : (a.length === 1 || a.length === 3) && a.every(v => v >= 0.97);
       else if (op === 'cs') white = false;
       else if (op === 'Tj' || op === 'TJ' || op === "'" || op === '"') { out.textOps++; if (tr === 3 || tr === 7) out.invisibleText++; else if (white) out.whiteText++; }
+      else if (op === 'BI' && tk.at !== undefined && tk.end !== undefined) {
+        // an inline picture (BI <dictionary> ID <data> EI), common in scans and printer output: placed like an image
+        // XObject, with its size and filter from the dictionary's short or long keys
+        const head = src.slice(tk.at + 2, tk.end).split(/\sID[\s]/)[0];
+        const num = (re: RegExp) => Number(re.exec(head)?.[1] ?? 0);
+        const fm = /\/(?:F|Filter)\s*(\[[^\]]*\]|\/[\w.]+)/.exec(head)?.[1] ?? '';
+        const f = [...fm.matchAll(/\/([\w.]+)/g)].pop()?.[1] ?? '';
+        placed({ name: 'inline', ref: null, filter: INLINE_FILTERS[f] ?? f, pxW: num(/\/(?:W|Width)\s+(\d+)/), pxH: num(/\/(?:H|Height)\s+(\d+)/) }, ctm);
+      }
       else if (op === 'Do' && lastName) {
         const xo = lookupDict(doc, lookupDict(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(lastName)));
         const ref = lookupDict(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(lastName));
@@ -95,12 +115,8 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
         const dict = stream instanceof PDFStream ? stream.dict : xo;
         const sub = dict?.get(PDFName.of('Subtype'))?.toString();
         if (sub === '/Image') {
-          const full = mul(ctm, toDisplay);
-          const pts = [apply(full, 0, 0), apply(full, 1, 0), apply(full, 0, 1), apply(full, 1, 1)];
-          const x1 = Math.min(...pts.map(p => p.x)), x2 = Math.max(...pts.map(p => p.x)), y1 = Math.min(...pts.map(p => p.y)), y2 = Math.max(...pts.map(p => p.y));
           const f = dict!.get(PDFName.of('Filter'));
-          const box = { name: lastName, ref: ref instanceof PDFRef ? ref : null, x: x1, y: y1, w: x2 - x1, h: y2 - y1, filter: (f instanceof PDFArray ? f.get(f.size() - 1) : f)?.toString().slice(1) ?? '', pxW: (dict!.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber() ?? 0, pxH: (dict!.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber() ?? 0 };
-          if (x2 < 0 || y2 < 0 || x1 > DW || y1 > DH) out.offPage++; else out.images.push(box);
+          placed({ name: lastName, ref: ref instanceof PDFRef ? ref : null, filter: (f instanceof PDFArray ? f.get(f.size() - 1) : f)?.toString().slice(1) ?? '', pxW: (dict!.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber() ?? 0, pxH: (dict!.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber() ?? 0 }, ctm);
         } else if (sub === '/Form' && depth < 4 && stream) {
           out.forms++;
           const mtx = (dict!.get(PDFName.of('Matrix')) as PDFArray | undefined)?.asArray().map(x => (x as PDFNumber).asNumber()) as M | undefined;
