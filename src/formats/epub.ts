@@ -4,6 +4,8 @@ import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from './zip';
 
 const MAX_TEXT = 3_000_000;
+/** A self-closed element that HTML does not know as empty (<title/>, <script src="x.js"/>, <a id="p1"/>). */
+const SELF_CLOSED = /<(?!(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)[\s/>])([A-Za-z][\w:.-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/>/g;
 
 export function epubToHtml(bytes: Uint8Array): { title: string; html: string; chapters: number; cut: boolean; missing: number } {
   const z = safeUnzip(bytes);
@@ -25,14 +27,16 @@ export function epubToHtml(bytes: Uint8Array): { title: string; html: string; ch
     for (let before = ''; before !== path;) { before = path; path = path.replace(/[^/]+\/\.\.\//, ''); }
     const src = text(path);
     if (!src) { missing++; continue; }
-    const doc = new DOMParser().parseFromString(src, 'text/html');
+    // chapters are XHTML, where <title/> and <script src="x.js"/> are closed; the HTML parser would read them as
+    // opened and swallow the rest of the chapter, so they are written as pairs first
+    const doc = new DOMParser().parseFromString(src.replace(SELF_CLOSED, '<$1$2></$1>'), 'text/html');
     // a picture drawn inside an SVG (as covers often are) is named like any other picture, before the SVG goes
     doc.querySelectorAll('svg').forEach(e => { if (e.querySelector('image')) e.replaceWith(doc.createTextNode('[picture]')); });
     doc.querySelectorAll('script, style, nav[epub\\:type="toc"], svg').forEach(e => e.remove());
     doc.querySelectorAll('img, image').forEach(e => e.replaceWith(doc.createTextNode(e.getAttribute('alt') ? `[picture: ${e.getAttribute('alt')}]` : '[picture]')));
     const body = doc.body?.innerHTML ?? '';
-    // a chapter with nothing to show is still one of the book's chapters: counted, so the count matches the book
-    if (!body.trim()) { chapters++; continue; }
+    // a chapter with nothing to show is not counted as opened
+    if (!body.trim()) continue;
     if (total + body.length > MAX_TEXT) { cut = true; break; }
     total += body.length; chapters++;
     parts.push(body);
