@@ -129,9 +129,13 @@ export async function run(ctx: ToolContext) {
     const doc = await PDFDocument.create();
     for (const f of files) { const src = await PDFDocument.load(f.bytes); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
     if (v.out === 'print') {
+      // opened as a tab first, so closing Print Studio without printing does not lose what was made
+      const all = await doc.save(), stem = ctx.controller.get(id).name.replace(/\.pdf$/i, '');
+      await ctx.openAsNew(`${stem} (all rows).pdf`, all);
+      if (document.querySelector('.printdlg')) { ctx.toast(`Made one PDF with ${files.length} filled copies; it opened as a new tab. Print Studio is already open: close it, then print the new tab.`, 'bad'); return; }
       const { printBytes } = await import('../../app/print');
-      ctx.toast(`Made ${files.length} filled copies. Choose how to print them; for labels, pick Labels and cards, then One page a label.`);
-      await printBytes(`${ctx.controller.get(id).name.replace(/\.pdf$/i, '')} (${files.length} rows)`, await doc.save());
+      ctx.toast(`Made ${files.length} filled copies (also open as a new tab). Choose how to print them; for labels, pick Labels and cards, then One page a label.`);
+      await printBytes(`${stem} (${files.length} rows)`, all);
       return;
     }
     await ctx.openAsNew(`${ctx.controller.get(id).name.replace(/\.pdf$/i, '')} (all rows).pdf`, await doc.save());

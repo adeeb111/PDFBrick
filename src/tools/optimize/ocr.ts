@@ -50,18 +50,17 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
   const found: Words = new Map();
-  const key = `ocr-${Math.random().toString(36).slice(2)}`;
   // one canvas for every page
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : (null as unknown as HTMLCanvasElement);
   try {
-    await renderer.sync(key, 0, bytes);
+    // the file is opened once: its text is read from the same open document as its pixels
     await renderer.withDoc(bytes, async (e, doc) => {
       const list = pages ?? doc.pages.map((_, i) => i);
       for (const [k, i] of list.entries()) {
         if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
         // a page with real text already is skipped (an OCR layer on top would double it); a scan carrying only a page
         // number or a running head (a few words) is read
-        if (skip && (await renderer.pageText(key, i)).replace(/\s+/g, '').length > 80) continue;
+        if (skip && (await e.extractText(doc, [i]).toPromise()).replace(/\s+/g, '').length > 80) continue;
         progress?.(i, k, list.length);
         // 300 dpi, but a very large page (a poster) is read at most 12 megapixels, not hundreds
         const sz = doc.pages[i].size, scale = Math.min(300 / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
@@ -87,6 +86,6 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         found.set(i, words);
       }
     });
-  } finally { await worker.terminate(); await renderer.close(key); }
+  } finally { await worker.terminate(); }
   return found;
 }

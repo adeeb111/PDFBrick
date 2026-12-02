@@ -31,4 +31,13 @@ describe('scanPage image boxes', () => {
   it('rotated 90: PDF bottom-left shows at the top-left, axes swapped', async () => {
     expect(await one(90)).toMatchObject({ x: 0, y: 0, w: 10, h: 20 });
   });
+  it('rotated 180: PDF bottom-left shows at the top-right', async () => {
+    expect(await one(180)).toMatchObject({ x: 180, y: 0, w: 20, h: 10 });
+  });
+  it('rotated 270: PDF bottom-left shows at the bottom-right', async () => {
+    expect(await one(270)).toMatchObject({ x: 90, y: 180, w: 10, h: 20 });
+  });
+  it('rotated 90 with an offset MediaBox', async () => {
+    expect(await one(90, [50, 30, 200, 100])).toMatchObject({ x: 0, y: 0, w: 10, h: 20 });
+  });
 });

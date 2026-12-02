@@ -43,7 +43,11 @@ export function offlineHtml(bytes: Uint8Array): Uint8Array {
       if (n.startsWith('on')) { el.removeAttribute(a.name); continue; }
       if (n === 'style') { el.setAttribute('style', css(v)); continue; }
       if (n === 'href' && el.tagName === 'A') { if (!/^\s*(https?:|mailto:|#)/i.test(v)) el.removeAttribute(a.name); continue; }
-      if (['src', 'srcset', 'href', 'background', 'poster', 'data', 'xlink:href', 'action', 'formaction', 'lowsrc', 'dynsrc', 'longdesc', 'cite'].includes(n) && !inside(v)) {
+      // a srcset is a list of pictures: every one must be inside the page, not only the first (a data: picture
+      // first and a web address after it would still be fetched). An unusual comma inside a data: picture only
+      // makes it look remote, so the list is dropped: the safe side.
+      if (n === 'srcset' || n === 'imagesrcset') { if (!v.split(/,\s+/).every(inside)) el.removeAttribute(a.name); continue; }
+      if (['src', 'href', 'background', 'poster', 'data', 'xlink:href', 'action', 'formaction', 'lowsrc', 'dynsrc', 'longdesc', 'cite'].includes(n) && !inside(v)) {
         if (el.tagName === 'IMG' && n === 'src') el.replaceWith(doc.createTextNode(el.getAttribute('alt') ?? ''));
         else el.removeAttribute(a.name);
       }

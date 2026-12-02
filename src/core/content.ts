@@ -3,6 +3,7 @@
 // PDF Detective (hidden or off-page content).
 import { PDFDocument, PDFName, PDFDict, PDFRef, PDFArray, PDFRawStream, PDFStream, PDFNumber, decodePDFRawStream, type PDFPage } from 'pdf-lib';
 import { displayMatrix } from '../draw/pdf';
+import { collectGarbage } from './gc';
 
 export type M = [number, number, number, number, number, number];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
@@ -38,10 +39,16 @@ function* tokens(s: string): Generator<Tok> {
 }
 
 function streamText(doc: PDFDocument, obj: unknown): string {
+  return readStream(doc, obj) ?? '';
+}
+
+/** The decoded text of a content stream (or of several), or null when any part cannot be decoded (a filter pdf-lib
+ *  does not know): a writer must then leave the stream as it is, not replace it with what little it could read. */
+function readStream(doc: PDFDocument, obj: unknown): string | null {
   const o = obj instanceof PDFRef ? doc.context.lookup(obj) : obj;
-  if (o instanceof PDFArray) return o.asArray().map(x => streamText(doc, x)).join('\n');
-  if (o instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()); } catch { return ''; } }
-  if (o instanceof PDFStream) { try { return new TextDecoder('latin1').decode((o as unknown as { getContents(): Uint8Array }).getContents()); } catch { return ''; } }
+  if (o instanceof PDFArray) { const parts = o.asArray().map(x => readStream(doc, x)); return parts.some(p => p === null) ? null : parts.join('\n'); }
+  if (o instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()); } catch { return null; } }
+  if (o instanceof PDFStream) { try { return new TextDecoder('latin1').decode((o as unknown as { getContents(): Uint8Array }).getContents()); } catch { return null; } }
   return '';
 }
 
@@ -59,13 +66,15 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
     const stack: { ctm: M; tr: number; white: boolean; lw: number }[] = [];
     let tr = 0, white = false, lw = 1;
     const nums: number[] = [];
-    let lastName = '';
+    let name = '';
     for (const tk of tokens(src)) {
       if (tk.t === 'num') { nums.push(tk.v); continue; }
-      if (tk.t === 'name') { lastName = tk.v; continue; }
+      if (tk.t === 'name') { name = tk.v; continue; }
       if (tk.t === 'other') { continue; }
       out.ops++;
-      const op = tk.v, a = nums.splice(0);
+      // an operator takes the operands before it: a name is used once, so a bare Do later does not reuse it
+      const op = tk.v, a = nums.splice(0), lastName = name;
+      name = '';
       if (op === 'q') stack.push({ ctm, tr, white, lw });
       else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, tr, white, lw } = s); }
       else if (op === 'w' && a.length) lw = a[a.length - 1];
@@ -120,18 +129,31 @@ export function withoutTextBlocks(src: string): string {
 export async function stripText(bytes: Uint8Array): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
+  // a page colour's fills are listed in the catalog by reference: they stay as their own streams, first, so the
+  // listing still matches the page (changing or removing the colour later finds them)
+  const colour = doc.catalog.lookup(PDFName.of('PDFBrickPageColor'));
+  const fills = new Set(colour instanceof PDFArray ? colour.asArray().map(String) : []);
   for (const page of doc.getPages()) {
-    const src = streamText(doc, page.node.get(PDFName.of('Contents')));
-    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(enc(withoutTextBlocks(src)))));
+    const now = page.node.get(PDFName.of('Contents'));
+    const list = now instanceof PDFArray ? now.asArray() : now ? [now] : [];
+    const own = list.filter(r => !fills.has(String(r)));
+    // a stream that cannot be decoded is left whole: its words stay, but its pictures and lines are not wiped
+    const src = readStream(doc, doc.context.obj(own));
+    if (src === null) continue;
+    page.node.set(PDFName.of('Contents'), doc.context.obj([...list.filter(r => fills.has(String(r))), doc.context.register(doc.context.flateStream(enc(withoutTextBlocks(src))))]));
   }
   for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
     if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype'))?.toString() === '/Form') {
+      const text = readStream(doc, obj);
+      if (text === null) continue;
       const nd = obj.dict.clone(doc.context);
       nd.delete(PDFName.of('Filter')); nd.delete(PDFName.of('DecodeParms')); nd.delete(PDFName.of('Length'));
-      const fs = doc.context.flateStream(enc(withoutTextBlocks(streamText(doc, obj))), {});
+      const fs = doc.context.flateStream(enc(withoutTextBlocks(text)), {});
       for (const [k, v] of nd.entries()) fs.dict.set(k, v);
       doc.context.assign(ref, fs);
     }
   }
+  // the replaced streams still hold the words: they are dropped, so the copy does not carry the text it took out
+  collectGarbage(doc);
   return doc.save();
 }

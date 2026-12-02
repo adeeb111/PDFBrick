@@ -20,9 +20,12 @@ const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\
 export function parseMermaid(src: string): MGraph {
   // statements end at a line break, or a ; outside quotes and brackets ("A; B" in a label stays one label)
   const lines: string[] = [];
-  for (const row of src.replace(/%%.*$/gm, '').split(/\r?\n/)) {
+  // a %% comment runs to the end of the line, but not inside quotes ("100%% sure" is a label)
+  for (const row of src.split(/\r?\n/)) {
     let cur = '', q = false, depth = 0;
-    for (const ch of row) {
+    for (let i = 0; i < row.length; i++) {
+      const ch = row[i];
+      if (!q && ch === '%' && row[i + 1] === '%') break;
       if (ch === '"') q = !q;
       else if (!q && '([{'.includes(ch)) depth++;
       else if (!q && ')]}'.includes(ch)) depth = Math.max(0, depth - 1);

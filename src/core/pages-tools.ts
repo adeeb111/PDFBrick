@@ -1,10 +1,11 @@
 // The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
 // filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
-import { PDFDocument, PDFName, PDFArray, PDFNull, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFNull, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
+import { opacityOf } from './pages-more';
 
 const load = (b: Uint8Array) => PDFDocument.load(b, { updateMetadata: false });
 const hex = (c: string) => { const n = parseInt(c.replace('#', ''), 16) || 0; return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
@@ -31,14 +32,22 @@ export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
   });
 }
 
+/** How many signature fields the form has: they are signed, not filled in, so formFields leaves them out. */
+export async function signatureFields(bytes: Uint8Array): Promise<number> {
+  try { return (await load(bytes)).getForm().getFields().filter(f => f instanceof PDFSignature).length; } catch { return 0; }
+}
+
 /** Writes the answers into the form. Text that the form's own font cannot show is drawn with the app's fonts instead
  *  of failing (names in Bengali or Arabic on an English form). Returns how many fields changed. */
-/** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). */
-export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[] }> {
+/** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). `unknown` lists the
+ *  answers whose name is no field in this form (a misspelt name), so a caller can tell them from filled ones. */
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[] }> {
   const doc = await load(bytes), form = doc.getForm();
   let changed = 0;
   // answers a field cannot take (not one of its choices, longer than it allows) are listed, and the rest still saved
   const skipped: string[] = [];
+  const names = new Set(form.getFields().map(f => f.getName()));
+  const unknown = Object.keys(values).filter(n => !names.has(n));
   for (const f of form.getFields()) {
     const name = f.getName(), v = values[name];
     if (v === undefined || (f.isReadOnly() && !locked.includes(name))) continue;
@@ -53,11 +62,12 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
       else if (f instanceof PDFRadioGroup) {
         if (v && !f.getOptions().includes(v)) skipped.push(name);
         else if (v && f.getSelected() !== v) { f.select(v); changed++; }
+        else if (!v && f.getSelected()) { f.clear(); changed++; }
       }
     } catch { skipped.push(name); }
   }
   try { form.updateFieldAppearances(); } catch { /* a non-Latin answer: the viewer draws it from the value */ form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true)); }
-  return { bytes: await doc.save(), changed, skipped };
+  return { bytes: await doc.save(), changed, skipped, unknown };
 }
 
 export type NewField = { page: number; x: number; y: number; w: number; h: number; kind: 'text' | 'check'; name?: string };
@@ -94,7 +104,7 @@ export function findBlanks(runs: { text: string; x: number; y: number; w: number
   const out: NewField[] = [];
   for (const r of runs) {
     const total = widthOf(r.text) || 1, k = r.w / total;
-    for (const m of r.text.matchAll(/_{4,}|☐|□|\[ \]/g)) {
+    for (const m of r.text.matchAll(/_{3,}|☐|□|\[ \]/g)) {
       const x = r.x + widthOf(r.text.slice(0, m.index)) * k, w = widthOf(m[0]) * k;
       if (m[0].startsWith('_')) out.push({ page, kind: 'text', x, y: r.y - 2, w, h: r.h + 2 });
       else { const s = Math.max(8, Math.min(r.h, 14)); out.push({ page, kind: 'check', x, y: r.y + (r.h - s) / 2, w: s, h: s }); }
@@ -109,16 +119,20 @@ export const STAMPS: Record<string, string> = { Approved: '#1E8E5A', Paid: '#1E8
 /** A rubber stamp: the word in a rounded frame, an optional date and name under it, at a corner or the centre. */
 export async function stamp(bytes: Uint8Array, opt: { word: string; color: string; pages: number[]; spot: 'tr' | 'tl' | 'br' | 'bl' | 'c'; sub?: string; size?: number; opacity?: number }): Promise<Uint8Array> {
   const doc = await load(bytes), st = new Stamper(doc), size = opt.size ?? 22;
-  for (const i of [...new Set(opt.pages)]) {
+  if (!opt.word.trim()) throw new OperationError('Type the word to stamp.');
+  if (!(Number.isFinite(size) && size >= 4 && size <= 400)) throw new OperationError('The stamp size must be from 4 to 400 points.');
+  opt = { ...opt, opacity: opacityOf(opt.opacity ?? 0.9) };
+  const pages = [...new Set(opt.pages)].filter(i => Number.isInteger(i) && i >= 0 && i < doc.getPageCount());
+  if (!pages.length) throw new OperationError('None of those pages are in this file.');
+  for (const i of pages) {
     const page = doc.getPage(i), { w, h } = Stamper.size(page);
     // wide letters (Chinese, Japanese, Korean) take a whole em each, Latin ones about two thirds
     const em = [...opt.word].reduce((a, ch) => a + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(ch) ? 1 : 0.68), 0);
     const bw = Math.max(size * 4.2, em * size + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = 30;
     const x = opt.spot === 'c' ? (w - bw) / 2 : opt.spot.endsWith('l') ? m : w - bw - m;
     const y = opt.spot === 'c' ? (h - bh) / 2 : opt.spot.startsWith('t') ? m : h - bh - m;
-    const r = page.getRotation().angle % 360 === 0 ? toPdf(page, x, y, bw, bh) : null;
-    // the frame (on turned pages only the words are stamped, so nothing lands crooked)
-    if (r) page.drawRectangle({ ...r, borderColor: hex(opt.color), borderWidth: 2.2, opacity: 0, borderOpacity: opt.opacity ?? 0.9 });
+    // the frame, turned back into PDF space: on a turned page it is the same box with its sides swapped
+    page.drawRectangle({ ...toPdf(page, x, y, bw, bh), borderColor: hex(opt.color), borderWidth: 2.2, opacity: 0, borderOpacity: opt.opacity });
     await st.draw(page, [
       { s: opt.word.toUpperCase(), x: x + bw / 2, y: y + size * 0.95, size, color: opt.color, anchor: 'middle', bold: true, opacity: opt.opacity ?? 0.9 },
       ...(opt.sub ? [{ s: opt.sub, x: x + bw / 2, y: y + size * 1.85, size: size * 0.42, color: opt.color, anchor: 'middle' as const, opacity: opt.opacity ?? 0.9 }] : []),
@@ -162,7 +176,8 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
     // links stay links; a form field that could not be flattened stays a field (its form still points at it)
     if (!(a instanceof PDFDict) || sub === '/Link' || sub === '/Popup' || sub === '/Widget') { keep.push(ref); continue; }
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
-    if (flags & 2) continue;                                       /* hidden: not shown, so not drawn */
+    /* hidden: not shown, so not drawn, but kept as it was (a reading copy must not lose it) */
+    if (flags & 2) { keep.push(ref); continue; }
     const ap = a.lookup(PDFName.of('AP')), n0 = ap instanceof PDFDict ? ap.get(PDFName.of('N')) : undefined;
     let nRef = n0, n = n0 ? doc.context.lookup(n0) : undefined;
     if (n instanceof PDFDict && !(n instanceof PDFStream)) { const as = a.get(PDFName.of('AS')); nRef = as instanceof PDFName ? n.get(as) : undefined; n = nRef ? doc.context.lookup(nRef) : undefined; }
@@ -174,7 +189,7 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
     const M = [0, 1, 2, 3, 4, 5].map(i => num(m, i, [1, 0, 0, 1, 0, 0][i]));
     const corners = [[num(bb, 0, 0), num(bb, 1, 0)], [num(bb, 2, 1), num(bb, 1, 0)], [num(bb, 0, 0), num(bb, 3, 1)], [num(bb, 2, 1), num(bb, 3, 1)]].map(([x, y]) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]]);
     const bx0 = Math.min(...corners.map(c => c[0])), by0 = Math.min(...corners.map(c => c[1])), bx1 = Math.max(...corners.map(c => c[0])), by1 = Math.max(...corners.map(c => c[1]));
-    if (!(bx1 > bx0 && by1 > by0)) continue;
+    if (!(bx1 > bx0 && by1 > by0)) { keep.push(ref); continue; }
     const sx = (rx1 - rx0) / (bx1 - bx0), sy = (ry1 - ry0) / (by1 - by0), f = (v: number) => (Number.isFinite(v) ? +v.toFixed(4) : 0);
     const name = page.node.newXObject('Annot', nRef);
     ops.push(`q ${f(sx)} 0 0 ${f(sy)} ${f(rx0 - bx0 * sx)} ${f(ry0 - by0 * sy)} cm ${name.toString()} Do Q`);
@@ -193,6 +208,8 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
 export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; w: number; h: number } | null)[], margin = 12): Promise<{ bytes: Uint8Array; cropped: number }> {
   const doc = await load(bytes);
   if (boxes.length !== doc.getPageCount()) throw new OperationError('The crop boxes do not match the pages of this file; open it again and retry.');
+  // a margin below 0 would cut into the ink it is meant to keep
+  if (!Number.isFinite(margin) || margin < 0) throw new OperationError('The margin must be 0 or more.');
   let cropped = 0;
   doc.getPages().forEach((page, i) => {
     // the box is in the page as shown, turned pages included; toPdf turns it back

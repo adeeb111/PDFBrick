@@ -193,7 +193,8 @@ export function cpPlan(px, W, H, words, budget){
   ws.sort((p, q2) => p.cy - q2.cy || p.x - q2.x);
   const rows = [];
   ws.forEach(w => { const r = rows.find(r2 => Math.abs(r2.cy - w.cy) < Math.max(r2.h, w.h) * .5 && w.x - (r2.x + r2.w) < r2.h * 1.6 && w.x - (r2.x + r2.w) > -r2.h);
-    if (r) { r.text += " " + w.text; const x1 = Math.max(r.x + r.w, w.x + w.w); r.y = Math.min(r.y, w.y); r.h = Math.max(r.h, w.h); r.w = x1 - r.x; }
+    // the row grows to hold the word, and its centre moves with it, so the next word is tested against the whole row
+    if (r) { r.text += " " + w.text; const x1 = Math.max(r.x + r.w, w.x + w.w), y1 = Math.max(r.y + r.h, w.y + w.h); r.y = Math.min(r.y, w.y); r.h = y1 - r.y; r.w = x1 - r.x; r.cy = r.y + r.h / 2; }
     else rows.push({x: w.x, y: w.y, w: w.w, h: w.h, cy: w.cy, text: w.text}); });
   const texts = [];
   rows.forEach(r => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2;

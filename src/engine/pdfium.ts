@@ -14,12 +14,23 @@ export interface Loaded { revId: number; doc: PdfDocumentObject }
 
 /** Page pictures kept ready (about the pages near the view at two or three zoom levels). */
 const MAX_PICTURES = 240;
+/** And at most this many bytes of them: at high zoom one picture is many megabytes, so a count alone is no limit. */
+const MAX_PICTURE_BYTES = 192 * 1024 * 1024;
+/** How long closing a document waits for engine calls still running on it before closing it anyway. */
+const RETIRE_WAIT_MS = 15_000;
+/** How long a picture's address stays valid after it is let go: an image that was just handed it may still be
+ *  loading, and revoking the address at once would leave that page blank. */
+const REVOKE_DELAY_MS = 10_000;
+
+const revokeLater = (url: string) => { setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS); };
 
 export class Renderer {
   private engine: Engine;
   private loaded = new Map<string, Loaded>();
   private pending = new Map<string, Promise<Loaded>>();
   private urls = new Map<string, string>(); /* cache key -> object URL */
+  private sizes = new Map<string, number>(); /* cache key -> picture bytes */
+  private bytes = 0;
   private drawing = new Map<string, Promise<string>>(); /* renders in flight, by cache key */
 
   constructor() {
@@ -42,10 +53,25 @@ export class Renderer {
     return p;
   }
 
-  /** Closes a PDFium document once nothing is reading it. */
+  /** Closes a PDFium document once nothing is reading it, or after a time limit: an engine call that never ends
+   *  (a failed worker) must not keep a closing tab waiting for ever. */
   private async retire(doc: PdfDocumentObject) {
-    for (let set = this.inUse.get(doc); set?.size; set = this.inUse.get(doc)) await Promise.allSettled([...set]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<'late'>(r => { timer = setTimeout(() => r('late'), RETIRE_WAIT_MS); });
+    try {
+      for (let set = this.inUse.get(doc); set?.size; set = this.inUse.get(doc)) {
+        if (await Promise.race([Promise.allSettled([...set]), limit]) === 'late') break;
+      }
+    } finally { clearTimeout(timer); }
+    this.inUse.delete(doc);
     await this.engine.closeDocument(doc).toPromise().catch(() => {});
+  }
+
+  /** The page object for an index, or a clear error for a page that is not there (deleted meanwhile). */
+  private pageAt(doc: PdfDocumentObject, index: number) {
+    const p = Number.isInteger(index) ? doc.pages[index] : undefined;
+    if (!p) throw new Error(`Page ${index + 1} is not in this document`);
+    return p;
   }
 
   /** Loads the given revision, replacing any older one for this document. */
@@ -106,7 +132,7 @@ export class Renderer {
 
   /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). */
   async pixels(e: Engine, doc: PdfDocumentObject, index: number, scale: number) {
-    const img = await e.renderPageRaw(doc, doc.pages[index], { scaleFactor: scale, withAnnotations: true }).toPromise();
+    const img = await e.renderPageRaw(doc, this.pageAt(doc, index), { scaleFactor: scale, withAnnotations: true }).toPromise();
     return img as unknown as { data: Uint8ClampedArray; width: number; height: number };
   }
 
@@ -122,15 +148,17 @@ export class Renderer {
     const going = this.drawing.get(key);
     if (going) return going;
     const p = (async () => {
-      const blob = await this.use(l.doc, this.engine.renderPage(l.doc, l.doc.pages[index], { scaleFactor: scale, withAnnotations: true }).toPromise());
+      const blob = await this.use(l.doc, this.engine.renderPage(l.doc, this.pageAt(l.doc, index), { scaleFactor: scale, withAnnotations: true }).toPromise());
       const url = URL.createObjectURL(blob);
       // a newer revision may have replaced this one while it drew; only the current one is cached
       if (this.loaded.get(docId) === l) {
         this.urls.set(key, url);
-        // a bounded cache: zooming in and out no longer keeps every size of every page forever. An image already on
-        // screen keeps showing after its address is let go.
-        while (this.urls.size > MAX_PICTURES) { const [k, u] = this.urls.entries().next().value as [string, string]; this.urls.delete(k); URL.revokeObjectURL(u); }
-      }
+        this.sizes.set(key, blob.size);
+        this.bytes += blob.size;
+        // a bounded cache, by count and by bytes: zooming in and out no longer keeps every size of every page forever.
+        // An image already on screen keeps showing after its address is let go. The newest picture always stays.
+        while (this.urls.size > 1 && (this.urls.size > MAX_PICTURES || this.bytes > MAX_PICTURE_BYTES)) this.forget(this.urls.keys().next().value as string);
+      } else revokeLater(url); /* not cached, so let go once its image has had time to load */
       return url;
     })();
     this.drawing.set(key, p);
@@ -151,6 +179,7 @@ export class Renderer {
   async pageText(docId: string, index: number): Promise<string> {
     const l = this.loaded.get(docId);
     if (!l) throw new Error('Document is not loaded'); /* not the same as a page with no text */
+    this.pageAt(l.doc, index);
     return this.use(l.doc, this.engine.extractText(l.doc, [index]).toPromise());
   }
 
@@ -158,15 +187,15 @@ export class Renderer {
   async textRuns(docId: string, index: number) {
     const l = this.loaded.get(docId);
     if (!l) throw new Error('Document is not loaded');
-    const r = await this.use(l.doc, this.engine.getPageTextRuns(l.doc, l.doc.pages[index]).toPromise());
+    const r = await this.use(l.doc, this.engine.getPageTextRuns(l.doc, this.pageAt(l.doc, index)).toPromise());
     return r.runs;
   }
 
   /** Links on one page, in page points: a page in this file to go to, or a web or mail address. */
   async links(docId: string, index: number): Promise<PageLink[]> {
     const l = this.loaded.get(docId);
-    if (!l) return [];
-    const all = await this.use(l.doc, this.engine.getPageAnnotations(l.doc, l.doc.pages[index]).toPromise());
+    if (!l) throw new Error('Document is not loaded'); /* not the same as a page with no links */
+    const all = await this.use(l.doc, this.engine.getPageAnnotations(l.doc, this.pageAt(l.doc, index)).toPromise());
     return (all.filter(a => a.type === PdfAnnotationSubtype.LINK) as PdfLinkAnnoObject[]).flatMap((a): PageLink[] => {
       const t = a.target, r = a.rect;
       const at = { x: r.origin.x, y: r.origin.y, w: r.size.width, h: r.size.height };
@@ -178,7 +207,18 @@ export class Renderer {
     });
   }
 
+  /** Takes one picture out of the cache. Its address is let go a little later, not at once: a page that was just
+   *  given it may still be loading it. */
+  private forget(key: string) {
+    const u = this.urls.get(key);
+    if (u === undefined) return;
+    this.urls.delete(key);
+    this.bytes -= this.sizes.get(key) ?? 0;
+    this.sizes.delete(key);
+    revokeLater(u);
+  }
+
   private dropUrls(docId: string) {
-    for (const [k, u] of this.urls) if (k.startsWith(docId + '@')) { URL.revokeObjectURL(u); this.urls.delete(k); }
+    for (const k of [...this.urls.keys()]) if (k.startsWith(docId + '@')) this.forget(k);
   }
 }

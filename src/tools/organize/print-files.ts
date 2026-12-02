@@ -14,6 +14,8 @@ export async function run(ctx: ToolContext) {
   if (!out.getPageCount()) { ctx.toast('None of the files could be read as a PDF.', 'bad'); return; }
   if (skipped.length) ctx.toast(`Left out (could not be read): ${skipped.join(', ')}`, 'bad');
   const name = files.length - skipped.length === 1 ? files.find(f => !skipped.includes(f.name))!.name : `${files.length - skipped.length} files`;
+  // Print Studio takes one job at a time: say so rather than doing nothing
+  if (document.querySelector('.printdlg')) { ctx.toast('Print Studio is already open. Close it, then print these files.', 'bad'); return; }
   const { printBytes } = await import('../../app/print');
   await printBytes(name, await out.save());
 }
