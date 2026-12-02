@@ -4,6 +4,7 @@
 import { esc, toast } from './dom';
 import { state } from './state';
 import { hooks } from './hooks';
+import { t } from '../i18n/i18n';
 
 interface Item { label: string; keys?: string; off?: boolean; run: () => void | Promise<void> }
 let menu: HTMLElement | null = null;
@@ -35,7 +36,7 @@ async function paste(target: HTMLElement | null, plain = false) {
       }
     } else dt.setData('text/plain', await navigator.clipboard.readText());
   } catch {
-    toast('PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.', 'bad');
+    toast(t('PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.'), 'bad');
     return;
   }
   const at = target ?? (document.activeElement as HTMLElement | null) ?? document.body;
@@ -50,41 +51,41 @@ async function paste(target: HTMLElement | null, plain = false) {
 function items(target: HTMLElement): Item[] {
   const ed = editable(target), sel = selectedText();
   const out: Item[] = [];
-  const copy = (label = 'Copy') => out.push({ label, keys: 'Ctrl+C', off: !sel && !drawSelection(target), run: () => { document.execCommand('copy'); } });
+  const copy = (label = t('Copy')) => out.push({ label, keys: 'Ctrl+C', off: !sel && !drawSelection(target), run: () => { document.execCommand('copy'); } });
   if (ed) {
-    out.push({ label: 'Cut', keys: 'Ctrl+X', off: !sel, run: () => { document.execCommand('cut'); } });
+    out.push({ label: t('Cut'), keys: 'Ctrl+X', off: !sel, run: () => { document.execCommand('cut'); } });
     copy();
-    out.push({ label: 'Paste', keys: 'Ctrl+V', run: () => paste(ed) });
-    if (ed.isContentEditable) out.push({ label: 'Paste as plain text', keys: 'Ctrl+Shift+V', run: () => paste(ed, true) });
-    out.push({ label: 'Select all', keys: 'Ctrl+A', run: () => { ed.focus(); document.execCommand('selectAll'); } });
+    out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(ed) });
+    if (ed.isContentEditable) out.push({ label: t('Paste as plain text'), keys: 'Ctrl+Shift+V', run: () => paste(ed, true) });
+    out.push({ label: t('Select all'), keys: 'Ctrl+A', run: () => { ed.focus(); document.execCommand('selectAll'); } });
     return out;
   }
   if (target.closest('.drawstage')) {
     const has = drawSelection(target);
-    out.push({ label: 'Cut', keys: 'Ctrl+X', off: !has, run: () => { document.execCommand('cut'); } });
-    out.push({ label: 'Copy', keys: 'Ctrl+C', off: !has, run: () => { document.execCommand('copy'); } });
-    out.push({ label: 'Paste', keys: 'Ctrl+V', run: () => paste(null) });
-    out.push({ label: 'Delete', keys: 'Delete', off: !has, run: () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); } });
+    out.push({ label: t('Cut'), keys: 'Ctrl+X', off: !has, run: () => { document.execCommand('cut'); } });
+    out.push({ label: t('Copy'), keys: 'Ctrl+C', off: !has, run: () => { document.execCommand('copy'); } });
+    out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(null) });
+    out.push({ label: t('Delete'), keys: 'Delete', off: !has, run: () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); } });
     return out;
   }
   const row = target.closest<HTMLElement>('.pscroll .prow');
   if (row) {
     if (row.getAttribute('aria-selected') !== 'true') row.click();
-    out.push({ label: 'Copy headers', keys: 'Ctrl+C', run: () => { document.querySelector<HTMLElement>('[data-copy]')?.click(); } });
-    out.push({ label: 'Add to document', run: () => { document.querySelector<HTMLElement>('[data-doc]')?.click(); } });
+    out.push({ label: t('Copy headers'), keys: 'Ctrl+C', run: () => { document.querySelector<HTMLElement>('[data-copy]')?.click(); } });
+    out.push({ label: t('Add to document'), run: () => { document.querySelector<HTMLElement>('[data-doc]')?.click(); } });
     return out;
   }
   const page = target.closest<HTMLElement>('.viewer .page');
   if (page) {
     copy();
-    out.push({ label: 'Copy page text', run: () => copyPageText(page) });
-    out.push({ label: 'Select all text on this page', off: !page.querySelector('.tlayer'), run: () => { const l = page.querySelector('.tlayer'); if (l) getSelection()?.selectAllChildren(l); } });
+    out.push({ label: t('Copy page text'), run: () => copyPageText(page) });
+    out.push({ label: t('Select all text on this page'), off: !page.querySelector('.tlayer'), run: () => { const l = page.querySelector('.tlayer'); if (l) getSelection()?.selectAllChildren(l); } });
     return out;
   }
   if (target.closest('.grid')) {
-    out.push({ label: 'Cut', keys: 'Ctrl+X', run: () => { document.execCommand('cut'); } });
-    out.push({ label: 'Copy', keys: 'Ctrl+C', run: () => { document.execCommand('copy'); } });
-    out.push({ label: 'Paste', keys: 'Ctrl+V', run: () => paste(target) });
+    out.push({ label: t('Cut'), keys: 'Ctrl+X', run: () => { document.execCommand('cut'); } });
+    out.push({ label: t('Copy'), keys: 'Ctrl+C', run: () => { document.execCommand('copy'); } });
+    out.push({ label: t('Paste'), keys: 'Ctrl+V', run: () => paste(target) });
     return out;
   }
   if (sel) copy();
@@ -97,10 +98,10 @@ async function copyPageText(page: HTMLElement) {
   const { renderer } = await import('./state');
   const id = state.activeDoc;
   if (!id) return;
-  const t = await renderer.pageText(id, Number(page.dataset.i));
-  if (!t.trim()) { toast('This page has no text. Scanned pages need Make searchable (OCR) first.'); return; }
-  await navigator.clipboard.writeText(t);
-  toast(`Copied the text of page ${Number(page.dataset.i) + 1}.`);
+  const text = await renderer.pageText(id, Number(page.dataset.i));
+  if (!text.trim()) { toast(t('This page has no text. Scanned pages need Make searchable (OCR) first.')); return; }
+  await navigator.clipboard.writeText(text);
+  toast(t('Copied the text of page {n}.', { n: Number(page.dataset.i) + 1 }));
 }
 
 function close() { menu?.remove(); menu = null; }
