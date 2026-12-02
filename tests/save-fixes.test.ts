@@ -125,6 +125,22 @@ describe('crash copies (PT-017, PT-019, PT-033, PT-273, PT-374, PT-378, PT-476, 
     expect(state.recoveryOffer).toEqual([]);
   }, 15000);
 
+  it('a crash copy of the same work is not written again (undone and redone before the copy was due)', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\again.pdf');
+    await controller.apply(id, rotate([0], 90));
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    const first = H.store.get(copyOf(id)!)!.at;
+    controller.undo(id); controller.redo(id);
+    await wait(3300);
+    expect(H.store.get(copyOf(id)!)!.at).toBe(first);
+    /* a real change is copied */
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    expect(H.store.get(copyOf(id)!)!.at).toBeGreaterThan(first);
+  }, 20000);
+
   it('Restore opens only the offered copies, once even when pressed twice', async () => {
     H.store.clear();
     const id = await openAt('C:\\Docs\\live.pdf');
