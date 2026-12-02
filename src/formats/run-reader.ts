@@ -27,7 +27,8 @@ export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, na
       if (e.data.ok) resolve(e.data.out as ReaderOut<K>);
       else reject(e.data.plain ? new RangeError(e.data.message) : new Error(e.data.message));
     };
-    w.onerror = ev => { clearTimeout(stop); w.terminate(); ev.preventDefault(); reject(new RangeError(ev.message || 'the reader stopped')); };
+    // the worker itself failing (it did not load, or it ran out of memory) is not the file's fault, and is said so
+    w.onerror = ev => { clearTimeout(stop); w.terminate(); ev.preventDefault(); reject(new Error(`PDFBrick's file reader stopped before it could read the file${ev.message ? ` (${ev.message})` : ''}. Try again; if it keeps happening, restart PDFBrick`)); };
     // a copy goes to the worker: the page keeps its own bytes (for the passport and the picture previews)
     // (the copy is handed over, not cloned again)
     const copy = bytes.slice();

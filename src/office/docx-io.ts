@@ -72,10 +72,13 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       const el = n as HTMLElement;
       if (el.tagName === 'BR') { out += '<w:r><w:br/></w:r>'; continue; }
       if (el.tagName === 'IMG') { out += image(el as HTMLImageElement); continue; }
-      // a web or mail link stays a link in Word (styled as Word shows links)
-      if (el.tagName === 'A' && /^(https?:|mailto:)/i.test(el.getAttribute('href') ?? '')) {
-        const rid = `rIdLink${links.length + 1}`; links.push({ rid, url: el.getAttribute('href')! });
-        out += `<w:hyperlink r:id="${rid}">${runs(el, { ...styleOf(el, r), color: r.color ?? '0563C1', u: true })}</w:hyperlink>`; continue;
+      // a link stays a link in Word (styled as Word shows links): #name goes to a place in the document, anything
+      // else (a web page, a mail address, a file next to the document) is an outside link; script links are dropped
+      const href = el.tagName === 'A' ? (el.getAttribute('href') ?? '').trim() : '';
+      if (href && !/^(javascript|vbscript|data):/i.test(href)) {
+        const look = runs(el, { ...styleOf(el, r), color: r.color ?? '0563C1', u: true });
+        if (href.startsWith('#')) { if (href.length > 1) { out += `<w:hyperlink w:anchor="${x(href.slice(1))}">${look}</w:hyperlink>`; continue; } }
+        else { const rid = `rIdLink${links.length + 1}`; links.push({ rid, url: href }); out += `<w:hyperlink r:id="${rid}">${look}</w:hyperlink>`; continue; }
       }
       if (/^(P|H1|H2|H3|DIV|UL|OL|TABLE|BLOCKQUOTE|PRE)$/.test(el.tagName)) continue; /* blocks inside inline content are handled by the caller */
       out += runs(el, styleOf(el, r));
@@ -96,7 +99,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const st = el.style, s = el.dataset.style ? HEAD[el.dataset.style] : el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '';
     const jc = { center: 'center', right: 'right', justify: 'both' }[st.textAlign as string];
     const sp = [st.marginTop && `w:before="${TW(px(st.marginTop) || 0)}"`, st.marginBottom && `w:after="${TW(px(st.marginBottom) || 0)}"`, st.lineHeight && !Number.isNaN(Number(st.lineHeight)) && `w:line="${Math.round(Number(st.lineHeight) * 240)}" w:lineRule="auto"`].filter(Boolean).join(' ');
-    const ind = st.marginLeft && px(st.marginLeft) ? `<w:ind w:left="${TW(px(st.marginLeft))}"/>` : '';
+    // a left indent and a first-line indent (or a hanging one, written as a negative text-indent)
+    const left = st.marginLeft ? px(st.marginLeft) || 0 : 0, first = st.textIndent ? px(st.textIndent) || 0 : 0;
+    const ind = left || first ? `<w:ind${left ? ` w:left="${TW(left)}"` : ''}${first > 0 ? ` w:firstLine="${TW(first)}"` : first < 0 ? ` w:hanging="${TW(-first)}"` : ''}/>` : '';
     return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break ? '<w:pageBreakBefore/>' : ''}${extra}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}</w:pPr>`;
   };
   const blocks = (parent: Element, level = 0, list?: { num: number }): string => {
@@ -320,5 +325,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const sect = body ? kid(body, 'sectPr') : null;
   const pg = kid(sect, 'pgSz'), mar = kid(sect, 'pgMar');
   const w = pg ? Number(attr(pg, 'w')) / 20 : 595.28, h = pg ? Number(attr(pg, 'h')) / 20 : 841.89, margin = mar ? Math.round(Number(attr(mar, 'left') ?? 1440) / 20) : 72;
-  return { html: sanitizeHtml(body ? bodyHtml(body) : '', true), page: { w, h, margin: Math.max(18, Math.min(144, margin)) } };
+  // wide margins are kept as they are, up to a third of the page on each side (2.5 inches stays 2.5 inches)
+  const most = Number.isFinite(w) && Number.isFinite(h) ? Math.min(w, h) / 3 : 144;
+  return { html: sanitizeHtml(body ? bodyHtml(body) : '', true), page: { w, h, margin: Math.max(18, Math.min(most, margin)) } };
 }

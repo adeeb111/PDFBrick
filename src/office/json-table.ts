@@ -10,10 +10,12 @@ const part = (k: string) => (k.includes('.') ? `[${k}]` : k);
 
 /** Flattens one record: { a: { b: 1 }, c: [2, 3] } → { "a.b": "1", "c": "2, 3" }. */
 function flat(v: J, prefix: string, out: Map<string, string>, depth = 0) {
-  // an empty object is still a field (settings: {}), shown as {}
-  if (isObj(v) && depth < 4 && Object.keys(v).length) { for (const [k, x] of Object.entries(v)) flat(x, prefix ? `${prefix}.${part(k)}` : part(k), out, depth + 1); return; }
+  // an empty object is still a field (settings: {}), shown as {}; objects nested up to 8 deep get a column per field
+  if (isObj(v) && depth < 8 && Object.keys(v).length) { for (const [k, x] of Object.entries(v)) flat(x, prefix ? `${prefix}.${part(k)}` : part(k), out, depth + 1); return; }
   if (Array.isArray(v) && v.every(x => !x || typeof x !== 'object')) { out.set(prefix || 'value', v.map(cell).join(', ')); return; }
-  if (Array.isArray(v) && depth < 4 && v.length <= 20) { v.forEach((x, i) => flat(x, `${prefix}.${i}`, out, depth + 1)); return; }
+  // a short list inside a record is spread over columns (items.0.name, items.1.name); a longer one stays whole in one
+  // cell as JSON, rather than making hundreds of columns
+  if (Array.isArray(v) && depth < 8 && v.length <= 20) { v.forEach((x, i) => flat(x, `${prefix}.${i}`, out, depth + 1)); return; }
   out.set(prefix || 'value', cell(v));
 }
 
@@ -44,7 +46,8 @@ export function jsonRows(text: string): string[][] {
   let meta: Map<string, string> | null = null;
   if (isObj(v)) {
     const entries = Object.entries(v), lists = entries.filter(([, x]) => Array.isArray(x) && x.some(isObj));
-    if (lists.length === 1 && entries.length <= 3) {
+    // (however many other fields there are, as long as there are not so many that they are the data themselves)
+    if (lists.length === 1 && entries.length <= 30) {
       const rest = entries.filter(([k]) => k !== lists[0][0]);
       if (rest.length) { meta = new Map(); flat(Object.fromEntries(rest), '', meta); }
       v = lists[0][1];

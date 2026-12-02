@@ -16,6 +16,9 @@ export interface Sheet {
   hidden?: boolean;
   /** frozen rows and columns as Excel had them (freeze shows the first row; these are written back as they were) */
   split?: { rows: number; cols: number };
+  /** what the Excel file it came from held that PDFBrick does not keep (macros, merged cells…): asked about again
+   *  before saving as .xlsx, also after the workbook has been kept in a project and reopened */
+  lost?: string[];
 }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
@@ -23,6 +26,8 @@ export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toStrin
 export const newSheet = (name: string): Sheet => ({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
 export const MAX_SHEETS = 255, MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
+/** The most defined names kept from a workbook (more is said when the file opens). */
+export const MAX_NAMES = 20_000;
 /** What the last read could not carry over exactly (shown to the person after opening). */
 export const readNotes: string[] = [];
 
@@ -133,8 +138,22 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   const shared = each(xml('xl/sharedStrings.xml'), 'si').map(si => (si.kids.some(k => k.name === 't') ? si.kids.filter(k => k.name === 't').map(t => t.text).join('') : textOf(si)));
   // styles: cellXfs → bold/italic/colour/fill/alignment/number format
   const st = xml('xl/styles.xml');
-  const fonts = each(st, 'font').map(f => ({ b: kids(f, 'b').length > 0, i: kids(f, 'i').length > 0, color: kids(f, 'color')[0]?.attrs.rgb?.slice(-6) }));
-  const fills = each(st, 'fill').map(f => each(f, 'fgColor')[0]?.attrs.rgb?.slice(-6));
+  // colours given by the workbook's theme (<color theme="1"/>, the usual case) are looked up in its theme; Excel
+  // numbers them light 1, dark 1, light 2, dark 2, then the accents, though the theme lists dark before light
+  const themePart = each(rels, 'Relationship').find(r => /\/theme$/.test(r.attrs.Type ?? ''))?.attrs.Target ?? 'theme/theme1.xml';
+  const scheme = each(xml(`xl/${themePart.replace(/^\/?xl\//, '')}`), 'clrScheme')[0];
+  const themed = scheme ? ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'].map(n => { const e = kids(scheme, n)[0]?.kids[0]; return (e?.attrs.lastClr ?? e?.attrs.val ?? '').slice(-6); }) : [];
+  const colorOf = (c: El | undefined): string | undefined => {
+    if (!c) return undefined;
+    let hex = c.attrs.rgb?.slice(-6) ?? (c.attrs.theme !== undefined ? themed[Number(c.attrs.theme)] : undefined);
+    if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return undefined;
+    // a tint lightens (above 0) or darkens (below 0) the theme colour
+    const tint = Number(c.attrs.tint ?? 0);
+    if (tint) hex = [0, 2, 4].map(i => { const v = parseInt(hex!.slice(i, i + 2), 16); return Math.round(tint < 0 ? v * (1 + tint) : v + (255 - v) * tint).toString(16).padStart(2, '0'); }).join('');
+    return hex.toUpperCase();
+  };
+  const fonts = each(st, 'font').map(f => ({ b: kids(f, 'b').length > 0, i: kids(f, 'i').length > 0, color: colorOf(kids(f, 'color')[0]) }));
+  const fills = each(st, 'fill').map(f => colorOf(each(f, 'fgColor')[0]));
   const numFmts = new Map(each(st, 'numFmt').map(n => [n.attrs.numFmtId, n.attrs.formatCode ?? '']));
   // the 1904 date system (old Mac workbooks) counts days from 1904-01-01: serial 0 there is serial 1462 here
   const wbPr = each(wb, 'workbookPr')[0]?.attrs.date1904;
@@ -162,34 +181,43 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (sh.attrs.state === 'hidden' || sh.attrs.state === 'veryHidden') s.hidden = true;
     const data = each(d, 'sheetData')[0];
     // shared formulas: the first cell holds the text, the others only its number (si)
+    // (found first, over the whole sheet: a cell that uses one may come before the cell that holds it)
     const masters = new Map<string, { f: string; r: number; c: number }>();
     let lostShared = 0, lostText = 0;
+    for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
+      const fEl = kids(c, 'f')[0], ref = fEl?.attrs.t === 'shared' && fEl.text && fEl.attrs.si !== undefined ? parseRef(c.attrs.r ?? '') : null;
+      if (ref && !masters.has(fEl!.attrs.si!)) masters.set(fEl!.attrs.si!, { f: fEl!.text, r: ref.r, c: ref.c });
+    }
     for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
       const ref = parseRef(c.attrs.r ?? ''); if (!ref) continue;
       const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], v = kids(c, 'v')[0]?.text ?? '';
       let f = fEl?.text;
-      if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined) {
-        if (f) masters.set(fEl.attrs.si, { f, r: ref.r, c: ref.c });
-        else { const m = masters.get(fEl.attrs.si); if (m) f = shiftFormula(m.f, ref.r - m.r, ref.c - m.c); else lostShared++; }
+      if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined && !f) {
+        const m = masters.get(fEl.attrs.si); if (m) f = shiftFormula(m.f, ref.r - m.r, ref.c - m.c); else lostShared++;
       }
       const xs = xfs[Number(c.attrs.s ?? 0)], st: Style = xs ? { ...xs } : {};
       let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' || t === 'str' ? textOf(c) || v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
       // text that looks like a number (00123, 1e3) stays text: it is marked Text, as Excel shows it
       if (!f && (t === 's' || t === 'inlineStr' || t === 'str') && typeof literal(val) !== 'string') st.fmt = 'text';
+      // text that starts with = is kept as text the same way; a formula in a cell formatted as Text still works out,
+      // as it does in Excel
+      if (!f && val.startsWith('=') && t !== 'e') st.fmt = 'text';
+      if (f && st.fmt === 'text') delete st.fmt;
       if (!f && shift1904 && st.fmt === 'date' && typeof literal(val) === 'number') val = String(Number(val) + shift1904);
       if (val !== '') s.cells.set(k, val);
       if (Object.keys(st).length) s.styles.set(k, st);
     }
     if (lostText) readNotes.push(`${s.name}: ${lostText} cell${lostText === 1 ? '' : 's'} pointed at text missing from the file, so ${lostText === 1 ? 'it is' : 'they are'} empty.`);
     if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
-    for (const col of each(d, 'col')) { const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS); if (!Number.isFinite(w) || !(lo >= 1)) continue; for (let i = lo; i <= hi && i - lo < 1000; i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
+    for (const col of each(d, 'col')) { const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS); if (!Number.isFinite(w) || !(lo >= 1)) continue; for (let i = lo; i <= hi; i++) s.colW.set(i - 1, Math.round(w * 7 + 5)); }
     const pane = each(d, 'pane').find(p => p.attrs.state === 'frozen');
     s.freeze = !!pane;
     if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
     return s;
   });
   // defined names: a workbook-wide one goes to every sheet, one for one sheet (localSheetId) to that sheet only
-  const defs = each(wb, 'definedName').filter(n => n.attrs.name && !/^_xlnm\./i.test(n.attrs.name) && n.text.trim()).slice(0, 2000);
+  const allDefs = each(wb, 'definedName').filter(n => n.attrs.name && !/^_xlnm\./i.test(n.attrs.name) && n.text.trim()), defs = allDefs.slice(0, MAX_NAMES);
+  if (allDefs.length > MAX_NAMES) readNotes.push(`The workbook has ${allDefs.length.toLocaleString('en-US')} defined names; the first ${MAX_NAMES.toLocaleString('en-US')} were kept, so formulas using the others show #NAME?.`);
   for (const n of defs) {
     const nm = n.attrs.name!.toUpperCase(), to = n.text.trim().slice(0, 1000), only = n.attrs.localSheetId;
     for (const [i, sh] of out.entries()) if (only === undefined || Number(only) === i) (sh.names ??= {})[nm] = to;
@@ -239,7 +267,8 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       if (!raw && !sid) continue;
       const ref = `${colName(c)}${r + 1}`, sa = sid ? ` s="${sid}"` : '';
       let cell: string;
-      if (raw.startsWith('=')) { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(raw.slice(1))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
+      // text that starts with = in a cell formatted as Text stays text (an imported payee "=Acme" is never a formula)
+      if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(raw.slice(1))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
       else if (typeof lv === 'number') cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
       else if (/^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
       else cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(raw)}</t></is></c>` : `<c r="${ref}"${sa}/>`;
@@ -266,7 +295,8 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     while (names.some(x => x.toLowerCase() === n.toLowerCase())) { const tag = ` (${++k})`; n = base.slice(0, 31 - tag.length) + tag; }
     names.push(n);
   }
-  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && sheets.some(o => !o.hidden) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
+  // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
+  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
@@ -276,7 +306,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.split ? { split: s.split } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -307,12 +337,15 @@ export function bookFromJson(raw: unknown): Sheet[] {
     if (sp && typeof sp === 'object') s.split = { rows: int(sp.rows, 1000), cols: int(sp.cols, 200) };
     if (x?.names && typeof x.names === 'object' && !Array.isArray(x.names)) {
       const nm: Record<string, string> = {};
-      for (const [k, v] of Object.entries(x.names as Record<string, unknown>).slice(0, 2000)) if (/^[A-Z_\\][A-Z0-9_.\\]{0,254}$/i.test(k) && typeof v === 'string') nm[k.toUpperCase()] = v.slice(0, 1000);
+      for (const [k, v] of Object.entries(x.names as Record<string, unknown>).slice(0, MAX_NAMES)) if (/^[A-Z_\\][A-Z0-9_.\\]{0,254}$/i.test(k) && typeof v === 'string') nm[k.toUpperCase()] = v.slice(0, 1000);
       if (Object.keys(nm).length) s.names = nm;
     }
+    if (Array.isArray(x?.lost)) { const l = x.lost.filter((v: unknown): v is string => typeof v === 'string').slice(0, 20).map((v: string) => v.slice(0, 80)); if (l.length) s.lost = l; }
+    // a chart may cover any cells of the sheet (the grid grows past its first 1000 rows and 52 columns)
+    const at = (c: Record<string, unknown>, k: string, max: number) => int((c?.range as Record<string, unknown>)?.[k], max);
     if (Array.isArray(x?.charts)) s.charts = x.charts.slice(0, 50).map((c: Record<string, unknown>) => ({
       id: str(c?.id, 40) || `C${Math.random().toString(36).slice(2, 8)}`, type: c?.type === 'line' || c?.type === 'pie' ? c.type : 'bar', title: str(c?.title, 120),
-      range: { r: int((c?.range as Record<string, unknown>)?.r, 999), c: int((c?.range as Record<string, unknown>)?.c, 51), r2: int((c?.range as Record<string, unknown>)?.r2, 999), c2: int((c?.range as Record<string, unknown>)?.c2, 51) },
+      range: { r: at(c, 'r', MAX_ROWS - 1), c: at(c, 'c', MAX_COLS - 1), r2: at(c, 'r2', MAX_ROWS - 1), c2: at(c, 'c2', MAX_COLS - 1) },
       x: Math.min(20_000, Math.max(0, Number(c?.x) || 0)), y: Math.min(40_000, Math.max(0, Number(c?.y) || 0)), w: Math.min(1600, Math.max(160, Number(c?.w) || 440)), h: Math.min(1200, Math.max(120, Number(c?.h) || 260)),
     }));
     return s;

@@ -70,8 +70,9 @@ function titleSlide(size: { w: number; h: number }): DPage {
   ] };
 }
 
-export async function newSpreadsheet(file?: { name: string; bytes: Uint8Array }) {
-  (await import('./sheet')).openSheet(file);
+/** False when the file could not be read (said so already). */
+export async function newSpreadsheet(file?: { name: string; bytes: Uint8Array }): Promise<boolean> {
+  return (await import('./sheet')).openSheet(file);
 }
 
 /** Opens .docx / .pptx / .xlsx / .csv files in the matching PDFBrick editor. */
@@ -81,7 +82,6 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   // a .docx that is really something else is said so, before any reader is tried
   try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}.`, 'bad'); return; }
   const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
-  if (lost.length) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
   const P = await import('../formats/passport');
   const rep = P.newPassport(f, /\.docx$/i.test(f.name) ? 'Word document' : /\.pptx$/i.test(f.name) ? 'PowerPoint presentation' : /\.(xlsx|xlsm)$/i.test(f.name) ? 'Excel workbook' : /\.(md|markdown)$/i.test(f.name) ? 'Markdown text' : /\.json$/i.test(f.name) ? 'JSON data' : 'Table (CSV or TSV)');
   rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? 'A Write document' : /\.pptx$/i.test(f.name) ? 'Slides' : 'Sheets';
@@ -112,7 +112,9 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       if (lostPics) rep.left.push(`${lostPics} picture${lostPics === 1 ? '' : 's'} in a format PDFBrick cannot show (such as EMF or WMF drawings)`);
       if (p.missing) { rep.left.push(`${p.missing} slide${p.missing === 1 ? '' : 's'} listed in the file but missing from it`); toast(`${f.name}: ${p.missing} slide${p.missing === 1 ? ' is' : 's are'} missing from the file (it may be damaged); the rest opened.`, 'bad'); }
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
-    } else { (await import('./losses')).rememberSheetLosses(f.bytes, lost); await newSpreadsheet(f); }
+    } else { (await import('./losses')).rememberSheetLosses(f.bytes, lost); if (!await newSpreadsheet(f)) rep.failed = 'it could not be read'; }
+    // what the file had that is not kept is said once it has opened, never for a file that failed
+    if (lost.length && !rep.failed) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
   } catch (e) { rep.failed = (await import('../formats/open')).friendly(e); toast(`${f.name} could not be opened: ${rep.failed}.`, 'bad'); }
   // kept once the outcome is known, so the "opened as" note never shows for a file that failed
   P.keepPassport(rep);

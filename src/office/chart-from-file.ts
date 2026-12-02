@@ -2,7 +2,7 @@
 // drawing or a document. A workbook kept in a project can chart live instead (Sheets ▸ Chart ▸ Brick).
 import { esc, toast, readFiles } from '../app/dom';
 import { chartSvg, chartData, chartPng, type ChartType } from './chart';
-import { Calc, show, cellFmt, addr, parseRef } from './formula';
+import { Calc, show, addr, parseRef } from './formula';
 import { newSheet, key, used, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
 import { readNumber } from '../paper/table';
@@ -38,23 +38,38 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
   if (!got) return null;
   const sheets = got.book.filter(s => used(s).rows);
   if (!sheets.length) { toast(`${got.name} has no cells with values.`, 'bad'); return null; }
-  const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name) });
+  const st = (sn: string, r: number, c: number) => got.book.find(b => b.name === sn)?.styles.get(key(r, c));
+  const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name), text: (s, r, c) => st(s, r, c)?.fmt === 'text', fmt: (s, r, c) => st(s, r, c)?.fmt });
   const whole = (s: Sheet) => { const u = used(s); return `A1:${addr(u.rows - 1, u.cols - 1)}`; };
   let sheet = sheets[0], type: ChartType = 'bar', range = whole(sheet), title = got.name.replace(/\.[^.]+$/, '');
-  const W = 560, H = 320;
+  const W = 560, H = 320, MAX_R = 500, MAX_C = 60;
+  let cut = false;
 
   const cells = (): string[][] | null => {
+    // a range may name its sheet as Excel writes it (Sheet2!A1:B9, 'My data'!A1:B9): that sheet is charted
+    let text = range;
+    const named = /^\s*(?:'((?:[^']|'')+)'|([^!:]+))!(.*)$/.exec(text);
+    if (named) {
+      const want = (named[1] ?? named[2]).replace(/''/g, "'").trim().toLowerCase(), found = sheets.find(s => s.name.toLowerCase() === want);
+      if (!found) return null;
+      sheet = found; text = named[3];
+      if (pick) pick.value = String(sheets.indexOf(found));
+    }
     // one cell (B2) is a range of one
-    const [p, q] = range.split(':'), a = parseRef(p.trim()), b = parseRef((q ?? p).trim());
+    const [p, q] = text.split(':'), a = parseRef(p.trim()), b = parseRef((q ?? p).trim());
     if (!a || !b) return null;
+    // a chart of more than 500 rows or 60 columns cannot be read: the top-left part is charted, and the preview says so
+    cut = Math.abs(a.r - b.r) + 1 > MAX_R || Math.abs(a.c - b.c) + 1 > MAX_C;
     const out: string[][] = [];
-    for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r) && out.length < 500; r++) {
+    for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r) && out.length < MAX_R; r++) {
       const row: string[] = [];
-      for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c) && row.length < 60; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)))) : '');
+      for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c) && row.length < MAX_C; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : '');
       out.push(row);
     }
     return out;
   };
+  /** the dialog's sheet list, shown on the sheet a range names */
+  let pick: HTMLSelectElement | null = null;
 
   return new Promise(resolve => {
     const wrap = document.createElement('div');
@@ -71,13 +86,16 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     document.body.append(wrap);
     const form = wrap.querySelector('form')!, prev = wrap.querySelector<HTMLElement>('.chartprev')!;
     const rangeIn = wrap.querySelector<HTMLInputElement>('#ch-range')!;
+    pick = wrap.querySelector<HTMLSelectElement>('#ch-sheet');
     let svg = '';
     const draw = () => {
       const c = cells();
       const d = c ? chartData(c, numOf) : null;
-      if (!d || !d.series.length) { svg = ''; prev.innerHTML = `<p class="hint">${c ? 'No numbers in these cells to chart.' : 'Write the cells like A1:D12.'}</p>`; return; }
+      if (!d || !d.series.length) { svg = ''; prev.innerHTML = `<p class="hint">${c ? 'No numbers in these cells to chart.' : 'Write the cells like A1:D12 or Sheet2!A1:D12.'}</p>`; return; }
+      // percentages are charted in percent points, so the axis says %
+      if (c!.some(r => r.some(v => /%\s*$/.test(v)))) d.unit = '%';
       svg = chartSvg(type, d, title, W, H);
-      prev.innerHTML = svg;
+      prev.innerHTML = svg + (cut ? `<p class="hint">Only the first ${MAX_R} rows and ${MAX_C} columns of these cells are charted.</p>` : '');
     };
     wrap.querySelector<HTMLSelectElement>('#ch-sheet')?.addEventListener('change', e => { sheet = sheets[Number((e.target as HTMLSelectElement).value)]; range = whole(sheet); rangeIn.value = range; draw(); });
     rangeIn.addEventListener('input', () => { range = rangeIn.value.toUpperCase(); draw(); });

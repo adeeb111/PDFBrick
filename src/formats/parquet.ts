@@ -1,8 +1,11 @@
 // Parquet (columns of data from analytics tools) into rows for Sheets: the first rows, with the columns' names.
 // Snappy is read by hyparquet itself; gzip by fflate and zstd by fzstd, both already offline here.
-import { parquetMetadata, parquetSchema, parquetReadObjects } from 'hyparquet';
+import { parquetMetadata, parquetSchema, parquetReadObjects, snappyUncompress } from 'hyparquet';
 
 export const MAX_ROWS = 20000;
+/** The most the rows read may unpack to, all pages together: a small file that says it holds gigabytes is refused
+ *  before anything that size is made. */
+export const MAX_UNPACKED = 512 * 1024 * 1024;
 export interface ParquetRows { rows: string[][]; total: number; columns: number }
 
 // a DATE column is shown as a date; a timestamp keeps its time, midnight included (the schema says which it is)
@@ -23,9 +26,18 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   const dateOnly = kids.map(c => { const e = c.element as { converted_type?: string; logical_type?: { type?: string } }; return e.logical_type?.type === 'DATE' || e.converted_type === 'DATE'; });
   const { gunzipSync } = await import('fflate');
   const { decompress } = await import('fzstd');
+  // every packed page says how big it unpacks to: that size is checked against what is left of the limit, and the
+  // page is unpacked into a buffer of exactly that size (more data than it said is cut off, never grown into)
+  let left = MAX_UNPACKED;
+  const room = (size: number) => {
+    if (!(size >= 0) || size > left) throw new Error(`it would unpack to more than ${MAX_UNPACKED / 1024 / 1024} MB for its first ${Math.min(total, MAX_ROWS).toLocaleString('en-US')} rows, more than PDFBrick reads; open it in a data tool and save a smaller part`);
+    left -= size;
+    return new Uint8Array(size);
+  };
   const compressors = {
-    GZIP: (input: Uint8Array) => gunzipSync(input),
-    ZSTD: (input: Uint8Array) => decompress(input),
+    GZIP: (input: Uint8Array, size: number) => gunzipSync(input, { out: room(size) }),
+    ZSTD: (input: Uint8Array, size: number) => decompress(input, room(size)),
+    SNAPPY: (input: Uint8Array, size: number) => { const out = room(size); snappyUncompress(input, out); return out; },
   };
   const objs = await parquetReadObjects({ file, metadata, rowEnd: Math.min(total, MAX_ROWS), compressors: compressors as never }) as Record<string, unknown>[];
   return { rows: [names, ...objs.map(o => names.map((n, i) => cell(o[n], dateOnly[i])))], total, columns: names.length };
