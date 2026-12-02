@@ -1,7 +1,7 @@
 import { ask } from '../../app/form';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
-import { readMarks, writeMarks, unkeepable, targetText, type FlatMark } from '../_bookmarks';
+import { readMarks, writeMarks, unkeepable, targetText, headingsOn, type FlatMark } from '../_bookmarks';
 import { esc } from '../../app/dom';
 
 /** Bookmark editor: titles, target pages and nesting, like the bookmarks pane in Acrobat. */
@@ -45,12 +45,7 @@ export async function run(ctx: ToolContext) {
         const found: FlatMark[] = [];
         await ctx.renderer.sync(`${id}#bm`, rev.id, rev.bytes);
         try {
-        for (let p = 0; p < rev.pageCount; p++) {
-          const runs = (await ctx.renderer.textRuns(`${id}#bm`, p)).filter(r => r.text.trim().length > 2);
-          if (!runs.length) continue;
-          const body = runs.map(r => r.fontSize).sort((a, b) => a - b)[Math.floor(runs.length / 2)];
-          for (const r of runs) if (r.fontSize > body * 1.25) found.push({ title: r.text.trim().slice(0, 120), page: p, level: r.fontSize > body * 1.6 ? 0 : 1 });
-        }
+        for (let p = 0; p < rev.pageCount; p++) found.push(...headingsOn(await ctx.renderer.textRuns(`${id}#bm`, p), p));
         } finally { await ctx.renderer.close(`${id}#bm`); }
         if (!found.length) { ctx.toast('No headings found (text larger than the body text).'); return; }
         // the bookmarks made by hand are not thrown away without asking

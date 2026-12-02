@@ -204,7 +204,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       for (const placed of scanPage(doc, page).images) {
         const im = mapBox(fromScan, placed);
         const hit = boxes.filter(b => overlap(b, im) > 0);
-        if (!hit.length || !placed.ref) continue;
+        if (!hit.length) continue;
+        // an inline picture has no object of its own to black out: the page is made a picture instead
+        if (!placed.ref) { raster.add(i); continue; }
         // the picture as the page names it now: an earlier mark may have given the page its own copy
         const xo = ownXObjects(doc, page, owned), named = xo?.get(PDFName.of(placed.name));
         const ref = named instanceof PDFRef ? named : placed.ref;

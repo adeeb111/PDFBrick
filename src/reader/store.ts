@@ -115,8 +115,15 @@ export async function keysFor(bytes: Uint8Array, name: string, pages: number): P
   return keys;
 }
 
+/** The book a file is, by its keys. The name and page count only find a book that has no ID or fingerprint of its
+ *  own (a place kept before those were saved): two different files called Notes.pdf with the same number of pages
+ *  are two books, and the second must not open at the first's place and be merged into it. */
 export async function findBook(keys: string[]): Promise<Book | null> {
   const books = await all<Book>('books');
-  for (const k of keys) { const b = books.find(x => x.keys.includes(k)); if (b) return b; }
+  const strong = (k: string) => !k.startsWith('nm:');
+  for (const k of keys) {
+    const b = books.find(x => x.keys.includes(k) && (strong(k) || !x.keys.some(strong)));
+    if (b) return b;
+  }
   return null;
 }
