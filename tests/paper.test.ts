@@ -45,10 +45,10 @@ describe('Paper to Data', () => {
   it('keeps columns of a printed table apart', () => {
     const t = readPaper([
       ...line(10, [[10, 'Site'], [120, 'Uptime'], [220, 'Loss']]),
-      ...line(30, [[10, 'Kanata North'], [120, '99.95'], [220, '0.2']]),
+      ...line(30, [[10, 'Ottawa North'], [120, '99.95'], [220, '0.2']]),
       ...line(50, [[10, 'Nepean'], [120, '98.10'], [220, '1.4']]),
     ]);
-    expect(t.rows).toEqual([['Site', 'Uptime', 'Loss'], ['Kanata North', '99.95', '0.2'], ['Nepean', '98.10', '1.4']]);
+    expect(t.rows).toEqual([['Site', 'Uptime', 'Loss'], ['Ottawa North', '99.95', '0.2'], ['Nepean', '98.10', '1.4']]);
     expect(t.kind).toBe('table');
     expect(t.nums[1]).toEqual([null, 99.95, 0.2]);
   });

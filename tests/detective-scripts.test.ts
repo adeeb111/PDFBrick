@@ -33,7 +33,7 @@ describe('Detective: links, launches and form sends written inside a link are co
     const { PDFDocument, PDFName } = await import('pdf-lib');
     const { countActions } = await import('../src/inspect/detective');
     const d = await PDFDocument.create(), p = d.addPage([200, 200]);
-    const link = (a: Record<string, unknown>) => d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], A: a }));
+    const link = (a: Record<string, unknown>) => d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], A: a } as never));
     p.node.set(PDFName.of('Annots'), d.context.obj([link({ S: 'URI', URI: 'https://example.com' }), link({ S: 'Launch', F: 'calc.exe' }), link({ S: 'SubmitForm', F: 'https://example.com/f' })]));
     const back = await PDFDocument.load(await d.save());
     expect(countActions(back)).toEqual({ js: 0, launch: 1, uri: 1, submit: 1 });
