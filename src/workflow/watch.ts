@@ -9,9 +9,19 @@ interface Seen { size: number; modified: number }
 /** How far a taken file got: being run, or its results already written (then it only needs filing away). */
 interface Step { inDir: string; name: string; stage: 'processing' | 'written'; outputs: string[] }
 const JOURNAL = 'pdfbrick.watch.journal';
-const journal = (): Step[] => { try { const v = JSON.parse(localStorage.getItem(JOURNAL) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const note = (j: Step[]) => { try { localStorage.setItem(JOURNAL, JSON.stringify(j)); } catch { /* best effort */ } };
-const record = (st: Step | null, inDir: string, name: string) => note([...journal().filter(x => !(x.inDir === inDir && x.name === name)), ...(st ? [st] : [])]);
+// Changes are kept in memory and written together at the end of each pass over the folders, not read and written whole
+// three times per file. Only a change that a restart acts on is written at once: a file's results being written (it is
+// then only filed away, not run again), and a file of the same name taken again over such an entry. Any other change
+// lost in a crash leaves a journal that a restart reads the same way: a file in Processing with no "written" entry is
+// run again, and an entry for a file already filed away is not looked at.
+let pending: Step[] | null = null;
+const journal = (): Step[] => { if (pending) return pending; try { const v = JSON.parse(localStorage.getItem(JOURNAL) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const flush = () => { if (!pending) return; const j = pending; pending = null; try { localStorage.setItem(JOURNAL, JSON.stringify(j)); } catch { /* best effort */ } };
+const record = (st: Step | null, inDir: string, name: string) => {
+  const j = journal(), was = j.find(x => x.inDir === inDir && x.name === name);
+  pending = [...j.filter(x => x !== was), ...(st ? [st] : [])];
+  if (st?.stage === 'written' || (st && was?.stage === 'written')) flush();
+};
 
 // every 4 s while files are arriving; quiet folders are looked at less often, up to every 20 s
 const KEY = 'pdfbrick.watches', EVERY = 4000, QUIET = 20_000;
@@ -94,7 +104,7 @@ async function resume() {
         else { await invoke('file_away', { path: w.inDir, name: x.name, into: 'Problems', from: 'Processing' }).catch(() => undefined); record(null, w.inDir, x.name); }
       }
     }
-  } finally { busy = false; }
+  } finally { busy = false; flush(); }
 }
 export function stop() { clearTimeout(timer); timer = 0; }
 
@@ -124,7 +134,8 @@ async function tick(): Promise<boolean> {
         last.delete(key);
       }
     }
-  } finally { busy = false; }
+  } finally { busy = false; flush(); }
+
   return any;
 }
 
