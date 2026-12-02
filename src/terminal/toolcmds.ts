@@ -65,8 +65,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         const name = out && !many && files.length === 1 ? (/\.pdf$/i.test(out) ? out : `${out}.pdf`) : f.name;
         // the result opens as a tab, but the file in view stays the one in view (a script goes on working on it)
         const { state } = await import('../app/state'), { switchDoc } = await import('../app/actions'), was = state.activeDoc;
-        await openFiles([{ name, bytes: f.bytes }]);
-        const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
+        for (const id of await openFiles([{ name, bytes: f.bytes }])) controller.get(id).savedRevisionId = null;
         if (was && was !== state.activeDoc && controller.list().some(x => x.id === was)) switchDoc(was);
         io.out(`opened ${name} as a tab\n`);
       } else throw new ShError(`${f.name} is not a PDF: keep it with -o /mnt/FOLDER/ (a folder mounted with --write)`);

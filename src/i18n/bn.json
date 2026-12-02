@@ -4805,6 +4805,10 @@
   },
   "{n} different sizes. Fit pages to paper makes them one size.": "{n}টি ভিন্ন আকার। পৃষ্ঠা কাগজের মাপে আনুন এগুলোকে এক আকার করে।",
   "{n} do not and are ignored.": "{n}টি তা করে না এবং উপেক্ষা করা হয়েছে।",
+  "{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.|{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.": {
+    "one": "{n}টি নথি আংশিক পুনরুদ্ধার হয়েছে: এর আঁকা ও লেখা সম্পাদনার জন্য খোলা আছে, কিন্তু পৃষ্ঠায় বসানো যায়নি।",
+    "other": "{n}টি নথি আংশিক পুনরুদ্ধার হয়েছে: এগুলোর আঁকা ও লেখা সম্পাদনার জন্য খোলা আছে, কিন্তু পৃষ্ঠায় বসানো যায়নি।"
+  },
   "{n} document|{n} documents": {
     "one": "{n}টি ডকুমেন্ট",
     "other": "{n}টি ডকুমেন্ট"

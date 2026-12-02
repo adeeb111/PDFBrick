@@ -154,8 +154,7 @@ def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it 
   const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o'), name = o >= 0 && a[o + 1] ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
   await settled(id);
   const bytes = await extract(controller.current(id).bytes, p);
-  const { openFiles: add } = await import('../app/actions'); await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }]);
-  const d = controller.list().at(-1); if (d) d.savedRevisionId = null;
+  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
   io.out(`copied ${plural(p.length, 'page')} into ${name}\n`); return 0;
 });
 def('reverse', 'reverse', 'Puts the pages of the file in view in the opposite order.', async (_a, io) => { const id = active(); noDrawings(id, 'reversing'); await controller.apply(id, reverse(controller.current(id).pageCount)); io.out('reversed the page order\n'); return 0; });
@@ -167,8 +166,7 @@ def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * an
   const { PDFDocument } = await import('pdf-lib');
   const doc = await PDFDocument.create();
   for (const id of ids) { sh.tick(); await settled(id); const src = await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false }); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
-  const { openFiles: add } = await import('../app/actions'); await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes: await doc.save() }]);
-  const n = controller.list().at(-1); if (n) n.savedRevisionId = null;
+  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes: await doc.save() }])) controller.get(opened).savedRevisionId = null;
   io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(doc.getPageCount(), 'page')})\n`); return 0;
 });
 def('undo', 'undo', 'Undoes the last page change.', async (_a, io) => { controller.undo(active()); io.out('undone\n'); return 0; });

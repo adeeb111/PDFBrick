@@ -4627,6 +4627,9 @@
   },
   "{n} different sizes. Fit pages to paper makes them one size.": "{n} 种不同尺寸。“使页面适合纸张”可将它们统一为一种尺寸。",
   "{n} do not and are ignored.": "{n} 不符合，已忽略。",
+  "{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.|{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.": {
+    "other": "{n} 个文档只恢复了一部分：其绘图和文字已打开可编辑，但无法放入页面。"
+  },
   "{n} document|{n} documents": {
     "other": "{n} 个文档"
   },

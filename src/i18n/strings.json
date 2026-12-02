@@ -4279,6 +4279,7 @@
   "{n} day ago|{n} days ago",
   "{n} different sizes. Fit pages to paper makes them one size.",
   "{n} do not and are ignored.",
+  "{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.|{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.",
   "{n} document|{n} documents",
   "{n} done this session|{n} done this session",
   "{n} earlier saved version and the document ID (the file is written fresh, in one piece, with a new ID)|{n} earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)",

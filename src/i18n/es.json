@@ -4983,6 +4983,11 @@
   },
   "{n} different sizes. Fit pages to paper makes them one size.": "{n} tamaños distintos. Ajustar páginas al papel los iguala.",
   "{n} do not and are ignored.": "{n} no y se ignoran.",
+  "{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.|{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.": {
+    "one": "{n} documento se restauró solo en parte: sus dibujos y texto están abiertos para editar, pero no se pudieron poner en la página.",
+    "many": "{n} documentos se restauraron solo en parte: sus dibujos y texto están abiertos para editar, pero no se pudieron poner en las páginas.",
+    "other": "{n} documentos se restauraron solo en parte: sus dibujos y texto están abiertos para editar, pero no se pudieron poner en las páginas."
+  },
   "{n} document|{n} documents": {
     "one": "{n} documento",
     "many": "{n} de documentos",
