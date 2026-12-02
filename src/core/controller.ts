@@ -86,7 +86,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array) {
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new OperationError(`${what} took longer than ${Math.round(ms / 1000)} s and was stopped.`)), ms);
+    const t = setTimeout(() => reject(new OperationError(`${what} took longer than ${Math.round(ms / 1000)} s and was abandoned; the file is unchanged.`)), ms);
     p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
   });
 }
@@ -161,13 +161,12 @@ export class DocumentController {
     const d = this.get(docId);
     if (this.busy.has(docId)) throw new OperationError('Another change to this document is still running.');
     this.busy.add(docId);
-    let running: Promise<Uint8Array> | null = null;
     try {
       const base = d.revisions[d.cursor];
-      running = op.run(base.bytes.slice());
-      const out = await withTimeout(running, this.limits.operationTimeoutMs, op.label);
-      running = null;
-      const pageCount = await validatePdf(out);
+      // the change and the check of its result share one time limit. One that runs past it is abandoned: the document
+      // is free again at once (undo, redo and other changes work), and whatever the runaway change ends with later is
+      // thrown away, since it works on its own copy of the bytes
+      const { out, pageCount } = await withTimeout(op.run(base.bytes.slice()).then(async out => ({ out, pageCount: await validatePdf(out) })), this.limits.operationTimeoutMs, op.label);
       // The document may have been closed while the operation ran.
       if (!this.docs.has(docId)) throw new OperationError('The document was closed before the change finished.');
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the
@@ -185,9 +184,7 @@ export class DocumentController {
       this.emit({ type: 'failed', docId, message });
       throw e instanceof OperationError ? e : new OperationError(message);
     } finally {
-      // a timed-out change keeps the document busy until it really stops, so a second one cannot start beside it
-      if (running) { const r = running; void r.then(() => this.busy.delete(docId), () => this.busy.delete(docId)); }
-      else this.busy.delete(docId);
+      this.busy.delete(docId);
     }
   }
 
@@ -213,14 +210,15 @@ export class DocumentController {
     return true;
   }
 
-  /** Moves to any earlier or later revision (PDF Time Machine). */
+  /** Moves to any earlier or later revision (PDF Time Machine). False while a change is running, as undo and redo. */
   restore(docId: string, revisionId: number) {
     const d = this.get(docId);
     const i = d.revisions.findIndex(r => r.id === revisionId);
     if (i < 0) throw new OperationError('That version is no longer kept.');
-    if (this.busy.has(docId)) throw new OperationError('A change is still running on this document; try again when it finishes.');
+    if (this.busy.has(docId)) return false;
     d.cursor = i;
     this.emit({ type: 'changed', docId });
+    return true;
   }
 
   /**
@@ -241,13 +239,15 @@ export class DocumentController {
     const total = () => d.revisions.reduce((s, r) => s + r.bytes.byteLength, 0);
     const all = () => [...this.docs.values()].reduce((s, o) => s + o.revisions.reduce((t, r) => t + r.bytes.byteLength, 0), 0);
     const over = () => total() > this.limits.maxRevisionBytes || (this.limits.maxTotalBytes !== undefined && all() > this.limits.maxTotalBytes);
-    // Keep the original (index 0) and the current one; drop the oldest in between.
-    // The revision that matches the file on disk is kept too, so undo can always go back to what was saved.
+    // Keep the original (index 0), the current one and the one that matches the file on disk (undo can always go back
+    // to what was saved). The oldest before the current one go first, then the far end of the redo branch, so a
+    // document undone to its start still has a limit.
+    const keep = (r: Revision, i: number) => i === 0 || i === d.cursor || r.id === d.savedRevisionId;
     while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || over())) {
-      const k = d.revisions.findIndex((r, i) => i > 0 && i < d.cursor && r.id !== d.savedRevisionId);
-      if (k < 0) break;
+      let k = d.revisions.findIndex((r, i) => i < d.cursor && !keep(r, i));
+      if (k < 0) { k = d.revisions.length - 1; while (k > d.cursor && keep(d.revisions[k], k)) k--; if (k <= d.cursor) break; }
       d.revisions.splice(k, 1);
-      d.cursor--;
+      if (k < d.cursor) d.cursor--;
     }
   }
 }

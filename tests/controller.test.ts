@@ -60,7 +60,21 @@ describe('DocumentController', () => {
     const c = new DocumentController({ maxRevisions: 30, maxRevisionBytes: 1e9, operationTimeoutMs: 50 });
     const id = await c.open('a.pdf', await makePdf(1));
     const slow: Operation = { kind: 's', label: 'Slow tool', run: () => new Promise(() => {}) };
-    await expect(c.apply(id, slow)).rejects.toThrow(/stopped/);
+    await expect(c.apply(id, slow)).rejects.toThrow(/abandoned; the file is unchanged/);
+    // the document is free again at once: a hung change does not lock it
+    expect(c.isBusy(id)).toBe(false);
+    await expect(c.apply(id, rotate([0], 90))).resolves.toBeTruthy();
+  });
+
+  it('trims history even after undoing to the start (the redo branch)', async () => {
+    const c = new DocumentController({ maxRevisions: 3, maxRevisionBytes: 1e9, operationTimeoutMs: 5000 });
+    const id = await c.open('a.pdf', await makePdf(2));
+    for (let i = 0; i < 3; i++) await c.apply(id, rotate([0], 90));
+    while (c.undo(id)) { /* back to the start */ }
+    (c as unknown as { limits: { maxRevisions: number } }).limits.maxRevisions = 2;
+    await c.apply(id, rotate([0], 90));
+    expect(c.get(id).revisions.length).toBeLessThanOrEqual(2);
+    expect(c.get(id).revisions[0].label).toBe('Opened');
   });
 
   it('trims old revisions but keeps the original and the current one', async () => {
