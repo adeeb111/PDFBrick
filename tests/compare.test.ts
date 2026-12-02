@@ -55,5 +55,26 @@ describe('Comparison report', () => {
     expect(html).toContain('&lt;new&gt;');
     expect(html).toContain('1 changed, 1 added');
     expect(html).toContain('Same as the base');
+    expect(html).toContain('dir="ltr"');
+  });
+  it('reads right to left in Arabic, with the line numbers and headings on the mirrored sides', async () => {
+    const { compareReport } = await import('../src/inspect/cmp-report');
+    const { useTable } = await import('../src/i18n/i18n');
+    useTable('ar', {});
+    try {
+      const html = compareReport([{ name: 'a.cfg', lines: ['x'] }, { name: 'b.cfg', lines: ['y'] }], 0, {});
+      expect(html).toContain('dir="rtl"');
+      expect(html).toContain('th{text-align:start');
+      expect(html).toContain('td.n{width:44px;color:#8A919E;text-align:end}');
+      expect(html).not.toMatch(/text-align:(left|right)/);
+    } finally { useTable('en', {}); }
+  });
+  it('the compare and packet views use sides that mirror', () => {
+    const css = fs.readFileSync('src/ui/workspaces.css', 'utf8');
+    for (const sel of ['.lhead > .lname, .lright {', '.lright {', '.lrow .ln {', '.lrow .lt:nth-of-type(2) {', '.prow > span:nth-child(1)', '.report .rbarcell i {']) {
+      const rule = css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel)));
+      expect(rule, sel).not.toMatch(/(^|[\s;{])(left|right|padding-left|padding-right|border-left|border-right):|text-align: (left|right)/);
+    }
+    expect(css).toMatch(/\.ltable \{[^}]*"Noto Sans Arabic"/);
   });
 });

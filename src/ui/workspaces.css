@@ -290,17 +290,18 @@
 /* Compare files: two columns of numbered lines; colours are tints so they hold in day and night */
 .lview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .lhead { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 38px; padding: 0; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 12px; }
-.lhead > .lname, .lright { padding-left: 54px; }
-.lright { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 8px; border-left: 1px solid var(--line); align-self: stretch; }
+.lhead > .lname, .lright { padding-inline-start: 54px; }
+.lright { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline-end: 8px; border-inline-start: 1px solid var(--line); align-self: stretch; }
 .lright .lname { flex: 1; padding: 0; }
 .lhead .lname { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lnav { display: flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
 .lnav .hint { margin-inline-end: 6px; }
-.ltable { flex: 1; overflow: auto; font: 12px/1.55 "Noto Sans Mono", Consolas, monospace; background: var(--surface); outline: none; }
+.ltable { flex: 1; overflow: auto; font: 12px/1.55 "Noto Sans Mono", Consolas, "Noto Sans Arabic", monospace; background: var(--surface); outline: none; }
 .lrow { display: grid; grid-template-columns: 44px 1fr 44px 1fr; scroll-margin: 80px; }
-.lrow .ln { padding: 0 8px; text-align: right; color: var(--muted); user-select: none; font-variant-numeric: tabular-nums; border-right: 1px solid var(--line); }
-.lrow .lt { padding: 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
-.lrow .lt:nth-of-type(2) { border-right: 1px solid var(--line); }
+.lrow .ln { padding: 0 8px; text-align: end; color: var(--muted); user-select: none; font-variant-numeric: tabular-nums; border-inline-end: 1px solid var(--line); }
+/* each line of a file reads in its own direction: code stays left to right in an Arabic window, Arabic lines right to left */
+.lrow .lt { padding: 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; unicode-bidi: plaintext; }
+.lrow .lt:nth-of-type(2) { border-inline-end: 1px solid var(--line); }
 .lrow.del .lt:nth-child(2), .lrow.chg .lt:nth-child(2) { background: color-mix(in srgb, #E5484D 10%, transparent); }
 .lrow.add .lt:nth-child(4), .lrow.chg .lt:nth-child(4) { background: color-mix(in srgb, #1E8E5A 11%, transparent); }
 .lrow .lt.none { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--hover) 5px 6px); }
@@ -400,18 +401,18 @@
 .fbar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
 .fref { width: 80px; font: 12px/1 "Noto Sans Mono", Consolas, monospace; color: var(--text-2); }
 .fx { font-style: italic; color: var(--muted); font-size: 13px; }
-.finput { flex: 1; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: 13px/1 "Noto Sans Mono", Consolas, monospace; }
-.sheetapp .grid { position: relative; flex: 1; overflow: auto; outline: none; background: #fff; font: 13px/24px "Calibri", "Noto Sans", sans-serif; color: #16181D; }
-.gsize { position: absolute; left: 0; top: 0; pointer-events: none;
+.finput { flex: 1; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: 13px/1 "Noto Sans Mono", Consolas, "Noto Sans Arabic", monospace; }
+.sheetapp .grid { position: relative; flex: 1; overflow: auto; outline: none; background: #fff; font: 13px/24px "Calibri", "Noto Sans", "Noto Sans Arabic", sans-serif; color: #16181D; }
+.gsize { position: absolute; inset-inline-start: 0; top: 0; pointer-events: none;
   background-image: linear-gradient(#E3E6EB 1px, transparent 1px); background-size: 100% 24px; background-position: 0 23px; }
 .gcols, .grows { position: absolute; z-index: 3; }
-.gcols { left: 0; height: 24px; }
+.gcols { inset-inline-start: 0; height: 24px; }
 .grows { top: 0; width: 46px; }
-.ch, .rh { position: absolute; background: #F3F4F6; color: #5B6270; font-size: 11px; text-align: center; border-right: 1px solid #DDE1E6; border-bottom: 1px solid #DDE1E6; user-select: none; cursor: default; }
-.ch { top: 0; height: 24px; } .rh { left: 0; width: 46px; height: 24px; }
+.ch, .rh { position: absolute; background: #F3F4F6; color: #5B6270; font-size: 11px; text-align: center; border-inline-end: 1px solid #DDE1E6; border-bottom: 1px solid #DDE1E6; user-select: none; cursor: default; }
+.ch { top: 0; height: 24px; } .rh { inset-inline-start: 0; width: 46px; height: 24px; }
 .ch.on, .rh.on { background: #F6E9E4; color: #A6321F; font-weight: 600; }
-.ch i { position: absolute; right: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
-.cell { position: absolute; height: 24px; padding: 0 4px; border-right: 1px solid #EEF0F3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.ch i { position: absolute; inset-inline-end: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+.cell { position: absolute; height: 24px; padding: 0 4px; border-inline-end: 1px solid #EEF0F3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .cell.err { color: #E5484D; }
 .cell.frozen { z-index: 2; background: #fff; border-bottom: 2px solid #B8C0CC; }
 .gsel { position: absolute; z-index: 2; border: 2px solid #A6321F; background: rgb(166 50 31 / .06); pointer-events: none; }
@@ -564,10 +565,10 @@ body { touch-action: pan-x pan-y; }
 :root[data-touch="true"] .viewchip, :root[data-touch="true"] .rb.combo, :root[data-touch="true"] .wribbon select { min-height: 40px; }
 .repl { display: flex; flex-direction: column; gap: 6px; width: 260px; } .repl input:not([type]) { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); } .repl .primary { height: 32px; }
 .menu.bricks { min-width: 280px; } .brow { display: flex; align-items: center; } .brow > button[role=menuitem] { flex: 1; }
-.gcharts { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.gcharts { position: absolute; inset-inline-start: 0; top: 0; width: 0; height: 0; }
 .chart { position: absolute; z-index: 3; border-radius: 6px; box-shadow: 0 0 0 1px var(--line-strong), 0 6px 18px -8px rgba(16,24,40,.25); background: #fff; cursor: move; touch-action: none; }
 .chart > svg { display: block; width: 100%; height: 100%; border-radius: 6px; }
-.chartbar { position: absolute; top: -34px; right: 0; display: flex; opacity: 0; transition: opacity 150ms ease; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: default; }
+.chartbar { position: absolute; top: -34px; inset-inline-end: 0; display: flex; opacity: 0; transition: opacity 150ms ease; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: default; }
 .chart:focus-within .chartbar, :root[data-touch="true"] .chartbar { opacity: 1; } @media (hover: hover) { .chart:hover .chartbar { opacity: 1; } }
 .chartbar .rb { font-size: 12px; padding: 0 7px; }
 .chartbar .rb[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
@@ -677,7 +678,7 @@ body { touch-action: pan-x pan-y; }
 .ptable:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .prow { display: grid; grid-template-columns: 64px 96px 150px 150px 96px 64px 1fr; align-items: center; height: 26px; padding: 0 12px; gap: 10px; font: 12px/26px "Noto Sans Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
 .prow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prow > span:nth-child(1), .prow > span:nth-child(6) { text-align: right; }
+.prow > span:nth-child(1), .prow > span:nth-child(6) { text-align: end; }
 .phead { flex: none; font: 600 12px/26px var(--font, inherit); color: var(--muted); border-bottom: 1px solid var(--line); }
 .pscroll { flex: 1; overflow: auto; position: relative; }
 .pspace { position: relative; }
@@ -1466,7 +1467,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 
 /* ---------------------------------------------------------------- small graphics in results */
 .report .rbarcell { position: relative; display: block; min-width: 90px; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
-.report .rbarcell i { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.report .rbarcell i { position: absolute; inset-inline-start: 0; top: 2px; bottom: 2px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .report .rbarcell span { position: relative; }
 .resultcard { position: fixed; inset-inline-end: 16px; bottom: 16px; z-index: 95; width: 300px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(16, 24, 40, .18); display: grid; gap: 8px; }
 .resultcard .rchead { display: flex; justify-content: space-between; align-items: center; }

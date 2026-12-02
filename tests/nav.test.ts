@@ -33,7 +33,9 @@ describe('back and forward', () => {
     el.innerHTML = `<header>${backCrumb('Sheets')}</header><button data-c="close">Close</button>`;
     el.querySelector('[data-c="close"]')!.addEventListener('click', () => el.remove());
     document.body.append(el);
-    expect(el.querySelector('.crumbs')!.textContent).toBe('PDFBrick›Sheets');
+    expect(el.querySelector('.crumbs')!.textContent).toBe('PDFBrickSheets');
+    /* the separator is a drawn chevron that turns round in Arabic */
+    expect(el.querySelector('.crumbs .crumb-sep.dirarrow')).not.toBeNull();
     const before = ws;
     (el.querySelector('[data-nav="back"]') as HTMLElement).click();
     expect(document.querySelector('.sheetapp')).toBeNull();

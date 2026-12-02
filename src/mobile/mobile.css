@@ -153,4 +153,4 @@ button.sp-mark { border: 0; background: none; padding: 0; font: inherit; font-we
 @media (prefers-reduced-transparency: reduce) { .mb-vtop, .mb-bar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 /* right to left: the arrows that point back, forward or to the next item turn round with the layout */
-[dir="rtl"] :is(.mb-chev, .mb-vtop [data-m="home"] .ico, .mb-edpg .ico) { transform: scaleX(-1); }
+[dir="rtl"] :is(.mb-chev, .dirarrow, .mb-vtop [data-m="home"] .ico, .mb-edpg .ico) { transform: scaleX(-1); }

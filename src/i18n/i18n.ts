@@ -60,7 +60,12 @@ export function locale(): string {
 /** For tests: a language with a table given inline, without loading its file. */
 export function useTable(l: Lang, t: Record<string, Entry>) { lang = l; table = t; plural = new Intl.PluralRules(l); }
 
-const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
+/** A value put into a sentence (a file name, a person's name, an address) in a right-to-left language is wrapped in
+ *  first-strong isolates (U+2068 ... U+2069): a Latin file name inside an Arabic sentence then keeps its own order, and
+ *  its dots, brackets and numbers stay with it instead of moving to the sentence's ends. Numbers are left as they are
+ *  (a count reads the same either way), and nothing changes in a left-to-right language. */
+const iso = (v: string | number) => typeof v === 'string' && v && RTL.has(lang) ? `⁨${v}⁩` : String(v);
+const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? iso(vars[k]) : m)) : s;
 
 /** English shown in a right-to-left language (no translation yet) is wrapped in Unicode isolates (left-to-right
  *  isolate ... pop isolate): without them an Arabic page lays the English out right to left and puts its full stop or
@@ -69,13 +74,14 @@ const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.rep
  *  is never wrapped: it is a translation, or already wrapped, given to t() a second time (ask() and askForm() look up
  *  the text they are given, which callers may have looked up already). */
 const RTL_TEXT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u2066-\u2069]/;
-const fellBack = (s: string) => RTL.has(lang) && !RTL_TEXT.test(s) ? `\u2066${s}\u2069` : s;
+/* decided on the English as written, before values go in: a value's own isolates do not count */
+const fellBack = (english: string, s: string) => RTL.has(lang) && !RTL_TEXT.test(english) ? `\u2066${s}\u2069` : s;
 
 /** The chosen language's words for this English text; {name} places are filled from vars. */
 export function t(english: string, vars?: Record<string, string | number>): string {
   const e = table[english];
   const got = typeof e === 'string' && e ? e : typeof e === 'object' && e?.other ? e.other : undefined;
-  return got !== undefined ? fill(got, vars) : fellBack(fill(english, vars));
+  return got !== undefined ? fill(got, vars) : fellBack(english, fill(english, vars));
 }
 
 /** A count with its words: tn(n, '{n} page', '{n} pages'). Each language has its own plural forms (Arabic six, French
@@ -84,5 +90,6 @@ export function tn(n: number, one: string, other: string, vars?: Record<string, 
   const e = table[`${one}|${other}`], all = { n, ...vars };
   if (e && typeof e === 'object') { const f = e[plural.select(n)] ?? e.other; if (f) return fill(f, all); }
   if (typeof e === 'string' && e) return fill(e, all);
-  return fellBack(fill(n === 1 ? one : other, all));
+  const en = n === 1 ? one : other;
+  return fellBack(en, fill(en, all));
 }
