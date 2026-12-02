@@ -4,6 +4,7 @@
 import { esc } from '../app/dom';
 import type { Renderer } from '../engine/pdfium';
 import { settle, type PaperTable } from './table';
+import { t } from '../i18n/i18n';
 
 const SCALE = 2.5;
 
@@ -32,10 +33,10 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
     document.addEventListener('keydown', onKey, true);
     const show = async () => {
       if (i >= todo.length) { finish(); return; }
-      const { x, f } = todo[i], t = x.t;
-      const cell = t.boxes[f.r]?.[f.c];
+      const { x, f } = todo[i], tb = x.t;
+      const cell = tb.boxes[f.r]?.[f.c];
       // the whole line of the paper, so the value is seen with its label
-      const line = t.boxes[f.r]?.filter(Boolean) ?? [];
+      const line = tb.boxes[f.r]?.filter(Boolean) ?? [];
       let crop = '';
       // the scan picture is a help, not a must: if it cannot be drawn the value is still asked about, with a note
       const img = cell ? await pageImage(x.page).catch(() => null) : null;
@@ -48,29 +49,29 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
         g.strokeStyle = '#E5A100'; g.lineWidth = 3; g.strokeRect((cell.x - 3) * SCALE - x0, (cell.y - 3) * SCALE - y0, (cell.w + 6) * SCALE, (cell.h + 6) * SCALE);
         crop = c.toDataURL('image/png');
       }
-      const why = t.flags.filter(g2 => g2.r === f.r && g2.c === f.c).map(g2 => g2.why).join('; ');
-      const label = t.rows[f.r].filter((v, k) => v && k !== f.c).join(' ').slice(0, 60);
+      const why = tb.flags.filter(g2 => g2.r === f.r && g2.c === f.c).map(g2 => g2.why).join('; ');
+      const label = tb.rows[f.r].filter((v, k) => v && k !== f.c).join(' ').slice(0, 60);
       wrap.innerHTML = `<form class="dialog p2d-review" role="dialog" aria-modal="true" aria-labelledby="p2d-h">
-        <div class="p2d-top"><h2 id="p2d-h">Check what the paper says</h2><span class="hint">${i + 1} of ${todo.length}</span></div>
-        ${crop ? `<img class="p2d-crop" src="${crop}" alt="The part of page ${x.page + 1} this value was read from">` : cell ? `<p class="hint">The scan of page ${x.page + 1} could not be drawn here; check the value against the paper.</p>` : ''}
+        <div class="p2d-top"><h2 id="p2d-h">${esc(t('Check what the paper says'))}</h2><span class="hint">${esc(t('{n} of {total}', { n: i + 1, total: todo.length }))}</span></div>
+        ${crop ? `<img class="p2d-crop" src="${crop}" alt="${esc(t('The part of page {n} this value was read from', { n: x.page + 1 }))}">` : cell ? `<p class="hint">${esc(t('The scan of page {n} could not be drawn here; check the value against the paper.', { n: x.page + 1 }))}</p>` : ''}
         <p class="hint">${label ? `${esc(label)}: ` : ''}${esc(why)}</p>
-        <label class="lbl" for="p2d-v">Value on page ${x.page + 1}</label>
-        <input id="p2d-v" value="${esc(t.rows[f.r][f.c])}" autocomplete="off" spellcheck="false">
-        <div class="row"><button type="button" class="lnk p2d-later" data-later>Check the rest later</button><div class="spacer"></div>
-          <button type="submit" class="primary press">${'Looks right'}</button></div>
+        <label class="lbl" for="p2d-v">${esc(t('Value on page {n}', { n: x.page + 1 }))}</label>
+        <input id="p2d-v" value="${esc(tb.rows[f.r][f.c])}" autocomplete="off" spellcheck="false">
+        <div class="row"><button type="button" class="lnk p2d-later" data-later>${esc(t('Check the rest later'))}</button><div class="spacer"></div>
+          <button type="submit" class="primary press">${esc(t('Looks right'))}</button></div>
       </form>`;
       const input = wrap.querySelector<HTMLInputElement>('#p2d-v')!, ok = wrap.querySelector<HTMLButtonElement>('[type="submit"]')!;
       const was = input.value;
-      input.oninput = () => { ok.textContent = input.value.trim() === was.trim() ? 'Looks right' : 'Save and next'; };
+      input.oninput = () => { ok.textContent = input.value.trim() === was.trim() ? t('Looks right') : t('Save and next'); };
       input.focus(); input.select();
       wrap.querySelector('[data-later]')!.addEventListener('click', finish);
       wrap.querySelector('form')!.addEventListener('submit', e => {
         e.preventDefault();
         if (input.value.trim() !== was.trim()) fixed++;
-        settle(t, f.r, f.c, input.value.trim());
+        settle(tb, f.r, f.c, input.value.trim());
         // a fixed number can raise a new question (the subtotal now right, the total not): it joins the queue
         // (a cell already looked at is not asked again: if the paper itself does not add up, it stays amber)
-        for (const g of t.flags) if (!todo.some(q => q.x === x && q.f.r === g.r && q.f.c === g.c)) todo.push({ x, f: g });
+        for (const g of tb.flags) if (!todo.some(q => q.x === x && q.f.r === g.r && q.f.c === g.c)) todo.push({ x, f: g });
         i++; void show();
       });
     };

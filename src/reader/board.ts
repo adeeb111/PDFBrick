@@ -6,6 +6,7 @@ import { ask, askText } from '../app/form';
 // always be traced back to the page it rests on.
 import { esc, toast } from '../app/dom';
 import { all, put, remove, clear, type Clip } from './store';
+import { t, tn } from '../i18n/i18n';
 
 const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -13,7 +14,7 @@ export async function collect(text: string, source: Clip['source'], boxes?: Clip
   const clean = text.replace(/\s+/g, ' ').trim().slice(0, 2000);
   if (!clean) return;
   const ok = await put<Clip>('clips', { id: uid(), text: clean, source, boxes, created: Date.now() });
-  toast(ok ? 'Collected for the Research Board.' : 'The passage could not be kept on this computer.', ok ? 'ok' : 'bad', ok ? { label: 'See all', run: () => void showClips() } : undefined);
+  toast(ok ? t('Collected for the Research Board.') : t('The passage could not be kept on this computer.'), ok ? 'ok' : 'bad', ok ? { label: t('See all'), run: () => void showClips() } : undefined);
 }
 
 /** Goes back to where a passage came from: the page, if the book is open; otherwise the book is opened there. */
@@ -30,7 +31,7 @@ async function goTo(c: Clip) {
   }
   const { books } = await import('./library'), { openBook } = await import('./shelf');
   const b = (await books()).find(x => x.fid === c.source.fid || x.name === c.source.name);
-  if (!b) { toast(`Open ${c.source.name} to go to page ${c.source.page + 1}.`); return; }
+  if (!b) { toast(t('Open {name} to go to page {n}.', { name: c.source.name, n: c.source.page + 1 })); return; }
   // the book opens where this passage is
   b.page = c.source.page; b.furthest = Math.max(b.furthest, c.source.page);
   const { update } = await import('./library'); await update(b.fid, { page: b.page, furthest: b.furthest });
@@ -42,33 +43,33 @@ export async function showClips() {
   let list = (await all<Clip>('clips')).sort((a, b) => a.source.name.localeCompare(b.source.name) || a.source.page - b.source.page);
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog libdlg clipsdlg" role="dialog" aria-modal="true" aria-label="Collected passages"><div class="lhead"><h2>Collected passages</h2><span class="grow"></span><button class="secondary press" data-clear>Remove all</button><button class="primary press" data-board>Put on a Research Board</button><button class="iconbtn press" data-x aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="cbody"></div></div>`;
+  wrap.innerHTML = `<div class="dialog libdlg clipsdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Collected passages'))}"><div class="lhead"><h2>${esc(t('Collected passages'))}</h2><span class="grow"></span><button class="secondary press" data-clear>${esc(t('Remove all'))}</button><button class="primary press" data-board>${esc(t('Put on a Research Board'))}</button><button class="iconbtn press" data-x aria-label="${esc(t('Close'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="cbody"></div></div>`;
   document.body.append(wrap);
   const body = wrap.querySelector<HTMLElement>('.cbody')!;
   const draw = () => {
     wrap.querySelector<HTMLButtonElement>('[data-clear]')!.hidden = !list.length;
-    if (!list.length) { body.innerHTML = '<p class="hint lempty">Select text while reading and choose Collect. Passages from any number of books gather here.</p>'; return; }
+    if (!list.length) { body.innerHTML = `<p class="hint lempty">${esc(t('Select text while reading and choose Collect. Passages from any number of books gather here.'))}</p>`; return; }
     const by = new Map<string, Clip[]>();
     for (const c of list) { const k = c.source.name; by.set(k, [...(by.get(k) ?? []), c]); }
-    body.innerHTML = '<p class="hint cprivate">Kept on this computer only, as plain text, even after the book is closed or deleted. Remove what you no longer need.</p>' + [...by].map(([name, cs]) => `<section class="cgroup"><h3>${esc(name.replace(/\.pdf$/i, ''))} <span>${cs.length}</span></h3>${cs.map(c => `<div class="clip" data-id="${esc(c.id)}"><p>“${esc(c.text.length > 400 ? `${c.text.slice(0, 400)}…` : c.text)}”</p><span class="cmeta"><button class="linkbtn" data-go>Page ${c.source.page + 1}</button>${c.note ? ` · ${esc(c.note)}` : ''}<button class="linkbtn" data-note>${c.note ? 'Edit note' : 'Add note'}</button><button class="linkbtn" data-del>Remove</button></span></div>`).join('')}</section>`).join('');
+    body.innerHTML = `<p class="hint cprivate">${esc(t('Kept on this computer only, as plain text, even after the book is closed or deleted. Remove what you no longer need.'))}</p>` + [...by].map(([name, cs]) => `<section class="cgroup"><h3>${esc(name.replace(/\.pdf$/i, ''))} <span>${cs.length}</span></h3>${cs.map(c => `<div class="clip" data-id="${esc(c.id)}"><p>“${esc(c.text.length > 400 ? `${c.text.slice(0, 400)}…` : c.text)}”</p><span class="cmeta"><button class="linkbtn" data-go>${esc(t('Page {n}', { n: c.source.page + 1 }))}</button>${c.note ? ` · ${esc(c.note)}` : ''}<button class="linkbtn" data-note>${esc(c.note ? t('Edit note') : t('Add note'))}</button><button class="linkbtn" data-del>${esc(t('Remove'))}</button></span></div>`).join('')}</section>`).join('');
   };
   draw();
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   addEventListener('keydown', keys, true);
   wrap.addEventListener('click', async e => {
-    const t = e.target as HTMLElement;
-    if (t === wrap || t.closest('[data-x]')) { close(); return; }
-    if (t.closest('[data-board]')) { if (!list.length) return; close(); await toBoard(list); return; }
-    if (t.closest('[data-clear]')) {
-      if (!await ask(`Remove all ${list.length} collected passage${list.length === 1 ? '' : 's'}? Research Boards already made are not changed.`)) return;
+    const tg = e.target as HTMLElement;
+    if (tg === wrap || tg.closest('[data-x]')) { close(); return; }
+    if (tg.closest('[data-board]')) { if (!list.length) return; close(); await toBoard(list); return; }
+    if (tg.closest('[data-clear]')) {
+      if (!await ask(tn(list.length, 'Remove all {n} collected passage? Research Boards already made are not changed.', 'Remove all {n} collected passages? Research Boards already made are not changed.'))) return;
       await clear('clips'); list = []; draw(); return;
     }
-    const el = t.closest<HTMLElement>('[data-id]'), c = el && list.find(x => x.id === el.dataset.id);
+    const el = tg.closest<HTMLElement>('[data-id]'), c = el && list.find(x => x.id === el.dataset.id);
     if (!c) return;
-    if (t.closest('[data-go]')) { close(); await goTo(c); return; }
-    if (t.closest('[data-note]')) { const v = await askText('Your note on this passage', c.note ?? ''); if (v === null) return; c.note = v.trim().slice(0, 300) || undefined; await put('clips', c); draw(); return; }
-    if (t.closest('[data-del]')) { await remove('clips', c.id); list = list.filter(x => x !== c); draw(); }
+    if (tg.closest('[data-go]')) { close(); await goTo(c); return; }
+    if (tg.closest('[data-note]')) { const v = await askText(t('Your note on this passage'), c.note ?? ''); if (v === null) return; c.note = v.trim().slice(0, 300) || undefined; await put('clips', c); draw(); return; }
+    if (tg.closest('[data-del]')) { await remove('clips', c.id); list = list.filter(x => x !== c); draw(); }
   });
 }
 
@@ -102,5 +103,5 @@ export async function toBoard(list: Clip[]) {
   // a board of its own, not drawn over the book being read
   const { placeClip, newBlankDrawing } = await import('../workspaces/draw');
   await newBlankDrawing();
-  await placeClip({ kind: 'pdfbrick-drawing', page }, `Research Board: ${list.length} passage${list.length === 1 ? '' : 's'} from ${books.length} book${books.length === 1 ? '' : 's'}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.`);
+  await placeClip({ kind: 'pdfbrick-drawing', page }, tn(list.length, 'Research Board: {n} passage from {books}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.', 'Research Board: {n} passages from {books}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.', { books: tn(books.length, '{n} book', '{n} books') }));
 }

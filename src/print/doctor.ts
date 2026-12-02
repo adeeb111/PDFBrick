@@ -5,16 +5,16 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, type PDFPage } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 import type { PrintOpts, Sheet } from '../app/print-layout';
+import { t, tn } from '../i18n/i18n';
 
 export type Level = 'ok' | 'note' | 'warn';
 export interface Finding { id: string; level: Level; title: string; detail: string; pages?: number[]; fix?: { label: string; apply: (o: PrintOpts) => PrintOpts } }
 
 const STANDARD = /^(Times|Helvetica|Courier|Symbol|ZapfDingbats|Arial|TimesNewRoman|CourierNew)/i;
 const MM = 72 / 25.4;
-const list = (pages: number[], max = 8) => pages.slice(0, max).map(i => i + 1).join(', ') + (pages.length > max ? ` and ${pages.length - max} more` : '');
-/** "Page 2 looks" or "Pages 2, 5 look": the page numbers with the verb that agrees. */
-const pg = (pages: number[], one: string, many: string) => `${pages.length === 1 ? 'Page' : 'Pages'} ${list(pages)} ${pages.length === 1 ? one : many}`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The page numbers, the first few of a long list: "2, 5 and 3 more". Each sentence that holds them is whole, with the
+ *  count given, so every language can agree the words with it. */
+const list = (pages: number[], max = 8) => pages.length > max ? t('{pages} and {n} more', { pages: pages.slice(0, max).map(i => i + 1).join(', '), n: pages.length - max }) : pages.map(i => i + 1).join(', ');
 
 /** Ink on a rendered page: how much of it is covered, and the box around everything drawn (fractions of the page). */
 function inkOf(d: Uint8ClampedArray, w: number, h: number) {
@@ -169,14 +169,14 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
   const fitsPaper = o.handling === 'scale' || o.handling === 'engineering';
   if (fitsPaper) {
     const over = sheets.flatMap(sh => sh.cells.filter(c => !c.clip && (c.x < -0.5 || c.y < -0.5 || c.x + c.w > sh.w + 0.5 || c.y + c.h > sh.h + 0.5)).map(c => c.i));
-    if (over.length) out.push({ id: 'size', level: 'warn', title: `${plural(new Set(over).size, 'page')} larger than the paper`, detail: `${pg([...new Set(over)], 'will be', 'will be')} cut off at the paper's edge.`, pages: [...new Set(over)], fix: { label: 'Fit to the paper', apply: x => ({ ...x, handling: 'scale', sizing: 'fit' }) } });
-    else out.push({ id: 'size', level: 'ok', title: 'Every page fits the paper', detail: '' });
+    if (over.length) out.push({ id: 'size', level: 'warn', title: tn(new Set(over).size, '{n} page larger than the paper', '{n} pages larger than the paper'), detail: tn(new Set(over).size, "Page {pages} will be cut off at the paper's edge.", "Pages {pages} will be cut off at the paper's edge.", { pages: list([...new Set(over)]) }), pages: [...new Set(over)], fix: { label: t('Fit to the paper'), apply: x => ({ ...x, handling: 'scale', sizing: 'fit' }) } });
+    else out.push({ id: 'size', level: 'ok', title: t('Every page fits the paper'), detail: '' });
     const small = want.filter(i => (printed.get(i) ?? 1) < 0.7);
-    if (small.length && o.sizing !== 'custom') out.push({ id: 'small', level: 'note', title: `${plural(small.length, 'page')} printed below 70%`, detail: `${pg(small, 'shrinks', 'shrink')} to fit: small text may be hard to read. Larger paper keeps ${small.length === 1 ? 'it' : 'them'} full size.`, pages: small });
+    if (small.length && o.sizing !== 'custom') out.push({ id: 'small', level: 'note', title: tn(small.length, '{n} page printed below 70%', '{n} pages printed below 70%'), detail: tn(small.length, 'Page {pages} shrinks to fit: small text may be hard to read. Larger paper keeps it full size.', 'Pages {pages} shrink to fit: small text may be hard to read. Larger paper keeps them full size.', { pages: list(small) }), pages: small });
   }
   if (o.orient !== 'auto') {
     const wrong = sheets.flatMap(sh => sh.cells.filter(c => (sizes[c.i].w > sizes[c.i].h) !== (sh.w > sh.h) && o.handling === 'scale').map(c => c.i));
-    if (wrong.length) out.push({ id: 'orient', level: 'note', title: `${plural(new Set(wrong).size, 'page')} turned against the paper`, detail: `${pg([...new Set(wrong)], 'prints', 'print')} smaller than ${wrong.length === 1 ? 'it' : 'they'} could.`, fix: { label: 'Turn the paper to suit each page', apply: x => ({ ...x, orient: 'auto' }) } });
+    if (wrong.length) out.push({ id: 'orient', level: 'note', title: tn(new Set(wrong).size, '{n} page turned against the paper', '{n} pages turned against the paper'), detail: tn(new Set(wrong).size, 'Page {pages} prints smaller than it could.', 'Pages {pages} print smaller than they could.', { pages: list([...new Set(wrong)]) }), fix: { label: t('Turn the paper to suit each page'), apply: x => ({ ...x, orient: 'auto' }) } });
   }
 
   // ---- fonts, pictures and thin lines, read from the file (once a page)
@@ -203,19 +203,19 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
     if (s.redact) pending.push(i);
   }
   out.push(missing.size
-    ? { id: 'fonts', level: 'warn', title: `${plural(missing.size, 'font')} not in the file`, detail: `${[...missing].slice(0, 6).join(', ')}: the printer gets a stand-in font, so lines may wrap or look different.` }
-    : { id: 'fonts', level: 'ok', title: fonts.size ? 'All fonts are in the file' : 'No fonts to check', detail: '' });
+    ? { id: 'fonts', level: 'warn', title: tn(missing.size, '{n} font not in the file', '{n} fonts not in the file'), detail: t('{fonts}: the printer gets a stand-in font, so lines may wrap or look different.', { fonts: [...missing].slice(0, 6).join(', ') }) }
+    : { id: 'fonts', level: 'ok', title: fonts.size ? t('All fonts are in the file') : t('No fonts to check'), detail: '' });
   const lowU = [...new Set(lowPics)], softU = [...new Set(softPics)].filter(i => !lowU.includes(i));
-  if (lowU.length) out.push({ id: 'pictures', level: 'warn', title: `Blurry pictures on ${plural(lowU.length, 'page')}`, detail: `${pg(lowU, '', '').trim()}: pictures below 100 pixels an inch at this size print blocky. Printing them smaller helps.`, pages: lowU });
-  else if (softU.length) out.push({ id: 'pictures', level: 'note', title: `Soft pictures on ${plural(softU.length, 'page')}`, detail: `${pg(softU, '', '').trim()}: 100 to 150 pixels an inch. Fine for reading, soft for photos.`, pages: softU });
-  else out.push({ id: 'pictures', level: 'ok', title: 'Pictures are sharp enough to print', detail: '' });
-  if (thin) out.push({ id: 'thin', level: 'note', title: `${plural(thin, 'very thin line')}`, detail: `${pg(thinPages, '', '').trim()}: lines under a quarter point can break up or vanish, most of all on inkjets and when shrunk.`, pages: thinPages });
+  if (lowU.length) out.push({ id: 'pictures', level: 'warn', title: tn(lowU.length, 'Blurry pictures on {n} page', 'Blurry pictures on {n} pages'), detail: tn(lowU.length, 'Page {pages}: pictures below 100 pixels an inch at this size print blocky. Printing them smaller helps.', 'Pages {pages}: pictures below 100 pixels an inch at this size print blocky. Printing them smaller helps.', { pages: list(lowU) }), pages: lowU });
+  else if (softU.length) out.push({ id: 'pictures', level: 'note', title: tn(softU.length, 'Soft pictures on {n} page', 'Soft pictures on {n} pages'), detail: tn(softU.length, 'Page {pages}: 100 to 150 pixels an inch. Fine for reading, soft for photos.', 'Pages {pages}: 100 to 150 pixels an inch. Fine for reading, soft for photos.', { pages: list(softU) }), pages: softU });
+  else out.push({ id: 'pictures', level: 'ok', title: t('Pictures are sharp enough to print'), detail: '' });
+  if (thin) out.push({ id: 'thin', level: 'note', title: tn(thin, '{n} very thin line', '{n} very thin lines'), detail: tn(thinPages.length, 'Page {pages}: lines under a quarter point can break up or vanish, most of all on inkjets and when shrunk.', 'Pages {pages}: lines under a quarter point can break up or vanish, most of all on inkjets and when shrunk.', { pages: list(thinPages) }), pages: thinPages });
 
   out.push(pending.length
-    ? { id: 'redact', level: 'warn', title: `Redactions not applied on ${plural(pending.length, 'page')}`, detail: `${pg(pending, 'has', 'have')} areas marked for redaction but not removed: what is under them will print. Apply them in Tools ▸ Redact first.`, pages: pending }
-    : { id: 'redact', level: 'ok', title: 'No redactions waiting', detail: '' });
+    ? { id: 'redact', level: 'warn', title: tn(pending.length, 'Redactions not applied on {n} page', 'Redactions not applied on {n} pages'), detail: tn(pending.length, 'Page {pages} has areas marked for redaction but not removed: what is under them will print. Apply them in Tools ▸ Redact first.', 'Pages {pages} have areas marked for redaction but not removed: what is under them will print. Apply them in Tools ▸ Redact first.', { pages: list(pending) }), pages: pending }
+    : { id: 'redact', level: 'ok', title: t('No redactions waiting'), detail: '' });
 
-  if (inp.colored && !o.white) out.push({ id: 'colour', level: 'note', title: 'The pages have a background colour', detail: 'It prints as ink across every page.', fix: { label: 'Print on white', apply: x => ({ ...x, white: true }) } });
+  if (inp.colored && !o.white) out.push({ id: 'colour', level: 'note', title: t('The pages have a background colour'), detail: t('It prints as ink across every page.'), fix: { label: t('Print on white'), apply: x => ({ ...x, white: true }) } });
 
   // ---- what each page looks like: blank, dark, ink near the edge, QR codes. Each page is drawn once a document (the
   // settings change where it sits, not how it looks), so only pages not drawn before are opened and drawn.
@@ -258,20 +258,20 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
       if (mm < 0.5 && !qrSmall.includes(i)) qrSmall.push(i);
     }
   }
-  if (blank.length && blank.length < want.length) out.push({ id: 'blank', level: 'note', title: `${plural(blank.length, 'blank page')}`, detail: `${pg(blank, 'looks', 'look')} empty. Leaving ${blank.length === 1 ? 'it' : 'them'} out saves paper${o.handling === 'booklet' ? ', but changes how the booklet folds' : ''}.`, pages: blank, fix: { label: blank.length === 1 ? 'Leave it out' : 'Leave them out', apply: x => ({ ...x, skip: [...new Set([...(x.skip ?? []), ...blank])] }) } });
-  else out.push({ id: 'blank', level: 'ok', title: 'No blank pages', detail: '' });
-  if (darkPages.length) out.push({ id: 'dark', level: 'note', title: `${plural(darkPages.length, 'page')} mostly dark`, detail: `${pg(darkPages, 'covers', 'cover')} most of the paper in ink: slow to print, costly, and the paper may curl.`, pages: darkPages, fix: { label: 'Use draft quality and grayscale', apply: x => ({ ...x, quality: 'draft', gray: true }) } });
-  if (edge.length) out.push({ id: 'edge', level: 'warn', title: `${plural(edge.length, 'page')} may be cut at the edge`, detail: `${pg(edge, 'has', 'have')} content within 4 mm of the paper's edge, where most printers cannot print.`, pages: edge, fix: { label: 'Shrink into the printable area', apply: x => ({ ...x, sizing: 'fit', margin: Math.max(x.margin ?? 18, 18) }) } });
-  else if (fitsPaper) out.push({ id: 'edge', level: 'ok', title: 'Nothing too close to the edge', detail: '' });
+  if (blank.length && blank.length < want.length) out.push({ id: 'blank', level: 'note', title: tn(blank.length, '{n} blank page', '{n} blank pages'), detail: o.handling === 'booklet' ? tn(blank.length, 'Page {pages} looks empty. Leaving it out saves paper, but changes how the booklet folds.', 'Pages {pages} look empty. Leaving them out saves paper, but changes how the booklet folds.', { pages: list(blank) }) : tn(blank.length, 'Page {pages} looks empty. Leaving it out saves paper.', 'Pages {pages} look empty. Leaving them out saves paper.', { pages: list(blank) }), pages: blank, fix: { label: blank.length === 1 ? t('Leave it out') : t('Leave them out'), apply: x => ({ ...x, skip: [...new Set([...(x.skip ?? []), ...blank])] }) } });
+  else out.push({ id: 'blank', level: 'ok', title: t('No blank pages'), detail: '' });
+  if (darkPages.length) out.push({ id: 'dark', level: 'note', title: tn(darkPages.length, '{n} page mostly dark', '{n} pages mostly dark'), detail: tn(darkPages.length, 'Page {pages} covers most of the paper in ink: slow to print, costly, and the paper may curl.', 'Pages {pages} cover most of the paper in ink: slow to print, costly, and the paper may curl.', { pages: list(darkPages) }), pages: darkPages, fix: { label: t('Use draft quality and grayscale'), apply: x => ({ ...x, quality: 'draft', gray: true }) } });
+  if (edge.length) out.push({ id: 'edge', level: 'warn', title: tn(edge.length, '{n} page may be cut at the edge', '{n} pages may be cut at the edge'), detail: tn(edge.length, "Page {pages} has content within 4 mm of the paper's edge, where most printers cannot print.", "Pages {pages} have content within 4 mm of the paper's edge, where most printers cannot print.", { pages: list(edge) }), pages: edge, fix: { label: t('Shrink into the printable area'), apply: x => ({ ...x, sizing: 'fit', margin: Math.max(x.margin ?? 18, 18) }) } });
+  else if (fitsPaper) out.push({ id: 'edge', level: 'ok', title: t('Nothing too close to the edge'), detail: '' });
   if (qrFound) out.push(qrSmall.length
-    ? { id: 'qr', level: 'warn', title: `QR code too small on ${plural(qrSmall.length, 'page')}`, detail: `${pg(qrSmall, '', '').trim()}: the smallest squares print under 0.5 mm, which phones often cannot read. Print at a larger size.`, pages: qrSmall }
-    : { id: 'qr', level: 'ok', title: `${plural(qrFound, 'QR code')} large enough to scan`, detail: '' });
-  if (want.length > QR_PAGES && qrFound === 0) out.push({ id: 'qr', level: 'note', title: 'QR codes checked on the first 20 pages', detail: 'None found there.' });
+    ? { id: 'qr', level: 'warn', title: tn(qrSmall.length, 'QR code too small on {n} page', 'QR code too small on {n} pages'), detail: tn(qrSmall.length, 'Page {pages}: the smallest squares print under 0.5 mm, which phones often cannot read. Print at a larger size.', 'Pages {pages}: the smallest squares print under 0.5 mm, which phones often cannot read. Print at a larger size.', { pages: list(qrSmall) }), pages: qrSmall }
+    : { id: 'qr', level: 'ok', title: tn(qrFound, '{n} QR code large enough to scan', '{n} QR codes large enough to scan'), detail: '' });
+  if (want.length > QR_PAGES && qrFound === 0) out.push({ id: 'qr', level: 'note', title: t('QR codes checked on the first 20 pages'), detail: t('None found there.') });
 
   if (o.handling === 'booklet') {
     // every signature holds a multiple of four pages, so only the last one (or the only one) gets blank pages
     const n = pages.length, pad = (4 - (n % 4)) % 4, sig = !!o.signature && n > o.signature * 4;
-    out.push(pad ? { id: 'booklet', level: 'note', title: `${plural(pad, 'blank page')} added to the ${sig ? 'last signature' : 'booklet'}`, detail: `A folded booklet needs a multiple of four pages; ${n} pages become ${n + pad}.` } : { id: 'booklet', level: 'ok', title: 'Page count suits the booklet', detail: `${n} pages fold evenly.` });
+    out.push(pad ? { id: 'booklet', level: 'note', title: sig ? tn(pad, '{n} blank page added to the last signature', '{n} blank pages added to the last signature') : tn(pad, '{n} blank page added to the booklet', '{n} blank pages added to the booklet'), detail: t('A folded booklet needs a multiple of four pages; {n} pages become {m}.', { n, m: n + pad }) } : { id: 'booklet', level: 'ok', title: t('Page count suits the booklet'), detail: tn(n, '{n} page folds evenly.', '{n} pages fold evenly.') });
   }
   const order: Record<Level, number> = { warn: 0, note: 1, ok: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);

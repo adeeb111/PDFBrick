@@ -4,9 +4,10 @@
 
 import { newSheet, key, type Sheet } from '../office/sheet-io';
 import { addr } from '../office/formula';
+import { t } from '../i18n/i18n';
 
 export interface OcrWord { s: string; x: number; y: number; w: number; h: number; c?: number }
-export interface Flag { r: number; c: number; why: string }
+export interface Flag { r: number; c: number; why: string; /** a check that the amounts add up, done again after each fix */ sum?: true }
 export interface Box { x: number; y: number; w: number; h: number }
 export interface PaperTable {
   rows: string[][];
@@ -171,11 +172,11 @@ export function readPaper(words: OcrWord[]): PaperTable {
       if (joined) { nrow[c] = null; crow[c] = undefined; }
       if (n) {
         nrow[c] = n.v; money ||= n.money; cur ??= n.cur; crow[c] = n.cur; if (n.money) marked[c] = true;
-        if (n.fixed) flags.push({ r, c, why: `read "${row[c]}" as ${n.v}: letters looked like digits` });
-        if (n.dotThousands) flags.push({ r, c, why: `read "${row[c]}" as ${n.v}; if the dot groups thousands it is ${Math.round(n.v * 1000)}` });
-        if (joined) flags.push({ r, c, why: `read as one value from two pieces: "${row[c]}"` });
+        if (n.fixed) flags.push({ r, c, why: t('read "{text}" as {value}: letters looked like digits', { text: row[c], value: n.v }) });
+        if (n.dotThousands) flags.push({ r, c, why: t('read "{text}" as {value}; if the dot groups thousands it is {other}', { text: row[c], value: n.v, other: Math.round(n.v * 1000) }) });
+        if (joined) flags.push({ r, c, why: t('read as one value from two pieces: "{text}"', { text: row[c] }) });
       }
-      if (s.conf < LOW) flags.push({ r, c, why: `the reader was ${Math.round(s.conf)}% sure` });
+      if (s.conf < LOW) flags.push({ r, c, why: t('the reader was {n}% sure', { n: Math.round(s.conf) }) });
     }
     rows.push(row); nums.push(nrow); boxes.push(brow); curs.push(crow);
   }
@@ -205,36 +206,36 @@ const SUB = /^sub\s*-?\s*total\b/i;
 const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax|hst|gst|pst|qst|vat|tip|gratuity)\b(?![\s-]*(free|exempt))/i;
 
 /** A receipt: the right-most column is mostly amounts and a line says total. The items are added up and checked. */
-function receipt(t: PaperTable) {
+function receipt(tb: PaperTable) {
   // decided again from scratch each time: a "Total" corrected away makes it a plain table again
-  t.kind = 'table'; delete t.receipt;
-  const width = t.rows[0]?.length ?? 0; if (width < 2) return;
+  tb.kind = 'table'; delete tb.receipt;
+  const width = tb.rows[0]?.length ?? 0; if (width < 2) return;
   const amountCol = width - 1;
-  const amounts = t.nums.filter(r => r[amountCol] !== null).length;
-  const label = (r: number) => t.rows[r].slice(0, amountCol).join(' ').replace(/\s+/g, ' ').trim();
+  const amounts = tb.nums.filter(r => r[amountCol] !== null).length;
+  const label = (r: number) => tb.rows[r].slice(0, amountCol).join(' ').replace(/\s+/g, ' ').trim();
   // the last total line on the paper is the total (a "Total" higher up may be a running one)
   let totalRow = -1;
-  t.rows.forEach((_, r) => { if (TOTAL.test(label(r)) && t.nums[r][amountCol] !== null) totalRow = r; });
+  tb.rows.forEach((_, r) => { if (TOTAL.test(label(r)) && tb.nums[r][amountCol] !== null) totalRow = r; });
   if (amounts < 2 || totalRow < 0) return;
-  t.kind = 'receipt';
-  const subRow = t.rows.findIndex((_, r) => r < totalRow && SUB.test(label(r)) && t.nums[r][amountCol] !== null);
+  tb.kind = 'receipt';
+  const subRow = tb.rows.findIndex((_, r) => r < totalRow && SUB.test(label(r)) && tb.nums[r][amountCol] !== null);
   const end = subRow >= 0 ? subRow : totalRow;
   const items: number[] = [], extras: number[] = [];
-  for (let r = 0; r < end; r++) if (t.nums[r][amountCol] !== null && !TOTAL.test(label(r))) (EXTRA.test(label(r)) ? extras : items).push(r);
+  for (let r = 0; r < end; r++) if (tb.nums[r][amountCol] !== null && !TOTAL.test(label(r))) (EXTRA.test(label(r)) ? extras : items).push(r);
   // with no subtotal, the total includes the tax and tip printed above it
   const counted = subRow >= 0 ? items : [...items, ...extras].sort((a, b) => a - b);
-  const sum = round(counted.reduce((a, r) => a + t.nums[r][amountCol]!, 0));
+  const sum = round(counted.reduce((a, r) => a + tb.nums[r][amountCol]!, 0));
   const target = subRow >= 0 ? subRow : totalRow;
-  const printed = t.nums[target][amountCol];
-  t.receipt = { amountCol, items, ...(subRow < 0 && extras.length ? { extras } : {}), totalRow, against: target, sum, printed };
-  if (printed !== null && Math.abs(sum - printed) > 0.005) t.flags.push({ r: target, c: amountCol, why: `the items add up to ${sum.toFixed(2)}, not ${printed.toFixed(2)}: a line or a digit was misread` });
+  const printed = tb.nums[target][amountCol];
+  tb.receipt = { amountCol, items, ...(subRow < 0 && extras.length ? { extras } : {}), totalRow, against: target, sum, printed };
+  if (printed !== null && Math.abs(sum - printed) > 0.005) tb.flags.push({ r: target, c: amountCol, why: t('the items add up to {sum}, not {printed}: a line or a digit was misread', { sum: sum.toFixed(2), printed: printed.toFixed(2) }), sum: true });
   if (subRow >= 0) {
-    let s = t.nums[subRow][amountCol]!;
+    let s = tb.nums[subRow][amountCol]!;
     // what is added after the subtotal: tax, tip, fees and discounts, not a running total or how it was paid
-    for (let r = subRow + 1; r < totalRow; r++) if (t.nums[r][amountCol] !== null && !TOTAL.test(label(r)) && (!PAID.test(label(r)) || BOUGHT.test(label(r)))) s +=
- t.nums[r][amountCol]!;
-    const tot = t.nums[totalRow][amountCol]!;
-    if (Math.abs(round(s) - tot) > 0.005) t.flags.push({ r: totalRow, c: amountCol, why: `subtotal and the lines after it make ${round(s).toFixed(2)}, not ${tot.toFixed(2)}` });
+    for (let r = subRow + 1; r < totalRow; r++) if (tb.nums[r][amountCol] !== null && !TOTAL.test(label(r)) && (!PAID.test(label(r)) || BOUGHT.test(label(r)))) s +=
+ tb.nums[r][amountCol]!;
+    const tot = tb.nums[totalRow][amountCol]!;
+    if (Math.abs(round(s) - tot) > 0.005) tb.flags.push({ r: totalRow, c: amountCol, why: t('subtotal and the lines after it make {sum}, not {printed}', { sum: round(s).toFixed(2), printed: tot.toFixed(2) }), sum: true });
   }
 }
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -246,41 +247,41 @@ const AMBER = '#FDF0C7';
 /** One sheet per page read, and a "Check these" sheet listing every flagged cell and why. Receipts get formulas that
  *  add the items up next to the printed total, so a misread digit shows as a difference. */
 export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
-  const book: Sheet[] = [], check = newSheet('Check these');
-  ['Sheet', 'Cell', 'Reads', 'Why to check'].forEach((h, c) => { check.cells.set(key(0, c), h); check.styles.set(key(0, c), { b: true }); });
+  const book: Sheet[] = [], check = newSheet(t('Check these'));
+  [t('Sheet'), t('Cell'), t('Reads'), t('Why to check')].forEach((h, c) => { check.cells.set(key(0, c), h); check.styles.set(key(0, c), { b: true }); });
   check.colW.set(3, 380); check.freeze = true;
   let cr = 1;
-  for (const { page, t } of pages) {
-    const s = newSheet(`Page ${page + 1}`);
-    t.rows.forEach((row, r) => row.forEach((v, c) => {
+  for (const { page, t: tb } of pages) {
+    const s = newSheet(t('Page {n}', { n: page + 1 }));
+    tb.rows.forEach((row, r) => row.forEach((v, c) => {
       if (!v) return;
-      const n = t.nums[r][c];
+      const n = tb.nums[r][c];
       s.cells.set(key(r, c), n !== null ? String(n) : v);
       // a cell's own currency first (EUR 10 then USD 10 on one page), then the paper's
-      const isMoney = t.moneyCols ? t.moneyCols[c] || !!t.curs?.[r]?.[c] : t.money, cc = t.curs?.[r]?.[c] ?? t.cur;
+      const isMoney = tb.moneyCols ? tb.moneyCols[c] || !!tb.curs?.[r]?.[c] : tb.money, cc = tb.curs?.[r]?.[c] ?? tb.cur;
       // a whole number shows as printed (a year 2019, a postcode 90210, a count 3), decimals only where the paper has
       // them; a code with leading zeros (0199) is text, so its zeros stay
       if (n !== null) s.styles.set(key(r, c), { align: 'right', ...(isMoney ? { fmt: 'currency' as const } : /[.,]\d{1,2}\s*[)\-]?$|\.\d+/.test(v) ? { fmt: 'number' as const } : {}), ...(isMoney && cc ? { cur: cc } : {}) });
       else if (/^0\d+$/.test(v.trim())) s.styles.set(key(r, c), { fmt: 'text' });
     }));
-    for (const f of t.flags) {
+    for (const f of tb.flags) {
       s.styles.set(key(f.r, f.c), { ...s.styles.get(key(f.r, f.c)), fill: AMBER });
       check.cells.set(key(cr, 0), s.name); check.cells.set(key(cr, 1), addr(f.r, f.c));
       check.cells.set(key(cr, 2), s.cells.get(key(f.r, f.c)) ?? ''); check.cells.set(key(cr, 3), f.why); cr++;
     }
-    if (t.receipt && t.receipt.items.length) {
-      const { amountCol: c, items, extras = [], against: printedRow } = t.receipt, r0 = t.rows.length + 1;
+    if (tb.receipt && tb.receipt.items.length) {
+      const { amountCol: c, items, extras = [], against: printedRow } = tb.receipt, r0 = tb.rows.length + 1;
       const counted = [...items, ...extras].sort((a, b) => a - b);
-      const fmt = { align: 'right' as const, fmt: (t.money ? 'currency' : 'number') as 'currency' | 'number', ...(t.cur ? { cur: t.cur } : {}) };
-      s.cells.set(key(r0, 0), extras.length ? 'Items, tax and tip add up to' : 'Items add up to'); s.styles.set(key(r0, 0), { b: true });
+      const fmt = { align: 'right' as const, fmt: (tb.money ? 'currency' : 'number') as 'currency' | 'number', ...(tb.cur ? { cur: tb.cur } : {}) };
+      s.cells.set(key(r0, 0), extras.length ? t('Items, tax and tip add up to') : t('Items add up to')); s.styles.set(key(r0, 0), { b: true });
       s.cells.set(key(r0, c), `=${counted.map(r => addr(r, c)).join('+')}`); s.styles.set(key(r0, c), fmt);
-      s.cells.set(key(r0 + 1, 0), `Difference from ${t.rows[printedRow].slice(0, c).join(' ').trim() || 'total'}`);
+      s.cells.set(key(r0 + 1, 0), t('Difference from {line}', { line: tb.rows[printedRow].slice(0, c).join(' ').trim() || t('total') }));
       s.cells.set(key(r0 + 1, c), `=${addr(printedRow, c)}-${addr(r0, c)}`); s.styles.set(key(r0 + 1, c), fmt);
     }
     s.colW.set(0, 220);
     book.push(s);
   }
-  if (cr === 1) check.cells.set(key(1, 3), 'Nothing to check: every value was read with confidence.');
+  if (cr === 1) check.cells.set(key(1, 3), t('Nothing to check: every value was read with confidence.'));
   book.push(check);
   return book;
 }
@@ -294,6 +295,6 @@ export function settle(t: PaperTable, r: number, c: number, value: string) {
   if (t.curs?.[r]) t.curs[r][c] = n?.cur;
   // a value corrected to money makes its column money (and the paper, if it was not)
   if (n?.money) { t.money = true; t.cur ??= n.cur; if (t.moneyCols) t.moneyCols[c] = true; }
-  t.flags = t.flags.filter(f => !(f.r === r && f.c === c) && !f.why.includes('add up') && !f.why.includes('subtotal and the lines'));
+  t.flags = t.flags.filter(f => !(f.r === r && f.c === c) && !f.sum);
   receipt(t);
 }

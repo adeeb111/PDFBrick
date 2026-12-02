@@ -4,6 +4,7 @@
 //  - Magnifier: a lens over the page under the pointer, drawn sharp (the page is drawn again at the lens's size).
 //  - Auto-scroll: the pages move up at a chosen speed; a small control pauses, speeds up or stops it.
 import { state, renderer } from '../app/state';
+import { t } from '../i18n/i18n';
 
 export type Aid = 'ruler' | 'spotlight' | 'lens' | 'scroll';
 const on = new Set<Aid>();
@@ -176,13 +177,13 @@ function scroller(show: boolean) {
   if (!show || !viewer) return;
   paused = false;
   scrollEl = document.createElement('div');
-  scrollEl.className = 'aid-scroll'; scrollEl.setAttribute('role', 'group'); scrollEl.setAttribute('aria-label', 'Auto-scroll');
+  scrollEl.className = 'aid-scroll'; scrollEl.setAttribute('role', 'group'); scrollEl.setAttribute('aria-label', t('Auto-scroll'));
   const paint = () => {
-    scrollEl!.innerHTML = `<button class="rbtn press" data-s="pause" aria-label="${paused ? 'Go on' : 'Pause'}">${paused ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>' : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>'}</button>
-      <button class="rbtn press" data-s="slower" aria-label="Slower"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-      <span class="aspeed" title="Pixels a second">${speed}</span>
-      <button class="rbtn press" data-s="faster" aria-label="Faster"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
-      <button class="rbtn press" data-s="stop" aria-label="Stop auto-scroll"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+    scrollEl!.innerHTML = `<button class="rbtn press" data-s="pause" aria-label="${paused ? t('Go on') : t('Pause')}">${paused ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>' : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>'}</button>
+      <button class="rbtn press" data-s="slower" aria-label="${t('Slower')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <span class="aspeed" title="${t('Pixels a second')}">${speed}</span>
+      <button class="rbtn press" data-s="faster" aria-label="${t('Faster')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+      <button class="rbtn press" data-s="stop" aria-label="${t('Stop auto-scroll')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
   };
   paint();
   document.body.append(scrollEl);
