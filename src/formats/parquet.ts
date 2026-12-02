@@ -1,6 +1,7 @@
 // Parquet (columns of data from analytics tools) into rows for Sheets: the first rows, with the columns' names.
 // Snappy is read by hyparquet itself; gzip by fflate and zstd by fzstd, both already offline here.
 import { parquetMetadata, parquetSchema, parquetReadObjects, snappyUncompress } from 'hyparquet';
+import { t } from '../i18n/i18n';
 
 export const MAX_ROWS = 20000;
 /** The most the rows read may unpack to, all pages together: a small file that says it holds gigabytes is refused
@@ -19,12 +20,12 @@ const cell = (v: unknown, dateOnly = false): string => {
 };
 
 /** Our own messages pass through; anything the Parquet reader throws is damage. */
-const damaged = (e: unknown) => (e instanceof Error && /^(it would unpack|the file looks damaged)/.test(e.message) ? e : new Error('the file looks damaged or cut short'));
+const damaged = (e: unknown) => (e instanceof Error && /^(it would unpack|the file looks damaged)/.test(e.message) ? e : new Error(t('the file looks damaged or cut short')));
 
 export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   const starts = bytes.length >= 4 && new TextDecoder().decode(bytes.subarray(0, 4)) === 'PAR1';
-  if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(bytes.length - 4)) !== 'PAR1') throw new Error(starts ? 'the file is cut short (it has no end marker)' : 'not a Parquet file');
+  if (bytes.length < 12 || new TextDecoder().decode(bytes.subarray(bytes.length - 4)) !== 'PAR1') throw new Error(starts ? t('the file is cut short (it has no end marker)') : t('not a Parquet file'));
   // the Parquet reader's own words ("thrift unhandled type: 15") mean a damaged file, and are said so
   let metadata: ReturnType<typeof parquetMetadata>, kids: ReturnType<typeof parquetSchema>['children'];
   try { metadata = parquetMetadata(file); kids = parquetSchema(metadata).children; } catch (e) { throw damaged(e); }
@@ -37,7 +38,7 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
     const seen = new Set<string>();
     for (const c of g.columns) {
       const path = c.meta_data?.path_in_schema ?? [], key = path.join('.');
-      if (!path.length || !top.has(path[0]) || seen.has(key) || (flat.has(path[0]) && path.length !== 1)) throw new Error('the file looks damaged: its column list does not match its schema');
+      if (!path.length || !top.has(path[0]) || seen.has(key) || (flat.has(path[0]) && path.length !== 1)) throw new Error(t('the file looks damaged: its column list does not match its schema'));
       seen.add(key);
     }
   }
@@ -48,7 +49,7 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   // page is unpacked into a buffer of exactly that size (more data than it said is cut off, never grown into)
   let left = MAX_UNPACKED;
   const room = (size: number) => {
-    if (!(size >= 0) || size > left) throw new Error(`it would unpack to more than ${MAX_UNPACKED / 1024 / 1024} MB for its first ${Math.min(total, MAX_ROWS).toLocaleString('en-US')} rows, more than PDFBrick reads; open it in a data tool and save a smaller part`);
+    if (!(size >= 0) || size > left) throw new Error(t('it would unpack to more than {mb} MB for its first {n} rows, more than PDFBrick reads; open it in a data tool and save a smaller part', { mb: MAX_UNPACKED / 1024 / 1024, n: Math.min(total, MAX_ROWS).toLocaleString('en-US') }));
     left -= size;
     return new Uint8Array(size);
   };

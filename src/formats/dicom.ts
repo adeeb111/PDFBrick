@@ -1,6 +1,7 @@
 // DICOM (medical images): the header read into named fields, and an uncompressed picture (8 or 16 bit, grey or
 // colour) turned into pixels with its window (brightness and contrast). Compressed pictures (JPEG, JPEG 2000, RLE)
 // are not decoded: the fields are still shown. For looking at, not for diagnosis.
+import { t } from '../i18n/i18n';
 
 export interface DicomTag { tag: string; name: string; vr: string; value: string; patient: boolean }
 export interface DicomImage { w: number; h: number; frames: number; spp: number; bits: number; signed: boolean; data: Uint8Array | Int16Array | Uint16Array;
@@ -26,7 +27,7 @@ const LONG = new Set(['OB', 'OW', 'OF', 'OD', 'OL', 'SQ', 'UC', 'UR', 'UT', 'UN'
 const IMPLICIT: Record<string, string> = { '00280010': 'US', '00280011': 'US', '00280002': 'US', '00280100': 'US', '00280101': 'US', '00280102': 'US', '00280103': 'US', '00280006': 'US', '7FE00010': 'OW' };
 
 export function readDicom(b: Uint8Array): Dicom {
-  if (b.length < 132 || String.fromCharCode(...b.subarray(128, 132)) !== 'DICM') throw new Error('not a DICOM file (no DICM marker)');
+  if (b.length < 132 || String.fromCharCode(...b.subarray(128, 132)) !== 'DICM') throw new Error(t('not a DICOM file (no DICM marker)'));
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), tags: DicomTag[] = [], raw = new Map<string, { vr: string; off: number; len: number; le: boolean }>();
   let cut: string | undefined;
   let at = 132, explicit = true, le = true, syntax = '';
@@ -47,13 +48,13 @@ export function readDicom(b: Uint8Array): Dicom {
       // undefined length: a sequence (skipped to its end) or encapsulated (compressed) pixel data
       if (key === '7FE00010') { raw.set(key, { vr, off, len: b.length - off, le }); break; }
       let k = off; while (k + 8 <= b.length && !(dv.getUint16(k, le) === 0xFFFE && dv.getUint16(k + 2, le) === 0xE0DD)) k += 2;
-      if (k + 8 > b.length) { cut = 'the file ends inside a sequence of fields; the fields after it are missing'; break; }
+      if (k + 8 > b.length) { cut = t('the file ends inside a sequence of fields; the fields after it are missing'); break; }
       at = k + 8; continue;
     }
-    if (off + len > b.length) { cut = `the file ends part-way through field (${key.slice(0, 4)},${key.slice(4)}); it and any fields after it are missing`; break; }
+    if (off + len > b.length) { cut = t('the file ends part-way through field ({field}); it and any fields after it are missing', { field: `${key.slice(0, 4)},${key.slice(4)}` }); break; }
     raw.set(key, { vr, off, len, le });
     if (key === '00020010') syntax = txt(off, len);
-    if (tags.length >= 100_000) throw new Error('it holds more than 100,000 fields: damaged or not a real scan');
+    if (tags.length >= 100_000) throw new Error(t('it holds more than 100,000 fields: damaged or not a real scan'));
     if (key !== '7FE00010' && vr !== 'SQ' && !(g & 1)) tags.push({ tag: `(${key.slice(0, 4)},${key.slice(4)})`, name: NAMES[key] ?? '', vr, value: show(vr, off, len, le), patient: g === 0x0010 || PERSONAL.has(key) });
     at = off + len;
   }
@@ -74,12 +75,12 @@ export function readDicom(b: Uint8Array): Dicom {
   const syn = tags.find(t => t.tag === '(0002,0010)'); if (syn) syn.value = `${SYNTAX[syn.value] ?? syn.value}`;
   const px = raw.get('7FE00010');
   let image: DicomImage | null = null, why = '';
-  if (!px) why = 'There is no picture in this file.';
-  else if (syntax && !/^1\.2\.840\.10008\.1\.2(\.1|\.2)?$/.test(syntax)) why = `The picture is compressed (${SYNTAX[syntax] ?? syntax}); only its fields are shown.`;
+  if (!px) why = t('There is no picture in this file.');
+  else if (syntax && !/^1\.2\.840\.10008\.1\.2(\.1|\.2)?$/.test(syntax)) why = t('The picture is compressed ({how}); only its fields are shown.', { how: SYNTAX[syntax] ?? syntax });
   else {
     const w = n('00280011'), h = n('00280010'), bits = n('00280100', 16), spp = n('00280002', 1), frames = Math.max(1, n('00280008', 1));
     const need = w * h * spp * (bits / 8);
-    if (!w || !h || ![8, 16].includes(bits) || px.len < need) why = 'The picture is in a form this does not read.';
+    if (!w || !h || ![8, 16].includes(bits) || px.len < need) why = t('The picture is in a form this does not read.');
     else {
       const signed = n('00280103') === 1, slice = b.slice(px.off, px.off + Math.min(px.len, need * frames));
       let data: Uint8Array | Int16Array | Uint16Array = slice;

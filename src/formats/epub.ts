@@ -2,6 +2,7 @@
 // Pictures are left out (named in their place) so a long book stays light; scripts and styles are never kept.
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from './zip';
+import { t } from '../i18n/i18n';
 
 const MAX_TEXT = 3_000_000;
 /** A self-closed element that HTML does not know as empty (<title/>, <script src="x.js"/>, <a id="p1"/>). */
@@ -12,9 +13,9 @@ export function epubToHtml(bytes: Uint8Array): { title: string; html: string; ch
   const text = (p: string) => (z[p] ? strFromU8(z[p]) : '');
   const xml = (s: string) => parseSafeXml(s);
   const opfPath = /full-path="([^"]+)"/.exec(text('META-INF/container.xml'))?.[1];
-  if (!opfPath || !z[opfPath]) throw new Error('This EPUB has no package file, so its chapters cannot be found.');
+  if (!opfPath || !z[opfPath]) throw new Error(t('This EPUB has no package file, so its chapters cannot be found.'));
   const opf = xml(text(opfPath)), base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
-  if (opf.querySelector('encryption') || z['META-INF/encryption.xml'] && /EncryptedData/.test(text('META-INF/encryption.xml'))) throw new Error('This book is protected (DRM), so it cannot be opened.');
+  if (opf.querySelector('encryption') || z['META-INF/encryption.xml'] && /EncryptedData/.test(text('META-INF/encryption.xml'))) throw new Error(t('This book is protected (DRM), so it cannot be opened.'));
   const title = opf.getElementsByTagName('dc:title')[0]?.textContent?.trim() || opf.getElementsByTagName('title')[0]?.textContent?.trim() || 'Book';
   const items = new Map(Array.from(opf.getElementsByTagName('item')).map(i => [i.getAttribute('id') ?? '', i.getAttribute('href') ?? '']));
   const order = Array.from(opf.getElementsByTagName('itemref')).map(r => items.get(r.getAttribute('idref') ?? '')).filter((h): h is string => !!h);

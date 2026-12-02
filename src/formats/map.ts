@@ -3,6 +3,7 @@
 import { uid, type DPage } from '../draw/model';
 import type { Clip } from '../draw/features';
 import { measure, extentNote, type Shape } from './parse';
+import { t, tn } from '../i18n/i18n';
 
 const COLOURS = ['#1F5FD6', '#E5484D', '#1E8E5A', '#B7791F', '#6B47D6', '#0F7B74'];
 
@@ -70,16 +71,19 @@ export function mapClip(title: string, shapes: Shape[]): { clip: Clip; note: str
     }
     if (sh.kind === 'line') {
       const m = measure(sh.pts);
-      lines.push(`${sh.name || `Route ${lines.length + 1}`}: ${m.km < 10 ? m.km.toFixed(2) : m.km.toFixed(1)} km${m.up || m.down ? `, climb ${Math.round(m.up)} m, descent ${Math.round(m.down)} m` : ''}`);
+      const name = sh.name || t('Route {n}', { n: lines.length + 1 }), km = m.km < 10 ? m.km.toFixed(2) : m.km.toFixed(1);
+      lines.push(m.up || m.down ? t('{name}: {km} km, climb {up} m, descent {down} m', { name, km, up: Math.round(m.up), down: Math.round(m.down) }) : t('{name}: {km} km', { name, km }));
     }
   }
   const size = extentNote(lo1, lo2, la1, la2);
   p.texts.push({ id: uid('DT:'), text: title, x: -W / 2, y: -H / 2 - 34, size: 13, color: '#16181D', b: true });
-  p.texts.push({ id: uid('DT:'), text: `North is up${size ? ` · ${size}` : ''}`, x: -W / 2, y: -H / 2 - 18, size: 8, color: '#5B6270' });
+  p.texts.push({ id: uid('DT:'), text: size ? t('North is up · {size}', { size }) : t('North is up'), x: -W / 2, y: -H / 2 - 18, size: 8, color: '#5B6270' });
   // up to eight summaries under the map; more are said in a last line
-  const shown = lines.length > 8 ? [...lines.slice(0, 7), `…and ${lines.length - 7} more`] : lines;
+  const shown = lines.length > 8 ? [...lines.slice(0, 7), t('…and {n} more', { n: lines.length - 7 })] : lines;
   shown.forEach((l, i) => p.texts.push({ id: uid('DT:'), text: l, x: -W / 2, y: H / 2 + 22 + i * 13, size: 9, color: '#16181D' }));
   const count = (kind: Shape['kind']) => drawn.filter(x => x.kind === kind).length;
   const pts = count('point'), ln = count('line'), ar = count('area'), left = shapes.length - drawn.length;
-  return { clip: { kind: 'pdfbrick-drawing', page: p }, note: `Drawn: ${[ln && `${ln} route${ln === 1 ? '' : 's'}`, ar && `${ar} area${ar === 1 ? '' : 's'}`, pts && `${pts} place${pts === 1 ? '' : 's'}`].filter(Boolean).join(', ')}.${left ? ` Not drawn: ${left} more (only the first ${MAP_MAX} are drawn).` : ''} There is no background map, so it works offline.` };
+  const what = [ln && tn(ln, '{n} route', '{n} routes'), ar && tn(ar, '{n} area', '{n} areas'), pts && tn(pts, '{n} place', '{n} places')].filter(Boolean).join(', ');
+  const said = [t('Drawn: {what}.', { what }), left ? t('Not drawn: {n} more (only the first {first} are drawn).', { n: left, first: MAP_MAX }) : '', t('There is no background map, so it works offline.')];
+  return { clip: { kind: 'pdfbrick-drawing', page: p }, note: said.filter(Boolean).join(' ') };
 }
