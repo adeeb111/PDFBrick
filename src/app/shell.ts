@@ -20,6 +20,7 @@ import { VIEWS, VIEW_ICON, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
+import { topLayer, wireLayers } from './layers';
 import { t, tn } from '../i18n/i18n';
 
 const TABS: Workspace[] = ['home', 'edit', 'draw', 'tools', 'inspect'];
@@ -133,8 +134,10 @@ export function mountShell(app: HTMLElement) {
 
   labelShell(app);
   viewChip(app);
+  wireLayers(app);
   void import('./toolfold').then(m => m.wireToolFold(app.querySelector<HTMLElement>('.app')!));
-  void import('./nav').then(m => m.wireNav(goTo, () => state.workspace, fn => onRefresh(fn)));
+  // the start screen is a place of its own in Back and Forward, beside the workspaces
+  void import('./nav').then(m => m.wireNav(p => p === 'start' ? showStart() : goTo(p), () => state.atStart && state.workspace === 'home' ? 'start' : state.workspace, fn => onRefresh(fn)));
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const ws = el.closest<HTMLElement>('[data-ws]');
@@ -194,29 +197,48 @@ export function mountShell(app: HTMLElement) {
   app.addEventListener('drop', async e => {
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    // every kind of file PDFBrick opens (the registry), and the general ones it opens by contents
-    const { ALL_EXTS, BY_CONTENT } = await import('../formats/registry');
-    const exts = new Set([...ALL_EXTS, ...BY_CONTENT]);
-    const pdfs = [...e.dataTransfer.files].filter(f => exts.has(f.name.toLowerCase().split('.').pop() ?? '') || f.type === 'application/pdf');
-    if (pdfs.length) await openFiles(await readFiles(pdfs));
-    const left = [...e.dataTransfer.files].filter(f => !pdfs.includes(f));
+    // taken now: the browser empties the drop's data once this handler has returned (at the first await)
+    const all = [...e.dataTransfer.files];
+    const entries = [...e.dataTransfer.items ?? []].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry?.() ?? null);
+    /* without the entries (an older web view), a folder shows as a file with no type, no extension and size 0 or 4096 */
+    const folders = all.filter((f, i) => entries.length ? entries[i]?.isDirectory : !f.type && !/\.[^.]+$/.test(f.name) && (f.size === 0 || f.size === 4096));
+    const dropped = all.filter(f => !folders.includes(f));
+    // every kind of file PDFBrick opens (the registry), and the general ones it opens by contents; a file with no
+    // extension, or one PDFBrick does not know, is judged by its contents, as the opener does
+    const R = await import('../formats/registry');
+    const exts = new Set([...R.ALL_EXTS, ...R.BY_CONTENT]);
+    const typedPdf = new Set(dropped.filter(f => f.type === 'application/pdf').map(f => f.name));
+    const known = (name: string) => exts.has(name.toLowerCase().split('.').pop() ?? '') || typedPdf.has(name);
+    const read = await readFiles(dropped);
+    const opens = read.filter(f => known(f.name) || !!(R.sniff(f.bytes) ?? R.byContent(f.bytes)));
+    if (opens.length) await openFiles(opens);
+    const left = read.filter(f => !opens.includes(f));
     if (left.length) {
       const names = left.slice(0, 3).map(f => f.name).join(', '), files = left.length > 3 ? t('{names} and {n} more', { names, n: left.length - 3 }) : names;
       toast(tn(left.length, '{files}: PDFBrick does not open this kind of file.', '{files}: PDFBrick does not open these kinds of files.', { files }), 'bad');
     }
+    if (folders.length) toast(tn(folders.length, '{names}: a folder cannot be opened. Drop the files inside it instead.', '{names}: folders cannot be opened. Drop the files inside them instead.', { names: folders.slice(0, 3).map(f => f.name).join(', ') }), 'bad');
   });
+  // The desktop app: Windows hands a drop from Explorer to the app itself (the page never sees it), with the files'
+  // paths, so they open as if chosen in Open: Recent remembers them and Save writes back to them.
+  void listenForDrops(app);
 
-  // Keyboard shortcuts act instantly; none of them animate.
+  // Keyboard shortcuts act instantly; none of them animate. A key already handled where it was pressed (Undo in Sheets,
+  // Save in the Terminal's editor) is not handled again here, and none of them act on the document behind an open dialog
+  // or full-window view (Sheets, Story, Workflow Studio, Redact, Scan, Present): those keep their keys to themselves.
   window.addEventListener('keydown', e => {
+    if (e.defaultPrevented || topLayer()) return;
     const mod = e.ctrlKey || e.metaKey;
     const typing = (e.target as HTMLElement).matches('input, textarea, select');
+    // Undo and Redo act only where the document is on screen, not on the start screen or in Settings
+    const docShown = !!state.activeDoc && !state.atStart && state.workspace !== 'settings';
     if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void import('../search/folders').then(m => m.openFolderSearch()); }
     else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); const rq = document.documentElement.hasAttribute('data-reading') ? document.querySelector<HTMLInputElement>('.readbar .rsearch input') : null; (rq ?? q).focus(); (rq ?? q).select(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); void openFiles(); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(); }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
-    else if (mod && !typing && e.key.toLowerCase() === 'z' && state.activeDoc) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc) : controller.undo(state.activeDoc); }
-    else if (mod && !typing && e.key.toLowerCase() === 'y' && state.activeDoc) { e.preventDefault(); controller.redo(state.activeDoc); }
+    else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
+    else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
     else if (mod && !typing && (e.key === '=' || e.key === '+' || e.key === '-') && state.workspace === 'home') { e.preventDefault(); document.querySelector<HTMLElement>(e.key === '-' ? '[data-act="zoom-out"]' : '[data-act="zoom-in"]')?.click(); }
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
   });
@@ -268,6 +290,25 @@ export function mountShell(app: HTMLElement) {
   void import('./native').then(n => { if (n.isTauri()) void import('./pins').then(m => m.openPinned()); });
 }
 
+/** Files dropped on the desktop app's window. Tauri takes the drop from Windows (HTML drop events do not carry files
+ *  there) and grants the paths to the page as it passes the drop on; a read that comes too soon is tried once more. */
+async function listenForDrops(app: HTMLElement) {
+  const n = await import('./native');
+  if (!n.isTauri()) return;
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+  const zone = (on: boolean) => app.querySelector('.dropzone')?.classList.toggle('over', on);
+  await getCurrentWebview().onDragDropEvent(async e => {
+    const p = e.payload;
+    if (p.type === 'enter' || p.type === 'over') { zone(true); return; }
+    zone(false);
+    if (p.type !== 'drop' || !p.paths.length || topLayer()) return;
+    const files = await n.readPaths(p.paths, true);
+    const missing = p.paths.filter(x => !files.some(f => f.path === x));
+    if (missing.length) { await new Promise(r => setTimeout(r, 250)); files.push(...await n.readPaths(missing)); }
+    if (files.length) await openFiles(files);
+  });
+}
+
 /** The house tab: the start screen, with the open files left in their tabs. Drawings go into the PDF first, as
  *  when leaving Edit or Draw any other way. */
 function showStart() {
@@ -311,11 +352,20 @@ async function toggleProjectMenu(app: HTMLElement) {
 
 /** The day/night button: swaps light and dark at once. Only the sun and moon cross-fade;
  *  colours change instantly, because fading every colour on screen reads as flicker. */
+/** The theme was "Match Windows" when the day/night button was first pressed: only then does it go back to following. */
+let wasFollowing = false, lastSet: string | null = null;
 function toggleDayNight(app: HTMLElement) {
-  // from "Match Windows", one press goes to the other look; pressing again when that matches Windows goes back to following it
+  // from "Match Windows", one press goes to the other look; pressing again when that matches Windows goes back to
+  // following it. From a Light or Dark chosen in Settings it only swaps the two, so Windows' evening switch is not taken on.
   const next = isDark() ? 'light' : 'dark', sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
-  state.prefs = { ...state.prefs, theme: state.prefs.theme !== 'system' && (next === 'dark') === sysDark ? 'system' : next };
+  /* a theme set elsewhere (Settings) since the last press starts afresh */
+  if (state.prefs.theme !== lastSet) wasFollowing = state.prefs.theme === 'system';
+  const theme = wasFollowing && (next === 'dark') === sysDark ? 'system' : next;
+  lastSet = theme;
+  state.prefs = { ...state.prefs, theme };
   applyPrefs(state.prefs); savePrefs(state.prefs); syncDayNight(app);
+  // Settings on screen shows the stored theme
+  if (state.workspace === 'settings') refresh('workspace');
 }
 function syncDayNight(app: HTMLElement) {
   const b = $('.daynight', app); if (!b) return;
@@ -421,5 +471,5 @@ async function goTo(next: Workspace) {
     const { commitDrawings } = await import('../draw/commit');
     await commitDrawings(id, 'editable', true);
   }
-  state.workspace = next; refresh('chrome', 'workspace', 'doc', 'search');
+  state.workspace = next; state.atStart = false; refresh('chrome', 'workspace', 'doc', 'search');
 }
