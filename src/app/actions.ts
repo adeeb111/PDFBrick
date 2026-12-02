@@ -579,6 +579,9 @@ export async function restoreRecovered(keys?: string[]) {
         d.savedRevisionId = null;
         if (e.drawings) { try { drawings.load(d.id, new Map(JSON.parse(e.drawings))); drawings.markUnsaved(d.id); } catch { /* the PDF itself is still restored */ } }
         if (e.states) { try { drawings.loadStates(d.id, JSON.parse(e.states)); drawings.markUnsaved(d.id); } catch { /* the drawing itself is still restored */ } }
+        // the copy's PDF may be older than its drawings (a Write or Slides file is laid out when saved): they are put
+        // in now, so the reading view shows the restored work rather than an empty page (WEBSPACES-1)
+        if (e.drawings && drawings.allPages(d.id).size) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(d.id, 'editable', true).catch(() => false); }
         if (e.path) recoveredFrom.set(d.id, e.path);
         // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
         // it moves to the restored document's own key

@@ -544,7 +544,7 @@ function wireReadbar() {
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
   page.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || !state.activeDoc) return;
-    const n = controller.current(state.activeDoc).pageCount, v = Math.round(Number(page.value));
+    const n = controller.current(state.activeDoc).pageCount, v = /^\s*\d+\s*$/.test(page.value) ? Number(page.value) : NaN; /* whole numbers only: 1.5 and 1e2 are refused (WEBSPACES-7) */
     if (v >= 1 && v <= n) { scrollToPage(v - 1); page.blur(); } else { page.select(); toast(t('This file has pages 1 to {n}.', { n })); }
   });
   /* a number that was not a page goes when the box is left: it shows the page on screen again (round 1, WEBSPACES-8) */
