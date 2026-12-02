@@ -112,4 +112,54 @@ describe('dark copy and comments', () => {
     const xo = out.getPage(0).node.Resources()?.lookup(PDFName.of('XObject'));
     expect(String(xo)).toMatch(/Annot/);                                   /* the comment is drawn in the page */
   });
+  it('keeps a hidden comment as it was instead of deleting it', async () => {
+    const d = await PDFDocument.create(), page = d.addPage([300, 300]), ctx = d.context;
+    const ap = ctx.register(ctx.stream('0 0 1 rg 0 0 50 20 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 50, 20] }));
+    const shown = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'FreeText', Rect: [100, 100, 150, 120], AP: { N: ap }, Contents: 'Shown' }));
+    const hidden = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', F: 2, Rect: [10, 10, 30, 30], AP: { N: ap }, Contents: 'Hidden' }));
+    page.node.set(PDFName.of('Annots'), ctx.obj([shown, hidden]));
+    const out = await PDFDocument.load(await T.darkCopy(await d.save()));
+    const annots = out.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
+    expect(annots.asArray().map(r => String((out.context.lookup(r) as PDFDict).get(PDFName.of('Contents'))))).toEqual(['/Hidden']);
+  });
+});
+
+describe('0.7.1 checks', () => {
+  it('a stamp on a turned page keeps its frame', async () => {
+    const d = await PDFDocument.load(await pdf(1)); d.getPage(0).setRotation((await import('pdf-lib')).degrees(90));
+    const out = await PDFDocument.load(await T.stamp(await d.save(), { word: 'Paid', color: '#1E8E5A', pages: [0], spot: 'tr' }));
+    const streams = (out.getPage(0).node.Contents() as PDFArray).asArray().map(r => out.context.lookup(r));
+    const { decodePDFRawStream } = await import('pdf-lib');
+    const text = streams.map(s => new TextDecoder('latin1').decode(decodePDFRawStream(s as never).decode())).join('\n');
+    /* pdf-lib draws the frame as a closed path that is stroked */
+    expect(text).toMatch(/\bh\s+[BS]\b/);
+  });
+  it('a stamp checks its pages, word and size', async () => {
+    const b = await pdf(1);
+    await expect(T.stamp(b, { word: 'Paid', color: '#000000', pages: [3], spot: 'tr' })).rejects.toThrow(/None of those pages/);
+    await expect(T.stamp(b, { word: '  ', color: '#000000', pages: [0], spot: 'tr' })).rejects.toThrow(/word/);
+    await expect(T.stamp(b, { word: 'Paid', color: '#000000', pages: [0], spot: 'tr', size: 0 })).rejects.toThrow(/size/);
+  });
+  it('a radio choice can be cleared, and misspelt names are listed', async () => {
+    const d = await PDFDocument.create(), p = d.addPage([300, 300]), r = d.getForm().createRadioGroup('Size');
+    r.addOptionToPage('S', p, { x: 10, y: 10, width: 12, height: 12 }); r.addOptionToPage('L', p, { x: 40, y: 10, width: 12, height: 12 }); r.select('L');
+    const out = await T.fillForm(await d.save(), { Size: '', Nmae: 'x' });
+    expect(out.changed).toBe(1);
+    expect(out.unknown).toEqual(['Nmae']);
+    expect((await T.formFields(out.bytes))[0].value).toBe('');
+  });
+  it('three underscores are a blank', () => {
+    expect(T.findBlanks([{ text: 'Date ___', x: 0, y: 0, w: 50, h: 10 }], 0)).toHaveLength(1);
+  });
+  it('signature fields are counted', async () => {
+    const d = await PDFDocument.create(); d.addPage();
+    const ctx = d.context, sig = ctx.register(ctx.obj({ FT: 'Sig', T: (await import('pdf-lib')).PDFHexString.fromText('Sign here'), Kids: [] }));
+    d.catalog.set(PDFName.of('AcroForm'), ctx.obj({ Fields: [sig] }));
+    const b = await d.save();
+    expect(await T.formFields(b)).toEqual([]);
+    expect(await T.signatureFields(b)).toBe(1);
+  });
+  it('a crop margin below 0 is refused', async () => {
+    await expect(T.cropTo(await pdf(1), [{ x: 10, y: 10, w: 200, h: 200 }], -5)).rejects.toThrow(/margin/);
+  });
 });

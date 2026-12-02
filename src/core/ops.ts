@@ -1,12 +1,15 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError } from './controller';
 
-const pages = (xs: number[]) =>
-  xs.length === 1 ? `page ${xs[0] + 1}` : `${xs.length} pages`;
+/** A page listed twice is still one page in the label, as it is in the change. */
+const pages = (list: number[]) => {
+  const xs = [...new Set(list)];
+  return xs.length === 1 ? `page ${xs[0] + 1}` : `${xs.length} pages`;
+};
 
 async function load(bytes: Uint8Array) {
   return PDFDocument.load(bytes, { updateMetadata: false });
@@ -63,7 +66,12 @@ function dropFieldsOn(doc: PDFDocument, gone: Set<number>) {
   for (const f of fields) {
     const widgets = f.acroField.getWidgets();
     const refs = widgets.map(w => refOf.get(w.dict));
-    if (widgets.length && refs.every(r => r && gone.has(pageOf.get(String(r)) ?? -1))) { try { form.removeField(f); } catch { /* left as it was */ } }
+    if (!widgets.length || !refs.every(r => r && gone.has(pageOf.get(String(r)) ?? -1))) continue;
+    // pdf-lib's removeField also looks for each box's page, and fails on a box it cannot place: the field is then
+    // taken out of the form's list directly (its boxes go with the deleted pages anyway)
+    try { form.removeField(f); } catch {
+      try { form.acroForm.removeField(f.acroField); } catch { throw new OperationError(`The form field "${f.getName()}" on those pages could not be removed, so no pages were deleted.`); }
+    }
   }
 }
 
@@ -81,9 +89,43 @@ export function reorder(order: number[], label = 'Reordered pages'): Operation {
       const pages = doc.getPages();
       for (let i = n - 1; i >= 0; i--) doc.removePage(i);
       for (const i of order) doc.addPage(pages[i]);
+      relabel(doc, order);
       return doc.save();
     },
   };
+}
+
+/** Page labels (i, ii, 1, 2 …) are kept by page position: after a new order each page keeps the label it had, so
+ *  the ranges are worked out again from the pages' own labels. */
+function relabel(doc: PDFDocument, order: number[]) {
+  const labels = doc.catalog.lookup(PDFName.of('PageLabels'));
+  const nums = labels instanceof PDFDict ? labels.lookup(PDFName.of('Nums')) : undefined;
+  /* a label tree in parts (Kids) is rare: it is left as it was */
+  if (!(labels instanceof PDFDict) || !(nums instanceof PDFArray)) return;
+  const ranges: { from: number; dict: PDFDict }[] = [];
+  for (let k = 0; k + 1 < nums.size(); k += 2) {
+    const from = nums.lookup(k), dict = nums.lookup(k + 1);
+    if (from instanceof PDFNumber && dict instanceof PDFDict) ranges.push({ from: from.asNumber(), dict });
+  }
+  if (!ranges.length) return;
+  ranges.sort((a, b) => a.from - b.from);
+  const str = (d: PDFDict, key: string) => d.lookup(PDFName.of(key))?.toString() ?? '';
+  // each page's own label: its range's style and prefix, and its number in that range
+  const own = order.map(i => {
+    const r = [...ranges].reverse().find(x => x.from <= i) ?? ranges[0];
+    const st = r.dict.lookup(PDFName.of('St'));
+    return { style: str(r.dict, 'S'), prefix: str(r.dict, 'P'), dict: r.dict, n: (st instanceof PDFNumber ? st.asNumber() : 1) + Math.max(0, i - r.from) };
+  });
+  const out: unknown[] = [];
+  own.forEach((l, j) => {
+    const prev = own[j - 1];
+    // a page goes on its previous page's range when it has the same style and prefix and the next number
+    if (prev && l.style === prev.style && l.prefix === prev.prefix && (!l.style || l.n === prev.n + 1)) return;
+    const dict = l.dict.clone(doc.context);
+    if (l.n !== 1) dict.set(PDFName.of('St'), PDFNumber.of(l.n)); else dict.delete(PDFName.of('St'));
+    out.push(j, doc.context.register(dict));
+  });
+  labels.set(PDFName.of('Nums'), doc.context.obj(out as never));
 }
 
 export function reverse(pageCount: number): Operation {

@@ -1,0 +1,77 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// a stand-in PDFium engine: each call answers with a task whose promise the test controls
+const engine = vi.hoisted(() => ({
+  openDocumentBuffer: vi.fn(), closeDocument: vi.fn(), renderPage: vi.fn(), getPageAnnotations: vi.fn(), extractText: vi.fn(), getPageTextRuns: vi.fn(),
+}));
+vi.mock('@embedpdf/pdfium/pdfium.wasm?url', () => ({ default: '/pdfium.wasm' }));
+vi.mock('@embedpdf/engines/pdfium-worker-engine', () => ({ createPdfiumEngine: () => engine }));
+vi.stubGlobal('location', { href: 'http://localhost/' });
+
+const { Renderer } = await import('../src/engine/pdfium');
+const task = <T>(p: Promise<T>) => ({ toPromise: () => p });
+const doc = (id: string, pages = 2) => ({ id, pages: Array.from({ length: pages }, (_, i) => ({ index: i })) });
+
+describe('Renderer', () => {
+  let revoked: string[];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    revoked = [];
+    let n = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:${++n}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(u => { revoked.push(u); });
+    engine.openDocumentBuffer.mockImplementation(({ id }: { id: string }) => task(Promise.resolve(doc(id))));
+    engine.closeDocument.mockImplementation(() => task(Promise.resolve(true)));
+    engine.renderPage.mockImplementation(() => task(Promise.resolve(new Blob(['x']))));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('closes a document after a time limit when an engine call never ends', async () => {
+    const r = new Renderer();
+    await r.sync('a', 1, new Uint8Array([1]));
+    engine.extractText.mockImplementation(() => task(new Promise(() => {})));
+    void r.pageText('a', 0);
+    let closed = false;
+    const done = r.close('a').then(() => { closed = true; });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await done;
+    expect(closed).toBe(true);
+    expect(engine.closeDocument).toHaveBeenCalled();
+  });
+
+  it('links on a document that is not loaded is an error, not "no links"', async () => {
+    await expect(new Renderer().links('nope', 0)).rejects.toThrow(/not loaded/);
+  });
+
+  it('a page that is not there is a clear error', async () => {
+    const r = new Renderer();
+    await r.sync('a', 1, new Uint8Array([1]));
+    await expect(r.page('a', 5, 1)).rejects.toThrow('Page 6 is not in this document');
+    await expect(r.textRuns('a', -1)).rejects.toThrow('Page 0 is not in this document');
+    expect(engine.renderPage).not.toHaveBeenCalled();
+  });
+
+  it('a newer revision lets the old pictures go a little later, not while they may still be loading', async () => {
+    const r = new Renderer();
+    await r.sync('a', 1, new Uint8Array([1]));
+    const url = await r.page('a', 0, 1);
+    await r.sync('a', 2, new Uint8Array([2]));
+    expect(revoked).not.toContain(url);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(revoked).toContain(url);
+  });
+
+  it('keeps the cache under its byte limit', async () => {
+    const r = new Renderer();
+    await r.sync('a', 1, new Uint8Array([1]));
+    engine.renderPage.mockImplementation(() => task(Promise.resolve({ size: 80 * 1024 * 1024 } as Blob)));
+    const first = await r.page('a', 0, 1);
+    await r.page('a', 0, 2);
+    await r.page('a', 0, 3);
+    await vi.advanceTimersByTimeAsync(10_000);
+    /* three pictures of 80 MB pass the 192 MB limit: the oldest goes */
+    expect(revoked).toEqual([first]);
+  });
+});
