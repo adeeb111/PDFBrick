@@ -4,7 +4,7 @@
 // it can drop pages scanned twice, start a new document at each sheet with a QR code on it, and make the text
 // searchable (OCR), all on this computer.
 import { backCrumb } from '../app/nav';
-import { toast } from '../app/dom';
+import { toast, chooseFiles } from '../app/dom';
 
 type Pt = { x: number; y: number };
 interface Shot { img: ImageBitmap; quad: Pt[]; look: 'colour' | 'grey' | 'bw'; turn: number }
@@ -55,12 +55,9 @@ export function applyLook(img: ImageData, look: Shot['look']) {
   }
 }
 
+/** Phones open the camera; computers show the file picker (safe when the tap was used up loading Scan Studio). */
 function pickPhotos(): Promise<File[]> {
-  return new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
-    i.setAttribute('capture', 'environment'); /* phones open the camera; computers show the file picker */
-    i.onchange = () => res([...(i.files ?? [])]); i.oncancel = () => res([]); i.click();
-  });
+  return chooseFiles('image/*', true, 'environment');
 }
 
 const margins = (img: ImageBitmap, m = 0.04): Pt[] => [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
