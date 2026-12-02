@@ -4278,7 +4278,7 @@
   "sev": "ux",
   "where": "Network kit Teleprotection and E1/T1 over MPLS on a portrait page: src/draw/display.ts:200-204 a curved link's label sits at the curve's middle point - 5, and boxes are drawn after links",
   "repro": "draw/kit.dr.test.ts (out/kit.txt, out/kit-612x792-Teleprotection.svg, screenshot out/kit-tele.png)",
-  "happens": "\"Cpipe · one way 5 ms · asymmetry <= 0.4 ms (typed)\" runs under Router A and Router B (76 x 11 pt hidden each side) and through the \"MPLS\" label; \"Cpipe · CESoPSN · TS 1-8\" lies under device \"P\" (also landscape)",
+  "happens": "\"pseudowire · one way 5 ms · asymmetry <= 0.4 ms (typed)\" runs under Router A and Router B (76 x 11 pt hidden each side) and through the \"MPLS\" label; \"pseudowire · CESoPSN · TS 1-8\" lies under device \"P\" (also landscape)",
   "should": "Label kept between the two boxes (wrapped or shortened) and clear of the other line's label",
   "status": "confirmed",
   "id": "PT-357"
