@@ -56,6 +56,13 @@ export function applyLook(img: ImageData, look: Shot['look']) {
 }
 
 /** Phones open the camera; computers show the file picker (safe when the tap was used up loading Scan Studio). */
+/** "2026-12-02 01.33": a made PDF's name, in the device's own date and time (not UTC, hours off and in the evening a day
+ *  ahead). */
+export function scanStamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
+}
+
 function pickPhotos(): Promise<File[]> {
   return chooseFiles('image/*', true, 'environment');
 }
@@ -225,7 +232,7 @@ export async function openScanner(given?: Blob[]) {
         }
         const docs = groups.filter(g2 => g2.length);
         if (!docs.length) { btn.disabled = false; btn.textContent = 'Make PDF'; toast('Every page was left out.', 'bad'); return; }
-        const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
+        const stamp = scanStamp(new Date());
         const files: { name: string; bytes: Uint8Array }[] = [];
         for (const [n, group] of docs.entries()) {
           const doc = await PDFDocument.create();
