@@ -695,7 +695,10 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       const pdf = await fullPdf();
       if (native && o.printer) {
         const { printPdf } = await import('../print/native');
-        const msg = await printPdf(pdf, { printer: o.printer, copies: o.copies ?? 1, duplex: o.duplex ?? 'off', collate: !!o.collate, gray: !!o.gray, name: job.name });
+        // a booklet only folds when printed on both sides: its sideways sheets flip on the short edge, unless both
+        // sides were set by hand (a one-sided printer is never sent two-sided: the printer side checks that too)
+        const duplex = o.handling === 'booklet' && (o.duplex ?? 'off') === 'off' && !oneSided() ? 'short' : o.duplex ?? 'off';
+        const msg = await printPdf(pdf, { printer: o.printer, copies: o.copies ?? 1, duplex, collate: !!o.collate, gray: !!o.gray, name: job.name });
         done(); toast(`${msg} ${use()}`, 'ok', { label: 'Queue', run: () => void showQueue(o.printer ?? '') });
         return;
       }
