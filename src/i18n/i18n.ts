@@ -65,8 +65,11 @@ const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.rep
 /** English shown in a right-to-left language (no translation yet) is wrapped in Unicode isolates (left-to-right
  *  isolate ... pop isolate): without them an Arabic page lays the English out right to left and puts its full stop or
  *  question mark on the wrong side ("?Welcome. What do you mostly do"). The marks are invisible, and work in text,
- *  titles, placeholders and toasts alike, wherever the text ends up. Translated text is never wrapped. */
-const fellBack = (s: string) => RTL.has(lang) ? `⁦${s}⁩` : s;
+ *  titles, placeholders and toasts alike, wherever the text ends up. Text with right-to-left letters or isolates in it
+ *  is never wrapped: it is a translation, or already wrapped, given to t() a second time (ask() and askForm() look up
+ *  the text they are given, which callers may have looked up already). */
+const RTL_TEXT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u2066-\u2069]/;
+const fellBack = (s: string) => RTL.has(lang) && !RTL_TEXT.test(s) ? `\u2066${s}\u2069` : s;
 
 /** The chosen language's words for this English text; {name} places are filled from vars. */
 export function t(english: string, vars?: Record<string, string | number>): string {
