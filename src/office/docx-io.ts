@@ -5,6 +5,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, XML, zip, coreProps, imageSize, EMU } from '../rebuild/ooxml';
+import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
 // elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
@@ -184,7 +185,23 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
 }
 
 // ---------------------------------------------------------------- .docx → HTML
-export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number } }
+export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; numbers?: boolean } }
+
+// symbol fonts: the characters they show for their codes (the common ticks, boxes, bullets, arrows and Greek letters)
+const WINGDINGS: Record<number, string> = { 0x6C: '\u25CF', 0x6E: '\u25A0', 0x6F: '\u25A1', 0x71: '\u2751', 0x76: '\u2756', 0xA1: '\u25CB', 0xA7: '\u25AA', 0xA8: '\u25FB', 0xD8: '\u27A2', 0xE0: '\u2192', 0xE8: '\u2794', 0xFB: '\u2718', 0xFC: '\u2714', 0xFD: '\u2612', 0xFE: '\u2611' };
+const SYMBOL: Record<number, string> = { 0xA3: '\u2264', 0xA5: '\u221E', 0xAC: '\u2190', 0xAE: '\u2192', 0xB0: '\u00B0', 0xB1: '\u00B1', 0xB3: '\u2265', 0xB4: '\u00D7', 0xB7: '\u2022', 0xB9: '\u2260', 0xD6: '\u221A' };
+const GREEK_UP = '\u0391\u0392\u03A7\u0394\u0395\u03A6\u0393\u0397\u0399\u03D1\u039A\u039B\u039C\u039D\u039F\u03A0\u0398\u03A1\u03A3\u03A4\u03A5\u03C2\u03A9\u039E\u03A8\u0396';
+const GREEK_LO = '\u03B1\u03B2\u03C7\u03B4\u03B5\u03C6\u03B3\u03B7\u03B9\u03D5\u03BA\u03BB\u03BC\u03BD\u03BF\u03C0\u03B8\u03C1\u03C3\u03C4\u03C5\u03D6\u03C9\u03BE\u03C8\u03B6';
+function symChar(font: string, hex: string): string {
+  let c = parseInt(hex, 16);
+  if (!Number.isFinite(c)) return '';
+  // codes from F000 are a symbol font's own; Wingdings is the one most documents use for them
+  const own = c >= 0xF000 && c <= 0xF0FF;
+  if (own) c -= 0xF000;
+  if (/wingdings/i.test(font) || (own && !/^symbol$/i.test(font.trim()) && WINGDINGS[c])) return WINGDINGS[c] ?? '\u25A1';
+  if (/^symbol$/i.test(font.trim())) return SYMBOL[c] ?? (c >= 0x41 && c <= 0x5A ? GREEK_UP[c - 0x41] : c >= 0x61 && c <= 0x7A ? GREEK_LO[c - 0x61] : String.fromCharCode(c));
+  return String.fromCharCode(c);
+}
 
 export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const z = safeUnzip(bytes);
@@ -225,6 +242,12 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       // a tab stays a tab (kept as written, four spaces wide), not a fixed space
       else if (c.localName === 'tab') s += '<span style="white-space:pre">\t</span>';
       else if (c.localName === 'br') s += attr(c, 'type') === 'page' ? '' : '<br>';
+      // a carriage return is a line break; a non-breaking hyphen and an optional one keep their places; a symbol (a
+      // tick from a symbol font) becomes the character it shows
+      else if (c.localName === 'cr') s += '<br>';
+      else if (c.localName === 'noBreakHyphen') s += '\u2011';
+      else if (c.localName === 'softHyphen') s += '\u00AD';
+      else if (c.localName === 'sym') s += esc(symChar(attr(c, 'font') ?? '', attr(c, 'char') ?? ''));
       else if (c.localName === 'drawing') {
         const blip = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip')[0];
         const rid = blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') || blip?.getAttribute('r:embed');
@@ -256,6 +279,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (va === 'superscript') s = `<sup>${s}</sup>`; else if (va === 'subscript') s = `<sub>${s}</sub>`;
     return st.length ? `<span style="${st.join(';')}">${s}</span>` : s;
   };
+  // a page break at the end of a paragraph, waiting for the paragraph after it
+  let breakNext = false;
+  const takeBreak = () => { const b = breakNext; breakNext = false; return b; };
   const paraHtml = (p: Element): { html: string; list?: { id: string; lvl: number } } => {
     const pr = kid(p, 'pPr'), sid = styleId(attr(kid(pr, 'pStyle'), 'val'));
     const jc = attr(kid(pr, 'jc'), 'val');
@@ -270,7 +296,12 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       }
       else if (c.localName === 'ins' || c.localName === 'smartTag') for (const r of c.children) if (r.localName === 'r') inner += runHtml(r);
     }
-    const brk = !!kid(pr, 'pageBreakBefore') || [...byLocal(p, 'br')].some(b => attr(b, 'type') === 'page');
+    // a page break with words before it in the paragraph starts the next paragraph on a new page; one before any
+    // words starts this one there
+    const pageBr = [...byLocal(p, 'br')].find(b => attr(b, 'type') === 'page');
+    const wordsFirst = !!pageBr && byLocal(p, 't').some(t => (t.textContent ?? '').trim() && (t.compareDocumentPosition(pageBr) & 4));
+    const brk = takeBreak() || !!kid(pr, 'pageBreakBefore') || (!!pageBr && !wordsFirst);
+    if (wordsFirst) breakNext = true;
     const numPr: Element | null = kid(pr, 'numPr');
     // lists made with Word's "List Bullet" / "List Number" styles carry their numbering in the style
     const sname = styleName.get(attr(kid(pr, 'pStyle'), 'val') ?? '') ?? '';
@@ -327,5 +358,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const w = pg ? Number(attr(pg, 'w')) / 20 : 595.28, h = pg ? Number(attr(pg, 'h')) / 20 : 841.89, margin = mar ? Math.round(Number(attr(mar, 'left') ?? 1440) / 20) : 72;
   // wide margins are kept as they are, up to a third of the page on each side (2.5 inches stays 2.5 inches)
   const most = Number.isFinite(w) && Number.isFinite(h) ? Math.min(w, h) / 3 : 144;
-  return { html: sanitizeHtml(body ? bodyHtml(body) : '', true), page: { w, h, margin: Math.max(18, Math.min(most, margin)) } };
+  // a footer with a page number field turns page numbers on
+  const numbers = (sect ? kids(sect, 'footerReference') : []).some(f => { const t = rel.get(f.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || f.getAttribute('r:id') || ''); return !!t && isPageNumberPart(read(`word/${t.replace(/^\.?\//, '')}`)); });
+  return { html: sanitizeHtml(body ? bodyHtml(body) : '', true), page: { w, h, margin: Math.max(18, Math.min(most, margin)), ...(numbers ? { numbers } : {}) } };
 }
