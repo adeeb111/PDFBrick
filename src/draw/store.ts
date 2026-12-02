@@ -4,7 +4,10 @@ import { emptyPage, normalizePage, type DPage } from './model';
 
 interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[]; dirty: boolean; states: DrawState[];
   /** Counts the changes, so marking saved can be limited to the version that was written. */
-  gen: number }
+  gen: number;
+  /** How many undo steps there were when the drawings were last saved, so undo or redo back to that point is clean
+   *  again; -1 when undo can no longer reach it (a new change after undoing past it, or a change undo does not cover). */
+  saved: number }
 /** A captured state: every page of the drawing as it was, kept in the drawing's own file (TopoDraw's "Capture state"). */
 export interface DrawState { id: string; at: number; label: string; pages: [number, DPage][] }
 const MAX_STATES = 20, MAX_STATES_CHARS = 50_000_000;
@@ -28,7 +31,7 @@ export class DrawStore {
 
   private doc(docId: string): DocDrawings {
     let d = this.docs.get(docId);
-    if (!d) { d = { pages: new Map(), undo: [], redo: [], dirty: false, states: [], gen: 0 }; this.docs.set(docId, d); }
+    if (!d) { d = { pages: new Map(), undo: [], redo: [], dirty: false, states: [], gen: 0, saved: 0 }; this.docs.set(docId, d); }
     return d;
   }
 
@@ -63,13 +66,14 @@ export class DrawStore {
   /** Replaces all drawings of a document (when a PDF with an embedded drawing opens). */
   load(docId: string, pages: Map<number, DPage>, history?: { undo: string[]; redo: string[] }) {
     const d = this.doc(docId);
-    d.pages = pages; d.undo = history ? [...history.undo] : []; d.redo = history ? [...history.redo] : []; d.dirty = false; d.gen++;
+    d.pages = pages; d.undo = history ? [...history.undo] : []; d.redo = history ? [...history.redo] : []; d.dirty = false; d.gen++; d.saved = d.undo.length;
     this.emit();
   }
 
   /** Applies one change as one undo step. */
   change(docId: string, index: number, fn: (p: DPage) => void) {
     const d = this.doc(docId);
+    this.newStep(d);
     d.undo.push(this.snapPage(d, index));
     this.trimUndo(d);
     d.redo = [];
@@ -83,8 +87,10 @@ export class DrawStore {
   /** At most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps). */
   private trimUndo(d: DocDrawings) {
     let size = d.undo.reduce((n, u) => n + u.length, 0);
-    while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) size -= d.undo.shift()!.length;
+    while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) { size -= d.undo.shift()!.length; d.saved = d.saved > 0 ? d.saved - 1 : -1; }
   }
+  /** A new step drops the redo steps: a saved point among them can no longer be reached. */
+  private newStep(d: DocDrawings) { if (d.saved > d.undo.length) d.saved = -1; }
 
   canUndo(docId: string) { return !!this.docs.get(docId)?.undo.length; }
   canRedo(docId: string) { return !!this.docs.get(docId)?.redo.length; }
@@ -93,14 +99,14 @@ export class DrawStore {
     const d = this.docs.get(docId);
     if (!d?.undo.length) return false;
     d.redo.push(this.apply(d, d.undo.pop()!));
-    d.dirty = true; d.gen++; this.emit(); return true;
+    d.dirty = d.undo.length !== d.saved; d.gen++; this.emit(); return true;
   }
 
   redo(docId: string) {
     const d = this.docs.get(docId);
     if (!d?.redo.length) return false;
     d.undo.push(this.apply(d, d.redo.pop()!));
-    d.dirty = true; d.gen++; this.emit(); return true;
+    d.dirty = d.undo.length !== d.saved; d.gen++; this.emit(); return true;
   }
 
   isDirty(docId: string) { return !!this.docs.get(docId)?.dirty; }
@@ -108,9 +114,9 @@ export class DrawStore {
   version(docId: string) { return this.docs.get(docId)?.gen ?? 0; }
   /** Marks the drawings saved; given a version, only if nothing changed since it (a change made while they were being
    *  written stays unsaved). */
-  markSaved(docId: string, version?: number) { const d = this.docs.get(docId); if (d && (version === undefined || version === d.gen)) { d.dirty = false; this.emit(); } }
+  markSaved(docId: string, version?: number) { const d = this.docs.get(docId); if (d && (version === undefined || version === d.gen)) { d.dirty = false; d.saved = d.undo.length; this.emit(); } }
   /** The drawings are no longer in the PDF (an undo went past the commit that put them there). */
-  markUnsaved(docId: string) { const d = this.docs.get(docId); if (d && !d.dirty) { d.dirty = true; d.gen++; this.emit(); } }
+  markUnsaved(docId: string) { const d = this.docs.get(docId); if (d) d.saved = -1; if (d && !d.dirty) { d.dirty = true; d.gen++; this.emit(); } }
 
   /** After pages are removed or reordered, drawings follow their pages. `map[old] = new` or -1. */
   remap(docId: string, map: number[]) {
@@ -131,17 +137,18 @@ export class DrawStore {
   capture(docId: string, label: string) {
     const d = this.doc(docId);
     d.states = fitStates([...d.states, { id: `S${Date.now().toString(36)}`, at: Date.now(), label: label.slice(0, 80), pages: structuredClone([...d.pages]) }]);
-    d.dirty = true; d.gen++; this.emit();
+    // captured states are not undo steps, so undo never makes the drawings clean again until they are saved
+    d.dirty = true; d.saved = -1; d.gen++; this.emit();
   }
   /** Makes a captured state the drawing again, as one undo step. */
   restoreState(docId: string, id: string) {
     const d = this.doc(docId), st = d.states.find(x => x.id === id);
     if (!st) return false;
-    d.undo.push(this.snapshot(d)); d.redo = []; this.trimUndo(d);
+    this.newStep(d); d.undo.push(this.snapshot(d)); d.redo = []; this.trimUndo(d);
     d.pages = new Map(structuredClone(st.pages));
     d.dirty = true; d.gen++; this.emit(); return true;
   }
-  deleteState(docId: string, id: string) { const d = this.doc(docId); d.states = d.states.filter(x => x.id !== id); d.dirty = true; d.gen++; this.emit(); }
+  deleteState(docId: string, id: string) { const d = this.doc(docId); d.states = d.states.filter(x => x.id !== id); d.dirty = true; d.saved = -1; d.gen++; this.emit(); }
 
   close(docId: string) { this.docs.delete(docId); }
 }
