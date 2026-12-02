@@ -13,17 +13,25 @@ const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 /** The JavaScript actions in a file, each counted once: every action dictionary with /S /JavaScript or a /JS entry,
  *  whether it is an object of its own or written inside another (a link's action, an "additional actions" entry, the
  *  document-level scripts in the name tree). */
-export function countScripts(doc: PDFDocument): number {
-  const seen = new Set<PDFDict>(), scripts = new Set<PDFDict>();
+export function countScripts(doc: PDFDocument): number { return countActions(doc).js; }
+
+/** Every action in the file, each counted once, inline ones too (a link's /A is usually written inside the link, not
+ *  as an object of its own): scripts, actions that open files or programs, web links and form sends. */
+export function countActions(doc: PDFDocument): { js: number; launch: number; uri: number; submit: number } {
+  const seen = new Set<PDFDict>(), n = { js: 0, launch: 0, uri: 0, submit: 0 };
   const visit = (o: unknown) => {
     if (o instanceof PDFArray) { for (let i = 0; i < o.size(); i++) visit(o.get(i)); return; }
     if (!(o instanceof PDFDict) || seen.has(o)) return;
     seen.add(o);
-    if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) scripts.add(o);
+    const s = o.get(PDFName.of('S'))?.toString();
+    if (s === '/JavaScript' || o.get(PDFName.of('JS'))) n.js++;
+    else if (s === '/Launch') n.launch++;
+    else if (s === '/URI') n.uri++;
+    else if (s === '/SubmitForm') n.submit++;
     for (const [, v] of o.entries()) visit(v);
   };
   for (const [, o] of doc.context.enumerateIndirectObjects()) visit(o);
-  return scripts.size;
+  return n;
 }
 const fmtDate = (d?: Date) => (d ? d.toLocaleString() : 'not recorded');
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -71,17 +79,13 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   let fields = 0, xfa = false;
   for (const [, o] of ctx.enumerateIndirectObjects()) {
     if (!(o instanceof PDFDict)) continue;
-    const s = o.get(PDFName.of('S'))?.toString();
-    if (s === '/Launch') launch++;
-    if (s === '/URI') uri++;
-    if (s === '/SubmitForm') submit++;
     if (o.get(PDFName.of('FT'))) fields++;
   }
   const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
   if (acro instanceof PDFDict && acro.get(PDFName.of('XFA'))) xfa = true;
   // each script counted once, from the file's own objects; the reader's list of document scripts counts only when
   // those objects could not be read for them (the two lists overlap, so they are not added or compared)
-  js = countScripts(doc);
+  ({ js, launch, uri, submit } = countActions(doc));
   if (!js) js = (await r.withDoc(bytes, async (e, d) => e.getDocumentJavaScriptActions(d).toPromise()).catch(() => [])).length;
   act.push({ level: js ? 'warn' : 'ok', title: js ? `JavaScript: ${js} script${js === 1 ? '' : 's'}` : 'No JavaScript', detail: js ? 'Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
 
