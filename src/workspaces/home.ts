@@ -643,7 +643,7 @@ async function showSide() {
   }
   if (!marks.list) { nav.innerHTML = `<p class="hint" style="padding:10px">${t('The contents list (bookmarks) of this PDF could not be read.')}</p>`; nav.onclick = null; return; }
   nav.innerHTML = marks.list.length
-    ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-left:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('')
+    ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-inline-start:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('')
     : `<p class="hint" style="padding:10px">${t('This PDF has no contents list (bookmarks). Tools › Edit bookmarks adds one.')}</p>`;
   nav.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.mark'); const m = b && marks?.list?.[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page); };
   markCurrentSection();

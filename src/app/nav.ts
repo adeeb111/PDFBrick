@@ -26,7 +26,7 @@ const q = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /** The back arrow and path for a full-screen view's header. */
 export const backCrumb = (...path: string[]) =>
-  `<button class="iconbtn press navback" data-nav="back" aria-label="${q(t('Back'))}" title="${q(t('Back ({key})', { key: 'Alt+Left' }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button><span class="crumbs" aria-label="${q(t('Where you are'))}">${['PDFBrick', ...path].map(p => `<span>${q(p)}</span>`).join('<span class="crumb-sep" aria-hidden="true">›</span>')}</span>`;
+  `<button class="iconbtn press navback" data-nav="back" aria-label="${q(t('Back'))}" title="${q(t('Back ({key})', { key: 'Alt+Left' }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button><span class="crumbs" aria-label="${q(t('Where you are'))}">${['PDFBrick', ...path].map(p => `<span>${q(p)}</span>`).join('<svg class="ico crumb-sep dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>')}</span>`;
 
 const topLayer = () => { const ls = document.querySelectorAll<HTMLElement>(LAYERS); return ls[ls.length - 1] ?? null; };
 export const canGoBack = () => !!topLayer() || back.length > 0;

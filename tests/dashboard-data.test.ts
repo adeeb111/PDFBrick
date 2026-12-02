@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { analyse, compact } from '../src/office/dashboard-data';
+import { useTable, locale } from '../src/i18n/i18n';
 
 const sales = [
   ['Date', 'Region', 'Product', 'Customer', 'Amount', 'Units'],
@@ -34,5 +35,14 @@ describe('dashboard from data', () => {
     expect(compact(5550, true)).toBe('$5,550');
     expect(compact(2_345_678, true)).toBe('$2.35M');
     expect(compact(42, false, true)).toBe('42');
+  });
+  it('writes numbers the way the chosen language does', () => {
+    useTable('fr', {});
+    try {
+      const loc = locale();
+      expect(compact(5550, true)).toBe(`$${(5550).toLocaleString(loc)}`);
+      expect(compact(5550, true)).not.toBe('$5,550');
+      expect(compact(2_345_678, true)).toBe(`$${(2.35).toLocaleString(loc, { minimumFractionDigits: 2 })}M`);
+    } finally { useTable('en', {}); }
   });
 });
