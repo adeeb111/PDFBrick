@@ -29,15 +29,16 @@ function importRecent(): Promise<void> {
   })();
 }
 
-/** Reads files by path. Files that are missing or unreadable are reported and skipped. */
-export async function readPaths(paths: string[]): Promise<Picked[]> {
+/** Reads files by path. Files that are missing or unreadable are reported and skipped (left out of Recent too);
+ *  `quiet`: only skipped, for a caller that says it itself. */
+export async function readPaths(paths: string[], quiet = false): Promise<Picked[]> {
   await importRecent();
   const out: Picked[] = [];
   for (const path of paths) {
     try {
       const buf = await invoke<ArrayBuffer>('read_file', { path });
       out.push({ name: baseName(path), bytes: new Uint8Array(buf), path });
-    } catch (e) { toast(`${baseName(path)}: ${String(e)}`, 'bad'); forgetRecent(path); }
+    } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${String(e)}`, 'bad'); forgetRecent(path); } }
   }
   return out;
 }
@@ -86,14 +87,17 @@ export function recentFiles(): RecentFile[] {
   try { return (JSON.parse(localStorage.getItem(RKEY) || '[]') as RecentFile[]).filter(r => r && r.path && r.name); }
   catch { return []; }
 }
+/** Windows paths are one file whatever the case of their letters and the way of their slashes. */
+const samePath = (p: string) => p.replace(/\//g, '\\').toLowerCase();
 function storeRecent(list: RecentFile[]) { try { localStorage.setItem(RKEY, JSON.stringify(list.slice(0, 8))); } catch { /* not fatal */ } }
 export function rememberRecent(files: Picked[]) {
   const withPath = files.filter(f => f.path);
   if (!withPath.length) return;
-  const paths = new Set(withPath.map(f => f.path));
-  storeRecent([...withPath.map(f => ({ name: f.name, path: f.path!, at: Date.now() })).reverse(), ...recentFiles().filter(r => !paths.has(r.path))]);
+  const paths = new Set(withPath.map(f => samePath(f.path!))), newest = new Map<string, RecentFile>();
+  for (const f of [...withPath].reverse()) { const k = samePath(f.path!); if (!newest.has(k)) newest.set(k, { name: f.name, path: f.path!, at: Date.now() }); }
+  storeRecent([...newest.values(), ...recentFiles().filter(r => !paths.has(samePath(r.path)))]);
 }
-export function forgetRecent(path: string) { storeRecent(recentFiles().filter(r => r.path !== path)); }
+export function forgetRecent(path: string) { storeRecent(recentFiles().filter(r => samePath(r.path) !== samePath(path))); }
 export function clearRecent() { storeRecent([]); }
 
 // ---------------------------------------------------------------- right-click menu

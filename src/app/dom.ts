@@ -9,16 +9,27 @@ export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode
 /** The last few problems PDFBrick showed, for Report a problem (only if the person ticks to include them). */
 export const recentProblems: string[] = [];
 
+/** The most toasts on screen at once: an older one makes way for a new one. */
+const MAX_TOASTS = 4;
+
 export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { label: string; run: () => void }) {
   if (onToolPage()) { message = forToolPage(message); if (!message) return; }
   if (kind === 'bad') { recentProblems.push(`${new Date().toISOString().slice(11, 19)} ${message}`); if (recentProblems.length > 8) recentProblems.shift(); }
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }
-  const el = document.createElement('div');
+  // the same message again (a batch of the same failure) refreshes the one shown instead of stacking a copy
+  const same = [...box.querySelectorAll<HTMLElement>('.toast:not(.leaving)')].find(x => x.dataset.msg === `${kind}\n${message}` && !action);
+  if (same) { (same as HTMLElement & { again?: () => void }).again?.(); return; }
+  const el = document.createElement('div') as HTMLDivElement & { again?: () => void; leave?: () => void };
   el.className = `toast ${kind === 'bad' ? 'bad' : ''}`;
-  el.textContent = message;
-  // a toast with a next step stays a little longer, and holds still while the pointer is on it
-  let hold = false;
+  el.dataset.msg = `${kind}\n${message}`;
+  const text = document.createElement('span');
+  text.className = 'toast-text'; text.textContent = message;
+  const x = document.createElement('button');
+  x.type = 'button'; x.className = 'toast-x'; x.setAttribute('aria-label', 'Close'); x.title = 'Close (Esc)';
+  x.innerHTML = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  x.onclick = () => { clearTimeout(timer); leave(); };
+  el.append(text, x);
   if (action) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'toast-act press'; b.textContent = action.label;
@@ -26,17 +37,31 @@ export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { lab
     el.append(b);
   }
   box.append(el);
-  // one timer, paused while the window is hidden or the pointer holds the toast, so a message is never missed
-  let left = (kind === 'bad' ? 6000 : 3500) + (action ? 3000 : 0), timer = 0, start = 0;
+  const shown = box.querySelectorAll<HTMLElement & { leave?: () => void }>('.toast:not(.leaving)');
+  for (let i = 0; i < shown.length - MAX_TOASTS; i++) shown[i].leave?.();
+  // one timer, paused while the window is hidden or the pointer holds the toast, so a message is never missed; a long
+  // message stays longer (about a second for every 15 words past the first dozen)
+  const words = message.split(/\s+/).length;
+  const full = (kind === 'bad' ? 6000 : 3500) + (action ? 3000 : 0) + Math.max(0, Math.round((words - 12) / 15 * 1000));
+  let left = full, timer = 0, start = 0, hold = false;
   const leave = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); document.removeEventListener('visibilitychange', vis); };
   const run = () => { if (timer || document.hidden || hold) return; start = Date.now(); timer = window.setTimeout(leave, Math.max(0, left)); };
   const pause = () => { if (!timer) return; clearTimeout(timer); timer = 0; left -= Date.now() - start; };
   const vis = () => document.hidden ? pause() : run();
+  el.leave = () => { clearTimeout(timer); leave(); };
+  el.again = () => { pause(); left = full; box!.append(el); run(); };
   document.addEventListener('visibilitychange', vis);
-  if (action) { el.onpointerenter = () => { hold = true; pause(); }; el.onpointerleave = () => { hold = false; run(); }; }
+  el.onpointerenter = () => { hold = true; pause(); };
+  el.onpointerleave = () => { hold = false; run(); };
   run();
 }
 
+/** Escape closes the newest toast, when nothing else took the key (a dialog, a menu, a field). Not in a test without a page. */
+globalThis.addEventListener?.('keydown', (e: Event) => {
+  if ((e as KeyboardEvent).key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('input, textarea, select, .dialog-wrap')) return;
+  const all = document.querySelectorAll<HTMLElement & { leave?: () => void }>('.toasts .toast:not(.leaving)');
+  all[all.length - 1]?.leave?.();
+});
 /** Small in-app dialog for one number. Resolves null on cancel. */
 export function askNumber(question: string, initial: number, min: number, max: number): Promise<number | null> {
   return new Promise(resolve => {
@@ -50,8 +75,10 @@ export function askNumber(question: string, initial: number, min: number, max: n
     </form>`;
     document.body.append(wrap);
     const input = $<HTMLInputElement>('input', wrap)!;
-    input.select();
-    const done = (v: number | null) => { wrap.remove(); resolve(v); };
+    // the focus goes into the field, and back to where it was when the dialog closes
+    const opener = document.activeElement as HTMLElement | null;
+    input.focus(); input.select();
+    const done = (v: number | null) => { wrap.remove(); if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus(); resolve(v); };
     $('form', wrap)!.addEventListener('submit', e => {
       e.preventDefault();
       const v = Number(input.value);
@@ -116,10 +143,13 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
 
 export async function readFiles(files: File[]) {
   const out: { name: string; bytes: Uint8Array }[] = [];
+  const unread: string[] = [];
   for (const f of files) {
     if (f.size > MAX_FILE) { toast(`${f.name} is larger than 512 MB, so it was not opened.`, 'bad'); continue; }
-    out.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+    // one file that cannot be read (moved or deleted after it was chosen, or kept online only) does not stop the others
+    try { out.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); } catch { unread.push(f.name); }
   }
+  if (unread.length) toast(unread.length === 1 ? `${unread[0]} could not be read.` : `These files could not be read: ${unread.join(', ')}.`, 'bad');
   return out;
 }
 

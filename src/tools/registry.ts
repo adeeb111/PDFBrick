@@ -47,7 +47,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'annotate', label: 'Annotate PDF', group: 'edit', icon: 'annotate', keywords: ['highlight', 'comment'], load: () => import('./edit/annotate') }),
   t({ id: 'fill-form', label: 'Fill in a form', group: 'edit', icon: 'fillForm', keywords: ['form', 'fields', 'fillable', 'application', 'tax form', 'answers'], load: () => import('./edit/fill-form') }),
   t({ id: 'make-fillable', label: 'Make a fillable form', group: 'edit', icon: 'fillable', keywords: ['form', 'fields', 'blanks', 'create form', 'checkbox', 'interactive'], load: () => import('./edit/make-fillable') }),
-  t({ id: 'sign', label: 'Sign', group: 'edit', icon: 'signPen', keywords: ['signature', 'draw', 'type name', 'initials', 'e-sign'], load: () => import('./edit/sign') }),
+  t({ id: 'sign', label: 'Sign', group: 'edit', icon: 'signPen', keywords: ['signature', 'draw', 'type name', 'initials', 'e-sign', 'esign'], load: () => import('./edit/sign') }),
   t({ id: 'stamp', label: 'Add a stamp', group: 'edit', icon: 'stamp', keywords: ['approved', 'paid', 'draft', 'confidential', 'received', 'rubber stamp', 'date'], load: () => import('./edit/stamp') }),
   t({ id: 'watermark', label: 'Add watermark', group: 'edit', icon: 'watermark', load: () => import('./edit/watermark') }),
   t({ id: 'page-numbers', label: 'Add page numbers', group: 'edit', icon: 'numbers', load: () => import('./edit/page-numbers') }),
@@ -57,7 +57,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'auto-crop', label: 'Trim white margins', group: 'edit', icon: 'autoCrop', keywords: ['auto crop', 'margins', 'whitespace', 'trim', 'e-reader'], load: () => import('./edit/auto-crop') }),
   t({ id: 'crop', label: 'Crop PDF', group: 'edit', icon: 'crop', load: () => import('./edit/crop') }),
   t({ id: 'bookmarks', label: 'Edit bookmarks', group: 'edit', icon: 'bookmark', load: () => import('./edit/bookmarks') }),
-  t({ id: 'metadata', label: 'Edit metadata', group: 'edit', icon: 'info', keywords: ['title', 'author'], load: () => import('./edit/metadata') }),
+  t({ id: 'metadata', label: 'Edit metadata', group: 'edit', icon: 'info', keywords: ['title', 'author', 'properties', 'subject', 'keywords'], load: () => import('./edit/metadata') }),
   t({ id: 'bates', label: 'Bates numbering', group: 'edit', icon: 'bates', needsDocument: false, load: () => import('./edit/bates') }),
   t({ id: 'qr', label: 'Add QR code', group: 'edit', icon: 'qr', load: () => import('./edit/qr') }),
   t({ id: 'add-picture', label: 'Add picture', group: 'edit', icon: 'addPic', keywords: ['logo', 'stamp', 'image', 'signature picture', 'insert image'], load: () => import('./edit/add-picture') }),
@@ -70,15 +70,15 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'pdf-to-ppt', label: 'PDF to PowerPoint', group: 'convert', icon: 'ppt', keywords: ['pptx', 'slides'], load: () => import('./convert/pdf-to-ppt') }),
   t({ id: 'paper-to-data', label: 'Paper to Data', group: 'convert', icon: 'receipt', keywords: ['receipt', 'scan', 'ocr', 'statement', 'printed table', 'spreadsheet', 'expenses'], load: () => import('./convert/paper-to-data') }),
   t({ id: 'pdf-to-excel', label: 'PDF to Excel', group: 'convert', icon: 'excel', keywords: ['xlsx', 'spreadsheet', 'tables'], load: () => import('./optimize/tables-to-excel') }),
-  t({ id: 'images-to-pdf', label: 'Images to PDF', group: 'convert', icon: 'imgToPdf', keywords: ['jpg', 'png', 'photo'], needsDocument: false, load: () => import('./convert/images-to-pdf') }),
-  t({ id: 'pdf-to-images', label: 'PDF to images', group: 'convert', icon: 'pdfToImg', keywords: ['jpg', 'png'], load: () => import('./convert/pdf-to-images') }),
+  t({ id: 'images-to-pdf', label: 'Images to PDF', group: 'convert', icon: 'imgToPdf', keywords: ['jpg', 'jpeg', 'png', 'photo', 'picture', 'tiff', 'tif', 'webp', 'gif', 'bmp'], needsDocument: false, load: () => import('./convert/images-to-pdf') }),
+  t({ id: 'pdf-to-images', label: 'PDF to images', group: 'convert', icon: 'pdfToImg', keywords: ['jpg', 'jpeg', 'png', 'picture'], load: () => import('./convert/pdf-to-images') }),
   t({ id: 'pdf-to-markdown', label: 'PDF to Markdown or text', group: 'convert', icon: 'markdown', keywords: ['md', 'txt', 'plain text', 'extract text', 'notes', 'wiki'], load: () => import('./convert/pdf-to-markdown') }),
   t({ id: 'text-to-pdf', label: 'Text or Markdown to PDF', group: 'convert', icon: 'textPdf', keywords: ['txt', 'md', 'markdown', 'notes', 'log', 'config', 'readme'], needsDocument: false, load: () => import('./convert/text-to-pdf') }),
   t({ id: 'dark-copy', label: 'Dark reading copy', group: 'convert', icon: 'dark', keywords: ['night', 'dark mode', 'invert', 'eyes', 'reading'], load: () => import('./convert/dark-copy') }),
   t({ id: 'html-to-pdf', label: 'HTML to PDF', group: 'convert', icon: 'html', needsDocument: false, load: () => import('./convert/html-to-pdf') }),
-  t({ id: 'pdfa', label: 'PDF/A for archiving', group: 'convert', icon: 'archive', load: () => import('./convert/pdfa') }),
+  t({ id: 'pdfa', label: 'PDF/A for archiving', group: 'convert', icon: 'archive', keywords: ['archive', 'long term', 'pdfa'], load: () => import('./convert/pdfa') }),
   // Optimize and extract
-  t({ id: 'compress', label: 'Compress PDF', group: 'optimize', icon: 'compress', keywords: ['smaller', 'reduce size'], load: () => import('./optimize/compress') }),
+  t({ id: 'compress', label: 'Compress PDF', group: 'optimize', icon: 'compress', keywords: ['smaller', 'reduce size', 'shrink', 'make smaller'], load: () => import('./optimize/compress') }),
   t({ id: 'grayscale', label: 'Grayscale or picture copy', group: 'optimize', icon: 'grayscale', keywords: ['black and white', 'gray', 'grey', 'print', 'monochrome', 'rasterize', 'flatten'], load: () => import('./optimize/grayscale') }),
   t({ id: 'repair', label: 'Repair PDF', group: 'optimize', icon: 'repair', keywords: ['fix', 'broken'], needsDocument: false, load: () => import('./optimize/repair') }),
   t({ id: 'ocr', label: 'Make searchable (OCR)', group: 'optimize', icon: 'ocr', keywords: ['scan', 'text recognition'], load: () => import('./optimize/ocr') }),
@@ -92,7 +92,7 @@ export const TOOLS: ToolDef[] = [
   t({ id: 'list-links', label: 'List links', group: 'optimize', icon: 'link', keywords: ['url'], load: () => import('./optimize/list-links') }),
   // Protect and share
   t({ id: 'redact', label: 'Redact', group: 'protect', icon: 'redact', keywords: ['black out', 'hide', 'remove', 'censor'], load: () => import('./protect/redact') }),
-  t({ id: 'protect', label: 'Add password', group: 'protect', icon: 'lock', keywords: ['encrypt'], load: () => import('./protect/protect') }),
+  t({ id: 'protect', label: 'Add password', group: 'protect', icon: 'lock', keywords: ['encrypt', 'lock'], load: () => import('./protect/protect') }),
   t({ id: 'sign-cert', label: 'Sign with certificate', group: 'protect', icon: 'certSign', keywords: ['digital signature', 'p12', 'pfx', 'certificate', 'pades', 'e-sign'], load: () => import('./protect/sign-cert') }),
   t({ id: 'check-signatures', label: 'Check signatures', group: 'protect', icon: 'certCheck', keywords: ['verify', 'validate', 'digital signature', 'certificate', 'tampered'], load: () => import('./protect/check-signatures') }),
   t({ id: 'accessibility', label: 'Check accessibility', group: 'protect', icon: 'a11y', keywords: ['screen reader', 'tags', 'alt text', 'pdf/ua', 'wcag', 'section 508'], load: () => import('./protect/accessibility') }),
@@ -106,20 +106,60 @@ export const toolById = (id: string) => TOOLS.find(x => x.id === id);
 /** Tools of packs that are off are left out everywhere. */
 export const visible = (t: ToolDef) => !t.pack || (state.prefs as unknown as Record<string, string>)[t.pack] === 'on';
 
+/** Words that say nothing about which tool ("merge two pdfs into one"), and words that only help (pdf, file). */
+const STOP = new Set(['a', 'an', 'the', 'to', 'of', 'my', 'in', 'on', 'for', 'and', 'with', 'into', 'from', 'as', 'me', 'i', 'how', 'two', 'one', 'some', 'all', 'this', 'it']);
+const EXTRA = new Set(['pdf', 'file', 'document']);
+/** The tool people mean by a word, first: "convert" is the conversions, "lock" is Add password. */
+const PREFER: Record<string, string[]> = {
+  convert: ['office-to-pdf', 'pdf-to-word', 'images-to-pdf', 'pdf-to-images', 'pdf-to-excel', 'pdf-to-ppt', 'html-to-pdf', 'text-to-pdf', 'pdf-to-markdown'],
+  lock: ['protect'], password: ['protect', 'unlock'], compare: ['compare'], signature: ['sign'], sign: ['sign'], word: ['office-to-pdf', 'pdf-to-word'], fill: ['fill-form'],
+};
+/** One word in its plain form: lower case, a plural s taken off ("pdfs", "pages"). */
+const stem = (w: string) => w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
+const words = (s: string, plain = true) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(w => plain ? stem(w) : w);
+/** True when a and b differ by one letter left out, added, changed, or two letters swapped. */
+function oneSlip(a: string, b: string) {
+  if (a === b || Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+/** How well one typed word fits a list of words: the whole word, its start, or with one slip; 0 for not at all. A word
+ *  inside another word does not count ("word" is not in "password", "move" not in "remove"). */
+const fit1 = (q: string, ws: string[], whole: number, start: number, slip: number) =>
+  ws.includes(q) ? whole : q.length >= 2 && ws.some(w => w.startsWith(q)) ? start : ws.some(w => oneSlip(q, w)) ? slip : 0;
+/* the word as typed and in its plain form: "pages" is "page", but "compres" is the start of "compress", not a plural */
+const fit = (q: string, ws: string[], whole: number, start: number, slip: number) => Math.max(fit1(q, ws, whole, start, slip), fit1(stem(q), ws, whole, start, slip));
+
 export function findTools(query: string): ToolDef[] {
   const q = query.trim().toLowerCase();
   if (!q) return TOOLS.filter(visible);
-  // best first: the name starting with what was typed, then a word of the name, then anywhere in the name, then a
-  // keyword, the tool's id or its group; ties keep the registry's order
+  // each typed word is matched on its own, in any order: the tool's name counts most, then its search words, then its
+  // id and group. Every word that says which tool must match; pdf, file and the like only add to the score.
+  const typed = words(q, false), needed = typed.filter(w => !STOP.has(w) && !EXTRA.has(stem(w))), extra = typed.filter(w => EXTRA.has(stem(w))).map(stem);
+  const must = needed.length ? needed : typed.filter(w => !STOP.has(w));
+  // "jpg to pdf" and "pdf to jpg" are different tools: the side the pdf is on picks the direction
+  const parts = q.split(/\bto\b/), wantTo = parts.length > 1 ? (/\bpdfs?\b/.test(parts[parts.length - 1]) ? 'to' : /\bpdfs?\b/.test(parts[0]) ? 'from' : '') : '';
+  /* a word typed with one slip (singature) still picks the tool it means */
+  const meant = typed.map(w => PREFER[stem(w)] ? stem(w) : Object.keys(PREFER).find(k => oneSlip(w, k)) ?? w);
   const score = (x: ToolDef) => {
-    const l = x.label.toLowerCase();
-    if (l.startsWith(q)) return 0;
-    if (l.split(/[\s/-]+/).some(w => w.startsWith(q))) return 1;
-    if (l.includes(q)) return 2;
-    if (x.keywords.some(k => k.toLowerCase().startsWith(q))) return 3;
-    if (x.keywords.some(k => k.toLowerCase().includes(q))) return 4;
-    if (x.id.includes(q) || x.group.includes(q)) return 5;
-    return -1;
+    const name = words(x.label), keys = x.keywords.flatMap(k => words(k)), other = [...words(x.id), x.group];
+    let s = 0;
+    for (const w of must) {
+      const best = Math.max(fit(w, name, 10, 8, 3), fit(w, keys, 7, 5, 2), other.includes(w) || other.includes(stem(w)) ? 4 : 0);
+      if (!best) return -1;
+      s += best;
+    }
+    for (const w of extra) if (name.includes(w) || keys.includes(w)) s += 1;
+    if (x.label.toLowerCase().startsWith(q)) s += 5;
+    const english = x.keywords[x.keywords.length - 1] ?? '';
+    const dir = /\bto pdf$/i.test(english) ? 'to' : /^pdf to\b/i.test(english) ? 'from' : '';
+    if (wantTo && dir === wantTo) s += 6;
+    for (const w of meant) { const at = PREFER[w]?.indexOf(x.id) ?? -1; if (at >= 0) s += 20 - at; }
+    return s;
   };
-  return TOOLS.filter(visible).map(x => ({ x, s: score(x) })).filter(r => r.s >= 0).sort((a, b) => a.s - b.s).map(r => r.x);
+  const found = TOOLS.filter(visible).map(x => ({ x, s: score(x) })).filter(r => r.s >= 0).sort((a, b) => b.s - a.s).map(r => r.x);
+  if (found.length || !must.length) return found;
+  // a language written without spaces (Chinese): the typed text anywhere in a name or search word
+  return TOOLS.filter(visible).filter(x => x.label.toLowerCase().includes(q) || x.keywords.some(k => k.toLowerCase().includes(q)));
 }

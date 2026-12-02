@@ -20,6 +20,7 @@ import { VIEWS, VIEW_ICON, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
+import { topLayer, wireLayers } from './layers';
 import { t, tn } from '../i18n/i18n';
 
 const TABS: Workspace[] = ['home', 'edit', 'draw', 'tools', 'inspect'];
@@ -133,8 +134,10 @@ export function mountShell(app: HTMLElement) {
 
   labelShell(app);
   viewChip(app);
+  wireLayers(app);
   void import('./toolfold').then(m => m.wireToolFold(app.querySelector<HTMLElement>('.app')!));
-  void import('./nav').then(m => m.wireNav(goTo, () => state.workspace, fn => onRefresh(fn)));
+  // the start screen is a place of its own in Back and Forward, beside the workspaces
+  void import('./nav').then(m => m.wireNav(p => p === 'start' ? showStart() : goTo(p), () => state.atStart && state.workspace === 'home' ? 'start' : state.workspace, fn => onRefresh(fn)));
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const ws = el.closest<HTMLElement>('[data-ws]');
@@ -189,36 +192,78 @@ export function mountShell(app: HTMLElement) {
     void import('./pins').then(m => m.tabMenu(ft.dataset.doc!, e.clientX || r.left, e.clientY || r.bottom));
   });
 
+  // The file tabs as a tab list: arrows, Home and End move between tabs, Enter or Space shows one, Delete closes it.
+  // Shift+F10 on a focused tab opens its Pin menu (the contextmenu event above).
+  app.querySelector<HTMLElement>('.filetabs')!.addEventListener('keydown', e => {
+    const tabs = [...app.querySelectorAll<HTMLElement>('.filetabs [role="tab"]')], at = tabs.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    const rtl = document.documentElement.dir === 'rtl';
+    const to = { ArrowRight: at + (rtl ? -1 : 1), ArrowLeft: at + (rtl ? 1 : -1), Home: 0, End: tabs.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); tabs[(to + tabs.length) % tabs.length].focus(); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tabs[at].click(); return; }
+    if (e.key === 'Delete' && tabs[at].dataset.doc) { e.preventDefault(); void closeDoc(tabs[at].dataset.doc); }
+  });
+
   // Drop PDFs anywhere in the window to open them.
   app.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   app.addEventListener('drop', async e => {
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    // every kind of file PDFBrick opens (the registry), and the general ones it opens by contents
-    const { ALL_EXTS, BY_CONTENT } = await import('../formats/registry');
-    const exts = new Set([...ALL_EXTS, ...BY_CONTENT]);
-    const pdfs = [...e.dataTransfer.files].filter(f => exts.has(f.name.toLowerCase().split('.').pop() ?? '') || f.type === 'application/pdf');
-    if (pdfs.length) await openFiles(await readFiles(pdfs));
-    const left = [...e.dataTransfer.files].filter(f => !pdfs.includes(f));
+    // taken now: the browser empties the drop's data once this handler has returned (at the first await)
+    const all = [...e.dataTransfer.files];
+    const entries = [...e.dataTransfer.items ?? []].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry?.() ?? null);
+    /* without the entries (an older web view), a folder shows as a file with no type, no extension and size 0 or 4096 */
+    const folders = all.filter((f, i) => entries.length ? entries[i]?.isDirectory : !f.type && !/\.[^.]+$/.test(f.name) && (f.size === 0 || f.size === 4096));
+    const dropped = all.filter(f => !folders.includes(f));
+    // every kind of file PDFBrick opens (the registry), and the general ones it opens by contents; a file with no
+    // extension, or one PDFBrick does not know, is judged by its contents, as the opener does
+    const R = await import('../formats/registry');
+    const exts = new Set([...R.ALL_EXTS, ...R.BY_CONTENT]);
+    const typedPdf = new Set(dropped.filter(f => f.type === 'application/pdf').map(f => f.name));
+    const known = (name: string) => exts.has(name.toLowerCase().split('.').pop() ?? '') || typedPdf.has(name);
+    const read = await readFiles(dropped);
+    const opens = read.filter(f => known(f.name) || !!(R.sniff(f.bytes) ?? R.byContent(f.bytes)));
+    if (opens.length) await openFiles(opens);
+    const left = read.filter(f => !opens.includes(f));
     if (left.length) {
       const names = left.slice(0, 3).map(f => f.name).join(', '), files = left.length > 3 ? t('{names} and {n} more', { names, n: left.length - 3 }) : names;
       toast(tn(left.length, '{files}: PDFBrick does not open this kind of file.', '{files}: PDFBrick does not open these kinds of files.', { files }), 'bad');
     }
+    if (folders.length) toast(tn(folders.length, '{names}: a folder cannot be opened. Drop the files inside it instead.', '{names}: folders cannot be opened. Drop the files inside them instead.', { names: folders.slice(0, 3).map(f => f.name).join(', ') }), 'bad');
   });
+  // The desktop app: Windows hands a drop from Explorer to the app itself (the page never sees it), with the files'
+  // paths, so they open as if chosen in Open: Recent remembers them and Save writes back to them.
+  void listenForDrops(app);
 
-  // Keyboard shortcuts act instantly; none of them animate.
+  // Keyboard shortcuts act instantly; none of them animate. A key already handled where it was pressed (Undo in Sheets,
+  // Save in the Terminal's editor) is not handled again here, and none of them act on the document behind an open dialog
+  // or full-window view (Sheets, Story, Workflow Studio, Redact, Scan, Present): those keep their keys to themselves.
   window.addEventListener('keydown', e => {
+    if (e.defaultPrevented || topLayer()) return;
     const mod = e.ctrlKey || e.metaKey;
     const typing = (e.target as HTMLElement).matches('input, textarea, select');
+    // Undo and Redo act only where the document is on screen, not on the start screen or in Settings
+    const docShown = !!state.activeDoc && !state.atStart && state.workspace !== 'settings';
     if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void import('../search/folders').then(m => m.openFolderSearch()); }
     else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); const rq = document.documentElement.hasAttribute('data-reading') ? document.querySelector<HTMLInputElement>('.readbar .rsearch input') : null; (rq ?? q).focus(); (rq ?? q).select(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); void openFiles(); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(); }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
-    else if (mod && !typing && e.key.toLowerCase() === 'z' && state.activeDoc) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc) : controller.undo(state.activeDoc); }
-    else if (mod && !typing && e.key.toLowerCase() === 'y' && state.activeDoc) { e.preventDefault(); controller.redo(state.activeDoc); }
+    else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
+    else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
     else if (mod && !typing && (e.key === '=' || e.key === '+' || e.key === '-') && state.workspace === 'home') { e.preventDefault(); document.querySelector<HTMLElement>(e.key === '-' ? '[data-act="zoom-out"]' : '[data-act="zoom-in"]')?.click(); }
     else if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); void import('../terminal/terminal').then(m => m.toggleTerminal()); }
+    // F11: the same full screen as the reading view's button (title and status bars hidden); Escape or F11 leaves it
+    else if (e.key === 'F11' && !mod && !e.altKey) { e.preventDefault(); void import('./reader').then(m => m.toggleFullscreen()); }
+    // Ctrl+Tab and Ctrl+Shift+Tab go to the next and previous file, Ctrl+W closes the file shown, as in other tabbed apps
+    else if (e.ctrlKey && e.key === 'Tab') {
+      const ids = [...app.querySelectorAll<HTMLElement>('.filetabs [data-doc]')].map(x => x.dataset.doc!);
+      if (!ids.length) return;
+      e.preventDefault();
+      const at = state.atStart ? -1 : ids.indexOf(state.activeDoc ?? '');
+      switchDoc(ids[((at < 0 ? (e.shiftKey ? 0 : -1) : at) + (e.shiftKey ? -1 : 1) + ids.length) % ids.length]);
+    }
+    else if (mod && !e.shiftKey && e.key.toLowerCase() === 'w' && state.activeDoc && !state.atStart) { e.preventDefault(); void closeDoc(state.activeDoc); }
   });
 
   // Unsaved work. In a browser, the browser's own "Leave site?" warning. In the desktop app that warning cannot show, and a
@@ -268,6 +313,25 @@ export function mountShell(app: HTMLElement) {
   void import('./native').then(n => { if (n.isTauri()) void import('./pins').then(m => m.openPinned()); });
 }
 
+/** Files dropped on the desktop app's window. Tauri takes the drop from Windows (HTML drop events do not carry files
+ *  there) and grants the paths to the page as it passes the drop on; a read that comes too soon is tried once more. */
+async function listenForDrops(app: HTMLElement) {
+  const n = await import('./native');
+  if (!n.isTauri()) return;
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+  const zone = (on: boolean) => app.querySelector('.dropzone')?.classList.toggle('over', on);
+  await getCurrentWebview().onDragDropEvent(async e => {
+    const p = e.payload;
+    if (p.type === 'enter' || p.type === 'over') { zone(true); return; }
+    zone(false);
+    if (p.type !== 'drop' || !p.paths.length || topLayer()) return;
+    const files = await n.readPaths(p.paths, true);
+    const missing = p.paths.filter(x => !files.some(f => f.path === x));
+    if (missing.length) { await new Promise(r => setTimeout(r, 250)); files.push(...await n.readPaths(missing)); }
+    if (files.length) await openFiles(files);
+  });
+}
+
 /** The house tab: the start screen, with the open files left in their tabs. Drawings go into the PDF first, as
  *  when leaving Edit or Draw any other way. */
 function showStart() {
@@ -311,11 +375,20 @@ async function toggleProjectMenu(app: HTMLElement) {
 
 /** The day/night button: swaps light and dark at once. Only the sun and moon cross-fade;
  *  colours change instantly, because fading every colour on screen reads as flicker. */
+/** The theme was "Match Windows" when the day/night button was first pressed: only then does it go back to following. */
+let wasFollowing = false, lastSet: string | null = null;
 function toggleDayNight(app: HTMLElement) {
-  // from "Match Windows", one press goes to the other look; pressing again when that matches Windows goes back to following it
+  // from "Match Windows", one press goes to the other look; pressing again when that matches Windows goes back to
+  // following it. From a Light or Dark chosen in Settings it only swaps the two, so Windows' evening switch is not taken on.
   const next = isDark() ? 'light' : 'dark', sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
-  state.prefs = { ...state.prefs, theme: state.prefs.theme !== 'system' && (next === 'dark') === sysDark ? 'system' : next };
+  /* a theme set elsewhere (Settings) since the last press starts afresh */
+  if (state.prefs.theme !== lastSet) wasFollowing = state.prefs.theme === 'system';
+  const theme = wasFollowing && (next === 'dark') === sysDark ? 'system' : next;
+  lastSet = theme;
+  state.prefs = { ...state.prefs, theme };
   applyPrefs(state.prefs); savePrefs(state.prefs); syncDayNight(app);
+  // Settings on screen shows the stored theme
+  if (state.workspace === 'settings') refresh('workspace');
 }
 function syncDayNight(app: HTMLElement) {
   const b = $('.daynight', app); if (!b) return;
@@ -332,10 +405,16 @@ function renderChrome(app: HTMLElement) {
   const pinned = (id: string) => pinnedNow.has((pathOf(id) ?? '').toLowerCase());
   const docs = [...controller.list()].sort((a, b) => Number(pinned(b.id)) - Number(pinned(a.id)));
   const start = esc(t('Start screen'));
-  $('.filetabs', app)!.innerHTML = `<div class="filetab hometab" role="tab" data-start aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
-    `<div class="filetab" role="tab" data-doc="${d.id}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: d.name }) : t('{name} (right-click to pin)', { name: d.name }))}">
+  // the strip is drawn again on every refresh: the control that had the focus (a tab, its Close) gets it back after
+  const strip = $('.filetabs', app)!, had = strip.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  const again = had ? (had.dataset.closeDoc ? `[data-close-doc="${had.dataset.closeDoc}"]` : had.dataset.doc ? `[data-doc="${had.dataset.doc}"]` : '[data-start]') : '';
+  // a tab list: the selected tab takes the focus with Tab, the arrows move between tabs (filetabKeys)
+  strip.innerHTML = `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
+    `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${!atStart && d.id === state.activeDoc ? 0 : -1}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: d.name }) : t('{name} (right-click to pin)', { name: d.name }))}">
       ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(d.name)}</span>
-      <button class="iconbtn" data-close-doc="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: d.name }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+  if (again) strip.querySelector<HTMLElement>(again)?.focus();
+  windowTitle();
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const rm = app.querySelector<HTMLButtonElement>('[data-act="readmode"]');
   /* on every tab while a PDF is open, File too: File's own Read is in its tool row, which folding hides */
@@ -343,10 +422,26 @@ function renderChrome(app: HTMLElement) {
   const slot = $('.banner-slot', app)!;
   // a short line whatever the number of files (three names at most); Choose lists each with its time, size and folder
   const offer = state.recoveryOffer, n = offer.length;
+  // drawn once per offer and left in place: drawn again, the alert was read out at every tab change and the focus on
+  // Restore or Discard was lost
+  const sig = `${n}|${offer.map(r => r.key).join(',')}|${t('Restore')}`;
+  if (slot.dataset.sig === sig) return;
+  slot.dataset.sig = sig;
   const files = n === 1 ? t('{name} ({time})', { name: offer[0].name, time: when(offer[0].at) }) : n <= 3 ? offer.map(r => r.name).join(', ') : t('{names} and {n} more', { names: offer.slice(0, 2).map(r => r.name).join(', '), n: n - 2 });
   slot.innerHTML = n
     ? `<div class="banner" role="alert">${esc(tn(n, 'PDFBrick closed before {files} was saved.', 'PDFBrick closed before {files} were saved.', { files }))}
         <div class="spacer"></div><button class="secondary press" data-act="discard">${esc(n === 1 ? t('Discard') : t('Discard all'))}</button>${n > 1 ? `<button class="secondary press" data-act="restore-pick">${esc(t('Choose…'))}</button>` : ''}<button class="primary press" data-act="restore">${esc(n === 1 ? t('Restore') : t('Restore all'))}</button></div>` : '';
+}
+
+/** The window's title names the file shown, with a dot while it has unsaved changes, so the taskbar, Alt+Tab and the
+ *  browser tab say which file is open ("• contract.pdf - PDFBrick"). A web tool page keeps its own title. */
+function windowTitle() {
+  if (document.body.classList.contains('solo') || document.querySelector('.toolstart')) return;
+  const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
+  const title = d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
+  if (document.title === title) return;
+  document.title = title;
+  if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
 }
 
 const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -421,5 +516,5 @@ async function goTo(next: Workspace) {
     const { commitDrawings } = await import('../draw/commit');
     await commitDrawings(id, 'editable', true);
   }
-  state.workspace = next; refresh('chrome', 'workspace', 'doc', 'search');
+  state.workspace = next; state.atStart = false; refresh('chrome', 'workspace', 'doc', 'search');
 }

@@ -7,7 +7,7 @@ import { drawings } from '../draw/store';
 
 type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
 /** `keep`: the strip stays after the step, for finishing touches done one after another. */
-interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean }
+interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean; /** the workspace it goes to, left out when already there */ to?: 'edit' | 'draw' | 'inspect' }
 
 // a strip closed for a file stays closed for that file next time too (kept by file name, the last 200)
 const CLOSED = 'pdfbrick.next.closed';
@@ -31,11 +31,11 @@ const STEPS: Record<Kind, Step[]> = {
     { label: 'Make it smaller', hint: 'Compress the PDF', run: tool('compress') },
   ],
   pdf: [
-    { label: 'Edit or sign', hint: 'Change text, add text, pictures and a signature', run: ws('edit') },
+    { label: 'Edit or sign', hint: 'Change text, add text, pictures and a signature', run: ws('edit'), to: 'edit' },
     { label: 'Mark it', hint: 'Confidential, Internal only, Draft and more, across every page', keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: 'Black out text', hint: 'Redact: text under the marks is removed for real, and checked', run: tool('redact') },
     { label: 'Make it smaller', hint: 'Compress the PDF', run: tool('compress') },
-    { label: 'See what it hides', hint: 'PDF Detective: scripts, hidden text, signatures', run: ws('inspect') },
+    { label: 'See what it hides', hint: 'PDF Detective: scripts, hidden text, signatures', run: ws('inspect'), to: 'inspect' },
   ],
   drawing: [
     { label: 'Save as a picture', hint: 'PNG or SVG, or in a hand-drawn look', run: async () => {
@@ -69,13 +69,14 @@ async function kindOf(id: string): Promise<Kind> {
   if (first.frames.some(f => f.flow)) kind = 'write';
   else if ([...pages.values()].some(p => p.boxes.length || p.links.length)) kind = 'drawing';
   else {
-    // a page with no text of its own (just a picture of one) is a scan
+    // a page with no text of its own at all (just a picture of one) is a scan; a cover, poster or certificate with a short
+    // real title and a logo is not
     // the renderer may not have this file yet (just opened): load it first, or every new file looks like a scan
     // (the first three pages are looked at, whatever the length: a long scan is still a scan)
     try {
       const rev = controller.current(id); await renderer.sync(id, rev.id, rev.bytes);
       const look = Math.min(3, rev.pageCount);
-      let bare = 0; for (let i = 0; i < look; i++) if ((await renderer.pageText(id, i)).trim().length < 20) bare++;
+      let bare = 0; for (let i = 0; i < look; i++) if (!(await renderer.pageText(id, i)).trim().length) bare++;
       // a scan is a picture of a page: no picture at all (a new blank drawing or document) is not a scan. Images are
       // streams, and a stream's dictionary is never inside a compressed object stream, so this finds every one
       if (look && bare === look && hasImage(rev.bytes)) kind = 'scan';
@@ -91,7 +92,8 @@ export async function renderNext(slot: HTMLElement) {
   if (!show) { slot.innerHTML = ''; return; }
   const kind = await kindOf(id!);
   if (state.activeDoc !== id) return;
-  const steps = STEPS[kind];
+  /* a step that only goes to the workspace already shown (Edit or sign, in Edit) would do nothing */
+  const steps = STEPS[kind].filter(s => s.to !== state.workspace);
   const name = controller.list().find(d => d.id === id)?.name ?? '';
   slot.innerHTML = `<div class="nextbar" role="region" aria-label="Next steps"><span class="nb-lead">${kind === 'scan' ? 'This looks like a scan.' : 'Next with'} <b>${esc(name)}</b></span>
     ${steps.map((s, i) => `<button class="nb-step press" data-step="${i}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
@@ -102,7 +104,7 @@ export async function renderNext(slot: HTMLElement) {
     if (t.closest('[data-off]')) {
       slot.innerHTML = '';
       void import('../ui/settings').then(m => { state.prefs = { ...state.prefs, suggestions: 'off' }; m.savePrefs(state.prefs); });
-      void import('../app/dom').then(d => d.toast('Suggestions are off. Settings ▸ More turns them back on.'));
+      void import('../app/dom').then(d => d.toast('Suggestions are off. Settings ▸ Opening and saving turns them back on.'));
       return;
     }
     const i = t.closest<HTMLElement>('[data-step]')?.dataset.step;

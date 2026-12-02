@@ -20,8 +20,8 @@ export function setPin(path: string, name: string, on: boolean) {
   store(on ? [...rest, { name, path }] : rest);
 }
 
-/** At start: opens the pinned files, then shows the start screen with their tabs beside it. A file that has moved
- *  or gone is said once and unpinned. A file opened from Explorer meanwhile stays the one shown. */
+/** At start: opens the pinned files, then shows the start screen with their tabs beside it. A file that cannot be
+ *  read now is said once and stays pinned (with Unpin in the message). A file opened from Explorer meanwhile stays the one shown. */
 export async function openPinned() {
   // started without waiting at launch, so a failure is said here rather than lost
   try { await openPinnedFiles(); }
@@ -30,12 +30,15 @@ export async function openPinned() {
 async function openPinnedFiles() {
   const list = pins(); if (!list.length) return;
   const { readPaths } = await import('./native');
-  const files = await readPaths(list.map(p => p.path));
+  const files = await readPaths(list.map(p => p.path), true);
   const found = new Set(files.map(f => (f.path ?? '').toLowerCase()));
   const gone = list.filter(p => !found.has(p.path.toLowerCase()));
+  // a pinned file that cannot be read now (a USB drive not plugged in, a network drive not yet connected, a file
+  // another program holds) stays pinned and opens next time; one message says so, with a way to unpin it
   if (gone.length) {
-    store(list.filter(p => !gone.includes(p)));
-    toast(`${gone.map(p => p.name).slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''}: pinned but no longer there, so unpinned.`, 'bad');
+    const names = `${gone.map(p => p.name).slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''}`;
+    toast(`${names}: pinned, but cannot be opened now (moved, or on a drive not connected). ${gone.length === 1 ? 'It stays' : 'They stay'} pinned.`, 'bad',
+      { label: 'Unpin', run: () => { store(pins().filter(p => !gone.some(g => same(g.path, p.path)))); refresh('chrome'); } });
   }
   if (!files.length) return;
   const before = state.activeDoc;

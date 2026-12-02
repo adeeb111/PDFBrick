@@ -2,13 +2,15 @@
 :root {
   /* neutral greys in the phone's own manner: grouped background, white surfaces, hairline separators */
   --bg: #F2F2F7; --surface: #FFFFFF; --line: #E5E5EA; --line-strong: #D1D1D6;
-  --text: #1D1D1F; --text-2: #3A3A3C; --muted: #6E6E73; --track: #EBEBF0; --hover: #E9E9EE;
+  --text: #1D1D1F; --text-2: #3A3A3C; --muted: #636366; --track: #EBEBF0; --hover: #E9E9EE;
   --canvas: #E5E5EA; --page-shadow: 0 2px 10px rgba(16,24,40,.12);
   /* brick, the logo's colour: the same on the website, the tool pages and the app */
   --accent: #A6321F; --accent-hover: #84271A; --accent-tint: #F6E9E4; --accent-text: #A6321F;
   /* text and icons on an accent fill: white on the dark accents of light mode, near-black on the light ones of dark mode */
   --on-accent: #FFF;
-  --hit: #FFE7A3; --hit-ring: #F0B400; --good: #1E8E5A; --warn: #B54708; --bad: #C4320A;
+  --hit: #FFE7A3; --hit-ring: #F0B400; --good: #177A4C; --warn: #B54708; --bad: #C4320A;
+  /* the outline of a text box, list or select: at least 3:1 against the surface, so a field can be seen */
+  --field-line: #8E8E93;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --radius: 8px;
@@ -24,6 +26,9 @@
   --accent: #B8432C; --accent-hover: #C9533A; --accent-tint: #3B2621; --accent-text: #FF9F87;
   --on-accent: #FFFFFF;
   --hit: #6B5A1E; --hit-ring: #E0B341;
+  /* lighter status colours, so their small text reads on the dark surfaces (4.5:1) */
+  --good: #4CC38A; --warn: #E8A04E; --bad: #FF7A5C;
+  --field-line: #6E6E73;
   color-scheme: dark;
 }
 :root[data-accent="blue"] { --accent: #1F5FD6; --accent-hover: #1A52BA; --accent-tint: #EAF1FD; --accent-text: #1F5FD6; }
@@ -149,7 +154,12 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 /* Toasts: 400ms ease (Sonner), enter and exit from the same edge */
 .toasts { position: fixed; inset-inline-end: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 95; }
 .toast { min-width: 260px; max-width: 380px; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--surface); box-shadow: 0 6px 20px rgba(16,24,40,.18); transition: transform 400ms ease, opacity 400ms ease; }
-.toast.bad { background: var(--bad); color: #FFF; }
+/* a fixed red: white text reads on it in both themes (dark --bad is a lighter red for text) */
+.toast.bad { background: #C4320A; color: #FFF; }
+.toast { position: relative; padding-inline-end: 36px; }
+.toast-x { position: absolute; top: 6px; inset-inline-end: 6px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 16px; line-height: 1; }
+@media (hover: hover) { .toast-x:hover { background: color-mix(in srgb, currentColor 14%, transparent); } }
+.toast-x:focus-visible { outline: 2px solid currentColor; outline-offset: 0; }
 .toast-act { display: block; margin-block: 6px 0; margin-inline: auto 0; padding: 3px 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; transition: transform 160ms cubic-bezier(.23,1,.32,1); }
 @media (hover: hover) { .toast-act:hover { background: color-mix(in srgb, currentColor 12%, transparent); } }
 .toast-act:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -166,7 +176,7 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 .settings h1 { margin: 0; font-size: 20px; font-weight: 600; }
 .lbl { font-weight: 600; margin: 0 0 4px; }
 .settings label.lbl { display: block; }
-.settings select[data-lang] { height: 32px; min-width: 240px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+.settings select[data-lang] { height: 32px; min-width: 240px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); }
 .hint { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
 .seg { display: flex; padding: 3px; border-radius: 8px; background: var(--track); }
 .seg button { flex: 1; height: 32px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 6px; background: none; font-weight: 500; color: var(--muted); }
@@ -197,13 +207,8 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 
 .pp.pp-hit { outline: 2px solid var(--accent); outline-offset: 2px; transition: outline-color 600ms ease; }
 
-.signpad .sig-type { width: 100%; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+.signpad .sig-type { width: 100%; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); }
 .viewer-error { margin: 48px auto; max-width: 46ch; color: var(--muted); text-align: center; line-height: 1.5; }
-
-/* The ribbon's Read button is the way back to reading from every tab, so it stands out as the reading view's Edit
-   button does (issue #1). */
-.ribbon .readmode { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-@media (hover: hover) { .ribbon .readmode:hover { background: color-mix(in srgb, var(--accent) 88%, black); } }
 
 /* No grey flash over what is tapped (Safari on iPhone, Chrome and Samsung Internet on Android): buttons show their own
    pressed look (.press shrinks a little) instead */

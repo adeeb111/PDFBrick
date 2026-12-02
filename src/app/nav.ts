@@ -4,6 +4,10 @@
 // arrow and a path at their top left ("PDFBrick › Sheets"), so the way out is always in the same place.
 // No imports from the app's state: full-screen views import backCrumb, and must stay light to load.
 import type { Workspace } from './state';
+import { t } from '../i18n/i18n';
+
+/** A place in the history: a workspace, or the start screen (the house tab), which is a screen of its own. */
+export type Place = Workspace | 'start';
 
 /** The full-screen views and open dialogs, newest last in the page: Back closes (cancels) these first. */
 const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact, .dialog-wrap';
@@ -11,10 +15,11 @@ const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact, .dialog-wrap';
 const CLOSE = '[data-c="close"], [data-a="close"], [data-close], [data-x]';
 const MAX = 50;
 
-const back: Workspace[] = [], fwd: Workspace[] = [];
-let last: Workspace | null = null, moving = false, go: (w: Workspace) => void | Promise<void> = () => undefined;
+const back: Place[] = [], fwd: Place[] = [];
+let last: Place | null = null, moving = false, go: (w: Place) => void | Promise<void> = () => undefined;
 
-export const NAMES: Record<Workspace, string> = { home: 'Home', edit: 'Edit', draw: 'Draw', tools: 'Tools', inspect: 'Inspect', settings: 'Settings' };
+/** The places' names as the tabs show them (the document's tab is File; the house tab is the start screen). */
+const name = (p: Place) => ({ start: t('Start screen'), home: t('File'), edit: t('Edit'), draw: t('Draw'), tools: t('Tools'), inspect: t('Inspect'), settings: t('Settings') }[p]);
 
 /** The back arrow and path for a full-screen view's header. */
 export const backCrumb = (...path: string[]) =>
@@ -41,12 +46,14 @@ export function goForward() {
 /** Keeps the arrows in step with what is open. */
 export function paint() {
   const b = document.querySelector<HTMLButtonElement>('.ribbon [data-nav="back"]'), f = document.querySelector<HTMLButtonElement>('.ribbon [data-nav="forward"]');
-  if (b) { b.disabled = !canGoBack(); b.title = back.length && !topLayer() ? `Back to ${NAMES[back[back.length - 1]]} (Alt+Left)` : 'Back (Alt+Left)'; }
-  if (f) { f.disabled = !canGoForward(); f.title = fwd.length ? `Forward to ${NAMES[fwd[fwd.length - 1]]} (Alt+Right)` : 'Forward (Alt+Right)'; }
+  // the title and the spoken name say the same, naming the place as its tab does
+  const label = (el: HTMLElement, text: string) => { el.title = text; el.setAttribute('aria-label', text); };
+  if (b) { b.disabled = !canGoBack(); label(b, back.length && !topLayer() ? t('Back to {place} ({key})', { place: name(back[back.length - 1]), key: 'Alt+Left' }) : t('Back ({key})', { key: 'Alt+Left' })); }
+  if (f) { f.disabled = !canGoForward(); label(f, fwd.length && !topLayer() ? t('Forward to {place} ({key})', { place: name(fwd[fwd.length - 1]), key: 'Alt+Right' }) : t('Forward ({key})', { key: 'Alt+Right' })); }
 }
 
 /** Starts keeping the history. `to` moves to a screen the way the tabs do (Edit and Draw put their work down first). */
-export function wireNav(to: (w: Workspace) => void | Promise<void>, now: () => Workspace, onRefresh: (fn: (parts: Set<string>) => void) => void) {
+export function wireNav(to: (w: Place) => void | Promise<void>, now: () => Place, onRefresh: (fn: (parts: Set<string>) => void) => void) {
   go = to; last = now();
   onRefresh(parts => {
     if (!parts.has('workspace') && !parts.has('chrome')) return;
