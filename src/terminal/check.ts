@@ -1,13 +1,14 @@
 // check FILE… --pages 3 --contains Invoice --fonts-embedded … (Adeeb 2026-11-30): what a document must be before it
 // goes out, checked like a software test. Each condition passes or fails with a reason; a failure makes the exit
 // code 1, so a script or a workflow can stop there. Used by the Terminal (check) and by pdfbrick.exe check.
-import { PDFDocument, PDFDict, PDFArray, PDFName, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 
 export interface CheckResult { check: string; ok: boolean; detail: string }
 export const CHECKS = ['--pages N', '--min-pages N', '--max-pages N', '--contains TEXT (again for more)', '--fonts-embedded', '--no-metadata', '--no-javascript', '--signed', '--fields-filled', '--max-size 5MB'];
 
-/** The conditions as typed: --contains may come more than once, the others once. Throws on a mistake. */
+/** The conditions as typed: --contains may come more than once, the others once. Throws on a mistake: a check given
+ *  twice, or one that needs a value with none (the next flag is never taken as the value: --contains=--x is). */
 export function readConditions(args: string[]): { files: string[]; want: Map<string, string[]>; json: boolean } {
   const want = new Map<string, string[]>(), files: string[] = [], valued = ['pages', 'min-pages', 'max-pages', 'contains', 'max-size'], bare = ['fonts-embedded', 'no-metadata', 'no-javascript', 'signed', 'fields-filled'];
   let json = false;
@@ -18,8 +19,10 @@ export function readConditions(args: string[]): { files: string[]; want: Map<str
     if (k === 'json') { json = true; continue; }
     if (bare.includes(k)) { want.set(k, []); continue; }
     if (!valued.includes(k)) throw new Error(`--${k} is not a check (the checks: ${CHECKS.join(', ')})`);
+    if (inline === undefined && (args[i + 1] === undefined || /^--[a-z]/.test(args[i + 1]))) throw new Error(`--${k} needs a value`);
     const v = inline ?? args[++i];
-    if (v === undefined) throw new Error(`--${k} needs a value`);
+    if (k === 'contains' && !v.trim()) throw new Error('--contains needs some text to look for');
+    if (k !== 'contains' && want.has(k)) throw new Error(`--${k} is given twice; say it once`);
     want.set(k, [...(want.get(k) ?? []), v]);
   }
   if (!want.size) throw new Error(`say what to check: ${CHECKS.join(', ')}`);
@@ -51,11 +54,20 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
       add(`contains "${w}"`, at >= 0, at >= 0 ? `on page ${at + 1}` : 'not found in the text (a scan needs Make searchable first)');
     }
   }
-  // every object once: fonts without their files, scripts
-  const objs = doc.context.enumerateIndirectObjects().map(([, o]) => o).filter((o): o is PDFDict => o instanceof PDFDict);
   if (want.has('fonts-embedded')) {
-    const missing = new Set<string>();
-    for (const d of objs) if (d.get(PDFName.of('Type')) === PDFName.of('FontDescriptor') && !['FontFile', 'FontFile2', 'FontFile3'].some(k => d.get(PDFName.of(k)))) missing.add(String(d.get(PDFName.of('FontName')) ?? '?').replace(/^\//, '').replace(/^[A-Z]{6}\+/, ''));
+    // only fonts the pages use: what is reached from them (their resources, inherited ones too, forms drawn on them,
+    // their annotations' looks), so a font left over from an earlier save, used by nothing, does not fail the check
+    const missing = new Set<string>(), seen = new Set<unknown>(), todo: unknown[] = doc.getPages().map(p => p.node);
+    while (todo.length) {
+      let o = todo.pop();
+      if (o instanceof PDFRef) { if (seen.has(o)) continue; seen.add(o); o = doc.context.lookup(o); }
+      if (o instanceof PDFStream) o = o.dict;
+      if (o instanceof PDFDict) {
+        if (seen.has(o)) continue; seen.add(o);
+        if (o.get(PDFName.of('Type')) === PDFName.of('FontDescriptor') && !['FontFile', 'FontFile2', 'FontFile3'].some(k => o.get(PDFName.of(k)))) missing.add(String(o.get(PDFName.of('FontName')) ?? '?').replace(/^\//, '').replace(/^[A-Z]{6}\+/, ''));
+        for (const [, v] of o.entries()) todo.push(v);
+      } else if (o instanceof PDFArray) todo.push(...o.asArray());
+    }
     add('all fonts embedded', !missing.size, missing.size ? `not in the file: ${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? ` and ${missing.size - 5} more` : ''}` : 'every font that needs its file has it');
   }
   if (want.has('no-javascript')) {
@@ -73,25 +85,31 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     add('no JavaScript', !js, js ? `${js} script${js === 1 ? '' : 's'} in the file` : 'none');
   }
   if (want.has('no-metadata')) {
-    const found = [['Author', doc.getAuthor()], ['Subject', doc.getSubject()], ['Keywords', doc.getKeywords()]].filter(([, v]) => v && String(v).trim()).map(([k]) => k);
-    add('no personal details in the properties', !found.length, found.length ? `${found.join(', ')} filled in` : 'author, subject and keywords are empty');
+    // everything Secure Export's "Document properties" removes: the title and the programs can name a person or a
+    // project as well as the author can, and XMP metadata repeats them
+    const found = [['Title', doc.getTitle()], ['Author', doc.getAuthor()], ['Subject', doc.getSubject()], ['Keywords', doc.getKeywords()], ['Creator', doc.getCreator()], ['Producer', doc.getProducer()]].filter(([, v]) => v && String(v).trim()).map(([k]) => k);
+    if (doc.catalog.get(PDFName.of('Metadata'))) found.push('XMP metadata');
+    add('no personal details in the properties', !found.length, found.length ? `${found.join(', ')} filled in (Secure Export removes them)` : 'title, author, subject, keywords, programs and XMP are empty');
   }
   if (want.has('fields-filled')) {
-    let empty: string[] = [];
+    // a checkbox counts as empty only when it must be ticked (required): unticked is an answer otherwise. A form that
+    // cannot be read fails the check: it was not shown to be filled
+    const empty: string[] = []; let broken = '';
     try {
       for (const f of doc.getForm().getFields()) {
-        const blank = f instanceof PDFTextField ? !(f.getText() ?? '').trim() : f instanceof PDFDropdown ? !f.getSelected().length : f instanceof PDFRadioGroup ? !f.getSelected() : f instanceof PDFCheckBox ? false : false;
+        const blank = f instanceof PDFTextField ? !(f.getText() ?? '').trim() : f instanceof PDFDropdown ? !f.getSelected().length : f instanceof PDFRadioGroup ? !f.getSelected() : f instanceof PDFCheckBox ? f.isRequired() && !f.isChecked() : false;
         if (blank) empty.push(f.getName());
       }
-    } catch { empty = []; }
-    add('every field filled', !empty.length, empty.length ? `empty: ${empty.slice(0, 6).join(', ')}${empty.length > 6 ? ` and ${empty.length - 6} more` : ''}` : 'no empty field');
+    } catch (e) { broken = e instanceof Error ? e.message : String(e); }
+    add('every field filled', !empty.length && !broken, broken ? `the form could not be read (${broken})` : empty.length ? `empty: ${empty.slice(0, 6).join(', ')}${empty.length > 6 ? ` and ${empty.length - 6} more` : ''}` : 'no empty field');
   }
   if (want.has('signed')) {
     const { checkSignatures } = await import('../secure/sign-pdf');
-    const sigs = await checkSignatures(bytes).catch(() => []);
+    let sigs: Awaited<ReturnType<typeof checkSignatures>> = [], broken = '';
+    try { sigs = await checkSignatures(bytes); } catch (e) { broken = e instanceof Error ? e.message : String(e); }
     // valid, and nothing changed after it was signed
     const bad = sigs.filter(s => !(s.digestOk && s.signatureOk) || s.changedAfter);
-    add('signed, every signature valid', sigs.length > 0 && !bad.length, !sigs.length ? 'no signature' : bad.length ? `${bad.length} of ${sigs.length} not valid, or the file changed after signing` : `${sigs.length} valid`);
+    add('signed, every signature valid', !broken && sigs.length > 0 && !bad.length, broken ? `the signatures could not be read (${broken})` : !sigs.length ? 'no signature' : bad.length ? `${bad.length} of ${sigs.length} not valid, or the file changed after signing` : `${sigs.length} valid`);
   }
   return out;
 }
