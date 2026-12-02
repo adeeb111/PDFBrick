@@ -9,7 +9,8 @@ describe('files from elsewhere', () => {
     // the central directory's "uncompressed size" of the one entry, set to 2 GB
     const cd = z.findIndex((_, i) => z[i] === 0x50 && z[i + 1] === 0x4b && z[i + 2] === 0x01 && z[i + 3] === 0x02);
     new DataView(z.buffer, z.byteOffset).setUint32(cd + 24, 0x7fffffff, true);
-    expect(() => textUnits('big.docx', z)).toThrow(/would unpack to more than/);
+    // (a size far beyond what its packed data can hold is a damaged directory, PT-417; refused before unpacking either way)
+    expect(() => textUnits('big.docx', z)).toThrow(/would unpack to more than|damaged/);
   });
 
   it('XFDF answers that declare their own entities are refused', () => {
