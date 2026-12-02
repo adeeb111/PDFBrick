@@ -44,36 +44,40 @@ jobs:
           Check 'start-menu' ($(if ($lnk) { 'PASS' } else { 'FAIL' })) "$($lnk.FullName)"
           $assoc = Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object PSChildName -match 'pdf|PDFBrick' | ForEach-Object PSChildName
           Check 'registry-classes' 'INFO' "$($assoc -join ',')"
+          # second way to open the DevTools port: WebView2's per-app policy (the env variable alone did not open it in run 1)
+          New-Item -Force 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' | Out-Null
+          New-ItemProperty -Force -Path 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' -Name $exe.Name -Value '--remote-debugging-port=9222' | Out-Null
       - name: Command line
         timeout-minutes: 12
         run: |
           . qa/h.ps1
           New-Item -ItemType Directory -Force C:\cliout | Out-Null
           $h0 = (Get-FileHash "$T\bill.pdf").Hash
-          Cli 'tools' 'tools' 0 60
-          Cli 'help' 'help' 0 60
-          Cli 'compress' 'run compress bill.pdf -o C:\cliout\bill-small.pdf' 0
+          RunCli 'tools' 'tools' 0 60
+          RunCli 'help' 'help' 0 60
+          RunCli 'compress' 'run compress bill.pdf -o C:\cliout\bill-small.pdf' 0
           if (Test-Path C:\cliout\bill-small.pdf) { $b = [IO.File]::ReadAllBytes('C:\cliout\bill-small.pdf'); Check 'cli-compress-file' ($(if ([Text.Encoding]::ASCII.GetString($b, 0, 5) -eq '%PDF-') { 'PASS' } else { 'FAIL' })) "$($b.Length) bytes" } else { Check 'cli-compress-file' 'FAIL' 'no output file' }
-          Cli 'grayscale-json' 'run grayscale bill.pdf -o C:\cliout\ --json' 0
-          Cli 'beside1' 'run compress bill.pdf' 0
-          Cli 'beside2' 'run compress bill.pdf' 0
+          RunCli 'grayscale-json' 'run grayscale bill.pdf -o C:\cliout\ --json' 0
+          RunCli 'beside1' 'run compress bill.pdf' 0
+          RunCli 'beside2' 'run compress bill.pdf' 0
           Check 'cli-no-overwrite' ($(if ((Get-FileHash "$T\bill.pdf").Hash -eq $h0) { 'PASS' } else { 'FAIL' })) "bill.pdf unchanged; files now: $((Get-ChildItem $T -Filter bill* | ForEach-Object Name) -join ',')"
-          Cli 'check-ok' 'check bill.pdf --min-pages 1 --json' 0 90
-          Cli 'check-fail' 'check bill.pdf --pages 999' 1 90
-          Cli 'zero-bytes' 'run compress 12-zero-bytes.pdf -o C:\cliout\z.pdf' 1 90
-          Cli 'not-pdf' 'run compress 11-not-really-a-pdf.pdf -o C:\cliout\n.pdf' 1 90
-          Cli 'truncated' 'run compress 10-truncated.pdf -o C:\cliout\t.pdf' 0 90
-          Cli 'locked' 'run compress locked.pdf -o C:\cliout\l.pdf' 1 90
-          Cli 'missing' 'run compress nosuch.pdf -o C:\cliout\m.pdf' 2 60
-          Cli 'badtool' 'run nosuchtool bill.pdf' 2 60
-          Cli 'timeout' 'run ocr book.pdf -o C:\cliout\ocr.pdf --timeout 20s' 3 120
-          Cli 'ocr-scan' 'run ocr scan.pdf -o C:\cliout\scan-ocr.pdf' 0 240
+          RunCli 'check-ok' 'check bill.pdf --min-pages 1 --json' 0 90
+          RunCli 'check-fail' 'check bill.pdf --pages 999' 1 90
+          RunCli 'zero-bytes' 'run compress 12-zero-bytes.pdf -o C:\cliout\z.pdf' 1 90
+          RunCli 'not-pdf' 'run compress 11-not-really-a-pdf.pdf -o C:\cliout\n.pdf' 1 90
+          RunCli 'truncated' 'run compress 10-truncated.pdf -o C:\cliout\t.pdf' 0 90
+          RunCli 'locked' 'run compress locked.pdf -o C:\cliout\l.pdf' 1 90
+          RunCli 'missing' 'run compress nosuch.pdf -o C:\cliout\m.pdf' 2 60
+          RunCli 'badtool' 'run nosuchtool bill.pdf' 2 60
+          RunCli 'timeout' 'run ocr book.pdf -o C:\cliout\ocr.pdf --timeout 20s' 3 120
+          RunCli 'ocr-scan' 'run ocr scan.pdf -o C:\cliout\scan-ocr.pdf' 0 240
           Check 'cliout-files' 'INFO' "$((Get-ChildItem C:\cliout | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', ')"
       - name: App - open files, crawl screens
         timeout-minutes: 14
         run: |
           . qa/h.ps1
-          $ok = Launch @("$T\bill.pdf", "$T\form.pdf", "$T\scan.pdf", "$T\book.pdf")
+          $ok = Launch @("$T\bill.pdf", "$T\form.pdf", "$T\scan.pdf", "$T\book.pdf") 'first'
+          Diag 'first-after'; Screen 'first'
           Check 'launch-devtools' ($(if ($ok) { 'PASS' } else { 'FAIL' })) 'WebView2 DevTools port 9222'
           if (-not $ok) { exit 0 }
           Start-Sleep 6
@@ -97,7 +101,8 @@ jobs:
           Start-Sleep 25
           Cdp 'g-state-before-kill' qa/state.js | Out-Null; Shot 'before-kill'
           KillApp
-          $ok = Launch @()
+          $ok = Launch @() 'restart'
+          Start-Sleep 5; Diag 'restart-after'; Screen 'restart'
           Check 'relaunch' ($(if ($ok) { 'PASS' } else { 'FAIL' })) 'after kill'
           Start-Sleep 6
           $s = Cdp 'h-state-after-restart' qa/state.js
