@@ -92,5 +92,5 @@ export async function forgetBook(fid: string) { await remove('books', fid); }
 /** A closed document: a save still waiting on its timer goes ahead. */
 export function forgetSession(docId: string) { sessions.delete(docId); }
 
-/** Reading progress, 0 to 1: the furthest page reached. */
-export const progress = (b: Book) => (b.pages > 1 ? Math.min(1, (b.furthest + 1) / b.pages) : b.furthest > 0 ? 1 : 0);
+/** Reading progress, 0 to 1: the furthest page reached (a one-page book read is read to the end). */
+export const progress = (b: Book) => (b.pages > 0 ? Math.min(1, (b.furthest + 1) / b.pages) : 0);
