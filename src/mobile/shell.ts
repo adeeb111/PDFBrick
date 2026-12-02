@@ -96,7 +96,7 @@ function refitOnTurn() {
       if (!controller.list().some(d => d.id === id)) return;
       /* the same place on the page in view, not its top: how far down it the view's top line was */
       const box = list.querySelector<HTMLElement>(`.mb-page[data-i="${state.currentPage}"]`);
-      const r = box?.getBoundingClientRect(), within = r && r.height ? Math.max(0, Math.min(1, (list.getBoundingClientRect().top - r.top) / r.height)) : 0;
+      const r = box?.getBoundingClientRect(), within = r && r.height ? Math.max(0, Math.min(1, (viewTop(list) - r.top) / r.height)) : 0;
       shownRev = ''; showViewer(id, state.currentPage, within);
     }, 200);
   };
@@ -240,7 +240,7 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
   if (keepTop >= 0) list.scrollTop = keepTop;
   else {
     const box = list.querySelector<HTMLElement>(`.mb-page[data-i="${Math.min(-1 - keepTop, l.doc.pages.length - 1)}"]`);
-    box?.scrollIntoView({ block: 'start' });
+    if (box) bringIn(list, box);
     if (box && within > 0) list.scrollTop += within * box.offsetHeight;
     if (box && !within) pinned = +box.dataset.i!;
   }
@@ -341,6 +341,22 @@ async function onClick(e: MouseEvent) {
   else if (m === 'find') findSheet();
 }
 
+/** Where the pages can be seen: below the top bar and above the bottom bar, which float over the list. */
+function viewTop(list: HTMLElement) {
+  return root.querySelector('.mb-vtop')?.getBoundingClientRect().bottom ?? list.getBoundingClientRect().top;
+}
+function viewBottom(list: HTMLElement) {
+  return root.querySelector('.mb-bar')?.getBoundingClientRect().top ?? list.getBoundingClientRect().bottom;
+}
+
+/** Scrolls the list so the page's top sits just below the top bar, or, given `at` (0 to 1 down the page), so that
+ *  point is in the middle of what can be seen. */
+function bringIn(list: HTMLElement, box: HTMLElement, at?: number) {
+  const r = box.getBoundingClientRect(), top = viewTop(list);
+  const delta = at == null ? r.top - (top + 8) : r.top + at * r.height - (top + viewBottom(list)) / 2;
+  list.scrollTop += delta;
+}
+
 /** Shows page i (from 0) at the top of the viewer; a search match on it is marked. */
 function showPage(i: number, rects: { x: number; y: number; w: number; h: number }[] = []) {
   const box = root.querySelector<HTMLElement>(`.mb-page[data-i="${i}"]`); if (!box) return;
@@ -351,7 +367,8 @@ function showPage(i: number, rects: { x: number; y: number; w: number; h: number
     Object.assign(h.style, { left: `${(r.x / size.width) * 100}%`, top: `${(r.y / size.height) * 100}%`, width: `${(r.w / size.width) * 100}%`, height: `${(r.h / size.height) * 100}%` });
     box.append(h);
   }
-  box.scrollIntoView({ block: rects.length ? 'center' : 'start' });
+  const list = root.querySelector<HTMLElement>('.mb-pages');
+  if (list) bringIn(list, box, rects.length && size ? (rects[0].y + rects[0].h / 2) / size.height : undefined);
   pinned = i; state.currentPage = i;
   const count = root.querySelector('.mb-count span');
   if (count) count.textContent = `${i + 1} / ${root.querySelectorAll('.mb-page').length}`;
