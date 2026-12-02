@@ -26,7 +26,9 @@ describe('Project files', () => {
     const many: Record<string, Uint8Array> = {}; for (let i = 0; i < 200; i++) many[`docs/${i}.pdf`] = new Uint8Array(1);
     expect(checkArchive(zipSync(many))).toMatch(/too many parts/);
     // 20 MB of zeros packs into a few KB: the ratio gives it away
-    expect(checkArchive(zipSync({ 'docs/1.pdf': new Uint8Array(20 * 1024 * 1024) }, { level: 9 }))).toMatch(/suspiciously/);
+    expect(checkArchive(zipSync({ 'books/W1.json': new Uint8Array(20 * 1024 * 1024) }, { level: 9 }))).toMatch(/suspiciously/);
+    // a document may pack that tightly (a blank page scanned without compression): its size is held by the limits
+    expect(checkArchive(zipSync({ 'docs/1.pdf': new Uint8Array(20 * 1024 * 1024) }, { level: 9 }))).toBeNull();
   });
 });
 
