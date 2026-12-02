@@ -57,8 +57,9 @@ pub struct Settings {
     name: String,
 }
 
+/// These three are async: a network printer's driver can take seconds to answer, which froze the window.
 #[tauri::command]
-pub fn list_printers() -> Result<Vec<Printer>, String> {
+pub async fn list_printers() -> Result<Vec<Printer>, String> {
     #[cfg(windows)]
     return win::printers();
     #[cfg(not(windows))]
@@ -66,7 +67,7 @@ pub fn list_printers() -> Result<Vec<Printer>, String> {
 }
 
 #[tauri::command]
-pub fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
+pub async fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
     #[cfg(windows)]
     return win::jobs(&printer);
     #[cfg(not(windows))]
@@ -74,7 +75,7 @@ pub fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
 }
 
 #[tauri::command]
-pub fn cancel_job(printer: String, id: u32) -> Result<(), String> {
+pub async fn cancel_job(printer: String, id: u32) -> Result<(), String> {
     #[cfg(windows)]
     return win::cancel(&printer, id);
     #[cfg(not(windows))]
@@ -291,7 +292,7 @@ mod win {
                 let f = flag.clone();
                 let _ = core.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, _| { f.store(true, Ordering::SeqCst); Ok(()) })), &mut token);
             }
-        }).map_err(|e| e.to_string())?;
+        }).map_err(|e| { close(&win); e.to_string() })?;
         let start = Instant::now();
         while !loaded.load(Ordering::SeqCst) {
             if start.elapsed() > Duration::from_secs(30) { close(&win); return Err("The print file did not open in time.".into()); }
@@ -333,7 +334,7 @@ mod win {
                 Ok(())
             };
             if let Err(e) = go() { let _ = tx.send(Err(format!("This version of Windows cannot print this way ({e}).", e = e.message()))); }
-        }).map_err(|e| e.to_string())?;
+        }).map_err(|e| { close(&win); e.to_string() })?;
 
         // the job is handed to Windows' print queue within a few seconds for most documents; large ones take longer
         let start = Instant::now();

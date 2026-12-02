@@ -95,8 +95,10 @@ pub struct Entry { name: String, size: u64, modified: u64, busy: bool }
 
 /// The files directly in a watched folder (or its Processing subfolder), with size, change time and whether another
 /// program still has them open, to tell when a copy is done. Links and junctions are left out.
+/// Listing, reading and writing are async so a watched folder's files (up to 512 MB) never load on the window's thread.
+/// file_away stays on it: its "is the name free, then move" must not run twice at once.
 #[tauri::command]
-pub fn list_watch_folder(app: AppHandle, path: String, sub: Option<String>) -> Result<Vec<Entry>, String> {
+pub async fn list_watch_folder(app: AppHandle, path: String, sub: Option<String>) -> Result<Vec<Entry>, String> {
     let root = folder(&app, &path)?;
     let dir = match sub.as_deref() { Some(s) => subdir(&root, s)?, None => root };
     let mut out = vec![];
@@ -115,13 +117,14 @@ pub fn list_watch_folder(app: AppHandle, path: String, sub: Option<String>) -> R
 #[tauri::command]
 pub fn forget_watch_folder(app: AppHandle, path: String) -> Result<(), String> {
     let gone = Path::new(&path).canonicalize().unwrap_or_else(|_| PathBuf::from(&path));
-    let list: Vec<PathBuf> = roots(&app).into_iter().filter(|r| r.canonicalize().map(|c| c != gone).unwrap_or(false) && *r != gone).collect();
+    // a folder that cannot be reached right now (a drive unplugged, a network share offline) is kept: only this one goes
+    let list: Vec<PathBuf> = roots(&app).into_iter().filter(|r| *r != gone && r.canonicalize().map_or(true, |c| c != gone)).collect();
     let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
     std::fs::write(store(&app)?, json).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn read_watch_file(app: AppHandle, path: String, name: String, sub: Option<String>) -> Result<Response, String> {
+pub async fn read_watch_file(app: AppHandle, path: String, name: String, sub: Option<String>) -> Result<Response, String> {
     let file = file_in(&folder(&app, &path)?, sub.as_deref(), &name)?;
     if std::fs::metadata(&file).map_err(|e| e.to_string())?.len() > MAX_BYTES { return Err("The file is larger than 512 MB.".into()); }
     std::fs::read(&file).map(Response::new).map_err(|e| e.to_string())
@@ -129,7 +132,7 @@ pub fn read_watch_file(app: AppHandle, path: String, name: String, sub: Option<S
 
 /// Writes a result. A name already there gets " (2)", " (3)"… so nothing is overwritten. Returns the name used.
 #[tauri::command]
-pub fn write_watch_file(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+pub async fn write_watch_file(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let h = |k: &str| -> Result<String, String> { urlencoding_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
     let dir = folder(&app, &h("x-folder")?)?;
     let want = h("x-name")?;
