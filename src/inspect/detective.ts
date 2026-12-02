@@ -3,6 +3,7 @@ import { ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 export type Level = 'ok' | 'note' | 'warn';
 export interface Finding { level: Level; title: string; detail: string }
@@ -45,7 +46,7 @@ export function countActions(doc: PDFDocument): { js: number; launch: number; ur
   for (const [, o] of doc.context.enumerateIndirectObjects()) visit(o);
   return n;
 }
-const fmtDate = (d?: Date) => (d ? d.toLocaleString() : 'not recorded');
+const fmtDate = (d?: Date) => (d ? d.toLocaleString(currentLang()) : t('not recorded'));
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Section[]> {
@@ -61,20 +62,20 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const version = [header, catalogVersion].filter((v): v is string => !!v).sort((a, b) => Number(b) - Number(a))[0] ?? '?';
   const created = doc.getCreationDate(), modified = doc.getModificationDate();
   const ov: Finding[] = [
-    { level: 'ok', title: `${doc.getPageCount()} page${doc.getPageCount() === 1 ? "" : "s"} · ${kb(bytes.length)} · PDF ${version}`, detail: [doc.getTitle() && `Title: ${doc.getTitle()}`, doc.getAuthor() && `Author: ${doc.getAuthor()}`].filter(Boolean).join(' · ') || 'No title or author recorded.' },
-    { level: 'ok', title: 'Made with', detail: [doc.getCreator() && `Creator: ${doc.getCreator()}`, doc.getProducer() && `Producer: ${doc.getProducer()}`].filter(Boolean).join(' · ') || 'Not recorded.' },
-    { level: created && modified && modified.getTime() - created.getTime() > 86400000 ? 'note' : 'ok', title: 'Dates', detail: `Created ${fmtDate(created)} · Last changed ${fmtDate(modified)}${created && modified && modified < created ? ' · The change date is before the creation date, which tools normally never write.' : ''}` },
+    { level: 'ok', title: tn(doc.getPageCount(), '{n} page · {size} · PDF {version}', '{n} pages · {size} · PDF {version}', { size: kb(bytes.length), version }), detail: [doc.getTitle() && t('Title: {title}', { title: doc.getTitle()! }), doc.getAuthor() && t('Author: {author}', { author: doc.getAuthor()! })].filter(Boolean).join(' · ') || t('No title or author recorded.') },
+    { level: 'ok', title: t('Made with'), detail: [doc.getCreator() && t('Creator: {creator}', { creator: doc.getCreator()! }), doc.getProducer() && t('Producer: {producer}', { producer: doc.getProducer()! })].filter(Boolean).join(' · ') || t('Not recorded.') },
+    { level: created && modified && modified.getTime() - created.getTime() > 86400000 ? 'note' : 'ok', title: t('Dates'), detail: `${t('Created {created} · Last changed {modified}', { created: fmtDate(created), modified: fmtDate(modified) })}${created && modified && modified < created ? ` · ${t('The change date is before the creation date, which tools normally never write.')}` : ''}` },
   ];
   const xmp = doc.catalog.lookup(PDFName.of('Metadata'));
   if (xmp instanceof PDFRawStream) {
     const x = latin1(xmp.contents);
     const xmpProducer = /<pdf:Producer>([^<]*)</.exec(x)?.[1], xmpTool = /<xmp:CreatorTool>([^<]*)</.exec(x)?.[1];
-    if (xmpProducer && doc.getProducer() && xmpProducer.trim() !== doc.getProducer()?.trim()) ov.push({ level: 'note', title: 'Two different producers recorded', detail: `Document info says "${doc.getProducer()}", the XMP metadata says "${xmpProducer}". The file was probably changed by another program after it was made.` });
-    if (xmpTool) ov.push({ level: 'ok', title: 'XMP creator tool', detail: xmpTool });
+    if (xmpProducer && doc.getProducer() && xmpProducer.trim() !== doc.getProducer()?.trim()) ov.push({ level: 'note', title: t('Two different producers recorded'), detail: t('Document info says "{info}", the XMP metadata says "{xmp}". The file was probably changed by another program after it was made.', { info: doc.getProducer()!, xmp: xmpProducer }) });
+    if (xmpTool) ov.push({ level: 'ok', title: t('XMP creator tool'), detail: xmpTool });
     const hist = [...x.matchAll(/<stEvt:softwareAgent>([^<]*)</g)].map(m => m[1]);
-    if (hist.length) ov.push({ level: 'note', title: `Edit history in metadata (${hist.length} steps)`, detail: [...new Set(hist)].join(' → ') });
+    if (hist.length) ov.push({ level: 'note', title: tn(hist.length, 'Edit history in metadata ({n} step)', 'Edit history in metadata ({n} steps)'), detail: [...new Set(hist)].join(' → ') });
   }
-  out.push({ id: 'overview', title: 'Overview', findings: ov });
+  out.push({ id: 'overview', title: t('Overview'), findings: ov });
 
   // ---- revisions (incremental saves)
   // a save ends with startxref, its offset and %%EOF: counted together, so %%EOF inside a stream is not a save
@@ -82,15 +83,15 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   // first one
   const linearized = /\/Linearized\s/.test(raw.slice(0, 4096));
   const eofs = Math.max(1, [...raw.matchAll(/startxref\s+\d+\s+%%EOF/g)].length - (linearized ? 1 : 0));
-  const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Changed ${eofs - 1} time${eofs - 1 === 1 ? '' : 's'} after it was first saved` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
+  const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? tn(eofs - 1, 'Changed {n} time after it was first saved', 'Changed {n} times after it was first saved') : t('Saved once'), detail: eofs > 1 ? t('Each save added changes after the original. Earlier versions are still inside the file and can be recovered.') : t('No later changes were appended to the file.') }];
   // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
   const { checkSignatures } = await import('../secure/sign-pdf');
   const { judge } = await import('../secure/sig-words');
   for (const [i, s] of (await checkSignatures(bytes).catch(() => [])).entries()) {
     const j = judge(s);
-    rev.push({ level: j.verdict === 'ok' ? 'ok' : 'warn', title: `Signature ${i + 1}: ${j.result}${s.signer ? `, signed by ${s.signer.subject}` : ''}`, detail: `${j.meaning.replace(/\n/g, '. ')}. Intact does not mean trusted: make sure you know who issued the certificate.` });
+    rev.push({ level: j.verdict === 'ok' ? 'ok' : 'warn', title: s.signer ? t('Signature {n}: {result}, signed by {signer}', { n: i + 1, result: j.result, signer: s.signer.subject }) : t('Signature {n}: {result}', { n: i + 1, result: j.result }), detail: `${j.meaning.replace(/\n/g, '. ')}. ${t('Intact does not mean trusted: make sure you know who issued the certificate.')}` });
   }
-  out.push({ id: 'revisions', title: 'Versions and signatures', findings: rev });
+  out.push({ id: 'revisions', title: t('Versions and signatures'), findings: rev });
 
   // ---- active content
   const act: Finding[] = [];
@@ -113,18 +114,18 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     attachments: await e.getAttachments(d).toPromise().catch(() => []),
   })).catch(() => ({ scripts: [], attachments: [] }));
   if (!js) js = fromReader.scripts.length;
-  act.push({ level: js ? 'warn' : 'ok', title: js ? `JavaScript: ${js} script${js === 1 ? '' : 's'}` : 'No JavaScript', detail: js ? 'Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
+  act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : t('Nothing in the file can run code.') });
 
-  if (openAction || aa) act.push({ level: 'note', title: 'Does something when opened', detail: 'The file asks the reader to jump somewhere or run an action as it opens.' });
-  if (launch) act.push({ level: 'warn', title: `${launch} action${launch === 1 ? '' : 's'} that open files or programs`, detail: 'A click could try to start a program. Treat this file with care.' });
-  if (remote) act.push({ level: 'warn', title: `${remote} action${remote === 1 ? '' : 's'} that open or load other files`, detail: 'A click could open another PDF or a file attached to one, or load data from a file, possibly on another computer on the network. Treat this file with care.' });
-  if (fileLink) act.push({ level: 'warn', title: `${fileLink} link${fileLink === 1 ? '' : 's'} to files on this PC or the network`, detail: 'Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.' });
-  if (submit) act.push({ level: 'note', title: `${submit} form submit action${submit === 1 ? '' : 's'}`, detail: 'Form data can be sent to a web address when you press a button.' });
-  act.push({ level: 'ok', title: `${uri} web link${uri === 1 ? '' : 's'}`, detail: 'List links shows where each one goes.' });
-  if (fields) act.push({ level: 'ok', title: `${fields} form field${fields === 1 ? '' : 's'}${xfa ? ' (XFA form)' : ''}`, detail: xfa ? 'XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.' : 'Fillable form.' });
+  if (openAction || aa) act.push({ level: 'note', title: t('Does something when opened'), detail: t('The file asks the reader to jump somewhere or run an action as it opens.') });
+  if (launch) act.push({ level: 'warn', title: tn(launch, '{n} action that open files or programs', '{n} actions that open files or programs'), detail: t('A click could try to start a program. Treat this file with care.') });
+  if (remote) act.push({ level: 'warn', title: tn(remote, '{n} action that open or load other files', '{n} actions that open or load other files'), detail: t('A click could open another PDF or a file attached to one, or load data from a file, possibly on another computer on the network. Treat this file with care.') });
+  if (fileLink) act.push({ level: 'warn', title: tn(fileLink, '{n} link to files on this PC or the network', '{n} links to files on this PC or the network'), detail: t('Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.') });
+  if (submit) act.push({ level: 'note', title: tn(submit, '{n} form submit action', '{n} form submit actions'), detail: t('Form data can be sent to a web address when you press a button.') });
+  act.push({ level: 'ok', title: tn(uri, '{n} web link', '{n} web links'), detail: t('List links shows where each one goes.') });
+  if (fields) act.push({ level: 'ok', title: xfa ? tn(fields, '{n} form field (XFA form)', '{n} form fields (XFA form)') : tn(fields, '{n} form field', '{n} form fields'), detail: xfa ? t('XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.') : t('Fillable form.') });
   const { attachments } = fromReader;
-  if (attachments.length) act.push({ level: 'note', title: `${attachments.length} attached file${attachments.length === 1 ? '' : 's'}`, detail: attachments.map(a => `${a.name}${a.size ? ` (${kb(a.size)})` : ''}`).join(', ') });
-  out.push({ id: 'active', title: 'Active content', findings: act });
+  if (attachments.length) act.push({ level: 'note', title: tn(attachments.length, '{n} attached file', '{n} attached files'), detail: attachments.map(a => `${a.name}${a.size ? ` (${kb(a.size)})` : ''}`).join(', ') });
+  out.push({ id: 'active', title: t('Active content'), findings: act });
 
   // ---- hidden content
   const hid: Finding[] = [];
@@ -144,18 +145,18 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
   }
   // invisible text over a page-sized picture is most likely OCR; any on a page without one is said as hidden
-  if (invisible) hid.push({ level: plainHidden ? 'warn' : 'ok', title: `${invisible} invisible text block${invisible === 1 ? '' : 's'}`, detail: !plainHidden ? 'Most likely an OCR text layer over scanned pages (normal for searchable scans), though it could hold other words: Find shows what it says.' : `${plainHidden} ${plainHidden === 1 ? 'is' : 'are'} on pages that are not scans: text that is in the file but not drawn. Search finds it and copying picks it up, but you cannot see it.${ocrPages ? ' The rest is most likely an OCR layer over scanned pages.' : ''}` });
-  if (white) hid.push({ level: 'note', title: `${white} text block${white === 1 ? '' : 's'} in white`, detail: 'White text is invisible on a white page. It may be harmless (text on dark boxes) or hidden on purpose.' });
-  if (offPage) hid.push({ level: 'note', title: `${offPage} picture${offPage === 1 ? '' : 's'} outside the page`, detail: 'Drawn where no reader shows them.' });
+  if (invisible) hid.push({ level: plainHidden ? 'warn' : 'ok', title: tn(invisible, '{n} invisible text block', '{n} invisible text blocks'), detail: !plainHidden ? t('Most likely an OCR text layer over scanned pages (normal for searchable scans), though it could hold other words: Find shows what it says.') : `${tn(plainHidden, '{n} is on pages that are not scans: text that is in the file but not drawn. Search finds it and copying picks it up, but you cannot see it.', '{n} are on pages that are not scans: text that is in the file but not drawn. Search finds it and copying picks it up, but you cannot see it.')}${ocrPages ? ` ${t('The rest is most likely an OCR layer over scanned pages.')}` : ''}` });
+  if (white) hid.push({ level: 'note', title: tn(white, '{n} text block in white', '{n} text blocks in white'), detail: t('White text is invisible on a white page. It may be harmless (text on dark boxes) or hidden on purpose.') });
+  if (offPage) hid.push({ level: 'note', title: tn(offPage, '{n} picture outside the page', '{n} pictures outside the page'), detail: t('Drawn where no reader shows them.') });
   const oc = doc.catalog.lookup(PDFName.of('OCProperties'));
   if (oc instanceof PDFDict) {
     const d = oc.lookup(PDFName.of('D')), off = d instanceof PDFDict ? d.lookup(PDFName.of('OFF')) : undefined;
     const n = off instanceof PDFArray ? off.size() : 0;
-    hid.push({ level: n ? 'warn' : 'note', title: n ? `${n} hidden layer${n === 1 ? '' : 's'}` : 'Has layers', detail: n ? 'Some content is switched off and only shows when its layer is turned on.' : 'Content is split into layers; all are on.' });
+    hid.push({ level: n ? 'warn' : 'note', title: n ? tn(n, '{n} hidden layer', '{n} hidden layers') : t('Has layers'), detail: n ? t('Some content is switched off and only shows when its layer is turned on.') : t('Content is split into layers; all are on.') });
   }
-  if (ART_KEYS.some(k => doc.catalog.get(PDFName.of(k)))) hid.push({ level: 'note', title: 'Edited with PDFBrick', detail: 'Drawings or replaced text from PDFBrick. Replaced PDF text is still in the file under its cover unless it was redacted.' });
-  if (!hid.length) hid.push({ level: 'ok', title: 'Nothing hidden found', detail: 'No invisible or white text, hidden layers or off-page pictures.' });
-  out.push({ id: 'hidden', title: 'Hidden content', findings: hid });
+  if (ART_KEYS.some(k => doc.catalog.get(PDFName.of(k)))) hid.push({ level: 'note', title: t('Edited with PDFBrick'), detail: t('Drawings or replaced text from PDFBrick. Replaced PDF text is still in the file under its cover unless it was redacted.') });
+  if (!hid.length) hid.push({ level: 'ok', title: t('Nothing hidden found'), detail: t('No invisible or white text, hidden layers or off-page pictures.') });
+  out.push({ id: 'hidden', title: t('Hidden content'), findings: hid });
 
   // ---- fonts
   const fontRows: string[][] = [];
@@ -167,15 +168,15 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     const desc = o.lookup(PDFName.of('DescendantFonts'));
     if (!fd && desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) fd = c.lookup(PDFName.of('FontDescriptor')); }
     const emb = fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3')));
-    const name = o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? '(unnamed)';
-    fontRows.push([name.replace(/^[A-Z]{6}\+/, ''), sub, emb ? (/^[A-Z]{6}\+/.test(name) ? 'Embedded (subset)' : 'Embedded') : sub === 'Type3' ? 'Drawn shapes' : 'Not embedded']);
+    const name = o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? t('(unnamed)');
+    fontRows.push([name.replace(/^[A-Z]{6}\+/, ''), sub, emb ? (/^[A-Z]{6}\+/.test(name) ? t('Embedded (subset)') : t('Embedded')) : sub === 'Type3' ? t('Drawn shapes') : t('Not embedded')]);
   }
-  const notEmb = fontRows.filter(f => f[2] === 'Not embedded').length;
-  out.push({ id: 'fonts', title: 'Fonts', columns: ['Font', 'Type', 'In the file'], rows: fontRows, findings: [{ level: notEmb ? 'note' : 'ok', title: `${fontRows.length} font${fontRows.length === 1 ? '' : 's'}`, detail: notEmb ? `${notEmb} not embedded: other computers will show a substitute font.` : 'All fonts travel with the file.' }] });
+  const notEmb = fontRows.filter(f => f[2] === t('Not embedded')).length;
+  out.push({ id: 'fonts', title: t('Fonts'), columns: [t('Font'), t('Type'), t('In the file')], rows: fontRows, findings: [{ level: notEmb ? 'note' : 'ok', title: tn(fontRows.length, '{n} font', '{n} fonts'), detail: notEmb ? tn(notEmb, '{n} not embedded: other computers will show a substitute font.', '{n} not embedded: other computers will show a substitute font.') : t('All fonts travel with the file.') }] });
 
   // ---- pictures
   const lowRes = imgRows.filter(r => r[4] && parseInt(r[4]) < 120).length;
-  out.push({ id: 'images', title: 'Pictures', columns: ['Page', 'Pixels', 'Format', 'Shown at', 'Resolution'], rows: imgRows, findings: [{ level: lowRes ? 'note' : 'ok', title: `${imgRows.length} picture${imgRows.length === 1 ? '' : 's'} drawn`, detail: lowRes ? `${lowRes} below 120 dpi will look soft when printed.` : 'Resolution is fine for printing.' }] });
+  out.push({ id: 'images', title: t('Pictures'), columns: [t('Page'), t('Pixels'), t('Format'), t('Shown at'), t('Resolution')], rows: imgRows, findings: [{ level: lowRes ? 'note' : 'ok', title: tn(imgRows.length, '{n} picture drawn', '{n} pictures drawn'), detail: lowRes ? tn(lowRes, '{n} below 120 dpi will look soft when printed.', '{n} below 120 dpi will look soft when printed.') : t('Resolution is fine for printing.') }] });
 
   // ---- security
   const enc = ctx.trailerInfo.Encrypt;
@@ -183,8 +184,8 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (enc) {
     const ed = enc instanceof PDFRef ? ctx.lookup(enc) : enc;
     const V = ed instanceof PDFDict ? (ed.get(PDFName.of('V')) as PDFNumber | undefined)?.asNumber() : undefined;
-    sec.push({ level: V && V >= 4 ? 'ok' : 'warn', title: `Encrypted (${V === 5 ? 'AES-256' : V === 4 ? 'AES-128 or RC4-128' : V ? 'old RC4' : 'kind not stated'})`, detail: V && V < 4 ? 'This old encryption is weak and easy to break.' : V ? 'Readers need the password, or respect the permission limits.' : 'The file does not say which encryption it uses, so how strong it is cannot be told.' });
-  } else sec.push({ level: 'ok', title: 'Not encrypted', detail: 'Anyone with the file can open it.' });
-  out.push({ id: 'security', title: 'Security', findings: sec });
+    sec.push({ level: V && V >= 4 ? 'ok' : 'warn', title: t('Encrypted ({kind})', { kind: V === 5 ? 'AES-256' : V === 4 ? t('AES-128 or RC4-128') : V ? t('old RC4') : t('kind not stated') }), detail: V && V < 4 ? t('This old encryption is weak and easy to break.') : V ? t('Readers need the password, or respect the permission limits.') : t('The file does not say which encryption it uses, so how strong it is cannot be told.') });
+  } else sec.push({ level: 'ok', title: t('Not encrypted'), detail: t('Anyone with the file can open it.') });
+  out.push({ id: 'security', title: t('Security'), findings: sec });
   return out;
 }
