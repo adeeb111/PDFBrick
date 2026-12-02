@@ -6,6 +6,7 @@ import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
 import { opacityOf } from './pages-more';
+import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
 
 const load = (b: Uint8Array) => PDFDocument.load(b, { updateMetadata: false });
 const hex = (c: string) => { const n = parseInt(c.replace('#', ''), 16) || 0; return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
@@ -18,16 +19,17 @@ const toPdf = (page: PDFPage, x: number, y: number, w: number, h: number) => {
 };
 
 // ---------------------------------------------------------------- forms
-export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean };
+/** required: the PDF's own Required flag on the field. */
+export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean; required: boolean };
 
 export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
   const form = (await load(bytes)).getForm();
   return form.getFields().flatMap((f): FieldInfo[] => {
-    const name = f.getName(), readOnly = f.isReadOnly();
-    if (f instanceof PDFTextField) return [{ name, kind: 'text', value: f.getText() ?? '', options: [], multiline: f.isMultiline(), readOnly }];
-    if (f instanceof PDFCheckBox) return [{ name, kind: 'check', value: f.isChecked() ? 'yes' : '', options: [], multiline: false, readOnly }];
-    if (f instanceof PDFDropdown || f instanceof PDFOptionList) return [{ name, kind: 'choice', value: f.getSelected()[0] ?? '', options: f.getOptions(), multiline: false, readOnly }];
-    if (f instanceof PDFRadioGroup) return [{ name, kind: 'radio', value: f.getSelected() ?? '', options: f.getOptions(), multiline: false, readOnly }];
+    const name = f.getName(), readOnly = f.isReadOnly(), required = f.isRequired();
+    if (f instanceof PDFTextField) return [{ name, kind: 'text', value: f.getText() ?? '', options: [], multiline: f.isMultiline(), readOnly, required }];
+    if (f instanceof PDFCheckBox) return [{ name, kind: 'check', value: f.isChecked() ? 'yes' : '', options: [], multiline: false, readOnly, required }];
+    if (f instanceof PDFDropdown || f instanceof PDFOptionList) return [{ name, kind: 'choice', value: choiceValue(f), options: f.getOptions(), multiline: false, readOnly, required }];
+    if (f instanceof PDFRadioGroup) return [{ name, kind: 'radio', value: radioValue(f), options: radioOptions(f), multiline: false, readOnly, required }];
     return [];
   });
 }
@@ -37,8 +39,8 @@ export async function signatureFields(bytes: Uint8Array): Promise<number> {
   try { return (await load(bytes)).getForm().getFields().filter(f => f instanceof PDFSignature).length; } catch { return 0; }
 }
 
-/** Writes the answers into the form. Text that the form's own font cannot show is drawn with the app's fonts instead
- *  of failing (names in Bengali or Arabic on an English form). Returns how many fields changed. */
+/** Writes the answers into the form. Text that the form's own font cannot show (names in Bengali or Arabic on an
+ *  English form) is saved all the same, and the viewer draws it from the value. Returns how many fields changed. */
 /** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). `unknown` lists the
  *  answers whose name is no field in this form (a misspelt name), so a caller can tell them from filled ones. */
 export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[] }> {
@@ -55,19 +57,32 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
       if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
       else if (f instanceof PDFCheckBox) { const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
       else if (f instanceof PDFDropdown || f instanceof PDFOptionList) {
-        if (v && !f.getOptions().includes(v)) skipped.push(name);
-        else if (v && f.getSelected()[0] !== v) { f.select(v); changed++; }
-        else if (!v && f.getSelected().length) { f.clear(); changed++; }
+        // a list where several can be chosen takes them one per line
+        const items = v ? choiceItems(f, v) : [];
+        if (!items) skipped.push(name);
+        else if (items.length && choiceValue(f) !== items.join('\n')) { f.select(items.length === 1 ? items[0] : items); changed++; }
+        else if (!items.length && f.getSelected().length) { f.clear(); changed++; }
       }
       else if (f instanceof PDFRadioGroup) {
-        if (v && !f.getOptions().includes(v)) skipped.push(name);
-        else if (v && f.getSelected() !== v) { f.select(v); changed++; }
+        // buttons that share an answer are told apart ("Yes (2)"), so the button that was chosen comes back
+        if (v && v !== radioValue(f)) { if (setRadio(f, v)) changed++; else skipped.push(name); }
         else if (!v && f.getSelected()) { f.clear(); changed++; }
       }
     } catch { skipped.push(name); }
   }
-  try { form.updateFieldAppearances(); } catch { /* a non-Latin answer: the viewer draws it from the value */ form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true)); }
-  return { bytes: await doc.save(), changed, skipped, unknown };
+  // each field drawn on its own: one whose answer the form's font cannot show (Cyrillic, Bengali) is left for the
+  // viewer to draw from the value, and the rest are drawn as usual
+  let font: ReturnType<typeof form.getDefaultFont> | undefined;
+  for (const f of form.getFields()) {
+    if (!f.needsAppearancesUpdate()) continue;
+    try { font ??= form.getDefaultFont(); f.defaultUpdateAppearances(font); }
+    catch {
+      form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
+      // the old drawing would show the old answer: it goes, so a viewer draws the new one
+      for (const w of f.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'));
+    }
+  }
+  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown };
 }
 
 export type NewField = { page: number; x: number; y: number; w: number; h: number; kind: 'text' | 'check'; name?: string };
