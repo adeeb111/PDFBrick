@@ -16,8 +16,13 @@ function db(): Promise<IDBDatabase> {
       if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'key' });
       if (!r.result.objectStoreNames.contains(META)) r.result.createObjectStore(META, { keyPath: 'key' });
     };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    // storage held by another PDFBrick window (an upgrade waiting) or broken must not hang the start: after 5 s the
+    // copies are skipped (every caller treats a failure as "no copies") and the app goes on
+    let gaveUp = false;
+    const late = setTimeout(() => { gaveUp = true; reject(new Error('crash copies are not reachable now')); }, 5000);
+    r.onsuccess = () => { clearTimeout(late); if (gaveUp) r.result.close(); else resolve(r.result); };
+    r.onerror = () => { clearTimeout(late); reject(r.error); };
+    r.onblocked = () => { clearTimeout(late); reject(new Error('crash copies are held by another PDFBrick window')); };
   });
 }
 

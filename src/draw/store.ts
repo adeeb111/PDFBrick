@@ -7,7 +7,15 @@ interface DocDrawings { pages: Map<number, DPage>; undo: string[]; redo: string[
   gen: number }
 /** A captured state: every page of the drawing as it was, kept in the drawing's own file (TopoDraw's "Capture state"). */
 export interface DrawState { id: string; at: number; label: string; pages: [number, DPage][] }
-const MAX_STATES = 20;
+const MAX_STATES = 20, MAX_STATES_CHARS = 50_000_000;
+/** The newest captured states that fit: at most 20 and about 50 MB together (states with pictures are large); the
+ *  newest is always kept. */
+function fitStates(states: DrawState[]): DrawState[] {
+  const out = states.slice(-MAX_STATES);
+  let size = out.reduce((n, st) => n + JSON.stringify(st.pages).length, 0);
+  while (out.length > 1 && size > MAX_STATES_CHARS) size -= JSON.stringify(out.shift()!.pages).length;
+  return out;
+}
 
 const MAX_UNDO = 100, MAX_UNDO_CHARS = 25_000_000;
 
@@ -63,15 +71,19 @@ export class DrawStore {
   change(docId: string, index: number, fn: (p: DPage) => void) {
     const d = this.doc(docId);
     d.undo.push(this.snapPage(d, index));
-    // at most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps)
-    let size = d.undo.reduce((n, u) => n + u.length, 0);
-    while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) size -= d.undo.shift()!.length;
+    this.trimUndo(d);
     d.redo = [];
     const p = normalizePage(structuredClone(d.pages.get(index) ?? emptyPage()));
     fn(p);
     d.pages.set(index, p);
     d.dirty = true; d.gen++;
     this.emit();
+  }
+
+  /** At most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps). */
+  private trimUndo(d: DocDrawings) {
+    let size = d.undo.reduce((n, u) => n + u.length, 0);
+    while (d.undo.length > MAX_UNDO || (d.undo.length > 5 && size > MAX_UNDO_CHARS)) size -= d.undo.shift()!.length;
   }
 
   canUndo(docId: string) { return !!this.docs.get(docId)?.undo.length; }
@@ -114,18 +126,18 @@ export class DrawStore {
   }
 
   states(docId: string): DrawState[] { return this.docs.get(docId)?.states ?? []; }
-  loadStates(docId: string, states: DrawState[]) { this.doc(docId).states = states.slice(-MAX_STATES); this.emit(); }
+  loadStates(docId: string, states: DrawState[]) { this.doc(docId).states = fitStates(states); this.emit(); }
   /** Keeps the drawing as it is now; the oldest goes when there are more than 20. */
   capture(docId: string, label: string) {
     const d = this.doc(docId);
-    d.states = [...d.states, { id: `S${Date.now().toString(36)}`, at: Date.now(), label: label.slice(0, 80), pages: structuredClone([...d.pages]) }].slice(-MAX_STATES);
+    d.states = fitStates([...d.states, { id: `S${Date.now().toString(36)}`, at: Date.now(), label: label.slice(0, 80), pages: structuredClone([...d.pages]) }]);
     d.dirty = true; d.gen++; this.emit();
   }
   /** Makes a captured state the drawing again, as one undo step. */
   restoreState(docId: string, id: string) {
     const d = this.doc(docId), st = d.states.find(x => x.id === id);
     if (!st) return false;
-    d.undo.push(this.snapshot(d)); d.redo = [];
+    d.undo.push(this.snapshot(d)); d.redo = []; this.trimUndo(d);
     d.pages = new Map(structuredClone(st.pages));
     d.dirty = true; d.gen++; this.emit(); return true;
   }

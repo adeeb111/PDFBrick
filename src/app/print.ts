@@ -59,8 +59,10 @@ export async function printActive() {
 }
 
 /** Print Studio for bytes that are not an open file: several files at once, or what Document Factory just made. */
-export async function printBytes(name: string, bytes: Uint8Array, start?: Partial<PrintOpts>) {
-  if (busy || document.querySelector('.printdlg')) return;
+/** False when Print Studio is already open or opening, so the caller (Factory, Print several files) can keep the
+ *  file and say so instead of the request vanishing. */
+export async function printBytes(name: string, bytes: Uint8Array, start?: Partial<PrintOpts>): Promise<boolean> {
+  if (busy || document.querySelector('.printdlg')) { toast(`Print Studio is already open; ${name} was not sent to it. Close it, then print ${name} again.`); return false; }
   busy = true;
   try {
     const pc = await import('../core/page-color');
@@ -68,8 +70,10 @@ export async function printBytes(name: string, bytes: Uint8Array, start?: Partia
     const colored = pc.hasPageColor(await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }));
     const sizes = await renderer.withDoc(bytes, async (_e, doc) => doc.pages.map(p => ({ w: p.size.width, h: p.size.height })));
     await studio({ id: '', name, bytes, sizes, colored, current: 0 }, start);
+    return true;
   } catch (e) {
     toast(`Could not print: ${String((e as Error).message ?? e)}`, 'bad');
+    return false;
   } finally { busy = false; }
 }
 

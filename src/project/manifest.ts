@@ -297,10 +297,19 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
   let note: string | undefined;
   try {
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
-    const list = doc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict)?.lookupMaybe(PDFName.of('EmbeddedFiles'), PDFDict)?.lookupMaybe(PDFName.of('Names'), PDFArray);
-    if (!list) return null;
-    for (let i = 0; i + 1 < list.size(); i += 2) {
-      const n = list.lookup(i), spec = list.lookupMaybe(i + 1, PDFDict);
+    // the attachments are a name tree: one list, or lists under Kids (as other programs write longer ones)
+    const pairs: [unknown, unknown][] = [];
+    const walk = (node: unknown, depth: number) => {
+      if (!(node instanceof PDFDict) || depth > 20 || pairs.length > 1000) return;
+      const arr = node.lookupMaybe(PDFName.of('Names'), PDFArray);
+      if (arr) for (let i = 0; i + 1 < arr.size(); i += 2) pairs.push([arr.lookup(i), arr.lookup(i + 1)]);
+      const kids = node.lookupMaybe(PDFName.of('Kids'), PDFArray);
+      if (kids) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+    };
+    walk(doc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict)?.lookupMaybe(PDFName.of('EmbeddedFiles'), PDFDict), 0);
+    if (!pairs.length) return null;
+    for (const [n, specRaw] of pairs) {
+      const spec = specRaw instanceof PDFDict ? specRaw : undefined;
       const name = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : '';
       if (!/\.brick$/i.test(name) || !spec) continue;
       const stream = spec.lookupMaybe(PDFName.of('EF'), PDFDict)?.lookup(PDFName.of('F'));

@@ -169,7 +169,7 @@ function history(body: HTMLElement) {
   body.onclick = e => {
     const t = e.target as HTMLElement;
     const restore = t.closest<HTMLElement>('[data-restore]')?.dataset.restore, cmp = t.closest<HTMLElement>('[data-cmp]')?.dataset.cmp;
-    if (restore) { controller.restore(d.id, Number(restore)); toast('Went back to that version. Newer versions are still in the list.'); history(body); }
+    if (restore) { if (!controller.restore(d.id, Number(restore))) { toast('A change is still running on this file; try again when it finishes.'); return; } toast('Went back to that version. Newer versions are still in the list.'); history(body); }
     if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${new Date(r.at).toLocaleTimeString()})`, bytes: r.bytes }, { name: 'Now', bytes: controller.current(d.id).bytes }); }
   };
   // small first-page pictures for each version

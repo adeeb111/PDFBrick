@@ -352,6 +352,8 @@ export function wireController() {
       copySoon(e.docId);
     }
     if (e.type === 'saved') refresh('chrome', 'status');
+    // a closed document's pending copy and warning go with it
+    if (e.type === 'closed') { clearTimeout(timers.get(e.docId)); timers.delete(e.docId); firstChange.delete(e.docId); warned.delete(e.docId); }
   });
   // drawing changes are kept in the drawing store, not the PDF, so they are watched too
   const drawnAt = new Map<string, number>();
