@@ -3,8 +3,8 @@ import { jsonRows } from '../src/office/json-table';
 
 describe('JSON to rows', () => {
   it('turns a list of records into columns, nested fields dotted', () => {
-    expect(jsonRows('[{"name":"PE1","loop":{"ip":"1.1.1.1"},"vlans":[10,20]},{"name":"PE2","site":"Kanata"}]')).toEqual([
-      ['name', 'loop.ip', 'vlans', 'site'], ['PE1', '1.1.1.1', '10, 20', ''], ['PE2', '', '', 'Kanata']]);
+    expect(jsonRows('[{"name":"PE1","loop":{"ip":"1.1.1.1"},"vlans":[10,20]},{"name":"PE2","site":"Ottawa"}]')).toEqual([
+      ['name', 'loop.ip', 'vlans', 'site'], ['PE1', '1.1.1.1', '10, 20', ''], ['PE2', '', '', 'Ottawa']]);
   });
   it('finds the list inside a wrapper and names object entries', () => {
     expect(jsonRows('{"routers":[{"n":1},{"n":2}]}')).toEqual([['n'], ['1'], ['2']]);

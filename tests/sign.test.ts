@@ -30,10 +30,10 @@ describe('Certificate signing', () => {
 
   for (const streams of [false, true]) it(`signs as an added update, and the signature checks out (${streams ? 'cross-reference stream' : 'classic table'})`, async () => {
     const before = await sample(streams);
-    const signed = await signPdf(before, id, { reason: 'Approved', location: 'Kanata', visible: 'bottom-right' });
+    const signed = await signPdf(before, id, { reason: 'Approved', location: 'Ottawa', visible: 'bottom-right' });
     expect(signed.subarray(0, before.length)).toEqual(before); /* nothing before changes */
     const [s] = await checkSignatures(signed);
-    expect(s).toMatchObject({ digestOk: true, signatureOk: true, coversAll: true, changedAfter: false, issuedByIncluded: true, reason: 'Approved', location: 'Kanata', attached: true });
+    expect(s).toMatchObject({ digestOk: true, signatureOk: true, coversAll: true, changedAfter: false, issuedByIncluded: true, reason: 'Approved', location: 'Ottawa', attached: true });
     expect(s.signer?.subject).toBe('Test Signer');
     expect((await PDFDocument.load(signed)).getPageCount()).toBe(2);
     if (has('pdfsig')) expect(pdfsig(signed)).toMatch(/Signature Validation: Signature is Valid/);

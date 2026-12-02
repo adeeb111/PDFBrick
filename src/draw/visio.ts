@@ -24,7 +24,7 @@ const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg
 export function shapeOf(name: string, ellipse: boolean): { shape: DBox['shape']; icon?: string } {
   const s = name.toLowerCase();
   if (ellipse) return { shape: 'circle' };
-  if (/router|7750|7250|7705|7210|\basr\b|\bmx\d/.test(s)) return { shape: 'router' };
+  if (/router/.test(s)) return { shape: 'router' };
   const pairs: [RegExp, string][] = [[/switch/, 'switch'], [/firewall/, 'firewall'], [/server/, 'server'], [/cloud/, 'cloud'], [/internet|globe/, 'internet'], [/laptop/, 'laptop'],
     [/\bpc\b|computer|workstation|desktop/, 'pc'], [/phone|mobile|handset|\bue\b/, 'phone'], [/tower|antenna|enb|gnb/, 'tower'], [/satellite/, 'sat'], [/database|storage/, 'database'], [/user|people/, 'users']];
   for (const [re, k] of pairs) if (re.test(s)) return { shape: 'box', icon: k };
