@@ -21,7 +21,7 @@ import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
 import { topLayer, wireLayers } from './layers';
-import { t, tn } from '../i18n/i18n';
+import { t, tn, locale } from '../i18n/i18n';
 
 const TABS: Workspace[] = ['home', 'edit', 'draw', 'tools', 'inspect'];
 /** The tabs' names, read each time so a change of language shows at once. */
@@ -444,7 +444,7 @@ function windowTitle() {
   if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
 }
 
-const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 const sizeOf = (b?: number) => (b === undefined ? '' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
 /** The crash copies one by one (name, time, size, folder), to bring back only some; the others stay offered. */

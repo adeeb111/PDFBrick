@@ -49,6 +49,14 @@ export async function setLang(l: Lang) {
 
 export const currentLang = () => lang;
 
+/** The locale for dates and numbers shown to the person: the chosen language, in the PC's own variety of it when the
+ *  PC uses that language (English on a British or Canadian PC keeps that PC's date order), so a date inside
+ *  a translated sentence is never in the PC's other language. */
+export function locale(): string {
+  const pc = typeof navigator !== 'undefined' ? navigator.language : '';
+  return pc && pc.toLowerCase().split('-')[0] === lang ? pc : lang;
+}
+
 /** For tests: a language with a table given inline, without loading its file. */
 export function useTable(l: Lang, t: Record<string, Entry>) { lang = l; table = t; plural = new Intl.PluralRules(l); }
 
