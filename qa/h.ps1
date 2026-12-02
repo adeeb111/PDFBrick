@@ -37,7 +37,7 @@ function Launch([string[]]$files, $tag = 'l') {
   $sp = @{ FilePath = (AppExe); RedirectStandardOutput = "$Q\app-$tag.out"; RedirectStandardError = "$Q\app-$tag.err"; PassThru = $true }
   if ($files) { $sp.ArgumentList = $files }
   $p = Start-Process @sp
-  for ($i = 0; $i -lt 45; $i++) { if (Port) { Start-Sleep 5; return $true }; Start-Sleep 1 }
+  for ($i = 0; $i -lt 20; $i++) { if (Port) { Start-Sleep 5; return $true }; Start-Sleep 1 }
   Diag $tag; Screen "nolaunch-$tag"
   return $false
 }
@@ -56,3 +56,8 @@ function RunCli($name, [string]$cliArgs, $expect, $secs = 240) {
   Check "cli-$name" $st "exit=$($p.ExitCode) expected=$expect :: $cliArgs :: $($out.Substring(0, [Math]::Min(500, $out.Length)))"
   return $p.ExitCode
 }
+
+function Uia($name, $mode = 'dump', $pat = '') { $o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File qa/uia.ps1 -Mode $mode -Pat $pat 2>&1 | Out-String) -replace '\s+', ' '; Check "uia-$name" 'INFO' $o.Substring(0, [Math]::Min(6000, $o.Length)); return $o }
+function Title { (Get-Process pdfbrick -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowTitle }
+function Start2([string[]]$files) { if ($files) { Start-Process (AppExe) -ArgumentList $files } else { Start-Process (AppExe) }; for ($i = 0; $i -lt 40; $i++) { if (Title) { Start-Sleep 8; return $true }; Start-Sleep 1 }; return $false }
+function Screen51($name) { $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". .\qa\shot51.ps1 '$Q' '$name'" 2>&1 | Out-String; Write-Host "screen $name $o" }
