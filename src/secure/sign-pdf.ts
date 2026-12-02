@@ -2,6 +2,7 @@
 // update), so what was there before, including earlier signatures, stays byte for byte as it was. Offline.
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, type PDFObject } from 'pdf-lib';
 import { checkCms, signCms, type Identity, type CmsCheck } from './certs';
+import { shownMatrix } from './redact';
 
 const enc = new TextEncoder();
 const latin1 = (u: Uint8Array) => new TextDecoder('latin1').decode(u);
@@ -35,11 +36,17 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
   // the visible box, if wanted: name, date and reason in plain Helvetica
   const crop = page.getCropBox();
   const W = 200, H = 54, M = 28;
-  let rect = [0, 0, 0, 0], apRef: PDFRef | null = null;
+  let rect = [0, 0, 0, 0], apRef: PDFRef | null = null, turnBack: number[] | null = null;
   if (opt.visible && opt.visible !== 'none') {
-    // placed in the visible area (the crop box), never off the page on a small or offset one
-    const x = crop.x + Math.max(0, opt.visible === 'bottom-right' ? crop.width - W - M : M), y = crop.y + Math.min(M, Math.max(0, crop.height - H));
-    rect = [x, y, x + W, y + H];
+    // placed in the visible area (the crop box) as the page is shown, turned or not, never off a small or offset page
+    const turn = ((page.getRotation().angle % 360) + 360) % 360, sideways = turn === 90 || turn === 270;
+    const SW = sideways ? crop.height : crop.width, SH = sideways ? crop.width : crop.height;
+    const sx = Math.max(0, opt.visible === 'bottom-right' ? SW - W - M : M), sy = Math.max(0, SH - H - Math.min(M, Math.max(0, SH - H)));
+    const m = shownMatrix(page), pt = (x: number, y: number) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]];
+    const corners = [pt(sx, sy), pt(sx + W, sy + H)];
+    rect = [Math.min(corners[0][0], corners[1][0]), Math.min(corners[0][1], corners[1][1]), Math.max(corners[0][0], corners[1][0]), Math.max(corners[0][1], corners[1][1])];
+    // on a turned page the box's drawing is turned back, so it reads upright
+    turnBack = turn === 90 ? [0, 1, -1, 0, 0, 0] : turn === 180 ? [-1, 0, 0, -1, 0, 0] : turn === 270 ? [0, -1, 1, 0, 0, 0] : null;
     const lines = [`Digitally signed by ${id.info.subject}`, `Date: ${when.toLocaleString()}`, ...(opt.reason ? [`Reason: ${opt.reason}`] : []), ...(opt.location ? [`Location: ${opt.location}`] : [])].slice(0, 4);
     const box = 'q 0.2 0.35 0.75 RG 0.8 w 0.4 0.4 199.2 53.2 re S Q';
     // names and reasons in any language: the app's own fonts, shaped like everywhere else; Helvetica only when no
@@ -53,7 +60,7 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
       ops = [box, 'BT /Helv 7.5 Tf 0.1 0.1 0.12 rg 6 42 Td 9.5 TL', ...lines.map((l, i) => `${i ? 'T* ' : ''}(${safe(l)}) Tj`), 'ET'].join('\n');
       fonts = { Helv: fontRef };
     }
-    apRef = ctx.register(ctx.stream(ops, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, W, H], Resources: { Font: fonts } }));
+    apRef = ctx.register(ctx.stream(ops, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, W, H], ...(turnBack ? { Matrix: turnBack } : {}), Resources: { Font: fonts } }));
   }
   // the widget, on the page and in the form. The form is only read when the file has one: getForm() would make a new
   // one and point the catalog at it, and the catalog would then not be written below, leaving the form unreachable
@@ -236,9 +243,17 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
   for (const m of t.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)) {
     const r = m.slice(1, 5).map(Number);
     if (r[0] !== 0 || r[1] >= r[2] || r[2] + r[3] > b.length) continue;
-    const gap = t.slice(r[1], r[2]).replace(/[<>\s]/g, '');
+    const raw = t.slice(r[1], r[2]), key = r.join(' ');
+    // the unsigned gap must be exactly the signature's hex string: anything else there (a /Reason written into the
+    // padding after signing) is outside what was signed, and would be shown as if it were part of the signature
+    if (!/^<[0-9A-Fa-f\s]*>$/.test(raw)) {
+      if (found.has(key)) continue;
+      found.add(key);
+      out.push({ name: '', reason: '', location: '', when: '', range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length, attached: known ? known.ranges.has(key) : null, mdp: known?.ranges.get(key) ?? null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: false, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: 'Something other than the signature was written into the unsigned space it sits in, after signing: the signature is not valid' });
+      continue;
+    }
+    const gap = raw.replace(/[<>\s]/g, '');
     const cms = Uint8Array.from(gap.match(/../g) ?? [], h => parseInt(h, 16));
-    const key = r.join(' ');
     // name, reason, place and date come from the parsed signature dictionary; when the file cannot be parsed, from the
     // innermost dictionary round this byte range only (balanced << >>), so a nested or neighbouring entry is not taken
     const dict = known?.shown.get(key) ? '' : enclosingDict(t, m.index!);
