@@ -5027,6 +5027,12 @@
   "{n} shape on hidden layers|{n} shapes on hidden layers": {
     "other": "隐藏图层上的 {n} 个形状"
   },
+  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
+    "other": "{n} 个没有填充也没有文字的微小形状，已略去"
+  },
+  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
+    "other": "{n} 处大于 48 磅的文字，以 48 磅显示"
+  },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
     "other": "{n} 个以绘图无法显示的角度旋转的形状（它们显示为直立）"
   },
