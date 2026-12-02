@@ -92,7 +92,7 @@ export const STEPS: StepDef[] = [
   { id: 'paper', label: 'Fit to paper size', defaults: { paper: 'a4', margin: 0 }, summary: p => t('Fit every page to {paper}', { paper: String(p.paper).toUpperCase() }),
     fields: p => [{ k: 'select', id: 'paper', label: 'Paper', value: String(p.paper), options: [['a4', 'A4'], ['letter', 'Letter'], ['legal', 'Legal'], ['a3', 'A3'], ['a5', 'A5']] }, { k: 'number', id: 'margin', label: 'Margin', value: Number(p.margin), min: 0, max: 72, unit: 'pt' }],
     run: async (b, p) => (await import('../core/pages-more')).scaleTo(b, String(p.paper), Number(p.margin) || 0) },
-  { id: 'blank', label: 'Add blank pages', defaults: { where: 'end' }, summary: p => (p.where === 'each' ? t('Add a blank page after each page') : p.where === 'start' ? t('Add a blank page at the start') : p.where === 'end' ? t('Add a blank page at the end') : `Add a blank page at the ${p.where}`),
+  { id: 'blank', label: 'Add blank pages', defaults: { where: 'end' }, summary: p => (p.where === 'start' ? t('Add a blank page at the start') : p.where === 'end' ? t('Add a blank page at the end') : t('Add a blank page after each page')),
     fields: p => [{ k: 'select', id: 'where', label: 'Where', value: String(p.where), options: [['start', 'At the start'], ['end', 'At the end'], ['each', 'After each page']] }],
     run: async (b, p) => (await import('../core/pages-more')).addBlank(b, String(p.where) as 'end') },
   { id: 'booklet', label: 'Booklet', defaults: { paper: 'a4' }, summary: p => t('Booklet on {paper} (fold in half)', { paper: String(p.paper).toUpperCase() }),

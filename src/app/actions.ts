@@ -308,8 +308,10 @@ const numOf = (c: string) => (/^\s*-?[\d,]+(\.\d+)?\s*(%|KB|MB|GB|kB|B)?\s*$/.te
 const barCell = (c: string, max: number) => `<span class="rbarcell"><i style="width:${Math.max(1, (numOf(c) / max) * 100)}%"></i><span>${esc(c)}</span></span>`;
 
 function report(title: string, columns: string[], rows: string[][], note = ''): Promise<void> {
+  /* the headings arrive translated: page and row columns are known by the chosen language's words too */
+  const idWords = [t('Page'), t('Row')].map(w => w.toLocaleLowerCase());
   const bars = columns.map((h, j) => {
-    if (j === 0 || rows.length < 2 || /page|row|#|^no\.?$|year|id$/i.test(h)) return null;
+    if (j === 0 || rows.length < 2 || /page|row|#|^no\.?$|year|id$/i.test(h) || idWords.includes(h.toLocaleLowerCase())) return null;
     const v = rows.map(r => numOf(r[j] ?? ''));
     return v.every(x => Number.isFinite(x) && x >= 0) && Math.max(...v) > 0 ? Math.max(...v) : null;
   });
@@ -326,7 +328,8 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
     wrap.querySelector('[data-csv]')?.addEventListener('click', () => {
       const q = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
       const csv = [columns, ...rows].map(r => r.map(q).join(',')).join('\r\n');
-      download(`${title.replace(/[^\w-]+/g, '-').toLowerCase()}.csv`, new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
+      /* letters of any script stay in the file name (a Chinese or Arabic title is not reduced to dashes) */
+      download(`${title.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').toLocaleLowerCase() || 'report'}.csv`, new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
     });
     (wrap.querySelector('[data-x]') as HTMLElement).focus();
   });
