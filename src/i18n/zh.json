@@ -1,4 +1,8 @@
 {
+  "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
+    "other": "{name}：{n} 个长值仅按前 300 个字符比较"
+  },
+  "{name}: only the first {max} of {all} lines are compared": "{name}：仅比较 {all} 行中的前 {max} 行",
   " and {n} more": " 等 {n} 项",
   " and {n} tick box| and {n} tick boxes": {
     "other": " 和 {n} 个复选框"
@@ -3970,6 +3974,9 @@
   "footer": "页脚",
   "footnotes": "脚注",
   "form answers": "表单答案",
+  "attached files": "附件",
+  "names of attached files": "附件的名称",
+  "Outside the page text (bookmarks, comments, form fields, properties)": "页面文字之外（书签、批注、表单域、属性）",
   "from {time}": "从 {time} 起",
   "full page": "整页",
   "grayscale": "灰度",
@@ -5260,5 +5267,13 @@
   "•  bullets": "•  项目符号",
   "…and {n} more": "…另有 {n} 个",
   "▪  square bullets": "▪  方形项目符号",
-  "◦  hollow bullets": "◦  空心项目符号"
+  "◦  hollow bullets": "◦  空心项目符号",
+  "Your language": "你的语言",
+  "PDFBrick in French, Spanish, Arabic, Bengali and Simplified Chinese. Choose it from the language menu at the top of the window; Arabic reads right to left everywhere.": "PDFBrick 现有法语、西班牙语、阿拉伯语、孟加拉语和简体中文版。在窗口顶部的语言菜单中选择；阿拉伯语处处从右向左显示。",
+  "Safer by default": "默认更安全",
+  "Big files open fast": "大文件打开很快",
+  "A file of 100 MB opens in seconds, and the Font menu opens at once.": "100 MB 的文件几秒钟即可打开，字体菜单也会立即打开。",
+  "Nothing to fold on this page": "此页面没有可折叠的内容",
+  "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "PDFBrick 只读取你选择的文件。涂黑还会清理书签、批注、表单字段、文档属性和替代文字，安全导出会移除隐藏图层和媒体。",
+  "{name} (my version)": "{name}（我的版本）"
 }

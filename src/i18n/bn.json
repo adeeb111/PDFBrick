@@ -1,4 +1,9 @@
 {
+  "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
+    "one": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়",
+    "other": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়"
+  },
+  "{name}: only the first {max} of {all} lines are compared": "{name}: {all}টি লাইনের মধ্যে শুধু প্রথম {max}টি তুলনা করা হয়",
   " and {n} more": " ও আরও {n}টি",
   " and {n} tick box| and {n} tick boxes": {
     "one": " ও {n}টি টিক বক্স",
@@ -4081,6 +4086,9 @@
   "footer": "ফুটার",
   "footnotes": "পাদটীকা",
   "form answers": "ফর্মের উত্তর",
+  "attached files": "সংযুক্ত ফাইল",
+  "names of attached files": "সংযুক্ত ফাইলের নাম",
+  "Outside the page text (bookmarks, comments, form fields, properties)": "পৃষ্ঠার লেখার বাইরে (বুকমার্ক, মন্তব্য, ফর্মের ঘর, বৈশিষ্ট্য)",
   "from {time}": "{time} থেকে",
   "full page": "পুরো পৃষ্ঠা",
   "grayscale": "গ্রেস্কেল",
@@ -5633,5 +5641,13 @@
   "•  bullets": "•  বুলেট",
   "…and {n} more": "…এবং আরও {n}টি",
   "▪  square bullets": "▪  বর্গাকার বুলেট",
-  "◦  hollow bullets": "◦  ফাঁপা বুলেট"
+  "◦  hollow bullets": "◦  ফাঁপা বুলেট",
+  "Your language": "আপনার ভাষা",
+  "PDFBrick in French, Spanish, Arabic, Bengali and Simplified Chinese. Choose it from the language menu at the top of the window; Arabic reads right to left everywhere.": "ফরাসি, স্প্যানিশ, আরবি, বাংলা ও সরলীকৃত চীনা ভাষায় PDFBrick। উইন্ডোর উপরের ভাষা মেনু থেকে বেছে নিন; আরবি সব জায়গায় ডান থেকে বাঁয়ে পড়া যায়।",
+  "Safer by default": "শুরু থেকেই আরও নিরাপদ",
+  "Big files open fast": "বড় ফাইল দ্রুত খোলে",
+  "A file of 100 MB opens in seconds, and the Font menu opens at once.": "১০০ MB-র একটি ফাইল কয়েক সেকেন্ডে খোলে, আর ফন্ট মেনু সঙ্গে সঙ্গে খোলে।",
+  "Nothing to fold on this page": "এই পাতায় ভাঁজ করার মতো কিছু নেই",
+  "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "PDFBrick শুধু আপনার বেছে নেওয়া ফাইলই পড়ে। রিড্যাক্ট বুকমার্ক, মন্তব্য, ফর্মের ঘর, নথির বৈশিষ্ট্য ও বিকল্প টেক্সটও পরিষ্কার করে, আর নিরাপদ এক্সপোর্ট লুকানো লেয়ার ও মিডিয়া সরিয়ে দেয়।",
+  "{name} (my version)": "{name} (আমার সংস্করণ)"
 }

@@ -89,7 +89,7 @@ export function mountDraw(el: HTMLElement) {
   if (!state.activeDoc) {
     el.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Draw'))}</h1><p>${esc(t('Open a PDF to draw on its pages, or start a blank drawing.'))}</p>
       <button class="primary press" data-blank>${esc(t('New blank drawing'))}</button></div></div>`;
-    $('[data-blank]', el)!.addEventListener('click', newBlankDrawing);
+    $('[data-blank]', el)!.addEventListener('click', () => void newBlankDrawing());
     return;
   }
   el.innerHTML = `
@@ -1237,9 +1237,10 @@ async function addBlankPage() {
 
 /** Puts ready-made items (a packet drawn as boxes, for one) in the middle of the drawing in view, as one undo step;
  * a new drawing is made when none is open. */
-export async function placeClip(clip: Clip, message: string) {
-  // a Word-style document is not a canvas: ready-made items go onto a new drawing instead
-  if (!state.activeDoc || drawings.page(state.activeDoc, 0)?.frames.some(f => f.flow)) await newBlankDrawing();
+export async function placeClip(clip: Clip, message: string, fresh?: string) {
+  // a Word-style document is not a canvas: ready-made items go onto a new drawing instead; `fresh` (its name) always
+  // starts a new drawing, so a whole diagram never lands on the page being worked on
+  if (fresh || !state.activeDoc || drawings.page(state.activeDoc, 0)?.frames.some(f => f.flow)) await newBlankDrawing(fresh);
   else { state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc'); }
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   let ids: string[] = [];
@@ -1248,11 +1249,11 @@ export async function placeClip(clip: Clip, message: string) {
   if (message) toast(message);
 }
 
-export async function newBlankDrawing() {
+export async function newBlankDrawing(name = 'Drawing') {
   const doc = await PDFDocument.create();
   doc.addPage([842, 595]); /* A4 landscape suits diagrams */
   const { openFiles } = await import('../app/actions');
-  await openFiles([{ name: 'Drawing.pdf', bytes: await doc.save() }]);
+  await openFiles([{ name: `${name}.pdf`, bytes: await doc.save() }]);
   const d = controller.list().at(-1);
   if (d) d.savedRevisionId = null;
   /* a phone draws with a finger first; Select is one tap away */

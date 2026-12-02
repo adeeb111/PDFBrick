@@ -9,6 +9,11 @@ const tile = (id: string) => async () => (await import('../app/start')).runTile(
 const tab = (to: 'files' | 'sources') => async () => (await import('../workspaces/inspect')).openTab(to as never);
 
 export const NEWS: Record<string, Item[]> = {
+  '0.8.0': [
+    { get title() { return t('Your language'); }, get text() { return t('PDFBrick in French, Spanish, Arabic, Bengali and Simplified Chinese. Choose it from the language menu at the top of the window; Arabic reads right to left everywhere.'); } },
+    { get title() { return t('Safer by default'); }, get text() { return t('PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.'); } },
+    { get title() { return t('Big files open fast'); }, get text() { return t('A file of 100 MB opens in seconds, and the Font menu opens at once.'); } },
+  ],
   '0.7.0': [
     { get title() { return t('Print Studio'); }, get text() { return t('Eight ways to print, Print Doctor, an ink estimate, and marks that go on the printout only.'); } },
     { get title() { return t('A reading library'); }, get text() { return t('Your page is kept per book; read aloud by chapter; study cards and a Research Board.'); } },

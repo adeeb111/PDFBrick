@@ -109,9 +109,11 @@ export function analyse(grid: string[][]): Dash | { error: string } {
 export function compact(v: number, money: string | boolean = false, count = false): string {
   const sign = v < 0 ? '-' : '', a = Math.abs(v), cur = typeof money === 'string' ? money : money ? '$' : '';
   /* digits and separators as the chosen language writes them (12,345 in English, 12 345 in French) */
-  const loc = locale(), fixed = (x: number, d: number) => x.toLocaleString(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const loc = locale();
+  /* millions and thousands shortened the language's way too (1.23M, 1,23 M, 1.23 مليون, 123.46万), not with a Latin M */
+  const short = (d: number) => new Intl.NumberFormat(loc, { notation: 'compact', minimumFractionDigits: d, maximumFractionDigits: d }).format(a);
   if (count) return `${sign}${Math.round(a).toLocaleString(loc)}`;
-  if (a >= 1e6) return `${sign}${cur}${fixed(a / 1e6, a >= 1e7 ? 1 : 2)}M`;
-  if (a >= 1e5) return `${sign}${cur}${fixed(a / 1e3, 0)}k`;
+  if (a >= 1e6) return `${sign}${cur}${short(a >= 1e7 ? 1 : 2)}`;
+  if (a >= 1e5) return `${sign}${cur}${short(0)}`;
   return `${sign}${cur}${a.toLocaleString(loc, { maximumFractionDigits: a < 100 ? 2 : 0 })}`;
 }

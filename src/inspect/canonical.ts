@@ -2,6 +2,7 @@
 // compared line by line like configs. A sheet becomes one line per cell, a drawing one line per box and link, a
 // bank statement one line per entry; binary formats become their readable content (fields, layers, rows), never bytes.
 import type { DPage } from '../draw/model';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 export const MAX = 60_000;
 const short = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -51,8 +52,8 @@ export async function canonical(name: string, bytes: Uint8Array, positions = fal
   let longCells = 0;
   const lines = await linesFor(ext, name, bytes, (v, n) => { if (v.length > (n ?? 300)) longCells++; return short(v, n); }, positions);
   if (!lines) return null;
-  if (longCells) cut.push(`${name}: ${longCells} long value${longCells === 1 ? ' is' : 's are'} compared by the first 300 characters only`);
-  if (lines.length > MAX) cut.push(`${name}: only the first ${MAX.toLocaleString()} of ${lines.length.toLocaleString()} lines are compared`);
+  if (longCells) cut.push(tn(longCells, '{name}: {n} long value is compared by the first 300 characters only', '{name}: {n} long values are compared by the first 300 characters only', { name }));
+  if (lines.length > MAX) cut.push(t('{name}: only the first {max} of {all} lines are compared', { name, max: MAX.toLocaleString(currentLang()), all: lines.length.toLocaleString(currentLang()) }));
   return { lines: lines.slice(0, MAX), cut };
 }
 

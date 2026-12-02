@@ -282,6 +282,6 @@ export async function openScanner(given?: Blob[]) {
     }
   });
   addEventListener('resize', draw);
-  el.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
   requestAnimationFrame(draw);
 }

@@ -302,7 +302,7 @@ async function toNetworkMap() {
   const { placeClip } = await import('./draw');
   await placeClip({ kind: 'pdfbrick-drawing', page: m.page }, m.left
     ? t('Network map drawn: {hosts}, {links} (the busiest {n}; {left} more left out: filter to see them). Move boxes, rename them, or save it as a brick.', { hosts: tn(m.hosts, '{n} address', '{n} addresses'), links: tn(m.links, '{n} link', '{n} links'), n: m.hosts, left: m.left })
-    : t('Network map drawn: {hosts}, {links}. Move boxes, rename them, or save it as a brick.', { hosts: tn(m.hosts, '{n} address', '{n} addresses'), links: tn(m.links, '{n} link', '{n} links') }));
+    : t('Network map drawn: {hosts}, {links}. Move boxes, rename them, or save it as a brick.', { hosts: tn(m.hosts, '{n} address', '{n} addresses'), links: tn(m.links, '{n} link', '{n} links') }), t('Network map'));
 }
 
 /** The selected packets as a ladder: one lifeline per address (in order of first appearance), one arrow per packet. */

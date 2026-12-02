@@ -133,7 +133,9 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
     input.addEventListener('cancel', () => finish([]));
     // one at a time: an earlier ask still waiting (its picker or its "Choose a file" on screen) is answered "none" and replaced
     pendingChooser?.();
-    if (tapStillLive()) { pendingChooser = none; input.click(); return; }
+    /* a picker the browser refuses to open (input.click() throws) is the same as none chosen, never a promise left waiting */
+    const pick = () => { pendingChooser = none; try { input.click(); } catch { finish([]); } };
+    if (tapStillLive()) { pick(); return; }
     // the tap was used up: a fresh one on this button opens the picker at once
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
@@ -142,7 +144,7 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
     const close = () => { wrap.remove(); if (pendingChooser === drop) pendingChooser = null; };
     const drop = () => { close(); finish([]); };
     pendingChooser = drop;
-    wrap.querySelector('[data-go]')!.addEventListener('click', () => { close(); pendingChooser = none; input.click(); });
+    wrap.querySelector('[data-go]')!.addEventListener('click', () => { close(); pick(); });
     wrap.querySelector('[data-x]')!.addEventListener('click', () => { close(); finish([]); });
     wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); finish([]); } });
     (wrap.querySelector('[data-go]') as HTMLElement).focus();

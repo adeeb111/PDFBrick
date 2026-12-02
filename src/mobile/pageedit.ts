@@ -126,7 +126,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   let drag: { k: number; grip: boolean; from: Pt; start: Mark } | null = null, ink: Mark | null = null;
   art.addEventListener('pointerdown', async e => {
     const p = at(e), g = (e.target as Element).closest<SVGGElement>('[data-sig]');
-    if (g) { const k = +g.dataset.sig!; placed = true; art.setPointerCapture(e.pointerId); drag = { k, grip: !!(e.target as Element).closest('[data-grip]'), from: p, start: { ...list()[k] } }; return; }
+    if (g) { const k = +g.dataset.sig!; art.setPointerCapture(e.pointerId); drag = { k, grip: !!(e.target as Element).closest('[data-grip]'), from: p, start: { ...list()[k] } }; return; }
     if (mode !== 'mark') return;
     if (tool === 'text') {
       const { askText } = await import('../app/form');
@@ -141,6 +141,8 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     const p = at(e);
     if (drag) {
       const s = drag.start as Extract<Mark, { kind: 'sig' }>, m = list()[drag.k] as typeof s, dx = p[0] - drag.from[0], dy = p[1] - drag.from[1];
+      /* placed once it is really moved or sized: a plain tap leaves it following the page in view */
+      if (Math.hypot(dx, dy) > 2) placed = true;
       if (drag.grip) { m.w = Math.max(30, s.w + dx); m.h = m.w * s.h / s.w; } else { m.u = Math.max(0, Math.min(dispW - m.w, s.u + dx)); m.v = Math.max(0, Math.min(dispH - m.h, s.v + dy)); }
       paint(); return;
     }

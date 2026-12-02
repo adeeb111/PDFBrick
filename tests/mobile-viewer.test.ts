@@ -59,3 +59,22 @@ describe('phone viewer', () => {
     expect(m.observers.at(-1)!.off).toBe(true);
   });
 });
+
+describe('phone Back on a full-screen part', () => {
+  it('presses the part’s own Close (Workflow Studio’s is data-close); Scan takes the Escape and no toast closes with it', async () => {
+    const { toast } = await import('../src/app/dom');
+    const studio = document.createElement('div'); studio.className = 'studio';
+    studio.innerHTML = '<header><button data-runlog>Run log</button><button data-close>Close</button></header>';
+    let closed = 0; studio.querySelector('[data-close]')!.addEventListener('click', () => { closed++; studio.remove(); });
+    document.body.append(studio); await wait(10);
+    dispatchEvent(new PopStateEvent('popstate'));
+    expect(closed).toBe(1);
+    toast('Saved.');
+    const scan = document.createElement('div'); scan.className = 'scanapp'; scan.setAttribute('role', 'dialog');
+    scan.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); scan.remove(); } });
+    document.body.append(scan); await wait(10);
+    dispatchEvent(new PopStateEvent('popstate'));
+    expect(document.querySelector('.scanapp')).toBeNull();
+    expect(document.querySelectorAll('.toasts .toast:not(.leaving)').length).toBe(1);
+  });
+});

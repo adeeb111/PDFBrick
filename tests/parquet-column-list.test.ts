@@ -2,10 +2,10 @@
 // (plainly), never with a raw TypeError.
 import { describe, it, expect, vi } from 'vitest';
 
-const H = vi.hoisted(() => ({ meta: {} as Record<string, unknown> }));
+const H = vi.hoisted(() => ({ meta: {} as Record<string, unknown>, kids: [{ element: { name: 'a' }, children: [] }] as unknown }));
 vi.mock('hyparquet', () => ({
   parquetMetadata: () => H.meta,
-  parquetSchema: () => ({ children: [{ element: { name: 'a' }, children: [] }] }),
+  parquetSchema: () => ({ children: H.kids }),
   parquetReadObjects: async () => [],
   snappyUncompress: () => {},
 }));
@@ -19,6 +19,14 @@ describe('Parquet column list', () => {
       H.meta = meta;
       await expect(readParquet(file())).rejects.toThrow(/^the file looks damaged: its column list does not match its schema$/);
     }
+  });
+  it('a schema whose columns are missing or malformed: damaged, said plainly', async () => {
+    H.meta = { num_rows: 0, row_groups: [{ columns: [{ meta_data: { path_in_schema: ['a'] } }] }] };
+    for (const kids of [undefined, [null], [{}], [{ element: {} , children: [] }], [{ element: { name: 'a' } }]]) {
+      H.kids = kids;
+      await expect(readParquet(file())).rejects.toThrow(/^the file looks damaged: its column list does not match its schema$/);
+    }
+    H.kids = [{ element: { name: 'a' }, children: [] }];
   });
   it('a sound column list is read', async () => {
     H.meta = { num_rows: 0, row_groups: [{ columns: [{ meta_data: { path_in_schema: ['a'] } }] }] };

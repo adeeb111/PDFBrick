@@ -11,6 +11,8 @@ export const onToolPage = () => typeof document !== 'undefined' && !!document.bo
 interface Words {
   /** a sentence, clause or bracket that mentions Undo */
   undo: RegExp;
+  /** "This cannot be undone.": a warning that uses the same verb as Undo, and stays */
+  final?: RegExp;
   /** a bracket that mentions a new tab */
   tab: RegExp;
   /** a sentence that is only "It opened as a new tab" (it starts that way) */
@@ -37,7 +39,7 @@ const WORDS: Record<Lang, Words> = {
     keep: /^Enregistrez (?:le|chaque) fichier pour le conserver/,
   },
   es: {
-    undo: /\b[Dd]eshacer\b|\bDeshaz\b/, tab: /pestaña nueva/, tabSentence: /^Se abrió en una pestaña nueva/,
+    undo: /\b[Dd]eshacer\b|\bDeshaz\b/, final: /\bno se puede deshacer\b/,tab: /pestaña nueva/, tabSentence: /^Se abrió en una pestaña nueva/,
     ready: [
       [/se abrió en una pestaña nueva/gi, 'ya está disponible'],
       [/abiert([ao])(s?) en una pestaña nueva/g, (_m, a, s) => `list${a}${s}`],
@@ -45,7 +47,7 @@ const WORDS: Record<Lang, Words> = {
     keep: /^Guarda (?:el|cada) archivo para conservarlo/,
   },
   ar: {
-    undo: /تراجع/, tab: /علامة تبويب جديدة/, tabSentence: /^فُتحت? في علامة تبويب جديدة/,
+    undo: /تراجع/, final: /لا يمكن التراجع/,tab: /علامة تبويب جديدة/, tabSentence: /^فُتحت? في علامة تبويب جديدة/,
     ready: [
       [/فُتحت (\S+(?: \S+)*?) في علامة تبويب جديدة/g, (_m, what) => `${what} جاهزة`],
       [/\s*و?فُتحت? في علامة تبويب جديدة/g, ''],
@@ -58,7 +60,7 @@ const WORDS: Record<Lang, Words> = {
     keep: /^রাখতে (?:ফাইলটি|প্রতিটি ফাইল) সংরক্ষণ করুন/,
   },
   zh: {
-    undo: /撤消|撤销/, tab: /新标签页/, tabSentence: /^它已在.*新标签页中打开/,
+    undo: /撤消|撤销/, final: /无法撤[消销]/,tab: /新标签页/, tabSentence: /^它已在.*新标签页中打开/,
     ready: [[/已在新标签页中打开/g, '已就绪']],
     keep: /^请?保存(?:每个)?文件/,
   },
@@ -68,7 +70,7 @@ const WORDS: Record<Lang, Words> = {
 export function forToolPage(msg: string, lang: Lang = currentLang()): string {
   if (!msg) return msg;
   const w = WORDS[lang] ?? WORDS.en, ctrlZ = /Ctrl\+Z/;
-  const about = (s: string) => ctrlZ.test(s) || w.undo.test(s);
+  const about = (s: string) => ctrlZ.test(s) || (w.undo.test(s) && !w.final?.test(s));
   let out = msg
     // "(Ctrl+Z undoes it until you close the file)", "(also open as a new tab)", in round or full-width brackets
     .replace(/\s*[(（][^)）]*[)）]/g, m => about(m) || w.tab.test(m) ? '' : m)

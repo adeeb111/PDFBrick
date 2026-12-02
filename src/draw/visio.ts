@@ -104,7 +104,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
       .filter(r => kids(r, 'Cell').find(x => x.getAttribute('N') === 'Visible')?.getAttribute('V') === '0').map(r => r.getAttribute('IX') ?? ''));
     type Up = { x: number; y: number };
     const boxes: (Omit<DBox, 'x' | 'y'> & Up & { key: string; pt?: number })[] = [], texts: { text: string; cx: number; cy: number; pt?: number; color?: string | null }[] = [];
-    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'from' | 'both'; width: number; bends: boolean; off: boolean }> = {};
+    const pics: { src: string; x: number; y: number; w: number; h: number }[] = [], oneD: Record<string, { a: [number, number]; b: [number, number]; label: string; color: string | null; dash: '' | 'dash' | 'dot'; arrow: '' | 'to' | 'from' | 'both'; width: number; bends: boolean; off: boolean; pt?: number; big?: boolean }> = {};
     const lines: { pts: [number, number][]; col: string; width: number; fill?: string; dash: '' | 'dash' | 'dot' }[] = [];
     let skipped = 0;
     // mParent: the master of the group being walked, mGroup: that group's own shape in the master (its subshapes are
@@ -143,7 +143,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         // the text's own size and colour (Character section, first run) and the line's weight, as the drawing set them
         const charCell = (e: Element | null, n: string) => { const sec = kids(e, 'Section').find(x => x.getAttribute('N') === 'Character'); const row = kid(sec ?? null, 'Row'); return kids(row, 'Cell').find(x => x.getAttribute('N') === n)?.getAttribute('V') ?? null; };
         const ch = (n: string) => charCell(sh, n) ?? charCell(ms, n);
-        const pt = (() => { const v = parseFloat(ch('Size') ?? ''); if (isNaN(v)) return undefined; if (label && Math.round(v * 72) > 48 && (c('BeginX') == null || c('EndX') == null)) big++; /* a connector's words do not use it */ return Math.max(6, Math.min(48, Math.round(v * 72))); })();
+        const pt = (() => { const v = parseFloat(ch('Size') ?? ''); if (isNaN(v)) return undefined; if (label && Math.round(v * 72) > 48 && (c('BeginX') == null || c('EndX') == null)) big++; /* a connector's words are counted when they come in as words (below) */ return Math.max(6, Math.min(48, Math.round(v * 72))); })();
         const lw = (() => { const v = parseFloat(c('LineWeight') ?? ''); return isNaN(v) ? 1.5 : Math.max(0.5, Math.min(8, v * 72)); })();
         const lineCol = c('LinePattern') === '0' ? null : col(c('LineColor')) ?? '#000000', pat = Number(c('LinePattern') ?? 1), dash: '' | 'dash' | 'dot' = pat === 3 || pat === 10 ? 'dot' : pat >= 2 ? 'dash' : '';
         // a shape's geometry rows, its own or its master's (the sections that are shown)
@@ -154,7 +154,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
           const ba = Number(c('BeginArrow')) > 0, ea = Number(c('EndArrow')) > 0;
           // a connector drawn with bends (more than two points) comes in as a right-angle line
           const bends = rows.filter(r => /^(Rel)?(MoveTo|LineTo)$/.test(r.getAttribute('T') ?? '')).length > 2;
-          oneD[id] = { a: app(T, num('BeginX', 0), num('BeginY', 0)), b: app(T, num('EndX', 0), num('EndY', 0)), label, color: lineCol, dash, arrow: ea && ba ? 'both' : ea ? 'to' : ba ? 'from' : '', width: lw, bends, off: c('LinePattern') === '0' };
+          oneD[id] = { a: app(T, num('BeginX', 0), num('BeginY', 0)), b: app(T, num('EndX', 0), num('EndY', 0)), label, color: lineCol, dash, arrow: ea && ba ? 'both' : ea ? 'to' : ba ? 'from' : '', width: lw, bends, off: c('LinePattern') === '0', pt, big: !!label && Math.round(parseFloat(ch('Size') ?? '') * 72) > 48 };
           continue;
         }
         if (sh.getAttribute('Type') === 'Foreign') {
@@ -175,7 +175,8 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
         const path = outline(secs, w, h);
         const fill = c('FillPattern') === '0' || path?.noFill ? null : col(c('FillForegnd'));
         if (!fill && !lineCol) { if (label) texts.push({ text: label, cx, cy, pt, color: col(ch('Color')) }); continue; }
-        if (!label && !fill && w * h < 0.02) { tiny++; continue; }
+        /* measured on the paper: a scaled drawing's units are larger than they print */
+        if (!label && !fill && w * h * scale * scale < 0.02) { tiny++; continue; }
         if (path && path.kind === 'diamond' && !path.open) {
           boxes.push({ key: id, id: uid('DB:'), text: label, shape: 'diamond', x: left, y: bottom + ph, w: pw, h: ph, color: lineCol ?? fill ?? '#1F5FD6', fill: fill ?? '#FFFFFF', pt });
           continue;
@@ -212,7 +213,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     for (const [id, d] of Object.entries(oneD)) {
       const p1 = P(d.a[0], d.a[1]), p2 = P(d.b[0], d.b[1]);
       // a connector with no line is a helper Visio does not draw: only its words come in
-      if (d.off) { if (d.label) page.texts.push({ id: uid('DT:'), text: d.label, x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, size: 10, color: '#16181D' }); continue; }
+      if (d.off) { if (d.label) { page.texts.push({ id: uid('DT:'), text: d.label, x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, size: d.pt ?? 10, color: '#16181D' }); if (d.big) big++; } continue; }
       // glued to a box: that box; glued to a group or a shape that did not come in as a box: the box under the end. A
       // connector glued at one end only joins the box its other end lies on, so it moves with both
       const under = (q: [number, number]) => { const pp = P(q[0], q[1]); return page.boxes.find(x => Math.abs(x.x - pp.x) <= x.w / 2 + 2 && Math.abs(x.y - pp.y) <= x.h / 2 + 2)?.id; };
@@ -221,7 +222,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
       if (a && b) page.links.push({ id: uid('DL:'), a, b, color: d.color ?? '#16181D', width: d.width, curve: d.bends ? 'elbow' : '', dash: d.dash, arrow: d.arrow, ...(d.label ? { label: d.label } : {}) });
       else {
         page.ink.push({ id: uid('K:'), col: d.color ?? '#16181D', kind: d.arrow ? 'arrow' : 'pen', straight: true, ...(d.dash ? { dash: d.dash } : {}), pts: [[p1.x, p1.y, d.width], [p2.x, p2.y, d.width]] });
-        if (d.label) page.texts.push({ id: uid('DT:'), text: d.label, x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, size: 10, color: '#16181D' });
+        if (d.label) { page.texts.push({ id: uid('DT:'), text: d.label, x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, size: d.pt ?? 10, color: '#16181D' }); if (d.big) big++; }
       }
     }
     for (const l of lines) page.ink.push({ id: uid('K:'), col: l.col, kind: 'pen', straight: true, ...(l.dash ? { dash: l.dash } : {}), ...(l.fill ? { fill: l.fill } : {}), pts: l.pts.map(q => { const pp = P(q[0], q[1]); return [pp.x, pp.y, l.width] as [number, number, number]; }) });

@@ -29,13 +29,15 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   // the Parquet reader's own words ("thrift unhandled type: 15") mean a damaged file, and are said so
   let metadata: ReturnType<typeof parquetMetadata>, kids: ReturnType<typeof parquetSchema>['children'];
   try { metadata = parquetMetadata(file); kids = parquetSchema(metadata).children; } catch (e) { throw damaged(e); }
+  const badList = () => new Error(t('the file looks damaged: its column list does not match its schema'));
+  /* a schema whose columns are not each a named element with a list of children is the same damage */
+  if (!Array.isArray(kids) || !kids.every(c => c && typeof c.element?.name === 'string' && Array.isArray(c.children))) throw badList();
   const total = Number(metadata.num_rows), names = kids.map(c => c.element.name);
   // hyparquet starts reading every column chunk the row groups list, but waits only for the first chunk under each
   // top-level column: in a damaged file a chunk naming no column, or a second chunk for the same leaf, fails later
   // with nobody listening. Such a file is refused here, before any read starts.
   // a file whose row groups or their column lists are missing altogether is refused the same way
   const top = new Set(names), flat = new Set(kids.filter(c => !c.children.length).map(c => c.element.name));
-  const badList = () => new Error(t('the file looks damaged: its column list does not match its schema'));
   if (!Array.isArray(metadata.row_groups)) throw badList();
   for (const g of metadata.row_groups) {
     const seen = new Set<string>();
