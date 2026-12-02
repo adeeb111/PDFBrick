@@ -1,27 +1,29 @@
 // What's new: shown once after PDFBrick is updated to a version with notes here (never on a first install, which gets
 // the welcome instead). A few lines, each with a button that shows it, and the lessons.
 import { esc } from '../app/dom';
+import { t } from '../i18n/i18n';
 
+/** The words are getters, read in the chosen language each time the notes are shown. */
 interface Item { title: string; text: string; try?: string; run?: () => Promise<unknown> }
 const tile = (id: string) => async () => (await import('../app/start')).runTile(id);
-const tab = (t: 'files' | 'sources') => async () => (await import('../workspaces/inspect')).openTab(t as never);
+const tab = (to: 'files' | 'sources') => async () => (await import('../workspaces/inspect')).openTab(to as never);
 
 export const NEWS: Record<string, Item[]> = {
   '0.7.0': [
-    { title: 'Print Studio', text: 'Eight ways to print, Print Doctor, an ink estimate, and marks that go on the printout only.' },
-    { title: 'A reading library', text: 'Your page is kept per book; read aloud by chapter; study cards and a Research Board.' },
-    { title: 'Forms, scans and screenshots', text: 'Form Studio, Scan Studio and Screenshot Studio. Find them under Studios on the start screen.' },
-    { title: 'Tools from the Terminal', text: 'Every tool by name, folders you grant, and pdfbrick on the command line for scripts.' },
-    { title: 'Posters and flyers', text: 'Eight new templates, every part editable.', try: 'Templates', run: tile('templates') },
-    { title: 'Home and pinned tabs', text: 'The house tab is the start screen. Right-click a tab to pin it: it opens each time PDFBrick starts.' },
+    { get title() { return t('Print Studio'); }, get text() { return t('Eight ways to print, Print Doctor, an ink estimate, and marks that go on the printout only.'); } },
+    { get title() { return t('A reading library'); }, get text() { return t('Your page is kept per book; read aloud by chapter; study cards and a Research Board.'); } },
+    { get title() { return t('Forms, scans and screenshots'); }, get text() { return t('Form Studio, Scan Studio and Screenshot Studio. Find them under Studios on the start screen.'); } },
+    { get title() { return t('Tools from the Terminal'); }, get text() { return t('Every tool by name, folders you grant, and pdfbrick on the command line for scripts.'); } },
+    { get title() { return t('Posters and flyers'); }, get text() { return t('Eight new templates, every part editable.'); }, get try() { return t('Templates'); }, run: tile('templates') },
+    { get title() { return t('Home and pinned tabs'); }, get text() { return t('The house tab is the start screen. Right-click a tab to pin it: it opens each time PDFBrick starts.'); } },
   ],
   '0.6.0': [
-    { title: 'Compare anything', text: 'Two versions of a workbook, a drawing, a statement or a config: only what changed, and a report to send.', try: 'Compare files', run: tab('files') },
-    { title: 'Where numbers come from', text: 'In Sheets, Used in lists every page that shows the workbook; Inspect ▸ Sources follows them back.', try: 'Sources', run: tab('sources') },
-    { title: 'Check what a scan said', text: 'Paper to Data shows each unsure value beside the scan, to confirm or fix.' },
-    { title: 'Next steps', text: 'After a file opens, the most useful next actions for it, under the toolbar.' },
-    { title: 'Workflows take any file', text: 'Pictures, workbooks, Office and text files become PDFs first. New ready-made ones: merge with bookmarks, configs into one PDF.', try: 'Workflow Studio', run: tile('flow') },
-    { title: '5G core captures', text: 'PFCP and the HTTP/2 service-based interface in Inspect ▸ Packets.' },
+    { get title() { return t('Compare anything'); }, get text() { return t('Two versions of a workbook, a drawing, a statement or a config: only what changed, and a report to send.'); }, get try() { return t('Compare files'); }, run: tab('files') },
+    { get title() { return t('Where numbers come from'); }, get text() { return t('In Sheets, Used in lists every page that shows the workbook; Inspect ▸ Sources follows them back.'); }, get try() { return t('Sources'); }, run: tab('sources') },
+    { get title() { return t('Check what a scan said'); }, get text() { return t('Paper to Data shows each unsure value beside the scan, to confirm or fix.'); } },
+    { get title() { return t('Next steps'); }, get text() { return t('After a file opens, the most useful next actions for it, under the toolbar.'); } },
+    { get title() { return t('Workflows take any file'); }, get text() { return t('Pictures, workbooks, Office and text files become PDFs first. New ready-made ones: merge with bookmarks, configs into one PDF.'); }, get try() { return t('Workflow Studio'); }, run: tile('flow') },
+    { get title() { return t('5G core captures'); }, get text() { return t('PFCP and the HTTP/2 service-based interface in Inspect ▸ Packets.'); } },
   ],
 };
 
@@ -43,19 +45,19 @@ export function openNews(version = Object.keys(NEWS).sort().at(-1)!) {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap news-wrap';
   wrap.innerHTML = `<div class="dialog lessons" role="dialog" aria-modal="true" aria-labelledby="nw-h">
-    <div class="lessons-head"><h2 id="nw-h">What's new in ${esc(version)}</h2><button class="iconbtn press" data-x aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="lessons-head"><h2 id="nw-h">${esc(t('What\'s new in {version}', { version }))}</h2><button class="iconbtn press" data-x aria-label="${esc(t('Close'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <ol class="lesson-list">${items.map((it, i) => `<li><div><h3>${esc(it.title)}</h3><p>${esc(it.text)}</p></div>${it.try ? `<button class="secondary press" data-try="${i}">${esc(it.try)}</button>` : ''}</li>`).join('')}</ol>
-    <div class="news-foot"><button class="lnk" data-learn>Learn PDFBrick</button></div>
+    <div class="news-foot"><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button></div>
   </div>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   document.addEventListener('keydown', onKey, true);
   wrap.addEventListener('click', e => {
-    const t = e.target as HTMLElement;
-    if (t === wrap || t.closest('[data-x]')) { close(); return; }
-    if (t.closest('[data-learn]')) { close(); void import('./lessons').then(m => m.openLessons()); return; }
-    const i = t.closest<HTMLElement>('[data-try]')?.dataset.try;
+    const el = e.target as HTMLElement;
+    if (el === wrap || el.closest('[data-x]')) { close(); return; }
+    if (el.closest('[data-learn]')) { close(); void import('./lessons').then(m => m.openLessons()); return; }
+    const i = el.closest<HTMLElement>('[data-try]')?.dataset.try;
     if (i !== undefined) { close(); void items[Number(i)].run?.(); }
   });
 }

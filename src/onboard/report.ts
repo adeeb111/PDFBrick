@@ -4,6 +4,7 @@
 import { esc, recentProblems } from '../app/dom';
 import { state } from '../app/state';
 import { isTauri } from '../app/native';
+import { t, tn } from '../i18n/i18n';
 
 const ISSUES = 'https://github.com/adeeb111/PDFBrick/issues/new';
 
@@ -32,22 +33,22 @@ export function reportProblem() {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap report-wrap';
   wrap.innerHTML = `<form class="dialog probrep" role="dialog" aria-modal="true" aria-labelledby="rp-h">
-    <h2 id="rp-h">Report a problem</h2>
-    <p class="hint">PDFBrick fills in a report on GitHub and opens it in your browser. Nothing is sent until you press Submit there.</p>
-    <label class="lbl" for="rp-t">In a few words, what went wrong?</label>
-    <input id="rp-t" required maxlength="120" placeholder="e.g. Saving a sheet as Excel loses the colours">
+    <h2 id="rp-h">${t('Report a problem')}</h2>
+    <p class="hint">${t('PDFBrick fills in a report on GitHub and opens it in your browser. Nothing is sent until you press Submit there.')}</p>
+    <label class="lbl" for="rp-t">${t('In a few words, what went wrong?')}</label>
+    <input id="rp-t" required maxlength="120" placeholder="${t('e.g. Saving a sheet as Excel loses the colours')}">
     <p class="hint rp-sys">${esc(systemLine())}</p>
-    ${recentProblems.length ? `<label class="chk"><input type="checkbox" data-probs> Include the last ${recentProblems.length} error message${recentProblems.length === 1 ? '' : 's'} (they can name your files)</label>` : ''}
-    <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">Open the report</button></div>
+    ${recentProblems.length ? `<label class="chk"><input type="checkbox" data-probs> ${tn(recentProblems.length, 'Include the last {n} error message (they can name your files)', 'Include the last {n} error messages (they can name your files)')}</label>` : ''}
+    <div class="row"><button type="button" class="secondary press" data-x>${t('Cancel')}</button><button class="primary press">${t('Open the report')}</button></div>
   </form>`;
   document.body.append(wrap);
-  const t = wrap.querySelector<HTMLInputElement>('#rp-t')!; t.focus();
+  const inp = wrap.querySelector<HTMLInputElement>('#rp-t')!; inp.focus();
   const close = () => wrap.remove();
   wrap.querySelector('[data-x]')!.addEventListener('click', close);
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   wrap.querySelector('form')!.addEventListener('submit', async e => {
     e.preventDefault();
-    const url = issueUrl(t.value.trim(), !!wrap.querySelector<HTMLInputElement>('[data-probs]')?.checked);
+    const url = issueUrl(inp.value.trim(), !!wrap.querySelector<HTMLInputElement>('[data-probs]')?.checked);
     close();
     try { await openLink(url); } catch (err) { (await import('../app/dom')).toast(String(err), 'bad'); }
   });
