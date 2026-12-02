@@ -33,12 +33,16 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   // hyparquet starts reading every column chunk the row groups list, but waits only for the first chunk under each
   // top-level column: in a damaged file a chunk naming no column, or a second chunk for the same leaf, fails later
   // with nobody listening. Such a file is refused here, before any read starts.
+  // a file whose row groups or their column lists are missing altogether is refused the same way
   const top = new Set(names), flat = new Set(kids.filter(c => !c.children.length).map(c => c.element.name));
+  const badList = () => new Error(t('the file looks damaged: its column list does not match its schema'));
+  if (!Array.isArray(metadata.row_groups)) throw badList();
   for (const g of metadata.row_groups) {
     const seen = new Set<string>();
+    if (!Array.isArray(g?.columns)) throw badList();
     for (const c of g.columns) {
-      const path = c.meta_data?.path_in_schema ?? [], key = path.join('.');
-      if (!path.length || !top.has(path[0]) || seen.has(key) || (flat.has(path[0]) && path.length !== 1)) throw new Error(t('the file looks damaged: its column list does not match its schema'));
+      const path = c?.meta_data?.path_in_schema ?? [], key = Array.isArray(path) ? path.join('.') : '';
+      if (!Array.isArray(path) || !path.length || !top.has(path[0]) || seen.has(key) || (flat.has(path[0]) && path.length !== 1)) throw badList();
       seen.add(key);
     }
   }
