@@ -46,10 +46,20 @@ function pickRegion(img: ImageBitmap): Promise<ImageBitmap | null> {
       const x0 = (Math.min(e.clientX, from.x) - ox) / k, y0 = (Math.min(e.clientY, from.y) - oy) / k, w = Math.abs(e.clientX - from.x) / k, h = Math.abs(e.clientY - from.y) / k;
       from = null;
       if (w < 8 || h < 8) { done(img); return; }
-      const x = Math.max(0, x0), y = Math.max(0, y0);
-      done(await createImageBitmap(img, Math.round(x), Math.round(y), Math.round(Math.min(img.width - x, w)), Math.round(Math.min(img.height - y, h))));
+      const r = within(x0, y0, w, h, img.width, img.height);
+      if (!r) { done(img); return; }
+      done(await createImageBitmap(img, r.x, r.y, r.w, r.h));
     });
   });
+}
+
+/** The part of a W x H picture inside a dragged box (picture pixels; it may start or end outside the picture, in the
+ *  bands beside it): cut at the picture's edges on every side, so nothing outside the box is kept. null when the box
+ *  misses the picture. */
+export function within(x0: number, y0: number, w: number, h: number, W: number, H: number) {
+  const x = Math.max(0, Math.round(x0)), y = Math.max(0, Math.round(y0));
+  const x1 = Math.min(W, Math.round(x0 + w)), y1 = Math.min(H, Math.round(y0 + h));
+  return x1 - x >= 1 && y1 - y >= 1 ? { x, y, w: x1 - x, h: y1 - y } : null;
 }
 
 /** The shot with its marks drawn in, as a canvas at full size. */
@@ -186,30 +196,61 @@ async function ocrText(s: Shot): Promise<string> {
 /** A how-to document: a title page line, then each screenshot as "Step n" with its caption, the picture fitted under
  *  it, two to a page when they are wide and short. */
 async function howTo(shots: Shot[]): Promise<Uint8Array> {
-  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
-  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const W = 595.28, H = 841.89, M = 54, plain = (t: string) => t.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  const { PDFDocument, rgb } = await import('pdf-lib');
+  const { Stamper } = await import('../tools/_text'), { facesFor } = await import('../text/fonts');
+  const doc = await PDFDocument.create(), st = new Stamper(doc);
+  const W = 595.28, H = 841.89, M = 54, maxW = W - 2 * M;
+  // text in any language: drawn in embedded fonts that have its letters (the standard fonts turned all but Western
+  // European letters into "?"), each part of a line in the font that has it
+  const runs = async (t: string, size: number, bold: boolean) => (await facesFor(t, 'Noto Sans', bold, false)).map(r => ({ s: r.s, w: ((r.face.fk as unknown as { layout(s: string): { advanceWidth: number } }).layout(r.s).advanceWidth / r.face.fk.unitsPerEm) * size }));
+  const width = async (t: string, size: number) => (await runs(t, size, false)).reduce((a, r) => a + r.w, 0);
+  /** Text with its baseline at y (PDF space, y up). */
+  const put = async (page: import('pdf-lib').PDFPage, t: string, x: number, y: number, size: number, color: string, bold = false) => {
+    let at = x; const stamps = [];
+    for (const r of await runs(t, size, bold)) { stamps.push({ s: r.s, x: at, y: H - y - size * 0.35, size, color, bold }); at += r.w; }
+    await st.draw(page, stamps);
+  };
+  /** A caption cut into lines that fit; a word longer than a line (or text without spaces) is cut between letters. */
+  const wrap = async (t: string, size: number) => {
+    const out: string[] = []; let line = '';
+    for (const word of t.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (await width(next, size) <= maxW) { line = next; continue; }
+      if (line) out.push(line);
+      line = '';
+      for (const g of [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(word)].map(x => x.segment)) {
+        if (line && await width(line + g, size) > maxW) { out.push(line); line = g; } else line += g;
+      }
+    }
+    if (line) out.push(line);
+    return out;
+  };
   let page = doc.addPage([W, H]), y = H - M;
-  page.drawText('How-to', { x: M, y: y - 20, size: 22, font: bold, color: rgb(0.1, 0.1, 0.12) });
-  page.drawText(plain(`${shots.length} step${shots.length === 1 ? '' : 's'} · ${new Date().toLocaleDateString()}`), { x: M, y: y - 40, size: 10, font, color: rgb(0.45, 0.45, 0.5) });
+  await put(page, 'How-to', M, y - 20, 22, '#1A1A1F', true);
+  await put(page, `${shots.length} step${shots.length === 1 ? '' : 's'} · ${new Date().toLocaleDateString()}`, M, y - 40, 10, '#73737F');
   y -= 70;
   for (const [n, s] of shots.entries()) {
     const png = await doc.embedPng(new Uint8Array(await (await flatten(s).convertToBlob({ type: 'image/png' })).arrayBuffer()));
-    const maxW = W - 2 * M, k = Math.min(maxW / png.width, (H - 2 * M - 60) / png.height, 1), iw = png.width * k, ih = png.height * k;
-    const cap = plain(s.caption.trim());
-    const capLines: string[] = []; let line = '';
-    for (const w of cap.split(/\s+/).filter(Boolean)) { const t = line ? `${line} ${w}` : w; if (font.widthOfTextAtSize(t, 11) > maxW && line) { capLines.push(line); line = w; } else line = t; }
-    if (line) capLines.push(line);
-    const need = 22 + capLines.length * 15 + ih + 30;
-    if (y - need < M) { page = doc.addPage([W, H]); y = H - M; }
-    page.drawText(`Step ${n + 1}`, { x: M, y: y - 14, size: 14, font: bold, color: rgb(0.85, 0.23, 0.17) });
+    const k0 = Math.min(maxW / png.width, (H - 2 * M) / png.height, 1), full = png.height * k0;
+    const capLines = await wrap(s.caption.trim(), 11);
+    // the step starts on a new page when it does not fit here and would on a page of its own
+    const need = 24 + capLines.length * 15 + 6 + full + 30;
+    if (y - need < M && y < H - M) { page = doc.addPage([W, H]); y = H - M; }
+    await put(page, `Step ${n + 1}`, M, y - 14, 14, '#D93B2B', true);
     y -= 24;
-    for (const l of capLines) { page.drawText(l, { x: M, y: y - 11, size: 11, font, color: rgb(0.12, 0.12, 0.15) }); y -= 15; }
+    for (const l of capLines) {
+      if (y - 15 < M) { page = doc.addPage([W, H]); y = H - M; }
+      await put(page, l, M, y - 11, 11, '#1F1F26'); y -= 15;
+    }
     y -= 6;
+    // the picture fills the room left under its caption; when that is too little, it goes on the next page
+    if (y - M < Math.min(full, 160)) { page = doc.addPage([W, H]); y = H - M; }
+    const ih = Math.min(full, y - M), k = ih / png.height, iw = png.width * k;
     page.drawRectangle({ x: M - 0.5, y: y - ih - 0.5, width: iw + 1, height: ih + 1, borderColor: rgb(0.8, 0.82, 0.85), borderWidth: 0.6 });
     page.drawImage(png, { x: M, y: y - ih, width: iw, height: ih });
     y -= ih + 30;
   }
+  await st.finish();
   return doc.save();
 }
 

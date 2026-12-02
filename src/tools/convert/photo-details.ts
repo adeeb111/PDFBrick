@@ -2,7 +2,7 @@
 import type { ToolContext } from '../types';
 import { readExif } from '../../formats/exif';
 
-const COLS = ['Taken', 'Camera make', 'Camera model', 'Lens', 'Exposure', 'Aperture', 'ISO', 'Focal length', 'Focal length (35 mm)', 'Flash', 'Width', 'Height', 'Place', 'Altitude', 'Software'];
+const COLS = ['Taken', 'Time offset', 'Camera make', 'Camera model', 'Lens', 'Exposure', 'Aperture', 'ISO', 'Focal length', 'Focal length (35 mm)', 'Flash', 'Width', 'Height', 'Place', 'Altitude', 'Software'];
 
 export async function run(ctx: ToolContext) {
   const files = await new Promise<File[]>(resolve => {
@@ -21,8 +21,10 @@ export async function run(ctx: ToolContext) {
     if (!Object.keys(e).length) none++;
     rows.push([f.name, ...COLS.map(c => e[c] ?? '')]);
   }
-  const { toDelimited } = await import('../../office/sheet-io');
-  const { newSpreadsheet } = await import('../../office/newfile');
-  await newSpreadsheet({ name: 'Photo details.csv', bytes: new TextEncoder().encode(toDelimited(rows)) });
+  // what a photo says about itself is text someone else wrote: kept as text, never run as a formula or made a link
+  // (read as a CSV, a camera model "=HYPERLINK(...)" became a live link in the workbook)
+  const { jsonSheet } = await import('../../office/json-table');
+  const { openSheet } = await import('../../office/sheet');
+  openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: 'Photo details', book: [jsonSheet(rows, 'Photo details')] });
   ctx.toast(`${rows.length - 1} photo${rows.length === 2 ? '' : 's'} listed${files.length > 500 ? ` (the first 500 of ${files.length}; pick the rest in a second run)` : ''}${none ? `; ${none} had no details saved in them` : ''}. Place is latitude, longitude.`);
 }

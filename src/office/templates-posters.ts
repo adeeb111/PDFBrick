@@ -2,7 +2,7 @@
 // flyer with a sign-up QR code, a sheet of business cards and a folded card. Each is a page of boxes and text boxes,
 // so every word, colour and picture can be changed in place; none needs a picture from outside (photo spots say where
 // one goes). Letter paper, in the app's own quiet palette: ink, one brick red, greys.
-import qrcode from 'qrcode-generator';
+import { qrFor, QUIET } from '../tools/edit/qr-code';
 import type { DPage } from '../draw/model';
 import { emptyPage } from '../draw/model';
 import { frame, text, box, id } from './templates';
@@ -120,8 +120,8 @@ function menu(): DPage[] {
 
 /** A QR code as a picture (PNG), drawn here so no service is needed. */
 function qrPng(data: string): string {
-  const qr = qrcode(0, 'M'); qr.addData(data, 'Byte'); qr.make();
-  const n = qr.getModuleCount(), cell = 8, q = 2, c = document.createElement('canvas');
+  /* UTF-8 text, and the quiet zone readers need */
+  const qr = qrFor(data), n = qr.getModuleCount(), cell = 8, q = QUIET, c = document.createElement('canvas');
   c.width = c.height = (n + q * 2) * cell;
   const g = c.getContext('2d')!;
   g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000000';

@@ -1,5 +1,6 @@
 /** Escapes text from files, file names or search input before it goes into HTML. */
 import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
+import { onToolPage, forToolPage } from './tool-page-words';
 export const esc = (s: unknown) =>
   String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -9,6 +10,7 @@ export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode
 export const recentProblems: string[] = [];
 
 export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { label: string; run: () => void }) {
+  if (onToolPage()) { message = forToolPage(message); if (!message) return; }
   if (kind === 'bad') { recentProblems.push(`${new Date().toISOString().slice(11, 19)} ${message}`); if (recentProblems.length > 8) recentProblems.shift(); }
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }
