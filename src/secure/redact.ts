@@ -132,9 +132,18 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     const left = new Map<number, string[]>();
     for (const [i, boxes] of marks) {
       const runs = (await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs;
-      // text still under a mark counts even when it is a small part of a long line (a surname at its end); only a
-      // sliver (a neighbouring letter's box touching the mark's edge, under 2% of the run) is not text under the mark
-      left.set(i, runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > run.rect.size.width * run.rect.size.height * 0.02)).map(run => run.text.trim()).filter(Boolean));
+      // a run that touches a mark is looked at letter by letter: text still under a mark counts even when it is a
+      // small part of a long line (a surname at its end), but the rest of a line whose middle word was removed keeps
+      // one box spanning the gap, and is not text under the mark
+      const near = runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0));
+      const glyphs = near.length ? await e.getPageGlyphs(d, d.pages[i]).toPromise() : [];
+      const under = (k: number) => {
+        const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
+        if (!g) return false;
+        const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
+        return boxes.some(b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+      };
+      left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (under(k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
     }
     return left;
   });

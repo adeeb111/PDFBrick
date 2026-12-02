@@ -1,4 +1,5 @@
 import type { ToolContext } from '../types';
+import { whyNotOpened } from '../organize/_shared';
 
 /** Opens a password-protected PDF (you need its password) and opens an unlocked copy. */
 export async function run(ctx: ToolContext) {
@@ -14,9 +15,9 @@ export async function run(ctx: ToolContext) {
       await ctx.openAsNew(f.name.replace(/(\.pdf)?$/i, '-unlocked.pdf'), out);
       ctx.toast(`${f.name}: unlocked copy opened as a new tab.`);
     } catch (e) {
-      // only a password problem is blamed on the password
-      const msg = String((e as Error)?.message ?? e);
-      ctx.toast(/password/i.test(msg) || String(v.pw) ? `${f.name}: that password did not open the file.` : `${f.name} could not be read as a PDF: ${msg}`, 'bad');
+      // only a password problem is blamed on the password, and an empty box is told it needs one
+      const why = whyNotOpened(e);
+      ctx.toast(why.password ? (String(v.pw) ? `${f.name}: that password did not open the file.` : `${f.name} needs its password to open. Type it in the Password box.`) : `${f.name} could not be read as a PDF: ${why.text}.`, 'bad');
     }
   }
 }
