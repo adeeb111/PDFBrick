@@ -165,7 +165,9 @@ export function looksLike(f: Format, b: Uint8Array): boolean {
     const head = new TextDecoder().decode(b.subarray(0, 512)).replace(/^﻿/, '').trimStart().toLowerCase();
     return f.starts.some(s => head.startsWith(s.replace(/^﻿/, '')));
   }
-  if (f.binary) return true;
+  // a binary format with no fixed start of its own (RAW, STL, DICOM, MOBI) is still not a file whose start says it is
+  // something else: a PDF or Word file with the wrong name is named and offered as what it is
+  if (f.binary) { const other = sniff(b); return !(other && other.id !== f.id); }
   // a text format with no fixed start: binary contents (a PDF or a picture renamed .csv) are not it
   const other = sniff(b);
   return isText(b.subarray(0, b[0] === 0xff || b[0] === 0xfe ? 0 : 4096)) && !(other && other.id !== f.id);

@@ -38,5 +38,9 @@ export function unzipError(e: unknown): Error {
  *  a small file expand to gigabytes inside the browser's XML parser, before any of our limits see it. */
 export function parseSafeXml(text: string): Document {
   if (/<!ENTITY/i.test(text)) throw new Error('it declares its own XML entities, which PDFBrick does not read');
-  return new DOMParser().parseFromString(text, 'application/xml');
+  // an empty part reads as an empty document, as before; a part that is not well-formed (cut inside a tag, not XML at
+  // all) is damage, said so, never an empty document or slide
+  const doc = new DOMParser().parseFromString(text.trim() ? text : '<x/>', 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('part of it is damaged (not well-formed XML)');
+  return doc;
 }

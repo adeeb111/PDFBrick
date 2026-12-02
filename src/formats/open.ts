@@ -222,6 +222,9 @@ async function open3d(f: { name: string; bytes: Uint8Array }, base: string) {
   const { view3d } = await import('./viewer');
   const m = await runReader('mesh', f.bytes, f.name);
   into('The 3D viewer (a picture can go into a drawing)'); came(`${(m.tri.length / 3).toLocaleString()} triangles`); left('materials, textures and colours of the model');
+  if (m.skipped) left(`${m.skipped} triangle${m.skipped === 1 ? '' : 's'} where the file is damaged`);
+  if (m.cut) left('whatever came after the point where the file is cut short (it has no endsolid line)');
+  if (m.skipped || m.cut) toast(`${f.name}: ${m.cut ? 'the file is cut short, so part of the model may be missing' : `${m.skipped} damaged triangle${m.skipped === 1 ? ' was' : 's were'} left out`}.`, 'bad');
   if (m.notDrawn) { left(`${m.notDrawn} part${m.notDrawn === 1 ? '' : 's'} made of lines or points (only surfaces are drawn)`); toast(`${f.name}: ${m.notDrawn} part${m.notDrawn === 1 ? ' is' : 's are'} made of lines or points, which the 3D viewer does not draw.`, 'bad'); }
   await view3d(m, base);
 }
@@ -277,6 +280,7 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
     const m = await runReader('eml', f.bytes, f.name);
     fact('Subject', m.subject); fact('From', m.from); fact('Date', m.date); left('scripts, links and remote pictures');
     if (m.attachments.length) left(`the attachments themselves (listed by name: ${m.attachments.map(a => a.name).join(', ')})`);
+    if (m.cut) cutShort(f, 'the message is cut short (its last part never ends), so text or attachments after the cut are missing');
     await doc(base, await styleHtml(await M.mailHtml([m])), `${m.subject}: opened as a document${m.attachments.length ? `, with its ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'} listed` : ''}. Links and remote pictures are left out.`);
     return;
   }
@@ -285,6 +289,11 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
   list.sort((a, b) => (a.when?.getTime() ?? 0) - (b.when?.getTime() ?? 0));
   const more = total > list.length ? ` (the first ${list.length} of ${total})` : '';
   if (total > list.length) left(`${total - list.length} messages (damaged, or after the first ${M.MAX_MESSAGES})`); left('scripts, links, remote pictures and attachments');
+  const cutMsgs = list.filter(m => m.cut).length;
+  if (cutMsgs) cutShort(f, `${cutMsgs === 1 ? 'a message is' : `${cutMsgs} messages are`} cut short, so text or attachments after the cut are missing`);
+  // a message with no headers (an mbox cut just after a "From " line) is not shown as an empty one: it is left out, and said
+  const damaged = Math.min(total, M.MAX_MESSAGES) - list.length;
+  if (damaged > 0) setTimeout(() => toast(`${f.name}: ${damaged} message${damaged === 1 ? ' is' : 's are'} damaged or cut short and ${damaged === 1 ? 'was' : 'were'} left out.`, 'bad'), 400);
   if (list.length > 60) await sheet(`${base} messages`, M.mailRows(list), `messages${more}`, list.length);
   else await doc(base, await styleHtml(await M.mailHtml(list)), `${list.length} message${list.length === 1 ? '' : 's'}${more} opened as a document, oldest first, with a list at the top.`);
 }
@@ -369,22 +378,21 @@ async function openHar(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openGraph(f: { name: string; bytes: Uint8Array }, base: string) {
-  const C = await import('./cheap'), D = await import('./cheap-draw');
+  const D = await import('./cheap-draw');
   const g = await runReader('graph', f.bytes, f.name);
   if (!g.nodes.length) throw new Error('no nodes in it');
   const { clip, laid, drawn, linked } = D.graphClip(base, g);
-  const readCap = C.GRAPH_MAX * 4, cutEdges = g.edges.length > readCap;
-  fact('Format', g.kind); fact('Nodes', g.nodes.length); fact('Edges', g.edges.length); fact('Direction', g.directed ? 'directed (arrows)' : 'undirected');
+  // the counts are the file's own, not those of the first nodes and edges read
+  const nodes = Math.max(g.totalNodes ?? 0, g.nodes.length), edges = Math.max(g.totalEdges ?? 0, g.edges.length);
+  fact('Format', g.kind); fact('Nodes', nodes.toLocaleString('en-US')); fact('Edges', edges.toLocaleString('en-US')); fact('Direction', g.directed ? 'directed (arrows)' : 'undirected');
   fact('Layout', laid === 'file' ? 'the positions saved in the file' : laid === 'spring' ? 'laid out by PDFBrick (spring layout)' : 'a circle (too many nodes for a spring layout)');
-  if (drawn < g.nodes.length) left(`${g.nodes.length - drawn} nodes after the first ${drawn}, and their edges`);
+  if (drawn < nodes) left(`${(nodes - drawn).toLocaleString('en-US')} nodes after the first ${drawn}, and their edges`);
   if (g.more) note(`The file holds ${g.more + 1} graphs; they are drawn together on one page.`);
   left('styles of nodes and edges, and attributes other than name and group');
   await drawClip(clip, '');
-  if (g.nodes.length > C.GRAPH_MAX) left(`nodes after the first ${C.GRAPH_MAX.toLocaleString()} (the file has more)`);
   // edges are counted as drawn, and the ones that were not are listed
-  if (cutEdges) left(`edges after the first ${readCap.toLocaleString()} (the file has more)`);
-  const readEdges = Math.min(g.edges.length, readCap);
-  if (linked < readEdges) left(`${(readEdges - linked).toLocaleString()} edges that join nodes not drawn, or past the first 4,000 links`);
+  if (linked < edges) left(`${(edges - linked).toLocaleString('en-US')} edges that join nodes not drawn, or past the first 4,000 links`);
+  if (g.cut) cutShort(f, `the file is cut short (it ends inside <${g.cut}>), so nodes and edges after the cut are missing`);
   into('A drawing'); came(`${drawn} nodes`, `${linked} edges`);
   toast(`${g.kind} graph: ${drawn} node${drawn === 1 ? '' : 's'} and ${linked} edge${linked === 1 ? '' : 's'} opened in Draw as boxes and links you can move.`);
 }
@@ -396,6 +404,7 @@ async function openOpml(f: { name: string; bytes: Uint8Array }, base: string) {
   const list = (xs: O[]): string => (xs.length ? `<ul>${xs.map(x => `<li>${x.url ? `${esc(x.text || x.url)} <span style="color:#5B6270">(${esc(x.url)}${x.site ? `, website ${esc(x.site)}` : ''})</span>` : esc(x.text)}${x.note ? `<br><span style="color:#5B6270">${esc(x.note)}</span>` : ''}${list(x.kids)}</li>`).join('')}</ul>` : '');
   fact('Title', o.title); fact('Items', o.count);
   if (o.cut) left(`${o.cut} item${o.cut === 1 ? '' : 's'} nested more than ${C.OPML_DEPTH} levels deep`);
+  if (o.unclosed) cutShort(f, `the file is cut short (it ends inside <${o.unclosed}>), so items after the cut are missing`);
   await doc(base, await styleHtml(`<h1>${esc(o.title)}</h1>${list(o.items)}`), `${o.title}: ${o.count} outline item${o.count === 1 ? '' : 's'} opened as a document with nested lists.`);
 }
 
@@ -417,6 +426,7 @@ async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) 
   fact('Made with', g.source); fact('People', g.people.length); fact('Families', g.families.length);
   if (drawn < g.people.length) left(`${g.people.length - drawn} people from the tree drawing (all of them are in the sheet)`);
   left('sources, notes, pictures and events other than birth, death and marriage');
+  if (g.cut) cutShort(f, 'the file is cut short (it has no 0 TRLR end line), so people and families after the cut are missing');
   note('Family trees name living people: share the file and the sheet with care.');
   into('Sheets (People and Families) and a drawing (the tree)'); came(`${g.people.length} people`, `${g.families.length} families`);
   toast(`${g.people.length} people in ${g.families.length} famil${g.families.length === 1 ? 'y' : 'ies'} opened in Sheets${tree ? ', with the tree drawn behind it' : '; the tree could not be drawn'}.`, tree ? 'ok' : 'bad');

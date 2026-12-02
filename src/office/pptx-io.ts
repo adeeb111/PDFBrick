@@ -120,6 +120,12 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
         const flipH = z.x < a.x, flipV = z.y < a.y;
         sp += `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${id++}" name="Line"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}><a:off x="${EMU(Math.min(a.x, z.x))}" y="${EMU(Math.min(a.y, z.y))}"/><a:ext cx="${EMU(Math.abs(z.x - a.x))}" cy="${EMU(Math.abs(z.y - a.y))}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="${EMU(l.width ?? 1.5)}"><a:solidFill><a:srgbClr val="${hex6(l.color ?? '#16181D')}"/></a:solidFill>${l.dash ? `<a:prstDash val="${l.dash === 'dot' ? 'sysDot' : 'dash'}"/>` : ''}${last && (l.arrow === 'to' || l.arrow === 'both') ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></p:spPr></p:cxnSp>`;
       }
+      // the link's label ("10 Gb/s") goes out as a small text box on the middle of the line, as Draw shows it
+      if (l.label?.trim()) {
+        const k = Math.floor((r.pts.length - 1) / 2), a = r.pts[k], z = r.pts[k + 1], mx = (a.x + z.x) / 2, my = (a.y + z.y) / 2;
+        const lw = Math.min(240, Math.max(30, l.label.length * 6 + 10)), lh = 16;
+        sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="${x(l.label)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(mx - lw / 2, my - lh / 2, lw, lh)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="900"><a:solidFill><a:srgbClr val="16181D"/></a:solidFill></a:rPr><a:t>${x(l.label)}</a:t></a:r></a:p></p:txBody></p:sp>`;
+      }
     }
     const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
     // a table inside a text frame goes out as a real PowerPoint table, below whatever text comes before it
@@ -203,7 +209,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     // a target written from the package root (/ppt/slides/slide1.xml) is already a full path
     const path = target.startsWith('/') ? target.slice(1) : `ppt/${target.replace(/^\.\//, '')}`;
     if (!z[path]) { missing++; continue; }
-    const s = xml(path);
+    // a slide that is not well-formed XML is left out and counted with the missing ones, never shown blank
+    let s: Document;
+    try { s = xml(path); } catch { missing++; continue; }
     const relsOf = (part: string) => relMap(xml(part.replace(/([^/]+)$/, '_rels/$1.rels')));
     const rels = relsOf(path);
     const page = emptyPage();
