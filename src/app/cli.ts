@@ -40,6 +40,17 @@ export function toolNamed(name: string) {
   throw new Error(`no tool called ${name}${near.length ? `; did you mean ${near.join(', ')}?` : ''} (pdfbrick tools lists them)`);
 }
 
+type File = { name: string; bytes: Uint8Array };
+/** The files a run writes: what the tool made, and the file itself when it changed. When -o names one file and a run
+ *  that went well made nothing (the file did not change), the file goes there unchanged, so a script that asked for
+ *  that file finds it (it was left out before, and the run still ended with 0). */
+export function toWrite(outputs: File[], doc: File | null, changed: boolean, failed: boolean, outFile: boolean): { files: File[]; unchanged: boolean } {
+  const files = [...outputs];
+  if (changed && doc) files.push(doc);
+  if (!files.length && !failed && outFile && doc) return { files: [doc], unchanged: true };
+  return { files, unchanged: false };
+}
+
 export async function runCli(job: CliJob) {
   let out = '', err = '', code = 0;
   const say = (s: string) => { out += `${s}\n`; }, warn = (s: string) => { err += `${s}\n`; };
@@ -147,8 +158,8 @@ export async function runCli(job: CliJob) {
             const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { if (json) said.push(tidy(s)); else say(tidy(s)); }, warn: s => { if (json) warned.push(s); else warn(s); } });
             changed = r.changed;
             if (r.failed) fail();
-            const made = [...r.outputs];
-            if (r.changed && id) made.push({ name: controller.get(id).name, bytes: controller.current(id).bytes });
+            const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, bytes: controller.current(id).bytes } : null, r.changed, r.failed, !!job.outFile);
+            if (unchanged && !json) say('the file did not change; it was written unchanged');
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);

@@ -161,7 +161,9 @@ pub fn startup_paths(app: tauri::AppHandle) -> Vec<String> {
 /// folder search) can be read by `read_file`, so a script in the page cannot read any other file on the PC. The list
 /// is kept in the app's data folder, so Recent, pinned tabs and the reading library still open the same files after a
 /// restart. Paths are kept resolved (no "..", no links, the case as on disk), newest last.
-struct Granted { list: Vec<PathBuf>, store: Option<PathBuf>, first_run: bool }
+/// `handed` keeps the spelling of a path that was handed over but cannot be found (a right-click on a file deleted
+/// since, a shortcut to a moved file), so reading it says "not found"; only for this run, and never read from the disk.
+struct Granted { list: Vec<PathBuf>, handed: Vec<PathBuf>, store: Option<PathBuf>, first_run: bool }
 static GRANTED: Mutex<Option<Granted>> = Mutex::new(None);
 const MAX_GRANTED: usize = 2000;
 
@@ -170,12 +172,19 @@ impl Granted {
         let list = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok());
         // no list yet: the first start of a version that keeps one (see import_recent)
         let first_run = list.is_none();
-        Granted { list: list.unwrap_or_default().into_iter().map(PathBuf::from).collect(), store, first_run }
+        Granted { list: list.unwrap_or_default().into_iter().map(PathBuf::from).collect(), handed: Vec::new(), store, first_run }
     }
     fn add(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
         let mut changed = false;
         for p in paths {
-            let Ok(c) = std::fs::canonicalize(&p) else { continue };
+            let Ok(c) = std::fs::canonicalize(&p) else {
+                if let Some(s) = spelled(&p) {
+                    self.handed.retain(|x| x != &s);
+                    self.handed.push(s);
+                    if self.handed.len() > MAX_GRANTED { self.handed.remove(0); }
+                }
+                continue;
+            };
             if !c.is_file() { continue; }
             self.list.retain(|x| x != &c);
             self.list.push(c);
@@ -190,11 +199,11 @@ impl Granted {
     fn has(&self, p: &Path) -> bool {
         std::fs::canonicalize(p).is_ok_and(|c| self.list.contains(&c))
     }
-    /// A file that was chosen but cannot be found now (moved or deleted since): matched by its spelling, as the disk
-    /// cannot resolve it any more.
+    /// A file that was chosen but cannot be found now (moved or deleted since), or a path that was handed over but
+    /// could not be found then: matched by its spelling, as the disk cannot resolve it.
     fn had(&self, p: &Path) -> bool {
         let Some(want) = spelled(p).map(|s| loose(&s)) else { return false };
-        self.list.iter().any(|x| loose(x) == want)
+        self.list.iter().chain(&self.handed).any(|x| loose(x) == want)
     }
     fn save(&self) {
         let Some(store) = &self.store else { return };
@@ -280,7 +289,7 @@ fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Re
     let p = Path::new(path);
     // "not chosen" is decided first, so a path that was never chosen gets the same answer whether it exists or not
     // (the page cannot use this to learn which files are on the PC). A chosen file that is gone (a Recent entry moved
-    // or deleted since) still says so.
+    // or deleted since) or a path handed over that could not be found (see `Granted::handed`) says "not found".
     let found = std::fs::canonicalize(p).is_ok();
     let chosen = if found { chosen(app, p) } else { with_granted(app, |g| g.had(p)) };
     if !chosen {
@@ -545,6 +554,36 @@ mod tests {
     }
 
     #[test]
+    fn a_handed_over_path_that_does_not_exist_is_not_found_but_others_are_not_told() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-handed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let gone = dir.join("deleted.pdf");
+        let mut g = Granted::load(None);
+        g.add([gone.clone()]);
+        assert!(g.list.is_empty());
+        assert!(g.had(&gone), "handed over: reads as not found");
+        assert!(!g.had(&dir.join("probe.pdf")), "never handed over: reads as not chosen");
+        // if the path later exists, it is still not granted (it was never resolved to a file the person chose)
+        std::fs::write(&gone, b"x").unwrap();
+        assert!(!g.has(&gone));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The uninstaller (windows/hooks.nsh) removes the right-click entry of every type the app adds one for.
+    #[test]
+    fn the_uninstaller_removes_every_menu_entry() {
+        let nsh = include_str!("../windows/hooks.nsh");
+        let mut want = Vec::new();
+        for (verb, exts) in [("PDFBrick.open", OPENS), ("PDFBrick.combine", COMBINES), ("PDFBrick.convert", CONVERTS)] {
+            for ext in exts {
+                want.push(format!(r#"DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.{ext}\shell\{verb}""#));
+            }
+        }
+        let missing: Vec<&String> = want.iter().filter(|w| !nsh.lines().any(|l| l.trim() == w.as_str())).collect();
+        assert!(missing.is_empty(), "add to NSIS_HOOK_PREUNINSTALL in windows/hooks.nsh:\n{}", missing.iter().map(|m| format!("  {m}")).collect::<Vec<_>>().join("\n"));
+    }
+
+    #[test]
     fn refuses_other_types() {
         assert!(!opens(&ext_of("C:\\Windows\\system.ini")));
     }
@@ -565,6 +604,11 @@ mod tests {
         assert!(g.has(&dir.join("sub").join("..").join("a.pdf")));
         assert!(!g.has(&b));
         assert_eq!(g.list.len(), 1, "missing files and folders are not added");
+        // a missing path that was handed over is known by its spelling (it then reads as "not found"), not granted
+        assert!(g.had(&dir.join("missing.pdf")) && !g.has(&dir.join("missing.pdf")));
+        assert!(g.had(&dir.join("sub").join("..").join("missing.pdf")));
+        // a path never handed over is not known, whether or not it exists
+        assert!(!g.had(&dir.join("other.pdf")));
         // kept for the next start, which is then not a first start
         let again = Granted::load(Some(store));
         assert!(!again.first_run);
