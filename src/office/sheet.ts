@@ -5,7 +5,7 @@ import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './cha
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
 import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
-import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, moveRefs, decimalCommas, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
+import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, moveRefs, decimalCommas, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { backCrumb } from '../app/nav';
@@ -499,6 +499,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` ${n} live item${n === 1 ? '' : 's'} in your documents can take the new values: the bar at the top asks.` : ''} Save the project from its menu at the top.`); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
       if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
