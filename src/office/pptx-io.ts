@@ -7,6 +7,7 @@ import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox } from '../dra
 import { linkRoute } from '../draw/display';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
+import { t } from '../i18n/i18n';
 // elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
 // or a namespace given this way); Word and PowerPoint reuse no local name across the namespaces read here
 const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
@@ -269,7 +270,7 @@ const xfrmOf = (el: Element) => { const pr = [...el.children].find(c => c.localN
  *  the show; turned: text boxes that open upright. */
 export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; turns: Map<string, number>; crops: Map<string, [number, number, number, number]>; hidden: number; turned: number } {
   const z = safeUnzip(bytes);
-  if (!z['ppt/presentation.xml']) throw new Error('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file');
+  if (!z['ppt/presentation.xml']) throw new Error(t('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file'));
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
   const xml = (p: string) => parseSafeXml(read(p) || '<x/>');
   const pres = xml('ppt/presentation.xml'), prels = xml('ppt/_rels/presentation.xml.rels');

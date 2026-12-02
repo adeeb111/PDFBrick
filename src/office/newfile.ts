@@ -4,13 +4,13 @@ import { routeOf } from '../formats/registry';
 import { row } from '../ui/rows';
 import { PDFDocument } from 'pdf-lib';
 import { state, controller, refresh } from '../app/state';
-import { toast } from '../app/dom';
+import { toast, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
 import type { DPage } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 
 export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
@@ -63,15 +63,15 @@ export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 
   const list = slides?.length ? slides : [titleSlide(size)];
   list.forEach(() => doc.addPage([size.w, size.h]));
   await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), slides ? 'edit' : 'edit');
-  if (document.body.classList.contains('mobile')) toast(slides ? 'Presentation opened. Tap a text box to edit it.' : 'New presentation. ⋯ ▸ New slide adds the next one.');
-  else toast(slides ? 'Presentation opened. Edit text here, shapes in Draw; Present is in Draw.' : 'New presentation. Add slides with Blank page in Draw; Present shows it full screen.');
+  if (document.body.classList.contains('mobile')) toast(slides ? t('Presentation opened. Tap a text box to edit it.') : t('New presentation. ⋯ ▸ New slide adds the next one.'));
+  else toast(slides ? t('Presentation opened. Edit text here, shapes in Draw; Present is in Draw.') : t('New presentation. Add slides with Blank page in Draw; Present shows it full screen.'));
 }
 
 function titleSlide(size: { w: number; h: number }): DPage {
   const id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   return { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [], frames: [
-    { id: id('TF:'), x: 80, y: size.h * 0.32, w: size.w - 160, h: 60, html: '<p data-style="title" style="font-size:44px;line-height:1;margin:0;text-align:center;color:#16181D">Click to add a title</p>' },
-    { id: id('TF:'), x: 120, y: size.h * 0.55, w: size.w - 240, h: 30, html: '<p style="font-size:22px;line-height:1.2;margin:0;text-align:center;color:#5B6270">Subtitle</p>' },
+    { id: id('TF:'), x: 80, y: size.h * 0.32, w: size.w - 160, h: 60, html: '<p data-style="title" style="font-size:44px;line-height:1;margin:0;text-align:center;color:#16181D">' + esc(t('Click to add a title')) + '</p>' },
+    { id: id('TF:'), x: 120, y: size.h * 0.55, w: size.w - 240, h: 30, html: '<p style="font-size:22px;line-height:1.2;margin:0;text-align:center;color:#5B6270">' + esc(t('Subtitle')) + '</p>' },
   ] };
 }
 
@@ -84,7 +84,7 @@ export async function newSpreadsheet(file?: { name: string; bytes: Uint8Array })
 async function inWorker<K extends ReaderId>(id: K, f: { name: string; bytes: Uint8Array }): Promise<ReaderOut<K>> {
   const { progress } = await import('../app/progress');
   const { runReader, readingWith } = await import('../formats/run-reader');
-  const pg = progress(`Reading ${f.name}…`);
+  const pg = progress(t('Reading {name}…', { name: f.name }));
   readingWith(pg.signal);
   try { return await runReader(id, f.bytes, f.name); } finally { pg.done(); readingWith(undefined); }
 }
@@ -94,14 +94,14 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   const base = f.name.replace(/\.[^.]+$/, '');
   const { officeLosses, lossNote, rememberLosses } = await import('./losses');
   // a .docx that is really something else is said so, before any reader is tried
-  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}.`, 'bad'); return; }
+  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: f.name, why: (e as Error).message }), 'bad'); return; }
   // an empty file is said to be empty, as every other kind is, rather than opening as a blank sheet or document
-  if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(`${f.name} could not be opened: the file is empty.`, 'bad'); return; }
+  if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(t('{name} could not be opened: the file is empty.', { name: f.name }), 'bad'); return; }
   const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
   const P = await import('../formats/passport');
-  const rep = P.newPassport(f, /\.docx$/i.test(f.name) ? 'Word document' : /\.pptx$/i.test(f.name) ? 'PowerPoint presentation' : /\.(xlsx|xlsm)$/i.test(f.name) ? 'Excel workbook' : /\.(md|markdown)$/i.test(f.name) ? 'Markdown text' : /\.json$/i.test(f.name) ? 'JSON data' : 'Table (CSV or TSV)');
-  rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? 'A Write document' : /\.pptx$/i.test(f.name) ? 'Slides' : 'Sheets';
-  if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? x : `${x} (kept in the original file only)`)));
+  const rep = P.newPassport(f, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
+  rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? t('A Write document') : /\.pptx$/i.test(f.name) ? t('Slides') : t('Sheets');
+  if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? t('parts PDFBrick could not check') : t('{what} (kept in the original file only)', { what: x }))));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
   const keep = () => { const d = controller.list().at(-1); if (d) rememberLosses(d.id, lost); };
@@ -121,29 +121,29 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       // straight into a sheet (not through CSV): a long ID stays exact and text starting = stays text
       const j = await inWorker('json', f);
       (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [jsonSheet(j.rows, base)] });
-      if (j.notes.length) { rep.left.push(...j.notes); toast(`${f.name} opened, but check it: ${j.notes.join(' ')}`, 'bad'); }
+      if (j.notes.length) { rep.left.push(...j.notes); toast(t('{name} opened, but check it: {notes}', { name: f.name, notes: j.notes.join(' ') }), 'bad'); }
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides, picturesToPng } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
       // no slides at all is a damaged file, not a new presentation (which would show "Click to add a title")
-      if (!p.slides.length) throw new Error(p.missing ? 'none of its slides could be read (the file is damaged)' : 'there are no slides in it (the file may be damaged)');
+      if (!p.slides.length) throw new Error(p.missing ? t('none of its slides could be read (the file is damaged)') : t('there are no slides in it (the file may be damaged)'));
       const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
-      if (lostPics) rep.left.push(`${lostPics} picture${lostPics === 1 ? '' : 's'} in a format PDFBrick cannot show (such as EMF or WMF drawings)`);
-      if (p.hidden) rep.left.push(`${p.hidden} hidden slide${p.hidden === 1 ? '' : 's'} (shown here as ordinary slides)`);
-      if (p.turned) rep.left.push(`${p.turned} turned text box${p.turned === 1 ? '' : 'es'} (shown upright)`);
-      if (p.missing) { rep.left.push(`${p.missing} slide${p.missing === 1 ? '' : 's'} listed in the file but missing from it`); toast(`${f.name}: ${p.missing} slide${p.missing === 1 ? ' is' : 's are'} missing from the file (it may be damaged); the rest opened.`, 'bad'); }
+      if (lostPics) rep.left.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)', '{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)'));
+      if (p.hidden) rep.left.push(tn(p.hidden, '{n} hidden slide (shown here as ordinary slides)', '{n} hidden slides (shown here as ordinary slides)'));
+      if (p.turned) rep.left.push(tn(p.turned, '{n} turned text box (shown upright)', '{n} turned text boxes (shown upright)'));
+      if (p.missing) { rep.left.push(tn(p.missing, '{n} slide listed in the file but missing from it', '{n} slides listed in the file but missing from it')); toast(tn(p.missing, '{name}: {n} slide is missing from the file (it may be damaged); the rest opened.', '{name}: {n} slides are missing from the file (it may be damaged); the rest opened.', { name: f.name }), 'bad'); }
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
     } else {
       (await import('./losses')).rememberSheetLosses(f.bytes, lost);
       // a CSV or TSV is read in the reader worker: a big one shows its progress and can be stopped
       const table = /\.(csv|tsv)$/i.test(f.name) ? await inWorker('table', f) : undefined;
-      if (!(await import('./sheet')).openSheet(f, undefined, { table })) rep.failed = 'it could not be read';
+      if (!(await import('./sheet')).openSheet(f, undefined, { table })) rep.failed = t('it could not be read');
     }
     // what the file had that is not kept is said once it has opened, never for a file that failed
     if (lost.length && !rep.failed) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
   } catch (e) {
-    if (e instanceof (await import('../app/progress')).Cancelled) { rep.failed = 'stopped before it was read'; toast(`Stopped reading ${f.name}.`); }
-    else { rep.failed = (await import('../formats/open')).friendly(e); toast(`${f.name} could not be opened: ${rep.failed}.`, 'bad'); }
+    if (e instanceof (await import('../app/progress')).Cancelled) { rep.failed = t('stopped before it was read'); toast(t('Stopped reading {name}.', { name: f.name })); }
+    else { rep.failed = (await import('../formats/open')).friendly(e); toast(t('{name} could not be opened: {why}.', { name: f.name, why: rep.failed }), 'bad'); }
   }
   // kept once the outcome is known, so the "opened as" note never shows for a file that failed
   P.keepPassport(rep);

@@ -15,6 +15,7 @@ import { backCrumb } from '../app/nav';
 import { readTable, csvSafe, type Table } from './delimited';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
+import { t, tn } from '../i18n/i18n';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
@@ -41,14 +42,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     try {
       const notes: string[] = [];
       // the old binary Excel format is not read: said plainly, rather than shown as garbled text
-      if (/\.xls$/i.test(file.name) || (file.bytes[0] === 0xd0 && file.bytes[1] === 0xcf && file.bytes[2] === 0x11 && file.bytes[3] === 0xe0)) throw new Error('it is an old Excel file (.xls). Open it in Excel or LibreOffice and save it as .xlsx, then open that');
+      if (/\.xls$/i.test(file.name) || (file.bytes[0] === 0xd0 && file.bytes[1] === 0xcf && file.bytes[2] === 0x11 && file.bytes[3] === 0xe0)) throw new Error(t('it is an old Excel file (.xls). Open it in Excel or LibreOffice and save it as .xlsx, then open that'));
       if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
-      else { const t = opts.table ?? readTable(file.bytes, file.name); notes.push(...t.notes); book = [tableSheet(t, name.slice(0, 28) || 'Sheet1')]; }
+      else { const tb = opts.table ?? readTable(file.bytes, file.name); notes.push(...tb.notes); book = [tableSheet(tb, name.slice(0, 28) || 'Sheet1')]; }
       if (!book.length) book = [newSheet('Sheet1')];
       // what the file had that is not kept goes with the workbook, so saving it as .xlsx asks first, even later
       const lost = sheetLosses(file.bytes); if (lost) for (const s of book) s.lost = lost;
-      if (notes.length) toast(`${file.name} opened, but check it: ${notes.slice(0, 3).join(' ')}${notes.length > 3 ? ` (and ${notes.length - 3} more)` : ''}`, 'bad');
-    } catch (e) { toast(`${file.name} could not be read: ${friendly(e)}.`, 'bad'); return false; }
+      if (notes.length) toast(notes.length > 3 ? t('{name} opened, but check it: {notes} (and {more} more)', { name: file.name, notes: notes.slice(0, 3).join(' '), more: notes.length - 3 }) : t('{name} opened, but check it: {notes}', { name: file.name, notes: notes.join(' ') }), 'bad');
+    } catch (e) { toast(t('{name} could not be read: {why}.', { name: file.name, why: friendly(e) }), 'bad'); return false; }
   }
   let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
   // each undo step is one text per sheet; a sheet that did not change shares the previous step's text, and the
@@ -77,43 +78,43 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const el = document.createElement('div');
   for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
   openWindows.add({ el, name: () => name, dirty: () => dirty });
-  el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Spreadsheet');
+  el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Spreadsheet'));
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   el.innerHTML = `<header class="sbar">
-      ${backCrumb('Sheets')}
-      <input class="sname" value="${esc(name)}" aria-label="File name">
+      ${backCrumb(t('Sheets'))}
+      <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}">
       <div class="sgroup">
-        <button class="rb press" data-c="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
-        <button class="rb press" data-c="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
+        <button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+        <button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
       <div class="stools">
       <div class="sgroup">
-        <button class="rb press" data-c="b" title="Bold (Ctrl+B)"><span class="glyph" style="font-weight:700">B</span></button>
-        <button class="rb press" data-c="i" title="Italic (Ctrl+I)"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button>
-        <label class="rb colorpick" title="Text colour"><span class="glyph" style="border-bottom:3px solid #E5484D">A</span><input type="color" data-c="color" value="#E5484D"></label>
-        <label class="rb colorpick" title="Fill colour">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}<input type="color" data-c="fill" value="#FFF2CC"></label>
-        <button class="rb press" data-c="nofill" title="No fill">${ic('<path d="M4 4l16 16"/><rect x="5" y="5" width="14" height="14" rx="1"/>')}</button></div>
+        <button class="rb press" data-c="b" title="${esc(t('Bold (Ctrl+B)'))}"><span class="glyph" style="font-weight:700">B</span></button>
+        <button class="rb press" data-c="i" title="${esc(t('Italic (Ctrl+I)'))}"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button>
+        <label class="rb colorpick" title="${esc(t('Text colour'))}"><span class="glyph" style="border-bottom:3px solid #E5484D">A</span><input type="color" data-c="color" value="#E5484D"></label>
+        <label class="rb colorpick" title="${esc(t('Fill colour'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}<input type="color" data-c="fill" value="#FFF2CC"></label>
+        <button class="rb press" data-c="nofill" title="${esc(t('No fill'))}">${ic('<path d="M4 4l16 16"/><rect x="5" y="5" width="14" height="14" rx="1"/>')}</button></div>
       <div class="sgroup">
-        <button class="rb press" data-c="left" title="Align left">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button>
-        <button class="rb press" data-c="center" title="Centre">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
-        <button class="rb press" data-c="right" title="Align right">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
-      <div class="sgroup"><select data-c="fmt" aria-label="Number format"><option value="general">General</option><option value="number">Number 1,234.56</option><option value="currency">Currency $</option><option value="percent">Percent %</option><option value="date">Date</option><option value="time">Time</option><option value="text">Text</option></select>
-        <button class="rb wide press" data-c="sum" title="AutoSum">Σ Sum</button>
-        <button class="rb wide press" data-c="live" title="A live value: put this cell on any page; it updates when the workbook changes (projects)">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}Live</button>
-        <button class="rb wide press" data-c="chart" title="Chart the selected cells">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button>
-        <button class="rb wide press" data-c="dashboard" title="A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows">${ic('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><rect x="3" y="11" width="8" height="10" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/>')}Dashboard</button>
-        <button class="rb wide press" data-c="usedin" title="Where this workbook's values and charts are used in your documents">${ic('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-3.8M8.3 13l7.4 3.8"/>')}Used in</button></div>
+        <button class="rb press" data-c="left" title="${esc(t('Align left'))}">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button>
+        <button class="rb press" data-c="center" title="${esc(t('Centre'))}">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
+        <button class="rb press" data-c="right" title="${esc(t('Align right'))}">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
+      <div class="sgroup"><select data-c="fmt" aria-label="${esc(t('Number format'))}"><option value="general">${t('General')}</option><option value="number">${t('Number 1,234.56')}</option><option value="currency">${t('Currency $')}</option><option value="percent">${t('Percent %')}</option><option value="date">${t('Date')}</option><option value="time">${t('Time')}</option><option value="text">${t('Text')}</option></select>
+        <button class="rb wide press" data-c="sum" title="${esc(t('AutoSum'))}">Σ ${t('Sum')}</button>
+        <button class="rb wide press" data-c="live" title="${esc(t('A live value: put this cell on any page; it updates when the workbook changes (projects)'))}">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}${t('Live')}</button>
+        <button class="rb wide press" data-c="chart" title="${esc(t('Chart the selected cells'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${t('Chart')}</button>
+        <button class="rb wide press" data-c="dashboard" title="${esc(t('A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows'))}">${ic('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><rect x="3" y="11" width="8" height="10" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/>')}${t('Dashboard')}</button>
+        <button class="rb wide press" data-c="usedin" title="${esc(t('Where this workbook\'s values and charts are used in your documents'))}">${ic('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-3.8M8.3 13l7.4 3.8"/>')}${t('Used in')}</button></div>
       <div class="sgroup">
-        <button class="rb wide press" data-c="rowins" title="Insert row above">+ Row</button><button class="rb wide press" data-c="colins" title="Insert column left">+ Column</button>
-        <button class="rb wide press" data-c="rowdel" title="Delete row">− Row</button><button class="rb wide press" data-c="coldel" title="Delete column">− Column</button>
-        <button class="rb wide press" data-c="freeze" title="Freeze the top row">Freeze top row</button></div>
+        <button class="rb wide press" data-c="rowins" title="${esc(t('Insert row above'))}">+ ${t('Row')}</button><button class="rb wide press" data-c="colins" title="${esc(t('Insert column left'))}">+ ${t('Column')}</button>
+        <button class="rb wide press" data-c="rowdel" title="${esc(t('Delete row'))}">− ${t('Row')}</button><button class="rb wide press" data-c="coldel" title="${esc(t('Delete column'))}">− ${t('Column')}</button>
+        <button class="rb wide press" data-c="freeze" title="${esc(t('Freeze the top row'))}">${t('Freeze top row')}</button></div>
       </div>
       <div class="spacer"></div>
-      <div class="sgroup"><button class="primary press" data-c="saveas">Save as…</button><button class="secondary press" data-c="close">Close</button></div>
+      <div class="sgroup"><button class="primary press" data-c="saveas">${t('Save as…')}</button><button class="secondary press" data-c="close">${t('Close')}</button></div>
     </header>
     <div class="snext"></div>
-    <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" aria-label="Cell contents" spellcheck="false"></div>
-    <div class="grid" tabindex="0" aria-label="Cells"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
-    <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="Add sheet" aria-label="Add sheet">+</button><span class="sstat"></span></footer>`;
+    <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></div>
+    <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
+    <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
   const grid = el.querySelector<HTMLElement>('.grid')!, cellsEl = el.querySelector<HTMLElement>('.gcells')!, colsEl = el.querySelector<HTMLElement>('.gcols')!, rowsEl = el.querySelector<HTMLElement>('.grows')!, selEl = el.querySelector<HTMLElement>('.gsel')!;
   const finput = el.querySelector<HTMLInputElement>('.finput')!, fref = el.querySelector<HTMLElement>('.fref')!;
@@ -191,11 +192,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     el.querySelector('[data-c="i"]')!.setAttribute('aria-pressed', String(!!st0?.i));
     drawCharts();
     el.querySelector('[data-c="freeze"]')!.setAttribute('aria-pressed', String(frozenRow(s)));
-    el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab${b.hidden ? ' hid' : ''}" data-sheet="${i}" aria-current="${i === cur}"${b.hidden ? ' title="Hidden in Excel; it stays hidden when saved"' : ''}>${esc(b.name)}</button>`).join('');
+    el.querySelector('.stabs')!.innerHTML = book.map((b, i) => `<button class="stab${b.hidden ? ' hid' : ''}" data-sheet="${i}" aria-current="${i === cur}"${b.hidden ? ` title="${esc(t('Hidden in Excel; it stays hidden when saved'))}"` : ''}>${esc(b.name)}</button>`).join('');
     // status: sum / average / count of the selection, like Excel's status bar
     const nums: number[] = []; let count = 0;
     if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 1 && (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) < 50000) forRange((r, c) => { if (!s.cells.get(key(r, c))) return; count++; const v = calc.value(s.name, r, c); if (typeof v === 'number') nums.push(v); });
-    el.querySelector('.sstat')!.textContent = count > 1 ? `Count ${count}${nums.length ? ` · Sum ${show(nums.reduce((a, b) => a + b, 0))} · Average ${show(nums.reduce((a, b) => a + b, 0) / nums.length)}` : ''}` : '';
+    el.querySelector('.sstat')!.textContent = count > 1 ? (nums.length ? t('Count {count} · Sum {sum} · Average {average}', { count, sum: show(nums.reduce((a, b) => a + b, 0)), average: show(nums.reduce((a, b) => a + b, 0) / nums.length) }) : t('Count {count}', { count })) : '';
   }
   // one redraw a frame however many scroll events arrive in it
   let queued = 0;
@@ -335,8 +336,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h));
 
     chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${ch.id}" style="left:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
-      <div class="chartbar" role="toolbar" aria-label="Chart">${(['bar', 'line', 'pie'] as const).map(t => `<button class="rb press" data-ct="${t}" aria-pressed="${ch.type === t}">${t === 'bar' ? 'Bar' : t === 'line' ? 'Line' : 'Pie'}</button>`).join('')}
-        <button class="rb press" data-ct="title" title="Chart title">Title</button><button class="rb press" data-ct="brick" title="Save as a brick to use in documents and slides">Brick</button><button class="rb press" data-ct="del" title="Delete chart" aria-label="Delete chart">×</button></div></div>`).join('');
+      <div class="chartbar" role="toolbar" aria-label="${esc(t('Chart'))}">${(['bar', 'line', 'pie'] as const).map(ct => `<button class="rb press" data-ct="${ct}" aria-pressed="${ch.type === ct}">${ct === 'bar' ? t('Bar') : ct === 'line' ? t('Line') : t('Pie')}</button>`).join('')}
+        <button class="rb press" data-ct="title" title="${esc(t('Chart title'))}">${t('Title')}</button><button class="rb press" data-ct="brick" title="${esc(t('Save as a brick to use in documents and slides'))}">${t('Brick')}</button><button class="rb press" data-ct="del" title="${esc(t('Delete chart'))}" aria-label="${esc(t('Delete chart'))}">×</button></div></div>`).join('');
   }
   chartsEl.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ct]'), box = (e.target as HTMLElement).closest<HTMLElement>('[data-chart]');
@@ -348,13 +349,13 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const pic = { id: `DI:${Date.now().toString(36)}`, x: 40, y: 40, w: ch.w * 0.75, h: ch.h * 0.75, src: png.src,
         // the link to this workbook is kept even before it is in a project: once it is kept in one, the brick is live
         live: { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { ...ch.range }, chart: { type: ch.type, title: ch.title, w: ch.w, h: ch.h } } };
-      await saveBrick(ch.title || `Chart from ${name}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [pic], frames: [], covers: [] } });
-      toast(inProject() ? 'Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.' : 'Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.');
+      await saveBrick(ch.title || t('Chart from {name}', { name }), { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [pic], frames: [], covers: [] } });
+      toast(inProject() ? t('Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.') : t('Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.'));
       return;
     }
     commit();
     if (k === 'del') sheet().charts = sheet().charts!.filter(x => x !== ch);
-    else if (k === 'title') { const t = await askText('Chart title', ch.title); if (t === null) return; ch.title = t.slice(0, 120); }
+    else if (k === 'title') { const tt = await askText(t('Chart title'), ch.title); if (tt === null) return; ch.title = tt.slice(0, 120); }
     else ch.type = k as ChartType;
     draw();
   });
@@ -391,14 +392,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       let f = '';
       if (r < sel.r - 1) f = `=SUM(${addr(r + 1, sel.c)}:${addr(sel.r - 1, sel.c)})`;
       else { let col = sel.c - 1; while (col >= 0 && isNum(sel.r, col)) col--; if (col < sel.c - 1) f = `=SUM(${addr(sel.r, col + 1)}:${addr(sel.r, sel.c - 1)})`; }
-      if (!f) { toast('No numbers right above or to the left to add up.'); return; }
+      if (!f) { toast(t('No numbers right above or to the left to add up.')); return; }
       commit(); setCell(sel.r, sel.c, f);
     }
     else if (c === 'rowins' || c === 'rowdel' || c === 'colins' || c === 'coldel') { commit(); shift(c); }
-    else if (c === 'addsheet') { if (book.length >= MAX_SHEETS) { toast(`A workbook can have up to ${MAX_SHEETS} sheets.`, 'bad'); return; } commit(); let n = book.length + 1; while (book.some(b => b.name === `Sheet${n}`)) n++; book.push(newSheet(`Sheet${n}`)); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
+    else if (c === 'addsheet') { if (book.length >= MAX_SHEETS) { toast(t('A workbook can have up to {n} sheets.', { n: MAX_SHEETS }), 'bad'); return; } commit(); let n = book.length + 1; while (book.some(b => b.name === `Sheet${n}`)) n++; book.push(newSheet(`Sheet${n}`)); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
     else if (c === 'chart') {
       const g = range();
-      if (g.r1 === g.r2 && g.c1 === g.c2) { toast('Select the cells to chart first, with their headings.'); return; }
+      if (g.r1 === g.r2 && g.c1 === g.c2) { toast(t('Select the cells to chart first, with their headings.')); return; }
       commit();
       (sheet().charts ??= []).push({ id: `C${Date.now().toString(36)}`, type: 'bar', title: '', range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 }, x: colX(g.c2 + 1) + 16, y: g.r1 * ROW_H, w: 440, h: 260 });
     }
@@ -406,18 +407,18 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'dashboard') {
       commit();
       // the dashboard opens as a drawing behind this window; Show it closes Sheets (asking first if it is unsaved)
-      void import('./dashboard').then(async m => { if (await m.dashboardFromBook({ name: `${name}.xlsx`, book }, cur, true)) toast('Dashboard made. It is open behind Sheets.', 'ok', { label: 'Show it', run: () => el.querySelector<HTMLElement>('[data-c="close"]')?.click() }); });
+      void import('./dashboard').then(async m => { if (await m.dashboardFromBook({ name: `${name}.xlsx`, book }, cur, true)) toast(t('Dashboard made. It is open behind Sheets.'), 'ok', { label: t('Show it'), run: () => el.querySelector<HTMLElement>('[data-c="close"]')?.click() }); });
     }
     else if (c === 'live') {
-      if (!inProject()) { toast('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.'); return; }
+      if (!inProject()) { toast(t('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.')); return; }
       const ref = { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
       const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), calc.fmtAt(sheet().name, sel.r, sel.c, sheet().styles.get(key(sel.r, sel.c))?.fmt), sheet().styles.get(key(sel.r, sel.c))?.cur) : '';
       void import('../draw/bricks').then(m => m.saveBrick(`${name} ${addr(sel.r, sel.c)}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [{ id: `DT:${Date.now().toString(36)}`, text, x: 40, y: 40, size: 14, live: ref }], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } }))
-        .then(() => toast(`Live value ${addr(sel.r, sel.c)} saved as a brick. Add it in Draw from Bricks.`));
+        .then(() => toast(t('Live value {cell} saved as a brick. Add it in Draw from Bricks.', { cell: addr(sel.r, sel.c) })));
       return;
     }
     else if (c === 'saveas') return void saveMenu();
-    else if (c === 'close') { if (dirty && !await ask(`Close ${name} without saving? Use Save as to keep it.`)) return; el.remove(); removeEventListener('resize', draw); return; }
+    else if (c === 'close') { if (dirty && !await ask(t('Close {name} without saving? Use Save as to keep it.', { name }))) return; el.remove(); removeEventListener('resize', draw); return; }
     draw();
   }
   /** Inserts or removes a row/column and moves cells, styles and formula references with them. */
@@ -443,7 +444,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (nh < nl) { gone.add(ch); continue; }
       if (isRow) { g.r = nl; g.r2 = nh; } else { g.c = nl; g.c2 = nh; }
     }
-    if (gone.size) { s.charts = s.charts!.filter(ch => !gone.has(ch)); toast(`${gone.size === 1 ? 'A chart' : `${gone.size} charts`} drawn only from the removed cells ${gone.size === 1 ? 'was' : 'were'} removed too. Undo brings ${gone.size === 1 ? 'it' : 'them'} back.`); }
+    if (gone.size) { s.charts = s.charts!.filter(ch => !gone.has(ch)); toast(tn(gone.size, 'A chart drawn only from the removed cells was removed too. Undo brings it back.', '{n} charts drawn only from the removed cells were removed too. Undo brings them back.')); }
     // live items in the documents follow the move once this workbook is kept in the project
     noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
     if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }
@@ -457,7 +458,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); } if (b.dataset.c) act(b.dataset.c); });
   el.querySelector('footer')!.addEventListener('dblclick', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return;
-    const i = Number(b.dataset.sheet), n = (await askText('Sheet name', book[i].name))?.trim();
+    const i = Number(b.dataset.sheet), n = (await askText(t('Sheet name'), book[i].name))?.trim();
     if (!n || n === book[i].name) return;
     // the names Excel accepts, checked as they are typed; formulas that use the sheet are changed to the new name
     const problem = sheetNameProblem(n, book.filter((_, k) => k !== i).map(x => x.name));
@@ -473,9 +474,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     Object.assign(m.style, { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
     const { usesOf } = await import('../project/project');
     const uses = inProject() ? usesOf(wbId) : [];
-    m.innerHTML = !inProject() ? `<p class="hint usedin-note">Not in a project yet. Keep it in one (Save as ▸ Keep in project), then use Live or Chart ▸ Brick to put its values on pages.</p>`
-      : uses.length ? uses.map((u, i) => `<button data-u="${i}"><b>${esc(u.doc)} · page ${u.page + 1}</b><span>${esc(u.what)} from ${esc(u.where.split(' › ').slice(1).join(' › '))}</span></button>`).join('')
-      : `<p class="hint usedin-note">Nothing in your open documents uses this workbook yet.</p>`;
+    m.innerHTML = !inProject() ? `<p class="hint usedin-note">${esc(t('Not in a project yet. Keep it in one (Save as ▸ Keep in project), then use Live or Chart ▸ Brick to put its values on pages.'))}</p>`
+      : uses.length ? uses.map((u, i) => `<button data-u="${i}"><b>${esc(t('{doc} · page {page}', { doc: u.doc, page: u.page + 1 }))}</b><span>${esc(t('{what} from {where}', { what: u.what, where: u.where.split(' › ').slice(1).join(' › ') }))}</span></button>`).join('')
+      : `<p class="hint usedin-note">${esc(t('Nothing in your open documents uses this workbook yet.'))}</p>`;
     document.body.append(m);
     const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
     const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
@@ -483,7 +484,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     m.addEventListener('click', async e => {
       const i = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')?.dataset.u; if (i === undefined) return;
       const u = uses[Number(i)]; close();
-      if (dirty && !await ask(`Leave ${name} to show it? Changes not kept in the project stay here only until you close the sheet.`)) return;
+      if (dirty && !await ask(t('Leave {name} to show it? Changes not kept in the project stay here only until you close the sheet.', { name }))) return;
       el.remove(); removeEventListener('resize', draw);
       const { state, refresh } = await import('../app/state');
       const { drawings } = await import('../draw/store');
@@ -498,7 +499,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const m = document.createElement('div'); m.className = 'menu newmenu';
     const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
     Object.assign(m.style, { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
-    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>.xlsx with formulas</span></button><button data-k="csv"><b>CSV</b><span>this sheet's values</span></button><button data-k="pdf"><b>PDF</b><span>all sheets, ready to print or share</span></button><button data-k="open"><b>PDF, opened in PDFBrick</b><span>to sign, stamp or merge it</span></button><button data-k="project"><b>Keep in project</b><span>${currentProject() ? `in ${esc(currentProject()!.name)}; live values and charts update` : 'starts a project; live values and charts can then update'}</span></button>`;
+    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
     document.body.append(m);
     const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
     const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
@@ -507,8 +508,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
       if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
-      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(`Kept in project ${currentProject()!.name}.${n ? ` ${n} live item${n === 1 ? '' : 's'} in your documents can take the new values: the bar at the top asks.` : ''} Save the project from its menu at the top.`); return; }
-      if (k === 'xlsx' && book.some(b => b.charts?.length)) toast('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.');
+      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
+      if (k === 'xlsx' && book.some(b => b.charts?.length)) toast(t('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.'));
       if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
       if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
@@ -522,7 +523,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         if (k === 'pdf') download(`${name}.pdf`, pdf);
         else { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: pdf }]); }
       }
-      if (k !== 'open') { dirty = false; toast('Saved to your downloads.'); }
+      if (k !== 'open') { dirty = false; toast(t('Saved to your downloads.')); }
     });
   }
   draw(); grid.focus();

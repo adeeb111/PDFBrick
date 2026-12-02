@@ -1,4 +1,5 @@
 import { newSheet, key } from './sheet-io';
+import { t, currentLang } from '../i18n/i18n';
 // JSON into rows and columns for Sheets: a list of records becomes one row each, with nested
 // fields as dotted column names (interfaces.0.name). Anything else becomes key / value rows.
 
@@ -49,15 +50,15 @@ export function jsonRows(text: string): string[][] {
   jsonNotes.length = 0;
   let rows: string[][];
   // valid JSON nested thousands of levels deep runs the reader out of stack: that is said as it is, not as damage
-  try { rows = tableOf(text); } catch (e) { if (e instanceof RangeError && /call stack/i.test(e.message)) throw new Error('it is nested too deeply to open here'); throw e; }
-  if ((rows[0]?.length ?? 0) > 16_384) { jsonNotes.push(`The data has ${rows[0].length.toLocaleString('en-US')} columns; a sheet holds 16,384, so the columns after that were left out.`); for (const r of rows) r.length = Math.min(r.length, 16_384); }
-  if (rows.length > JSON_MAX_ROWS + 1) { jsonNotes.push(`The file has ${(rows.length - 1).toLocaleString('en-US')} rows; the first ${JSON_MAX_ROWS.toLocaleString('en-US')} were opened.`); rows.length = JSON_MAX_ROWS + 1; }
+  try { rows = tableOf(text); } catch (e) { if (e instanceof RangeError && /call stack/i.test(e.message)) throw new Error(t('it is nested too deeply to open here')); throw e; }
+  if ((rows[0]?.length ?? 0) > 16_384) { jsonNotes.push(t('The data has {cols} columns; a sheet holds {max}, so the columns after that were left out.', { cols: rows[0].length.toLocaleString(currentLang()), max: (16_384).toLocaleString(currentLang()) })); for (const r of rows) r.length = Math.min(r.length, 16_384); }
+  if (rows.length > JSON_MAX_ROWS + 1) { jsonNotes.push(t('The file has {rows} rows; the first {max} were opened.', { rows: (rows.length - 1).toLocaleString(currentLang()), max: JSON_MAX_ROWS.toLocaleString(currentLang()) })); rows.length = JSON_MAX_ROWS + 1; }
   return rows;
 }
 
 function tableOf(text: string): string[][] {
   let v: J;
-  try { v = parseExact(text.replace(/^﻿/, '')); } catch (e) { if (e instanceof RangeError) throw e; throw new Error(`This is not valid JSON: ${(e as Error).message}`); }
+  try { v = parseExact(text.replace(/^﻿/, '')); } catch (e) { if (e instanceof RangeError) throw e; throw new Error(t('This is not valid JSON: {why}', { why: (e as Error).message })); }
   // { "items": [ … ] } with one list inside: use the list; the other fields ({ "version": 2 }) become columns on every row
   let meta: Map<string, string> | null = null;
   if (isObj(v)) {
@@ -74,7 +75,7 @@ function tableOf(text: string): string[][] {
     const seen = new Set<string>();
     for (const r of recs) for (const k of r.keys()) seen.add(k);
     if (seen.size > JSON_MAX_COLS) {
-      jsonNotes.push(`The records have ${seen.size.toLocaleString('en-US')} different fields, too many for columns, so each field is a row of its own (record, field, value).`);
+      jsonNotes.push(t('The records have {count} different fields, too many for columns, so each field is a row of its own (record, field, value).', { count: seen.size.toLocaleString(currentLang()) }));
       const out = [['record', 'field', 'value']];
       recs.forEach((r, i) => { for (const [k, x] of r) out.push([String(i + 1), k, x]); if (meta) for (const [k, x] of meta) out.push([String(i + 1), k, x]); });
       return out;
