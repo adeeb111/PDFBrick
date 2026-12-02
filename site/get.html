@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get PDFBrick for Windows</title>
+<meta name="description" content="Download PDFBrick for Windows 10 and 11: free, no admin rights needed. On a phone, send the link to your PC.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<link rel="canonical" href="https://pdfbrick.com/get">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<script src="assets/theme.js"></script>
+<style>
+@font-face { font-family: Archivo; src: url(assets/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+:root { --paper: #FFFFFF; --mortar: #F2F2F7; --line: #E5E5EA; --ink: #1D1D1F; --ink-2: #6E6E73; --brick: #A6321F; --brick-dark: #84271A; --brick-text: #A6321F; --tint: #F6E9E4; --ease-out: cubic-bezier(0.23, 1, 0.32, 1); color-scheme: light; }
+:root[data-theme="dark"] { --paper: #0E0E10; --mortar: #1C1C1E; --line: #2C2C2E; --ink: #F5F5F7; --ink-2: #A1A1A6; --brick: #B8432C; --brick-dark: #A6321F; --brick-text: #F0A38F; --tint: #3A2621; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: 24px 20px 56px; display: grid; gap: 16px; }
+.head { display: flex; align-items: center; justify-content: space-between; }
+.mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; text-decoration: none; }
+.themeflip { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; }
+.themeflip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+h1 { font-size: clamp(1.9rem, 7vw, 2.5rem); letter-spacing: -0.03em; line-height: 1.1; margin: 24px 0 0; }
+p { margin: 0; color: var(--ink-2); }
+a { color: var(--brick-text); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--brick-text); outline-offset: 2px; }
+.big { display: block; padding: 18px; border-radius: 14px; background: var(--brick); color: #FFF; font-weight: 700; font-size: 1.15rem; text-align: center; text-decoration: none; }
+.big:active { transform: scale(0.98); }
+.sendlist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sendlist button, .sendlist a { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--mortar); color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: transform 160ms var(--ease-out); }
+.sendlist button:active, .sendlist a:active { transform: scale(0.98); }
+.sendlist .si { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--paper); color: var(--ink); }
+.sendlist .si svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sendlist b { display: block; font-weight: 650; }
+.sendlist small { display: block; color: var(--ink-2); font-size: 0.9rem; }
+.senddone { text-align: center; min-height: 1.6em; }
+.onpc, .onphone { display: grid; gap: 16px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="p-sendpc">
+<div class="head"><a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a><button class="themeflip" type="button" data-theme-flip aria-label="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div>
+<div class="onpc">
+<h1>Your download is starting</h1>
+<p>PDFBrick for Windows 10 and 11. Free, and it installs without admin rights.</p>
+<a class="big" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" data-here download>Download PDFBrick-Setup.exe</a>
+<p>If Windows says the publisher is unknown, choose More info, then Run anyway.</p>
+</div>
+<div class="onphone" hidden>
+<h1>Get PDFBrick on your PC</h1>
+<p>It's a Windows app. Open this page on your PC, or send it there:</p>
+<ul class="sendlist">
+<li><button type="button" data-send="share"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v8h14v-8"/></svg></span><span><b>Send it to my PC</b><small>Quick Share, AirDrop, a chat to yourself</small></span></button></li>
+<li><a data-send="mail" href="mailto:?subject=PDFBrick%20for%20my%20PC&amp;body=Download%20PDFBrick%20for%20Windows%3A%20https%3A%2F%2Fpdfbrick.com%2Fget"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span><b>Email it to me</b><small>Open the mail on your PC</small></span></a></li>
+<li><button type="button" data-send="remind"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span><b>Remind me tonight</b><small>A calendar note for 7 pm, with the link</small></span></button></li>
+<li><button type="button" data-send="copy"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></span><span><b>Copy the link</b><small>Paste it wherever you like</small></span></button></li>
+</ul>
+<p class="senddone" aria-live="polite"></p>
+<p>Or use PDFBrick on this phone: <a href="app/">open the app</a>.</p>
+</div>
+</main>
+<script src="assets/send.js"></script>
+<script src="assets/get.js"></script>
+</body>
+</html>

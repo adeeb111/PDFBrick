@@ -13,16 +13,25 @@
 <meta property="og:title" content="PDFBrick: Read. Create. Understand. Automate. Publish.">
 <meta property="og:description" content="Free PDF tools and office basics, done on your own device: the Windows app or PDFBrick Web. Free and open source.">
 <meta property="og:image" content="https://pdfbrick.com/assets/icon-512.png">
-<meta name="theme-color" content="#A6321F">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<script src="assets/theme.js"></script>
 <style>
 @font-face { font-family: Archivo; src: url(assets/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 :root {
   --paper: #FFFFFF; --mortar: #ECEAE6; --line: #D9D6D0; --ink: #23262B; --ink-2: #555A62;
-  --brick: #A6321F; --brick-dark: #84271A; --clay: #E8A08A;
+  --brick: #A6321F; --brick-dark: #84271A; --clay: #E8A08A; --brick-text: #A6321F; --link-hover: #84271A; --on-brick: #FFFFFF;
+  --tint: #F6E9E4; --tint-line: #E6C9C0; --tint-ul: #D9A79A; --ph: #6B7079; --wall-dim: #D9CFC9;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: light;
+}
+/* the same dark as the app's, with the brick lifted so it reads on it */
+:root[data-theme="dark"] {
+  --paper: #15171B; --mortar: #1D2026; --line: #2E333B; --ink: #ECEEF2; --ink-2: #A3AAB6;
+  --brick: #B8432C; --brick-dark: #A6321F; --clay: #7A3A2C; --brick-text: #F0A38F; --link-hover: #F7C2B4;
+  --tint: #3A2621; --tint-line: #5A3A30; --tint-ul: #8A5A4C; --ph: #8A909A; --wall-dim: #3A302D;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -30,8 +39,8 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.125rem/1.6 Archivo, system-ui, sans-serif; font-stretch: 100%; }
 ::selection { background: var(--clay); color: var(--ink); }
 img { display: block; max-width: 100%; height: auto; }
-a { color: var(--brick); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
-a:hover { color: var(--brick-dark); text-decoration-thickness: 2px; }
+a { color: var(--brick-text); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { color: var(--link-hover); text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--brick); outline-offset: 3px; border-radius: 4px; }
 .wrap { width: min(1160px, 100% - 48px); margin-inline: auto; }
 h1, h2, h3 { margin: 0; color: var(--ink); text-wrap: balance; }
@@ -49,9 +58,14 @@ header.top .btn.small { margin-left: 8px; }
 .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 800; font-stretch: 115%; font-size: 1.25rem; letter-spacing: -0.01em; }
 .mark img { width: 32px; height: 32px; }
 .mark:hover { color: var(--ink); }
-nav.links { display: flex; gap: 24px; font-size: 1rem; }
+nav.links { display: flex; align-items: center; gap: 24px; font-size: 1rem; }
+header.top .themeflip { margin-left: 20px; flex: none; }
 nav.links a { color: var(--ink); text-decoration: none; }
-nav.links a:hover { color: var(--brick); }
+nav.links a:hover { color: var(--brick-text); }
+.themeflip { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-left: 4px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; transition: transform 160ms var(--ease-out); }
+.themeflip:active { transform: scale(0.96); }
+.themeflip:focus-visible { outline: 2px solid var(--brick-text); outline-offset: 2px; }
+.themeflip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 
 .btns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
 .btn { display: inline-flex; align-items: center; gap: 10px; padding: 15px 24px; border-radius: 8px; font: inherit; font-size: 1.05rem; font-weight: 650; text-decoration: none; transition: transform 160ms var(--ease-out), background-color 160ms ease; }
@@ -87,7 +101,7 @@ section.block { padding: 96px 0; border-top: 1px solid var(--line); }
 .groups { display: flex; flex-wrap: wrap; gap: 8px; margin: 32px 0 28px; }
 .groups button { font: inherit; font-size: 0.98rem; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 0; background: var(--paper); color: var(--ink); cursor: pointer; transition: transform 160ms var(--ease-out), background-color 160ms ease; }
 .groups button:active { transform: scale(0.97); }
-.groups button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.groups button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .groups button span { font-weight: 400; opacity: 0.7; margin-left: 4px; }
 .wall { display: grid; gap: 6px; }
 .course { display: flex; gap: 6px; }
@@ -98,7 +112,7 @@ section.block { padding: 96px 0; border-top: 1px solid var(--line); }
 .brick .q:active { transform: scale(0.92); }
 .brick .q:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) { .brick .q:hover { color: #fff; } }
-.tip { position: fixed; z-index: 10; max-width: 280px; padding: 9px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 0.92rem; line-height: 1.45; box-shadow: 0 8px 20px -6px rgba(35,38,43,0.4); pointer-events: none; opacity: 0; transform: scale(0.97); transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out); }
+.tip { position: fixed; z-index: 10; max-width: 280px; padding: 9px 12px; border-radius: 8px; background: var(--ink); color: var(--paper); font-size: 0.92rem; line-height: 1.45; box-shadow: 0 8px 20px -6px rgba(35,38,43,0.4); pointer-events: none; opacity: 0; transform: scale(0.97); transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out); }
 .tip.on { opacity: 1; transform: none; }
 .tip.instant { transition: none; }
 @media (prefers-reduced-motion: reduce) { .tip { transform: none; } }
@@ -132,6 +146,7 @@ footer .motto { margin: 0; flex-basis: 100%; order: 3; font-size: .875rem; color
   section.block, .wall-sec { padding: 72px 0; }
   /* the page links stay on a phone: a row of their own under the name, scrolling sideways */
   header.top .wrap { flex-wrap: wrap; }
+  header.top .themeflip { margin-left: auto; }
   header.top nav.links { order: 10; flex: 1 0 100%; margin-left: 0; display: flex; overflow-x: auto; scrollbar-width: none; gap: 18px; white-space: nowrap; }
   header.top nav.links::-webkit-scrollbar { display: none; }
   header.top .btn.small { margin-left: auto; }
@@ -203,11 +218,11 @@ section.donate { padding: 8px 0 72px; }
 .tsearch:focus-within { box-shadow: inset 0 0 0 2px var(--brick), 0 4px 14px -6px rgba(166, 50, 31, 0.35); }
 .tsearch > svg { width: 20px; height: 20px; fill: none; stroke: var(--ink-2); stroke-width: 1.75; stroke-linecap: round; flex: none; }
 .tsearch input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: 1.05rem; color: var(--ink); outline: none; caret-color: var(--brick); }
-.tsearch input::placeholder { color: #6B7079; }
+.tsearch input::placeholder { color: var(--ph); }
 /* one clear button in every browser; the WebKit one is turned off below */
 .tsearch .tclear { flex: none; width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--mortar); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .tsearch .tclear[hidden] { display: none; }
-.tsearch .tclear svg { width: 14px; height: 14px; fill: none; stroke: #555A62; stroke-width: 2.2; stroke-linecap: round; }
+.tsearch .tclear svg { width: 14px; height: 14px; fill: none; stroke: var(--ink-2); stroke-width: 2.2; stroke-linecap: round; }
 .tsearch .tclear:hover svg { stroke: var(--ink); }
 .noscript { margin: 0; padding: 10px 20px; background: var(--mortar); text-align: center; font-size: 0.95rem; }
 /* the browser's own clear button, drawn in the page's ink instead of its default blue */
@@ -235,7 +250,7 @@ section.donate { padding: 8px 0 72px; }
 }
 .brick .q { z-index: 1; }
 /* the half bricks at the row ends and the empty places are mortar-dark wall, not buttons */
-.brick.half, .brick.fill { background: #D9CFC9 !important; box-shadow: inset 0 0 0 1px rgba(166, 50, 31, 0.08); }
+.brick.half, .brick.fill { background: var(--wall-dim) !important; box-shadow: inset 0 0 0 1px rgba(166, 50, 31, 0.08); }
 .wall ul.plain .brick .go { color: #fff; }
 @media (max-width: 640px) {
   .hero-tools { padding-top: 32px; }
@@ -267,15 +282,15 @@ section.donate { padding: 8px 0 72px; }
 .feat button { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font: inherit; text-align: left; color: var(--ink); cursor: pointer; transition: transform 160ms var(--ease-out), border-color 160ms ease; }
 .feat button:hover { border-color: var(--brick); }
 .feat button:active { transform: scale(0.98); }
-.feat .fi { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #F6E9E4; color: var(--brick); }
+.feat .fi { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--tint); color: var(--brick-text); }
 .feat .fi svg, .feat .fgo { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .feat .fgo { width: 18px; height: 18px; color: var(--ink-2); }
 .feat .ft { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .feat b { font-size: 1.05rem; font-weight: 700; font-stretch: 106%; line-height: 1.25; }
 .feat .ft span { font-size: 0.92rem; color: var(--ink-2); line-height: 1.4; }
 .more-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
-.linkish { font: inherit; font-size: 0.98rem; padding: 0; border: 0; background: none; color: var(--brick); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
-.linkish:hover { color: var(--brick-dark); }
+.linkish { font: inherit; font-size: 0.98rem; padding: 0; border: 0; background: none; color: var(--brick-text); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
+.linkish:hover { color: var(--link-hover); }
 /* the version Download fetches, quieter than the words */
 .btn .ver { font-weight: 400; opacity: 0.8; margin-left: 0.3em; }
 .faq-sec { padding: 72px 0; }
@@ -287,7 +302,24 @@ dialog.pop[open] { animation: popin 180ms var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { dialog.pop[open] { animation: none; } }
 dialog.pop .phead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; background: var(--paper); border-bottom: 1px solid var(--line); }
 dialog.pop .phead h2 { font-size: 1.5rem; }
-dialog.pop .pclose { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--mortar); color: var(--ink); font: inherit; font-size: 1.2rem; cursor: pointer; }
+dialog.pop .pclose { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--mortar); color: var(--ink); cursor: pointer; }
+dialog.pop .pclose svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+/* Send it to my PC: on a phone the window rises from the bottom edge, where the thumb is */
+.sendlist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sendlist button, .sendlist a { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: transform 160ms var(--ease-out); }
+.sendlist button:active, .sendlist a:active { transform: scale(0.98); }
+.sendlist .si { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--tint); color: var(--brick-text); }
+.sendlist .si svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sendlist b { display: block; font-weight: 650; }
+.sendlist small { display: block; color: var(--ink-2); font-size: 0.9rem; }
+.sendurl { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 12px; border-radius: 10px; background: var(--mortar); font-weight: 700; font-size: 1.15rem; user-select: all; }
+.senddone { margin: 0; color: var(--ink-2); text-align: center; min-height: 1.6em; }
+.sendhere { justify-self: center; font-size: 0.95rem; }
+@media (max-width: 700px) {
+  dialog.pop.sheet { width: 100vw; max-width: none; margin: auto 0 0; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  dialog.pop.sheet[open] { animation: sheetup 260ms cubic-bezier(0.32, 0.72, 0, 1); }
+}
+@keyframes sheetup { from { transform: translateY(100%); } }
 dialog.pop .pbody { padding: 18px 22px 24px; display: grid; gap: 14px; }
 dialog.pop .pbody p { color: var(--ink-2); }
 dialog.pop .shot { margin: 4px 0 0; }
@@ -302,13 +334,13 @@ footer nav button.linkish:hover { text-decoration: underline; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 18px; }
 .chips button { font: inherit; font-size: 0.95rem; font-weight: 600; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
 .chips button:hover { border-color: var(--ink-2); }
-.chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .chips button:focus-visible, .tcard:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
 .tgrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .tcard { display: grid; grid-template-columns: 44px 1fr; gap: 6px 14px; align-content: start; height: 100%; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-decoration: none; transition: border-color 120ms ease, transform 160ms var(--ease-out); }
 .tcard:hover { border-color: var(--brick); }
 .tcard:active { transform: scale(0.98); }
-.tcard .ti { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #F6E9E4; color: var(--brick); }
+.tcard .ti { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--tint); color: var(--brick-text); }
 .tcard .ti svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tcard b { font-size: 1.05rem; font-weight: 700; line-height: 1.3; align-self: end; }
 .tcard small { font-size: 0.9rem; color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -324,23 +356,85 @@ footer nav button.linkish:hover { text-decoration: underline; }
 .hero-tools h1 { font-size: clamp(2rem, 4.2vw, 3.6rem); max-width: none; letter-spacing: -0.02em; }
 .hero-tools .lede { margin-bottom: 12px; }
 /* ---- the safety line under the headline, and its pop-up with the workflow picture */
-.safe { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 8px 14px 8px 10px; border: 1px solid #E6C9C0; border-radius: 999px; background: #F6E9E4; color: var(--ink); font: inherit; font-size: 0.95rem; text-align: left; cursor: pointer; transition: border-color 120ms ease; }
+.safe { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 8px 14px 8px 10px; border: 1px solid var(--tint-line); border-radius: 999px; background: var(--tint); color: var(--ink); font: inherit; font-size: 0.95rem; text-align: left; cursor: pointer; transition: border-color 120ms ease; }
 .safe:hover { border-color: var(--brick); }
-.safe svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--brick); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.safe span { text-decoration: underline; text-decoration-color: #D9A79A; text-underline-offset: 3px; }
+.safe svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--brick-text); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.safe span { text-decoration: underline; text-decoration-color: var(--tint-ul); text-underline-offset: 3px; }
 .safe b { font-weight: 700; }
 #p-how .flow { display: block; width: 100%; height: auto; margin: 4px 0 14px; }
 .howlist { list-style: none; margin: 0 0 16px; padding: 0; }
 .howlist li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 0.97rem; color: var(--ink-2); }
 .howlist b { color: var(--ink); }
 @media (max-width: 720px) { .pcband { padding-top: 48px; } .feat { grid-template-columns: 1fr; gap: 8px; } .feat button { padding: 12px 14px; } }
+
+/* ---- Premium pass (Dec 2026): the phone's own type, neutral surfaces, brick only where it acts. Same look as the app. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+  --paper: #FFFFFF; --mortar: #F5F5F7; --line: #E5E5EA; --ink: #1D1D1F; --ink-2: #6E6E73; --chip: #F2F2F7; --card: #FFFFFF;
+  --tint: #F7ECE8; --tint-line: #EBD3CB;
+  --lift: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px -8px rgba(0,0,0,.10);
+  --lift-hover: 0 1px 2px rgba(0,0,0,.05), 0 14px 32px -12px rgba(0,0,0,.18);
+}
+:root[data-theme="dark"] {
+  --paper: #0E0E10; --mortar: #161618; --line: #2C2C2E; --ink: #F5F5F7; --ink-2: #A1A1A6; --chip: #2C2C2E; --card: #1C1C1E;
+  --tint: #3B2621; --tint-line: #5A3A30; --brick-text: #FF9F87; --link-hover: #FFC2B3;
+  --lift: 0 0 0 1px rgba(255,255,255,.04); --lift-hover: 0 0 0 1px rgba(255,255,255,.10);
+}
+body { font-family: var(--font); font-size: 1.0625rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .mark, .feat b, .tcard b { font-family: var(--display); font-stretch: 100%; }
+h1 { font-weight: 700; letter-spacing: -0.035em; }
+h2 { font-weight: 700; letter-spacing: -0.025em; }
+.hero-tools h1 { font-size: clamp(2.3rem, 5vw, 4rem); line-height: 1.05; }
+.lede { font-size: clamp(1.1rem, 1.5vw, 1.3rem); line-height: 1.45; }
+/* the bar floats over the page as glass; everything below it is content */
+header.top { position: sticky; top: 0; z-index: 20; padding: 12px 0; background: color-mix(in srgb, var(--paper) 72%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+@media (prefers-reduced-transparency: reduce) { header.top { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.mark { font-weight: 700; font-size: 1.2rem; letter-spacing: -0.02em; }
+.mark img { border-radius: 8px; }
+nav.links a { color: var(--ink); opacity: .8; text-decoration: none; }
+nav.links a:hover { opacity: 1; color: var(--ink); }
+.hero-tools { background: var(--paper); }
+/* buttons: rounded like the phone's own; brick only on the main one */
+.btn { border-radius: 999px; font-weight: 600; letter-spacing: -0.01em; }
+.toolbar-row .open-app { border-radius: 14px; height: 56px; }
+.btn.plain { box-shadow: none; border: 0; background: var(--chip); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.btn:focus-visible { outline: 2px solid var(--brick-text); outline-offset: 2px; }
+.btn.plain:hover { background: var(--line); }
+.tsearch { height: 56px; border-radius: 14px; background: var(--chip); box-shadow: none; }
+.tsearch:focus-within { background: var(--card); box-shadow: 0 0 0 2px var(--brick-text); }
+.safe { border: 0; background: var(--tint); font-size: .95rem; }
+/* filters: quiet pills; the chosen one is the text colour, not brick */
+.chips button { border: 0; background: var(--chip); font-weight: 500; padding: 8px 16px; }
+.chips button:hover { border-color: transparent; background: var(--line); }
+/* tools: soft cards on the page, neutral icons (brick is for what you press) */
+.tgrid, .feat { gap: 14px; }
+.tcard, .feat button { border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--lift); transition: box-shadow 200ms var(--ease-out), transform 160ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .tcard:hover, .feat button:hover { border-color: transparent; box-shadow: var(--lift-hover); } }
+.tcard .ti, .feat .fi { border-radius: 12px; background: var(--chip); color: var(--ink); }
+.tcard b, .feat b { font-weight: 600; letter-spacing: -0.01em; }
+.hero-tools, section.block, .pcband, .faq-sec { background: var(--paper); }
+.wall { padding: 2px; }
+section.block { border-top: 0; background: var(--mortar); }
+.facts div { border-top: 2px solid var(--line); }
+.faq, .faq details { border-color: var(--line); }
+.donate-box { border: 0; background: var(--card); box-shadow: var(--lift); border-radius: 20px; }
+.amts a { border: 0; background: var(--chip); }
+footer { border-top: 1px solid var(--line); background: var(--mortar); }
+dialog.pop { border-radius: 20px; background: var(--card); }
+dialog.pop .phead { background: var(--card); }
+dialog.pop .pclose { background: var(--chip); }
+.sendlist button, .sendlist a { border: 0; background: var(--chip); }
+.sendlist .si { background: var(--card); color: var(--ink); }
+.sendurl { background: var(--chip); }
+::selection { background: color-mix(in srgb, var(--brick) 24%, transparent); color: inherit; }
 </style>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
-    <nav class="links" aria-label="Page"><a href="#tools">Tools</a><a href="#pc">Windows app</a></nav>
+    <nav class="links" aria-label="Page"><a href="#tools">Tools</a><a href="#pc">Windows app</a></nav><button class="themeflip" type="button" data-theme-flip aria-label="Light or dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
   </div>
 </header>
 
@@ -517,8 +611,8 @@ footer nav button.linkish:hover { text-decoration: underline; }
   </div>
 </footer>
 
-<dialog class="pop" id="f-office" aria-labelledby="f-office-t"><div class="phead"><h2 id="f-office-t">Write, Sheets, Slides</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Start a document, spreadsheet or slides from blank, or open your Office files. Save in the format the other person needs.</p><p>Tracked changes, macros, and charts inside Word and PowerPoint files are not kept; spreadsheet charts are.</p><figure class="shot"><img src="assets/doc.webp" width="1800" height="940" alt="Editing a document with a Word-style ribbon." loading="lazy"></figure><figure class="shot"><img src="assets/sheet.webp" width="1720" height="780" alt="A spreadsheet with a formula total." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-story" aria-labelledby="f-story-t"><div class="phead"><h2 id="f-story-t">Story</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Line up pictures, PDF pages and short text cards, then make a video, a story page for any browser, or a photo book to print. Made on your PC, no watermark.</p><figure class="shot"><img src="assets/story.webp" width="1800" height="1054" alt="The Story editor with scenes and a preview." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-private" aria-labelledby="f-private-t"><div class="phead"><h2 id="f-private-t">Share safely</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Blacked-out text is removed from the file, then checked as the recipient would see it. Secure Export strips metadata, scripts, hidden layers and old versions. Sign with your certificate and check others’ signatures.</p></div></dialog><dialog class="pop" id="f-bricks" aria-labelledby="f-bricks-t"><div class="phead"><h2 id="f-bricks-t">Bricks and projects</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Save a logo, signature block or diagram once and drop it on any page. Live charts and numbers from a spreadsheet update in reports and slides. Document Factory fills one letter per spreadsheet row.</p></div></dialog><dialog class="pop" id="f-paper" aria-labelledby="f-paper-t"><div class="phead"><h2 id="f-paper-t">Paper to Data</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Scanned receipts, statements and printed tables become spreadsheets. Unsure values are marked, and receipts are added up against their total.</p></div></dialog><dialog class="pop" id="f-packs" aria-labelledby="f-packs-t"><div class="phead"><h2 id="f-packs-t">Packs for your work</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Turn on what you need: packet captures and network drawings, code and file compare, references, 3D and CAD files, notebooks and mailboxes. A pack also turns itself on when you open one of its files.</p></div></dialog><dialog class="pop" id="f-ways" aria-labelledby="f-ways-t"><div class="phead"><h2 id="f-ways-t">Your way</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Every button has a key (press Alt). Touch mode makes buttons finger-sized and a pen writes while your hand rests on the screen. Right-click files in File Explorer to open, combine or convert them. A terminal takes commands like merge and rotate.</p><figure class="shot"><img src="assets/terminal.webp" width="2732" height="480" alt="The Terminal panel running commands." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-phone" aria-labelledby="f-phone-t"><div class="phead"><h2 id="f-phone-t">On your phone</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Open <a href="app/">PDFBrick Web</a> on your phone to scan pages with corner straightening, sign and share. It keeps working offline; files stay on the phone.</p></div></dialog>
-<dialog class="pop wide" id="p-formats" aria-labelledby="p-formats-t"><div class="phead"><h2 id="p-formats-t">Files it opens</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>Each opens as something you can edit.</p>      <!-- formats:start (made by npm run formats from src/formats/registry.ts; do not edit by hand) -->
+<dialog class="pop" id="f-office" aria-labelledby="f-office-t"><div class="phead"><h2 id="f-office-t">Write, Sheets, Slides</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Start a document, spreadsheet or slides from blank, or open your Office files. Save in the format the other person needs.</p><p>Tracked changes, macros, and charts inside Word and PowerPoint files are not kept; spreadsheet charts are.</p><figure class="shot"><img src="assets/doc.webp" width="1800" height="940" alt="Editing a document with a Word-style ribbon." loading="lazy"></figure><figure class="shot"><img src="assets/sheet.webp" width="1720" height="780" alt="A spreadsheet with a formula total." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-story" aria-labelledby="f-story-t"><div class="phead"><h2 id="f-story-t">Story</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Line up pictures, PDF pages and short text cards, then make a video, a story page for any browser, or a photo book to print. Made on your PC, no watermark.</p><figure class="shot"><img src="assets/story.webp" width="1800" height="1054" alt="The Story editor with scenes and a preview." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-private" aria-labelledby="f-private-t"><div class="phead"><h2 id="f-private-t">Share safely</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Blacked-out text is removed from the file, then checked as the recipient would see it. Secure Export strips metadata, scripts, hidden layers and old versions. Sign with your certificate and check others’ signatures.</p></div></dialog><dialog class="pop" id="f-bricks" aria-labelledby="f-bricks-t"><div class="phead"><h2 id="f-bricks-t">Bricks and projects</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Save a logo, signature block or diagram once and drop it on any page. Live charts and numbers from a spreadsheet update in reports and slides. Document Factory fills one letter per spreadsheet row.</p></div></dialog><dialog class="pop" id="f-paper" aria-labelledby="f-paper-t"><div class="phead"><h2 id="f-paper-t">Paper to Data</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Scanned receipts, statements and printed tables become spreadsheets. Unsure values are marked, and receipts are added up against their total.</p></div></dialog><dialog class="pop" id="f-packs" aria-labelledby="f-packs-t"><div class="phead"><h2 id="f-packs-t">Packs for your work</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Turn on what you need: packet captures and network drawings, code and file compare, references, 3D and CAD files, notebooks and mailboxes. A pack also turns itself on when you open one of its files.</p></div></dialog><dialog class="pop" id="f-ways" aria-labelledby="f-ways-t"><div class="phead"><h2 id="f-ways-t">Your way</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Every button has a key (press Alt). Touch mode makes buttons finger-sized and a pen writes while your hand rests on the screen. Right-click files in File Explorer to open, combine or convert them. A terminal takes commands like merge and rotate.</p><figure class="shot"><img src="assets/terminal.webp" width="2732" height="480" alt="The Terminal panel running commands." loading="lazy"></figure></div></dialog><dialog class="pop" id="f-phone" aria-labelledby="f-phone-t"><div class="phead"><h2 id="f-phone-t">On your phone</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Open <a href="app/">PDFBrick Web</a> on your phone to scan pages with corner straightening, sign and share. It keeps working offline; files stay on the phone.</p></div></dialog>
+<dialog class="pop wide" id="p-formats" aria-labelledby="p-formats-t"><div class="phead"><h2 id="p-formats-t">Files it opens</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>Each opens as something you can edit.</p>      <!-- formats:start (made by npm run formats from src/formats/registry.ts; do not edit by hand) -->
       <div class="fmtwrap"><table class="fmt"><thead><tr><th>Files</th><th>Extensions</th><th>Opens in</th><th>Pack</th><th>What you get</th></tr></thead><tbody>
         <tr><td>PDF</td><td>.pdf</td><td data-l="Opens in">PDF</td><td data-l="Pack">Core</td><td>Edit, sign, redact, compress, OCR and every other tool here</td></tr>
         <tr><td>Word</td><td>.docx</td><td data-l="Opens in">Write</td><td data-l="Pack">Core</td><td>Opens as a document; saves back to Word or PDF</td></tr>
@@ -558,7 +652,7 @@ footer nav button.linkish:hover { text-decoration: underline; }
         <tr><td>Graphs (GraphML, GEXF)</td><td>.graphml .gexf</td><td data-l="Opens in">Draw</td><td data-l="Pack">Developer</td><td>Nodes and edges laid out as an editable drawing</td></tr>
       </tbody></table></div>
       <!-- formats:end --></div></dialog>
-<dialog class="pop" id="p-compare" aria-labelledby="p-compare-t"><div class="phead"><h2 id="p-compare-t">Windows app or web?</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><div class="cmp" role="region" aria-label="Windows app and PDFBrick Web" tabindex="0"><table><thead><tr><th scope="col"></th><th scope="col">Windows app</th><th scope="col">PDFBrick Web</th></tr></thead><tbody>
+<dialog class="pop" id="p-compare" aria-labelledby="p-compare-t"><div class="phead"><h2 id="p-compare-t">Windows app or web?</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><div class="cmp" role="region" aria-label="Windows app and PDFBrick Web" tabindex="0"><table><thead><tr><th scope="col"></th><th scope="col">Windows app</th><th scope="col">PDFBrick Web</th></tr></thead><tbody>
 <tr><th scope="row">Works offline</th><td>Yes</td><td>Once opened</td></tr>
 <tr><th scope="row">Install</th><td>No admin password</td><td>Nothing to install</td></tr>
 <tr><th scope="row">Save over the file you opened</th><td>Yes</td><td>Downloads a copy</td></tr>
@@ -566,10 +660,22 @@ footer nav button.linkish:hover { text-decoration: underline; }
 <tr><th scope="row">Word and PowerPoint to PDF</th><td>With Office or LibreOffice</td><td>No</td></tr>
 <tr><th scope="row">HTML to PDF</th><td>Yes</td><td>No</td></tr>
 <tr><th scope="row">Right-click in File Explorer</th><td>Yes</td><td>No</td></tr></tbody></table></div></div></dialog>
-<dialog class="pop" id="p-install" aria-labelledby="p-install-t"><div class="phead"><h2 id="p-install-t">How to install</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><ol class="steps"><li><div><h3>Download</h3><p>One file, <a href="https://github.com/adeeb111/PDFBrick/releases/download/v0.7.0/PDFBrick-Setup.exe">PDFBrick-Setup.exe</a>.</p></div></li><li><div><h3>Double-click it</h3><p>It installs for you only. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></div></li><li><div><h3>Open a PDF</h3><p>Or pick a tile on the start screen.</p></div></li></ol><p>Version <span data-ver>0.7.0</span>, a tester release for Windows 10 and 11.</p><p>To check the file you got: in PowerShell, <code>Get-FileHash PDFBrick-Setup.exe</code> gives its SHA-256, which should match the <code>.sha256</code> file on the <a href="https://github.com/adeeb111/PDFBrick/releases/tag/v0.7.0" target="_blank" rel="noopener">release page</a>.</p></div></dialog>
-<dialog class="pop" id="p-new" aria-labelledby="p-new-t"><div class="phead"><h2 id="p-new-t">What’s new</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>The newest version is <span data-ver>0.7.0</span>. Its release page says what changed in it; every version’s changes are in the changelog, kept with the source code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/releases/tag/v0.7.0" target="_blank" rel="noopener">What changed in <span data-ver>0.7.0</span></a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Open the changelog</a></div></div></dialog>
-<dialog class="pop" id="p-report" aria-labelledby="p-report-t"><div class="phead"><h2 id="p-report-t">Report a problem</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>PDFBrick is in early testing, so every report helps. Say what you did and what you expected.</p><p>In the app: Settings, Report a problem. Or open a report on the project’s page (a free account there is needed).</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/issues/new" target="_blank" rel="noopener">Open a report</a></div></div></dialog>
-<dialog class="pop" id="p-how" aria-labelledby="p-how-t"><div class="phead"><h2 id="p-how-t">Your files stay with you</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody">
+<dialog class="pop sheet" id="p-sendpc" aria-labelledby="p-sendpc-t"><div class="phead"><h2 id="p-sendpc-t">Get PDFBrick on your PC</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody">
+<p>It's a Windows app. Type this on your PC, or send it there:</p>
+<p class="sendurl">pdfbrick.com/get</p>
+<ul class="sendlist">
+<li><button type="button" data-send="share"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v8h14v-8"/></svg></span><span><b>Send it to my PC</b><small>Quick Share, AirDrop, a chat to yourself</small></span></button></li>
+<li><a data-send="mail" href="mailto:?subject=PDFBrick%20for%20my%20PC&amp;body=Download%20PDFBrick%20for%20Windows%3A%20https%3A%2F%2Fpdfbrick.com%2Fget"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span><b>Email it to me</b><small>Open the mail on your PC</small></span></a></li>
+<li><button type="button" data-send="remind"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span><b>Remind me tonight</b><small>A calendar note for 7 pm, with the link</small></span></button></li>
+<li><button type="button" data-send="copy"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></span><span><b>Copy the link</b><small>Paste it wherever you like</small></span></button></li>
+</ul>
+<p class="senddone" aria-live="polite"></p>
+<a class="sendhere" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" data-here download>Download it on this phone anyway</a>
+</div></dialog>
+<dialog class="pop" id="p-install" aria-labelledby="p-install-t"><div class="phead"><h2 id="p-install-t">How to install</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><ol class="steps"><li><div><h3>Download</h3><p>One file, <a href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>PDFBrick-Setup.exe</a>.</p></div></li><li><div><h3>Double-click it</h3><p>It installs for you only. If Windows says the publisher is unknown, choose More info, then Run anyway.</p></div></li><li><div><h3>Open a PDF</h3><p>Or pick a tile on the start screen.</p></div></li></ol><p>Version __PDFBRICK_VERSION__, a tester release for Windows 10 and 11.</p><p>To check the file you got: in PowerShell, <code>Get-FileHash PDFBrick-Setup.exe</code> gives its SHA-256, which should match the <code>.sha256</code> file on the <a href="https://github.com/adeeb111/PDFBrick/releases/tag/v__PDFBRICK_VERSION__" target="_blank" rel="noopener">release page</a>.</p></div></dialog>
+<dialog class="pop" id="p-new" aria-labelledby="p-new-t"><div class="phead"><h2 id="p-new-t">What’s new</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>The newest version is <span data-ver>__PDFBRICK_VERSION__</span>. Its release page says what changed in it; every version’s changes are in the changelog, kept with the source code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/releases/tag/v__PDFBRICK_VERSION__" target="_blank" rel="noopener">What changed in <span data-ver>__PDFBRICK_VERSION__</span></a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Open the changelog</a></div></div></dialog>
+<dialog class="pop" id="p-report" aria-labelledby="p-report-t"><div class="phead"><h2 id="p-report-t">Report a problem</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>PDFBrick is in early testing, so every report helps. Say what you did and what you expected.</p><p>In the app: Settings, Report a problem. Or open a report on the project’s page (a free account there is needed).</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/issues/new" target="_blank" rel="noopener">Open a report</a></div></div></dialog>
+<dialog class="pop" id="p-how" aria-labelledby="p-how-t"><div class="phead"><h2 id="p-how-t">Your files stay with you</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody">
 <svg class="flow" viewBox="0 0 560 190" role="img" aria-label="Your file goes into PDFBrick running in your own browser, and the result comes straight back to you. Nothing goes to a server.">
   <g fill="none" stroke="#A6321F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <rect x="10" y="40" width="130" height="96" rx="14" fill="#F6E9E4" stroke="none"/>
@@ -598,8 +704,9 @@ footer nav button.linkish:hover { text-decoration: underline; }
 </ul>
 <div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/releases/download/v0.7.0/PDFBrick-Setup.exe">Download for PC: fully offline</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick" rel="noopener" target="_blank">Read the source code</a><a class="btn plain" href="privacy.html">Privacy policy</a></div>
 </div></dialog>
-<dialog class="pop" id="p-source" aria-labelledby="p-source-t"><div class="phead"><h2 id="p-source-t">Source code and licence</h2><button class="pclose" type="button" data-close aria-label="Close">×</button></div><div class="pbody"><p>PDFBrick is open source under the Apache 2.0 licence: anyone can read, check and build the code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick" target="_blank" rel="noopener">Read the code</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE" target="_blank" rel="noopener">Licence</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Third-party notices</a></div></div></dialog>
+<dialog class="pop" id="p-source" aria-labelledby="p-source-t"><div class="phead"><h2 id="p-source-t">Source code and licence</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>PDFBrick is open source under the Apache 2.0 licence: anyone can read, check and build the code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick" target="_blank" rel="noopener">Read the code</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE" target="_blank" rel="noopener">Licence</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Third-party notices</a></div></div></dialog>
 
 <script src="assets/site.js"></script>
+<script src="assets/send.js"></script>
 </body>
 </html>

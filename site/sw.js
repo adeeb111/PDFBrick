@@ -2,7 +2,7 @@
 // comes from this cache when it is not. The app under /app/ has its own worker and is left entirely to it.
 // the publish stamps the commit into the name, so each version of the site starts a fresh cache and drops the old one
 const CACHE = 'pdfbrick-site-dev';
-const FILES = ['./', 'index.html', 'assets/site.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png', 'assets/icon-512.png',
+const FILES = ['./', 'index.html', 'assets/site.js', 'assets/theme.js', 'assets/send.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png', 'assets/icon-512.png',
   'assets/doc.webp', 'assets/sheet.webp', 'assets/story.webp', 'assets/terminal.webp', 'assets/tools.webp'];
 
 self.addEventListener('install', e => {

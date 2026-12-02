@@ -34,6 +34,7 @@ export async function openFromLink() {
   if (!m) return;
   // the link is used once: Back, or a reload, does not open the card again
   history.replaceState(null, '', location.pathname + location.search);
+  try { sessionStorage.setItem('pdfbrick.fromsite', '1'); } catch { /* not fatal */ }
   // someone who came for one tool is not asked the first-run question, now or later
   try { localStorage.setItem('pdfbrick.welcomed', '1'); } catch { /* not fatal */ }
   document.querySelector('.welcome')?.remove();
