@@ -42,12 +42,14 @@ export function qrModules(d: Uint8ClampedArray, w: number, h: number): number[] 
     // the same pattern up and down through the centre: confirms a square mark, not stripes
     const runs = [0, 0, 0, 0, 0];
     let y = cy; while (y >= 0 && dark(x, y)) { runs[2]++; y--; }
+    const top = y + 1;
     while (y >= 0 && !dark(x, y)) { runs[1]++; y--; }
     while (y >= 0 && dark(x, y)) { runs[0]++; y--; }
     y = cy + 1; while (y < h && dark(x, y)) { runs[2]++; y++; }
+    const bottom = y - 1;
     while (y < h && !dark(x, y)) { runs[3]++; y++; }
     while (y < h && dark(x, y)) { runs[4]++; y++; }
-    const v = fits(runs); return v && Math.abs(v - m) < m * 0.5 ? v : 0;
+    const v = fits(runs); return v && Math.abs(v - m) < m * 0.5 ? { m: v, y: (top + bottom) / 2 } : null;
   };
   const marks: { x: number; y: number; m: number }[] = [];
   for (let y = 0; y < h; y += 1) {
@@ -62,19 +64,54 @@ export function qrModules(d: Uint8ClampedArray, w: number, h: number): number[] 
         if (m) {
           const cx = Math.round(x - r[4] - r[3] - r[2] / 2);
           const mv = vertical(cx, y, m);
-          if (mv && !marks.some(p => Math.abs(p.x - cx) < m * 4 && Math.abs(p.y - y) < m * 4)) marks.push({ x: cx, y, m: (m + mv) / 2 });
+          /* y: the middle of the mark (the first row that matches is near its top) */
+          if (mv && !marks.some(p => Math.abs(p.x - cx) < m * 4 && Math.abs(p.y - y) < m * 4)) marks.push({ x: cx, y: mv.y, m: (m + mv.m) / 2 });
         }
       }
     }
   }
-  // three marks of the same module size make one code
+  // three marks of the same module size at three corners of a square make one code, when the dotted timing lines
+  // a QR code has between its marks are there too (three ticked boxes on a form match the marks, never the rest)
   const codes: number[] = [], used = new Set<number>();
+  const alike = (p: typeof marks[0], q: typeof marks[0]) => Math.abs(p.m - q.m) < Math.max(p.m, q.m) * 0.3;
   for (let a = 0; a < marks.length; a++) {
     if (used.has(a)) continue;
-    const near = marks.map((p, k) => ({ p, k })).filter(({ p, k }) => k !== a && !used.has(k) && Math.abs(p.m - marks[a].m) < marks[a].m * 0.3 && Math.hypot(p.x - marks[a].x, p.y - marks[a].y) < marks[a].m * 180);
-    if (near.length >= 2) { used.add(a); near.slice(0, 2).forEach(n => used.add(n.k)); codes.push((marks[a].m + near[0].p.m + near[1].p.m) / 3); }
+    let found = false;
+    for (let b = 0; b < marks.length && !found; b++) {
+      if (b === a || used.has(b) || !alike(marks[a], marks[b])) continue;
+      for (let c = b + 1; c < marks.length && !found; c++) {
+        if (c === a || used.has(c) || !alike(marks[a], marks[c])) continue;
+        if (qrCorner(marks[a], marks[b], marks[c], dark, w, h)) { used.add(a); used.add(b); used.add(c); codes.push((marks[a].m + marks[b].m + marks[c].m) / 3); found = true; }
+      }
+    }
   }
   return codes;
+}
+
+/** Whether marks a (the corner), b and c are a QR code's finder marks: b and c the same distance from a at a right
+ *  angle, that distance a whole QR size (4v + 10 modules between mark centres, v = 1 to 40), and the timing lines
+ *  (alternating dark and light modules, six modules in from the outer edge) running from a to b and from a to c. */
+function qrCorner(a: { x: number; y: number; m: number }, b: { x: number; y: number; m: number }, c: { x: number; y: number; m: number }, dark: (x: number, y: number) => boolean, w: number, h: number) {
+  const ub = { x: b.x - a.x, y: b.y - a.y }, uc = { x: c.x - a.x, y: c.y - a.y };
+  const lb = Math.hypot(ub.x, ub.y), lc = Math.hypot(uc.x, uc.y);
+  if (!lb || !lc || Math.abs(lb - lc) > Math.max(lb, lc) * 0.12) return false;
+  if (Math.abs(ub.x * uc.x + ub.y * uc.y) / (lb * lc) > 0.17) return false;
+  const m = (a.m + b.m + c.m) / 3, n = Math.round((lb + lc) / 2 / m);
+  const v = Math.round((n - 10) / 4);
+  if (v < 1 || v > 40 || Math.abs(n - (4 * v + 10)) > 2) return false;
+  const step = (lb + lc) / 2 / (4 * v + 10);
+  // along one side, three modules over towards the other side: modules 5 to n - 5 from the corner mark's centre
+  const timing = (along: { x: number; y: number }, la: number, side: { x: number; y: number }, ls: number) => {
+    let good = 0, all = 0;
+    for (let k = 5; k <= 4 * v + 5; k++) {
+      const x = Math.round(a.x + (along.x / la) * k * step + (side.x / ls) * 3 * step), y = Math.round(a.y + (along.y / la) * k * step + (side.y / ls) * 3 * step);
+      if (x < 0 || y < 0 || x >= w || y >= h) return false;
+      all++; if (dark(x, y) === (k % 2 === 1)) good++;
+    }
+    return good >= all * 0.8;
+  };
+  /* modules under 3 pixels are too small to sample one by one; the shape alone has to do there */
+  return step < 3 || (timing(ub, lb, uc, lc) && timing(uc, lc, ub, lb));
 }
 
 /** What the checks read from one page, whatever the print settings: its fonts, pictures and thin lines from the file,
