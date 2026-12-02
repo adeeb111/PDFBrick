@@ -23,13 +23,15 @@ test('every store of names, paths or content can be cleared (PT-495, PT-496)', a
   S.mountSettings(el);
   const ids = [...el.querySelectorAll<HTMLElement>('[data-clear]')].map(b => b.dataset.clear!);
   expect(ids).toEqual(expect.arrayContaining(['recent', 'pinned', 'reader', 'bricks', 'logo', 'terminal']));
+  const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 25)); };
+  const left = () => Object.keys(seed).filter(k => localStorage.getItem(k) !== null && localStorage.getItem(k) !== '[]');
   for (const id of ids) {
     el.querySelector<HTMLElement>(`[data-clear="${id}"]`)!.click();
-    await new Promise(r => setTimeout(r, 50));
+    await until(() => !!document.querySelector('.dialog .primary'));
     [...document.querySelectorAll<HTMLButtonElement>('.dialog .primary')].pop()?.click();
-    await new Promise(r => setTimeout(r, 100));
+    await until(() => !document.querySelector('.dialog .primary'));
   }
-  const left = Object.keys(seed).filter(k => localStorage.getItem(k) !== null && localStorage.getItem(k) !== '[]');
-  expect(left).toEqual([]);
+  await until(() => !left().length);
+  expect(left()).toEqual([]);
   delete (globalThis as Record<string, unknown>).__TAURI_INTERNALS__;
 });
