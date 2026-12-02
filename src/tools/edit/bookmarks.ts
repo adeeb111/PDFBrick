@@ -20,7 +20,7 @@ export async function run(ctx: ToolContext) {
     document.body.append(wrap);
     const list = wrap.querySelector<HTMLElement>('.bmlist')!;
     const draw = () => {
-      list.innerHTML = marks.length ? marks.map((m, i) => `<div class="bm" style="display:flex;gap:6px;align-items:center;margin:3px 0;padding-left:${m.level * 18}px">
+      list.innerHTML = marks.length ? marks.map((m, i) => `<div class="bm" style="display:flex;gap:6px;align-items:center;margin:3px 0;padding-inline-start:${m.level * 18}px">
         <input data-t="${i}" value="${esc(m.title)}" aria-label="${esc(t('Title'))}" style="flex:1;height:30px">
         ${m.page < 0 && m.target ? `<span class="hint" title="${esc(targetText(m.target))}" style="width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t('Link'))}</span>`
           : `<input data-p="${i}" type="number" min="1" max="${rev.pageCount}" value="${m.page + 1}" aria-label="${esc(t('Page'))}" style="width:64px;height:30px">`}

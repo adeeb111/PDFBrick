@@ -3,6 +3,9 @@
 import { lineRows, tally, type Options } from './linediff';
 import { t, tn, currentLang } from '../i18n/i18n';
 
+/* the report reads right to left in Arabic, as the app does */
+const RTL_LANGS = new Set(['ar']);
+
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 export function compareReport(files: { name: string; lines: string[] }[], base: number, opts: Options, when = new Date(), cut: string[] = []): string {
@@ -22,10 +25,10 @@ export function compareReport(files: { name: string; lines: string[] }[], base: 
       ${diff ? `<table><thead><tr><th></th><th>${esc(t('{name} (base)', { name: B.name }))}</th><th></th><th>${esc(f.name)}</th></tr></thead><tbody>${body}</tbody></table>` : ''}</section>`;
   }).join('');
   const how = [opts.ignoreSpace && t('spacing ignored'), opts.ignoreCase && t('case ignored')].filter(Boolean).join(', ');
-  return `<!doctype html><html lang="${currentLang()}"><head><meta charset="utf-8"><title>${esc(t('Comparison: {name}', { name: B.name }))}</title><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{font:14px/1.5 system-ui,sans-serif;color:#16181D;margin:32px auto;max-width:1100px;padding:0 20px}h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 2px}.meta,.sum{color:#5B6270;margin:0 0 10px}
-table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,Consolas,monospace;table-layout:fixed}th{text-align:left;font:600 12px system-ui,sans-serif;color:#5B6270;padding:6px;border-bottom:1px solid #D9DCE1}
-td{padding:3px 6px;border-bottom:1px solid #EEF0F3;vertical-align:top;word-break:break-word}td.n{width:44px;color:#8A919E;text-align:right}tr.add{background:#EEF8F2}tr.del{background:#FCEDEB}
+  return `<!doctype html><html lang="${currentLang()}" dir="${RTL_LANGS.has(currentLang()) ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(t('Comparison: {name}', { name: B.name }))}</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:14px/1.5 system-ui,"Noto Sans Arabic",sans-serif;color:#16181D;margin:32px auto;max-width:1100px;padding:0 20px}h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 2px}.meta,.sum{color:#5B6270;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,Consolas,"Noto Sans Arabic",monospace;table-layout:fixed}th{text-align:start;font:600 12px system-ui,sans-serif;color:#5B6270;padding:6px;border-bottom:1px solid #D9DCE1}
+td{padding:3px 6px;border-bottom:1px solid #EEF0F3;vertical-align:top;word-break:break-word}td.n{width:44px;color:#8A919E;text-align:end}td:not(.n){unicode-bidi:plaintext}tr.add{background:#EEF8F2}tr.del{background:#FCEDEB}
 ins{background:#BFE6CC;text-decoration:none}.cut{padding:10px 12px;border:1px solid #E8C07A;background:#FFF6E5;border-radius:6px}del{background:#F5C2BC}@media print{body{margin:0}}</style></head><body>
 <h1>${esc(t('Comparison against {name}', { name: B.name }))}</h1><p class="meta">${esc(tn(files.length - 1, '{n} file compared line by line{how}. Made by PDFBrick on {date}. Only changed lines are listed.', '{n} files compared line by line{how}. Made by PDFBrick on {date}. Only changed lines are listed.', { how: how ? `, ${how}` : '', date: when.toLocaleString(currentLang()) }))}</p>
 ${cut.length ? `<p class="cut"><b>${esc(t('This comparison is incomplete.'))}</b> ${cut.map(esc).join('. ')}.</p>` : ''}
