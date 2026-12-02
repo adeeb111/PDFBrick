@@ -92,7 +92,8 @@ button:disabled { cursor: default; opacity: .45; }
 .navback { flex: none; }
 .crumbs { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); white-space: nowrap; margin-inline-end: 8px; }
 .crumbs > span:last-child { color: var(--text); font-weight: 600; }
-.crumbs .crumb-sep { color: var(--muted); }
+/* a drawn chevron, not the › character: it turns round in Arabic by the .dirarrow rule, whatever the names beside it */
+.crumbs .crumb-sep { width: 14px; height: 14px; color: var(--muted); }
 .tab { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font-weight: 500; color: var(--text-2); }
 .tab[aria-selected="true"] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
 .search { position: relative; display: flex; align-items: center; gap: 8px; width: 360px; height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
