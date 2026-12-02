@@ -12,7 +12,9 @@ mod scan;
 
 fn main() {
     // pdfbrick run TOOL …, pdfbrick tools, pdfbrick help: a run with no window (cli.rs); anything else is the app
-    let job = match cli::parse(&std::env::args().collect::<Vec<_>>()) {
+    // args_os: a file name Windows can hold but UTF-8 cannot (a lone surrogate) must not crash the start
+    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    let job = match cli::parse(&args) {
         cli::Parsed::App => None,
         cli::Parsed::Usage(text, code) => if code == 0 { cli::finish(&text, "", 0) } else { cli::finish("", &format!("{text}\n"), code) },
         cli::Parsed::Run(job) => Some(job),
@@ -35,7 +37,7 @@ fn main() {
         }));
     }
     // No tray, no background service, no auto-start: closing the window ends the app.
-    builder
+    let ran = builder
         .plugin(tauri_plugin_dialog::init())
         // The window is made here, not in tauri.conf.json, so a file it was started with is known before the
         // page draws: the app shows "Opening …" instead of flashing the start screen first.
@@ -57,6 +59,10 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done])
-        .run(tauri::generate_context!())
-        .expect("PDFBrick failed to start");
+        .run(tauri::generate_context!());
+    // a start that fails (most often WebView2 missing or broken) ends with a message and exit code 2, not a crash
+    if let Err(e) = ran {
+        cli::finish("", &format!("PDFBrick could not start: {e}. If this mentions WebView2, install the Microsoft Edge WebView2 Runtime and try again.
+"), 2);
+    }
 }

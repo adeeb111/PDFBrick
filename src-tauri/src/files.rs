@@ -78,7 +78,7 @@ pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
 
 #[tauri::command]
 pub fn startup_paths() -> Vec<String> {
-    file_args(std::env::args().skip(1))
+    file_args(std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()))
 }
 
 /// Reads one file the user chose (right-click, Recent or the open dialog). Only the types

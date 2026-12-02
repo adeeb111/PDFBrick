@@ -8,9 +8,7 @@ import type { ToolContext } from '../tools/types';
 import { controller, renderer } from '../app/state';
 import { toolById } from '../tools/registry';
 
-/** Tools that move, add or turn pages: editable drawings are kept per page, so they are flattened first, or they would
- *  land on the wrong pages. The same list as PAGE_SHAPE_TOOLS in app/actions.ts, which asks first in the window. */
-const PAGE_SHAPE = new Set(['rotate', 'remove-pages', 'reverse', 'organize', 'add-blank', 'remove-blank', 'remove-duplicates', 'divide-pages', 'scale-pages', 'toc']);
+import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
 export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop']);
@@ -164,9 +162,10 @@ export async function settingsOf(toolId: string, docId: string | null): Promise<
   // a question before the settings (Remove pages asks first) is answered yes on the copy, so the tool goes on to
   // them; with no document it is answered no. Either way no window waits for a person.
   parse.unattendedAnswers({ yes: !!copy, say() {}, no() {} });
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined, settled = false;
+  const running = Promise.resolve().then(() => tool.run(ctx));
+  void running.then(() => { settled = true; }, () => { settled = true; });
   try {
-    const running = Promise.resolve().then(() => tool.run(ctx));
     running.catch(() => undefined); /* a tool left running fails quietly once the gate is shut */
     const late = new Promise<'late'>(res => { timer = setTimeout(() => res('late'), SETTINGS.wait); });
     if ((await Promise.race([running.then(() => 'done' as const), late])) === 'late') throw new Error(`${def.label} did not reach its settings within ${SETTINGS.wait / 1000} seconds`);
@@ -175,7 +174,16 @@ export async function settingsOf(toolId: string, docId: string | null): Promise<
     if (e instanceof Described) return seen;
     throw new Error(`the settings of ${def.label} could not be found: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
-    gate.over = true; clearTimeout(timer); parse.unattendedAnswers(null);
+    gate.over = true; clearTimeout(timer);
+    // ask() is shared by the whole app: a tool left running after the lookup must not open a question window, so its
+    // questions are answered no until it stops (or for 30 s), unless a real run has set its own answers meanwhile
+    if (settled) parse.unattendedAnswers(null);
+    else {
+      const guard = { yes: false, say() {}, no() {} }, f = parse;
+      f.unattendedAnswers(guard);
+      const off = () => { if (f.currentAnswers() === guard) f.unattendedAnswers(null); };
+      void running.finally(off).catch(() => undefined); setTimeout(off, 30_000);
+    }
     if (copy) { controller.close(copy); void renderer.close(copy); void import('../draw/store').then(m => m.drawings.close(copy)); }
   }
 }

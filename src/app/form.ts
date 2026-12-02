@@ -90,6 +90,8 @@ const firstSentence = (s: string) => { const m = /^(.{8,90}?[.?!])\s+([\s\S]+)$/
 /** A tool run without its window (terminal/unattended.ts): questions are answered here instead of shown. */
 let unattended: { yes: boolean; say(q: string): void; no(): void } | null = null;
 export function unattendedAnswers(u: typeof unattended) { unattended = u; }
+/** Who answers questions now (null: the person, in a window). */
+export function currentAnswers() { return unattended; }
 /** Yes or no in the app's own dialog. The first sentence is the title, the rest the text under it. */
 export async function ask(question: string, ok = 'OK'): Promise<boolean> {
   if (unattended) { unattended.say(question); if (!unattended.yes) unattended.no(); return unattended.yes; }
