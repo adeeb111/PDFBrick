@@ -575,7 +575,6 @@
   "Clear marks": "清除标记",
   "Clear the Terminal files and history?": "清除终端文件和历史记录？",
   "Clear the bricks?": "清除积木？",
-  "Clear the crash copies?": "清除崩溃副本？",
   "Clear the folder search index?": "清除文件夹搜索索引？",
   "Clear the pinned tabs?": "清除固定的标签页？",
   "Clear the reading library?": "清除阅读书库？",
@@ -5239,5 +5238,6 @@
   "{n} sound, movie or other media that can play|{n} sounds, movies or other media that can play": {
     "other": "{n} 个可播放的声音、影片或其他媒体"
   },
-  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "点击或翻到某一页时，可能会启动媒体播放器。PDFBrick 从不播放媒体。安全导出会将其与附加的文件一起移除。"
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "点击或翻到某一页时，可能会启动媒体播放器。PDFBrick 从不播放媒体。安全导出会将其与附加的文件一起移除。",
+  "Clear the crash copies? Those of files open now with unsaved changes are kept.": "清除崩溃副本？当前打开且有未保存更改的文件，其副本会保留。"
 }

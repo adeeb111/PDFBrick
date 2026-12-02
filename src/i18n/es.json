@@ -613,7 +613,6 @@
   "Clear marks": "Borrar marcas",
   "Clear the Terminal files and history?": "¿Borrar los archivos y el historial de la Terminal?",
   "Clear the bricks?": "¿Borrar los bloques?",
-  "Clear the crash copies?": "¿Borrar las copias de recuperación?",
   "Clear the folder search index?": "¿Borrar el índice de búsqueda en carpetas?",
   "Clear the pinned tabs?": "¿Borrar las pestañas fijadas?",
   "Clear the reading library?": "¿Borrar la biblioteca de lectura?",
@@ -5981,5 +5980,6 @@
     "many": "{n} de sonidos, vídeos u otros medios que se pueden reproducir",
     "other": "{n} sonidos, vídeos u otros medios que se pueden reproducir"
   },
-  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "Un clic, o pasar a una página, puede abrir un reproductor multimedia. PDFBrick nunca reproduce contenido multimedia. Exportación segura lo quita junto con los archivos adjuntos."
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "Un clic, o pasar a una página, puede abrir un reproductor multimedia. PDFBrick nunca reproduce contenido multimedia. Exportación segura lo quita junto con los archivos adjuntos.",
+  "Clear the crash copies? Those of files open now with unsaved changes are kept.": "¿Borrar las copias de recuperación? Se conservan las de los archivos abiertos ahora con cambios sin guardar."
 }

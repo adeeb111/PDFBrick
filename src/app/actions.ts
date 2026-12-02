@@ -525,6 +525,15 @@ export async function discardRecovered(keys?: string[]) {
   for (const o of pick) await recovery.remove(o.key);
 }
 
+/** Clears the crash copies (Settings, Privacy and data), except those of documents open now with unsaved work: they
+ *  are what a crash in this session would lose. */
+export async function clearCrashCopies() {
+  const keep = new Set(controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id)).map(d => rkey(d.id)));
+  state.recoveryOffer = [];
+  refresh('chrome');
+  for (const m of await recovery.list()) if (!keep.has(m.key)) await recovery.remove(m.key);
+}
+
 
 const markUnsaved = () => { const d = controller.list().at(-1); if (d) controller.get(d.id).savedRevisionId = null; };
 

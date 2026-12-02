@@ -670,7 +670,6 @@
   "Clear marks": "مسح العلامات",
   "Clear the Terminal files and history?": "مسح ملفات الطرفية وسجلها؟",
   "Clear the bricks?": "مسح القطع؟",
-  "Clear the crash copies?": "مسح نسخ التعطل؟",
   "Clear the folder search index?": "مسح فهرس البحث في المجلدات؟",
   "Clear the pinned tabs?": "مسح علامات التبويب المثبتة؟",
   "Clear the reading library?": "مسح مكتبة القراءة؟",
@@ -7094,5 +7093,6 @@
     "many": "{n} صوتًا أو فيلمًا أو وسائط أخرى يمكن تشغيلها",
     "other": "{n} صوت أو فيلم أو وسائط أخرى يمكن تشغيلها"
   },
-  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "قد تؤدي نقرة، أو الانتقال إلى صفحة، إلى تشغيل مشغّل وسائط. لا يشغّل PDFBrick الوسائط أبدًا. يزيلها التصدير الآمن مع الملفات المرفقة."
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "قد تؤدي نقرة، أو الانتقال إلى صفحة، إلى تشغيل مشغّل وسائط. لا يشغّل PDFBrick الوسائط أبدًا. يزيلها التصدير الآمن مع الملفات المرفقة.",
+  "Clear the crash copies? Those of files open now with unsaved changes are kept.": "مسح نسخ التعطل؟ تُحفظ نسخ الملفات المفتوحة الآن التي فيها تغييرات غير محفوظة."
 }
