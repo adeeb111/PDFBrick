@@ -28,6 +28,9 @@ export async function run(ctx: ToolContext) {
         <button class="iconbtn" data-rm="${i}" aria-label="Remove">✕</button></div>`).join('') : '<p class="hint">No bookmarks yet.</p>';
     };
     draw();
+    // as in the other dialogs: the focus starts in the list (or on Add when it is empty), and Escape cancels
+    (list.querySelector<HTMLElement>('input') ?? wrap.querySelector<HTMLElement>('[data-add]'))?.focus();
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); wrap.remove(); resolve(null); } });
     list.addEventListener('input', e => {
       const t = e.target as HTMLInputElement;
       if (t.dataset.t) marks[Number(t.dataset.t)].title = t.value;
