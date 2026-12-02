@@ -187,7 +187,7 @@ export const LEARN: Record<string, Learn> = {
     ],
     method: [
       'Tesseract is an open-source reader that uses a neural network (LSTM), running here as WebAssembly.',
-      'Its language files come with PDFBrick, so it works with no internet at all.',
+      'The Windows app carries its language files, so it works with no internet. PDFBrick Web downloads a language the first time it is used, then keeps it.',
       'The text uses PDF’s invisible text mode, sized to each word, so selection matches the picture.',
     ],
     expect: 'Clean, straight scans read best. Handwriting and very small print may come out wrong.',

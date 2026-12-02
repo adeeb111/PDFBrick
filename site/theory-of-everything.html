@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Theory of Everything | PDFBrick</title>
+<meta name="description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://pdfbrick.com/theory-of-everything.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PDFBrick">
+<meta property="og:url" content="https://pdfbrick.com/theory-of-everything.html">
+<meta property="og:title" content="The Theory of Everything">
+<meta property="og:description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.">
+<meta property="og:image" content="https://pdfbrick.com/assets/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/page.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PDFBrick","item":"https://pdfbrick.com/"},{"@type":"ListItem","position":2,"name":"The Theory of Everything","item":"https://pdfbrick.com/theory-of-everything.html"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PDFBrick: The Theory of Everything","description":"How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.","url":"https://pdfbrick.com/theory-of-everything.html","dateModified":"2026-12-02","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
+<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/get">Windows app</a></nav>
+<button class="themeflip" type="button" data-theme-flip aria-label="Light or dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div></header>
+<main><div class="wrap">
+<p class="crumbs"><a href="/">PDFBrick</a> / <span>The Theory of Everything</span></p>
+<div class="doc">
+<h1>PDFBrick: The Theory of Everything</h1>
+<p class="dek">How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.</p>
+<nav aria-label="Contents" class="note"><p><b>Contents</b></p><p><a href="#1-the-idea-in-one-breath">1. The idea in one breath</a> · <a href="#2-five-promises-the-design-follows">2. Five promises the design follows</a> · <a href="#3-the-big-picture">3. The big picture</a> · <a href="#4-the-parts-one-by-one">4. The parts, one by one</a> · <a href="#5-safety-nets">5. Safety nets</a> · <a href="#6-what-leaves-your-device-and-what-never-does">6. What leaves your device (and what never does)</a> · <a href="#7-pdfbrick-web-offline-and-on-phones">7. PDFBrick Web, offline and on phones</a> · <a href="#8-honest-limits">8. Honest limits</a> · <a href="#9-build-and-release">9. Build and release</a></p></nav>
+<h2 id="1-the-idea-in-one-breath">1. The idea in one breath</h2>
+<p>Most PDF tools ask you to send your file somewhere. PDFBrick does the work where the file already is: on your own computer or phone. It is one program that reads, edits, makes and checks documents, and it never needs a server.</p>
+<p>It comes two ways, built from the same code:</p>
+<ul><li><strong>The Windows app</strong>: installed for you alone, no administrator rights, works with no internet at all.</li><li><strong>PDFBrick Web</strong>: the same app in a browser, at pdfbrick.com/app. It loads once, then works offline too.</li></ul>
+<p>Everything below is detail behind those two lines.</p>
+<h2 id="2-five-promises-the-design-follows">2. Five promises the design follows</h2>
+<div class="tablewrap"><table><thead><tr><th>Promise</th><th>What it means in the code</th></tr></thead><tbody><tr><td><strong>Your files stay with you</strong></td><td>No server receives files. Tools turn bytes into bytes on the device. The PDF engine has its font download switched off, so even rendering makes no network call.</td></tr><tr><td><strong>One place changes a document</strong></td><td>Tools never edit a file directly. They describe a change; the Document Controller runs it on a copy, checks the result, then keeps it.</td></tr><tr><td><strong>No admin rights</strong></td><td>The installer writes to your user folder. Printing, scanning and fonts use what Windows already lets a normal user do.</td></tr><tr><td><strong>Readable source</strong></td><td>TypeScript in <code>src/</code>, one folder per part, a comment at the top of every file saying what it is for. Apache-2.0.</td></tr><tr><td><strong>Plain words</strong></td><td>Messages say what happened and what to do, never an error code alone. A damaged file is called damaged, with where it breaks.</td></tr></tbody></table></div>
+<h2 id="3-the-big-picture">3. The big picture</h2>
+<pre><code>        your file (PDF, Word, Excel, a photo, a capture …)
+                       │
+           ┌───────────▼────────────┐
+           │  Opening (src/formats) │  checked by its contents, read in a worker,
+           └───────────┬────────────┘  turned into a PDF, a document, a sheet or a drawing
+                       │
+           ┌───────────▼────────────┐
+           │  Document Controller   │  the only code that changes a document:
+           │  (src/core)            │  each change = a new revision, Undo = step back
+           └─────┬────────────┬─────┘
+                 │            │ read only
+      ┌──────────▼──┐    ┌────▼─────────────┐
+      │ Tools (79)  │    │ PDFium renderer  │  draws the pages you see
+      │ src/tools   │    │ src/engine       │  (WebAssembly)
+      └─────────────┘    └──────────────────┘
+                 │
+     Workspaces: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal
+                 │
+           Save / Save as (PDF, Word, Excel, PowerPoint, pictures)  →  your device</code></pre>
+<h2 id="4-the-parts-one-by-one">4. The parts, one by one</h2>
+<h3 id="4-1-the-document-controller-src-core-controller-ts">4.1 The Document Controller (<code>src/core/controller.ts</code>)</h3>
+<p>Every change to a PDF is an <strong>Operation</strong>: a short name, a label for the history (&quot;Rotated pages 2–3&quot;) and a pure function, old bytes in, new bytes out. The controller runs it on a copy, makes sure the result still opens as a PDF, and only then keeps it as a new <strong>revision</strong>. Undo moves back one revision; nothing is thrown away until you close the file.</p>
+<p>Why it matters: a tool that fails or hits a broken file can never leave your document half-changed.</p>
+<h3 id="4-2-page-work-src-core-ops-ts-pages-tools-ts-pages-more-ts-place-ts">4.2 Page work (<code>src/core/ops.ts</code>, <code>pages-tools.ts</code>, <code>pages-more.ts</code>, <code>place.ts</code>)</h3>
+<p>Merging, splitting, rotating, booklets, pages per sheet, stamps, forms, cropping to the ink: these are built on <strong>pdf-lib</strong>, a library that reads and writes PDF structure. Pages are copied as they are, not drawn again, so text stays text and pictures keep their quality. <code>carry.ts</code> makes sure a new file made from some pages takes their bookmarks, form and page labels along.</p>
+<h3 id="4-3-drawing-the-pages-src-engine-pdfium-ts">4.3 Drawing the pages (<code>src/engine/pdfium.ts</code>)</h3>
+<p>What you see on screen is drawn by <strong>PDFium</strong>, the PDF engine used in Chrome, compiled to WebAssembly. It only reads: it mirrors the controller's current revision and never writes. Its font fallback is off, so it makes no network calls.</p>
+<h3 id="4-4-opening-files-from-other-programs-src-formats">4.4 Opening files from other programs (<code>src/formats/</code>)</h3>
+<p><code>registry.ts</code> declares every kind of file PDFBrick opens once: its name, extensions, what it becomes and how to recognise it <strong>by its contents</strong>, not only its name. Each reader takes untrusted bytes and gives back plain data (rows, a document, a drawing). Readers run in a <strong>worker</strong>, away from the window, with a time limit, so a hostile or broken file cannot freeze the app. Archives are measured before they are unpacked (<code>zip.ts</code>), so a small file that would expand to gigabytes is refused. <code>passport.ts</code> keeps a record of what each file was and what was left out.</p>
+<p>Kinds include Word, Excel, PowerPoint, EPUB and Kindle books, mail, CSV and JSON, Markdown, notebooks, photos (with their details), camera RAW, Photoshop, 3D models, DICOM, CAD drawings, maps, bank statements and packet captures.</p>
+<h3 id="4-5-write-sheets-and-slides-src-office">4.5 Write, Sheets and Slides (<code>src/office/</code>)</h3>
+<ul><li><strong>Write</strong> (<code>flow.ts</code>, <code>docx-io.ts</code>): the document is one flowing text box laid out into pages at line boundaries. It opens and saves Word files.</li><li><strong>Sheets</strong> (<code>sheet.ts</code>, <code>formula.ts</code>, <code>sheet-io.ts</code>): a grid with formulas (=SUM, =IF, =VLOOKUP …) and charts. Only the rows on screen are drawn, so big sheets stay fast. Opens and saves Excel and CSV.</li><li><strong>Slides</strong> (<code>pptx-io.ts</code>): each slide is a PDF page with editable drawings on it, saved to and from PowerPoint.</li><li><code>losses.ts</code> tells you, when a file opens and again before it is saved, what an Office file holds that these basic editors do not keep, so nothing is lost without a word.</li></ul>
+<h3 id="4-6-pdf-to-word-powerpoint-and-excel-src-rebuild">4.6 PDF to Word, PowerPoint and Excel (<code>src/rebuild/</code>)</h3>
+<p>Rebuild reads a PDF into a simple model (paragraphs with their formatting, tables found from aligned text, pictures with their positions) and writes it as Word, PowerPoint or Excel. It runs offline. Word and web pages <strong>to</strong> PDF use Microsoft Office or LibreOffice on the PC (<code>src-tauri/src/office.rs</code>), which is why that one needs the Windows app.</p>
+<h3 id="4-7-draw-src-draw">4.7 Draw (<code>src/draw/</code>)</h3>
+<p>Diagrams, network maps and sketches, on a blank page or on top of a PDF. Shapes, connectors, device icons, layers and looks. A drawing stays editable inside the PDF, or can be flattened into the page when saved.</p>
+<h3 id="4-8-security-tools-src-secure">4.8 Security tools (<code>src/secure/</code>)</h3>
+<ul><li><strong>Redact</strong> (<code>redact.ts</code>): marked text is removed from the page content, pictures under the marks are blacked out in their pixels, a black box is drawn, and then the page is read again to check the words are really gone. It also cleans bookmarks and alternative text.</li><li><strong>Secure Export</strong> (<code>clean.ts</code>): a copy without what leaks (metadata, scripts, attachments, comments, hidden layers, hidden text, earlier versions), then checked again.</li><li><strong>Signatures</strong> (<code>sign-pdf.ts</code>, <code>certs.ts</code>): signing with a certificate appends to the file, so earlier content and signatures stay byte for byte. Checking uses the browser's own cryptography.</li><li><strong>Passwords</strong>: PDFium encrypts with AES and removes encryption only with the real password. PDFBrick never guesses or breaks passwords.</li></ul>
+<h3 id="4-9-reading-text-from-scans-ocr-src-tools-optimize-ocr-ts">4.9 Reading text from scans (OCR, <code>src/tools/optimize/ocr.ts</code>)</h3>
+<p>Each page is drawn at 300 dpi and read by <strong>Tesseract</strong> (an open-source reader that uses a neural network) running as WebAssembly. The words are laid on the page as invisible text exactly over the picture, so the page looks the same but can be searched and copied. The Windows app carries the language data; PDFBrick Web fetches a language from pdfbrick.com the first time it is used, then keeps it.</p>
+<h3 id="4-10-inspect-src-inspect">4.10 Inspect (<code>src/inspect/</code>)</h3>
+<p><strong>PDF Detective</strong> reads what is inside a PDF besides what you see (scripts, attachments, hidden text, signatures, media), and runs nothing. There are also an accessibility check, file fingerprints (SHA-256, SHA-1, MD5) and <strong>Compare</strong>, which writes any two files as plain lines and shows the difference word by word.</p>
+<h3 id="4-11-print-studio-src-print">4.11 Print Studio (<code>src/print/</code>)</h3>
+<p>Builds one print-ready PDF (pages stay vector, so they print sharp), runs <strong>Print Doctor</strong> to catch what usually goes wrong on paper, and estimates ink and paper by measuring coverage pixel by pixel. The Windows app prints and shows the queue through Windows itself (<code>src-tauri/src/print.rs</code>), no admin rights.</p>
+<h3 id="4-12-story-src-story">4.12 Story (<code>src/story/</code>)</h3>
+<p>An ordered list of scenes (a picture, a PDF page or a text card) that comes out as a <strong>video</strong> (made with the browser engine's own encoder, H.264 or VP9), a <strong>scrolling story</strong> (one web page, no scripts) or a printable <strong>photo book</strong>.</p>
+<h3 id="4-13-workflows-and-the-terminal-src-workflow-src-terminal">4.13 Workflows and the Terminal (<code>src/workflow/</code>, <code>src/terminal/</code>)</h3>
+<ul><li><strong>Workflow Studio</strong> chains tools (&quot;merge, then compress, then add a password&quot;) and runs them on many files. In the Windows app a watched folder can run a workflow on every new file.</li><li>The <strong>Terminal</strong> (Ctrl+<code>) is a small shell: pipes, variables, grep, sed, awk, and every tool as a command with its settings as flags. </code>pdfbrick.exe run TOOL in.pdf<code> runs a tool with no window (</code>src-tauri/src/cli.rs`).</li></ul>
+<h3 id="4-14-reading-and-study-src-reader">4.14 Reading and study (<code>src/reader/</code>)</h3>
+<p>A reading view with aids (a ruler, focus), a library that remembers where each book stopped, study cards with spaced review (the SM-2 method) and collected passages for a Research Board. All kept on this device only.</p>
+<h3 id="4-15-search-src-search">4.15 Search (<code>src/search/</code>)</h3>
+<p>One box finds tools, open files, recent files and lessons as you type, and searches the text of every open file. In the Windows app, <strong>Search your folders</strong> (Ctrl+Shift+F) builds a local index of folders you add.</p>
+<h3 id="4-16-languages-src-i18n">4.16 Languages (<code>src/i18n/</code>)</h3>
+<p>Text is looked up by its English wording, so nothing ever shows blank. PDFBrick speaks English, French, Spanish, Arabic (right to left everywhere, Sheets included), Bengali and Simplified Chinese.</p>
+<h2 id="5-safety-nets">5. Safety nets</h2>
+<div class="tablewrap"><table><thead><tr><th>Net</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Revisions</strong></td><td>Every change is a new revision; Undo steps back; a failed change is never kept.</td></tr><tr><td><strong>Crash copies</strong> (<code>src/core/recovery.ts</code>)</td><td>Unsaved work is copied to storage on this device a few seconds after each change, cleared on save or close, and offered back as Restore if the app closed unexpectedly.</td></tr><tr><td><strong>Safe saving</strong></td><td>A save cut short never damages the file.</td></tr><tr><td><strong>Workers and time limits</strong></td><td>File readers run apart from the window and are stopped if they loop.</td></tr><tr><td><strong>Size checks</strong></td><td>Archives and projects are measured before unpacking.</td></tr><tr><td><strong>Tests</strong></td><td>Unit, round-trip and damaged-file tests (<code>npm test</code>).</td></tr></tbody></table></div>
+<h2 id="6-what-leaves-your-device-and-what-never-does">6. What leaves your device (and what never does)</h2>
+<div class="tablewrap"><table><thead><tr><th></th><th>Windows app</th><th>PDFBrick Web</th></tr></thead><tbody><tr><td>Your files</td><td>Never</td><td>Never</td></tr><tr><td>Account, analytics, telemetry</td><td>None</td><td>None (no cookies either)</td></tr><tr><td>Update checks</td><td>None</td><td>The browser fetches the newest app when you are online</td></tr><tr><td>OCR language data</td><td>Built in</td><td>Fetched once per language from pdfbrick.com</td></tr><tr><td>Links you click</td><td>Open in your browser</td><td>Normal links</td></tr></tbody></table></div>
+<p>The Windows app's window is locked down: its content rules allow no outside address, and it has no network or shell permission (<code>src-tauri/capabilities/default.json</code>). Files come in only through the open window, drag and drop or the right-click menu.</p>
+<h2 id="7-pdfbrick-web-offline-and-on-phones">7. PDFBrick Web, offline and on phones</h2>
+<ul><li><strong>Offline</strong>: a service worker keeps every file of the build on the device after the first visit; the page is refreshed when online, so updates arrive. Save it as an app from the browser to open it like any other.</li><li><strong>Tool pages</strong> (<code>src/app/solo.ts</code>): a simple page per tool (choose a file, run, Done, Download) with the app hidden.</li><li><strong>Phones</strong> (<code>src/mobile/</code>): their own screens, not the PC window made smaller: a home screen, a viewer with Sign, Mark, Pages, Tools and Save along the bottom, and Write, Sheets, Slides and Draw with phone toolbars.</li></ul>
+<h2 id="8-honest-limits">8. Honest limits</h2>
+<ul><li>Word and web pages to PDF need the Windows app (they use Office or LibreOffice on the PC).</li><li>PDF to Word rebuilds the text; complex layouts can come out different from the original.</li><li>OCR reads clean, straight scans best; handwriting and very small print may come out wrong.</li><li>A drawn signature is a picture. For a signature that proves who signed, use a certificate.</li><li>The Windows installer is not code-signed yet, so Windows may warn that the publisher is unknown.</li></ul>
+<h2 id="9-build-and-release">9. Build and release</h2>
+<pre><code>npm install
+npm run dev          # the app in a browser, for development
+npm test             # the tests
+npm run tauri build  # the Windows app (Tauri 2 on WebView2)</code></pre>
+<p>Work goes to a <code>dev-&lt;version&gt;</code> branch; each push makes a tester build. A release sets the version, adds release notes, merges to <code>main</code> and is published on GitHub with the installer and its SHA-256 checksum. The website and PDFBrick Web are published from <code>site/</code> on every push to <code>main</code>.</p>
+</div>
+</div></main>
+<footer class="foot"><div class="wrap"><nav aria-label="More">
+<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
+</nav><p>Read. Create. Understand. Automate. Publish. Free and open source.</p></div></footer>
+</body>
+</html>

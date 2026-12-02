@@ -1,0 +1,36 @@
+{
+  "name": "PDFBrick",
+  "released_version": "0.8.0",
+  "release_status": "tester pre-release",
+  "reviewed": "2026-12-02",
+  "release_url": "https://github.com/adeeb111/PDFBrick/releases/tag/v0.8.0",
+  "slogan": "Read. Create. Understand. Automate. Publish.",
+  "description": "Free, open-source PDF editor and office workspace for Windows and the browser: 79 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
+  "requirements": "Windows app: 64-bit Windows 10 or 11, installed for the current user without administrator rights; it uses Microsoft Edge WebView2 and installs it if missing. PDFBrick Web: a current browser on a PC, Mac, phone or tablet.",
+  "languages": ["English", "French", "Spanish", "Arabic", "Bengali", "Simplified Chinese"],
+  "license": "Apache-2.0",
+  "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+  "features": [
+    {"text": "79 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.", "url": "https://pdfbrick.com/tools/"},
+    {"text": "Write, Sheets and Slides: documents, spreadsheets with formulas and charts, and presentations, saved as PDF, Word, Excel or PowerPoint.", "url": "https://pdfbrick.com/how-to-use.html#make"},
+    {"text": "Draw: diagrams, network maps and sketches, on their own or on a PDF.", "url": "https://pdfbrick.com/how-to-use.html#draw"},
+    {"text": "Scan paper with a phone camera into a clean PDF.", "url": "https://pdfbrick.com/tools/"},
+    {"text": "PDFBrick Web works in the browser and keeps working offline after the first visit; it can be saved as an app on a phone, Mac or PC.", "url": "https://pdfbrick.com/app/"},
+    {"text": "Learn how each everyday tool works: the method, the numbers it uses and links to its code.", "url": "https://pdfbrick.com/theory-of-everything.html"}
+  ],
+  "limitations": [
+    "This is a tester pre-release. The Windows installer is not code-signed yet, so Windows may warn that the publisher is unknown.",
+    "Word and web page to PDF (Office to PDF, HTML to PDF) need the Windows app; the browser version cannot run them.",
+    "In PDFBrick Web, reading text from scans (OCR) needs the internet once per language, to fetch that language's data; the Windows app has it built in.",
+    "The desktop app is for Windows only. On a Mac, Linux or a phone, use PDFBrick Web.",
+    "No independent security audit or measured performance comparison is claimed here."
+  ],
+  "privacy": "Files are opened and changed on your own device. The Windows app makes no network calls of its own: no account, upload, telemetry or update check. PDFBrick Web loads once from pdfbrick.com and then works offline; files you open in it are not uploaded. The website has no ads, cookies or analytics.",
+  "sources": [
+    "https://pdfbrick.com/",
+    "https://pdfbrick.com/privacy.html",
+    "https://github.com/adeeb111/PDFBrick/blob/v0.8.0/README.md",
+    "https://github.com/adeeb111/PDFBrick/blob/v0.8.0/RELEASE-NOTES-0.8.0.md",
+    "https://github.com/adeeb111/PDFBrick/blob/v0.8.0/src/tools/registry.ts"
+  ]
+}

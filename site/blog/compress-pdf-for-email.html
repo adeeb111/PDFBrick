@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to make a PDF small enough to email | PDFBrick</title>
+<meta name="description" content="Why PDFs get big, how to shrink one without uploading it, and what to do when it is still too large.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://pdfbrick.com/blog/compress-pdf-for-email.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PDFBrick">
+<meta property="og:url" content="https://pdfbrick.com/blog/compress-pdf-for-email.html">
+<meta property="og:title" content="How to make a PDF small enough to email">
+<meta property="og:description" content="Why PDFs get big, how to shrink one without uploading it, and what to do when it is still too large.">
+<meta property="og:image" content="https://pdfbrick.com/assets/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/page.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PDFBrick","item":"https://pdfbrick.com/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://pdfbrick.com/blog/"},{"@type":"ListItem","position":3,"name":"How to make a PDF small enough to email","item":"https://pdfbrick.com/blog/compress-pdf-for-email.html"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"How to make a PDF small enough to email","description":"Why PDFs get big, how to shrink one without uploading it, and what to do when it is still too large.","url":"https://pdfbrick.com/blog/compress-pdf-for-email.html","mainEntityOfPage":"https://pdfbrick.com/blog/compress-pdf-for-email.html","datePublished":"2026-12-02","dateModified":"2026-12-02","inLanguage":"en","image":"https://pdfbrick.com/assets/og.png","author":{"@type":"Person","name":"Adeeb Khan"},"publisher":{"@type":"Organization","name":"PDFBrick","url":"https://pdfbrick.com/","logo":"https://pdfbrick.com/assets/icon-512.png"}}</script>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
+<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/" aria-current="page">Blog</a><a href="/how-to-use.html">How to use</a><a href="/get">Windows app</a></nav>
+<button class="themeflip" type="button" data-theme-flip aria-label="Light or dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div></header>
+<main><div class="wrap">
+<p class="crumbs"><a href="/">PDFBrick</a> / <a href="/blog/">Blog</a> / <span>How to make a PDF small enough to email</span></p>
+<article>
+<h1>How to make a PDF small enough to email</h1>
+<p class="dek">Most mail services stop at about 20–25 MB. Here is how to get under that, on your own computer.</p>
+<ul class="meta"><li>4 min read</li><li>Reviewed <time datetime="2026-12-02">2 December 2026</time></li><li>PDFBrick 0.8.0</li></ul>
+<h2 id="the-short-answer">The short answer</h2>
+<p>Open the PDF in <strong>Compress PDF</strong>, keep <strong>Recommended</strong>, and save. Scans and photo-heavy files usually shrink a lot. A file of plain text barely changes, because there is little to remove.</p>
+<h2 id="why-pdfs-get-big">Why PDFs get big</h2>
+<figure class="visual"><svg viewBox="0 0 600 150" role="img" aria-label="Pictures make up most of a large PDF; text and fonts are small">
+<rect x="10" y="40" width="460" height="44" rx="8" fill="currentColor" opacity=".85"/><rect x="474" y="40" width="70" height="44" rx="8" fill="currentColor" opacity=".45"/><rect x="548" y="40" width="42" height="44" rx="8" fill="currentColor" opacity=".2"/>
+<text x="20" y="68" font-size="16" fill="var(--paper)">Pictures and scans</text><text x="474" y="110" font-size="14" fill="currentColor">Fonts</text><text x="548" y="130" font-size="14" fill="currentColor">Text</text>
+</svg><figcaption>In a typical scanned or photo-heavy PDF, nearly all the size is pictures.</figcaption></figure>
+<p>Text is tiny. Fonts are small. <strong>Pictures</strong> are what make a PDF heavy: scans at high resolution, phone photos, slides with large images. So the way to shrink a PDF is to make its pictures smaller, and leave the rest alone.</p>
+<h2 id="steps">Steps</h2>
+<ol><li>Open your PDF in PDFBrick (the Windows app or PDFBrick Web).</li><li>Choose <strong>Compress PDF</strong>.</li><li>Pick a level: <strong>Light</strong> (best quality), <strong>Recommended</strong>, or <strong>Strong</strong> (smallest).</li><li>Save the new file and check its size.</li></ol>
+<h2 id="what-happens-to-your-file">What happens to your file</h2>
+<ul><li>Pictures larger than 200 × 200 dots are scaled down: the longest side becomes 4000 (Light), 2200 (Recommended) or 1300 (Strong) dots.</li><li>Each is saved again as JPEG at 85%, 72% or 55% quality.</li><li>A new picture is kept only if it is at least 10% smaller.</li><li>Text, fonts and drawings stay exactly as they were. Colours in CMYK pictures are not touched.</li></ul>
+<p>All of this happens on your device. The file is not uploaded.</p>
+<h2 id="still-too-big">Still too big?</h2>
+<ul><li><strong>Split PDF</strong> makes two or three files you can send in separate emails.</li><li><strong>Remove pages</strong> drops pages the reader does not need.</li><li>Or share a link from your own cloud storage instead of attaching the file.</li></ul>
+<section class="sources"><h2>Sources</h2><ul>
+<li><a href="https://www.w3.org/Graphics/JPEG/itu-t81.pdf">ITU-T T.81, the JPEG standard</a></li>
+<li><a href="https://github.com/adeeb111/PDFBrick/blob/main/src/tools/optimize/compress.ts">PDFBrick's Compress code</a></li>
+</ul></section>
+<h2>The tools in this guide</h2><ul class="grid"><li><a class="card" href="/tools/compress-pdf.html"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg></span><span><b>Compress PDF</b><span>Make the file smaller, to fit an email or an upload limit.</span></span></a></li><li><a class="card" href="/tools/split-pdf.html"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4z"/></svg></span><span><b>Split PDF</b><span>Cut one PDF into several smaller files.</span></span></a></li><li><a class="card" href="/tools/delete-pdf-pages.html"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></span><span><b>Remove pages</b><span>Delete the pages you pick.</span></span></a></li></ul>
+<section class="end"><h2>Try it on your own file.</h2><p>PDFBrick is free and open source. Your file stays on your device.</p><div class="cta"><a class="btn primary" href="/app/#tool=compress">Open PDFBrick Web</a><a class="btn plain" href="/get">Windows app</a></div></section>
+</article>
+</div></main>
+<footer class="foot"><div class="wrap"><nav aria-label="More">
+<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
+</nav><p>Read. Create. Understand. Automate. Publish. Free and open source.</p></div></footer>
+</body>
+</html>
