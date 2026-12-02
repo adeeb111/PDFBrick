@@ -35,9 +35,14 @@ export async function applyPageNumbers(bytes: Uint8Array, v: Record<string, unkn
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       pages ??= doc.getPageIndices();
       const st = new Stamper(doc), size = Number(v.size);
+      // {total} is the number the document's last page would have, the numbering carried on to the end: numbering pages
+      // 2 to 5 of 10 from 2 says "of 10", not "of 5"; numbering pages 2 to 10 from 1 (a cover left out) says "of 9"
+      const after = pages.length ? doc.getPageCount() - 1 - Math.max(...pages) : 0;
+      const total = String(Number(v.start) + pages.length - 1 + Math.max(0, after));
       for (const [k, i] of pages.entries()) {
         const page = doc.getPage(i), { w, h } = Stamper.size(page);
-        const s = fmt.replace(/\{n\}/g, String(Number(v.start) + k)).replace(/\{total\}/g, String(pages.length + Number(v.start) - 1));
+        const s = fmt.replace(/\{n\}/g, String(Number(v.start) + k)).replace(/\{total\}/g, total);
+
         await st.draw(page, [{ s, size, color: String(v.color), ...place(String(v.pos), w, h, Number(v.margin), size) }]);
       }
       await st.finish();

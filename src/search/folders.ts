@@ -9,12 +9,18 @@ interface Entry { path: string; name: string; folder: string; modified: number; 
 interface Found { path: string; size: number; modified: number }
 
 const DB = 'pdfbrick-index', STORE = 'files', META = 'pdfbrick.index.updated';
+// One connection, opened when first needed and kept: reading a folder of many changed files wrote each through a newly
+// opened database. It is closed when the index is forgotten (an open one would hold the delete back) or when another
+// window upgrades the database.
+let conn: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
+  conn ??= new Promise<IDBDatabase>((res, rej) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'path' });
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); conn = null; }; d.onclose = () => { conn = null; }; res(d); };
+    r.onerror = () => { conn = null; rej(r.error); };
   });
+  return conn;
 }
 // the index is read from storage once and kept while the window is open; adding or dropping a file updates both, so a
 // search does not read the whole index again on every key pressed
@@ -27,6 +33,8 @@ async function all(): Promise<Entry[]> {
 export async function forgetIndex() {
   cache = null;
   try { localStorage.removeItem(META); } catch { /* not kept */ }
+  const open = conn; conn = null;
+  if (open) try { (await open).close(); } catch { /* it never opened */ }
   await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); });
 }
 async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
@@ -82,20 +90,40 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
 }
 
 async function find(q: string, regex: boolean, matchCase: boolean) {
+  return findIn(await all(), q, regex, matchCase);
+}
+
+/** Places counted beyond the ones shown stop at this many: past it the count says "over". */
+export const MORE_CAP = 1000;
+
+/** The search itself, over the index in memory. The pattern is made once per search, not once per page of every file;
+ *  each page's matches are counted one by one, not gathered into a list, and once the count of places not shown passes
+ *  MORE_CAP, pages are searched only for a first place to show. */
+export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q: string, regex: boolean, matchCase: boolean) {
   let re: RegExp;
   try { re = regex ? new RegExp(q, matchCase ? 'g' : 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi'); }
   catch { throw new Error('That pattern is not valid.'); }
-  const out: { e: Entry; hits: { u: Unit; at: number; len: number }[] }[] = [];
+  /** The first non-empty match at or after `from`, or null. */
+  const next = (text: string, from: number) => {
+    re.lastIndex = from;
+    for (let m = re.exec(text); m; m = re.exec(text)) { if (m[0]) return m; re.lastIndex = m.index + 1; }
+    return null;
+  };
+  const out: { e: E; hits: { u: Unit; at: number; len: number }[] }[] = [];
   let total = 0, more = 0, stopped = false;
-  for (const e of await all()) {
+  for (const e of entries) {
     const hits: { u: Unit; at: number; len: number }[] = [];
     // up to 5 places per file are shown; the rest are counted (several on one page count as more)
-    for (const u of e.units) { re.lastIndex = 0; const ms = [...u.text.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))].filter(m => m[0]); if (!ms.length) continue; if (hits.length < 5) hits.push({ u, at: ms[0].index ?? 0, len: ms[0][0].length }); more += ms.length - (hits.at(-1)?.u === u ? 1 : 0); }
-    re.lastIndex = 0;
-    if (re.test(e.name)) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: 0, len: 0 });
+    for (const u of e.units) {
+      const first = next(u.text, 0);
+      if (!first) continue;
+      if (hits.length < 5) hits.push({ u, at: first.index, len: first[0].length }); else more++;
+      while (more <= MORE_CAP && next(u.text, re.lastIndex)) more++;
+    }
+    if (next(e.name, 0)) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: 0, len: 0 });
     if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) { stopped = true; break; } }
   }
-  return Object.assign(out, { more, stopped });
+  return Object.assign(out, { more: Math.min(more, MORE_CAP + 1), stopped });
 }
 
 const snippet = (t: string, at: number, len: number) => {
@@ -157,7 +185,8 @@ export async function openFolderSearch() {
     try {
       const res = await find(q.value, p.querySelector<HTMLInputElement>('[data-o="regex"]')!.checked, p.querySelector<HTMLInputElement>('[data-o="case"]')!.checked);
       // what is not shown is said: more places in the files listed, or the search stopping at 400
-      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}${res.more ? `; ${res.more} more place${res.more === 1 ? '' : 's'} in them not shown (open a file to see all)` : ''}${res.stopped ? '; stopped at 400 places, so some files are not listed: search for something narrower' : ''}` : 'Not found in the indexed folders.');
+      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}${res.more ? `; ${res.more > MORE_CAP ? `over ${MORE_CAP.toLocaleString()}` : res.more} more place
+${res.more === 1 ? '' : 's'} in them not shown (open a file to see all)` : ''}${res.stopped ? '; stopped at 400 places, so some files are not listed: search for something narrower' : ''}` : 'Not found in the indexed folders.');
       box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(e.path)}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(h.u.where)}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
     } catch (err) { status((err as Error).message); }
   };

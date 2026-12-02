@@ -292,9 +292,13 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const svgOf = (ch: Chart) => chartSvg(ch.type, chartData(chartCells(ch), chartNum), ch.title, ch.w, ch.h);
   function drawCharts() {
     const list = sheet().charts ?? [];
-    const svgs = list.map(svgOf), sig = JSON.stringify([list, svgs.map(x => x.length)]) + svgs.join('');
+    // the charts and the cells they show decide what is drawn, so they are compared first, and the pictures are made
+    // again only when one of them changed: making every chart's picture on each draw cost more than the check saved
+    const cells = list.map(chartCells), sig = JSON.stringify([list, cells]);
     if (sig === chartSig) return;
     chartSig = sig;
+    const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h));
+
     chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${ch.id}" style="left:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
       <div class="chartbar" role="toolbar" aria-label="Chart">${(['bar', 'line', 'pie'] as const).map(t => `<button class="rb press" data-ct="${t}" aria-pressed="${ch.type === t}">${t === 'bar' ? 'Bar' : t === 'line' ? 'Line' : 'Pie'}</button>`).join('')}
         <button class="rb press" data-ct="title" title="Chart title">Title</button><button class="rb press" data-ct="brick" title="Save as a brick to use in documents and slides">Brick</button><button class="rb press" data-ct="del" title="Delete chart" aria-label="Delete chart">×</button></div></div>`).join('');

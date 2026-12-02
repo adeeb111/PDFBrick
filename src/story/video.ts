@@ -56,11 +56,14 @@ export async function makeVideo(story: Story, progress: (f: number) => void, can
   const starts: number[] = []; let acc = 0;
   for (const s of scenes) { starts.push(acc); acc += s.seconds; }
   const frames = Math.round(acc * FPS);
+  // the scene shown moves on as time does: it is the first whose span holds the time, and the last once time is past all
+  let i = 0;
   for (let f = 0; f < frames; f++) {
     if (cancelled()) { drop(Infinity); enc.close(); throw new Error('cancelled'); }
     if (failed) throw failed;
     const time = f / FPS;
-    let i = starts.findIndex((st, k) => time >= st && time < st + scenes[k].seconds); if (i < 0) i = scenes.length - 1;
+    while (i < scenes.length - 1 && time >= starts[i] + scenes[i].seconds) i++;
+
     const local = time - starts[i];
     drop(i);
     drawScene(g, scenes[i], W, H, story.theme, local / scenes[i].seconds, await pic(i));

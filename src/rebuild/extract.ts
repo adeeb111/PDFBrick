@@ -94,8 +94,21 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
       const xs: number[] = [];
       for (const l of group) for (const c of cells(l)) { if (!xs.some(x => Math.abs(x - c.x) < 8)) xs.push(c.x); }
       // a column filled in only some rows (notes) is still a column; left to right, as the cells are placed by it
+      const all = group.flatMap(l => cells(l)), at = (x: number) => all.filter(c => Math.abs(c.x - x) < 8);
       const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.25)).sort((a, b) => a - b);
+      // a column filled in only a few rows is a column too when its cells sit in the space between the others, clear
+      // of every cell of theirs; a start that falls inside another column (a right-aligned number, a long cell) is not
       if (cols.length >= 2) {
+        const taken = cols.flatMap(at).map(c => [c.x, c.x2]);
+        for (const x of xs.filter(x => !cols.includes(x)).sort((a, b) => a - b)) {
+          const mine = at(x);
+          if (mine.some(c => taken.some(([a, b]) => c.x < b && c.x2 > a))) continue;
+          cols.push(x); taken.push(...mine.map(c => [c.x, c.x2]));
+        }
+        cols.sort((a, b) => a - b);
+      }
+      if (cols.length >= 2) {
+
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
         const edge = (q: number) => cols[q + 1] ?? Infinity;
         const rows = group.map(l => { const r = cols.map(() => ''); for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } return r; });
@@ -111,7 +124,7 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
   return { tables, used };
 }
 
-function toParas(lines: Line[], pageW: number, body: number): Para[] {
+export function toParas(lines: Line[], pageW: number, body: number): Para[] {
   const paras: Para[] = [];
   let cur: { lines: Line[] } | null = null;
   const flush = () => {
@@ -129,7 +142,7 @@ function toParas(lines: Line[], pageW: number, body: number): Para[] {
     const right = !centred && ls.length > 1 && ls.every(l => Math.abs(l.x2 - x2) < 3) && ls.some(l => Math.abs(l.x - x) > 10);
     const text = spans.map(s => s.text).join('');
     paras.push({ kind: 'para', rank: ls[0].rank, x, y: ls[0].y, w: x2 - x, h: ls[ls.length - 1].y + ls[ls.length - 1].h - ls[0].y, spans, size, align: centred ? 'center' : right ? 'right' : 'left',
-      heading: size >= body * 1.7 ? 1 : size >= body * 1.3 ? 2 : size >= body * 1.12 && spans.every(s => s.bold) && text.length < 120 ? 3 : 0, list: /^\s*([•◦▪●○■\-–*]|\d+[.)]|[a-z][.)](?!\s*[a-z]\.))\s/.test(text) });   /* "e. g." and "i. e." are not list letters */
+      heading: size >= body * 1.7 ? 1 : size >= body * 1.3 ? 2 : size >= body * 1.12 && spans.every(s => s.bold) && text.length < 120 ? 3 : 0, list: /^\s*([•◦▪●○■\-–*]|\d+[.)]|[a-z]\))\s/.test(text) });
     void mids;
     cur = null;
   };
@@ -142,8 +155,19 @@ function toParas(lines: Line[], pageW: number, body: number): Para[] {
     else { flush(); cur = { lines: [l] }; }
   }
   flush();
+  // "a. " starts a list item only next to "b. " (or "b. " after "a. "): a paragraph whose first line happens to begin
+  // with a word and a full stop ("a. new approach…") is not one
+  const letter = paras.map(p => letterItem(p.spans.map(s => s.text).join('')));
+  paras.forEach((p, k) => { const me = letter[k]; if (me !== null && (letter[k - 1] === me - 1 || letter[k + 1] === me + 1)) p.list = true; });
   return paras;
 }
+
+/** The letter of a lettered item ("a. " is 0, "b. " is 1), or null. "e. g." and "i. e." are not list letters. */
+function letterItem(text: string): number | null {
+  const m = /^\s*([a-z])\.(?!\s*[a-z]\.)\s/.exec(text);
+  return m ? m[1].charCodeAt(0) - 97 : null;
+}
+
 
 export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: boolean; pageImages: boolean; dpi?: number }, progress?: (i: number, n: number) => void): Promise<RDoc> {
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });

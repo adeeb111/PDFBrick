@@ -9,6 +9,22 @@ export interface Finding { level: Level; title: string; detail: string }
 export interface Section { id: string; title: string; findings: Finding[]; rows?: string[][]; columns?: string[] }
 
 const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
+
+/** The JavaScript actions in a file, each counted once: every action dictionary with /S /JavaScript or a /JS entry,
+ *  whether it is an object of its own or written inside another (a link's action, an "additional actions" entry, the
+ *  document-level scripts in the name tree). */
+export function countScripts(doc: PDFDocument): number {
+  const seen = new Set<PDFDict>(), scripts = new Set<PDFDict>();
+  const visit = (o: unknown) => {
+    if (o instanceof PDFArray) { for (let i = 0; i < o.size(); i++) visit(o.get(i)); return; }
+    if (!(o instanceof PDFDict) || seen.has(o)) return;
+    seen.add(o);
+    if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) scripts.add(o);
+    for (const [, v] of o.entries()) visit(v);
+  };
+  for (const [, o] of doc.context.enumerateIndirectObjects()) visit(o);
+  return scripts.size;
+}
 const fmtDate = (d?: Date) => (d ? d.toLocaleString() : 'not recorded');
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -56,7 +72,6 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   for (const [, o] of ctx.enumerateIndirectObjects()) {
     if (!(o instanceof PDFDict)) continue;
     const s = o.get(PDFName.of('S'))?.toString();
-    if (s === '/JavaScript' || o.get(PDFName.of('JS'))) js++;
     if (s === '/Launch') launch++;
     if (s === '/URI') uri++;
     if (s === '/SubmitForm') submit++;
@@ -64,8 +79,12 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   }
   const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
   if (acro instanceof PDFDict && acro.get(PDFName.of('XFA'))) xfa = true;
-  const docJs = await r.withDoc(bytes, async (e, d) => e.getDocumentJavaScriptActions(d).toPromise()).catch(() => []);
-  act.push({ level: js || docJs.length ? 'warn' : 'ok', title: js || docJs.length ? `JavaScript: ${Math.max(js, docJs.length)} script${Math.max(js, docJs.length) === 1 ? '' : 's'}` : 'No JavaScript', detail: js || docJs.length ? 'Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
+  // each script counted once, from the file's own objects; the reader's list of document scripts counts only when
+  // those objects could not be read for them (the two lists overlap, so they are not added or compared)
+  js = countScripts(doc);
+  if (!js) js = (await r.withDoc(bytes, async (e, d) => e.getDocumentJavaScriptActions(d).toPromise()).catch(() => [])).length;
+  act.push({ level: js ? 'warn' : 'ok', title: js ? `JavaScript: ${js} script${js === 1 ? '' : 's'}` : 'No JavaScript', detail: js ? 'Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
+
   if (openAction || aa) act.push({ level: 'note', title: 'Does something when opened', detail: 'The file asks the reader to jump somewhere or run an action as it opens.' });
   if (launch) act.push({ level: 'warn', title: `${launch} action${launch === 1 ? '' : 's'} that open files or programs`, detail: 'A click could try to start a program. Treat this file with care.' });
   if (submit) act.push({ level: 'note', title: `${submit} form submit action${submit === 1 ? '' : 's'}`, detail: 'Form data can be sent to a web address when you press a button.' });
