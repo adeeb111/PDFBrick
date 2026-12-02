@@ -42,7 +42,7 @@ const kb = (s: string | Uint8Array) => `${((typeof s === 'string' ? s.length : s
 
 describe('Format readers stay fast and light on big files', () => {
   it('CSV: 200,000 rows', async () => {
-    const csv = Array.from({ length: 200_000 }, (_, i) => `${i},router-${i % 500},${(i * 1.7).toFixed(2)},"Kanata, ON",${i % 3 ? 'up' : 'down'}`).join('\n');
+    const csv = Array.from({ length: 200_000 }, (_, i) => `${i},router-${i % 500},${(i * 1.7).toFixed(2)},"Ottawa, ON",${i % 3 ? 'up' : 'down'}`).join('\n');
     await measure('CSV parse', `${kb(csv)}, 200k rows`, 4000, 400, () => parseDelimited(csv, ','));
   });
   it('Excel: 100,000 cells written and read back', async () => {

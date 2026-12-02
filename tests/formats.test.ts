@@ -8,9 +8,9 @@ import { mapClip } from '../src/formats/map';
 // every sample below is made up
 describe('files from other kinds of work', () => {
   it('calendars: events sorted, all-day and zones said as written', () => {
-    const r = P.icsRows('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Toronto:20261130T090000\r\nDTEND;TZID=America/Toronto:20261130T093000\r\nSUMMARY:Change window\\, PE1\r\nLOCATION:Kanata\r\nORGANIZER;CN=Ops:mailto:ops@example.org\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261128\r\nSUMMARY:Lab day\r\nDESCRIPTION:Bring the\r\n  console cable\r\nEND:VEVENT\r\nEND:VCALENDAR');
+    const r = P.icsRows('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Toronto:20261130T090000\r\nDTEND;TZID=America/Toronto:20261130T093000\r\nSUMMARY:Change window\\, PE1\r\nLOCATION:Ottawa\r\nORGANIZER;CN=Ops:mailto:ops@example.org\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261128\r\nSUMMARY:Lab day\r\nDESCRIPTION:Bring the\r\n  console cable\r\nEND:VEVENT\r\nEND:VCALENDAR');
     expect(r[1]).toEqual(['2026-11-28', '', 'Lab day', '', '', '', 'Bring the console cable']);
-    expect(r[2]).toEqual(['2026-11-30 09:00 America/Toronto', '2026-11-30 09:30 America/Toronto', 'Change window, PE1', 'Kanata', 'Ops', 'repeats', '']);
+    expect(r[2]).toEqual(['2026-11-30 09:00 America/Toronto', '2026-11-30 09:30 America/Toronto', 'Change window, PE1', 'Ottawa', 'Ops', 'repeats', '']);
   });
   it('contacts: name, phones with their kind, emails', () => {
     const r = P.vcfRows('BEGIN:VCARD\nVERSION:3.0\nN:Rahman;Sara;;;\nTEL;TYPE=CELL:+1 613 555 0100\nTEL;TYPE=WORK:+1 613 555 0101\nEMAIL:sara@example.org\nORG:Example Ltd;Lab\nEND:VCARD');

@@ -108,7 +108,7 @@ describe('Parquet', () => {
       expect(p.total).toBe(4);
       expect(p.rows[0]).toEqual(['router', 'cpu', 'up', 'seen']);
       expect(p.rows[1]).toEqual(['PE1', '12.5', 'true', '2026-11-01']);
-      expect(p.rows[4][0]).toBe('SAR-A');
+      expect(p.rows[4][0]).toBe('CE-A');
     }
     await expect(readParquet(new Uint8Array(40))).rejects.toThrow(/not a Parquet/);
   });

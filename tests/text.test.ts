@@ -89,7 +89,7 @@ describe('Mixed scripts on one line', () => {
   it('splits where the script changes, keeping spaces and punctuation with the run before', async () => {
     const { scriptRuns } = await import('../src/text/embed');
     expect(scriptRuns('Reason: অনুমোদিত')).toEqual([[0, 'Reason: '], [8, 'অনুমোদিত']]);
-    expect(scriptRuns('সাইট ১২ — Kanata')).toEqual([[0, 'সাইট ১২ — '], [10, 'Kanata']]);
+    expect(scriptRuns('সাইট ১২ — Ottawa')).toEqual([[0, 'সাইট ১২ — '], [10, 'Ottawa']]);
     expect(scriptRuns('plain')).toEqual([[0, 'plain']]);
   });
 });
