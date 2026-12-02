@@ -25,7 +25,7 @@ fn main() {
         // A second launch (right-click on more files, "Open with") hands its files to the
         // window that is already open, then exits. A command-line run stays on its own.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            use tauri::{Emitter, Manager};
+            use tauri::Manager;
             // a second launch from a console names files from its own folder, not this one's: made full paths here
             let files: Vec<String> = files::file_args(argv.into_iter().skip(1))
                 .into_iter()
@@ -33,7 +33,8 @@ fn main() {
                 .collect();
             files::grant_args(app, &files);
             if !files.is_empty() {
-                let _ = app.emit("open-args", files);
+                // kept until the page listens, if it does not yet (a second launch during start-up)
+                files::hand_over(app, files);
             }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -48,7 +49,7 @@ fn main() {
         // page draws: the app shows "Opening …" instead of flashing the start screen first.
         .setup(move |app| {
             if let Some(job) = job { return cli::setup(app, job); }
-            let started = files::startup_paths();
+            let started = files::startup_args();
             files::grant_args(app.handle(), &started);
             let names: Vec<String> = started
                 .into_iter()

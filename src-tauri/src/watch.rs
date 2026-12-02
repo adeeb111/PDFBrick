@@ -135,7 +135,8 @@ pub async fn read_watch_file(app: AppHandle, path: String, name: String, sub: Op
 pub async fn write_watch_file(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let h = |k: &str| -> Result<String, String> { urlencoding_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
     let dir = folder(&app, &h("x-folder")?)?;
-    let want = h("x-name")?;
+    // a Windows device name (CON.pdf, nul.pdf) would swallow the result: it gets "_" instead (CON_.pdf)
+    let want = crate::files::safe_name(plain(&h("x-name")?)?);
     let bytes = crate::files::body_bytes(&request)?;
     let (stem, ext) = match plain(&want)?.rsplit_once('.') { Some((s, e)) => (s.to_string(), format!(".{e}")), None => (want.clone(), String::new()) };
     for n in 1..1000 {
@@ -191,6 +192,9 @@ mod tests {
         for bad in ["", "..", "../x.pdf", "a/b.pdf", "a\\b.pdf", "C:x", ".hidden"] { assert!(plain(bad).is_err(), "{bad}"); }
         assert!(plain("Site survey (2).pdf").is_ok());
         assert_eq!(urlencoding_decode("R%C3%A9sum%C3%A9.pdf").unwrap(), "Résumé.pdf");
+        // device names are written under a safe name, never lost
+        assert_eq!(crate::files::safe_name(plain("nul.pdf").unwrap()), "nul_.pdf");
+        assert!(plain(&crate::files::safe_name("...")).is_err());
     }
 
     #[test]
