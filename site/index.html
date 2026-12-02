@@ -256,7 +256,8 @@ section.donate { padding: 8px 0 72px; }
 .wall ul.plain .brick .go { color: #fff; }
 @media (max-width: 640px) {
   .hero-tools { padding-top: 32px; }
-  .toolbar-row .open-app, .toolbar-row .getit { flex: 1 1 100%; }
+  /* the button sits in .getit, a column: a 100% basis there is its height and squeezed it to 26px */
+  .toolbar-row .getit { flex: 1 1 100%; }
   /* the groups in one row that scrolls sideways, so the tools start sooner */
   .hero-tools .groups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -24px; padding-inline: 24px; scroll-padding-inline: 24px; }
   .hero-tools .groups::-webkit-scrollbar { display: none; }

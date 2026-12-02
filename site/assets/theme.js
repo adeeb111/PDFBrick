@@ -6,7 +6,7 @@
   var paint = function (t) {
     root.dataset.theme = t;
     // the phone browser's own bar takes the page's colour
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#15171B' : '#FFFFFF');
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#0E0E10' : '#FFFFFF');
   };
   paint(get());
   document.addEventListener('DOMContentLoaded', function () { paint(root.dataset.theme); });
