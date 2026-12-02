@@ -1,4 +1,7 @@
 {
+  "Full layout opens without {names}. Save first to keep your changes.": "El diseño completo se abre sin {names}. Guarde primero para conservar sus cambios.",
+  "Go to page": "Ir a la página",
+  "Save to keep it.": "Guárdelo para conservarlo.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "one": "{name}: {n} valor largo se compara solo por sus primeros 300 caracteres",
     "many": "{name}: {n} de valores largos se comparan solo por sus primeros 300 caracteres",

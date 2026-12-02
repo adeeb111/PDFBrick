@@ -1,4 +1,7 @@
 {
+  "Full layout opens without {names}. Save first to keep your changes.": "يُفتح التخطيط الكامل بدون {names}. احفظ أولًا للاحتفاظ بتغييراتك.",
+  "Go to page": "الانتقال إلى صفحة",
+  "Save to keep it.": "احفظه للاحتفاظ به.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "zero": "{name}: تُقارَن {n} قيمة طويلة بأول 300 حرف فقط",
     "one": "{name}: تُقارَن قيمة طويلة واحدة بأول 300 حرف فقط",

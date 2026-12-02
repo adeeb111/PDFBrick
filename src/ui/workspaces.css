@@ -570,6 +570,11 @@ body { touch-action: pan-x pan-y; }
 :root[data-touch="true"] .wribbon { height: auto; }
 :root[data-touch="true"] .wribbon .rrow { min-height: 44px; }
 :root[data-touch="true"] .viewchip, :root[data-touch="true"] .rb.combo, :root[data-touch="true"] .wribbon select { min-height: 40px; }
+/* touch (a tablet): the small links and buttons of the start screen and top bar are 40 px targets; the ? buttons keep
+   their size and get a larger invisible target round them */
+:root[data-touch="true"] :is(.brand.sitehome, .foldtools, .welcome-foot .lnk, .start-links .lnk) { min-height: 40px; }
+:root[data-touch="true"] .search input { align-self: stretch; }
+:root[data-touch="true"] .hint-q::after { content: ""; position: absolute; inset: -8px; }
 .repl { display: flex; flex-direction: column; gap: 6px; width: 260px; } .repl input:not([type]) { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); } .repl .primary { height: 32px; }
 .menu.bricks { min-width: 280px; } .brow { display: flex; align-items: center; } .brow > button[role=menuitem] { flex: 1; }
 .gcharts { position: absolute; inset-inline-start: 0; top: 0; width: 0; height: 0; }
@@ -623,6 +628,7 @@ body { touch-action: pan-x pan-y; }
   .brand .logo { width: 22px; height: 22px; }
   .filetabs { overflow-x: auto; scrollbar-width: none; }
   .filetab { max-width: 150px; }
+  .start-links { flex-wrap: wrap; justify-content: center; }
   .ribbon { overflow-x: auto; scrollbar-width: none; padding: 0 8px; }
   /* search stays: a narrower box, and its results under the pages */
   .ribbon { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 6px; overflow-x: visible; }
@@ -1733,12 +1739,17 @@ body.solo .resultcard { display: none; }
   /* the way out on a phone: a back arrow at the start of the bar, in place of the path and Close */
   .sheetapp .sbar .sback { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; }
   .sheetapp .sname { flex: 1; min-width: 0; width: auto; }
+  .sheetapp .sbar [data-c="saveas"] { padding: 0 12px; }
   .sheetapp .sbar .spacer { display: none; }
   .sheetapp .stools { position: fixed; inset-inline-start: 0; inset-inline-end: 0; bottom: 0; z-index: 61; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; overflow-x: auto; padding: 6px 6px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); scrollbar-width: none; }
   .sheetapp .stools::-webkit-scrollbar { display: none; }
   .sheetapp .stools .sgroup { flex: none; display: flex; gap: 2px; padding: 0 6px; border-inline-end: 1px solid var(--line); }
   .sheetapp .stools .sgroup:last-child { border-inline-end: 0; }
 }
+
+/* a phone in the full layout: the top bar takes a second row rather than widening the page past the screen (which
+   pushed dialogs such as What's new off its edge) */
+@media (max-width: 440px) { .titlebar { flex-wrap: wrap; height: auto; row-gap: 4px; padding-block: 4px; } .titlebar > :not(.filetabs, .spacer) { flex: none; } }
 
 /* a tablet held upright or a narrow window: the search box gives way to the buttons beside it */
 @media (min-width: 721px) and (max-width: 1100px) { .search { width: auto; flex: 1 1 160px; min-width: 140px; } }

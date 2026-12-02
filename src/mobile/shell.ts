@@ -3,7 +3,7 @@
 // actions along the bottom. Everything underneath (opening, the tools, saving) is the same code the PC app runs.
 // The deeper parts (Draw, Write, Sheets, Slides, Story, Scan) keep their own phone layouts; this layer steps aside
 // while one of them is open and comes back when it closes.
-import { state, controller, renderer, onRefresh } from '../app/state';
+import { state, controller, renderer, onRefresh, type SearchHit } from '../app/state';
 import { esc } from '../app/dom';
 import { icons } from '../ui/icons';
 import { toolIcon } from '../ui/tool-icons';
@@ -42,6 +42,7 @@ const I = {
   up: svg('<path d="m6 15 6-6 6 6"/>'), down: svg('<path d="m6 9 6 6 6-6"/>'),
   eye: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   doc: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>'),
+  find: svg('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>'),
 };
 
 /** Make something new: each opens that part's own phone layout. A function, so the names are in the language chosen
@@ -58,7 +59,7 @@ const MAKE = (): [id: string, label: string, icon: string][] => [
 const EVERYDAY = ['merge', 'split', 'compress', 'pdf-to-word', 'images-to-pdf', 'pdf-to-images', 'rotate', 'ocr', 'protect', 'unlock', 'page-numbers', 'watermark'];
 
 /** Tools in the viewer's Tools sheet: each runs on the PDF on screen and asks its questions in a sheet. */
-const ON_THIS = ['compress', 'rotate', 'ocr', 'protect', 'unlock', 'page-numbers', 'watermark', 'remove-pages', 'extract-pages', 'split', 'merge', 'pdf-to-word', 'pdf-to-images', 'remove-blank', 'reverse'];
+const ON_THIS = ['fill-form', 'compress', 'rotate', 'ocr', 'protect', 'unlock', 'page-numbers', 'watermark', 'remove-pages', 'extract-pages', 'split', 'merge', 'pdf-to-word', 'pdf-to-images', 'remove-blank', 'reverse'];
 
 let root: HTMLElement;
 let shownRev = '', lastHome = '';
@@ -105,6 +106,8 @@ function refitOnTurn() {
 
 /** The width the viewer's pages were last drawn for. */
 let drawnWidth = 0;
+/** The viewer's page sizes (PDF points), for placing a search match on its page. */
+let pageSizes: { width: number; height: number }[] = [];
 /** The viewer's page loader stops when the viewer goes, so the pages it holds can be let go. */
 const stopPages = () => { pageSeen?.disconnect(); pageSeen = null; };
 
@@ -211,9 +214,9 @@ function showViewer(id: string, atPage?: number, within = 0) {
   const keepTop = atPage != null ? -1 - atPage : root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
   root.dataset.screen = 'viewer'; root.dataset.viewing = id; shownRev = key;
   const bar = (k: string, ic: string, l: string) => `<button class="mb-act press" data-m="${k}">${ic}<span>${esc(l)}</span></button>`;
-  root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="${esc(t('Home'))}">${I.back}</button><b class="mb-name">${esc(d.name)}</b>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="${esc(t('Undo: {action}', { action: rev.label }))}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="${esc(t('Share'))}">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="${esc(t('More'))}">${I.more}</button></header>
+  root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="${esc(t('Home'))}">${I.back}</button><b class="mb-name">${esc(d.name)}</b><button class="mb-icon press" data-m="find" aria-label="${esc(t('Search'))}">${I.find}</button>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="${esc(t('Undo: {action}', { action: rev.label }))}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="${esc(t('Share'))}">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="${esc(t('More'))}">${I.more}</button></header>
     <main class="mb-pages" aria-label="${esc(t('Pages'))}">${Array.from({ length: rev.pageCount }, (_, i) => `<div class="mb-page" data-i="${i}"><img alt="${esc(t('Page {n}', { n: i + 1 }))}"></div>`).join('')}</main>
-    <span class="mb-count" aria-live="polite">1 / ${rev.pageCount}</span>
+    <button class="mb-count press" data-m="goto" aria-label="${esc(t('Go to page'))}"><span aria-live="polite" dir="ltr">1 / ${rev.pageCount}</span></button>
     <nav class="mb-bar">${bar('sign', I.sign, t('Sign'))}${bar('mark', I.mark, t('Mark'))}${bar('pages', I.pages, t('Pages'))}${bar('tools', I.tools, t('Tools'))}${bar('save', I.save, t('Save'))}</nav>`;
   void renderPages(id, rev.id, rev.bytes, keepTop, within);
 }
@@ -223,7 +226,7 @@ function showViewer(id: string, atPage?: number, within = 0) {
 async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop: number, within = 0) {
   const l = await renderer.sync(id, revId, bytes);
   const list = root.querySelector<HTMLElement>('.mb-pages'); if (!list || shownRev !== `${id}@${revId}`) return;
-  drawnWidth = list.clientWidth;
+  drawnWidth = list.clientWidth; pageSizes = l.doc.pages.map(p => p.size);
   const width = list.clientWidth - 24;
   // each page is sized before its picture arrives, so the list does not jump while it fills in
   for (const box of list.querySelectorAll<HTMLElement>('.mb-page')) {
@@ -245,7 +248,7 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
     }
   }, { root: list, rootMargin: '100% 0px' });
   list.querySelectorAll('.mb-page').forEach(b => seen.observe(b));
-  const count = root.querySelector('.mb-count')!;
+  const count = root.querySelector('.mb-count span')!;
   list.addEventListener('scroll', () => {
     const mid = list.scrollTop + list.clientHeight / 2;
     const at = [...list.querySelectorAll<HTMLElement>('.mb-page')].findIndex(b => b.offsetTop + b.offsetHeight > mid);
@@ -321,6 +324,56 @@ async function onClick(e: MouseEvent) {
   else if (m === 'pages') pagesSheet();
   else if (m === 'tools') toolsSheet();
   else if (m === 'menu') menuSheet();
+  else if (m === 'goto') await gotoPage();
+  else if (m === 'find') findSheet();
+}
+
+/** Shows page i (from 0) at the top of the viewer; a search match on it is marked. */
+function showPage(i: number, rects: { x: number; y: number; w: number; h: number }[] = []) {
+  const box = root.querySelector<HTMLElement>(`.mb-page[data-i="${i}"]`); if (!box) return;
+  root.querySelectorAll('.mb-hl').forEach(h => h.remove());
+  const size = pageSizes[i];
+  if (size) for (const r of rects) {
+    const h = document.createElement('i'); h.className = 'mb-hl';
+    Object.assign(h.style, { left: `${(r.x / size.width) * 100}%`, top: `${(r.y / size.height) * 100}%`, width: `${(r.w / size.width) * 100}%`, height: `${(r.h / size.height) * 100}%` });
+    box.append(h);
+  }
+  box.scrollIntoView({ block: rects.length ? 'center' : 'start' });
+}
+
+/** The page counter: tap it to type a page number. */
+async function gotoPage() {
+  const id = state.activeDoc; if (!id) return;
+  const n = controller.current(id).pageCount;
+  const v = await (await import('../app/form')).askForm('Go to page', [{ k: 'number', id: 'p', label: 'Page number', value: state.currentPage + 1, min: 1, max: n }], 'Show');
+  if (v) showPage(Math.min(n, Math.max(1, Math.round(Number(v.p)))) - 1);
+}
+
+/** Search the PDF on screen (the same search as the big layout's, for this file only); tap a match to go to it. */
+function findSheet() {
+  const id = state.activeDoc; if (!id) return;
+  const q0 = state.search.scope === id ? state.search.query : '';
+  sheet(t('Search'), `<form class="mb-find"><input type="search" enterkeyhint="search" autocomplete="off" aria-label="${esc(t('Search'))}" value="${esc(q0)}"><button class="primary press" aria-label="${esc(t('Search'))}">${I.find}</button></form><p class="mb-note mb-said" aria-live="polite"></p><div class="mb-scroll mb-hits"></div>`, (s, close) => {
+    const input = s.querySelector('input')!, said = s.querySelector('.mb-said')!, list = s.querySelector<HTMLElement>('.mb-hits')!;
+    let mine: SearchHit[] = [];
+    s.querySelector('form')!.addEventListener('submit', async e => {
+      e.preventDefault();
+      const q = input.value.trim(); if (!q) return;
+      said.textContent = t('Searching…'); list.innerHTML = '';
+      Object.assign(state.search, { query: q, scope: id, regex: false });
+      await (await import('../search/search')).runSearch();
+      if (!s.isConnected) return;
+      mine = state.search.hits.filter(h => h.docId === id);
+      said.textContent = state.search.error || (mine.length ? '' : t('No matches in this file.'));
+      list.innerHTML = mine.slice(0, 300).map((h, k) => `<button class="mb-row press" data-h="${k}"><span><b>${esc(t('Page {n}', { n: h.page + 1 }))}</b><small>${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}</small></span></button>`).join('');
+      input.blur();
+    });
+    list.addEventListener('click', e => {
+      const k = (e.target as Element).closest<HTMLElement>('[data-h]')?.dataset.h; if (k == null) return;
+      const h = mine[+k]; close(); showPage(h.page, h.rects);
+    });
+    if (q0) s.querySelector('form')!.requestSubmit(); else input.focus();
+  });
 }
 
 async function share() {
@@ -432,8 +485,23 @@ function menuSheet() {
     if (k === 'lang') langSheet();
     if (k === 'install') (await import('./install')).showInstall();
     if (k === 'getpc') sendToPc();
-    if (k === 'pc') { try { sessionStorage.setItem('pdfbrick.pcview', '1'); } catch { /* not fatal */ } location.reload(); }
+    if (k === 'pc') await fullLayout();
   }));
+}
+
+/** Full layout loads the page again, without the open files: unsaved changes are asked about first (Cancel first). */
+async function fullLayout() {
+  const a = await import('../app/actions');
+  const unsaved = controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
+  if (unsaved.length) {
+    const go = await (await import('../app/form')).askForm('Unsaved changes', [], 'Full layout',
+      t('Full layout opens without {names}. Save first to keep your changes.', { names: unsaved.map(d => d.name).join(', ') }), { cancelFirst: true });
+    if (!go) return;
+    /* the person chose to leave them: no copy is offered later as if PDFBrick had closed by itself */
+    await a.dropCopies(unsaved.map(d => d.id));
+  }
+  try { sessionStorage.setItem('pdfbrick.pcview', '1'); } catch { /* not fatal */ }
+  location.reload();
 }
 
 /** The language, as the language menu at the top of the big layout sets it (the same setting as Settings ▸ Language):
