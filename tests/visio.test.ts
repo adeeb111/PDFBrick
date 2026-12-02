@@ -26,7 +26,7 @@ describe('Visio import (TopoDraw port)', () => {
     expect(pe.y).toBeCloseTo(pg.h - 6 * 72, 0);
   });
   it('names devices by their master', () => {
-    expect(shapeOf('Router 7750', false)).toEqual({ shape: 'router' });
+    expect(shapeOf('Router 1', false)).toEqual({ shape: 'router' });
     expect(shapeOf('Firewall', false)).toEqual({ shape: 'box', icon: 'firewall' });
     expect(shapeOf('Ellipse', true)).toEqual({ shape: 'circle' });
   });

@@ -14,7 +14,7 @@ beforeAll(async () => {
 
 describe('Workflow Studio takes any file', () => {
   it('turns a config file into monospaced PDF pages', async () => {
-    const cfg = Array.from({ length: 200 }, (_, i) => `interface 1/1/${i}\n  description "uplink ${i} — Kanata"\n  no shutdown`).join('\n');
+    const cfg = Array.from({ length: 200 }, (_, i) => `interface 1/1/${i}\n  description "uplink ${i} — Ottawa"\n  no shutdown`).join('\n');
     const r = await asPdf({ name: 'pe1.cfg', bytes: new TextEncoder().encode(cfg) });
     if (typeof r === 'string') throw new Error(r);
     expect(r.name).toBe('pe1.pdf');
