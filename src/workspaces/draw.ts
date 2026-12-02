@@ -14,7 +14,7 @@ import { listBricks, saveBrick, deleteBrick, brickBounds } from '../draw/bricks'
 import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
 import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, type LinkType } from '../draw/linktypes';
-import { toPrims, toSvg, linkRoute, cellRect, ROW_H } from '../draw/display';
+import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
 import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
@@ -883,9 +883,17 @@ async function exportAs(kind: 'svg' | 'png' | 'drawio') {
   const base = (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, '') + `-p${pageIndex() + 1}`;
   const enc = (s: string) => new TextEncoder().encode(s);
   if (kind === 'drawio') { download(`${base}.drawio`, enc(exportDrawio(p, opts, base)), 'application/xml'); return; }
-  const s = exportSvg(p, opts);
+  let s = exportSvg(p, opts);
   if (!s) { toast('Nothing visible to export on this page.'); return; }
   if (kind === 'svg') { download(`${base}.svg`, enc(s), 'image/svg+xml'); return; }
+  // a picture holding HTML (a text box) cannot be turned into a PNG, so text boxes are drawn as words, as in the PDF
+  const shown = p.frames.filter(f => (f.layer === 'notes' ? opts.notes : opts.drawing));
+  if (shown.length) {
+    const { layoutFrame } = await import('../text/layout');
+    const frames = new Map<string, Prim[]>();
+    for (const f of shown) frames.set(f.id, (await layoutFrame(f, face => face.key)).filter(q => q.id !== '__break'));
+    s = exportSvg(p, opts, frames) ?? s;
+  }
   const img = new Image();
   img.src = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
   try {

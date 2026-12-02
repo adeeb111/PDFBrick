@@ -2,7 +2,7 @@
 // lasso, format painter, templates, exports and drawing text for search. Ported from TopoDraw
 // 2.9.2 including the DR292 review fixes (locked items are skipped, tables are bounded, etc.).
 import { uid, bbOf, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
-import { toPrims, toSvg, ROW_H } from './display';
+import { toPrims, toSvg, ROW_H, type Prim } from './display';
 import { type Pt } from './geometry';
 
 // ---------------------------------------------------------------- selection helpers
@@ -408,10 +408,10 @@ function textW(t: string, size: number, bold = false): number {
   return [...t].reduce((n, ch) => n + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch) ? 1 : 0.62), 0) * size * (bold ? 1.08 : 1);
 }
 
-export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }) {
+export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }, prims: Prim[] = toPrims(p, opts)) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   const add = (x: number, y: number, pad = 0) => { x1 = Math.min(x1, x - pad); y1 = Math.min(y1, y - pad); x2 = Math.max(x2, x + pad); y2 = Math.max(y2, y + pad); };
-  for (const pr of toPrims(p, opts)) {
+  for (const pr of prims) {
     if (pr.t === 'frame') { add(pr.x, pr.y); add(pr.x + pr.w, pr.y + pr.h); continue; }
     if (pr.t === 'run') { add(pr.x, pr.y - pr.size); add(pr.x + textW(pr.s, pr.size), pr.y + pr.size * 0.3); continue; }
     if (pr.t === 'rect' || pr.t === 'image') { const sw = pr.t === 'rect' ? pr.sw : 0; add(pr.x, pr.y, sw); add(pr.x + pr.w, pr.y + pr.h, sw); }
@@ -425,10 +425,24 @@ export function drawnBounds(p: DPage, opts: { notes: boolean; drawing: boolean }
   return { x: x1 - m, y: y1 - m, w: x2 - x1 + 2 * m, h: y2 - y1 + 2 * m };
 }
 
-export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }): string | null {
-  const bb = drawnBounds(p, opts);
+/** A text box's HTML as XHTML, so it can sit inside an .svg file (an XML file: <br> and &nbsp; would break it). */
+export function xhtml(html: string): string {
+  if (typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+    const host = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html').body.firstElementChild;
+    if (host) { const ser = new XMLSerializer(); return Array.from(host.childNodes, n => ser.serializeToString(n)).join('').replace(/&nbsp;/g, '&#160;'); }
+  }
+  return html.replace(/<(br|hr|img|wbr)\b([^>]*?)\/?>/gi, '<$1$2/>').replace(/&nbsp;/g, '&#160;');
+}
+
+/** The page as an .svg file. `frames`: text boxes already laid out as words (Save as PNG draws those, since a picture
+ *  holding HTML cannot be turned into a PNG), else each text box goes in as XHTML. */
+export function exportSvg(p: DPage, opts: { notes: boolean; drawing: boolean }, frames?: Map<string, Prim[]>): string | null {
+  // worked out once: the bounds and the picture come from the same primitives
+  const prims = toPrims(p, opts).flatMap(pr => (pr.t !== 'frame' ? [pr] : frames ? frames.get(pr.id) ?? [] : [{ ...pr, html: xhtml(pr.html) }]));
+  const bb = drawnBounds(p, opts, prims);
   if (!bb) return null;
-  const body = toSvg(toPrims(p, opts), new Set()).replace(/ data-id="[^"]*"/g, '');
+  // characters XML does not allow (control codes pasted into a text) are left out
+  const body = toSvg(prims, new Set()).replace(/ data-id="[^"]*"/g, '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bb.x} ${bb.y} ${bb.w} ${bb.h}" width="${Math.round(bb.w)}" height="${Math.round(bb.h)}" font-family="Inter, Helvetica, Arial, sans-serif"><rect x="${bb.x}" y="${bb.y}" width="${bb.w}" height="${bb.h}" fill="#fff"/>${body}</svg>`;
 }
 
