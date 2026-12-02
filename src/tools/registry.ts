@@ -3,6 +3,10 @@
 import type { ToolDef } from './types';
 import { state } from '../app/state';
 import { t as tr } from '../i18n/i18n';
+import { useWords } from './about';
+
+// the one-line tool descriptions (about.ts has no imports) are read through t() too
+useWords(tr);
 
 // the name shows in the chosen language (read each time, so a change of language shows at once); the English name stays
 // a search word, so searching in English finds a tool in any language
