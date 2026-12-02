@@ -1,6 +1,7 @@
 // A small form dialog the tools use for their options (watermark text, page numbers, DPI…).
 import { t } from '../i18n/i18n';
 import { esc, $ } from './dom';
+import { onToolPage, forToolPage } from './tool-page-words';
 
 export type Field =
   | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean }
@@ -21,6 +22,7 @@ let formTool = '';
 export function setFormTool(id: string) { formTool = id; }
 
 export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''): Promise<FormValues | null> {
+  if (onToolPage()) intro = forToolPage(intro);
   return new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
@@ -82,7 +84,9 @@ export function parsePages(s: string, total: number): number[] {
     if (part === '-') throw new Error('"-" needs a page on at least one side, like 3-5 or 3-.');
     const m = /^(\d*)\s*-\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
     if (!m) throw new Error(`"${part}" is not a page or range.`);
-    const a = Number(m[1] || 1), b = m[2] === undefined ? a : Number(m[2] || total);
+    let a = Number(m[1] || 1), b = m[2] === undefined ? a : Number(m[2] || total);
+    // a range typed backwards ("3-1") means the same pages as "1-3"
+    if (m[1] && m[2] && a > b) [a, b] = [b, a];
     if (a < 1 || b > total || a > b) throw new Error(`Pages go from 1 to ${total}.`);
     for (let i = a; i <= b; i++) out.add(i - 1);
   }

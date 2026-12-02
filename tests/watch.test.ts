@@ -109,4 +109,15 @@ describe('Watched folders', () => {
     expect(JSON.parse(localStorage.getItem('pdfbrick.runlog')!).length).toBe(20);
     vi.useRealTimers();
   });
+
+  it('a watch whose workflow was deleted stops, and says so, instead of leaving files no one runs', async () => {
+    vi.useFakeTimers();
+    const W = await import('../src/workflow/watch');
+    W.addWatch({ flowId: 'gone', inDir: 'C:/Gone', outDir: 'C:/Out' });
+    disk.set('scan 1.pdf', { bytes: new Uint8Array(3), modified: 1 });
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(W.watches()).toEqual([]);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Stopped watching C:/Gone: its workflow was deleted.'));
+  });
 });

@@ -153,7 +153,7 @@ function workshop(): DPage[] {
   return [p];
 }
 
-/** Ten cards 3.5 by 2 inches, two across and five down, the layout of the common business card sheets (Avery 5371). */
+/** Ten cards 3.5 by 2 inches, two across and five down, the layout of the common business card sheets. */
 function businessCards(): DPage[] {
   const p = emptyPage(), cw = 252, ch = 144, left = 54, top = 36;
   for (let r = 0; r < 5; r++) for (let c = 0; c < 2; c++) {

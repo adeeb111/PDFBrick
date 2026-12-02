@@ -3,7 +3,7 @@
 // numbers, lengths and times, contains and matches, in { … }, and / or / not with brackets. Fields come from the header
 // lines PDFBrick already reads (capread.ts), so a filter works on exactly what the list shows. Also Wireshark's
 // colouring rules (its "colorfilters" file), which colour the rows they match.
-import { PORTS } from './capread';
+import { PORTS, IPP, LINKS } from './capread';
 
 /** One packet, as filters see it. */
 export interface PacketLike { n: number; t: number | null; orig: number; len: number; proto: string; layers: string[] }
@@ -16,7 +16,30 @@ const PROTO_ALIAS: Record<string, string[]> = {
   'gtpv2-c': ['gtpv2', 'gtp'], 'radius accounting': ['radius'], 'snmp trap': ['snmp'], 'sbi (http/2)': ['http2', 'sbi'], eth: ['eth'], 'nat-t': ['isakmp', 'udpencap'],
   ike: ['isakmp'], 'mpls ping (lsp ping)': ['mpls_echo'], 'bfd multihop': ['bfd'], 's-vlan': ['vlan'], 'linux cooked': ['sll'], 'linux cooked v2': ['sll'], 'llc/snap': ['llc'],
 };
-const protoNames = (raw: string) => { const k = raw.trim().toLowerCase(); return [k.replace(/\s+/g, '_'), ...(PROTO_ALIAS[k] ?? [])]; };
+// the same few words come back on every packet: each is worked out once (fields are read for every packet of a capture)
+const protoMemo = new Map<string, string[]>();
+const protoNames = (raw: string) => {
+  let r = protoMemo.get(raw);
+  if (!r) { const k = raw.trim().toLowerCase(); r = [k.replace(/\s+/g, '_'), ...(PROTO_ALIAS[k] ?? [])]; if (protoMemo.size < 10_000) protoMemo.set(raw, r); }
+  return r;
+};
+
+// What a filter may name: the fields fieldsOf gives, and the protocols the header lines show. Anything else is said to
+// be unknown, so a typo or a field PDFBrick does not read is not mistaken for "no such packets".
+const FIELDS = new Set([
+  'frame', 'frame.number', 'frame.len', 'frame.cap_len', 'frame.time_relative', 'eth.src', 'eth.dst', 'eth.addr', 'vlan.id', 'vlan.priority', 'mpls.label',
+  'ip.src', 'ip.dst', 'ip.addr', 'ip.ttl', 'ip.dsfield.dscp', 'ip.len', 'ipv6.src', 'ipv6.dst', 'ipv6.addr', 'ipv6.hlim',
+  ...['tcp', 'udp', 'sctp'].flatMap(x => [`${x}.srcport`, `${x}.dstport`, `${x}.port`]),
+  ...['syn', 'ack', 'fin', 'reset', 'push', 'urg', 'ece', 'cwr'].map(x => `tcp.flags.${x}`), 'tcp.seq', 'tcp.ack', 'tcp.window_size_value',
+  'vxlan.vni', 'gtp.teid', 'icmp.type_name', 'icmpv6.type_name', 'arp.opcode', 'dns.flags.response',
+]);
+const PROTOS = new Set([
+  ...[...Object.values(IPP), ...Object.values(PORTS), ...Object.values(LINKS)].flatMap(protoNames), ...Object.values(PROTO_ALIAS).flat(),
+  'frame', 'eth', 'ip', 'ipv6', 'tcp', 'udp', 'sctp', 'icmp', 'icmpv6', 'arp', 'rarp', 'vlan', 'mpls', 'dns', 'vxlan', 'geneve', 'gtp', 'gtpu', 'gtpv2', 'pfcp',
+  'sbi', 'http2', 's1ap', 'ngap', 'diameter', 'nas', 'emm', 'esm', 'lacp', 'lldp', 'eapol', 'cfm', 'ptp', 'macsec', 'pppoe', 'ppp', 'gre', 'esp', 'ah', 'ospf',
+  'ospfv2', 'ospfv3', 'igmp', 'bgp', 'bfd', 'stp', 'osi', 'netbios', 'ipx', 'llc', 'sll', 'tls', 'loopback', 'erspan', 'trill', 'ieee', 'lcp', 'ipcp', 'pap', 'chap',
+]);
+const known = (field: string) => FIELDS.has(field) || PROTOS.has(field);
 
 /** The fields of one packet, from its header lines. */
 export function fieldsOf(p: PacketLike): Fields {
@@ -55,10 +78,12 @@ export function fieldsOf(p: PacketLike): Fields {
     else if ((m = /^GTP-U TEID 0x([0-9a-f]+)/i.exec(part))) { protos.add('gtp'); add(f, 'gtp.teid', parseInt(m[1], 16)); }
     else if ((m = /^ICMP(v6)? (.+)/.exec(part))) { protos.add(m[1] ? 'icmpv6' : 'icmp'); add(f, m[1] ? 'icmpv6.type_name' : 'icmp.type_name', m[2]); }
     else if ((m = /^ARP (request|reply)/.exec(part))) add(f, 'arp.opcode', m[1] === 'request' ? 1 : 2);
-    else if (/^DNS/.test(part)) { protos.add('dns'); if (/\bresponse\b|\breply\b|answer/i.test(part)) add(f, 'dns.flags.response', 1); }
+    else if ((m = /^DNS(?: over TCP)? (query|response)\b/.exec(part))) { protos.add('dns'); add(f, 'dns.flags.response', m[1] === 'response' ? 1 : 0); }
+    else if (/^DNS/.test(part)) protos.add('dns');
   }
   f.set('_protos', [...protos]);
-  f.set('frame', [p.layers.join(' › ')]);
+  // the header lines themselves: joined only when a filter looks inside them (contains, matches)
+  f.set('frame', p.layers);
   return f;
 }
 
@@ -131,7 +156,11 @@ function matcher(field: string, op: string, raw: string, isString: boolean): (v:
 }
 
 /** The values a test looks at: the field's own, or, for a protocol with contains / matches, its packet's header lines. */
-const valuesOf = (f: Fields, field: string, o: string) => f.get(field) ?? ((o === 'contains' || o === '~' || o === 'matches') && (f.get('_protos') ?? []).includes(field) ? f.get('frame') ?? [] : []);
+function valuesOf(f: Fields, field: string, o: string): V[] {
+  const text = o === 'contains' || o === '~' || o === 'matches', whole = () => [(f.get('frame') ?? []).join(' › ')];
+  if (field === 'frame') return text ? whole() : f.get('frame') ?? [];
+  return f.get(field) ?? (text && (f.get('_protos') ?? []).includes(field) ? whole() : []);
+}
 
 /** One comparison: == matches when any value of the field does, != when the field is there and none does. */
 function compare(field: string, op: string, raw: string, isString: boolean): Test {
@@ -157,17 +186,29 @@ export function compileFilter(src: string): Test | { error: string } {
     i++;
     const field = x.v.toLowerCase();
     if (!/^[a-z][\w.-]*$/.test(field)) throw new Error(`${x.v} is not a field or protocol`);
+    if (!known(field)) throw new Error(field.includes('.') ? `${x.v} is not a field PDFBrick reads` : `${x.v} is not a protocol PDFBrick reads`);
     if (isOp('in')) {
       i++; if (t[i]?.k !== '{') throw new Error('in needs a list in { }'); i++;
       const tests: Test[] = [];
       while (t[i] && t[i].k !== '}') {
         const { v, s } = value(), r = /^(.+?)\.\.(.+)$/.exec(v);
         if (r) {
-          // a range: one value of the field inside both ends (ports 22 and 443 are not "in 80..90")
-          const lo = num(r[1]), hi = num(r[2]);
-          if (lo === null || hi === null) throw new Error(`${v} is not a range of numbers`);
-          if (lo > hi) throw new Error(`${v} runs backwards`);
-          const inside = (x: V) => { const n = typeof x === 'number' ? x : num(String(x)); return n !== null && n >= lo && n <= hi; };
+          // a range: one value of the field inside both ends (ports 22 and 443 are not "in 80..90"); addresses (IPv4
+          // and IPv6) compare in order too
+          const a4 = ip4(r[1]), z4 = ip4(r[2]), a6 = v6n(r[1]), z6 = v6n(r[2]);
+          let inside: (x: V) => boolean;
+          if (a4 !== null && z4 !== null) {
+            if (a4 > z4) throw new Error(`${v} runs backwards`);
+            inside = x => { const n = ip4(String(x)); return n !== null && n >= a4 && n <= z4; };
+          } else if (a6 !== null && z6 !== null) {
+            if (a6 > z6) throw new Error(`${v} runs backwards`);
+            inside = x => { const n = v6n(String(x)); return n !== null && n >= a6 && n <= z6; };
+          } else {
+            const lo = num(r[1]), hi = num(r[2]);
+            if (lo === null || hi === null) throw new Error(`${v} is not a range of numbers or addresses`);
+            if (lo > hi) throw new Error(`${v} runs backwards`);
+            inside = x => { const n = typeof x === 'number' ? x : num(String(x)); return n !== null && n >= lo && n <= hi; };
+          }
           tests.push(f => (f.get(field) ?? []).some(inside));
         } else tests.push(compare(field, '==', v, s));
       }
@@ -186,8 +227,17 @@ export function compileFilter(src: string): Test | { error: string } {
   } catch (e) { return { error: (e as Error).message }; }
 }
 
-/** Whether what was typed is meant as a display filter rather than plain words to look for. */
-export const looksLikeFilter = (q: string) => /==|!=|>=|<=|&&|\|\||\b(eq|ne|gt|lt|ge|le|contains|matches|and|or|not|in)\b|^!|[a-z]\w*\.[a-z_]/i.test(q) && !/^\s*\d{1,3}(\.\d{1,3}){3}\s*$/.test(q);
+/** Whether what was typed is meant as a display filter rather than plain words to look for. Signs (==, &&, a leading !)
+ *  and a dotted word that starts with a protocol (ip.src, tcp.analysis.flags) are a filter, even a wrong one, so what is
+ *  wrong can be said. Words joined by and / or / not are a filter only when they read as one: "not read" and a host
+ *  name shown in the list (smf.example.net) are words to look for. */
+export function looksLikeFilter(q: string): boolean {
+  if (/^\s*\d{1,3}(\.\d{1,3}){3}\s*$/.test(q)) return false;
+  if (/==|!=|>=|<=|&&|\|\||^\s*!/.test(q)) return true;
+  for (const m of q.matchAll(/(?:^|[\s(])([a-z][\w-]*)\.[a-z_]/gi)) if (PROTOS.has(m[1].toLowerCase())) return true;
+  if (/\b(eq|ne|gt|lt|ge|le|contains|matches|and|or|not|in)\b/i.test(q)) return !('error' in compileFilter(q));
+  return false;
+}
 
 // ---------------------------------------------------------------- colouring rules
 export interface ColourRule { name: string; filter: string; test: Test; bg: string; fg: string }

@@ -2,7 +2,8 @@
 // DOCTYPE, no entity expansion beyond the five XML ones and character numbers, a depth and size limit. Names are kept
 // without their prefix ("camt:Ntry" is "Ntry"), which is what readers of these formats want.
 
-export interface El { name: string; attrs: Record<string, string>; kids: El[]; text: string; /** on the root: elements the file never closed (it was cut short) */ unclosed?: string[] }
+export interface El { name: string; attrs: Record<string, string>; kids: El[]; text: string; /** on the root: elements the file never closed (it was cut short) */ unclosed?: string[];
+  /** on the root: reading stopped at the element limit asked for (parseXml's stopAt) */ stopped?: boolean }
 
 const MAX_NODES = 2_000_000, MAX_DEPTH = 200;
 const unent = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_m, e: string) => {
@@ -22,7 +23,9 @@ function tagEnd(src: string, from: number): number {
   return -1;
 }
 
-export function parseXml(src: string): El {
+/** `stopAt`: read up to this many elements and stop there (root.stopped), rather than refuse the whole file at two
+ *  million (a big sheet opens its first rows). */
+export function parseXml(src: string, stopAt?: number): El {
   const root: El = { name: '#root', attrs: {}, kids: [], text: '' };
   const stack: El[] = [root];
   let i = 0, nodes = 0;
@@ -59,7 +62,8 @@ export function parseXml(src: string): El {
     if (!m) continue;
     const el: El = { name: local(m[1]), attrs: {}, kids: [], text: '' };
     for (const a of body.slice(m[0].length).matchAll(/([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) el.attrs[local(a[1])] = unent(a[3] ?? a[4] ?? '');
-    if (++nodes > MAX_NODES) throw new Error('it has more than two million elements, too many to read here');
+    if (stopAt && nodes >= stopAt) { root.stopped = true; return root; }
+    if (++nodes > MAX_NODES && !stopAt) throw new Error('it has more than two million elements, too many to read here');
     stack[stack.length - 1].kids.push(el);
     if (!self) { if (stack.length > MAX_DEPTH) throw new Error('it is nested too deeply'); stack.push(el); }
   }

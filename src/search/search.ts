@@ -5,6 +5,7 @@ import { switchDoc } from '../app/actions';
 import { scrollToPage, revealActiveHit } from '../workspaces/home';
 import { drawings } from '../draw/store';
 import { drawingTexts } from '../draw/features';
+import { SPLIT, joinedWithMap } from './split-words';
 
 let runId = 0;
 const MAX_HITS = 2000;
@@ -23,41 +24,74 @@ export async function runSearch(only?: string) {
     let re: RegExp | null = null;
     if (s.regex) {
       // whole word: no letter or digit right before or after (works for C++, end. and AT&T, where \b does not)
-      try { re = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${s.query})(?![\\p{L}\\p{N}_])` : s.query, (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : '')); }
+      // ^ and $ are the start and end of a line, as in Notepad++ (each page's text is searched with its lines)
+      try { re = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${s.query})(?![\\p{L}\\p{N}_])` : s.query, (s.matchCase ? 'gm' : 'gim') + (s.wholeWord ? 'u' : '')); }
       catch { throw new Error('That regular expression is not valid.'); }
     }
     const started = Date.now();
     for (const d of controller.list().filter(x => !only || x.id === only)) {
       const rev = controller.current(d.id);
       await renderer.sync(d.id, rev.id, rev.bytes);
+      // where each match sits: the page renderer searches for the matched words themselves, and a match takes the box
+      // of the occurrence of those words at the same place in the page's text (the k-th one before it on the page is
+      // the k-th box found), so a match is never given the box of the same letters inside another word
+      const boxes = new Map<string, Promise<{ pageIndex: number; rects: { origin: { x: number; y: number }; size: { width: number; height: number } }[] }[]>>();
+      const rectsAt = async (raw: string, from: number, to: number, page: number) => {
+        const piece = raw.slice(from, to);
+        if (!piece.trim() || piece.length > 200) return [];
+        if (!boxes.has(piece)) boxes.set(piece, renderer.search(d.id, piece, { matchCase: true, wholeWord: false }).catch(() => []));
+        let n = 0;
+        for (let k = raw.indexOf(piece); k >= 0 && k < from; k = raw.indexOf(piece, k + piece.length)) n++;
+        const onPage = (await boxes.get(piece)!).filter(r => r.pageIndex === page);
+        return (onPage[n]?.rects ?? []).map(x => ({ x: x.origin.x, y: x.origin.y, w: x.size.width, h: x.size.height }));
+      };
+      // a match in the joined text, given back as its pieces in the page's own text (a word split by a line-end hyphen
+      // is two pieces, each with its box)
+      const hitAt = async (raw: string, j: { text: string; at: number[] }, i: number, len: number, p: number): Promise<SearchHit> => {
+        const rects: SearchHit['rects'] = [];
+        let from = j.at[i];
+        for (let k = i; k < i + len; k++) {
+          const end = k + 1 < i + len ? j.at[k + 1] : j.at[k] + 1;
+          if (k + 1 < i + len && !raw.slice(j.at[k] + 1, end).includes(SPLIT)) continue;
+          rects.push(...await rectsAt(raw, from, j.at[k] + 1, p));
+          from = end;
+        }
+        return { docId: d.id, page: p, before: words(j.text.slice(Math.max(0, i - 60), i), -5), match: j.text.slice(i, i + len), after: words(j.text.slice(i + len, i + len + 60), 5), rects };
+      };
       if (re) {
-        // where each match sits: the page renderer searches for the matched words themselves, and the n-th match of
-        // those words on a page takes the n-th box found there (so highlights and stepping work as for plain search)
-        const boxes = new Map<string, Promise<{ pageIndex: number; rects: { origin: { x: number; y: number }; size: { width: number; height: number } }[] }[]>>(), used = new Map<string, number>();
-        const rectsFor = async (match: string, page: number) => {
-          if (!boxes.has(match)) boxes.set(match, renderer.search(d.id, match, { matchCase: true, wholeWord: false }).catch(() => []));
-          const onPage = (await boxes.get(match)!).filter(r => r.pageIndex === page), k = `${match}\u0000${page}`, n = used.get(k) ?? 0;
-          used.set(k, n + 1);
-          return (onPage[n]?.rects ?? []).map(x => ({ x: x.origin.x, y: x.origin.y, w: x.size.width, h: x.size.height }));
-        };
         for (let p = 0; p < rev.pageCount && hits.length < MAX_HITS; p++) {
           if (Date.now() - started > MAX_REGEX_MS) throw new Error('The regex search took too long and was stopped. Try a narrower pattern.');
-          const text = await renderer.pageText(d.id, p);
-          for (const m of text.matchAll(re)) {
+          const raw = await renderer.pageText(d.id, p), j = joinedWithMap(raw);
+          for (const m of j.text.matchAll(re)) {
             if (!m[0]) continue;   /* an empty match finds nothing to show; later ones on the page still count */
-            const i = m.index ?? 0;
-            hits.push({ docId: d.id, page: p, before: words(text.slice(Math.max(0, i - 60), i), -5), match: m[0], after: words(text.slice(i + m[0].length, i + m[0].length + 60), 5), rects: m[0].length <= 200 ? await rectsFor(m[0], p) : [] });
+            hits.push(await hitAt(raw, j, m.index ?? 0, m[0].length, p));
             if (hits.length >= MAX_HITS) break;
           }
         }
       } else {
         const res = await renderer.search(d.id, s.query, { matchCase: s.matchCase, wholeWord: s.wholeWord });
+        const mine: SearchHit[] = [];
         for (const r of res.slice(0, MAX_HITS - hits.length)) {
-          hits.push({
+          mine.push({
             docId: d.id, page: r.pageIndex, before: r.context.before, match: r.context.match, after: r.context.after,
             rects: r.rects.map(x => ({ x: x.origin.x, y: x.origin.y, w: x.size.width, h: x.size.height })),
           });
         }
+        // the page renderer does not find a word split by a line-end hyphen ("exam-" / "ple"), so pages with such a
+        // split are searched in their joined text, and only matches across a split are added
+        const plainRe = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), s.matchCase ? 'gu' : 'giu');
+        for (let p = 0; p < rev.pageCount && hits.length + mine.length < MAX_HITS; p++) {
+          const raw = await renderer.pageText(d.id, p).catch(() => '');
+          if (!raw.includes(SPLIT)) continue;
+          const j = joinedWithMap(raw);
+          for (const m of j.text.matchAll(plainRe)) {
+            const i = m.index ?? 0;
+            if (!raw.slice(j.at[i], j.at[i + m[0].length - 1]).includes(SPLIT)) continue;
+            mine.push(await hitAt(raw, j, i, m[0].length, p));
+          }
+        }
+        mine.sort((a, b) => a.page - b.page);
+        hits.push(...mine.slice(0, MAX_HITS - hits.length));
       }
       // words in PDFBrick drawings (box names, fields, line labels, notes, table cells) are searched too
       const plain = re ?? new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : ''));

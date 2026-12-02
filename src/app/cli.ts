@@ -83,17 +83,20 @@ export async function runCli(job: CliJob) {
       const { flowFromFile } = await import('../workflow/flowfile'), { runSteps } = await import('../workflow/studio');
       const flow = flowFromFile(new TextDecoder().decode((await read('with', 0, job.withs[0])).bytes));
       if (!job.inputs.length) throw new Error('name the files to run it on');
-      const said: string[] = [], warned: string[] = [], wrote: string[] = [];
+      const said: string[] = [], warned: string[] = [], wrote: string[] = [], failed = new Map<number, string>();
       let ok = false;
       try {
         const inputs = await Promise.all(job.inputs.map((n, i) => read('in', i, n)));
-        const made = await runSteps(flow, inputs, s => { if (json) said.push(s); else say(s); });
+        const made = await runSteps(flow, inputs, s => { if (json) said.push(s); else say(s); }, failed);
+        // a file that stopped part way is a file not done: exit 1 and named, while the others' results are still written
+        for (const [k, why] of failed) { const s = `not done: ${k < 0 ? 'the merged file' : job.inputs[k]}: ${why}`; if (json) warned.push(s); else warn(s); }
         if (!made.length) throw new Error('the workflow made nothing');
         if (job.outFile && made.length > 1) throw new Error(`the workflow made ${made.length} files; give -o a folder (end it with \\), so nothing is written over`);
         for (const f of made) { const at = await write(f, 0); wrote.push(at); if (!json) say(`wrote ${at}`); }
-        ok = true;
+        ok = !failed.size;
+        if (!ok) fail();
       } catch (e) { fail(); if (json) warned.push(text(e)); else warn(text(e)); }
-      if (json) say(JSON.stringify({ files: job.inputs, ok, wrote, messages: said, warnings: warned }));
+      if (json) say(JSON.stringify({ files: job.inputs, ok, wrote, failed: [...failed].map(([k, why]) => ({ file: k < 0 ? null : job.inputs[k], why })), messages: said, warnings: warned }));
     } else {
       const def = toolNamed(job.tool);
       if (job.mode === 'help') {

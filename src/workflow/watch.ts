@@ -118,7 +118,9 @@ async function tick(): Promise<boolean> {
     const flows: Workflow[] = loadFlows();
     for (const w of watches()) {
       const f = flows.find(x => x.id === w.flowId);
-      if (!f) continue;
+      // its workflow was deleted (before deleting stopped the watch): the watch stops, and says so, rather than
+      // leaving files in the folder that no one runs
+      if (!f) { removeWatch(w.flowId); void import('../app/dom').then(({ toast }) => toast(`Stopped watching ${w.inDir}: its workflow was deleted.`)); continue; }
       let files: { name: string; size: number; modified: number; busy?: boolean }[];
       try { files = await invoke('list_watch_folder', { path: w.inDir }); } catch { continue; }
       // files no longer in the folder are forgotten (the list of what was seen does not grow forever)
@@ -139,7 +141,7 @@ async function tick(): Promise<boolean> {
   return any;
 }
 
-async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflow, i: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed?: Map<string, string>) => Promise<{ name: string; bytes: Uint8Array }[]>, logRun: (e: import('./runlog').RunEntry) => void, already = false) {
+async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflow, i: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed?: Map<number, string>) => Promise<{ name: string; bytes: Uint8Array }[]>, logRun: (e: import('./runlog').RunEntry) => void, already = false) {
   const t0 = Date.now(), notes: string[] = [];
   // take it: once in Processing it is not picked up again, whatever happens next
   let taken = name;
@@ -150,7 +152,7 @@ async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflo
   record({ inDir: w.inDir, name: taken, stage: 'processing', outputs: [] }, w.inDir, taken);
   try {
     const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_watch_file', { path: w.inDir, name: taken, sub: 'Processing' }));
-    const failed = new Map<string, string>();
+    const failed = new Map<number, string>();
     const out = await runSteps(f, [{ name: taken, bytes }], s => notes.push(s), failed);
     // one file per run: if it stopped anywhere it goes to Problems, whatever else came out
     if (failed.size || !out.length) throw new Error([...failed.values()][0] ?? notes.slice(-1)[0] ?? 'Nothing came out of the steps');

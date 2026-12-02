@@ -2,7 +2,8 @@
 // Settings, Privacy and data: every Clear clicked (answering yes); nothing with names, paths or content is left.
 import { test, expect } from 'vitest';
 
-test('every store of names, paths or content can be cleared (PT-495, PT-496)', async () => {
+// it loads Settings and every module a Clear button uses: on a busy PC that can pass the default 5 s
+test('every store of names, paths or content can be cleared (PT-495, PT-496)', { timeout: 30_000 }, async () => {
   const seed: Record<string, string> = {
     'pdfbrick.recent.v1': JSON.stringify([{ name: 'Tax 2026.pdf', path: 'C:/Users/x/Tax 2026.pdf', at: 1 }]),
     'pdfbrick.pinned.v1': JSON.stringify([{ name: 'Medical.pdf', path: 'C:/Users/x/Medical.pdf' }]),

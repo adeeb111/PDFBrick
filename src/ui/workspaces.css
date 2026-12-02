@@ -214,8 +214,9 @@
 .dialog textarea { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; font: inherit; }
 .dialog textarea.mono { font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; }
 .dialog .lbl { margin-top: 6px; font-size: 13px; font-weight: 500; }
-.dialog .chk { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; justify-content: flex-start; color: var(--text); }
-.dialog .chk input { height: auto; }
+/* a long option wraps inside the dialog (on a phone it ran past the edge and was cut off) */
+.dialog .chk { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; justify-content: flex-start; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+.dialog .chk input { height: auto; flex: none; }
 .dialog .withunit { display: flex; align-items: center; gap: 8px; }
 .dialog .withunit input { flex: 1; }
 .dialog .withunit em, .dialog output { font-style: normal; font-size: 12px; color: var(--muted); min-width: 36px; font-variant-numeric: tabular-nums; }
@@ -1575,6 +1576,9 @@ body.solo > .app, body.solo .welcome { display: none !important; }
 .sp-bars { max-width: 440px; margin: -12px auto 24px; display: grid; gap: 6px; }
 .sp-bars i { display: block; height: 8px; border-radius: 4px; background: var(--track); }
 .sp-bars i.now { background: var(--good); }
+.sp-files { list-style: none; max-width: 480px; margin: -8px auto 0; padding: 0; display: grid; gap: 8px; text-align: start; }
+.sp-files li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sp-files span { min-width: 0; overflow-wrap: anywhere; }
 .sp-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 20px 0 0; }
 .sp-btn { padding: 11px 18px; border: 0; background: var(--surface); border-radius: 12px; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .sp-safe { margin: 36px 0 6px; font-size: 0.95rem; }

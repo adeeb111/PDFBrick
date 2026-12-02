@@ -48,14 +48,19 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         rep.left.push(...visioNotes);
         if (visioNotes.length) toast(`${f.name}: not everything came in (${visioNotes.join('; ')}).`, 'bad');
         P.keepPassport(rep);
-      } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
+      } catch (e) { toast(`${f.name} could not be opened: ${(await import('../formats/open')).friendly(e)}.`, 'bad'); }
       continue;
     }
     const { SPECIAL, openSpecial } = await import('../formats/open');
     if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
     if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad')); continue; }
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
-    if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
+    if (PICTURE.test(f.name)) {
+      // a damaged picture is named here like every other kind of file; nothing outside catches it
+      let pdf: Uint8Array;
+      try { pdf = await picturesToPdf([f]); } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}.`, 'bad'); continue; }
+      await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }]); markUnsaved(); continue;
+    }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
     if (/\.pdf$/i.test(f.name) && !inProject) {
       const pr = await import('../project/project');
@@ -234,6 +239,15 @@ function saveFailed(e: unknown, original: boolean) {
 }
 
 /** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
+/** The website's tool pages: a result handed over by its Download button (or one that is the file as it came) counts as
+ *  saved, so leaving the page does not ask about unsaved changes and no crash copy of it is kept. `hand` gets the bytes
+ *  to download; without it nothing is downloaded. */
+export async function savedOnToolPage(id: string, hand?: (bytes: Uint8Array) => void) {
+  if (!controller.list().some(d => d.id === id)) return;
+  await controller.save(id, { async writeAtomic(_name, bytes, check) { await check(bytes); hand?.(bytes); } });
+  if (!controller.isDirty(id) && !drawings.isDirty(id)) await recovery.remove(rkey(id));
+}
+
 export async function saveActive(as = false) {
   const id = state.activeDoc;
   if (!id) return;
@@ -507,8 +521,13 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
   const { embedPicture, drawPicture } = await import('../tools/convert/images-to-pdf');
   const doc = await PDFDocument.create();
   for (const f of files) {
+    // the picture readers throw their own words ("Unknown JPEG channel."), and some throw plain text, not an Error
+    if (!f.bytes.length) throw new Error('the file is empty');
     // shown the way up the camera says (a phone photo held upright is stored on its side)
-    const pic = await embedPicture(doc, f.name, f.bytes), w = pic.w * 0.75, h = pic.h * 0.75;
+    let pic: Awaited<ReturnType<typeof embedPicture>>;
+    try { pic = await embedPicture(doc, f.name, f.bytes); }
+    catch { throw new Error('the picture is damaged or cut short'); }
+    const w = pic.w * 0.75, h = pic.h * 0.75;
     drawPicture(doc.addPage([w, h]), pic, 0, 0, w, h);
   }
   return doc.save();
