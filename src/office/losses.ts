@@ -35,6 +35,11 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (has(/^word\/(header|footer)\d*\.xml$/)) out.push('headers and footers');
     if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push('text boxes');
     if (has(/^word\/(footnotes|endnotes)\.xml$/) && inside(/^word\/document\.xml$/, /<w:(footnote|endnote)Reference\b/)) out.push('footnotes');
+    // hidden text is not shown (as in Word), so a copy saved here does not have it
+    if (inside(/^word\/document\.xml$/, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push('hidden text');
+    // sections of another paper size or orientation: the document opens at the first section's size
+    const doc = files['word/document.xml'] ? strFromU8(files['word/document.xml']) : '';
+    if (new Set([...doc.matchAll(/<w:pgSz\b[^>]*?\bw:w="(\d+)"[^>]*?\bw:h="(\d+)"/g)].map(m => `${m[1]}x${m[2]}`)).size > 1) out.push('sections with another page size or orientation');
   }
   if (/\.pptx$/i.test(name)) {
     if (inside(/^ppt\/slides\//, /<p:timing\b/)) out.push('animations');
@@ -48,6 +53,9 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (inside(/^xl\/worksheets\//, /<dataValidations\b/)) out.push('data validation');
     if (inside(/^xl\/worksheets\//, /<mergeCells\b/)) out.push('merged cells');
     if (inside(/^xl\/worksheets\//, /<hyperlinks\b/)) out.push('cell links');
+    // formulas that name a table (Table1[Value]) or another workbook ([1]Sheet!A1) refer to nothing once these go
+    if (has(/^xl\/tables\//)) out.push('tables');
+    if (has(/^xl\/externalLinks\//)) out.push('links to other workbooks');
   }
   if (over) out.push(UNCHECKED);
   return out;

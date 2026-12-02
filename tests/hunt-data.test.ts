@@ -199,7 +199,9 @@ describe('Paper to Data (061–071)', () => {
   it('069 a quantity column stays a number beside prices', () => {
     const t = readPaper([...line(10, [[10, 'Tea'], [120, '2'], [200, 'EUR 10.00']]), ...line(30, [[10, 'Cake'], [120, '3'], [200, 'EUR 4.50']])]);
     const s = paperBook([{ page: 0, t }])[0];
-    expect(s.styles.get(key(0, 1))?.fmt).toBe('number');
+    /* a whole number shows as printed (PT-219): no currency, and no decimals */
+    expect(s.styles.get(key(0, 1))?.fmt).toBeUndefined();
+    expect(s.styles.get(key(0, 1))?.align).toBe('right');
     expect(s.styles.get(key(0, 2))?.fmt).toBe('currency');
   });
   it('070 each amount keeps its own currency', () => {
