@@ -1,4 +1,4 @@
-import { state, controller, refresh, onRefresh, unsavedElsewhere, type Workspace } from './state';
+import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, type Workspace } from './state';
 import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
@@ -456,7 +456,7 @@ function windowTitle() {
   const studio = document.querySelector<HTMLInputElement>('body > .sheetapp .sname, body > .storyapp .sname');
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
   /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
-  const studioDirty = !!studio?.closest('.sheetapp') && [...unsavedElsewhere].some(f => f().includes(studio.value.trim()));
+  const studioDirty = !!studio?.closest('.sheetapp') && studioUnsaved.of(studio);
   const title = studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
   if (document.title === title) return;
   document.title = title;

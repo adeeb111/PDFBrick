@@ -38,9 +38,6 @@ function watchUndo() {
   });
 }
 
-/** The drawings now that were not among those flattened (`was`): a page left as it was is all in the PDF; on a page
- *  changed since, every item not flattened as it is now stays. An item moved meanwhile stays too (its old place is in
- *  the page): a copy too many is better than work lost. */
 /** The drawings from before a flatten with those drawn while it ran added (Undo of that flatten). */
 function withLate(pages: Map<number, DPage>, late?: Map<number, DPage>): Map<number, DPage> {
   const out = new Map(pages);
@@ -52,6 +49,9 @@ function withLate(pages: Map<number, DPage>, late?: Map<number, DPage>): Map<num
   return out;
 }
 
+/** The drawings now that were not among those flattened (`was`): a page left as it was is all in the PDF; on a page
+ *  changed since, every item not flattened as it is now stays. An item moved meanwhile stays too (its old place is in
+ *  the page): a copy too many is better than work lost. */
 function notFlattened(was: Map<number, DPage>, now: Map<number, DPage>): Map<number, DPage> {
   const out = new Map<number, DPage>();
   for (const [i, page] of now) {

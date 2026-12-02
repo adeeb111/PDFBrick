@@ -1,7 +1,12 @@
 {
+  "PDFBrick does not open this type of file.": "PDFBrick 无法打开此类文件。",
+  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick 不能直接打开网页。请使用“工具”中的“HTML 转 PDF”将其制成 PDF。",
+  "The file was not found. It may have been moved or deleted.": "找不到该文件。它可能已被移动或删除。",
+  "What would be written is not a complete file, so nothing was saved.": "要写入的内容不是完整的文件，因此未保存任何内容。",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "无法打开 {name}：它不是 PDF，尽管文件名以 .pdf 结尾。",
   "{name} could not be opened: the file is empty (0 bytes).": "无法打开 {name}：文件为空（0 字节）。",
-  "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name} 设有密码，因此未合并任何内容。请先移除其密码（工具 ▸ 移除密码），再合并。",
+  "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name} 设有密码，因此未合并任何内容。请先移除其密码（工具 ▸ 删除密码），再合并。",
+  "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "{name} 声称有 {m} 页，但只能读取 {n} 页。保存时会询问保存位置；原文件保持不变。",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "other": "{name}：{n} 个长值仅按前 300 个字符比较"
   },

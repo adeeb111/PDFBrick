@@ -97,7 +97,7 @@ export async function keepFile(name: string, bytes: Uint8Array, mime: string): P
   const kind: SaveKind = (['pdf', 'docx', 'pptx', 'xlsx', 'csv'] as const).find(k => k === ext) ?? 'pdf';
   // a failure (no right to that folder, the name taken) is said here, never left silent
   try { return await saveAsPath(name, bytes, undefined, kind); }
-  catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '') }), 'bad'); return null; }
+  catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); return null; }
 }
 
 /** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are
@@ -176,4 +176,18 @@ export async function pdfReader(settings: boolean): Promise<boolean> {
 export async function openPdfLink(url: string) {
   if (!isTauri()) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
   try { await invoke('open_pdf_link', { url }); } catch (e) { toast(String(e), 'bad'); }
+}
+
+/** The sentences the desktop side (Rust) says to a person, in English: listed through t() so they are translated, and
+ *  shown in the chosen language by fromDesktop (round 1, CODE-4). */
+export const DESKTOP_SAYS = () => [
+  t('The file was not found. It may have been moved or deleted.'),
+  t('PDFBrick does not open this type of file.'),
+  t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.'),
+  t('What would be written is not a complete file, so nothing was saved.'),
+];
+
+/** A desktop error in plain words, in the chosen language when it is one of the listed sentences. */
+export function fromDesktop(e: unknown): string {
+  return t(String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim());
 }

@@ -1,7 +1,12 @@
 {
+  "PDFBrick does not open this type of file.": "PDFBrick এই ধরনের ফাইল খোলে না।",
+  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick সরাসরি ওয়েব পেজ খোলে না। একটি PDF বানাতে টুল, HTML থেকে PDF ব্যবহার করুন।",
+  "The file was not found. It may have been moved or deleted.": "ফাইলটি পাওয়া যায়নি। এটি সরানো বা মুছে ফেলা হয়ে থাকতে পারে।",
+  "What would be written is not a complete file, so nothing was saved.": "যা লেখা হতো তা একটি সম্পূর্ণ ফাইল নয়, তাই কিছুই সংরক্ষণ করা হয়নি।",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "{name} খোলা যায়নি: এর নাম .pdf দিয়ে শেষ হলেও এটি PDF নয়।",
   "{name} could not be opened: the file is empty (0 bytes).": "{name} খোলা যায়নি: ফাইলটি খালি (0 বাইট)।",
-  "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name}-এ পাসওয়ার্ড আছে, তাই কিছুই একত্র করা হয়নি। আগে এর পাসওয়ার্ড সরান (টুলস ▸ পাসওয়ার্ড সরান), তারপর একত্র করুন।",
+  "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name}-এ পাসওয়ার্ড আছে, তাই কিছুই একত্র করা হয়নি। আগে এর পাসওয়ার্ড সরান (টুল ▸ পাসওয়ার্ড সরান), তারপর একত্র করুন।",
+  "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "{name}-এ {m}টি পৃষ্ঠা থাকার কথা, কিন্তু {n}টি পড়া গেছে। সংরক্ষণ করার সময় কোথায় রাখবেন তা জিজ্ঞেস করা হবে; মূল ফাইলটি অপরিবর্তিত থাকে।",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "one": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়",
     "other": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়"

@@ -72,9 +72,12 @@ export async function offlineOdf(bytes: Uint8Array): Promise<Uint8Array> {
   for (const [path, data] of Object.entries(files)) {
     if (!/\.xml$/i.test(path)) continue;
     const xml = strFromU8(data);
-    const out = xml.replace(/<([\w.-]+:[\w.-]+|[\w.-]+)(\s[^>]*)>/g, (tag, el: string, attrs: string) => {
+    /* a quoted attribute value may hold ">" (allowed in XML), so a tag runs to the first ">" outside quotes, and each
+       attribute is read whole, name then value, so an href written inside another value is never mistaken for one */
+    const out = xml.replace(/<([\w.-]+:[\w.-]+|[\w.-]+)(\s(?:[^"'>]|"[^"]*"|'[^']*')*)>/g, (tag, el: string, attrs: string) => {
       if (/^(text|draw):a$/.test(el)) return tag;
-      const a2 = attrs.replace(/(\s(?:[\w.-]+:)?href\s*=\s*)("[^"]*"|'[^']*')/g, (m, k: string, v: string) => (inside(v.slice(1, -1)) ? m : `${k}"removed-link"`));
+      const a2 = attrs.replace(/(\s+)([^\s=/>]+)(\s*=\s*)("[^"]*"|'[^']*')/g, (m, sp: string, name: string, eq: string, v: string) =>
+        (/^(?:[\w.-]+:)?href$/i.test(name) && !inside(v.slice(1, -1)) ? `${sp}${name}${eq}"removed-link"` : m));
       return a2 === attrs ? tag : `<${el}${a2}>`;
     });
     if (out !== xml) { files[path] = strToU8(out); changed = true; }

@@ -1,7 +1,12 @@
 {
+  "PDFBrick does not open this type of file.": "لا يفتح PDFBrick هذا النوع من الملفات.",
+  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "لا يفتح PDFBrick صفحات الويب مباشرةً. استخدم الأدوات، HTML إلى PDF لتحويل صفحة إلى PDF.",
+  "The file was not found. It may have been moved or deleted.": "لم يُعثر على الملف. ربما نُقل أو حُذف.",
+  "What would be written is not a complete file, so nothing was saved.": "ما كان سيُكتب ليس ملفًا كاملًا، لذا لم يُحفظ شيء.",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "تعذّر فتح {name}: ليس ملف PDF، مع أن اسمه ينتهي بـ ‎.pdf.",
   "{name} could not be opened: the file is empty (0 bytes).": "تعذّر فتح {name}: الملف فارغ (0 بايت).",
   "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name} محمي بكلمة مرور، لذا لم يُدمج شيء. أزل كلمة المرور أولًا (الأدوات ▸ إزالة كلمة المرور)، ثم ادمج.",
+  "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "يذكر {name} أن فيه {m} صفحة، لكن أمكن قراءة {n}. يسأل الحفظ عن مكان الاحتفاظ به؛ ولا يتغيّر الملف نفسه.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "zero": "{name}: تُقارَن {n} قيمة طويلة بأول 300 حرف فقط",
     "one": "{name}: تُقارَن قيمة طويلة واحدة بأول 300 حرف فقط",

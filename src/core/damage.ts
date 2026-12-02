@@ -15,6 +15,10 @@ export interface Damage {
   /** Pages the file says it has, when it says (null: not readable). */
   declared: number | null;
   repaired: boolean;
+  /** Both readers find the same pages, fewer than the file states: most often only its stated count is wrong. It opens
+   *  under its own name with the count said, not called damaged; Save still asks where to save, since pages the file
+   *  states could be beyond both readers, and the original is never written over (round 1, CODE-2). */
+  countOnly: boolean;
 }
 
 /** The page count the file's own page tree states. */
@@ -54,7 +58,8 @@ export async function bestReading(bytes: Uint8Array, repair: () => Promise<Uint8
   try { fixed = await repair(); } catch { fixed = null; }
   const mended = fixed ? await pagesIn(fixed) : null;
   const declared = [own?.declared, mended?.declared].find(n => typeof n === 'number' && n > 0) ?? null;
-  if (mended && mended.n >= 1 && mended.n >= (own?.n ?? 0)) return { bytes: fixed!, pages: mended.n, declared, repaired: true };
-  if (own && own.n >= 1) return { bytes, pages: own.n, declared, repaired: false };
+  if (own && own.n >= 1 && mended && mended.n === own.n) return { bytes, pages: own.n, declared, repaired: false, countOnly: true };
+  if (mended && mended.n >= 1 && mended.n >= (own?.n ?? 0)) return { bytes: fixed!, pages: mended.n, declared, repaired: true, countOnly: false };
+  if (own && own.n >= 1) return { bytes, pages: own.n, declared, repaired: false, countOnly: false };
   return null;
 }

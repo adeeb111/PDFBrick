@@ -4,7 +4,7 @@ import { ask, askText } from '../app/form';
 import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
-import { unsavedElsewhere } from '../app/state';
+import { unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
 import { newSheet, sheetName, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
@@ -26,6 +26,7 @@ let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** where 
 /** The open sheet windows, each with whether it has changes not saved or kept: closing PDFBrick asks about them. */
 const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean }>();
 /** Names of the sheet windows open now with unsaved changes. */
+studioUnsaved.of = (inside: Element) => [...openWindows].some(w => w.el.contains(inside) && w.dirty());
 export const unsavedSheets = () => [...openWindows].filter(w => w.el.isConnected && w.dirty()).map(w => w.name());
 unsavedElsewhere.add(unsavedSheets);
 
