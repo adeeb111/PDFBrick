@@ -124,6 +124,30 @@ describe('references and subtitles (PT-084 to PT-086)', () => {
   });
 });
 
+describe('pictures (PT-092, PT-093)', () => {
+  /** A JPEG header only (enough for its size to be read), 40 x 20, with an EXIF Orientation. */
+  const jpeg = (orient: number) => {
+    const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orient, 0, 0, 0, 0, 0, 0, 0, 0];
+    const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const sof = [0xff, 0xc0, 0, 17, 8, 0, 20, 0, 40, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0];
+    return Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, (app1.length + 2) >> 8, (app1.length + 2) & 255, ...app1, ...sof, 0xff, 0xd9]);
+  };
+  it('the EXIF orientation is read, and a turned photo is drawn upright on a page of its shown shape', async () => {
+    const { exifOrientation, shownSize, drawPicture } = await import('../src/tools/convert/images-to-pdf');
+    const { PDFDocument } = await import('pdf-lib');
+    expect([1, 3, 6, 8].map(o => exifOrientation(jpeg(o)))).toEqual([1, 3, 6, 8]);
+    const d = await PDFDocument.create(), img = await d.embedJpg(jpeg(6));
+    const [w, h] = shownSize(img, 6);
+    expect([w, h]).toEqual([20, 40]);
+    const page = d.addPage([w * 0.75, h * 0.75]);
+    drawPicture(page, img, 0, 0, w * 0.75, h * 0.75, 6);
+    // the stored picture's left column goes to the top of the page: the unit square turned a quarter clockwise
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ops = ((page as any).contentStream.operators as { toString(): string }[]).map(o => o.toString().trim());
+    expect(ops).toContain('0 -30 15 0 0 30 cm');
+  });
+});
+
 describe('maps, CAD, 3D and statistics (PT-087 to PT-091)', () => {
   it('a KML gx:Track is drawn as a route', () => {
     const s = P.kml('<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><Placemark><name>Run</name><gx:Track><when>2026-01-01T00:00:00Z</when><gx:coord>-75.7 45.4 70</gx:coord><gx:coord>-75.71 45.41 72</gx:coord><gx:coord>-75.72 45.42 75</gx:coord></gx:Track></Placemark><Placemark><name>Home</name><Point><coordinates>-75.7,45.4</coordinates></Point></Placemark></Document></kml>');

@@ -509,16 +509,17 @@ const markUnsaved = () => { const d = controller.list().at(-1); if (d) controlle
 /** Pictures as one PDF, one picture per page at its own size. */
 async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib');
-  const { toEmbeddable } = await import('../tools/convert/images-to-pdf');
+  const { toEmbeddable, shownSize, drawPicture, MAX_PAGE } = await import('../tools/convert/images-to-pdf');
   const doc = await PDFDocument.create();
   for (const f of files) {
     // the picture readers throw their own words ("Unknown JPEG channel."), and some throw plain text, not an Error
     if (!f.bytes.length) throw new Error('the file is empty');
-    let img: Awaited<ReturnType<typeof doc.embedJpg>>;
-    try { const e = await toEmbeddable(f.name, f.bytes); img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes); }
+    let img: Awaited<ReturnType<typeof doc.embedJpg>>, orient = 1;
+    try { const e = await toEmbeddable(f.name, f.bytes); orient = e.orient ?? 1; img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes); }
     catch { throw new Error('the picture is damaged or cut short'); }
-    const w = img.width * 0.75, h = img.height * 0.75;
-    doc.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+    // upright as its EXIF orientation says, at 96 dpi, and no side longer than PDF readers accept
+    const [iw, ih] = shownSize(img, orient), k = Math.min(0.75, MAX_PAGE / Math.max(iw, ih)), w = iw * k, h = ih * k;
+    drawPicture(doc.addPage([w, h]), img, 0, 0, w, h, orient);
   }
   return doc.save();
 }
