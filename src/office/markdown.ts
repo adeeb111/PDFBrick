@@ -14,7 +14,31 @@ export const MD_DEPTH = 100;
 
 export async function markdownToHtml(md: string): Promise<string> {
   if (tooDeep(md)) throw new Error(`it is nested too deeply to open here (lists or quotes more than ${MD_DEPTH} levels deep)`);
-  return styleHtml(await marked.parse(md.replace(/^\uFEFF/, ''), { gfm: true, async: true }), true);
+  return styleHtml(await marked.parse(footnotes(md.replace(/^\uFEFF/, '')), { gfm: true, async: true }), true);
+}
+
+/** GitHub's footnotes ("text[^1]" and a "[^1]: the note" line), which the Markdown reader does not know: each mark
+ *  becomes its number raised, and the notes are listed under Notes at the end, in the order they are first used. */
+export function footnotes(md: string): string {
+  const defs = new Map<string, string>(), lines = md.split('\n'), keep: string[] = [];
+  let fence = false, cur: string | null = null;
+  for (const line of lines) {
+    if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
+    const d = fence ? null : /^\s{0,3}\[\^([^\]\s]+)\]:\s?(.*)$/.exec(line);
+    if (d) { cur = d[1]; defs.set(cur, d[2]); continue; }
+    // an indented line after a note goes on with it
+    if (cur && !fence && /^(\s{2,}|\t)\S/.test(line)) { defs.set(cur, `${defs.get(cur)} ${line.trim()}`); continue; }
+    cur = null; keep.push(line);
+  }
+  if (!defs.size) return md;
+  const order: string[] = [];
+  fence = false;
+  const body = keep.map(line => {
+    if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
+    return fence ? line : line.replace(/\[\^([^\]\s]+)\]/g, (all, id: string) => { if (!defs.has(id)) return all; if (!order.includes(id)) order.push(id); return `<sup>${order.indexOf(id) + 1}</sup>`; });
+  }).join('\n');
+  if (!order.length) return md;
+  return `${body}\n\n---\n\n**Notes**\n\n${order.map((id, i) => `${i + 1}. ${defs.get(id)}`).join('\n')}\n`;
 }
 
 /** Quotes (>) more than MD_DEPTH deep, or a line indented as far as a list that deep (two spaces a level), outside
@@ -68,6 +92,9 @@ export async function styleHtml(raw: string, keepLinks = false): Promise<string>
   b.querySelectorAll('img').forEach(i => i.replaceWith(doc.createTextNode(i.getAttribute('alt') ? `[${i.getAttribute('alt')}]` : '')));
   // a dividing rule stays a dividing line (an empty paragraph with a line under it)
   b.querySelectorAll('hr').forEach(h => { const p = doc.createElement('p'); p.dataset.style = 'normal'; p.setAttribute('style', 'margin:0 0 12px;border-bottom:1px solid #C9CDD4;line-height:0.6'); p.append(doc.createElement('br')); h.replaceWith(p); });
-  b.querySelectorAll('table').forEach(t => { t.setAttribute('style', 'border-collapse:collapse;width:100%;margin:0 0 8px;font-size:10px'); t.querySelectorAll<HTMLElement>('td, th').forEach(c => c.setAttribute('style', `border:1px solid #C9CDD4;padding:3px 6px${c.tagName === 'TH' ? ';background-color:#F3F4F6;font-weight:700' : ''}`)); });
+  // (a column's alignment, | :---: | and | ---: |, comes as align="center" or "right" and is kept)
+  b.querySelectorAll('table').forEach(t => { t.setAttribute('style', 'border-collapse:collapse;width:100%;margin:0 0 8px;font-size:10px'); t.querySelectorAll<HTMLElement>('td, th').forEach(c => { const al = /^(left|center|right)$/i.exec(c.getAttribute('align') ?? '')?.[1].toLowerCase(); c.setAttribute('style', `border:1px solid #C9CDD4;padding:3px 6px${c.tagName === 'TH' ? ';background-color:#F3F4F6;font-weight:700' : ''}${al ? `;text-align:${al}` : ''}`); }); });
+  // a task list's boxes (- [x] done, - [ ] open) stay, as a filled or empty square before the item
+  b.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(i => i.replaceWith(doc.createTextNode(i.hasAttribute('checked') ? '■' : '□')));
   return sanitizeHtml(b.innerHTML, keepLinks);
 }

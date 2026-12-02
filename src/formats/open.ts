@@ -191,7 +191,8 @@ async function openEpub(f: { name: string; bytes: Uint8Array }, base: string) {
   if (!b.html) throw new Error('no chapters with text');
   fact('Title', b.title); left('pictures'); if (b.cut) left('the rest of the book (it is very long)');
   if (b.missing) left(`${b.missing} chapter${b.missing === 1 ? '' : 's'} listed in the book but missing from the file`);
-  await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`), `${b.title}: ${b.chapters} chapter${b.chapters === 1 ? '' : 's'} opened as a document${b.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.${b.missing ? ` ${b.missing} chapter${b.missing === 1 ? ' is' : 's are'} missing from the file.` : ''}`);
+  // (a book's web links stay links, as Markdown's do; links inside the book have no address to go to and become text)
+  await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`, true),`${b.title}: ${b.chapters} chapter${b.chapters === 1 ? '' : 's'} opened as a document${b.cut ? ' (the first part; the book is very long)' : ''}. Pictures are left out.${b.missing ? ` ${b.missing} chapter${b.missing === 1 ? ' is' : 's are'} missing from the file.` : ''}`);
 }
 
 async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
