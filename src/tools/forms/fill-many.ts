@@ -56,7 +56,7 @@ export async function run(ctx: ToolContext) {
     let out = filled.bytes;
     notFilled += filled.skipped.length;
     if (v.lock) { const d = await PDFDocument.load(out); try { d.getForm().flatten(); } catch { unlocked++; } out = await d.save(); }
-    let name = (nameAt >= 0 ? use[i][nameAt] : '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 100) || `Row ${i + 1}`;
+    let name = (nameAt >= 0 ? use[i][nameAt] : '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 100) || t('Row {n}', { n: i + 1 });
     const n = (used.get(name) ?? 0) + 1; used.set(name, n); if (n > 1) name = `${name} (${n})`;
     files.push({ name: `${name}.pdf`, bytes: out });
     if (i % 10 === 9) await new Promise(r => setTimeout(r, 0));

@@ -113,7 +113,7 @@ export async function openRedact() {
       try {
         const res = await redact(renderer, rev.bytes, new Map([...marks].filter(([, v]) => v.length)), strong);
         if (!res.passed) { toast(t('The check found text that was not removed, so the file was not changed. Try the strongest mode.'), 'bad'); b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false); return; }
-        await controller.apply(id, { kind: 'redact', label: 'Redacted', run: async () => res.out });
+        await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
         close();
         showChecks(res.checks, true);
         refresh('workspace');

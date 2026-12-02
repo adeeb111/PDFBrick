@@ -89,7 +89,7 @@ function tableOf(text: string): string[][] {
     const rows = (v as J[][]).map(r => r.map(cell)), width = rows.reduce((w, r) => Math.max(w, r.length), 0);
     const head = (v[0] as J[]).every(x => typeof x === 'string' && x.trim() !== '' && isNaN(Number(x)));
     const pad = (r: string[]) => [...r, ...Array(width - r.length).fill('')];
-    return head ? rows.map(pad) : [Array.from({ length: width }, (_, i) => `Column ${i + 1}`), ...rows.map(pad)];
+    return head ? rows.map(pad) : [Array.from({ length: width }, (_, i) => t('Column {n}', { n: i + 1 })), ...rows.map(pad)];
   }
   if (Array.isArray(v)) return [['value'], ...v.map(x => [cell(x)])];
   if (isObj(v)) {

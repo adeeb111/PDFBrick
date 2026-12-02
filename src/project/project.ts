@@ -60,15 +60,17 @@ export const projectDocs = () => controller.list().filter(d => !project?.outside
 /** True when the open project has workbooks kept only in memory since it was last saved. (Its story is not at risk:
  *  the story is kept on this PC whatever happens to the project.) */
 const unsavedWork = async () => !!project?.dirty;
-/** Asks before the open project goes away with work not saved in a project file. `doing`: what OK does, in the
- *  chosen language ("closes it", "opens Budget"). */
-async function mayLeave(doing: string): Promise<boolean> {
+/** Asks before the open project goes away with work not saved in a project file: on closing it, or on opening
+ *  another project (`opening`, its name). Each is a whole sentence, so every language can say it its own way. */
+async function mayLeave(opening?: string): Promise<boolean> {
   if (!(await unsavedWork())) return true;
-  return await ask(t('{project} has workbook changes that are not saved in a project file yet.\n\nOK {doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.', { project: project!.name, doing }));
+  return await ask(opening === undefined
+    ? t('{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.', { project: project!.name })
+    : t('{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.', { project: project!.name, name: opening }));
 }
 
 export async function closeProject(ask = true) {
-  if (ask && !(await mayLeave(t('closes it')))) return false;
+  if (ask && !(await mayLeave())) return false;
   // its waiting update goes with it: the banner would offer values from workbooks that are no longer open
   project = null; openedSig = null; pending = null; broken.clear(); liveBanner(); changed();
   return true;
@@ -426,7 +428,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
   // a story in the project replaces the one already in PDFBrick only if the person says so; kept, the project opens
   // without its story (and does not take the kept one into its saves unless it is worked on)
   // the project open now goes: asked first when it has work only in memory
-  if (project && !(await mayLeave(t('opens {name}', { name })))) return;
+  if (project && !(await mayLeave(name))) return;
   let takeStory = !!story;
   if (story) {
     // the story on screen if the editor is open, otherwise the kept one

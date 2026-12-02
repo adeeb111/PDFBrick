@@ -12,6 +12,7 @@ import {
 import { pathOps } from './svgpath';
 import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
 import type { Operation } from '../core/controller';
+import { t } from '../i18n/i18n';
 import { sanitizePage, isEmpty, type DPage, type DBox } from './model';
 import type { DrawState } from './store';
 import { toPrims, arrowHead, type Prim } from './display';
@@ -372,7 +373,7 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = []): Operation {
   return {
     kind: 'drawing-save',
-    label: mode === 'flatten' ? 'Flattened drawing into pages' : 'Saved drawing',
+    label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       stripArt(doc);

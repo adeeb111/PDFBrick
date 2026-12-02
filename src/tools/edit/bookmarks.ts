@@ -43,7 +43,7 @@ export async function run(ctx: ToolContext) {
       if (d.mv) { const [i, k] = d.mv.split(':').map(Number), j = i + k; if (j >= 0 && j < marks.length) [marks[i], marks[j]] = [marks[j], marks[i]]; draw(); }
       if (d.lv) { const [i, k] = d.lv.split(':').map(Number); const max = i ? marks[i - 1].level + 1 : 0; marks[i].level = Math.max(0, Math.min(max, marks[i].level + k)); draw(); }
       if (d.rm) { marks.splice(Number(d.rm), 1); draw(); }
-      if (d.add !== undefined) { marks.push({ title: `Page ${ctx.currentPage + 1}`, page: ctx.currentPage, level: 0 }); draw(); }
+      if (d.add !== undefined) { marks.push({ title: t('Page {n}', { n: ctx.currentPage + 1 }), page: ctx.currentPage, level: 0 }); draw(); }
       if (d.auto !== undefined) {
         // headings = the largest text on each page (first line in a size clearly above body text)
         const found: FlatMark[] = [];

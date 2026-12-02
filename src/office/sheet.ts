@@ -6,7 +6,7 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
 import { unsavedElsewhere } from '../app/state';
 import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
-import { newSheet, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
+import { newSheet, sheetName, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -30,9 +30,9 @@ unsavedElsewhere.add(unsavedSheets);
 
 /** False when the file could not be read (said so already). */
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table } = {}): boolean {
-  let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? 'Spreadsheet';
-  let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet('Sheet1')];
-  if (!book.length) book = [newSheet('Sheet1')];
+  let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
+  let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet(sheetName(1))];
+  if (!book.length) book = [newSheet(sheetName(1))];
   // the random part keeps two workbooks made in the same moment apart (live items find theirs by this id)
   const wbId = wb?.id ?? `W${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   // rows or columns moved in an earlier window that was closed without keeping do not apply to this copy
@@ -44,8 +44,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       // the old binary Excel format is not read: said plainly, rather than shown as garbled text
       if (/\.xls$/i.test(file.name) || (file.bytes[0] === 0xd0 && file.bytes[1] === 0xcf && file.bytes[2] === 0x11 && file.bytes[3] === 0xe0)) throw new Error(t('it is an old Excel file (.xls). Open it in Excel or LibreOffice and save it as .xlsx, then open that'));
       if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
-      else { const tb = opts.table ?? readTable(file.bytes, file.name); notes.push(...tb.notes); book = [tableSheet(tb, name.slice(0, 28) || 'Sheet1')]; }
-      if (!book.length) book = [newSheet('Sheet1')];
+      else { const tb = opts.table ?? readTable(file.bytes, file.name); notes.push(...tb.notes); book = [tableSheet(tb, name.slice(0, 28) || sheetName(1))]; }
+      if (!book.length) book = [newSheet(sheetName(1))];
       // what the file had that is not kept goes with the workbook, so saving it as .xlsx asks first, even later
       const lost = sheetLosses(file.bytes); if (lost) for (const s of book) s.lost = lost;
       if (notes.length) toast(notes.length > 3 ? t('{name} opened, but check it: {notes} (and {more} more)', { name: file.name, notes: notes.slice(0, 3).join(' '), more: notes.length - 3 }) : t('{name} opened, but check it: {notes}', { name: file.name, notes: notes.join(' ') }), 'bad');
@@ -396,7 +396,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       commit(); setCell(sel.r, sel.c, f);
     }
     else if (c === 'rowins' || c === 'rowdel' || c === 'colins' || c === 'coldel') { commit(); shift(c); }
-    else if (c === 'addsheet') { if (book.length >= MAX_SHEETS) { toast(t('A workbook can have up to {n} sheets.', { n: MAX_SHEETS }), 'bad'); return; } commit(); let n = book.length + 1; while (book.some(b => b.name === `Sheet${n}`)) n++; book.push(newSheet(`Sheet${n}`)); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
+    else if (c === 'addsheet') { if (book.length >= MAX_SHEETS) { toast(t('A workbook can have up to {n} sheets.', { n: MAX_SHEETS }), 'bad'); return; } commit(); let n = book.length + 1; while (book.some(b => b.name === sheetName(n))) n++; book.push(newSheet(sheetName(n))); cur = book.length - 1; sel = { r: 0, c: 0, r2: 0, c2: 0 }; }
     else if (c === 'chart') {
       const g = range();
       if (g.r1 === g.r2 && g.c1 === g.c2) { toast(t('Select the cells to chart first, with their headings.')); return; }
@@ -454,7 +454,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('header')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-c]'); if (b) act(b.dataset.c!); });
   el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
-  el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || 'Spreadsheet'; });
+  el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || t('Spreadsheet'); });
   el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); } if (b.dataset.c) act(b.dataset.c); });
   el.querySelector('footer')!.addEventListener('dblclick', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return;
