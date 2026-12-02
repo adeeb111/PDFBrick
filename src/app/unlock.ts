@@ -4,6 +4,7 @@
 import { renderer } from './state';
 import { askForm } from './form';
 import { toast } from './dom';
+import { t } from '../i18n/i18n';
 
 /** Unlocked copies of files that needed a password to open: no crash copy is kept of these (it would be the file
  *  without its password, readable by anyone using this PC). */
@@ -20,15 +21,15 @@ export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Pro
   }, pw);
   try {
     const out = await open();
-    toast(`${f.name} is locked against some changes by its author. PDFBrick opened a working copy; saving makes a new file and leaves the original as it is.`);
+    toast(t('{name} is locked against some changes by its author. PDFBrick opened a working copy; saving makes a new file and leaves the original as it is.', { name: f.name }));
     return out;
   } catch { /* it needs a password to open */ }
   for (let tries = 0; tries < 3; tries++) {
-    const v = await askForm(`${f.name} needs a password`, [{ k: 'text', id: 'pw', label: tries ? 'That password did not open it. Try again' : 'Password to open it', value: '', password: true, required: true }], 'Open');
+    const v = await askForm(t('{name} needs a password', { name: f.name }), [{ k: 'text', id: 'pw', label: tries ? 'That password did not open it. Try again' : 'Password to open it', value: '', password: true, required: true }], 'Open');
     if (!v) return null;
-    try { const out = await open(String(v.pw)); passwordOpened.add(out); toast(`${f.name} opened. Saving makes a new file without the password; the original keeps it.`); return out; } catch { /* wrong password */ }
+    try { const out = await open(String(v.pw)); passwordOpened.add(out); toast(t('{name} opened. Saving makes a new file without the password; the original keeps it.', { name: f.name })); return out; } catch { /* wrong password */ }
   }
-  toast(`${f.name} was not opened: the password did not open it.`, 'bad');
+  toast(t('{name} was not opened: the password did not open it.', { name: f.name }), 'bad');
   return null;
 }
 

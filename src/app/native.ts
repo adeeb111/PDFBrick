@@ -2,6 +2,7 @@
 // files), files handed over by Explorer's right-click menu, and the Recent list. In the browser
 // preview none of this exists and the app falls back to the browser's file picker.
 import { toast } from './dom';
+import { t } from '../i18n/i18n';
 
 export const isTauri = () => '__TAURI_INTERNALS__' in window;
 
@@ -131,14 +132,14 @@ export async function listenForFiles(handle: (mode: Mode, paths: string[]) => vo
 export async function setContextMenu(enable: boolean): Promise<boolean> {
   if (!isTauri()) return false;
   try { return await invoke<boolean>('context_menu', { enable }); }
-  catch (e) { toast(`The right-click menu could not be changed: ${String(e)}`, 'bad'); return false; }
+  catch (e) { toast(t('The right-click menu could not be changed: {reason}', { reason: String(e) }), 'bad'); return false; }
 }
 
 /** Lists PDFBrick as a PDF reader in Windows (Open with, Default apps); `settings` also opens Default apps at it. */
 export async function pdfReader(settings: boolean): Promise<boolean> {
   if (!isTauri()) return false;
   try { return await invoke<boolean>('pdf_reader', { settings }); }
-  catch (e) { if (settings) toast(`Windows settings could not be opened: ${String(e)}`, 'bad'); return false; }
+  catch (e) { if (settings) toast(t('Windows settings could not be opened: {reason}', { reason: String(e) }), 'bad'); return false; }
 }
 
 /** Opens a web or mail link from a PDF in the browser (asked first by the caller). */

@@ -3,7 +3,8 @@
 import { esc, toast } from '../app/dom';
 import { isTauri, readPaths } from '../app/native';
 import { state, renderer, refresh, controller } from '../app/state';
-import { textUnits, type Unit } from './extract';
+import { textUnits, whereLabel, type Unit } from './extract';
+import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
 
 interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[] }
@@ -59,9 +60,9 @@ async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = (
     const l = await renderer.sync(id, 1, bytes), out: Unit[] = [], n = Math.min(l.doc.pages.length, 1000);
     for (let i = 0; i < n; i++) {
       if (stop()) throw new Stopped();
-      if (n > 50 && i % 25 === 0) status(`Reading ${baseName(path)}… page ${i + 1} of ${n}`);
-      const t = joinSplitWords(await renderer.pageText(id, i));
-      if (t.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: t.replace(/\s+/g, ' ').slice(0, 20_000) });
+      if (n > 50 && i % 25 === 0) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: i + 1, n }));
+      const text = joinSplitWords(await renderer.pageText(id, i));
+      if (text.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: text.replace(/\s+/g, ' ').slice(0, 20_000) });
     }
     // a longer PDF is indexed to page 1000, and that is said where it is found
     if (l.doc.pages.length > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${l.doc.pages.length} pages are in the index.` });
@@ -92,12 +93,12 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
         await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units });
         read++;
       } catch (e) { if (e instanceof Stopped) return; /* damaged or locked file: skipped, tried again next time */ }
-      if (done % 5 === 0) status(`Reading files… ${done} of ${files.length} in ${baseName(folder)}`);
+      if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));
     }
   }
   for (const e of have.values()) if (!folders.includes(e.folder)) await drop(e.path);
   try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
-  status(`${read ? `${read} new or changed file${read === 1 ? '' : 's'} read. ` : ''}Index up to date.`);
+  status(read ? tn(read, '{n} new or changed file read. Index up to date.', '{n} new or changed files read. Index up to date.') : t('Index up to date.'));
 }
 
 async function find(q: string, regex: boolean, matchCase: boolean) {
@@ -113,7 +114,7 @@ export const MORE_CAP = 1000;
 export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q: string, regex: boolean, matchCase: boolean) {
   let re: RegExp;
   try { re = regex ? new RegExp(q, matchCase ? 'g' : 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi'); }
-  catch { throw new Error('That pattern is not valid.'); }
+  catch { throw new Error(t('That pattern is not valid.')); }
   /** The first non-empty match at or after `from`, or null. */
   const next = (text: string, from: number) => {
     re.lastIndex = from;
@@ -144,7 +145,7 @@ const snippet = (t: string, at: number, len: number) => {
 
 async function openHit(path: string, page?: number) {
   if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv)$/i.test(path)) {
-    try { await navigator.clipboard.writeText(path); toast(`PDFBrick does not open ${baseName(path)}. Its location is copied, to paste in File Explorer.`); } catch { toast(path); }
+    try { await navigator.clipboard.writeText(path); toast(t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
     return;
   }
   const files = await readPaths([path]); if (!files.length) return;
@@ -160,9 +161,9 @@ let panel: HTMLElement | null = null;
 export async function openFolderSearch() {
   if (panel) { panel.querySelector('input')!.focus(); return; }
   panel = document.createElement('div');
-  panel.className = 'dialog-wrap'; panel.innerHTML = `<div class="dialog wide fsearch" role="dialog" aria-modal="true" aria-label="Search folders">
-    <div class="fs-head"><h2>Search folders</h2><div class="spacer"></div><button class="iconbtn press" data-x aria-label="Close (Esc)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div class="fs-row"><input class="fs-q" placeholder="Words, a name or a number to find" aria-label="Find"><label class="chk"><input type="checkbox" data-o="regex"> Pattern</label><label class="chk"><input type="checkbox" data-o="case"> Match case</label></div>
+  panel.className = 'dialog-wrap'; panel.innerHTML = `<div class="dialog wide fsearch" role="dialog" aria-modal="true" aria-label="${esc(t('Search folders'))}">
+    <div class="fs-head"><h2>${esc(t('Search folders'))}</h2><div class="spacer"></div><button class="iconbtn press" data-x aria-label="${esc(t('Close (Esc)'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="fs-row"><input class="fs-q" placeholder="${esc(t('Words, a name or a number to find'))}" aria-label="${esc(t('Find'))}"><label class="chk"><input type="checkbox" data-o="regex"> ${esc(t('Pattern'))}</label><label class="chk"><input type="checkbox" data-o="case"> ${esc(t('Match case'))}</label></div>
     <div class="fs-folders"></div>
     <p class="hint fs-status" aria-live="polite"></p>
     <div class="fs-results" role="list"></div></div>`;
@@ -172,23 +173,23 @@ export async function openFolderSearch() {
   const close = () => { stop = true; p.remove(); panel = null; };
   p.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   p.querySelector('[data-x]')!.addEventListener('click', close);
-  if (!isTauri()) { p.querySelector('.fs-folders')!.innerHTML = '<p class="hint">Folder search works in the desktop app: it reads the folders you choose on your PC.</p>'; q.disabled = true; return; }
+  if (!isTauri()) { p.querySelector('.fs-folders')!.innerHTML = `<p class="hint">${esc(t('Folder search works in the desktop app: it reads the folders you choose on your PC.'))}</p>`; q.disabled = true; return; }
 
   const folders = async () => {
     const list = await invoke<string[]>('search_folders'), when = Number(localStorage.getItem(META) || 0);
-    p.querySelector('.fs-folders')!.innerHTML = `${list.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(baseName(f))}<button class="iconbtn" data-rm="${esc(f)}" aria-label="Stop searching ${esc(baseName(f))}">×</button></span>`).join('')}
-      <button class="secondary press" data-add>Add folder</button>${list.length ? '<button class="secondary press" data-up>Update index</button><button class="secondary press" data-all title="Reads every file again, even ones that look unchanged">Read all again</button>' : ''}`;
-    if (!list.length) status('Add a folder to search the files in it. Its text is kept on this PC only.');
-    else if (!busy) status(when ? `Indexed ${new Date(when).toLocaleString()}.` : 'Not indexed yet.');
+    p.querySelector('.fs-folders')!.innerHTML = `${list.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(baseName(f))}<button class="iconbtn" data-rm="${esc(f)}" aria-label="${esc(t('Stop searching {name}', { name: baseName(f) }))}">×</button></span>`).join('')}
+      <button class="secondary press" data-add>${esc(t('Add folder'))}</button>${list.length ? `<button class="secondary press" data-up>${esc(t('Update index'))}</button><button class="secondary press" data-all title="${esc(t('Reads every file again, even ones that look unchanged'))}">${esc(t('Read all again'))}</button>` : ''}`;
+    if (!list.length) status(t('Add a folder to search the files in it. Its text is kept on this PC only.'));
+    else if (!busy) status(when ? t('Indexed {when}.', { when: new Date(when).toLocaleString(locale()) }) : t('Not indexed yet.'));
     return list;
   };
   const reindex = async (all = false) => { if (busy) return; busy = true; try { await update(status, () => stop, all); } finally { busy = false; } };
   p.querySelector('.fs-folders')!.addEventListener('click', async e => {
-    const t = e.target as HTMLElement;
-    if (t.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { removedFolders.delete(added); await folders(); await reindex(); } }
-    if (t.closest('[data-up]')) await reindex();
-    if (t.closest('[data-all]')) await reindex(true);
-    const rm = t.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await dropFolder(rm); await folders(); await reindex(); }
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { removedFolders.delete(added); await folders(); await reindex(); } }
+    if (el.closest('[data-up]')) await reindex();
+    if (el.closest('[data-all]')) await reindex(true);
+    const rm = el.closest<HTMLElement>('[data-rm]')?.dataset.rm; if (rm) { await invoke('remove_search_folder', { path: rm }); await dropFolder(rm); await folders(); await reindex(); }
   });
   const run = async () => {
     const box = p.querySelector('.fs-results')!;
@@ -196,9 +197,22 @@ export async function openFolderSearch() {
     try {
       const res = await find(q.value, p.querySelector<HTMLInputElement>('[data-o="regex"]')!.checked, p.querySelector<HTMLInputElement>('[data-o="case"]')!.checked);
       // what is not shown is said: more places in the files listed, or the search stopping at 400
-      const more = res.more > MORE_CAP ? `over ${MORE_CAP.toLocaleString()}` : res.more;
-      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}${res.more ? `; ${more} more place${res.more === 1 ? '' : 's'} in them not shown (open a file to see all)` : ''}${res.stopped ? '; stopped at 400 places, so some files are not listed: search for something narrower' : ''}` : 'Not found in the indexed folders.');
-      box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(e.path)}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(h.u.where)}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
+      // each case is one whole sentence, so every language can word it as its own (a search stops at 400 places
+      // only after 80 files or more, so a stopped search always lists several files)
+      const files = res.length, more = res.more, stopped = res.stopped;
+      const vars = { files, cap: MORE_CAP.toLocaleString(locale()) };
+      status(!files ? t('Not found in the indexed folders.')
+        : !more ? (stopped
+          ? tn(files, '{n} file; stopped at 400 places, so some files are not listed: search for something narrower', '{n} files; stopped at 400 places, so some files are not listed: search for something narrower')
+          : tn(files, '{n} file', '{n} files'))
+        : more > MORE_CAP ? (stopped
+          ? tn(files, '{n} file; over {cap} more places in them not shown (open a file to see all); stopped at 400 places, so some files are not listed: search for something narrower', '{n} files; over {cap} more places in them not shown (open a file to see all); stopped at 400 places, so some files are not listed: search for something narrower', vars)
+          : tn(files, '{n} file; over {cap} more places in them not shown (open a file to see all)', '{n} files; over {cap} more places in them not shown (open a file to see all)', vars))
+        : stopped
+          ? tn(more, '{files} files; {n} more place in them not shown (open a file to see all); stopped at 400 places, so some files are not listed: search for something narrower', '{files} files; {n} more places in them not shown (open a file to see all); stopped at 400 places, so some files are not listed: search for something narrower', vars)
+          : files === 1 ? tn(more, '1 file; {n} more place in them not shown (open a file to see all)', '1 file; {n} more places in them not shown (open a file to see all)')
+          : tn(more, '{files} files; {n} more place in them not shown (open a file to see all)', '{files} files; {n} more places in them not shown (open a file to see all)', vars));
+      box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(e.path)}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(whereLabel(h.u.where))}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
     } catch (err) { status((err as Error).message); }
   };
   let timer = 0;

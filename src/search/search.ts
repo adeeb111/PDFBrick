@@ -6,6 +6,7 @@ import { scrollToPage, revealActiveHit } from '../workspaces/home';
 import { drawings } from '../draw/store';
 import { drawingTexts } from '../draw/features';
 import { SPLIT, joinedWithMap } from './split-words';
+import { t as tr } from '../i18n/i18n';
 
 let runId = 0;
 const MAX_HITS = 2000;
@@ -26,7 +27,7 @@ export async function runSearch(only?: string) {
       // whole word: no letter or digit right before or after (works for C++, end. and AT&T, where \b does not)
       // ^ and $ are the start and end of a line, as in Notepad++ (each page's text is searched with its lines)
       try { re = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${s.query})(?![\\p{L}\\p{N}_])` : s.query, (s.matchCase ? 'gm' : 'gim') + (s.wholeWord ? 'u' : '')); }
-      catch { throw new Error('That regular expression is not valid.'); }
+      catch { throw new Error(tr('That regular expression is not valid.')); }
     }
     const started = Date.now();
     for (const d of controller.list().filter(x => !only || x.id === only)) {
@@ -60,7 +61,7 @@ export async function runSearch(only?: string) {
       };
       if (re) {
         for (let p = 0; p < rev.pageCount && hits.length < MAX_HITS; p++) {
-          if (Date.now() - started > MAX_REGEX_MS) throw new Error('The regex search took too long and was stopped. Try a narrower pattern.');
+          if (Date.now() - started > MAX_REGEX_MS) throw new Error(tr('The regex search took too long and was stopped. Try a narrower pattern.'));
           const raw = await renderer.pageText(d.id, p), j = joinedWithMap(raw);
           for (const m of j.text.matchAll(re)) {
             if (!m[0]) continue;   /* an empty match finds nothing to show; later ones on the page still count */
@@ -140,6 +141,6 @@ export function stepHit(dir: 1 | -1) {
   if (!n) return;
   const at = state.search.active, next = (at + dir + n) % n;
   // going past the last match starts again at the first, and says so
-  if (n > 1 && at >= 0 && ((dir > 0 && next === 0) || (dir < 0 && next === n - 1))) void import('../app/dom').then(m => m.toast(dir > 0 ? 'Back to the first match.' : 'Back to the last match.'));
+  if (n > 1 && at >= 0 && ((dir > 0 && next === 0) || (dir < 0 && next === n - 1))) void import('../app/dom').then(m => m.toast(dir > 0 ? tr('Back to the first match.') : tr('Back to the last match.')));
   gotoHit(next);
 }

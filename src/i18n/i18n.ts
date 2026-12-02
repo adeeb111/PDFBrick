@@ -5,8 +5,9 @@
 // Command names, flags and pdfbrick.exe options are never translated: a script must work on every PC.
 
 export type Lang = 'en' | 'fr' | 'es' | 'ar' | 'bn' | 'zh';
-/** The languages, each named in itself (as people look for their own). */
-export const LANGS: [Lang, string][] = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['ar', 'العربية'], ['bn', 'বাংলা'], ['zh', '中文']];
+/** The languages, each named in itself (as people look for their own). The Chinese is Simplified, and says so, so a
+ *  reader of Traditional Chinese knows what they are picking. */
+export const LANGS: [Lang, string][] = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['ar', 'العربية'], ['bn', 'বাংলা'], ['zh', '简体中文']];
 const RTL = new Set<Lang>(['ar']);
 
 /** A translation: one wording, or one per plural form (Intl.PluralRules: zero, one, two, few, many, other). */
@@ -17,11 +18,22 @@ let plural = new Intl.PluralRules('en');
 
 const files = import.meta.glob<{ default: Record<string, Entry> }>('./*.json');
 
+/** The PC's language as one of ours, or undefined. Chinese is only Simplified (zh-CN, zh-SG, zh-Hans…): a PC set to
+ *  Traditional Chinese (zh-TW, zh-HK, zh-MO, zh-Hant…) is not given it on its own, because Simplified is a different
+ *  script, not just a spelling; it falls to the PC's next language, else English. Whoever wants the Simplified
+ *  translation anyway picks it in Settings (pref 'zh'), and that choice is always kept. */
+function fromPc(tag: string): Lang | undefined {
+  const parts = tag.toLowerCase().split('-'), base = parts[0];
+  if (base === 'zh' && (parts.includes('hant') || (!parts.includes('hans') && parts.some(p => p === 'tw' || p === 'hk' || p === 'mo')))) return undefined;
+  return LANGS.some(([c]) => c === base) ? base as Lang : undefined;
+}
+
 /** The language to use for a setting: 'auto' follows Windows (the browser's language), else English. */
 export function pickLang(pref: string | undefined): Lang {
   if (pref && pref !== 'auto' && LANGS.some(([c]) => c === pref)) return pref as Lang;
-  const want = (typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : []).map(l => l.toLowerCase().split('-')[0]);
-  return (want.find(w => LANGS.some(([c]) => c === w)) as Lang | undefined) ?? 'en';
+  const want = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : [];
+  for (const l of want) { const got = l ? fromPc(l) : undefined; if (got) return got; }
+  return 'en';
 }
 
 /** Loads a language and sets the page's language and direction (Arabic reads right to left). */
@@ -37,15 +49,33 @@ export async function setLang(l: Lang) {
 
 export const currentLang = () => lang;
 
+/** The locale for dates and numbers shown to the person: the chosen language, in the PC's own variety of it when the
+ *  PC uses that language (English on a British or Canadian PC keeps that PC's date order), so a date inside
+ *  a translated sentence is never in the PC's other language. */
+export function locale(): string {
+  const pc = typeof navigator !== 'undefined' ? navigator.language : '';
+  return pc && pc.toLowerCase().split('-')[0] === lang ? pc : lang;
+}
+
 /** For tests: a language with a table given inline, without loading its file. */
 export function useTable(l: Lang, t: Record<string, Entry>) { lang = l; table = t; plural = new Intl.PluralRules(l); }
 
 const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 
+/** English shown in a right-to-left language (no translation yet) is wrapped in Unicode isolates (left-to-right
+ *  isolate ... pop isolate): without them an Arabic page lays the English out right to left and puts its full stop or
+ *  question mark on the wrong side ("?Welcome. What do you mostly do"). The marks are invisible, and work in text,
+ *  titles, placeholders and toasts alike, wherever the text ends up. Text with right-to-left letters or isolates in it
+ *  is never wrapped: it is a translation, or already wrapped, given to t() a second time (ask() and askForm() look up
+ *  the text they are given, which callers may have looked up already). */
+const RTL_TEXT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u2066-\u2069]/;
+const fellBack = (s: string) => RTL.has(lang) && !RTL_TEXT.test(s) ? `\u2066${s}\u2069` : s;
+
 /** The chosen language's words for this English text; {name} places are filled from vars. */
 export function t(english: string, vars?: Record<string, string | number>): string {
   const e = table[english];
-  return fill(typeof e === 'string' && e ? e : typeof e === 'object' && e?.other ? e.other : english, vars);
+  const got = typeof e === 'string' && e ? e : typeof e === 'object' && e?.other ? e.other : undefined;
+  return got !== undefined ? fill(got, vars) : fellBack(fill(english, vars));
 }
 
 /** A count with its words: tn(n, '{n} page', '{n} pages'). Each language has its own plural forms (Arabic six, French
@@ -54,5 +84,5 @@ export function tn(n: number, one: string, other: string, vars?: Record<string, 
   const e = table[`${one}|${other}`], all = { n, ...vars };
   if (e && typeof e === 'object') { const f = e[plural.select(n)] ?? e.other; if (f) return fill(f, all); }
   if (typeof e === 'string' && e) return fill(e, all);
-  return fill(n === 1 ? one : other, all);
+  return fellBack(fill(n === 1 ? one : other, all));
 }
