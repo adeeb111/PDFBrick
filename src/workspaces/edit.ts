@@ -169,7 +169,7 @@ export function mountEdit(el: HTMLElement) {
     const k = p.slice(5);
     if (k === 'pdf') void import('../app/actions').then(m => m.saveActive());
     else void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
-  }); wireStage();
+  }, () => docMode() ? [] : [['slide', 'page', 'New slide', 'A blank slide after this one', () => void addSlide()]]); wireStage();
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
@@ -185,6 +185,28 @@ export function unmountEdit() {
 }
 
 let baseKey = '', fitted = '';
+
+/** Slides on a phone (⋯ ▸ New slide): a blank slide after the one in view, the same size. */
+async function addSlide() {
+  const id = docId(), at = state.currentPage + 1;
+  const { PDFDocument } = await import('pdf-lib');
+  await controller.apply(id, {
+    kind: 'insert-blank', label: 'Added a slide',
+    async run(bytes) {
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      const ref = doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)).getSize();
+      doc.insertPage(at, [ref.width, ref.height]);
+      return doc.save();
+    },
+  });
+  // the slides after it move down one place, with their text boxes and shapes
+  const map: number[] = [];
+  for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
+  for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
+  drawings.remap(id, map);
+  state.currentPage = at;
+  refresh('doc', 'status');
+}
 async function loadPage() {
   const id = docId(), rev = controller.current(id), base = await withoutArt(rev.bytes);
   // a PDF with no drawn art is the same file: its own copy in the page renderer is used, not a second one

@@ -15,6 +15,12 @@ const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-
 const OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>';
 const size = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 
+/** Light or dark: the half-filled circle every part of PDFBrick uses for the switch. */
+export const THEME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>';
+
+/** The big button's words where "Start …" would read oddly: these tools ask for their own files. */
+const START: Record<string, string> = { 'images-to-pdf': 'Select pictures', unlock: 'Select PDF file', 'collate': 'Select PDF files' };
+
 export function openSolo(t: ToolDef, about: string, icon: string) {
   document.body.classList.add('solo');
   document.title = `${t.label} · PDFBrick`;
@@ -23,14 +29,16 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
   document.body.append(page);
   const many = t.id === 'merge', pdf = t.needsDocument;
   const site = new URL('../', location.href).href;
-  const head = `<header class="sp-top"><a class="sp-mark" href="${site}"><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</a><a class="sp-all" href="${site}#tools">All tools</a></header>`;
+  // on a phone the page belongs to the app: its name leads back to the app's home, and the app itself is offered
+  const phone = document.body.classList.contains('mobile');
+  const head = `<header class="sp-top">${phone ? `<button class="sp-mark" data-apphome><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</button>` : `<a class="sp-mark" href="${site}"><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="Light or dark">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">All tools</a></span></header>`;
   const foot = `<p class="sp-safe"><span>${SHIELD} Done on your device. Your files are not uploaded. <button class="sp-link" data-how>How?</button></span></p>
-    <p class="sp-pc">Use it offline, without a browser: <a href="${site}#pc">PDFBrick for PC</a></p>`;
+    ${phone ? '<p class="sp-pc">Works offline as an app: <button class="sp-link" data-install>Save PDFBrick as an app</button></p>' : `<p class="sp-pc">Use it offline, without a browser: <a href="${site}#pc">PDFBrick for PC</a></p>`}`;
 
   const pick = () => {
     page.innerHTML = `${head}<main class="sp-main"><span class="sp-ic">${icon}</span><h1>${esc(t.label)}</h1>${about ? `<p class="sp-lede">${esc(about)}</p>` : ''}<p class="sp-learn"><button class="sp-link" data-learn>Learn how this tool works</button></p>
       ${DESKTOP_ONLY.has(t.id) ? `<p class="sp-note">This one needs the PDFBrick Windows app, which uses Word or LibreOffice on your PC.</p><a class="sp-big" href="${site}#pc">Get PDFBrick for PC</a>`
-        : `<button class="sp-big" data-go>${pdf ? (many ? 'Select PDF files' : 'Select PDF file') : `Start ${esc(t.label)}`}</button>${pdf ? `<p class="sp-drop">${UP}<span>or drop ${many ? 'them' : 'it'} here</span></p>` : ''}`}
+        : `<button class="sp-big" data-go>${pdf ? (many ? 'Select PDF files' : 'Select PDF file') : (START[t.id] ?? `Start ${esc(t.label)}`)}</button>${pdf ? `<p class="sp-drop">${UP}<span>or drop ${many ? 'them' : 'it'} here</span></p>` : ''}`}
       ${foot}</main>`;
   };
   const done = (name: string, bytes: Uint8Array | null, was?: number) => {
@@ -43,7 +51,9 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
   };
 
   const leave = () => { page.remove(); document.body.classList.remove('solo'); document.title = 'PDFBrick'; };
-  const clear = () => { for (const d of controller.list()) controller.close(d.id); state.activeDoc = null; };
+  // documents this page opened (and the tool made from them) are closed for the next file; others open in the app stay
+  const mine = new Set<string>();
+  const clear = () => { for (const id of mine) if (controller.list().some(d => d.id === id)) controller.close(id); mine.clear(); if (state.activeDoc && !controller.list().some(d => d.id === state.activeDoc)) state.activeDoc = null; };
   let result: { name: string; bytes: Uint8Array } | null = null;
 
   const run = async (files?: { name: string; bytes: Uint8Array }[]) => {
@@ -55,15 +65,18 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
       clear();
       await A.openFiles([files[0]]);
       if (!state.activeDoc) return;
+      mine.add(state.activeDoc);
     }
     // a tool worked by hand on the page: the editor is the tool page from here
     if (IN_EDITOR.has(t.id)) { leave(); await A.runTool(t.id); return; }
     const id = state.activeDoc, before = id ? controller.current(id).id : -1, docs = controller.list().length, saved = downloads, size0 = files?.reduce((n, f) => n + f.bytes.length, 0);
+    const had = new Set(controller.list().map(d => d.id));
     if (many && files && files.length > 1) {
       const { merge } = await import('../core/ops');
       await controller.apply(id!, merge(files.slice(1)));
     } else await A.runTool(t.id);
     const now = state.activeDoc;
+    for (const d of controller.list()) if (!had.has(d.id)) mine.add(d.id);
     const changed = now && (now !== id || controller.current(now).id !== before || controller.list().length > docs);
     if (changed && now) {
       const d = controller.get(now), name = /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`;
@@ -76,6 +89,9 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
   page.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     if (el.closest('[data-go]')) { void run(); return; }
+    if (el.closest('[data-theme-flip]')) { void import('../ui/settings').then(m => m.flipTheme()); return; }
+    if (el.closest('[data-apphome]')) { leave(); document.dispatchEvent(new Event('pdfbrick:home')); return; }
+    if (el.closest('[data-install]')) { void import('../mobile/install').then(m => m.showInstall()); return; }
     if (el.closest('[data-how]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(t.id)); return; }
     if (el.closest('[data-save]') && result) { void import('./dom').then(m => m.download(result!.name, result!.bytes)); return; }

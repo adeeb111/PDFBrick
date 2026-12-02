@@ -1,6 +1,6 @@
 export interface Prefs {
   theme: 'light' | 'dark' | 'system';
-  accent: 'blue' | 'teal' | 'violet' | 'graphite';
+  accent: 'brick' | 'blue' | 'teal' | 'violet' | 'graphite';
   density: 'comfortable' | 'compact';
   textSize: 100 | 115 | 130;
   motion: 'system' | 'reduced' | 'off';
@@ -26,19 +26,33 @@ export interface Prefs {
   viewPacks: Record<string, Partial<Record<string, 'on' | 'off'>>>;
 }
 
-const KEY = 'pdfbrick.prefs.v1';
-export const DEFAULT_PREFS: Prefs = { theme: 'system', accent: 'blue', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
+const KEY = 'pdfbrick.prefs.v1', MIGRATED = 'pdfbrick.prefs.brick', THEME = 'pdfbrick.theme';
+export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
 
 export function loadPrefs(): Prefs {
+  let p: Prefs = { ...DEFAULT_PREFS };
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    if (raw) p = { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    // once: the old defaults (blue, following the system) become the new ones (brick, light), so the app matches the
+    // website; a choice made after this is kept
+    if (raw && localStorage.getItem(MIGRATED) !== '1') {
+      if (p.accent === 'blue') p.accent = 'brick';
+      if (p.theme === 'system') p.theme = 'light';
+      localStorage.setItem(MIGRATED, '1'); localStorage.setItem(KEY, JSON.stringify(p));
+    }
+    // the Light/Dark switch is shared with the website and the tool pages: the last one pressed anywhere wins
+    const shared = localStorage.getItem(THEME);
+    if (shared === 'light' || shared === 'dark') p.theme = shared;
   } catch { /* storage unavailable: use defaults */ }
-  return { ...DEFAULT_PREFS };
+  return p;
 }
 
 export function savePrefs(p: Prefs) {
-  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* not fatal */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+    if (p.theme === 'system') localStorage.removeItem(THEME); else localStorage.setItem(THEME, p.theme);
+  } catch { /* not fatal */ }
 }
 
 const media = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -49,6 +63,8 @@ export function applyPrefs(p: Prefs) {
   void import('../app/state').then(s => s.controller.setLowMemory(p.undoMemory === 'low'));
   const dark = p.theme === 'dark' || (p.theme === 'system' && !!media?.matches);
   root.dataset.theme = dark ? 'dark' : 'light';
+  // the phone browser's own bar (and an installed app's title bar) takes the page's colour, so the two read as one
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#15171B' : '#F6F7F9');
   root.dataset.accent = p.accent;
   root.dataset.density = p.density;
   root.dataset.motion = p.motion === 'system' ? '' : p.motion;
@@ -88,9 +104,16 @@ export const PACKS: { key: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinan
 ];
 
 export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [
-  { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
+  { v: 'brick', label: 'Brick', hex: '#A6321F' },   { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
   { v: 'violet', label: 'Violet', hex: '#6B47D6' }, { v: 'graphite', label: 'Graphite', hex: '#3F4652' },
 ];
+
+/** The Light/Dark switch shared by the phone screens and the tool pages: flips the look, saves it for the website too. */
+export function flipTheme() {
+  const p = loadPrefs(); p.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  savePrefs(p); applyPrefs(p);
+  void import('../app/state').then(s => { s.state.prefs = p; s.refresh('chrome'); });
+}
 
 /** True when the app is showing its dark (night) colours right now. */
 export const isDark = () => document.documentElement.dataset.theme === 'dark';
