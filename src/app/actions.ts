@@ -195,6 +195,9 @@ export async function closeDoc(id: string, force = false) {
       if (!controller.list().some(d => d.id === id)) return;
       if (state.activeDoc !== id) switchDoc(id);
       if (!await saveActive() || controller.isDirty(id) || drawings.isDirty(id)) return;
+      /* in the browser a save is a download, which the person may still cancel or the browser may block: the tab and
+         its crash copy stay until the person closes it again (final review P2-1) */
+      if (!isTauri()) { toast(t('Downloaded. Close the tab again once the file is in your downloads.')); return; }
     }
   }
   controller.close(id);
@@ -344,6 +347,8 @@ export async function saveActive(as = false): Promise<boolean> {
     // tab may have been closed while it was written (its copy went with it)
     const open = controller.list().some(d => d.id === id);
     if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await removeCopy(id); else copySoon(id);
+    /* once saved as a PDF of its own, the tab is named for that file, not the Office file it came from (final review P2-2) */
+    if (wrote.path) shownNames.delete(id);
     toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
     refresh('chrome', 'status');
     return true;

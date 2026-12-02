@@ -1,6 +1,7 @@
 {
   "All open files": "Tous les fichiers ouverts",
   "Don't save": "Ne pas enregistrer",
+  "Downloaded. Close the tab again once the file is in your downloads.": "Téléchargé. Fermez l'onglet à nouveau une fois le fichier dans vos téléchargements.",
   "Find in all open files": "Rechercher dans tous les fichiers ouverts",
   "First {n} matches shown": "Les {n} premiers résultats",
   "Full layout opens without {names}. Save first to keep your changes.": "La mise en page complète s'ouvre sans {names}. Enregistrez d'abord pour garder vos modifications.",
@@ -24,6 +25,7 @@
   "That password is too long for PDF files: at most 127 Latin letters, or about 42 in Chinese or Bengali.": "Ce mot de passe est trop long pour les fichiers PDF : au plus 127 lettres latines, ou environ 42 en chinois ou en bengali.",
   "The file was not found. It may have been moved or deleted.": "Le fichier est introuvable. Il a peut-être été déplacé ou supprimé.",
   "The two passwords are different. Type them again.": "Les deux mots de passe sont différents. Tapez-les à nouveau.",
+  "These characters need a font that is fetched once while online, so the PDF leaves them out for now: {list}": "Ces caractères demandent une police téléchargée une fois en ligne : le PDF les laisse de côté pour l'instant : {list}",
   "These pages already have text, so none was read again. To read them anyway, add --no-skip.": "Ces pages ont déjà du texte : aucune n'a donc été relue. Pour les lire quand même, ajoutez --no-skip.",
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "Ces pages ont déjà du texte : aucune n'a donc été relue. Pour les lire quand même, décochez « Ignorer les pages qui ont déjà du texte ».",
   "Use a password of at least 6 characters; a shorter one can be guessed in moments.": "Utilisez un mot de passe d'au moins 6 caractères ; un plus court se devine en quelques instants.",

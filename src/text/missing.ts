@@ -15,7 +15,10 @@ export function noteMissing(chars: Iterable<string>) {
   timer = setTimeout(() => {
     const list = pending.slice(0, 8).join(' ') + (pending.length > 8 ? ' …' : '');
     pending = []; timer = null;
-    const msg = t('No font here has these characters, so the PDF leaves them out: {list}', { list });
+    /* offline in the browser, the Chinese, Korean and symbol fonts may simply not be fetched yet (final review P3-3) */
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false && !('__TAURI_INTERNALS__' in globalThis);
+    const msg = offline ? t('These characters need a font that is fetched once while online, so the PDF leaves them out for now: {list}', { list })
+      : t('No font here has these characters, so the PDF leaves them out: {list}', { list });
     shown.push(msg);
     if (typeof document !== 'undefined') void import('../app/dom').then(m => m.toast(msg, 'bad')).catch(() => undefined);
   }, 0);

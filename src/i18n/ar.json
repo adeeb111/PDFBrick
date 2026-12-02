@@ -1,6 +1,7 @@
 {
   "All open files": "كل الملفات المفتوحة",
   "Don't save": "عدم الحفظ",
+  "Downloaded. Close the tab again once the file is in your downloads.": "تم التنزيل. أغلق علامة التبويب مرة أخرى بعد أن يصبح الملف في التنزيلات.",
   "Find in all open files": "البحث في كل الملفات المفتوحة",
   "First {n} matches shown": "أول {n} نتيجة",
   "Full layout opens without {names}. Save first to keep your changes.": "يُفتح التخطيط الكامل بدون {names}. احفظ أولًا للاحتفاظ بتغييراتك.",
@@ -27,6 +28,7 @@
   "That password is too long for PDF files: at most 127 Latin letters, or about 42 in Chinese or Bengali.": "كلمة المرور هذه أطول من اللازم لملفات PDF: 127 حرفًا لاتينيًا كحد أقصى، أو نحو 42 بالصينية أو البنغالية.",
   "The file was not found. It may have been moved or deleted.": "لم يُعثر على الملف. ربما نُقل أو حُذف.",
   "The two passwords are different. Type them again.": "كلمتا المرور مختلفتان. اكتبهما مرة أخرى.",
+  "These characters need a font that is fetched once while online, so the PDF leaves them out for now: {list}": "تحتاج هذه الأحرف إلى خط يُنزَّل مرة واحدة أثناء الاتصال، لذا يتركها ملف PDF الآن: {list}",
   "These pages already have text, so none was read again. To read them anyway, add --no-skip.": "تحتوي هذه الصفحات على نص بالفعل، لذا لم تُقرأ أي منها مجددًا. لقراءتها على أي حال، أضف ‎--no-skip.",
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "تحتوي هذه الصفحات على نص بالفعل، لذا لم يُقرأ أي منها مجددًا. لقراءتها على أي حال، ألغِ تحديد «تخطي الصفحات التي تحتوي على أي نص بالفعل».",
   "Use a password of at least 6 characters; a shorter one can be guessed in moments.": "استخدم كلمة مرور من 6 أحرف على الأقل؛ فالأقصر منها يمكن تخمينها في لحظات.",

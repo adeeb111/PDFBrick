@@ -147,18 +147,20 @@ export async function runCli(job: CliJob) {
           if (targets.length > 1 && t && !json) say(`${t.name}:`);
           const said: string[] = [], warned: string[] = [], wrote: string[] = [];
           const tidy = (s: string) => s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').trim();
-          let ok = false, changed = false, id: string | null = null;
+          let ok = false, changed = false, id: string | null = null, given: Uint8Array | null = null;
           // each file on its own: one that cannot be read, opened or written fails, and the next one still runs
           try {
             if (t) {
               const f = t.bytes ? { name: t.name, bytes: t.bytes } : await read('in', t.index, t.name);
               if (!isPdf(f.bytes)) throw new Error(`${t.name} is not a PDF`);
               id = await controller.open(f.name, f.bytes);
+              given = f.bytes;
             }
             const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { if (json) said.push(tidy(s)); else say(tidy(s)); }, warn: s => { if (json) warned.push(s); else warn(s); } });
             changed = r.changed;
             if (r.failed) fail();
-            const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, bytes: controller.current(id).bytes } : null, r.changed, r.failed, !!job.outFile);
+            /* unchanged, the file read in is what goes out, byte for byte (never a working copy of it: final review P3-1) */
+            const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, bytes: r.changed || !given ? controller.current(id).bytes : given } : null, r.changed, r.failed, !!job.outFile);
             if (unchanged && !json) say('the file did not change; it was written unchanged');
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
