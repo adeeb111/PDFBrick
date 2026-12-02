@@ -1,3 +1,5 @@
+/* pressed: a light brick tint while the finger is down (grey read as switched off, and could stay on iPhone) */
+:root { --press-tint: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* PDFBrick on a phone (src/mobile/shell.ts): its own screens over the PC window, which stays mounted underneath for
    the parts that have their own phone layouts. Same palette as the rest of the app. */
 .mob { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-size: 15px; }
@@ -8,7 +10,7 @@ html:has(body.mobile), body.mobile { max-width: 100vw; overflow-x: hidden; }
 body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mob .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .mb-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--text); }
-.mb-icon:active { background: var(--hover); }
+.mb-icon:active { background: var(--press-tint); }
 
 /* home: a large title, the one main action in brick, then grouped lists in the phone's own manner */
 .mb-top { display: flex; align-items: center; justify-content: space-between; padding: max(6px, env(safe-area-inset-top)) 8px 0 16px; flex: none; }
@@ -28,7 +30,7 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-docrow { position: relative; }
 .mb-docrow + .mb-docrow::before, .mb-tool + .mb-tool::before { content: ""; position: absolute; top: 0; left: 58px; right: 0; height: 1px; background: var(--line); }
 .mb-doc, .mb-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: left; text-decoration: none; }
-.mb-doc:active, .mb-tool:active, .mb-row:active { background: var(--hover); }
+.mb-doc:active, .mb-tool:active, .mb-row:active { background: var(--press-tint); }
 .mb-doc span, .mb-row span:last-child { min-width: 0; }
 .mb-doc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mb-doc small, .mb-row small { display: block; font-size: 13px; line-height: 18px; color: var(--muted); }
@@ -53,7 +55,7 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-count { position: absolute; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 75%, transparent); color: var(--surface); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .mb-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
 .mb-act { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; padding: 6px 0; border: 0; border-radius: 12px; background: none; color: var(--text); font-size: 11px; line-height: 13px; font-weight: 500; }
-.mb-act:active { background: var(--hover); }
+.mb-act:active { background: var(--press-tint); }
 
 /* bottom sheets */
 .mb-sheetwrap { position: fixed; inset: 0; z-index: 88; display: flex; align-items: flex-end; background: rgba(16,18,22,.4); }
@@ -84,7 +86,7 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-pgacts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
 .mb-pgacts button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; border: 0; border-radius: 12px; background: none; color: var(--text); font-size: 12px; }
 .mb-pgacts button:disabled { opacity: .35; }
-.mb-pgacts button:not(:disabled):active { background: var(--hover); }
+.mb-pgacts button:not(:disabled):active { background: var(--press-tint); }
 
 /* Sign */
 .mb-pad { width: 100%; aspect-ratio: 1000 / 420; border: 1px dashed var(--line-strong); border-radius: 12px; background: #fff; touch-action: none; }
