@@ -34,6 +34,8 @@ export async function saveBrick(name: string, clip: Clip): Promise<Brick> {
   return b;
 }
 export async function deleteBrick(id: string) { await tx('readwrite', s => s.delete(id)); }
+/** Empties the library (Settings, Privacy and data). */
+export async function clearBricks() { try { await tx('readwrite', s => s.clear()); } catch { /* no library yet */ } }
 
 /** The brick's size, so it can be dropped in the middle of the visible page. */
 export function brickBounds(c: Clip) {

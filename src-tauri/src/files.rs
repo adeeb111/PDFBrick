@@ -81,14 +81,117 @@ pub fn startup_paths() -> Vec<String> {
     file_args(std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()))
 }
 
-/// Reads one file the user chose (right-click, Recent or the open dialog). Only the types
+/// Files the person chose: the files PDFBrick was started with (Explorer's right-click menu, "Open with"), the files
+/// a second launch handed over, the files picked in the open dialog (opened here, so the page never names them), the
+/// files dropped on the window, and the files saved with Save as. Only these (and files inside the folders added to
+/// folder search) can be read by `read_file`, so a script in the page cannot read any other file on the PC. The list
+/// is kept in the app's data folder, so Recent, pinned tabs and the reading library still open the same files after a
+/// restart. Paths are kept resolved (no "..", no links, the case as on disk), newest last.
+struct Granted { list: Vec<PathBuf>, store: Option<PathBuf>, first_run: bool }
+static GRANTED: Mutex<Option<Granted>> = Mutex::new(None);
+const MAX_GRANTED: usize = 2000;
+
+impl Granted {
+    fn load(store: Option<PathBuf>) -> Self {
+        let list = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok());
+        // no list yet: the first start of a version that keeps one (see import_recent)
+        let first_run = list.is_none();
+        Granted { list: list.unwrap_or_default().into_iter().map(PathBuf::from).collect(), store, first_run }
+    }
+    fn add(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+        let mut changed = false;
+        for p in paths {
+            let Ok(c) = std::fs::canonicalize(&p) else { continue };
+            if !c.is_file() { continue; }
+            self.list.retain(|x| x != &c);
+            self.list.push(c);
+            changed = true;
+        }
+        if self.list.len() > MAX_GRANTED {
+            let extra = self.list.len() - MAX_GRANTED;
+            self.list.drain(..extra);
+        }
+        if changed { self.save(); }
+    }
+    fn has(&self, p: &Path) -> bool {
+        std::fs::canonicalize(p).is_ok_and(|c| self.list.contains(&c))
+    }
+    fn save(&self) {
+        let Some(store) = &self.store else { return };
+        let list: Vec<String> = self.list.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        if let Ok(json) = serde_json::to_string(&list) {
+            let _ = std::fs::write(store, json);
+        }
+    }
+}
+
+fn granted_store(app: &tauri::AppHandle) -> Option<PathBuf> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("granted-files.json"))
+}
+
+fn with_granted<R>(app: &tauri::AppHandle, f: impl FnOnce(&mut Granted) -> R) -> R {
+    let mut g = GRANTED.lock().unwrap_or_else(|e| e.into_inner());
+    f(g.get_or_insert_with(|| Granted::load(granted_store(app))))
+}
+
+/// Lets the page read these files: the person chose them (see `Granted`).
+pub fn grant(app: &tauri::AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
+    with_granted(app, |g| g.add(paths));
+}
+
+/// The file paths among the arguments a start or a second launch was given (not the --combine or --convert flag).
+pub fn grant_args(app: &tauri::AppHandle, args: &[String]) {
+    grant(app, args.iter().filter(|a| !a.starts_with("--")).map(PathBuf::from));
+}
+
+/// The open dialog, opened here so the files it returns are known to be the person's choice. Returns their paths.
+#[tauri::command]
+pub async fn pick_files(app: tauri::AppHandle, multiple: bool) -> Result<Vec<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let exts: Vec<&str> = OPENS.iter().chain(BY_CONTENT).copied().collect();
+    let dialog = app.dialog().file().add_filter("Files PDFBrick opens", &exts);
+    let chosen = if multiple { dialog.blocking_pick_files().unwrap_or_default() } else { dialog.blocking_pick_file().into_iter().collect() };
+    let paths: Vec<PathBuf> = chosen.into_iter().filter_map(|f| f.into_path().ok()).collect();
+    grant(&app, paths.iter().cloned());
+    Ok(paths.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
+}
+
+/// Once, on the first start of a version that keeps the list of chosen files: the files the person opened before
+/// (Recent, pinned tabs, the reading library), which the page remembers, are added so they still open. Refused at any
+/// other time, so the page cannot add files later.
+#[tauri::command]
+pub fn import_recent(app: tauri::AppHandle, paths: Vec<String>) {
+    with_granted(&app, |g| {
+        if !g.first_run { return; }
+        g.first_run = false;
+        g.add(paths.into_iter().take(MAX_GRANTED).filter(|p| opens(&ext_of(p))).map(PathBuf::from));
+        // written even when nothing was added, so the next start is not a first start
+        g.save();
+    });
+}
+
+/// In a development build only: the folder of test files the end-to-end scripts open (tools/e2e/README.md).
+fn test_file(p: &Path) -> bool {
+    if !cfg!(debug_assertions) { return false; }
+    let Some(dir) = std::env::var_os("PDFBRICK_TEST_DIR").and_then(|d| std::fs::canonicalize(d).ok()) else { return false };
+    std::fs::canonicalize(p).is_ok_and(|c| c.starts_with(dir))
+}
+
+/// Reads one file the person chose (right-click, Recent or the open dialog). Only the types
 /// PDFBrick opens, only regular files, and at most 512 MB.
 #[tauri::command]
-pub fn read_file(path: String) -> Result<Response, String> {
+pub fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, String> {
     if !opens(&ext_of(&path)) {
         return Err("PDFBrick does not open this type of file.".into());
     }
     let meta = std::fs::metadata(&path).map_err(|_| "The file was not found. It may have been moved or deleted.".to_string())?;
+    let p = Path::new(&path);
+    if !(with_granted(&app, |g| g.has(p)) || crate::index::in_search_folder(&app, p) || test_file(p)) {
+        return Err("PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.".into());
+    }
     if !meta.is_file() {
         return Err("That is not a file.".into());
     }
@@ -246,7 +349,30 @@ mod tests {
 
     #[test]
     fn refuses_other_types() {
-        assert!(read_file("C:\\Windows\\system.ini".into()).is_err());
+        assert!(!opens(&ext_of("C:\\Windows\\system.ini")));
+    }
+
+    #[test]
+    fn only_chosen_files_are_granted_and_the_list_is_kept() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-grant-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let (a, b) = (dir.join("a.pdf"), dir.join("b.pdf"));
+        std::fs::write(&a, b"x").unwrap();
+        std::fs::write(&b, b"x").unwrap();
+        let store = dir.join("granted-files.json");
+        let mut g = Granted::load(Some(store.clone()));
+        assert!(g.first_run);
+        g.add([a.clone(), dir.join("missing.pdf"), dir.join("sub")]);
+        assert!(g.has(&a));
+        // the same file by another spelling (".." in the path)
+        assert!(g.has(&dir.join("sub").join("..").join("a.pdf")));
+        assert!(!g.has(&b));
+        assert_eq!(g.list.len(), 1, "missing files and folders are not added");
+        // kept for the next start, which is then not a first start
+        let again = Granted::load(Some(store));
+        assert!(!again.first_run);
+        assert!(again.has(&a) && !again.has(&b));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
@@ -414,6 +540,7 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
         write_atomic(&path, &bytes)?;
     }
     if !brick { allow_save(&path); }
+    grant(&app, [path.clone()]);
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
