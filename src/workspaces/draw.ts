@@ -28,6 +28,15 @@ import { commitDrawings } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 
 const PT = 96 / 72;
+/** Draw ▸ Templates follows the packs as File ▸ New from template does (office/templates-views.ts DIAGRAMS): the network
+ *  and software diagrams show only with their pack on. */
+const TEMPLATE_PACK: Record<string, 'network' | 'dev' | 'media'> = {
+  ring: 'network', 'spine-leaf': 'network', mpls: 'network', 'mobile-core': 'network', ptp: 'network', 'hub-spoke': 'network', 'dual-homed': 'network', 'wifi-floor': 'network',
+  architecture: 'dev', sequence: 'dev', pipeline: 'dev', 'state-machine': 'dev', er: 'dev', storyboard: 'media',
+};
+/** The network shapes belong to the Network engineering pack (a box already drawn as one keeps its shape). */
+const NETWORK_SHAPES = ['router', 'server', 'switch'];
+const SHAPE_NAME: Record<string, string> = { box: 'Box', circle: 'Circle', router: 'Router', server: 'Server', switch: 'Switch', cloud: 'Cloud' };
 type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'device' | 'text' | 'note' | 'table' | 'line' | 'wireless' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint';
 export const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'select', key: 'v', label: 'Select', svg: '<path d="m4 3 7 17 2-7 7-2z"/>' },
@@ -90,7 +99,7 @@ export function mountDraw(el: HTMLElement) {
     </div>
     <div class="toolbar drawtools" role="toolbar" aria-label="Drawing tools">
       <button class="tool press phone-only" data-ph="format" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Style</button>
-      ${TOOLS.map(t => t.id === 'router' ? deviceButton() : `<button class="tool press" data-tool="${t.id}" title="${t.label} (${t.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg>${t.label}</button>`).join('')}
+      ${TOOLS.map(t => t.id === 'router' ? deviceButton() : `<button class="tool press" data-tool="${t.id}"${t.id === 'wireless' ? ' data-pack="network"' : ''} title="${t.label} (${t.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg>${t.label}</button>`).join('')}
       <div class="sep"></div>
       <button class="tool press" data-act="undo" title="Ctrl+Z">${icons.undo}Undo</button>
       <button class="tool press" data-act="redo" title="Ctrl+Y">${icons.redo}Redo</button>
@@ -98,7 +107,7 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="picture" title="Insert a picture or icon (or paste one)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button>
       <button class="tool press" data-act="chart" title="Chart from Excel: pick a spreadsheet, the cells and the kind of chart"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>Chart</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>Templates</button>
-        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}">${row(t.icon, t.label, t.hint)}</button>`).join('')}<button role="menuitem" data-pack="dev" data-mermaid>${row('code', 'From Mermaid text…', 'A flowchart becomes boxes and links')}</button>${kitMenu()}</div></div>
+        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(t => `<button role="menuitem" data-template="${t.id}"${TEMPLATE_PACK[t.id] ? ` data-pack="${TEMPLATE_PACK[t.id]}"` : ''}>${row(t.icon, t.label, t.hint)}</button>`).join('')}<button role="menuitem" data-pack="dev" data-mermaid>${row('code', 'From Mermaid text…', 'A flowchart becomes boxes and links')}</button>${kitMenu()}</div></div>
       <div class="menuwrap"><button class="tool press" data-act="menu-bricks" aria-haspopup="menu" aria-expanded="false" title="Your saved bricks: draw once, use on any page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>Bricks</button>
         <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
       <div class="sep"></div>
@@ -996,7 +1005,8 @@ function onKey(e: KeyboardEvent) {
   // a letter typed while a Draw menu is open is for the menu, not a tool change
   if (document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
   const t = TOOLS.find(x => x.key === e.key.toLowerCase());
-  if (t) { e.preventDefault(); setTool(t.id); }
+  /* the radio link is the Network engineering pack's, like its button */
+  if (t && !(t.id === 'wireless' && state.prefs.packNetwork !== 'on')) { e.preventDefault(); setTool(t.id); }
   if (e.key === '[') ui.width = Math.max(1, ui.width - 1);
   if (e.key === ']') ui.width = Math.min(12, ui.width + 1);
 }
@@ -1053,7 +1063,7 @@ function panel() {
   if (box) {
     const rows = Object.entries(box.props || {});
     props = `<section><h2>${esc(box.text || 'Box')}</h2>
-      <label class="frow">Shape <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).map(s => `<option ${box.shape === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      <label class="frow">Shape <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).filter(s => !NETWORK_SHAPES.includes(s) || state.prefs.packNetwork === 'on' || box.shape === s).map(s => `<option value="${s}" ${box.shape === s ? 'selected' : ''}>${SHAPE_NAME[s]}</option>`).join('')}</select></label>
       <div class="frow">Colour ${sw(box.color)}</div>
       <label class="frow" title="Clicking this box goes to that page: when presenting, and in the saved PDF">Goes to page <input data-f="go" type="number" min="1" max="${controller.current(docId()).pageCount}" step="1" value="${box.go ?? ''}" placeholder="none" style="width:72px"></label>
       <h3>Fields</h3><p class="hint">Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.</p>
