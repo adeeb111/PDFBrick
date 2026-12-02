@@ -1,6 +1,8 @@
 // One place that lists the studios and the reading tools, so the larger features are found from the start screen and
 // not only from inside a document. Each line says what it is for in a few words.
 import { row } from '../ui/rows';
+import { esc } from './dom';
+import { t } from '../i18n/i18n';
 
 interface Entry { icon: string; label: string; what: string; needsFile?: boolean; go: () => Promise<unknown> }
 
@@ -19,17 +21,17 @@ export function openStudios() {
   if (document.querySelector('.studiosdlg')) return;
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog studiosdlg" role="dialog" aria-modal="true" aria-label="Studios"><h2>Studios</h2>
-    <ul class="stlist">${ENTRIES.map((e, i) => `<li><button class="stitem press" data-i="${i}">${row(e.icon, e.label, e.what)}</button></li>`).join('')}</ul>
-    <div class="row"><span class="grow"></span><button class="secondary press" data-x>Close</button></div></div>`;
+  wrap.innerHTML = `<div class="dialog studiosdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Studios'))}"><h2>${esc(t('Studios'))}</h2>
+    <ul class="stlist">${ENTRIES.map((e, i) => `<li><button class="stitem press" data-i="${i}">${row(e.icon, t(e.label), t(e.what))}</button></li>`).join('')}</ul>
+    <div class="row"><span class="grow"></span><button class="secondary press" data-x>${esc(t('Close'))}</button></div></div>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   addEventListener('keydown', keys, true);
   wrap.addEventListener('click', async e => {
-    const t = e.target as HTMLElement;
-    if (t === wrap || t.closest('[data-x]')) { close(); return; }
-    const b = t.closest<HTMLElement>('[data-i]'); if (!b) return;
+    const el = e.target as HTMLElement;
+    if (el === wrap || el.closest('[data-x]')) { close(); return; }
+    const b = el.closest<HTMLElement>('[data-i]'); if (!b) return;
     const entry = ENTRIES[Number(b.dataset.i)];
     close();
     if (entry.needsFile) {

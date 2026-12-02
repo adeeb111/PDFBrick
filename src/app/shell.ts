@@ -20,11 +20,11 @@ import { VIEWS, VIEW_ICON, viewOf, switchView } from '../ui/views';
 import { listenForFiles } from './native';
 import { fromExplorer } from './actions';
 import { row } from '../ui/rows';
+import { t, tn } from '../i18n/i18n';
 
-const TABS: { id: Workspace; label: string }[] = [
-  { id: 'home', label: 'File' }, { id: 'edit', label: 'Edit' }, { id: 'draw', label: 'Draw' },
-  { id: 'tools', label: 'Tools' }, { id: 'inspect', label: 'Inspect' },
-];
+const TABS: Workspace[] = ['home', 'edit', 'draw', 'tools', 'inspect'];
+/** The tabs' names, read each time so a change of language shows at once. */
+const tabName = (id: Workspace) => ({ home: t('File'), edit: t('Edit'), draw: t('Draw'), tools: t('Tools'), inspect: t('Inspect') } as Partial<Record<Workspace, string>>)[id] ?? id;
 
 let mounted: Workspace | null = null;
 let homeMounted = false;
@@ -32,9 +32,9 @@ let homeMounted = false;
 // ---------------------------------------------------------------- view selection (ui/views.ts)
 function viewChip(app: HTMLElement) {
   const v = viewOf(state.prefs.view), chip = app.querySelector<HTMLElement>('.viewchip');
-  if (chip) chip.innerHTML = `<span class="vlbl">View</span><b>${esc(v.name)}</b><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+  if (chip) chip.innerHTML = `<span class="vlbl">${esc(t('View'))}</span><b>${esc(v.name)}</b><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
   // the workspace tabs in the view's order
-  const list = app.querySelector<HTMLElement>('[aria-label="Workspaces"]');
+  const list = app.querySelector<HTMLElement>('.wstabs');
   if (list) for (const id of v.tabs) { const b = list.querySelector(`[data-ws="${id}"]`); if (b) list.append(b); }
 }
 /** Closes the View menu, if open: its listeners go, and focus goes back to the View button when asked. */
@@ -43,7 +43,7 @@ function toggleViewMenu(app: HTMLElement) {
   const menu = app.querySelector<HTMLElement>('.viewmenu')!, chip = app.querySelector<HTMLElement>('.viewchip')!;
   if (closeViewMenu) { closeViewMenu(); return; }
   menu.innerHTML = VIEWS.map(v => `<button role="menuitemradio" aria-checked="${v.id === state.prefs.view}" data-view="${v.id}">${row(VIEW_ICON[v.id] ?? 'everyday', v.name, v.hint)}</button>`).join('')
-    + `<p class="viewnote">Each view keeps your own pack changes. Settings ▸ Packs for your work fine-tunes this one.</p>`;
+    + `<p class="viewnote">${esc(t('Each view keeps your own pack changes. Settings ▸ Packs for your work fine-tunes this one.'))}</p>`;
   menu.hidden = false; chip.setAttribute('aria-expanded', 'true');
   const off = (e: Event) => { if (!(e.target as HTMLElement).closest('.viewwrap')) closeViewMenu?.(); };
   const key = (e: KeyboardEvent) => {
@@ -71,41 +71,67 @@ function chooseView(app: HTMLElement, id: string) {
   applyPrefs(state.prefs); savePrefs(state.prefs);
   viewChip(app);
   refresh('chrome', 'workspace');
-  const v = viewOf(id), on = PACKS.filter(k => state.prefs[k.key] === 'on').map(k => k.label);
-  toast(`${v.name} view${on.length ? `: ${on.join(', ')} ${on.length === 1 ? 'pack is' : 'packs are'} on` : ': the core, no packs'}.`);
+  const v = viewOf(id), on = PACKS.filter(k => state.prefs[k.key] === 'on').map(k => t(k.label));
+  toast(on.length ? tn(on.length, '{view} view: {packs} pack is on.', '{view} view: {packs} packs are on.', { view: v.name, packs: on.join(', ') }) : t('{view} view: the core, no packs.', { view: v.name }));
+}
+
+/** The shell's fixed words (titles, labels, tab names), set at start and again when the language changes. */
+function labelShell(app: HTMLElement) {
+  const set = (sel: string, attrs: Record<string, string>) => {
+    for (const el of app.querySelectorAll<HTMLElement>(sel)) for (const [k, v] of Object.entries(attrs)) { if (k === 'text') el.textContent = v; else el.setAttribute(k, v); }
+  };
+  set('.sitehome', { title: t('Back to pdfbrick.com: all tools') });
+  set('.sitehome > span', { text: t('All tools') });
+  set('.filetabs', { 'aria-label': t('Open files') });
+  set('[data-act="newmenu"]', { 'aria-label': t('New or open'), title: t('New or open ({key} opens)', { key: 'Ctrl+O' }) });
+  set('.viewchip', { title: t('View: what PDFBrick puts first for your work') });
+  set('[data-act="settings"]', { 'aria-label': t('Settings'), title: t('Settings') });
+  const back = t('Back ({key})', { key: 'Alt+Left' }), fwd = t('Forward ({key})', { key: 'Alt+Right' });
+  set('[data-nav="back"]', { 'aria-label': back, title: back });
+  set('[data-nav="forward"]', { 'aria-label': fwd, title: fwd });
+  set('.wstabs', { 'aria-label': t('Workspaces') });
+  for (const id of TABS) set(`.wstabs [data-ws="${id}"]`, { text: tabName(id) });
+  set('[data-act="readmode"]', { title: t('Back to the reading view: just the pages. Edits are put into the PDF first.') });
+  set('[data-act="readmode"] .rmlabel', { text: t('Read') });
+  set('#q', { placeholder: t('Search tools, files and text'), 'aria-label': t('Search tools, files and the text of open files') });
+  const folders = t('Search folders on this PC ({key})', { key: 'Ctrl+Shift+F' }), term = t('Terminal ({key})', { key: 'Ctrl+`' });
+  set('[data-act="folders"]', { 'aria-label': folders, title: folders });
+  set('[data-act="terminal"]', { 'aria-label': term, title: term });
+  syncDayNight(app);
 }
 
 export function mountShell(app: HTMLElement) {
   app.innerHTML = `<div class="app">
     <header class="titlebar">
-      ${'__TAURI_INTERNALS__' in window ? `<div class="brand">${icons.logo}PDFBrick</div>` : `<button class="brand sitehome press" data-act="sitehome" title="Back to pdfbrick.com: all tools">${icons.logo}<span>All tools</span></button>`}
-      <div class="filetabs" role="tablist" aria-label="Open files"></div>
-      <button class="iconbtn press" data-act="newmenu" aria-label="New or open" title="New or open (Ctrl+O opens)" style="align-self:center">${icons.plus}</button>
+      ${'__TAURI_INTERNALS__' in window ? `<div class="brand">${icons.logo}PDFBrick</div>` : `<button class="brand sitehome press" data-act="sitehome">${icons.logo}<span></span></button>`}
+      <div class="filetabs" role="tablist"></div>
+      <button class="iconbtn press" data-act="newmenu" style="align-self:center">${icons.plus}</button>
       <div class="spacer"></div>
       <div class="menuwrap projwrap" hidden><button class="projchip press" data-act="projmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu projmenu" role="menu" hidden></div></div>
-      <div class="menuwrap viewwrap"><button class="viewchip press" data-act="viewmenu" aria-haspopup="menu" aria-expanded="false" title="View: what PDFBrick puts first for your work"></button><div class="menu viewmenu" role="menu" hidden></div></div>
+      <div class="menuwrap viewwrap"><button class="viewchip press" data-act="viewmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu viewmenu" role="menu" hidden></div></div>
       <button class="iconbtn press daynight" data-act="daynight" style="align-self:center"><span class="dn-moon">${icons.moon}</span><span class="dn-sun">${icons.sun}</span></button>
-      <button class="iconbtn press" data-act="settings" aria-label="Settings" title="Settings" style="align-self:center;margin-right:10px">${icons.settings}</button>
+      <button class="iconbtn press" data-act="settings" style="align-self:center;margin-inline-end:10px">${icons.settings}</button>
     </header>
     <div class="banner-slot"></div>
     <div class="live-slot"></div>
     <div class="next-slot"></div>
     <div class="ribbon">
-      <div class="navarrows"><button class="iconbtn press" data-nav="back" aria-label="Back (Alt+Left)" title="Back (Alt+Left)" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button><button class="iconbtn press" data-nav="forward" aria-label="Forward (Alt+Right)" title="Forward (Alt+Right)" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
-      <div role="tablist" aria-label="Workspaces" style="display:flex;gap:4px">${TABS.map(t => `<button class="tab" role="tab" data-ws="${t.id}">${t.label}</button>`).join('')}</div>
+      <div class="navarrows"><button class="iconbtn press" data-nav="back" disabled><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button><button class="iconbtn press" data-nav="forward" disabled><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+      <div role="tablist" class="wstabs" style="display:flex;gap:4px">${TABS.map(id => `<button class="tab" role="tab" data-ws="${id}"></button>`).join('')}</div>
  <div class="spacer"></div>
-      <button class="readmode press" data-act="readmode" hidden title="Back to the reading view: just the pages. Edits are put into the PDF first."><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg>Read</button>
+      <button class="readmode press" data-act="readmode" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span class="rmlabel"></span></button>
       <button class="foldtools press" data-act="foldtools" aria-pressed="false"></button>
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
-        <input id="q" placeholder="Search tools, files and text" aria-label="Search tools, files and the text of open files" autocomplete="off" spellcheck="false">
+        <input id="q" autocomplete="off" spellcheck="false">
         <span class="count">Ctrl+F</span></label>
-      <button class="iconbtn press desktop-only" data-act="folders" aria-label="Search folders on this PC (Ctrl+Shift+F)" title="Search folders on this PC (Ctrl+Shift+F)" style="align-self:center"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v10a2 2 0 0 0 2 2h6"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.8-1.8"/></svg></button>
-      <button class="iconbtn press" data-act="terminal" aria-pressed="false" aria-label="Terminal (Ctrl+\`)" title="Terminal (Ctrl+\`)" style="align-self:center">${icons.terminal}</button>
+      <button class="iconbtn press desktop-only" data-act="folders" style="align-self:center"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v10a2 2 0 0 0 2 2h6"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.8-1.8"/></svg></button>
+      <button class="iconbtn press" data-act="terminal" aria-pressed="false" style="align-self:center">${icons.terminal}</button>
     </div>
     <div class="wsrow"><div class="ws"></div></div>
     <footer class="status" aria-live="polite"></footer>
   </div>`;
 
+  labelShell(app);
   viewChip(app);
   void import('./toolfold').then(m => m.wireToolFold(app.querySelector<HTMLElement>('.app')!));
   void import('./nav').then(m => m.wireNav(goTo, () => state.workspace, fn => onRefresh(fn)));
@@ -126,7 +152,7 @@ export function mountShell(app: HTMLElement) {
       const open = controller.list().length;
       const go = () => { location.href = new URL('../', location.href).href; };
       if (!open) { go(); return; }
-      void import('./form').then(async f => { if (await f.ask(`Go back to the list of tools? ${open} open file${open === 1 ? '' : 's'} close here; unsaved changes are kept and offered next time you open PDFBrick Web.`, 'Go back')) go(); });
+      void import('./form').then(async f => { if (await f.ask(tn(open, 'Go back to the list of tools? {n} open file close here; unsaved changes are kept and offered next time you open PDFBrick Web.', 'Go back to the list of tools? {n} open files close here; unsaved changes are kept and offered next time you open PDFBrick Web.'), 'Go back')) go(); });
       return;
     }
     if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
@@ -173,7 +199,10 @@ export function mountShell(app: HTMLElement) {
     const pdfs = [...e.dataTransfer.files].filter(f => exts.has(f.name.toLowerCase().split('.').pop() ?? '') || f.type === 'application/pdf');
     if (pdfs.length) await openFiles(await readFiles(pdfs));
     const left = [...e.dataTransfer.files].filter(f => !pdfs.includes(f));
-    if (left.length) toast(`${left.slice(0, 3).map(f => f.name).join(', ')}${left.length > 3 ? ` and ${left.length - 3} more` : ''}: PDFBrick does not open ${left.length === 1 ? 'this kind of file' : 'these kinds of files'}.`, 'bad');
+    if (left.length) {
+      const names = left.slice(0, 3).map(f => f.name).join(', '), files = left.length > 3 ? t('{names} and {n} more', { names, n: left.length - 3 }) : names;
+      toast(tn(left.length, '{files}: PDFBrick does not open this kind of file.', '{files}: PDFBrick does not open these kinds of files.', { files }), 'bad');
+    }
   });
 
   // Keyboard shortcuts act instantly; none of them animate.
@@ -202,8 +231,8 @@ export function mountShell(app: HTMLElement) {
       void w.onCloseRequested(async e => {
         const list = unsaved(); if (!list.length) return;
         e.preventDefault();
-        const what = list.length === 1 ? `${list[0].name} has` : `${list.length} files have`;
-        if (await ask(`${what} unsaved changes. Close PDFBrick anyway?`, 'Close without saving')) await w.destroy();
+        const q = list.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: list[0].name }) : tn(list.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?');
+        if (await ask(q, 'Close without saving')) await w.destroy();
       });
     });
   });
@@ -222,6 +251,9 @@ export function mountShell(app: HTMLElement) {
   refresh('chrome', 'workspace', 'status');
   syncDayNight(app);
   document.addEventListener('pdfbrick-project', () => void syncProject(app));
+  // Settings ▸ Language: the shell's fixed words are set again in place (open files, the Terminal and the search box
+  // keep their state), then the rest redraws through refresh
+  document.addEventListener('pdfbrick-lang', () => { closeViewMenu?.(); labelShell(app); refresh('chrome', 'status'); });
   void listenForFiles((mode, paths) => void fromExplorer(mode, paths).finally(() => void import('./opening').then(m => m.hideOpening())));
   void import('../ui/settings').then(m => { if (m.loadPrefs().explorerMenu !== 'off') void import('./native').then(n => n.setContextMenu(true)); });
   // listed in Windows' Open with and Default apps as a PDF reader (the person still chooses it there)
@@ -248,11 +280,11 @@ async function toggleProjectMenu(app: HTMLElement) {
   const m = $('.projmenu', app)!, btn = $('.projchip', app)!;
   if (!m.hidden) { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
   const pr = await import('../project/project'), p = pr.currentProject(); if (!p) return;
-  m.innerHTML = `${p.books.map(b => `<button role="menuitem" data-book="${esc(b.id)}">${row('sheet', b.name, 'Workbook in this project')}</button>`).join('')}
-    <button role="menuitem" data-p="story">${row('story', 'Story', "The project's story")}</button>
-    <button role="menuitem" data-p="save">${row('save', 'Save project', '.brick: files, workbooks, story')}</button>
-    <button role="menuitem" data-p="savepdf">${row('packed', 'Save project inside a PDF', 'One PDF anyone can read')}</button>
-    <button role="menuitem" data-p="close">${row('close', 'Close project', 'Open files stay open')}</button>`;
+  m.innerHTML = `${p.books.map(b => `<button role="menuitem" data-book="${esc(b.id)}">${row('sheet', b.name, t('Workbook in this project'))}</button>`).join('')}
+    <button role="menuitem" data-p="story">${row('story', t('Story'), t("The project's story"))}</button>
+    <button role="menuitem" data-p="save">${row('save', t('Save project'), t('.brick: files, workbooks, story'))}</button>
+    <button role="menuitem" data-p="savepdf">${row('packed', t('Save project inside a PDF'), t('One PDF anyone can read'))}</button>
+    <button role="menuitem" data-p="close">${row('close', t('Close project'), t('Open files stay open'))}</button>`;
   m.hidden = false; btn.setAttribute('aria-expanded', 'true');
   (m.querySelector('button') as HTMLElement).focus();
   const done = () => { m.hidden = true; btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); };
@@ -260,13 +292,13 @@ async function toggleProjectMenu(app: HTMLElement) {
   addEventListener('pointerdown', out, true);
   m.onkeydown = e => { if (e.key === 'Escape') { done(); btn.focus(); } };
   m.onclick = async e => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!t) return;
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     done();
-    if (t.dataset.book) { const wb = pr.currentProject()?.books.find(b => b.id === t.dataset.book); if (wb) (await import('../office/sheet')).openSheet(undefined, wb); }
-    if (t.dataset.p === 'story') (await import('../story/editor')).openStory();
-    if (t.dataset.p === 'save') await pr.saveProject();
-    if (t.dataset.p === 'savepdf') await pr.saveProjectPdf();
-    if (t.dataset.p === 'close') pr.closeProject();
+    if (b.dataset.book) { const wb = pr.currentProject()?.books.find(x => x.id === b.dataset.book); if (wb) (await import('../office/sheet')).openSheet(undefined, wb); }
+    if (b.dataset.p === 'story') (await import('../story/editor')).openStory();
+    if (b.dataset.p === 'save') await pr.saveProject();
+    if (b.dataset.p === 'savepdf') await pr.saveProjectPdf();
+    if (b.dataset.p === 'close') pr.closeProject();
   };
 }
 
@@ -280,30 +312,32 @@ function toggleDayNight(app: HTMLElement) {
 }
 function syncDayNight(app: HTMLElement) {
   const b = $('.daynight', app); if (!b) return;
-  const dark = isDark(), label = dark ? 'Switch to day' : 'Switch to night';
+  const dark = isDark(), label = dark ? t('Switch to day') : t('Switch to night');
   b.classList.toggle('night', dark); b.setAttribute('aria-label', label); b.title = label;
 }
 
 const HOME_ICON = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>';
-const PIN_ICON = '<svg class="ico sm pinmark" viewBox="0 0 24 24" aria-label="Pinned"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>';
+const PIN_ICON = () => `<svg class="ico sm pinmark" viewBox="0 0 24 24" aria-label="${esc(t('Pinned'))}"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>`;
 let pinnedNow = new Set<string>();
 function renderChrome(app: HTMLElement) {
   pinnedNow = new Set(pins().map(p => p.path.toLowerCase()));
   const atStart = state.atStart || !controller.list().length;
   const pinned = (id: string) => pinnedNow.has((pathOf(id) ?? '').toLowerCase());
   const docs = [...controller.list()].sort((a, b) => Number(pinned(b.id)) - Number(pinned(a.id)));
-  $('.filetabs', app)!.innerHTML = `<div class="filetab hometab" role="tab" data-start aria-selected="${atStart}" title="Start screen" aria-label="Start screen">${HOME_ICON}</div>` + docs.map(d =>
-    `<div class="filetab" role="tab" data-doc="${d.id}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(d.name)}${pinned(d.id) ? ' (pinned: opens each time PDFBrick starts; right-click to unpin)' : ' (right-click to pin)'}">
-      ${pinned(d.id) ? PIN_ICON : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '<span class="dot" aria-label="Unsaved changes"></span>' : ''}<span>${esc(d.name)}</span>
-      <button class="iconbtn" data-close-doc="${d.id}" aria-label="Close ${esc(d.name)}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+  const start = esc(t('Start screen'));
+  $('.filetabs', app)!.innerHTML = `<div class="filetab hometab" role="tab" data-start aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
+    `<div class="filetab" role="tab" data-doc="${d.id}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: d.name }) : t('{name} (right-click to pin)', { name: d.name }))}">
+      ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(d.name)}</span>
+      <button class="iconbtn" data-close-doc="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const rm = app.querySelector<HTMLButtonElement>('[data-act="readmode"]');
   /* on every tab while a PDF is open, File too: File's own Read is in its tool row, which folding hides */
   if (rm) rm.hidden = !state.activeDoc;
   const slot = $('.banner-slot', app)!;
+  const files = state.recoveryOffer.map(r => `${r.name} (${new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join(', ');
   slot.innerHTML = state.recoveryOffer.length
-    ? `<div class="banner" role="alert">PDFBrick closed before ${state.recoveryOffer.map(r => `${esc(r.name)} (${new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join(', ')} ${state.recoveryOffer.length === 1 ? 'was' : 'were'} saved.
-        <div class="spacer"></div><button class="secondary press" data-act="discard">Discard</button><button class="primary press" data-act="restore">Restore</button></div>` : '';
+    ? `<div class="banner" role="alert">${esc(tn(state.recoveryOffer.length, 'PDFBrick closed before {files} was saved.', 'PDFBrick closed before {files} were saved.', { files }))}
+        <div class="spacer"></div><button class="secondary press" data-act="discard">${esc(t('Discard'))}</button><button class="primary press" data-act="restore">${esc(t('Restore'))}</button></div>` : '';
 }
 
 function mountWorkspace(app: HTMLElement) {
@@ -334,14 +368,14 @@ function mountWorkspace(app: HTMLElement) {
 function renderStatus(app: HTMLElement) {
   const s = $('.status', app)!;
   const id = state.activeDoc;
-  if (!id) { s.innerHTML = '<span>No file open</span>'; return; }
+  if (!id) { s.innerHTML = `<span>${esc(t('No file open'))}</span>`; return; }
   const rev = controller.current(id);
   const dirty = controller.isDirty(id);
-  const sel = state.selection.length > 1 ? `<span>${state.selection.length} pages selected</span>` : '';
-  const hits = state.search.open && state.search.hits.length ? `<span>${state.search.active + 1} of ${state.search.hits.length} hits</span>` : '';
-  s.innerHTML = `<span>Page ${state.currentPage + 1} of ${rev.pageCount}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
+  const sel = state.selection.length > 1 ? `<span>${esc(tn(state.selection.length, '{n} page selected', '{n} pages selected'))}</span>` : '';
+  const hits = state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
+  s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
     <div class="spacer"></div><span>${esc(rev.label)}</span>
-    ${dirty ? '<span>Unsaved changes</span>' : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}Saved</span>`}`;
+    ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
 }
 
 /** Leaving Edit or Draw puts what was typed and drawn onto the pages (kept editable), so Home,

@@ -8,6 +8,7 @@ import { toast } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import type { DPage } from '../draw/model';
+import { t } from '../i18n/i18n';
 
 export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
@@ -127,10 +128,12 @@ export function newMenu(anchor: HTMLElement) {
   const m = document.createElement('div');
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
-  Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = ([['open', 'open', 'Open a file…', 'PDF, Office, CSV, Markdown and more'], ['doc', 'doc', 'Blank document', 'Saves as Word or PDF'],
-    ['ppt', 'slides', 'Blank presentation', 'Saves as PowerPoint or PDF'], ['xls', 'sheet', 'Blank spreadsheet', 'Saves as Excel, CSV or PDF'],
-    ['draw', 'draw', 'Blank drawing', 'Diagrams and network maps'], ['tpl', 'template', 'From a template…', 'Reports, guides, dashboards']] as const)
+  // right to left (Arabic), the menu hangs from the button's right edge, as the rest of the window mirrors
+  const rtl = document.documentElement.dir === 'rtl';
+  Object.assign(m.style, { position: 'fixed', top: `${r.bottom + 4}px` }, rtl ? { right: `${document.documentElement.clientWidth - r.right}px`, left: 'auto' } : { left: `${r.left}px` });
+  m.innerHTML = ([['open', 'open', t('Open a file…'), t('PDF, Office, CSV, Markdown and more')], ['doc', 'doc', t('Blank document'), t('Saves as Word or PDF')],
+    ['ppt', 'slides', t('Blank presentation'), t('Saves as PowerPoint or PDF')], ['xls', 'sheet', t('Blank spreadsheet'), t('Saves as Excel, CSV or PDF')],
+    ['draw', 'draw', t('Blank drawing'), t('Diagrams and network maps')], ['tpl', 'template', t('From a template…'), t('Reports, guides, dashboards')]] as const)
     .map(([k, i, l, h]) => `<button role="menuitem" data-n="${k}">${row(i, l, h)}</button>`).join('');
   document.body.append(m);
   (m.querySelector('button') as HTMLElement).focus();

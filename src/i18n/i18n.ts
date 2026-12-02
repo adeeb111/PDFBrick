@@ -10,7 +10,7 @@ export const LANGS: [Lang, string][] = [['en', 'English'], ['fr', 'Français'], 
 const RTL = new Set<Lang>(['ar']);
 
 /** A translation: one wording, or one per plural form (Intl.PluralRules: zero, one, two, few, many, other). */
-type Entry = string | Partial<Record<Intl.LDMLPluralRule, string>>;
+export type Entry = string | Partial<Record<Intl.LDMLPluralRule, string>>;
 let lang: Lang = 'en';
 let table: Record<string, Entry> = {};
 let plural = new Intl.PluralRules('en');
@@ -36,6 +36,9 @@ export async function setLang(l: Lang) {
 }
 
 export const currentLang = () => lang;
+
+/** For tests: a language with a table given inline, without loading its file. */
+export function useTable(l: Lang, t: Record<string, Entry>) { lang = l; table = t; plural = new Intl.PluralRules(l); }
 
 const fill = (s: string, vars?: Record<string, string | number>) => vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 
