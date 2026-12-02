@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator';
 import { pageCorners, fingerprint, same } from '../src/scan/detect';
 import { qrModules } from '../src/print/doctor';
 import { applyLook } from '../src/phone/scan';
+import { paperLevel, stretch } from '../src/tools/optimize/clean-scans';
 
 /** A white RGBA picture with helpers to paint on it. */
 function canvas(w: number, h: number, bg = 255) {
@@ -71,6 +72,27 @@ describe('Scan Studio: QR separator sheets', () => {
     const l = canvas(800, 800), m = 6, d = 22 * m;
     tick(l, 100, 100, m); tick(l, 100 + d, 100, m); tick(l, 100, 100 + d, m);
     expect(qrModules(l.data, l.width, l.height)).toEqual([]);
+  });
+});
+
+describe('Clean up scans: whitening', () => {
+  it('keeps a red stamp and a blue band red and blue, and whitens the shaded paper', () => {
+    // 200 dpi page, paper 230 darkening to 200 at the right (a shadow), a 250 x 200 red stamp, a 500 x 30 blue band
+    const W = 1200, H = 1600, rgb = new Uint8ClampedArray(W * H * 4), gr = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const p = 230 - (30 * x) / W, i = (y * W + x) * 4;
+      let c = [p, p, p];
+      if (x >= 300 && x < 550 && y >= 300 && y < 500) c = [200, 30, 30];
+      if (x >= 300 && x < 800 && y >= 800 && y < 830) c = [40, 60, 200];
+      rgb.set([c[0], c[1], c[2], 255], i);
+      gr[y * W + x] = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    }
+    const paper = paperLevel(gr, W, H, 200), at = (x: number, y: number) => { const k = y * W + x, p = paper(k); return [0, 1, 2].map(c => stretch(rgb[k * 4 + c] / p)); };
+    const stamp = at(420, 400), band = at(550, 815);
+    expect(stamp[0] - stamp[1]).toBeGreaterThan(120);
+    expect(band[2] - band[0]).toBeGreaterThan(100);
+    expect(at(1100, 1200).every(v => v > 245)).toBe(true);
+    expect(at(50, 50).every(v => v > 245)).toBe(true);
   });
 });
 
