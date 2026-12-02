@@ -10,7 +10,7 @@ import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { isTauri } from './native';
-import { chosenPages, layoutSheets, paperUse, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
+import { chosenPages, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
 import type { Finding } from '../print/doctor';
@@ -139,10 +139,10 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       <div class="popts">
         ${native ? `<details class="pfold" data-fold="printer"><summary><b>Printer</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="pline"><span>Printer</span><select name="printer" aria-label="Printer">${list!.map(p => opt(p.name, `${p.name}${p.isDefault ? ' (default)' : ''}`, p.name === o.printer)).join('')}</select></div>
-          <div class="ptwo"><div class="pline"><span>Copies</span>${NUM('copies', o.copies ?? 1, 1, 999, 1, '', 'Copies')}</div>${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Flip on long edge'], ['short', 'Flip on short edge']], 'Two-sided'))}</div>
+          <div class="ptwo"><div class="pline"><span>Copies</span>${NUM('copies', o.copies ?? 1, 1, 999, 1, '', 'Copies')}</div>${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Flip on long edge'], ['short', 'Flip on short edge']], 'Two-sided'))}</div><p class="hint pduplex" hidden></p>
           <div class="pflags">${CHK('collate', o.collate, 'Collate')}${CHK('gray', o.gray, 'Grayscale')}<span class="pcaps hint"></span></div>
         </div></details>` : `<details class="pfold" data-fold="printer"><summary><b>Printing</b><span class="psumm"></span></summary><div class="pfbody">
-          <div class="ptwo">${LINE('Copies', NUM('copies', o.copies ?? 1, 1, 999, 1, '', 'Copies'))}${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Long edge'], ['short', 'Short edge']], 'Two-sided'))}</div>
+          <div class="ptwo">${LINE('Copies', NUM('copies', o.copies ?? 1, 1, 999, 1, '', 'Copies'))}${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Long edge'], ['short', 'Short edge']], 'Two-sided'))}</div><p class="hint pduplex" hidden></p>
           <div class="pflags">${CHK('gray', o.gray, 'Grayscale')}</div>
           <p class="hint">Copies and two-sided count toward the estimate; set them again in the system print window.</p>
         </div></details>`}
@@ -153,7 +153,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
             <div class="prow"><label class="chk"><input type="radio" name="which" value="custom"> Pages</label><div class="prange"><input name="range" placeholder="1-3, 5, 8-" autocomplete="off" spellcheck="false" aria-label="Pages to print"><span>/ ${total}</span></div></div>
           </div>
           <div class="ptwo">${LINE('Subset', SEL('subset', 'all', [['all', 'All in range'], ['odd', 'Odd only'], ['even', 'Even only']]))}<div class="pflags">${CHK('reverse', false, 'Reverse')}</div></div>
-          <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, 'Only part of the page')}<span class="hint parthint" hidden>Drag on the preview to choose it.</span><span class="ppartall" hidden>${CHK('partAll', !!o.areaAll, 'Same part of every page')}</span><button type="button" class="linkbtn" data-area hidden>Choose again</button></div><p class="hint partkept" hidden>Only this part prints; a saved PDF still holds the whole page under it.</p></div>
+          <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, 'Only part of the page')}<span class="hint parthint" hidden>Drag on the preview to choose it.</span><span class="ppartall" hidden>${CHK('partAll', !!o.areaAll, 'Same part of every page')}</span><button type="button" class="linkbtn" data-area hidden>Choose again</button></div><p class="hint partkept" hidden>Only this part prints. Save as PDF keeps only this part too, as a picture of it.</p></div>
           <p class="pskipped hint" hidden></p>
         </div></details>
         <details class="pfold pmode" data-fold="layout"><summary><b>Layout</b><span class="psumm"></span></summary><div class="pfbody">
@@ -196,6 +196,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
           <div class="ptwo">${LINE('Size', SEL('paper', o.paper, [['auto', 'Same as the pages'], ...Object.entries(PAPERS).map(([k, v]) => [k, v[0]] as [string, string]), ['custom', 'Custom…']]))}${LINE('Turn', SEL('orient', o.orient, [['auto', 'To suit each page'], ['portrait', 'Portrait'], ['landscape', 'Landscape']]))}</div>
           <div class="ptwo pcustom">${LINE('Width', NUM('paperW', mm(o.paperW!), 20, 2000, 1, 'mm', 'Paper width'))}${LINE('Height', NUM('paperH', mm(o.paperH!), 20, 5000, 1, 'mm', 'Paper height'))}</div>
           ${LINE('Margins', NUM('margin', mm(o.margin ?? MARGIN), 0, 50, 0.5, 'mm', 'Margins'))}
+          <p class="hint pmargin" hidden></p>
         </div></details>
         <details class="pfold" data-fold="onpaper"><summary><b>On the paper</b><span class="psumm"></span></summary><div class="pfbody">
           ${LINE('Print', SEL('marks', o.marks ? 'yes' : 'no', [['yes', 'Document and markups'], ['no', 'Document only (form fields still print)']]))}
@@ -204,6 +205,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
           ${LINE('Footer', `<input name="footer" placeholder="Example: Sheet {sheet} of {sheets}" autocomplete="off">`)}
           ${LINE('Watermark', `<input name="watermark" placeholder="Pick one or type your own" autocomplete="off">`)}
           <div class="pwm" role="group" aria-label="Ready-made watermarks">${MARKS.map(([t, c]) => `<button type="button" class="pwmchip press" data-wm="${t}" style="--wm:${c}" aria-pressed="false">${t.charAt(0) + t.slice(1).toLowerCase()}</button>`).join('')}</div>
+          <p class="hint ptextq" hidden></p>
         </div></details>
         <details class="pfold" data-fold="quality"><summary><b>Quality</b><span class="psumm"></span></summary><div class="pfbody">
           ${LINE('Quality', SEL('quality', o.quality!, [['draft', 'Draft'], ['normal', 'Normal'], ['high', 'High']]))}
@@ -305,7 +307,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   };
 
   // ---------------------------------------------------------------- the print-ready PDF, kept between previews
-  const { printSource, buildPrintPdf } = await import('../print/build');
+  const { printSource, buildPrintPdf, canWrite } = await import('../print/build');
   const sources = new Map<string, Promise<PDFDocument>>();
   let colourless: Uint8Array | null = null;
   const sourceFor = async () => {
@@ -580,7 +582,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const optText = (n: string) => { const e = field<HTMLSelectElement>(n); return e?.selectedOptions?.[0]?.textContent?.replace(/\s*\(default\)$/, '') ?? ''; };
   const summarise = () => {
     const say = (id: string, text: string) => { const e = wrap.querySelector(`details[data-fold="${id}"] .psumm`); if (e) e.textContent = text; };
-    const copies = `${o.copies} ${o.copies === 1 ? 'copy' : 'copies'}`, two = o.duplex === 'off' ? 'one-sided' : 'two-sided';
+    const copies = `${o.copies} ${o.copies === 1 ? 'copy' : 'copies'}`, two = duplexFor(o, oneSided()) === 'off' ? 'one-sided' : 'two-sided';
     say('printer', [native ? optText('printer') : '', copies, two, o.gray ? 'grayscale' : ''].filter(Boolean).join(' · '));
     const which = o.which === 'current' ? `Page ${job.current + 1}` : o.which === 'custom' && o.range.trim() ? `Pages ${o.range.trim()}` : `All ${total}`;
     say('pages', [o.area ? (o.areaAll ? 'Part of every page' : `Part of page ${(o.area.i ?? job.current) + 1}`) : which, o.subset !== 'all' && !o.area ? `${o.subset} only` : '', o.reverse ? 'reversed' : ''].filter(Boolean).join(' · '));
@@ -596,6 +598,18 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     say('quality', optText('quality'));
   };
 
+  /** Says when a header, footer or watermark has letters no font here can print (they print as question marks). */
+  let textRun = 0;
+  const textCheck = async () => {
+    const me = ++textRun, typed = [o.header ?? '', o.footer ?? '', o.watermark ?? ''];
+    const words = [...typed, typed.some(s => s.includes('{file}')) ? job.name : ''].map(s => s.replace(/\{(sheet|sheets|page|date|file)\}/g, '')).filter(s => s.trim());
+    let lost = false;
+    for (const s of words) if (!await canWrite(s)) { lost = true; break; }
+    if (me !== textRun) return;
+    $('.ptextq').hidden = !lost;
+    $('.ptextq').textContent = 'Some letters in the header, footer or watermark have no font here, so they print as question marks.';
+  };
+
   // ---------------------------------------------------------------- update everything from the controls
   let checkTimer = 0, estTimer = 0;
   const update = () => {
@@ -608,8 +622,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     wrap.querySelectorAll<HTMLElement>('.ph').forEach(p => { p.hidden = !p.dataset.h!.split(' ').includes(o.handling); });
     // labels bring their own paper; photos and posters choose theirs
     field<HTMLSelectElement>('paper')!.disabled = o.handling === 'labels';
-    // a booklet's sheet lies sideways to fold, labels and photos come upright: the Turn control does nothing there
-    field<HTMLSelectElement>('orient')!.disabled = ['booklet', 'labels', 'photo'].includes(o.handling);
+    // a booklet's sheet lies sideways to fold, labels, photos and handouts with notes beside come upright: the Turn
+    // control does nothing there
+    field<HTMLSelectElement>('orient')!.disabled = ['booklet', 'labels', 'photo'].includes(o.handling) || (o.handling === 'handout' && o.perSheet === 3);
     $('.pbookone').hidden = !(o.handling === 'booklet' && oneSided());
     const range = field<HTMLInputElement>('range')!;
     range.setCustomValidity('');
@@ -623,7 +638,17 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     $('.pdoc').textContent = first ? inches(first) : '';
     const use = paperUse(sheets.length, o, oneSided());
     ($('[data-go]') as HTMLButtonElement).textContent = sheets.length ? `Print ${use.paper} sheet${use.paper === 1 ? '' : 's'}` : 'Print';
-    showCaps(); qualityHint(); summarise(); toolSync();
+    showCaps(); qualityHint(); summarise(); toolSync(); void textCheck();
+    // a booklet is always sent flipping on the short edge, and posters, labels and photos one-sided: the setting is
+    // kept for the next job but not used for these
+    const two = field<HTMLSelectElement>('duplex'), forced = o.handling === 'booklet' || ONE_SIDED.includes(o.handling);
+    if (two) two.disabled = forced || oneSided();
+    $('.pduplex').hidden = !forced || oneSided();
+    $('.pduplex').textContent = o.handling === 'booklet' ? 'A booklet is printed on both sides, flipping on the short edge.' : 'This prints on one side of each sheet.';
+    // margins wider than the paper allows are made smaller, and the window says so
+    const sh0 = sheets[0], mUsed = sh0 ? marginOn(o.margin ?? MARGIN, sh0.w, sh0.h) : (o.margin ?? MARGIN);
+    $('.pmargin').hidden = o.handling === 'labels' || mUsed >= (o.margin ?? MARGIN) - 0.01;
+    $('.pmargin').textContent = `These margins are too wide for the paper: ${mm(mUsed)} mm is used.`;
     void draw();
     clearTimeout(estTimer); estTimer = window.setTimeout(() => void showEstimate(), 500);
   };
@@ -683,10 +708,10 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (bad || !sheets.length) { field<HTMLInputElement>('range')!.reportValidity(); return; }
     const b = $('[data-save]') as HTMLButtonElement; b.disabled = true;
     try {
-      const pdf = await fullPdf(), name = `${stem} (print layout).pdf`;
+      // part of a page: the saved copy holds only what shows, so nothing outside the part can be copied out of it
+      const pdf = o.area ? await picturesOnly(await fullPdf()) : await fullPdf(), name = `${stem} (print layout).pdf`;
       if (isTauri()) { const { saveAsPath } = await import('./native'); const p = await saveAsPath(name, pdf); if (p) toast('Print layout saved.'); }
       else { download(name, pdf); toast('Print layout saved.'); }
-      if (o.area) toast('Only the chosen part shows, but the saved PDF still holds the whole page under it.');
     } catch (e) { toast(`Not saved: ${(e as Error).message}`, 'bad'); }
     finally { b.disabled = false; }
   });
@@ -701,9 +726,10 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       const pdf = await fullPdf();
       if (native && o.printer) {
         const { printPdf } = await import('../print/native');
-        // a booklet only folds when printed on both sides: its sideways sheets flip on the short edge, unless both
-        // sides were set by hand (a one-sided printer is never sent two-sided: the printer side checks that too)
-        const duplex = o.handling === 'booklet' && (o.duplex ?? 'off') === 'off' && !oneSided() ? 'short' : o.duplex ?? 'off';
+        // a booklet only folds when printed on both sides, its sideways sheets flipped on the short edge; posters,
+        // labels and photos print on one side. Whatever was remembered from another job is not sent for these (a
+        // long-edge flip prints a booklet's backs upside down, a back side spoils tiles and label sheets)
+        const duplex = duplexFor(o, oneSided());
         const msg = await printPdf(pdf, { printer: o.printer, copies: o.copies ?? 1, duplex, collate: !!o.collate, gray: !!o.gray, name: job.name });
         done(); toast(`${msg} ${use()}`, 'ok', { label: 'Queue', run: () => void showQueue(o.printer ?? '') });
         return;
@@ -722,6 +748,28 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   update();
   void check();
   form.querySelector<HTMLInputElement>('input[name="handling"]:checked')?.focus();
+}
+
+/** The print layout with only what shows on each sheet: every sheet drawn as a picture (300 dots an inch). Used when
+ *  only part of a page is saved, so the rest of the page (its text, pictures and drawings outside the part, which a
+ *  clip only hides) is not in the file at all. */
+async function picturesOnly(pdf: Uint8Array): Promise<Uint8Array> {
+  const { PDFDocument } = await import('pdf-lib');
+  const out = await PDFDocument.create(), DPI = 300;
+  out.setProducer('PDFBrick'); out.setCreator('PDFBrick Print Studio');
+  const shots = await renderer.withDoc(pdf, async (e, d) => {
+    const list: { jpg: Uint8Array; w: number; h: number }[] = [];
+    for (let i = 0; i < d.pages.length; i++) {
+      const px = await renderer.pixels(e, d, i, DPI / 72);
+      const c = new OffscreenCanvas(px.width, px.height), g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, px.width, px.height);
+      g.drawImage(await createImageBitmap(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height)), 0, 0);
+      list.push({ jpg: new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })).arrayBuffer()), w: d.pages[i].size.width, h: d.pages[i].size.height });
+    }
+    return list;
+  });
+  for (const s of shots) out.addPage([s.w, s.h]).drawImage(await out.embedJpg(s.jpg), { x: 0, y: 0, width: s.w, height: s.h });
+  return out.save();
 }
 
 /** Where the app cannot hand the PDF to a printer itself: each sheet is drawn at the chosen quality and the system
