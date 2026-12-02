@@ -4,7 +4,8 @@
 // it can drop pages scanned twice, start a new document at each sheet with a QR code on it, and make the text
 // searchable (OCR), all on this computer.
 import { backCrumb } from '../app/nav';
-import { toast, chooseFiles } from '../app/dom';
+import { toast, chooseFiles, esc } from '../app/dom';
+import { t, tn } from '../i18n/i18n';
 
 type Pt = { x: number; y: number };
 interface Shot { img: ImageBitmap; quad: Pt[]; look: 'colour' | 'grey' | 'bw'; turn: number }
@@ -92,10 +93,10 @@ export async function openScanStudio() {
   const { isTauri } = await import('../app/native');
   if (!isTauri()) { await openScanner(); return; }
   const { askForm } = await import('../app/form');
-  const v = await askForm('Scan Studio', [
-    { k: 'select', id: 'from', label: 'Scan from', value: 'scanner', options: [['scanner', 'The scanner on this PC'], ['pictures', 'Pictures or photos already taken'], ['phone', 'My phone (PDFBrick Web, on the same Wi-Fi)']] },
-    { k: 'note', text: 'Pages are straightened and cleaned here, then become one PDF. Nothing leaves this PC.' },
-  ], 'Start');
+  const v = await askForm(t('Scan Studio'), [
+    { k: 'select', id: 'from', label: t('Scan from'), value: 'scanner', options: [['scanner', t('The scanner on this PC')], ['pictures', t('Pictures or photos already taken')], ['phone', t('My phone (PDFBrick Web, on the same Wi-Fi)')]] },
+    { k: 'note', text: t('Pages are straightened and cleaned here, then become one PDF. Nothing leaves this PC.') },
+  ], t('Start'));
   if (!v) return;
   if (v.from === 'phone') { (await import('./link')).showWebLink(); return; }
   if (v.from === 'pictures') { await openScanner(); return; }
@@ -123,22 +124,22 @@ export async function openScanner(given?: Blob[]) {
   const desktop = isTauri();
   const first = given ?? await pickPhotos(); if (!first.length) return;
   const shots: Shot[] = [];
-  for (const f of first) try { shots.push(await load(f)); } catch { toast(`${(f as File).name ?? 'The scan'} could not be read as a picture.`, 'bad'); }
+  for (const f of first) try { shots.push(await load(f)); } catch { toast((f as File).name ? t('{name} could not be read as a picture.', { name: (f as File).name }) : t('The scan could not be read as a picture.'), 'bad'); }
   if (!shots.length) return;
   let cur = 0;
   const el = document.createElement('div');
-  el.className = 'scanapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Scan');
-  el.innerHTML = `<header class="sbar">${backCrumb('Scan')}<button class="secondary press" data-a="close">Cancel</button><b class="sc-count"></b><div class="spacer"></div><button class="primary press" data-a="make">Make PDF</button></header>
+  el.className = 'scanapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Scan'));
+  el.innerHTML = `<header class="sbar">${backCrumb(t('Scan'))}<button class="secondary press" data-a="close">${esc(t('Cancel'))}</button><b class="sc-count"></b><div class="spacer"></div><button class="primary press" data-a="make">${esc(t('Make PDF'))}</button></header>
     <div class="sc-stage"><canvas></canvas></div>
-    <p class="hint sc-hint">Drag the four corners onto the page's edges.</p>
+    <p class="hint sc-hint">${esc(t('Drag the four corners onto the page\'s edges.'))}</p>
     <footer class="sc-bar">
-      <div class="seg mini" role="radiogroup" aria-label="Look"><button role="radio" data-look="colour">Colour</button><button role="radio" data-look="grey">Grey</button><button role="radio" data-look="bw">Document</button></div>
-      <button class="secondary press" data-a="turn" title="Turn the page">Turn</button>
-      <button class="secondary press" data-a="del" title="Remove this page">Remove</button>
-      <button class="secondary press" data-a="edges" title="Find the page's edges again">Find edges</button>
-      <button class="secondary press" data-a="split" title="Several receipts, cards or photos on one picture: one page each">Split items</button>
-      <button class="secondary press" data-a="more">Add pictures</button>
-      ${desktop ? '<button class="secondary press" data-a="scanner">Scan another page</button>' : ''}
+      <div class="seg mini" role="radiogroup" aria-label="${esc(t('Look'))}"><button role="radio" data-look="colour">${esc(t('Colour'))}</button><button role="radio" data-look="grey">${esc(t('Grey'))}</button><button role="radio" data-look="bw">${esc(t('Document'))}</button></div>
+      <button class="secondary press" data-a="turn" title="${esc(t('Turn the page'))}">${esc(t('Turn'))}</button>
+      <button class="secondary press" data-a="del" title="${esc(t('Remove this page'))}">${esc(t('Remove'))}</button>
+      <button class="secondary press" data-a="edges" title="${esc(t('Find the page\'s edges again'))}">${esc(t('Find edges'))}</button>
+      <button class="secondary press" data-a="split" title="${esc(t('Several receipts, cards or photos on one picture: one page each'))}">${esc(t('Split items'))}</button>
+      <button class="secondary press" data-a="more">${esc(t('Add pictures'))}</button>
+      ${desktop ? `<button class="secondary press" data-a="scanner">${esc(t('Scan another page'))}</button>` : ''}
       <div class="sc-pages"></div>
     </footer>`;
   document.body.append(el);
@@ -155,9 +156,9 @@ export async function openScanner(given?: Blob[]) {
     g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.rect(0, 0, box.width, box.height); g.moveTo(P[0].x, P[0].y); P.slice(1).forEach(p => g.lineTo(p.x, p.y)); g.closePath(); g.fill('evenodd');
     g.strokeStyle = '#4C8DFF'; g.lineWidth = 2; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.stroke();
     P.forEach(p => { g.beginPath(); g.arc(p.x, p.y, 13, 0, Math.PI * 2); g.fillStyle = 'rgba(76,141,255,0.25)'; g.fill(); g.lineWidth = 2.5; g.stroke(); });
-    el.querySelector('.sc-count')!.textContent = `Page ${cur + 1} of ${shots.length}`;
+    el.querySelector('.sc-count')!.textContent = t('Page {n} of {total}', { n: cur + 1, total: shots.length });
     el.querySelectorAll<HTMLElement>('[data-look]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.look === s.look)));
-    el.querySelector('.sc-pages')!.innerHTML = shots.map((_, i) => `<button class="sc-page${i === cur ? ' on' : ''}" data-page="${i}" aria-label="Page ${i + 1}">${i + 1}</button>`).join('');
+    el.querySelector('.sc-pages')!.innerHTML = shots.map((_, i) => `<button class="sc-page${i === cur ? ' on' : ''}" data-page="${i}" aria-label="${esc(t('Page {n}', { n: i + 1 }))}">${i + 1}</button>`).join('');
   };
   // drag a corner (mouse, finger or pen)
   let drag = -1;
@@ -175,36 +176,36 @@ export async function openScanner(given?: Blob[]) {
   canvas.addEventListener('pointerup', () => { drag = -1; });
   const close = () => { el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); };
   el.addEventListener('click', async e => {
-    const t = e.target as HTMLElement, a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
-    const look = t.closest<HTMLElement>('[data-look]')?.dataset.look as Shot['look'] | undefined;
-    const page = t.closest<HTMLElement>('[data-page]')?.dataset.page;
+    const el2 = e.target as HTMLElement, a = el2.closest<HTMLElement>('[data-a]')?.dataset.a;
+    const look = el2.closest<HTMLElement>('[data-look]')?.dataset.look as Shot['look'] | undefined;
+    const page = el2.closest<HTMLElement>('[data-page]')?.dataset.page;
     if (look) { shots[cur].look = look; draw(); }
     if (page) { cur = Number(page); draw(); }
     if (a === 'close') close();
-    if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(`The page will be turned ${shots[cur].turn * 90}°.`); }
+    if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(t('The page will be turned {deg}°.', { deg: shots[cur].turn * 90 })); }
     if (a === 'del') { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
     if (a === 'more') { for (const f of await pickPhotos()) try { shots.push(await load(f)); } catch { /* skip */ } cur = shots.length - 1; draw(); }
     if (a === 'scanner') { const b = await fromScanner(); if (b) { shots.push(await load(b)); cur = shots.length - 1; draw(); } }
-    if (a === 'edges') { const { findPage } = await import('../scan/detect'); const q = findPage(shots[cur].img); shots[cur].quad = q ?? margins(shots[cur].img); draw(); if (!q) toast('No page edges stand out from the background here; drag the corners.'); }
+    if (a === 'edges') { const { findPage } = await import('../scan/detect'); const q = findPage(shots[cur].img); shots[cur].quad = q ?? margins(shots[cur].img); draw(); if (!q) toast(t('No page edges stand out from the background here; drag the corners.')); }
     if (a === 'split') {
       const { findItems } = await import('../scan/detect');
       const s = shots[cur], items = findItems(s.img);
-      if (!items.length) { toast('Only one item was found on this picture.'); return; }
+      if (!items.length) { toast(t('Only one item was found on this picture.')); return; }
       // each item becomes a picture of its own, so pages can be turned and removed one by one
       const parts: Shot[] = [];
       for (const q of items) { const x = q[0].x, y = q[0].y, w = q[1].x - x, h = q[3].y - y; const img = await createImageBitmap(s.img, Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); parts.push({ img, look: s.look, turn: 0, quad: margins(img, 0) }); }
       shots.splice(cur, 1, ...parts); s.img.close(); draw();
-      toast(`Split into ${parts.length} pages.`);
+      toast(tn(parts.length, 'Split into {n} page.', 'Split into {n} pages.'));
     }
     if (a === 'make') {
       const { askForm } = await import('../app/form');
-      const o = await askForm(`Make a PDF of ${shots.length} page${shots.length === 1 ? '' : 's'}`, [
-        { k: 'check', id: 'dupes', label: 'Leave out pages scanned twice', value: true },
-        { k: 'check', id: 'qr', label: 'Start a new document at each sheet with a QR code (separator sheets are left out)', value: false },
-        { k: 'check', id: 'ocr', label: 'Make the text searchable (OCR, English; takes a little while)', value: false },
-      ], 'Make PDF');
+      const o = await askForm(tn(shots.length, 'Make a PDF of {n} page', 'Make a PDF of {n} pages'), [
+        { k: 'check', id: 'dupes', label: t('Leave out pages scanned twice'), value: true },
+        { k: 'check', id: 'qr', label: t('Start a new document at each sheet with a QR code (separator sheets are left out)'), value: false },
+        { k: 'check', id: 'ocr', label: t('Make the text searchable (OCR, English; takes a little while)'), value: false },
+      ], t('Make PDF'));
       if (!o) return;
-      const btn = t.closest<HTMLButtonElement>('button')!; btn.disabled = true; btn.textContent = 'Making…';
+      const btn = el2.closest<HTMLButtonElement>('button')!; btn.disabled = true; btn.textContent = t('Making…');
       try {
         const { PDFDocument } = await import('pdf-lib');
         const D = await import('../scan/detect'), { qrModules } = await import('../print/doctor');
@@ -220,7 +221,7 @@ export async function openScanner(given?: Blob[]) {
             const px = g.getImageData(0, 0, c.width, c.height);
             if (o.dupes) {
               const f = D.fingerprint(px), was = prints.find(p => D.same(p.f, f));
-              if (was) { twice.push(`page ${n + 1} (the same as page ${was.n + 1})`); continue; }
+              if (was) { twice.push(t('page {n} (the same as page {same})', { n: n + 1, same: was.n + 1 })); continue; }
               prints.push({ f, n });
             }
             if (o.qr && qrModules(px.data, px.width, px.height).length) {
@@ -241,7 +242,7 @@ export async function openScanner(given?: Blob[]) {
           if (!p.sep) groups[groups.length - 1].push(p.blob);
         }
         const docs = groups.filter(g2 => g2.length);
-        if (!docs.length) { btn.disabled = false; btn.textContent = 'Make PDF'; toast('Every page was left out.', 'bad'); return; }
+        if (!docs.length) { btn.disabled = false; btn.textContent = t('Make PDF'); toast(t('Every page was left out.'), 'bad'); return; }
         const stamp = scanStamp(new Date());
         const files: { name: string; bytes: Uint8Array }[] = [];
         for (const [n, group] of docs.entries()) {
@@ -253,7 +254,7 @@ export async function openScanner(given?: Blob[]) {
           }
           let bytes = await doc.save();
           if (o.ocr) {
-            btn.textContent = `Reading text${docs.length > 1 ? ` (${n + 1} of ${docs.length})` : ''}…`;
+            btn.textContent = docs.length > 1 ? t('Reading text ({n} of {total})…', { n: n + 1, total: docs.length }) : t('Reading text…');
             const { recognise, addTextLayer } = await import('../tools/optimize/ocr');
             const { renderer } = await import('../app/state');
             bytes = await addTextLayer(bytes, await recognise(renderer, bytes, 'eng', null, false));
@@ -265,9 +266,10 @@ export async function openScanner(given?: Blob[]) {
         const { controller } = await import('../app/state'); for (const d of controller.list().slice(-files.length)) d.savedRevisionId = null;
         close();
         const kept = docs.reduce((s2, g2) => s2 + g2.length, 0);
-        const left = [twice.length ? `Left out as scanned twice: ${twice.join(', ')}.` : '', seps.length ? `Left out as separator sheet${seps.length === 1 ? '' : 's'}: page${seps.length === 1 ? '' : 's'} ${seps.join(', ')}.` : ''].filter(Boolean).join(' ');
-        toast(`${kept} page${kept === 1 ? '' : 's'} scanned${docs.length > 1 ? ` into ${docs.length} documents` : ''}. ${left ? `${left} ` : ''}Save or share it from the File tab.`);
-      } catch (err) { btn.disabled = false; btn.textContent = 'Make PDF'; toast(`The PDF could not be made: ${(err as Error).message}`, 'bad'); }
+        const left = [twice.length ? t('Left out as scanned twice: {pages}.', { pages: twice.join(', ') }) : '', seps.length ? tn(seps.length, 'Left out as separator sheet: page {pages}.', 'Left out as separator sheets: pages {pages}.', { pages: seps.join(', ') }) : ''].filter(Boolean).join(' ');
+        const done = docs.length > 1 ? tn(kept, '{n} page scanned into {docs} documents.', '{n} pages scanned into {docs} documents.', { docs: docs.length }) : tn(kept, '{n} page scanned.', '{n} pages scanned.');
+        toast(`${done} ${left ? `${left} ` : ''}${t('Save or share it from the File tab.')}`);
+      } catch (err) { btn.disabled = false; btn.textContent = t('Make PDF'); toast(t('The PDF could not be made: {reason}', { reason: (err as Error).message }), 'bad'); }
     }
   });
   addEventListener('resize', draw);
