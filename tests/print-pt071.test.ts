@@ -127,10 +127,11 @@ describe('header and watermark letters', () => {
   it('says no for letters no font here has, so they are written as question marks rather than nothing', async () => {
     expect(await canWrite('Report')).toBe(true);
     expect(await canWrite('تقرير')).toBe(true);
-    expect(await canWrite('机密')).toBe(false);
+    expect(await canWrite('机密')).toBe(true);
+    expect(await canWrite('ᚠᚢ')).toBe(false);
     const sheets = layoutSheets([letter], [0], base);
     const d = await PDFDocument.create(); d.addPage([612, 792]);
-    const o = { ...base, header: '季度报告', watermark: '机密' };
+    const o = { ...base, header: 'ᚠᚢᚦᚨ', watermark: 'ᚠᚢ' };
     const out = await PDFDocument.load(await buildPrintPdf(await printSource(await d.save(), [0], true), sheets, o, { name: 'x.pdf' }));
     const text = contentOf(out.getPage(0));
     expect(text).toContain('<3F3F3F3F>');
