@@ -18,19 +18,14 @@ export async function run(ctx: ToolContext) {
   let parts: Uint8Array[];
   if (v.how === 'size') parts = await M.splitBySize(rev.bytes, Number(v.mb) * 1024 * 1024);
   else if (v.how === 'blank') {
-    const blank = new Set<number>();
-    await ctx.renderer.withDoc(rev.bytes, async (e, d) => {
-      for (let i = 0; i < rev.pageCount; i++) {
-        const px = await ctx.renderer.pixels(e, d, i, 0.4);
-        let dark = 0; const n = px.width * px.height;
-        for (let k = 0; k < n; k++) { const o = k * 4; if ((px.data[o] + px.data[o + 1] + px.data[o + 2]) / 3 < 200) dark++; }
-        if (dark / n < 0.003) blank.add(i);
-      }
-    });
+    const { blankPages } = await import('./remove-blank');
+    const blank = new Set(await blankPages(ctx, rev.bytes, 0.003, 200));
     if (!blank.size) { ctx.toast('No blank separator pages found.', 'bad'); return; }
     parts = await M.splitAt(rev.bytes, blank);
   } else parts = await splitEvery(rev.bytes, Number(v.every));
   if (parts.length < 2) { ctx.toast(v.how === 'size' ? 'The whole file is already under that size.' : 'That makes only one file.', 'bad'); return; }
   await ctx.saveFiles(parts.map((b, i) => ({ name: `${baseName(doc.name)}-part${i + 1}.pdf`, bytes: b })), `${baseName(doc.name)}-split.zip`);
-  ctx.toast(`Split into ${parts.length} files.`);
+  // a single page larger than the limit cannot be split further: those files are named, not passed off as fitting
+  const max = Number(v.mb) * 1024 * 1024, over = v.how === 'size' ? parts.map((b, i) => (b.length > max ? i + 1 : 0)).filter(Boolean) : [];
+  ctx.toast(over.length ? `Split into ${parts.length} files. ${over.length === parts.length ? 'Every file is' : `Part${over.length === 1 ? '' : 's'} ${over.slice(0, 8).join(', ')}${over.length > 8 ? '…' : ''} ${over.length === 1 ? 'is' : 'are'}`} still over ${v.mb} MB: ${over.length === 1 ? 'it holds' : 'each holds'} one page larger than that on its own. Compress PDF can make them smaller.` : `Split into ${parts.length} files.`, over.length ? 'bad' : undefined);
 }
