@@ -58,7 +58,11 @@ const STEPS = (): Record<Kind, Step[]> => ({
     { label: t('Page colour'), hint: t('A soft colour on every page; Print can leave it out'), keep: true, run: async a => (await import('../office/finish')).addPageColor(a) },
     { label: t('Lock with a password'), hint: t('Protect: a password to open it, and whether printing and copying are allowed'), run: tool('protect') },
     { label: t('Print'), hint: t('Ctrl+P'), keep: true, run: async () => (await import('../app/print')).printActive() },
-    { label: t('Save as Word or PDF'), hint: t('Save as… keeps it editable as a .docx, or makes a PDF'), run: async () => (await import('../app/actions')).saveActive() },
+    { label: t('Save as Word or PDF'), hint: t('Save as… keeps it editable as a .docx, or makes a PDF'), run: async a => {
+      /* a choice of format, never a PDF straight away (OFFICE-3): Write's own Save as menu, else the formats menu */
+      const own = [...document.querySelectorAll<HTMLElement>('[data-pop="saveas"]')].find(b => b.offsetParent);
+      if (own) own.click(); else (await import('../workspaces/home')).saveAsMenu(a);
+    } },
   ],
 });
 

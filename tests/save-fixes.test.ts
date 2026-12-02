@@ -27,7 +27,7 @@ vi.mock('../src/core/recovery', () => ({
   },
 }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (m: string, k?: string) => { H.toasts.push(`${k === 'bad' ? 'BAD ' : ''}${m}`); }, download: () => undefined }));
-vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async (q: string) => { H.asked.push(q); return H.answer; }, askForm: async () => (H.answer ? {} : null) }));
+vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async (q: string) => { H.asked.push(q); return H.answer; }, askUnsaved: async (q: string) => { H.asked.push(q); return H.answer ? 'discard' : null; }, askForm: async () => (H.answer ? {} : null) }));
 vi.mock('../src/app/native', async orig => ({
   ...(await orig<typeof import('../src/app/native')>()),
   isTauri: () => true,

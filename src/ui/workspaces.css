@@ -1091,6 +1091,9 @@ html:fullscreen[data-reading] .titlebar, html:fullscreen[data-reading] .status {
 .readbar .rsearch .ico { width: 16px; height: 16px; color: var(--muted); }
 .readbar .rsearch input { border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 13px; width: 100%; }
 .readbar .rsearch:focus-within { border-color: var(--accent); }
+.readbar .rsearch .rall { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.readbar .rsearch .rall[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft, var(--hover)); }
+.readbar .rsearch .rall:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .readbar .rtint button { padding: 4px 10px; font-size: 12.5px; }
 .readbar .redit { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; margin-inline-start: 4px; white-space: nowrap; }
 .readbar .redit .ico { width: 16px; height: 16px; }

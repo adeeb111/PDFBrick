@@ -1,4 +1,7 @@
 {
+  "All open files": "Tous les fichiers ouverts",
+  "Don't save": "Ne pas enregistrer",
+  "Find in all open files": "Rechercher dans tous les fichiers ouverts",
   "First {n} matches shown": "Les {n} premiers résultats",
   "Full layout opens without {names}. Save first to keep your changes.": "La mise en page complète s'ouvre sans {names}. Enregistrez d'abord pour garder vos modifications.",
   "Go to page": "Aller à la page",
@@ -8,6 +11,11 @@
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "PDFBrick n'ouvre que les fichiers que vous choisissez. Ouvrez-le avec Ouvrir, ou faites-le glisser sur la fenêtre.",
   "Phone layout": "Mise en page téléphone",
   "Phone layout opens without {names}. Save first to keep your changes.": "La mise en page téléphone s'ouvre sans {names}. Enregistrez d'abord pour garder vos modifications.",
+  "Rotated {n} page.|Rotated {n} pages.": {
+    "one": "{n} page pivotée.",
+    "many": "{n} pages pivotées.",
+    "other": "{n} pages pivotées."
+  },
   "Save to keep it.": "Enregistrez pour le garder.",
   "Searching {name}…": "Recherche dans {name}…",
   "Show more": "Afficher plus",
@@ -23,6 +31,7 @@
   "it has a part this cannot check for outside links, so it was not converted": "il contient une partie dont les liens externes ne peuvent pas être vérifiés : il n'a donc pas été converti",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "{name} n'a pas pu être ouvert : ce n'est pas un PDF, même si son nom se termine par .pdf.",
   "{name} could not be opened: the file is empty (0 bytes).": "{name} n'a pas pu être ouvert : le fichier est vide (0 octet).",
+  "{name} has unsaved changes. Save before closing?": "{name} a des modifications non enregistrées. Les enregistrer avant de fermer ?",
   "{name} is protected (a password, or locked against changes), so nothing was merged. Open it in PDFBrick, save a copy with Save as, and merge that copy.": "{name} est protégé (mot de passe ou verrouillé contre les modifications) : rien n'a donc été fusionné. Ouvrez-le dans PDFBrick, enregistrez une copie avec Enregistrer sous, puis fusionnez cette copie.",
   "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "{name} indique {m} pages, mais {n} ont pu être lues. Enregistrer demande où le garder ; le fichier lui-même n'est pas modifié.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
@@ -4652,7 +4661,6 @@
   "{name} has no place saved in it.": "{name} ne contient aucun lieu enregistré.",
   "{name} has no rows under its column names.": "{name} n'a aucune ligne sous ses noms de colonnes.",
   "{name} has unsaved changes. Close PDFBrick anyway?": "{name} contient des modifications non enregistrées. Fermer PDFBrick quand même ?",
-  "{name} has unsaved changes. Close it anyway?": "{name} a des modifications non enregistrées. Le fermer quand même ?",
   "{name} has {things}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.": "{name} contient {things}, que PDFBrick ne conserve pas. Ils restent dans votre fichier d'origine ; une copie enregistrée ici ne les aura pas.",
   "{name} is already open.": "{name} est déjà ouvert.",
   "{name} is already open.\n\nOK opens a second copy of its files. Cancel keeps the project as it is.": "{name} est déjà ouvert.\n\nOK ouvre une deuxième copie de ses fichiers. Annuler laisse le projet tel quel.",
@@ -5077,6 +5085,11 @@
     "one": "{n} fichier contient des modifications non enregistrées. Fermer PDFBrick quand même ?",
     "many": "{n} fichiers contiennent des modifications non enregistrées. Fermer PDFBrick quand même ?",
     "other": "{n} fichiers contiennent des modifications non enregistrées. Fermer PDFBrick quand même ?"
+  },
+  "{n} file has unsaved changes. Save before closing?|{n} files have unsaved changes. Save before closing?": {
+    "one": "{n} fichier contient des modifications non enregistrées. Enregistrer avant de fermer ?",
+    "many": "{n} fichiers contiennent des modifications non enregistrées. Enregistrer avant de fermer ?",
+    "other": "{n} fichiers contiennent des modifications non enregistrées. Enregistrer avant de fermer ?"
   },
   "{n} file is ready.|{n} files are ready.": {
     "one": "{n} fichier est prêt.",

@@ -1,4 +1,4 @@
-import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, type Workspace } from './state';
+import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, type Workspace } from './state';
 import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
@@ -12,7 +12,7 @@ import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit } from '../search/search';
 import { mountStart } from './start';
-import { ask } from './form';
+import { ask, askUnsaved } from './form';
 import { pins } from './pins';
 import { pathOf } from './actions';
 import { applyPrefs, savePrefs, isDark, PACKS } from '../ui/settings';
@@ -289,10 +289,23 @@ export function mountShell(app: HTMLElement) {
     void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
       const w = getCurrentWindow();
       void w.onCloseRequested(async e => {
-        const list = unsaved(), names = [...list.map(d => d.name), ...elsewhere()]; if (!names.length) return;
+        const list = unsaved(), names = [...list.map(d => shownName(d)), ...elsewhere()]; if (!names.length) return;
         e.preventDefault();
         const q = names.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?');
-        if (!await ask(q, 'Close without saving', { cancelFirst: true })) return;
+        /* only open files can be saved from here: with only those unsaved, Save, Don't save or Cancel (PDFCORE-1); Save
+           closes when every one of them was saved */
+        if (!elsewhere().length) {
+          const how = await askUnsaved(names.length === 1 ? t('{name} has unsaved changes. Save before closing?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Save before closing?', '{n} files have unsaved changes. Save before closing?'));
+          if (!how) return;
+          if (how === 'save') {
+            for (const d of list) {
+              if (!controller.list().some(x => x.id === d.id)) continue;
+              switchDoc(d.id);
+              if (!await saveActive() || controller.isDirty(d.id) || drawings.isDirty(d.id)) return;
+            }
+            if (unsaved().length || elsewhere().length) return;
+          }
+        } else if (!await ask(q, 'Close without saving', { cancelFirst: true })) return;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
         await dropCopies(list.map(d => d.id));
         await w.destroy();
@@ -421,9 +434,9 @@ function renderChrome(app: HTMLElement) {
   const again = had ? (had.dataset.closeDoc ? `[data-close-doc="${had.dataset.closeDoc}"]` : had.dataset.doc ? `[data-doc="${had.dataset.doc}"]` : '[data-start]') : '';
   // a tab list: the selected tab takes the focus with Tab, the arrows move between tabs (filetabKeys)
   strip.innerHTML = `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
-    `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${!atStart && d.id === state.activeDoc ? 0 : -1}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: d.name }) : t('{name} (right-click to pin)', { name: d.name }))}">
-      ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(d.name)}</span>
-      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: d.name }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+    `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${!atStart && d.id === state.activeDoc ? 0 : -1}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: shownName(d) }) : t('{name} (right-click to pin)', { name: shownName(d) }))}">
+      ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(shownName(d))}</span>
+      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: shownName(d) }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
   if (again) strip.querySelector<HTMLElement>(again)?.focus();
   windowTitle();
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
@@ -461,7 +474,7 @@ function windowTitle() {
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
   /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
   const studioDirty = !!studio?.closest('.sheetapp') && studioUnsaved.of(studio);
-  const title = studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
+  const title = studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${shownName(d)} - PDFBrick` : 'PDFBrick';
   if (document.title === title) return;
   document.title = title;
   if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
@@ -516,7 +529,7 @@ function renderStatus(app: HTMLElement) {
   const rev = controller.current(id);
   const dirty = controller.isDirty(id);
   const sel = state.selection.length > 1 ? `<span>${esc(tn(state.selection.length, '{n} page selected', '{n} pages selected'))}</span>` : '';
-  const hits = state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
+  const hits = state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>` : state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
   s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
     <div class="spacer"></div><span>${esc(rev.label)}</span>
     ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;

@@ -32,7 +32,9 @@ describe('search scope', () => {
 describe('Enter with the same words', () => {
   it('steps through hits only when they were found with the same scope', () => {
     const home = readFileSync('src/workspaces/home.ts', 'utf8'), shell = readFileSync('src/app/shell.ts', 'utf8');
-    expect(home).toContain('s.hits.length && s.scope === state.activeDoc) gotoHit(');
+    /* the reading bar's scope is this file, or every open file with its All open files button on */
+    expect(home).toContain('const scope = findAll ? null : state.activeDoc;');
+    expect(home).toContain('s.hits.length && s.scope === scope) gotoHit(');
     expect(shell).toContain('state.search.hits.length && state.search.scope === null) stepHit(');
   });
 });

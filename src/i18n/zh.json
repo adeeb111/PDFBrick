@@ -1,4 +1,7 @@
 {
+  "All open files": "所有打开的文件",
+  "Don't save": "不保存",
+  "Find in all open files": "在所有打开的文件中查找",
   "First {n} matches shown": "显示前 {n} 个匹配项",
   "Full layout opens without {names}. Save first to keep your changes.": "完整布局打开时不含 {names}。请先保存以保留更改。",
   "Go to page": "转到页面",
@@ -8,6 +11,9 @@
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "PDFBrick 只打开你选择的文件。请用“打开”打开它，或将其拖到窗口中。",
   "Phone layout": "手机布局",
   "Phone layout opens without {names}. Save first to keep your changes.": "手机布局打开时不含 {names}。请先保存以保留更改。",
+  "Rotated {n} page.|Rotated {n} pages.": {
+    "other": "已旋转 {n} 页。"
+  },
   "Save to keep it.": "保存以保留它。",
   "Searching {name}…": "正在搜索 {name}…",
   "Show more": "显示更多",
@@ -23,6 +29,7 @@
   "it has a part this cannot check for outside links, so it was not converted": "其中有一部分无法检查外部链接，因此未转换",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "无法打开 {name}：它不是 PDF，尽管文件名以 .pdf 结尾。",
   "{name} could not be opened: the file is empty (0 bytes).": "无法打开 {name}：文件为空（0 字节）。",
+  "{name} has unsaved changes. Save before closing?": "{name} 有未保存的更改。关闭前保存吗？",
   "{name} is protected (a password, or locked against changes), so nothing was merged. Open it in PDFBrick, save a copy with Save as, and merge that copy.": "{name} 受保护（设有密码或禁止修改），因此未合并任何内容。请在 PDFBrick 中打开它，用“另存为”保存一份副本，再合并该副本。",
   "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "{name} 声称有 {m} 页，但只能读取 {n} 页。保存时会询问保存位置；原文件保持不变。",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
@@ -4394,7 +4401,6 @@
   "{name} has no place saved in it.": "{name} 中没有保存地点。",
   "{name} has no rows under its column names.": "{name} 的列名下没有行。",
   "{name} has unsaved changes. Close PDFBrick anyway?": "{name} 有未保存的更改。仍要关闭 PDFBrick 吗？",
-  "{name} has unsaved changes. Close it anyway?": "{name} 有未保存的更改。仍要关闭吗？",
   "{name} has {things}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.": "{name} 包含 {things}，PDFBrick 不会保留这些内容。它们保留在你的原始文件中；在此保存的副本将不包含它们。",
   "{name} is already open.": "{name} 已经打开。",
   "{name} is already open.\n\nOK opens a second copy of its files. Cancel keeps the project as it is.": "{name} 已经打开。\n\n“确定”打开其文件的第二份副本。“取消”保持项目不变。",
@@ -4683,6 +4689,9 @@
   },
   "{n} file has unsaved changes. Close PDFBrick anyway?|{n} files have unsaved changes. Close PDFBrick anyway?": {
     "other": "{n} 个文件有未保存的更改。仍要关闭 PDFBrick 吗？"
+  },
+  "{n} file has unsaved changes. Save before closing?|{n} files have unsaved changes. Save before closing?": {
+    "other": "{n} 个文件有未保存的更改。关闭前保存吗？"
   },
   "{n} file is ready.|{n} files are ready.": {
     "other": "{n} 个文件已就绪。"
