@@ -5,6 +5,7 @@ import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
 let tab: Tab = 'detective';
@@ -15,10 +16,10 @@ const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '
 
 export function mountInspect(el: HTMLElement) {
   root = el;
-  el.innerHTML = `<div class="tabs" role="tablist" aria-label="Inspect">
-      <button role="tab" data-tab="detective">PDF Detective</button><button role="tab" data-tab="compare">Smart compare</button><button role="tab" data-tab="files">Compare files</button><button role="tab" data-tab="packets" data-pack="network">Packets</button><button role="tab" data-tab="history">Time Machine</button><button role="tab" data-tab="imports">Imports</button><button role="tab" data-tab="sources">Sources</button></div>
+  el.innerHTML = `<div class="tabs" role="tablist" aria-label="${esc(t('Inspect'))}">
+      <button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button></div>
     <div class="inspect"></div>`;
-  el.querySelector('.tabs')!.addEventListener('click', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (t) { tab = t; draw(); } });
+  el.querySelector('.tabs')!.addEventListener('click', e => { const to = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (to) { tab = to; draw(); } });
   draw();
 }
 
@@ -29,7 +30,7 @@ export function compareWith(a: { name: string; bytes: Uint8Array }, b: { name: s
 }
 
 function draw() {
-  if (tab === 'packets' && state.prefs.packNetwork !== 'on') { tab = 'detective'; toast('Packets is part of the Network engineering pack, which is off. Settings ▸ Packs for your work turns it on, or open a capture file.'); }
+  if (tab === 'packets' && state.prefs.packNetwork !== 'on') { tab = 'detective'; toast(t('Packets is part of the Network engineering pack, which is off. Settings ▸ Packs for your work turns it on, or open a capture file.')); }
   root.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   const body = $('.inspect', root)!;
   if (tab === 'detective') void detective(body);
@@ -43,38 +44,38 @@ function draw() {
 
 // ---------------------------------------------------------------- PDF Detective
 async function detective(body: HTMLElement) {
-  if (!state.activeDoc) { body.innerHTML = '<div class="empty"><div class="drop"><h1>PDF Detective</h1><p>Open a PDF to see what is inside it: scripts, hidden text, layers, attachments, signatures, edits, fonts and pictures.</p></div></div>'; return; }
+  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('PDF Detective'))}</h1><p>${esc(t('Open a PDF to see what is inside it: scripts, hidden text, layers, attachments, signatures, edits, fonts and pictures.'))}</p></div></div>`; return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
-  body.innerHTML = '<p class="hint" style="padding:24px">Looking through the file…</p>';
+  body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('Looking through the file…'))}</p>`;
   let sections: Section[];
   try { sections = await investigate(rev.bytes, renderer); }
-  catch (e) { body.innerHTML = `<p class="hint" style="padding:24px">The file could not be examined: ${esc((e as Error).message)}</p>`; return; }
+  catch (e) { body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('The file could not be examined: {reason}', { reason: (e as Error).message }))}</p>`; return; }
   const { fingerprints } = await import('../inspect/hash');
   const prints: Record<string, string> = await fingerprints(rev.bytes);
   if (tab !== 'detective') return;
   const worst = sections.flatMap(s => s.findings).some(f => f.level === 'warn') ? 'warn' : sections.flatMap(s => s.findings).some(f => f.level === 'note') ? 'note' : 'ok';
   body.innerHTML = `<div class="dreport">
     <header class="verdict ${worst}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[worst]}</svg><div><h1>${esc(d.name)}</h1>
-      <p>${worst === 'warn' ? 'Some things here need a careful look before you trust or share this file.' : worst === 'note' ? 'Nothing alarming. A few things are worth knowing.' : 'Nothing unusual found.'}</p></div>
-      <button class="secondary press" data-save>Save report</button></header>
-    <section class="dsec fprint"><h2>File fingerprint</h2>
-      <p class="hint">Compare these with the ones a download page or a colleague gives you. If one character differs, the file is not the same.</p>
-      <dl>${Object.entries(prints).map(([k, v]) => `<dt>${k}</dt><dd><code>${v}</code><button class="iconbtn press" data-copy="${v}" aria-label="Copy ${k}" title="Copy"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></dd>`).join('')}</dl>
-      <label class="fcheck">Check a fingerprint <input data-check placeholder="Paste a SHA-256, SHA-1 or MD5 value" spellcheck="false" autocomplete="off"></label><p class="fresult" data-result aria-live="polite"></p></section>
+      <p>${esc(worst === 'warn' ? t('Some things here need a careful look before you trust or share this file.') : worst === 'note' ? t('Nothing alarming. A few things are worth knowing.') : t('Nothing unusual found.'))}</p></div>
+      <button class="secondary press" data-save>${esc(t('Save report'))}</button></header>
+    <section class="dsec fprint"><h2>${esc(t('File fingerprint'))}</h2>
+      <p class="hint">${esc(t('Compare these with the ones a download page or a colleague gives you. If one character differs, the file is not the same.'))}</p>
+      <dl>${Object.entries(prints).map(([k, v]) => `<dt>${k}</dt><dd><code>${v}</code><button class="iconbtn press" data-copy="${v}" aria-label="${esc(t('Copy {what}', { what: k }))}" title="${esc(t('Copy'))}"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></dd>`).join('')}</dl>
+      <label class="fcheck">${esc(t('Check a fingerprint'))} <input data-check placeholder="${esc(t('Paste a SHA-256, SHA-1 or MD5 value'))}" spellcheck="false" autocomplete="off"></label><p class="fresult" data-result aria-live="polite"></p></section>
     ${sections.map(s => `<section class="dsec"><h2>${esc(s.title)}</h2>
       ${s.findings.map(f => `<div class="finding ${f.level}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[f.level]}</svg><div><b>${esc(f.title)}</b><p>${esc(f.detail)}</p></div></div>`).join('')}
-      ${s.rows?.length ? `<details><summary>Show ${s.rows.length} ${s.id === 'fonts' ? 'fonts' : 'pictures'}</summary><table class="dtable"><thead><tr>${s.columns!.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : ''}
+      ${s.rows?.length ? `<details><summary>${esc(s.id === 'fonts' ? tn(s.rows.length, 'Show {n} font', 'Show {n} fonts') : tn(s.rows.length, 'Show {n} picture', 'Show {n} pictures'))}</summary><table class="dtable"><thead><tr>${s.columns!.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : ''}
     </section>`).join('')}</div>`;
-  body.querySelectorAll<HTMLElement>('[data-copy]').forEach(b => (b.onclick = () => void navigator.clipboard.writeText(b.dataset.copy!).then(() => toast('Copied.'))));
+  body.querySelectorAll<HTMLElement>('[data-copy]').forEach(b => (b.onclick = () => void navigator.clipboard.writeText(b.dataset.copy!).then(() => toast(t('Copied.')))));
   const check = body.querySelector<HTMLInputElement>('[data-check]')!, result = body.querySelector<HTMLElement>('[data-result]')!;
   check.oninput = () => {
     const v = check.value.trim().toLowerCase().replace(/^(sha-?256|sha-?1|md5)[:=\s]+/, '').replace(/\s+/g, '');
     const hit = Object.entries(prints).find(([, x]) => x === v);
     result.className = `fresult ${!v ? '' : hit ? 'ok' : 'warn'}`;
-    result.textContent = !v ? '' : hit ? `Matches the ${hit[0]} fingerprint. This is the same file.` : /^[0-9a-f]{32}$|^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(v) ? 'Does not match. This file is different from the one that fingerprint belongs to.' : 'That does not look like a SHA-256, SHA-1 or MD5 value.';
+    result.textContent = !v ? '' : hit ? t('Matches the {kind} fingerprint. This is the same file.', { kind: hit[0] }) : /^[0-9a-f]{32}$|^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(v) ? t('Does not match. This file is different from the one that fingerprint belongs to.') : t('That does not look like a SHA-256, SHA-1 or MD5 value.');
   };
   body.querySelector('[data-save]')!.addEventListener('click', () => {
-    const txt = [`PDF Detective report: ${d.name}`, `Made by PDFBrick on ${new Date().toLocaleString()}`, '', '== File fingerprint ==', ...Object.entries(prints).map(([k, v]) => `    ${k}: ${v}`), '', ...sections.flatMap(s => [`== ${s.title} ==`, ...s.findings.map(f => `[${f.level.toUpperCase()}] ${f.title}\n    ${f.detail}`), ...(s.rows ?? []).map(r => `    ${r.join(' | ')}`), ''])].join('\n');
+    const txt = [t('PDF Detective report: {name}', { name: d.name }), t('Made by PDFBrick on {when}', { when: new Date().toLocaleString(currentLang()) }), '', `== ${t('File fingerprint')} ==`, ...Object.entries(prints).map(([k, v]) => `    ${k}: ${v}`), '', ...sections.flatMap(s => [`== ${s.title} ==`, ...s.findings.map(f => `[${f.level.toUpperCase()}] ${f.title}\n    ${f.detail}`), ...(s.rows ?? []).map(r => `    ${r.join(' | ')}`), ''])].join('\n');
     download(`${d.name.replace(/\.pdf$/i, '')}-detective.txt`, new TextEncoder().encode(txt), 'text/plain');
   });
 }
@@ -85,14 +86,14 @@ function compare(body: HTMLElement) {
   const opt = (sel?: string) => docs.map(d => `<option value="${d.id}" ${d.id === sel ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
   const other = docs.find(d => d.id !== state.activeDoc)?.id;
   body.innerHTML = `<div class="cmpbar">
-      ${compareSrc.a && compareSrc.b ? `<span class="pill">${esc(compareSrc.a.name)}</span> compared with <span class="pill">${esc(compareSrc.b.name)}</span> <button class="secondary press" data-reset>Choose other files</button>`
-      : docs.length < 2 ? '<p class="hint">Open two PDFs (or use Time Machine to compare with an earlier version of this one).</p>'
-      : `<label>Original <select data-a>${opt(state.activeDoc ?? undefined)}</select></label><label>Changed <select data-b>${opt(other)}</select></label><button class="primary press" data-go>Compare</button>`}
+      ${compareSrc.a && compareSrc.b ? `${t('{a} compared with {b}', { a: `<span class="pill">${esc(compareSrc.a.name)}</span>`, b: `<span class="pill">${esc(compareSrc.b.name)}</span>` })} <button class="secondary press" data-reset>${esc(t('Choose other files'))}</button>`
+      : docs.length < 2 ? `<p class="hint">${esc(t('Open two PDFs (or use Time Machine to compare with an earlier version of this one).'))}</p>`
+      : `<label>${esc(t('Original'))} <select data-a>${opt(state.activeDoc ?? undefined)}</select></label><label>${esc(t('Changed'))} <select data-b>${opt(other)}</select></label><button class="primary press" data-go>${esc(t('Compare'))}</button>`}
     </div><div class="cmpout"></div>`;
   body.querySelector('[data-reset]')?.addEventListener('click', () => { compareSrc = { a: null, b: null }; compare(body); });
   body.querySelector('[data-go]')?.addEventListener('click', () => {
     const a = controller.get((body.querySelector('[data-a]') as HTMLSelectElement).value), b = controller.get((body.querySelector('[data-b]') as HTMLSelectElement).value);
-    if (a.id === b.id) { toast('Pick two different files.'); return; }
+    if (a.id === b.id) { toast(t('Pick two different files.')); return; }
     void runCompare(body, { name: a.name, bytes: controller.current(a.id).bytes }, { name: b.name, bytes: controller.current(b.id).bytes });
   });
   if (compareSrc.a && compareSrc.b) void runCompare(body, compareSrc.a, compareSrc.b);
@@ -102,11 +103,11 @@ interface PagePair { a: number; b: number; parts: Part[]; changes: number; visua
 
 async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Array }, B: { name: string; bytes: Uint8Array }) {
   const out = $('.cmpout', body)!;
-  out.innerHTML = '<p class="hint" style="padding:16px">Comparing…</p>';
+  out.innerHTML = `<p class="hint" style="padding:16px">${esc(t('Comparing…'))}</p>`;
   // each file is opened once for both checks; the picture check runs only on matched pages whose words are the same
   // (a page with text changes is already marked), so a long report with many edits is not rendered page by page
   const pairs: PagePair[] = await renderer.withDoc(A.bytes, (ea, da) => renderer.withDoc(B.bytes, async (eb, db) => {
-    const texts = async (e: typeof ea, doc: typeof da) => { const t: string[] = []; for (let i = 0; i < doc.pages.length; i++) t.push(await e.extractText(doc, [i]).toPromise()); return t; };
+    const texts = async (e: typeof ea, doc: typeof da) => { const tx: string[] = []; for (let i = 0; i < doc.pages.length; i++) tx.push(await e.extractText(doc, [i]).toPromise()); return tx; };
     const wa = (await texts(ea, da)).map(words), wb = (await texts(eb, db)).map(words);
     const list: PagePair[] = alignPages(wa, wb).map(([a, b]) => {
       const parts = diffWords(a >= 0 ? wa[a] : [], b >= 0 ? wb[b] : []);
@@ -125,9 +126,9 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
   // how much each page changed, for the strip and the bars: an added or removed page counts as all of it
   const amount = (p: PagePair) => (p.a < 0 || p.b < 0 ? 1 : Math.min(1, p.changes / 20 + p.visual * 8));
   const most = Math.max(0.05, ...pairs.map(amount));
-  const strip = pairs.length > 1 ? `<div class="cmpstrip" role="list" aria-label="How much each page changed">${pairs.map((p, i) => `<button role="listitem" data-i="${i}" class="${p.a < 0 ? 'add' : p.b < 0 ? 'del' : ''}" title="${p.a < 0 ? `Added page ${p.b + 1}` : p.b < 0 ? `Removed page ${p.a + 1}` : `Page ${p.a + 1}: ${p.changes ? `${p.changes} text change${p.changes === 1 ? '' : 's'}` : p.visual > 0.0005 ? 'looks different' : 'same'}`}"><i style="height:${amount(p) ? Math.max(8, (amount(p) / most) * 100) : 0}%"></i></button>`).join('')}</div>` : '';
-  out.innerHTML = `${strip}<div class="cmpgrid"><nav class="cmplist" aria-label="Pages">${pairs.map((p, i) => `<button data-i="${i}" class="${p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0 ? 'chg' : ''}">${p.a < 0 ? `<b>Added</b> page ${p.b + 1}` : p.b < 0 ? `<b>Removed</b> page ${p.a + 1}` : `Page ${p.a + 1}${p.a !== p.b ? ` → ${p.b + 1}` : ''}`}<small>${p.a < 0 || p.b < 0 ? '' : p.changes ? `${p.changes} text change${p.changes === 1 ? '' : 's'}` : p.visual > 0.0005 ? 'Looks different' : 'Same'}</small>${amount(p) ? `<span class="cmpamt"><i style="width:${(amount(p) / most) * 100}%"></i></span>` : ''}</button>`).join('')}</nav>
-    <div class="cmpview"><p class="hint">${changed.length ? `${changed.length} of ${pairs.length} pages differ. Pick a page.` : 'No differences found in text or appearance.'}</p></div></div>`;
+  const strip = pairs.length > 1 ? `<div class="cmpstrip" role="list" aria-label="${esc(t('How much each page changed'))}">${pairs.map((p, i) => `<button role="listitem" data-i="${i}" class="${p.a < 0 ? 'add' : p.b < 0 ? 'del' : ''}" title="${esc(p.a < 0 ? t('Added page {n}', { n: p.b + 1 }) : p.b < 0 ? t('Removed page {n}', { n: p.a + 1 }) : p.changes ? tn(p.changes, 'Page {page}: {n} text change', 'Page {page}: {n} text changes', { page: p.a + 1 }) : p.visual > 0.0005 ? t('Page {page}: looks different', { page: p.a + 1 }) : t('Page {page}: same', { page: p.a + 1 }))}"><i style="height:${amount(p) ? Math.max(8, (amount(p) / most) * 100) : 0}%"></i></button>`).join('')}</div>` : '';
+  out.innerHTML = `${strip}<div class="cmpgrid"><nav class="cmplist" aria-label="${esc(t('Pages'))}">${pairs.map((p, i) => `<button data-i="${i}" class="${p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0 ? 'chg' : ''}">${p.a < 0 ? t('<b>Added</b> page {n}', { n: p.b + 1 }) : p.b < 0 ? t('<b>Removed</b> page {n}', { n: p.a + 1 }) : p.a !== p.b ? esc(t('Page {a} → {b}', { a: p.a + 1, b: p.b + 1 })) : esc(t('Page {n}', { n: p.a + 1 }))}<small>${p.a < 0 || p.b < 0 ? '' : esc(p.changes ? tn(p.changes, '{n} text change', '{n} text changes') : p.visual > 0.0005 ? t('Looks different') : t('Same'))}</small>${amount(p) ? `<span class="cmpamt"><i style="width:${(amount(p) / most) * 100}%"></i></span>` : ''}</button>`).join('')}</nav>
+    <div class="cmpview"><p class="hint">${esc(changed.length ? tn(pairs.length, '{changed} of {n} page differs. Pick a page.', '{changed} of {n} pages differ. Pick a page.', { changed: changed.length }) : t('No differences found in text or appearance.'))}</p></div></div>`;
   const view = $('.cmpview', out)!;
   const show = async (i: number) => {
     const p = pairs[i];
@@ -148,9 +149,9 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
     });
     freeUrls('cmp');
     const ua = p.a >= 0 ? await img(A.bytes, p.a) : '', ub = p.b >= 0 ? await img(B.bytes, p.b, p.a >= 0 ? { bytes: A.bytes, page: p.a } : undefined) : '';
-    view.innerHTML = `<div class="sides"><figure><figcaption>${esc(A.name)}${p.a >= 0 ? ` · page ${p.a + 1}` : ' · (no page)'}</figcaption>${ua ? `<img src="${ua}" alt="">` : '<div class="nopage">Not in this file</div>'}</figure>
-      <figure><figcaption>${esc(B.name)}${p.b >= 0 ? ` · page ${p.b + 1}` : ' · (no page)'} <span class="hint">changes in red</span></figcaption>${ub ? `<img src="${ub}" alt="">` : '<div class="nopage">Not in this file</div>'}</figure></div>
-      <div class="textdiff" aria-label="Text changes">${p.parts.length ? p.parts.map(x => x.k === 'same' ? `<span>${esc(x.s.length > 300 ? x.s.slice(0, 120) + ' … ' + x.s.slice(-120) : x.s)}</span>` : `<${x.k === 'add' ? 'ins' : 'del'}>${esc(x.s)}</${x.k === 'add' ? 'ins' : 'del'}>`).join(' ') : '<span class="hint">No text on this page.</span>'}</div>`;
+    view.innerHTML = `<div class="sides"><figure><figcaption>${esc(A.name)} · ${esc(p.a >= 0 ? t('page {n}', { n: p.a + 1 }) : t('(no page)'))}</figcaption>${ua ? `<img src="${ua}" alt="">` : `<div class="nopage">${esc(t('Not in this file'))}</div>`}</figure>
+      <figure><figcaption>${esc(B.name)} · ${esc(p.b >= 0 ? t('page {n}', { n: p.b + 1 }) : t('(no page)'))} <span class="hint">${esc(t('changes in red'))}</span></figcaption>${ub ? `<img src="${ub}" alt="">` : `<div class="nopage">${esc(t('Not in this file'))}</div>`}</figure></div>
+      <div class="textdiff" aria-label="${esc(t('Text changes'))}">${p.parts.length ? p.parts.map(x => x.k === 'same' ? `<span>${esc(x.s.length > 300 ? x.s.slice(0, 120) + ' … ' + x.s.slice(-120) : x.s)}</span>` : `<${x.k === 'add' ? 'ins' : 'del'}>${esc(x.s)}</${x.k === 'add' ? 'ins' : 'del'}>`).join(' ') : `<span class="hint">${esc(t('No text on this page.'))}</span>`}</div>`;
   };
   for (const el of out.querySelectorAll('.cmplist, .cmpstrip')) el.addEventListener('click', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i; if (i != null) void show(Number(i)); });
   const first = pairs.findIndex(p => p.changes || p.visual > 0.0005 || p.a < 0 || p.b < 0);
@@ -160,17 +161,17 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
 // ---------------------------------------------------------------- Time Machine
 function history(body: HTMLElement) {
   freeUrls('thumb');
-  if (!state.activeDoc) { body.innerHTML = '<div class="empty"><div class="drop"><h1>Time Machine</h1><p>Open a PDF. Every change you make is kept as a version you can look at, compare or go back to.</p></div></div>'; return; }
+  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Time Machine'))}</h1><p>${esc(t('Open a PDF. Every change you make is kept as a version you can look at, compare or go back to.'))}</p></div></div>`; return; }
   const d = controller.get(state.activeDoc), cur = controller.current(d.id);
   const revs = [...d.revisions].reverse();
-  body.innerHTML = `<div class="timeline"><p class="hint">Versions are kept while the file is open (up to 30). Going back keeps the newer versions, so you can change your mind.</p>
-    <ol>${revs.map(r => `<li class="${r.id === cur.id ? 'now' : ''}"><img data-thumb="${r.id}" alt=""><div><b>${esc(r.label)}</b><small>${new Date(r.at).toLocaleTimeString()} · ${r.pageCount} page${r.pageCount === 1 ? '' : 's'} · ${Math.max(1, Math.round(r.bytes.length / 1024))} KB${r.id === d.savedRevisionId ? ' · saved' : ''}</small></div>
-      ${r.id === cur.id ? '<span class="pill">Now</span>' : `<button class="secondary press" data-cmp="${r.id}">Compare with now</button><button class="primary press" data-restore="${r.id}">Go back to this</button>`}</li>`).join('')}</ol></div>`;
+  body.innerHTML = `<div class="timeline"><p class="hint">${esc(t('Versions are kept while the file is open (up to 30). Going back keeps the newer versions, so you can change your mind.'))}</p>
+    <ol>${revs.map(r => `<li class="${r.id === cur.id ? 'now' : ''}"><img data-thumb="${r.id}" alt=""><div><b>${esc(r.label)}</b><small>${new Date(r.at).toLocaleTimeString(currentLang())} · ${esc(tn(r.pageCount, '{n} page', '{n} pages'))} · ${Math.max(1, Math.round(r.bytes.length / 1024))} KB${r.id === d.savedRevisionId ? ` · ${esc(t('saved'))}` : ''}</small></div>
+      ${r.id === cur.id ? `<span class="pill">${esc(t('Now'))}</span>` : `<button class="secondary press" data-cmp="${r.id}">${esc(t('Compare with now'))}</button><button class="primary press" data-restore="${r.id}">${esc(t('Go back to this'))}</button>`}</li>`).join('')}</ol></div>`;
   body.onclick = e => {
-    const t = e.target as HTMLElement;
-    const restore = t.closest<HTMLElement>('[data-restore]')?.dataset.restore, cmp = t.closest<HTMLElement>('[data-cmp]')?.dataset.cmp;
-    if (restore) { if (!controller.restore(d.id, Number(restore))) { toast('A change is still running on this file; try again when it finishes.'); return; } toast('Went back to that version. Newer versions are still in the list.'); history(body); }
-    if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${new Date(r.at).toLocaleTimeString()})`, bytes: r.bytes }, { name: 'Now', bytes: controller.current(d.id).bytes }); }
+    const el = e.target as HTMLElement;
+    const restore = el.closest<HTMLElement>('[data-restore]')?.dataset.restore, cmp = el.closest<HTMLElement>('[data-cmp]')?.dataset.cmp;
+    if (restore) { if (!controller.restore(d.id, Number(restore))) { toast(t('A change is still running on this file; try again when it finishes.')); return; } toast(t('Went back to that version. Newer versions are still in the list.')); history(body); }
+    if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${new Date(r.at).toLocaleTimeString(currentLang())})`, bytes: r.bytes }, { name: t('Now'), bytes: controller.current(d.id).bytes }); }
   };
   // small first-page pictures for each version
   void (async () => {
@@ -202,7 +203,7 @@ function thumbOf(bytes: Uint8Array): Promise<Blob> {
 }
 
 /** The toolbox's "Compare two PDFs" opens this tab. */
-export function openTab(t: Tab) { tab = t; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+export function openTab(to: Tab) { tab = to; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
 
 /** Opens Inspect ▸ Imports (from a toast or the status line). */
 export function showSources() { tab = 'sources'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }

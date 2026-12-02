@@ -3,6 +3,7 @@ import { controller, renderer } from '../app/state';
 import { esc, toast, readFiles } from '../app/dom';
 import { textUnits } from '../search/extract';
 import { lineRows, tally, type Row, type Options } from '../inspect/linediff';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 interface Src { name: string; bytes: Uint8Array; lines: string[]; cut: string[]; drawing: boolean }
 const MAX_FILES = 6, CONTEXT = 3;
@@ -28,7 +29,7 @@ export async function fileLines(name: string, bytes: Uint8Array): Promise<string
 /** fileLines, with what was cut short and whether the file has a drawing (so the positions option makes sense). */
 export async function fileCanon(name: string, bytes: Uint8Array, withPositions = positions): Promise<{ lines: string[]; cut: string[]; drawing: boolean }> {
   const { MAX } = await import('../inspect/canonical');
-  const capped = (lines: string[], drawing = false) => ({ lines: lines.slice(0, MAX), cut: lines.length > MAX ? [`${name}: only the first ${MAX.toLocaleString()} of ${lines.length.toLocaleString()} lines are compared`] : [], drawing });
+  const capped = (lines: string[], drawing = false) => ({ lines: lines.slice(0, MAX), cut: lines.length > MAX ? [t('{name}: only the first {max} of {total} lines are compared', { name, max: MAX.toLocaleString(currentLang()), total: lines.length.toLocaleString(currentLang()) })] : [], drawing });
   const ext = name.toLowerCase().split('.').pop() ?? '';
   if (ext === 'pdf' || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) {
     const text = await renderer.withDoc(bytes, async (e, doc) => {
@@ -44,9 +45,9 @@ export async function fileCanon(name: string, bytes: Uint8Array, withPositions =
   }
   if (['docx', 'pptx'].includes(ext)) return capped(textUnits(name, bytes).map(u => u.text));
   const { canonical } = await import('../inspect/canonical');
-  const c = await canonical(name, bytes, withPositions).catch(e => { throw new Error(`${name} could not be read: ${(e as Error).message}`); });
+  const c = await canonical(name, bytes, withPositions).catch(e => { throw new Error(t('{name} could not be read: {reason}', { name, reason: (e as Error).message })); });
   if (c) return { ...c, drawing: ext === 'vsdx' };
-  if (bytes.subarray(0, 8000).includes(0)) throw new Error(`${name} is not a kind of file Compare can read (it has no text and no format PDFBrick reads).`);
+  if (bytes.subarray(0, 8000).includes(0)) throw new Error(t('{name} is not a kind of file Compare can read (it has no text and no format PDFBrick reads).', { name }));
   return capped(new TextDecoder().decode(bytes).replace(/\n$/, '').split(/\r?\n/));
 }
 
@@ -57,10 +58,10 @@ export function mountFiles(body: HTMLElement) {
 
 function empty(body: HTMLElement) {
   const open = controller.list();
-  body.innerHTML = `<div class="empty"><div class="drop fdrop"><h1>Compare files</h1>
-    <p>Pick two to six files. The first is the base and the others are compared with it line by line. Any file PDFBrick opens works: configs and logs, PDF and Word, every cell of a workbook, the boxes and links of a drawing or Visio file, a statement's entries, a graph, a family tree, a picture's details.</p>
-    <div class="row"><button class="primary press" data-add>Choose files</button>${open.length >= 2 ? `<button class="secondary press" data-open>Use the ${open.length} open files</button>` : ''}</div>
-    <p class="hint">Or drop files here.</p></div></div>`;
+  body.innerHTML = `<div class="empty"><div class="drop fdrop"><h1>${esc(t('Compare files'))}</h1>
+    <p>${esc(t('Pick two to six files. The first is the base and the others are compared with it line by line. Any file PDFBrick opens works: configs and logs, PDF and Word, every cell of a workbook, the boxes and links of a drawing or Visio file, a statement\'s entries, a graph, a family tree, a picture\'s details.'))}</p>
+    <div class="row"><button class="primary press" data-add>${esc(t('Choose files'))}</button>${open.length >= 2 ? `<button class="secondary press" data-open>${esc(t('Use the {n} open files', { n: open.length }))}</button>` : ''}</div>
+    <p class="hint">${esc(t('Or drop files here.'))}</p></div></div>`;
   wire(body);
 }
 
@@ -81,12 +82,12 @@ function choose(body: HTMLElement) {
 async function add(body: HTMLElement, picked: { name: string; bytes: Uint8Array }[]) {
   if (!picked.length) return;
   const room = MAX_FILES - files.length;
-  if (picked.length > room) toast(`Up to ${MAX_FILES} files at once. The first ${room} were added.`);
+  if (picked.length > room) toast(tn(room, 'Up to {max} files at once. The first {n} was added.', 'Up to {max} files at once. The first {n} were added.', { max: MAX_FILES }));
   for (const f of picked.slice(0, room)) {
     try { files.push({ name: f.name, bytes: f.bytes, ...(await fileCanon(f.name, f.bytes)) }); }
     catch (e) { toast((e as Error).message, 'bad'); }
   }
-  if (files.length < 2) { toast('Add one more file to compare with.'); empty(body); return; }
+  if (files.length < 2) { toast(t('Add one more file to compare with.')); empty(body); return; }
   if (pick === base || pick >= files.length) pick = base === 0 ? 1 : 0;
   at = -1; expanded.clear();
   view(body);
@@ -109,27 +110,27 @@ function view(body: HTMLElement) {
   const rows = results.get(pick)!;
   const changes = changeStarts(rows);
   body.innerHTML = `<div class="cmpbar">
-      <label>Base <select data-base>${files.map((f, i) => `<option value="${i}" ${i === base ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
-      <label class="chk"><input type="checkbox" data-o="ignoreSpace" ${opts.ignoreSpace ? 'checked' : ''}> Ignore spacing</label>
-      <label class="chk"><input type="checkbox" data-o="ignoreCase" ${opts.ignoreCase ? 'checked' : ''}> Ignore case</label>
-      <label class="chk"><input type="checkbox" data-only ${onlyChanges ? 'checked' : ''}> Only changes</label>
-      ${files.some(f => f.drawing) ? `<label class="chk" title="Also compare where boxes sit and how big they are"><input type="checkbox" data-pos-opt ${positions ? 'checked' : ''}> Box positions</label>` : ''}
-      <label class="cmpfind">${'<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>'}<input data-find type="search" placeholder="Find in lines" value="${esc(find)}" aria-label="Show only lines containing"></label>
+      <label>${esc(t('Base'))} <select data-base>${files.map((f, i) => `<option value="${i}" ${i === base ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" data-o="ignoreSpace" ${opts.ignoreSpace ? 'checked' : ''}> ${esc(t('Ignore spacing'))}</label>
+      <label class="chk"><input type="checkbox" data-o="ignoreCase" ${opts.ignoreCase ? 'checked' : ''}> ${esc(t('Ignore case'))}</label>
+      <label class="chk"><input type="checkbox" data-only ${onlyChanges ? 'checked' : ''}> ${esc(t('Only changes'))}</label>
+      ${files.some(f => f.drawing) ? `<label class="chk" title="${esc(t('Also compare where boxes sit and how big they are'))}"><input type="checkbox" data-pos-opt ${positions ? 'checked' : ''}> ${esc(t('Box positions'))}</label>` : ''}
+      <label class="cmpfind">${'<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>'}<input data-find type="search" placeholder="${esc(t('Find in lines'))}" value="${esc(find)}" aria-label="${esc(t('Show only lines containing'))}"></label>
       <span class="grow"></span>
-      <button class="secondary press" data-report title="Save the comparison as a page to keep, send or print">Save report</button>
-      ${files.length < MAX_FILES ? '<button class="secondary press" data-add>Add files</button>' : ''}<button class="secondary press" data-clear>Start over</button>
+      <button class="secondary press" data-report title="${esc(t('Save the comparison as a page to keep, send or print'))}">${esc(t('Save report'))}</button>
+      ${files.length < MAX_FILES ? `<button class="secondary press" data-add>${esc(t('Add files'))}</button>` : ''}<button class="secondary press" data-clear>${esc(t('Start over'))}</button>
     </div>
-    ${incomplete().length ? `<div class="cmpcut" role="note"><b>This comparison is incomplete.</b> ${incomplete().map(esc).join('. ')}.</div>` : ''}
-    <div class="cmpgrid"><nav class="cmplist" aria-label="Files">${others.map(({ f, i }) => {
-      const t = tally(results.get(i)!), diff = t.added + t.removed + t.changed;
+    ${incomplete().length ? `<div class="cmpcut" role="note"><b>${esc(t('This comparison is incomplete.'))}</b> ${incomplete().map(esc).join('. ')}.</div>` : ''}
+    <div class="cmpgrid"><nav class="cmplist" aria-label="${esc(t('Files'))}">${others.map(({ f, i }) => {
+      const tl = tally(results.get(i)!), diff = tl.added + tl.removed + tl.changed;
       return `<button data-f="${i}" class="${diff ? 'chg' : ''}" aria-current="${i === pick}" title="${esc(f.name)}"><span class="fname">${esc(f.name)}</span>
-        <small>${diff ? [t.changed && `${t.changed} changed`, t.added && `${t.added} added`, t.removed && `${t.removed} removed`].filter(Boolean).join(', ') : 'Same as the base'}</small></button>`;
+        <small>${diff ? [tl.changed && tn(tl.changed, '{n} changed', '{n} changed'), tl.added && tn(tl.added, '{n} added', '{n} added'), tl.removed && tn(tl.removed, '{n} removed', '{n} removed')].filter(Boolean).join(', ') : esc(t('Same as the base'))}</small></button>`;
     }).join('')}</nav>
     <div class="lview">
-      <div class="lhead"><span class="lname">${esc(files[base].name)}</span><span class="lright"><span class="lname">${esc(files[pick].name)}</span><span class="lnav">${changes.length ? `<span class="hint" data-pos>${at >= 0 ? `Change ${at + 1} of ${changes.length}` : `${changes.length} change${changes.length === 1 ? '' : 's'}`}</span>
-          <button class="iconbtn press" data-step="-1" aria-label="Previous change" title="Previous change (Shift+F7)"><svg class="ico" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
-          <button class="iconbtn press" data-step="1" aria-label="Next change" title="Next change (F7)"><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>` : '<span class="hint">No differences</span>'}</span></span></div>
-      <div class="ltable" tabindex="0" aria-label="Lines side by side">${table(rows)}</div>
+      <div class="lhead"><span class="lname">${esc(files[base].name)}</span><span class="lright"><span class="lname">${esc(files[pick].name)}</span><span class="lnav">${changes.length ? `<span class="hint" data-pos>${at >= 0 ? t('Change {n} of {total}', { n: at + 1, total: changes.length }) : tn(changes.length, '{n} change', '{n} changes')}</span>
+          <button class="iconbtn press" data-step="-1" aria-label="${esc(t('Previous change'))}" title="${esc(t('Previous change ({key})', { key: 'Shift+F7' }))}"><svg class="ico" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+          <button class="iconbtn press" data-step="1" aria-label="${esc(t('Next change'))}" title="${esc(t('Next change ({key})', { key: 'F7' }))}"><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>` : `<span class="hint">${esc(t('No differences'))}</span>`}</span></span></div>
+      <div class="ltable" tabindex="0" aria-label="${esc(t('Lines side by side'))}">${table(rows)}</div>
     </div></div>`;
   wire(body);
   body.querySelector('[data-clear]')!.addEventListener('click', () => { files = []; base = 0; pick = 1; find = ''; empty(body); });
@@ -142,8 +143,8 @@ function view(body: HTMLElement) {
     at = -1; expanded.clear(); view(body);
   };
   const fi = body.querySelector<HTMLInputElement>('[data-find]')!;
-  let t = 0;
-  fi.oninput = () => { clearTimeout(t); t = window.setTimeout(() => { find = fi.value; at = -1; view(body); const f2 = body.querySelector<HTMLInputElement>('[data-find]'); f2?.focus(); f2?.setSelectionRange(find.length, find.length); }, 200); };
+  let timer = 0;
+  fi.oninput = () => { clearTimeout(timer); timer = window.setTimeout(() => { find = fi.value; at = -1; view(body); const f2 = body.querySelector<HTMLInputElement>('[data-find]'); f2?.focus(); f2?.setSelectionRange(find.length, find.length); }, 200); };
   body.querySelector('[data-report]')!.addEventListener('click', async () => {
     const { compareReport } = await import('../inspect/cmp-report');
     const { download } = await import('../app/dom');
@@ -156,7 +157,7 @@ function view(body: HTMLElement) {
   const step = (d: number) => {
     if (!changes.length) return;
     at = at < 0 ? (d > 0 ? 0 : changes.length - 1) : (at + d + changes.length) % changes.length;
-    body.querySelector('[data-pos]')!.textContent = `Change ${at + 1} of ${changes.length}`;
+    body.querySelector('[data-pos]')!.textContent = t('Change {n} of {total}', { n: at + 1, total: changes.length });
     const row = body.querySelector<HTMLElement>(`[data-r="${changes[at]}"]`);
     body.querySelectorAll('.lrow.cur').forEach(r => r.classList.remove('cur'));
     row?.classList.add('cur'); row?.scrollIntoView({ block: 'center' });
@@ -184,7 +185,7 @@ function table(all: Row[]): string {
   const hit = (r: Row) => !q || [r.k !== 'add' ? r.a.text : '', r.k !== 'del' ? r.b.text : ''].some(s => s.toLowerCase().includes(q));
   if (q || onlyChanges) {
     const keep = all.map((r, i) => ({ r, i })).filter(({ r }) => (!onlyChanges || r.k !== 'same') && hit(r));
-    if (!keep.length) return `<p class="hint lnone">${q ? `No ${onlyChanges ? 'changed ' : ''}lines contain “${esc(find)}”.` : 'No differences.'}</p>`;
+    if (!keep.length) return `<p class="hint lnone">${q ? esc(onlyChanges ? t('No changed lines contain “{word}”.', { word: find }) : t('No lines contain “{word}”.', { word: find })) : esc(t('No differences.'))}</p>`;
     return keep.slice(0, 5000).map(({ r, i }) => line(r, i)).join('');
   }
   const rows = all;
@@ -195,7 +196,7 @@ function table(all: Row[]): string {
   for (let i = 0; i < rows.length; i++) {
     if (rows[i].k === 'same' && !near[i]) {
       let j = i; while (j < rows.length && rows[j].k === 'same' && !near[j]) j++;
-      if (j - i > 1 && !expanded.has(i)) { out.push(`<button class="lgap" data-gap="${i}">${j - i} matching lines</button>`); i = j - 1; continue; }
+      if (j - i > 1 && !expanded.has(i)) { out.push(`<button class="lgap" data-gap="${i}">${esc(tn(j - i, '{n} matching line', '{n} matching lines'))}</button>`); i = j - 1; continue; }
       if (expanded.has(i)) { for (let k = i; k < j; k++) out.push(line(rows[k], k)); i = j - 1; continue; }
     }
     out.push(line(rows[i], i));
