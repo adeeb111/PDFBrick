@@ -89,7 +89,8 @@ export async function styleHtml(raw: string, keepLinks = false): Promise<string>
   });
   b.querySelectorAll<HTMLElement>('p').forEach(p => { if (!p.dataset.style) { p.setAttribute('style', [css('normal'), p.getAttribute('style') ?? ''].filter(Boolean).join(';')); p.dataset.style = 'normal'; } });
   b.querySelectorAll('code').forEach(c => { const s = doc.createElement('span'); s.textContent = c.textContent; s.setAttribute('style', `font-family:${cssStack('Noto Sans Mono').replace(/"/g, "'")};font-size:0.92em;background-color:#F3F4F6`); c.replaceWith(s); });
-  b.querySelectorAll('img').forEach(i => i.replaceWith(doc.createTextNode(i.getAttribute('alt') ? `[${i.getAttribute('alt')}]` : '')));
+  // (a picture carried inside the file, as a mail message's own, stays; one that would need the internet is named)
+  b.querySelectorAll('img').forEach(i => /^data:image\/(png|jpeg);base64,/.test(i.getAttribute('src') ?? '') || i.replaceWith(doc.createTextNode(i.getAttribute('alt') ? `[${i.getAttribute('alt')}]` : '')));
   // a dividing rule stays a dividing line (an empty paragraph with a line under it)
   b.querySelectorAll('hr').forEach(h => { const p = doc.createElement('p'); p.dataset.style = 'normal'; p.setAttribute('style', 'margin:0 0 12px;border-bottom:1px solid #C9CDD4;line-height:0.6'); p.append(doc.createElement('br')); h.replaceWith(p); });
   // (a column's alignment, | :---: | and | ---: |, comes as align="center" or "right" and is kept)

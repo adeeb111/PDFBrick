@@ -200,6 +200,27 @@ describe('Write documents made from Markdown, books and mail (PT-098 to PT-101, 
   });
 });
 
+describe('mail and notebook pictures (PT-102, PT-457)', () => {
+  it('a picture the message shows from its own parts is put in place', async () => {
+    const { readMessage, mailHtml } = await import('../src/formats/mail');
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const eml = ['From: a@example.com', 'To: b@example.com', 'Subject: Chart', 'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary="b1"', '',
+      '--b1', 'Content-Type: text/html; charset=utf-8', '', '<p>See <img src="cid:chart1" alt="chart"></p>', '--b1',
+      'Content-Type: image/png; name="chart.png"', 'Content-Transfer-Encoding: base64', 'Content-ID: <chart1>', 'Content-Disposition: inline; filename="chart.png"', '', png, '--b1--', ''].join('\r\n');
+    const m = await readMessage(eml);
+    expect(m.html).toContain('data:image/png;base64,');
+    expect(m.attachments[0].name).toBe('chart.png (shown in the message)');
+    const { styleHtml } = await import('../src/office/markdown');
+    expect(await styleHtml(await mailHtml([m]))).toMatch(/<img[^>]+src="data:image\/png;base64,/);
+  });
+  it('an SVG figure that cannot be drawn is counted, and its text stays', async () => {
+    const { notebookToHtml } = await import('../src/formats/notebook');
+    const nb = await notebookToHtml(JSON.stringify({ cells: [{ cell_type: 'code', source: 'plot()', outputs: [{ output_type: 'display_data', data: { 'image/svg+xml': '<svg xmlns="http://www.w3.org/2000/svg" width="460.8pt" height="345.6pt"></svg>', 'text/plain': '<Figure size 640x480 with 1 Axes>' } }] }] }), 'nb');
+    // (no browser drawing here: in the app the figure becomes a picture)
+    expect(nb.pictures + (nb.svgLeft ?? 0)).toBe(1);
+  });
+});
+
 describe('pictures (PT-092, PT-093)', () => {
   /** A JPEG header only (enough for its size to be read), 40 x 20, with an EXIF Orientation. */
   const jpeg = (orient: number) => {
