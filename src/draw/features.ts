@@ -6,6 +6,7 @@ import { toPrims, toSvg, ROW_H, type Prim } from './display';
 import { type Pt } from './geometry';
 import { styled } from './linktypes';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
+import { t } from '../i18n/i18n';
 
 // ---------------------------------------------------------------- selection helpers
 type AnyItem = { id: string; lock?: boolean };
@@ -191,33 +192,33 @@ export function applyFormat(p: DPage, id: string, f: Fmt): boolean {
 
 // ---------------------------------------------------------------- templates
 export const TEMPLATES = [
-  { id: 'ring', icon: 'ring', label: 'Ring', hint: 'Routers in a ring' },
-  { id: 'spine-leaf', icon: 'network', label: 'Spine and leaf', hint: '2 spines, 4 leaves' },
-  { id: 'mpls', icon: 'path', label: 'MPLS path', hint: 'PE, P, P, PE with CE ends' },
-  { id: 'mobile-core', icon: 'antenna', label: '4G / 5G core', hint: 'UE, RAN, core and data network' },
-  { id: 'ptp', icon: 'clock', label: 'PTP tree', hint: 'Grandmaster, boundary and slave clocks' },
-  { id: 'hub-spoke', icon: 'hub', label: 'Hub-and-spoke WAN', hint: 'Head office, data centre and four branches' },
-  { id: 'dual-homed', icon: 'network', label: 'Dual-homed site', hint: 'Two routers, two providers, one LAN' },
-  { id: 'wifi-floor', icon: 'wifi', label: 'Wi-Fi floor plan', hint: 'Rooms, access points and their coverage' },
-  { id: 'flowchart', icon: 'flow', label: 'Flowchart', hint: 'Start, steps, a yes/no question and the end' },
-  { id: 'org-chart', icon: 'org', label: 'Org chart', hint: 'A lead, three managers and their teams' },
-  { id: 'mind-map', icon: 'mind', label: 'Mind map', hint: 'An idea in the middle with six branches' },
-  { id: 'timeline', icon: 'timeline', label: 'Timeline', hint: 'Five dated milestones along a line' },
-  { id: 'swot', icon: 'quad', label: 'SWOT', hint: 'Strengths, weaknesses, opportunities and threats' },
-  { id: 'fishbone', icon: 'fish', label: 'Cause and effect (fishbone)', hint: 'The problem at the head, causes on six bones' },
-  { id: 'sequence', icon: 'sequence', label: 'Sequence diagram', hint: 'User, app, API and database, with the calls between them' },
-  { id: 'architecture', icon: 'server', label: 'System architecture', hint: 'Users, load balancer, services, database, cache and queue' },
-  { id: 'pipeline', icon: 'flow', label: 'CI/CD pipeline', hint: 'Commit, build, test, review and deploy, with the way back' },
-  { id: 'state-machine', icon: 'state', label: 'State machine', hint: 'Draft, submitted, approved or rejected, done' },
-  { id: 'er', icon: 'sheet', label: 'Data model (ER)', hint: 'Customers, orders and items with their fields and links' },
-  { id: 'dashboard', icon: 'chart', label: 'Dashboard', hint: 'Four headline numbers, a chart spot and a top-five table' },
-  { id: 'process-map', icon: 'lanes', label: 'Process map (swimlanes)', hint: 'Who does which step: customer, sales, operations' },
-  { id: 'roadmap', icon: 'roadmap', label: 'Roadmap', hint: 'Four quarters, three workstreams, bars you stretch' },
-  { id: 'funnel', icon: 'funnel', label: 'Sales funnel', hint: 'Leads to customers, with the numbers at each stage' },
-  { id: 'canvas', icon: 'quad', label: 'Business model canvas', hint: 'The nine blocks: partners to revenue' },
-  { id: 'journey', icon: 'journey', label: 'Customer journey', hint: 'Five stages: what they do, think and where it hurts' },
-  { id: 'experiment', icon: 'flask', label: 'Experiment flow', hint: 'Question, hypothesis, method, data, analysis, conclusion' },
-  { id: 'storyboard', icon: 'story', label: 'Storyboard', hint: 'Six frames with shot and voice lines' },
+  { id: 'ring', icon: 'ring', get label() { return t('Ring'); }, get hint() { return t('Routers in a ring'); } },
+  { id: 'spine-leaf', icon: 'network', get label() { return t('Spine and leaf'); }, get hint() { return t('2 spines, 4 leaves'); } },
+  { id: 'mpls', icon: 'path', get label() { return t('MPLS path'); }, get hint() { return t('PE, P, P, PE with CE ends'); } },
+  { id: 'mobile-core', icon: 'antenna', get label() { return t('4G / 5G core'); }, get hint() { return t('UE, RAN, core and data network'); } },
+  { id: 'ptp', icon: 'clock', get label() { return t('PTP tree'); }, get hint() { return t('Grandmaster, boundary and slave clocks'); } },
+  { id: 'hub-spoke', icon: 'hub', get label() { return t('Hub-and-spoke WAN'); }, get hint() { return t('Head office, data centre and four branches'); } },
+  { id: 'dual-homed', icon: 'network', get label() { return t('Dual-homed site'); }, get hint() { return t('Two routers, two providers, one LAN'); } },
+  { id: 'wifi-floor', icon: 'wifi', get label() { return t('Wi-Fi floor plan'); }, get hint() { return t('Rooms, access points and their coverage'); } },
+  { id: 'flowchart', icon: 'flow', get label() { return t('Flowchart'); }, get hint() { return t('Start, steps, a yes/no question and the end'); } },
+  { id: 'org-chart', icon: 'org', get label() { return t('Org chart'); }, get hint() { return t('A lead, three managers and their teams'); } },
+  { id: 'mind-map', icon: 'mind', get label() { return t('Mind map'); }, get hint() { return t('An idea in the middle with six branches'); } },
+  { id: 'timeline', icon: 'timeline', get label() { return t('Timeline'); }, get hint() { return t('Five dated milestones along a line'); } },
+  { id: 'swot', icon: 'quad', get label() { return t('SWOT'); }, get hint() { return t('Strengths, weaknesses, opportunities and threats'); } },
+  { id: 'fishbone', icon: 'fish', get label() { return t('Cause and effect (fishbone)'); }, get hint() { return t('The problem at the head, causes on six bones'); } },
+  { id: 'sequence', icon: 'sequence', get label() { return t('Sequence diagram'); }, get hint() { return t('User, app, API and database, with the calls between them'); } },
+  { id: 'architecture', icon: 'server', get label() { return t('System architecture'); }, get hint() { return t('Users, load balancer, services, database, cache and queue'); } },
+  { id: 'pipeline', icon: 'flow', get label() { return t('CI/CD pipeline'); }, get hint() { return t('Commit, build, test, review and deploy, with the way back'); } },
+  { id: 'state-machine', icon: 'state', get label() { return t('State machine'); }, get hint() { return t('Draft, submitted, approved or rejected, done'); } },
+  { id: 'er', icon: 'sheet', get label() { return t('Data model (ER)'); }, get hint() { return t('Customers, orders and items with their fields and links'); } },
+  { id: 'dashboard', icon: 'chart', get label() { return t('Dashboard'); }, get hint() { return t('Four headline numbers, a chart spot and a top-five table'); } },
+  { id: 'process-map', icon: 'lanes', get label() { return t('Process map (swimlanes)'); }, get hint() { return t('Who does which step: customer, sales, operations'); } },
+  { id: 'roadmap', icon: 'roadmap', get label() { return t('Roadmap'); }, get hint() { return t('Four quarters, three workstreams, bars you stretch'); } },
+  { id: 'funnel', icon: 'funnel', get label() { return t('Sales funnel'); }, get hint() { return t('Leads to customers, with the numbers at each stage'); } },
+  { id: 'canvas', icon: 'quad', get label() { return t('Business model canvas'); }, get hint() { return t('The nine blocks: partners to revenue'); } },
+  { id: 'journey', icon: 'journey', get label() { return t('Customer journey'); }, get hint() { return t('Five stages: what they do, think and where it hurts'); } },
+  { id: 'experiment', icon: 'flask', get label() { return t('Experiment flow'); }, get hint() { return t('Question, hypothesis, method, data, analysis, conclusion'); } },
+  { id: 'storyboard', icon: 'story', get label() { return t('Storyboard'); }, get hint() { return t('Six frames with shot and voice lines'); } },
 ] as const;
 export type TemplateId = typeof TEMPLATES[number]['id'];
 

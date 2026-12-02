@@ -2,6 +2,7 @@
 // diagram) saved by name on this PC and dropped into any page of any file.
 import type { Clip } from './features';
 import { ROW_H } from './display';
+import { t } from '../i18n/i18n';
 
 export interface Brick { id: string; name: string; clip: Clip; at: number }
 
@@ -27,8 +28,8 @@ export const MAX_BRICKS = 200, MAX_BRICK_CHARS = 5_000_000;
 export async function saveBrick(name: string, clip: Clip): Promise<Brick> {
   // covers hide content that is not part of the brick, and are never pasted from it (see pasteClip)
   clip = { ...clip, page: { ...clip.page, covers: [] } };
-  if (JSON.stringify(clip).length > MAX_BRICK_CHARS) throw new Error('That is too big to keep as a brick (over 5 MB, mostly pictures). Pick fewer items, or smaller pictures.');
-  if ((await listBricks()).length >= MAX_BRICKS) throw new Error(`The brick library is full (${MAX_BRICKS} bricks). Delete some you no longer use, then save this one.`);
+  if (JSON.stringify(clip).length > MAX_BRICK_CHARS) throw new Error(t('That is too big to keep as a brick (over 5 MB, mostly pictures). Pick fewer items, or smaller pictures.'));
+  if ((await listBricks()).length >= MAX_BRICKS) throw new Error(t('The brick library is full ({n} bricks). Delete some you no longer use, then save this one.', { n: MAX_BRICKS }));
   const b: Brick = { id: `B${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name.trim().slice(0, 80) || 'Brick', clip, at: Date.now() };
   await tx('readwrite', s => s.put(b));
   return b;
