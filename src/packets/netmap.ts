@@ -3,6 +3,7 @@
 // is drawn is the packets showing (the filter decides), so a filter like "bgp" maps just the BGP sessions.
 import type { DPage } from '../draw/model';
 import type { Row } from './capture';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 export interface MapResult { page: DPage; hosts: number; links: number; left: number }
 
@@ -59,17 +60,17 @@ export function captureMap(rows: Row[], name: string, uid: (p: 'DB:' | 'DL:' | '
   for (const h of list) {
     const id = uid('DB:'), p = at.get(h)!;
     ids.set(h, id);
-    page.boxes.push({ id, text: h, shape: 'box', x: p.x, y: p.y, w: wOf(h), h: 30, fs: 9, color: h === hub ? '#A6321F' : '#1F5FD6', props: { Packets: seen.get(h)!.toLocaleString() } });
+    page.boxes.push({ id, text: h, shape: 'box', x: p.x, y: p.y, w: wOf(h), h: 30, fs: 9, color: h === hub ? '#A6321F' : '#1F5FD6', props: { Packets: seen.get(h)!.toLocaleString(currentLang()) } });
   }
   let links = 0;
   for (const t of [...talk.values()].sort((x, y) => y.n - x.n)) {
     if (!kept.has(t.a) || !kept.has(t.b)) continue;
-    page.links.push({ id: uid('DL:'), a: ids.get(t.a)!, b: ids.get(t.b)!, label: `${protocols(t.protos)} · ${t.n.toLocaleString()}`, width: t.n > 1000 ? 2.4 : t.n > 100 ? 1.8 : 1.2 });
+    page.links.push({ id: uid('DL:'), a: ids.get(t.a)!, b: ids.get(t.b)!, label: `${protocols(t.protos)} · ${t.n.toLocaleString(currentLang())}`, width: t.n > 1000 ? 2.4 : t.n > 100 ? 1.8 : 1.2 });
     links++;
   }
   const left = hosts.length - list.length;
   const top = Math.min(...[...at.values()].map(p => p.y)) - 50, leftX = Math.min(...[...at.values()].map(p => p.x)) - 100;
-  page.texts.push({ id: uid('DT:'), text: `${name} · ${rows.length.toLocaleString()} packets · ${list.length} addresses${left ? ` (the ${MAX_HOSTS} busiest of ${hosts.length})` : ''}`, x: leftX, y: top, size: 10, color: '#5B6270', b: true });
+  page.texts.push({ id: uid('DT:'), text: `${name} · ${tn(rows.length, '{n} packet', '{n} packets', { n: rows.length.toLocaleString(currentLang()) })} · ${left ? t('{n} addresses (the {busiest} busiest of {all})', { n: list.length, busiest: MAX_HOSTS, all: hosts.length }) : tn(list.length, '{n} address', '{n} addresses')}`, x: leftX, y: top, size: 10, color: '#5B6270', b: true });
   return { page, hosts: list.length, links, left };
 }
 
