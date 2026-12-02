@@ -24,7 +24,9 @@ let formTool = '';
 export function setFormTool(id: string) { formTool = id; }
 
 /** `cancelFirst`: a question whose OK loses work starts on Cancel, so Enter never loses it (PB-R1-009). */
-export function askForm(title: string, fields: Field[], ok = 'Apply', intro = '', opts: { cancelFirst?: boolean } = {}): Promise<FormValues | null> {
+/** `also`: a third button (left of Cancel, its words already translated) whose click resolves to { also: true }
+ *  (Don't save, PDFCORE-1). */
+export function askForm(title: string, fields: Field[], ok = 'Apply', intro = '', opts: { cancelFirst?: boolean; also?: string } = {}): Promise<FormValues | null> {
   if (onToolPage()) intro = forToolPage(intro);
   return new Promise(resolve => {
     const wrap = document.createElement('div');
@@ -48,7 +50,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     };
     wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t(title))}"><h2>${esc(t(title))}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(t(intro))}</p>` : ''}
       ${fields.map(row).join('')}
-      <div class="row">${formTool ? `<button type="button" class="linkbtn learnlink" data-learn="${esc(formTool)}">${esc(t('How it works'))}</button><span class="grow"></span>` : ''}<button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press">${esc(t(ok))}</button></div></form>`;
+      <div class="row">${formTool ? `<button type="button" class="linkbtn learnlink" data-learn="${esc(formTool)}">${esc(t('How it works'))}</button><span class="grow"></span>` : ''}${opts.also ? `<button type="button" class="secondary press" data-also>${esc(opts.also)}</button>${formTool ? '' : '<span class="grow"></span>'}` : ''}<button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press">${esc(t(ok))}</button></div></form>`;
     document.body.append(wrap);
     // a phone has no keyboard shortcuts: the words name the Undo button instead
     if (document.body.classList.contains('mobile')) for (const n of wrap.querySelectorAll<HTMLElement>('p, small, span, label')) {
@@ -80,6 +82,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     });
     form.addEventListener('input', e => (e.target as HTMLInputElement).setCustomValidity?.(''));
     $('[data-x]', wrap)!.addEventListener('click', () => done(null));
+    wrap.querySelector('[data-also]')?.addEventListener('click', () => done({ also: true }));
     wrap.querySelector<HTMLElement>('[data-learn]')?.addEventListener('click', e => { const id = (e.currentTarget as HTMLElement).dataset.learn!; void import('../onboard/learn-tool').then(m => m.showLearn(id)); });
     wrap.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); });
   });
@@ -123,9 +126,20 @@ export async function ask(question: string, ok = 'OK', opts: { cancelFirst?: boo
   /* English shown in Arabic comes back wrapped in one left-to-right isolate (i18n.ts): that wrapper goes before it is
      cut in two, and askForm isolates the title and the text each on their own. The isolates around values (a Latin
      file name inside an Arabic sentence) stay, so the name keeps its own order. */
-  const q = t(question), bare = q.startsWith('\u2066') && q.endsWith('\u2069') ? q.slice(1, -1) : q;
-  const [title, rest] = firstSentence(bare);
+  const [title, rest] = split(question);
   return !!(await askForm(title, [], ok, rest, opts));
+}
+function split(question: string) {
+  const q = t(question), bare = q.startsWith('\u2066') && q.endsWith('\u2069') ? q.slice(1, -1) : q;
+  return firstSentence(bare);
+}
+/** Unsaved work about to go: Save, Don't save or Cancel. Cancel has the focus, so Enter and Escape keep the work
+ *  (PDFCORE-1). Resolves to 'save', 'discard' or null (cancelled). */
+export async function askUnsaved(question: string): Promise<'save' | 'discard' | null> {
+  if (unattended) { unattended.say(question); if (!unattended.yes) unattended.no(); return unattended.yes ? 'discard' : null; }
+  const [title, rest] = split(question);
+  const v = await askForm(title, [], 'Save', rest, { cancelFirst: true, also: t("Don't save") });
+  return !v ? null : v.also ? 'discard' : 'save';
 }
 /** One line of text in the app's own dialog; null when cancelled. */
 export async function askText(label: string, value = ''): Promise<string | null> {

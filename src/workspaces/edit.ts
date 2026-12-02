@@ -1,7 +1,7 @@
 // Edit workspace: Word-style text on PDF pages. Text boxes with Word's Font, Paragraph and
 // Styles groups, Word tables, pictures, and replacing the PDF's own text. Text boxes are stored
 // with the drawing layer, so "Keep editable" reopens them and "Flatten" makes them page content.
-import { state, controller, renderer, refresh } from '../app/state';
+import { state, controller, renderer, refresh, shownName } from '../app/state';
 import { esc, $, toast } from '../app/dom';
 import { drawings } from '../draw/store';
 import { toPrims, toSvg } from '../draw/display';
@@ -168,7 +168,7 @@ export function mountEdit(el: HTMLElement) {
   layer = $('.frames', root)!;
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
   wireRibbon();
-  wirePhoneTop(root, controller.list().find(d => d.id === docId())?.name ?? t('Document'), p => {
+  wirePhoneTop(root, ((d) => d ? shownName(d) : t('Document'))(controller.list().find(d => d.id === docId())), p => {
     if (p === 'undo' || p === 'redo') { run(p); return; }
     const k = p.slice(5);
     if (k === 'pdf') void import('../app/actions').then(m => m.saveActive());

@@ -1,4 +1,7 @@
 {
+  "All open files": "كل الملفات المفتوحة",
+  "Don't save": "عدم الحفظ",
+  "Find in all open files": "البحث في كل الملفات المفتوحة",
   "First {n} matches shown": "أول {n} نتيجة",
   "Full layout opens without {names}. Save first to keep your changes.": "يُفتح التخطيط الكامل بدون {names}. احفظ أولًا للاحتفاظ بتغييراتك.",
   "Go to page": "الانتقال إلى صفحة",
@@ -8,6 +11,14 @@
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "لا يفتح PDFBrick إلا الملفات التي تختارها. افتحه عبر فتح، أو اسحبه إلى النافذة.",
   "Phone layout": "تخطيط الهاتف",
   "Phone layout opens without {names}. Save first to keep your changes.": "يُفتح تخطيط الهاتف بدون {names}. احفظ أولًا للاحتفاظ بتغييراتك.",
+  "Rotated {n} page.|Rotated {n} pages.": {
+    "zero": "لم يتم تدوير أي صفحة.",
+    "one": "تم تدوير صفحة واحدة.",
+    "two": "تم تدوير صفحتين.",
+    "few": "تم تدوير {n} صفحات.",
+    "many": "تم تدوير {n} صفحة.",
+    "other": "تم تدوير {n} صفحة."
+  },
   "Save to keep it.": "احفظه للاحتفاظ به.",
   "Searching {name}…": "جارٍ البحث في {name}…",
   "Show more": "عرض المزيد",
@@ -23,6 +34,7 @@
   "it has a part this cannot check for outside links, so it was not converted": "يحتوي على جزء لا يمكن فحص روابطه الخارجية، لذا لم يُحوَّل",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "تعذّر فتح {name}: ليس ملف PDF، مع أن اسمه ينتهي بـ ‎.pdf.",
   "{name} could not be opened: the file is empty (0 bytes).": "تعذّر فتح {name}: الملف فارغ (0 بايت).",
+  "{name} has unsaved changes. Save before closing?": "في {name} تغييرات غير محفوظة. هل تريد حفظها قبل الإغلاق؟",
   "{name} is protected (a password, or locked against changes), so nothing was merged. Open it in PDFBrick, save a copy with Save as, and merge that copy.": "{name} محمي (بكلمة مرور أو مقفل ضد التغيير)، لذا لم يُدمج شيء. افتحه في PDFBrick، واحفظ نسخة باستخدام حفظ باسم، ثم ادمج تلك النسخة.",
   "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "يذكر {name} أن فيه {m} صفحة، لكن أمكن قراءة {n}. يسأل الحفظ عن مكان الاحتفاظ به؛ ولا يتغيّر الملف نفسه.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
@@ -5039,7 +5051,6 @@
   "{name} has no place saved in it.": "لا يوجد موضع محفوظ في {name}.",
   "{name} has no rows under its column names.": "لا توجد في {name} صفوف تحت أسماء أعمدته.",
   "{name} has unsaved changes. Close PDFBrick anyway?": "يحتوي {name} على تغييرات غير محفوظة. هل تريد إغلاق PDFBrick على أي حال؟",
-  "{name} has unsaved changes. Close it anyway?": "في {name} تغييرات غير محفوظة. إغلاقه على أي حال؟",
   "{name} has {things}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.": "في {name} {things}، لا يحتفظ بها PDFBrick. تبقى في ملفك الأصلي؛ والنسخة المحفوظة هنا لن تحتويها.",
   "{name} is already open.": "{name} مفتوح بالفعل.",
   "{name} is already open.\n\nOK opens a second copy of its files. Cancel keeps the project as it is.": "{name} مفتوح بالفعل.\n\nيفتح «موافق» نسخة ثانية من ملفاته. يُبقي «إلغاء» المشروع كما هو.",
@@ -5676,6 +5687,14 @@
     "few": "تحتوي {n} ملفات على تغييرات غير محفوظة. هل تريد إغلاق PDFBrick على أي حال؟",
     "many": "يحتوي {n} ملفًا على تغييرات غير محفوظة. هل تريد إغلاق PDFBrick على أي حال؟",
     "other": "يحتوي {n} ملف على تغييرات غير محفوظة. هل تريد إغلاق PDFBrick على أي حال؟"
+  },
+  "{n} file has unsaved changes. Save before closing?|{n} files have unsaved changes. Save before closing?": {
+    "zero": "لا توجد ملفات بها تغييرات غير محفوظة. هل تريد الحفظ قبل الإغلاق؟",
+    "one": "يحتوي ملف واحد على تغييرات غير محفوظة. هل تريد الحفظ قبل الإغلاق؟",
+    "two": "يحتوي ملفان على تغييرات غير محفوظة. هل تريد الحفظ قبل الإغلاق؟",
+    "few": "تحتوي {n} ملفات على تغييرات غير محفوظة. هل تريد الحفظ قبل الإغلاق؟",
+    "many": "يحتوي {n} ملفًا على تغييرات غير محفوظة. هل تريد الحفظ قبل الإغلاق؟",
+    "other": "يحتوي {n} ملف على تغييرات غير محفوظة. هل تريد الحفظ قبل الإغلاق؟"
   },
   "{n} file is ready.|{n} files are ready.": {
     "zero": "{n} ملف جاهز.",

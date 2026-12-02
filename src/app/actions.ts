@@ -1,7 +1,7 @@
-import { state, controller, renderer, refresh, saveUi } from './state';
+import { state, controller, renderer, refresh, saveUi, shownName, shownNames } from './state';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
-import { askForm, ask, setFormTool } from './form';
+import { askForm, ask, askUnsaved, setFormTool } from './form';
 import { unlockForOpen, passwordOpened } from './unlock';
 import { PAGE_SHAPE_TOOLS } from './pageshape';
 import { toolById } from '../tools/registry';
@@ -155,7 +155,8 @@ async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
   const as = (e: string, how: 'contents' | 'real') => {
     const vars = { name: f.name, format: R.formatOf(`x.${e}`)?.name ?? e };
     toast(how === 'contents' ? t('{name} opened as {format} (by its contents).', vars) : t('{name} opened as {format} (its real format).', vars));
-    return { ...f, name: `${base}.${e}` };
+    /* shown: the name as picked, for messages and the tab (SAFETY-5) */
+    return { ...f, name: `${base}.${e}`, shown: f.name };
   };
   if (R.BY_CONTENT.includes(ext)) {
     const real = R.byContent(f.bytes);
@@ -186,13 +187,22 @@ export function switchDoc(id: string) {
 
 /** force: no question (a copy the Terminal made for a moment, closed again). */
 export async function closeDoc(id: string, force = false) {
-  if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(t('{name} has unsaved changes. Close it anyway?', { name: controller.get(id).name }), 'OK', { cancelFirst: true })) return;
+  if (!force && (controller.isDirty(id) || drawings.isDirty(id))) {
+    /* Save, Don't save or Cancel (PDFCORE-1): Save closes only when the save went through */
+    const how = await askUnsaved(t('{name} has unsaved changes. Save before closing?', { name: shownName(controller.get(id)) }));
+    if (!how) return;
+    if (how === 'save') {
+      if (!controller.list().some(d => d.id === id)) return;
+      if (state.activeDoc !== id) switchDoc(id);
+      if (!await saveActive() || controller.isDirty(id) || drawings.isDirty(id)) return;
+    }
+  }
   controller.close(id);
   // the app moves off the closed file at once: a refresh during the awaits below (status bar, suggestions, reading view)
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
+  savedAt.delete(id); shownNames.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   await removeCopy(id);
@@ -319,11 +329,12 @@ export async function savedOnToolPage(id: string, hand?: (bytes: Uint8Array) => 
 function looksPdf(b: Uint8Array): boolean { return new TextDecoder('latin1').decode(b.subarray(0, 64 * 1024)).includes('%PDF-'); }
 
 /** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
-export async function saveActive(as = false) {
+/** True when it was saved. */
+export async function saveActive(as = false): Promise<boolean> {
   const id = state.activeDoc;
-  if (!id) return;
+  if (!id) return false;
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
-  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
+  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return false; }
   // there is an original file only when saving back to the file it came from
   const original = !as && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
   const writer = isTauri() ? desktopWriter(id, as, wrote) : downloadWriter;
@@ -335,9 +346,11 @@ export async function saveActive(as = false) {
     if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await removeCopy(id); else copySoon(id);
     toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
     refresh('chrome', 'status');
+    return true;
   } catch (e) {
-    if (e instanceof SaveCancelled) return;
+    if (e instanceof SaveCancelled) return false;
     toast(saveFailed(e, original), 'bad');
+    return false;
   }
 }
 
