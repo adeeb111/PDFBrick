@@ -1,6 +1,7 @@
 // Text out of files for folder search, with where each piece is (page, slide, cell or line).
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
+import { decodeText } from '../formats/registry';
 
 export interface Unit { where: string; page?: number; text: string }
 const MAX_TEXT = 2_000_000;
@@ -9,8 +10,25 @@ const MAX_TEXT = 2_000_000;
 const MB = 1024 * 1024;
 const unzipParts = (bytes: Uint8Array, want: (name: string) => boolean) => safeUnzip(bytes, { want, maxEntry: 64 * MB, maxTotal: 256 * MB, maxFiles: 5000 });
 
-const xmlText = (xml: string) => xml.replace(/<a:br\/>|<w:br\/>|<\/w:p>|<\/a:p>/g, '\n').replace(/<[^>]+>/g, '')
-  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const entities = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#x([0-9a-f]+);/gi, (m, h) => safeChar(parseInt(h, 16), m)).replace(/&#(\d+);/g, (m, d) => safeChar(Number(d), m)).replace(/&amp;/g, '&');
+const safeChar = (c: number, m: string) => (c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : m);
+/** Text of Office XML: a paragraph end is a line end; a tab, or a line break inside a paragraph, is a space (so the
+ *  paragraphs are numbered as Word numbers them, and "Invoice<tab>Total" is found as "Invoice Total"). */
+const xmlText = (xml: string) => entities(xml.replace(/<\/w:p>|<\/a:p>/g, '\n').replace(/<(?:w:tab|w:br|w:cr|a:br)\b[^>]*\/>/g, ' ').replace(/<[^>]+>/g, ''));
+/** An attribute of one tag, whatever the order its attributes are written in. */
+const attr = (tag: string, name: string) => new RegExp(`\\s${name.replace(':', '\\:')}="([^"]*)"`).exec(tag)?.[1];
+const str = (z: Record<string, Uint8Array>, k: string) => strFromU8(z[k] ?? new Uint8Array());
+
+/** The parts a package's main part points to, by relationship id, as paths in the package. */
+function rels(z: Record<string, Uint8Array>, relsPart: string, base: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of str(z, relsPart).matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = attr(m[0], 'Id'), target = attr(m[0], 'Target');
+    if (id && target) out.set(id, target.startsWith('/') ? target.slice(1) : base + target);
+  }
+  return out;
+}
 
 export function textUnits(name: string, bytes: Uint8Array): Unit[] {
   const ext = name.toLowerCase().split('.').pop() ?? '';
@@ -18,31 +36,54 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
   const keep = (u: Unit) => { if (total > MAX_TEXT || !u.text.trim()) return false; total += u.text.length; return true; };
   if (ext === 'docx') {
     const z = unzipParts(bytes, n => n === 'word/document.xml');
-    const paras = xmlText(strFromU8(z['word/document.xml'] ?? new Uint8Array())).split('\n');
+    const paras = xmlText(str(z, 'word/document.xml')).split('\n');
     return paras.map((t, i) => ({ where: `Paragraph ${i + 1}`, text: t })).filter(keep);
   }
   if (ext === 'pptx') {
-    const z = unzipParts(bytes, n => /^ppt\/slides\/slide\d+\.xml$/.test(n));
-    return Object.keys(z).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]))
-      .map(k => { const n = Number(k.match(/slide(\d+)/)![1]); return { where: `Slide ${n}`, page: n, text: xmlText(strFromU8(z[k])).replace(/\n+/g, ' ') }; }).filter(keep);
+    const z = unzipParts(bytes, n => /^ppt\/slides\/slide\d+\.xml$/.test(n) || n === 'ppt/presentation.xml' || n === 'ppt/_rels/presentation.xml.rels');
+    // slides are numbered as the deck shows them (its slide list), not by their part names, which a program that
+    // reorders slides keeps
+    const byId = rels(z, 'ppt/_rels/presentation.xml.rels', 'ppt/');
+    const listed = [...str(z, 'ppt/presentation.xml').matchAll(/<p:sldId\b[^>]*>/g)].map(m => byId.get(attr(m[0], 'r:id') ?? '')).filter((k): k is string => !!k && !!z[k]);
+    const parts = Object.keys(z).filter(k => k.startsWith('ppt/slides/'));
+    const order = listed.length ? [...new Set(listed)] : parts.sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
+    return order.map((k, i) => ({ where: `Slide ${i + 1}`, page: i + 1, text: xmlText(str(z, k)).replace(/\n+/g, ' ') })).filter(keep);
   }
   if (ext === 'xlsx' || ext === 'xlsm') {
-    const z = unzipParts(bytes, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
-    const shared = [...strFromU8(z['xl/sharedStrings.xml'] ?? new Uint8Array()).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => xmlText(m[1]));
-    const names = [...strFromU8(z['xl/workbook.xml'] ?? new Uint8Array()).matchAll(/<sheet [^>]*name="([^"]*)"/g)].map(m => xmlText(m[1]));
+    const z = unzipParts(bytes, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+    const shared = [...str(z, 'xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => xmlText(m[1]));
+    // each sheet's name from the workbook, found through the relationship that points to its part
+    const byId = rels(z, 'xl/_rels/workbook.xml.rels', 'xl/');
+    const names = new Map<string, string>();
+    for (const m of str(z, 'xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)) { const part = byId.get(attr(m[0], 'r:id') ?? ''); if (part) names.set(part, entities(attr(m[0], 'name') ?? '')); }
+    const sheets = [...names.keys()].filter(k => z[k]);
+    for (const k of Object.keys(z).filter(k => k.startsWith('xl/worksheets/')).sort()) if (!sheets.includes(k)) sheets.push(k);
     const out: Unit[] = [];
-    for (const k of Object.keys(z).filter(k => k.includes('worksheets')).sort()) {
-      const sheet = names[Number(k.match(/sheet(\d+)/)![1]) - 1] ?? 'Sheet';
-      for (const c of strFromU8(z[k]).matchAll(/<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-        const v = /<v>([\s\S]*?)<\/v>/.exec(c[3] ?? '')?.[1] ?? /<t[^>]*>([\s\S]*?)<\/t>/.exec(c[3] ?? '')?.[1];
-        if (v == null) continue;
-        const text = /t="s"/.test(c[2]) ? shared[Number(v)] ?? '' : xmlText(v);
-        const u = { where: `${sheet} · ${c[1]}`, text };
+    for (const k of sheets) {
+      const sheet = names.get(k) ?? 'Sheet';
+      for (const c of str(z, k).matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = attr(c[1], 'r'), v = /<v>([\s\S]*?)<\/v>/.exec(c[2] ?? '')?.[1] ?? /<t[^>]*>([\s\S]*?)<\/t>/.exec(c[2] ?? '')?.[1];
+        if (v == null || !ref) continue;
+        const text = attr(c[1], 't') === 's' ? shared[Number(v)] ?? '' : xmlText(v);
+        const u = { where: `${sheet} · ${ref}`, text };
         if (keep(u)) out.push(u);
       }
     }
     return out;
   }
-  // plain text formats
-  return new TextDecoder().decode(bytes.subarray(0, MAX_TEXT)).split(/\r?\n/).map((t, i) => ({ where: `Line ${i + 1}`, text: t })).filter(keep);
+  // plain text formats, in the encoding their byte-order mark (or UTF-16 pattern) says
+  const text = decodeText(bytes.subarray(0, MAX_TEXT));
+  if (ext === 'html' || ext === 'htm' || ext === 'xhtml' || ext === 'xml') return markupText(text, ext !== 'xml').map((t, i) => ({ where: `Paragraph ${i + 1}`, text: t })).filter(keep);
+  return text.split(/\r?\n/).map((t, i) => ({ where: `Line ${i + 1}`, text: t })).filter(keep);
+}
+
+/** The words of an HTML or XML file without its tags, comments, scripts and styles, entities decoded, one piece per
+ *  block (paragraph, heading, list item, cell). */
+function markupText(src: string, html: boolean): string[] {
+  const blocks = src.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<\/?(?:p|div|br|li|tr|td|th|h[1-6]|table|section|article|header|footer|blockquote|pre|dt|dd|title)\b[^>]*>/gi, '\n');
+  let text: string;
+  if (html && typeof DOMParser !== 'undefined') text = new DOMParser().parseFromString(blocks, 'text/html').body?.textContent ?? '';
+  else text = entities(blocks.replace(/<[^>]*>/g, ' '));
+  return text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
