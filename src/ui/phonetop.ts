@@ -51,9 +51,43 @@ export function goBackOut() {
   document.querySelector<HTMLElement>('.hometab')?.click();
 }
 
+/* the phone layout (the same media query as the phone screens in mobile/shell.ts, kept here so this file stays light) */
+const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)';
+let outsideWired = false;
+
+/** The Save list under the top bar and Draw's Style panel close as the other phone sheets do: a tap outside them, or
+ *  Escape (which then closes only that, not a toast or the selection as well). Wired once, for every editor. */
+export function closePopupsOnOutside() {
+  if (outsideWired) return;
+  outsideWired = true;
+  const formatOpen = () => document.body.classList.contains('ph-format') && !!globalThis.matchMedia?.(PHONE).matches;
+  const closeFormat = () => { document.body.classList.remove('ph-format'); document.querySelectorAll('[data-ph="format"]').forEach(b => b.setAttribute('aria-expanded', 'false')); };
+  document.addEventListener('pointerdown', e => {
+    const at = e.target as Element | null;
+    document.querySelectorAll<HTMLElement>('.phsave:not([hidden])').forEach(s => { if (!at?.closest?.('.phsave, [data-ph="save"]')) s.hidden = true; });
+    if (formatOpen() && !at?.closest?.('.drawpanel, [data-ph="format"], .mb-sheetwrap, .dialog-wrap, .menu')) closeFormat();
+  }, true);
+  document.addEventListener('keydown', e => {
+    /* a sheet or dialog on top takes its own Escape first */
+    if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('.mb-sheetwrap, .dialog-wrap')) return;
+    const open = [...document.querySelectorAll<HTMLElement>('.phsave:not([hidden])')];
+    if (open.length) {
+      open.forEach(s => { s.hidden = true; });
+      e.preventDefault(); e.stopPropagation();
+      document.querySelector<HTMLElement>('[data-ph="save"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (formatOpen() && !(e.target as Element | null)?.closest?.('input, textarea, select')) {
+      closeFormat(); e.preventDefault(); e.stopPropagation();
+      document.querySelector<HTMLElement>('[data-ph="format"]')?.focus({ preventScroll: true });
+    }
+  }, true);
+}
+
 /** Wires the bar inside `root`. `act` gets undo, redo and save-<key>; back and ⋯ are handled here. */
 export function wirePhoneTop(root: HTMLElement, name: string, act: (what: string) => void, more: () => MoreItem[] = () => []) {
   const nm = root.querySelector('.pt-name'); if (nm) nm.textContent = name;
+  closePopupsOnOutside();
   root.addEventListener('click', e => {
     const p = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]')?.dataset.ph; if (!p) return;
     const sheet = root.querySelector<HTMLElement>('.phsave');

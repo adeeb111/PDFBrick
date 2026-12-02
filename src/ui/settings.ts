@@ -100,7 +100,7 @@ export function applyPrefs(p: Prefs) {
   const dark = p.theme === 'dark' || (p.theme === 'system' && !!media?.matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   // the phone browser's own bar (and an installed app's title bar) takes the page's colour, so the two read as one
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#15171B' : '#F6F7F9');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0E0E10' : '#F6F7F9');
   root.dataset.accent = p.accent;
   root.dataset.density = p.density;
   root.dataset.motion = p.motion === 'system' ? '' : p.motion;

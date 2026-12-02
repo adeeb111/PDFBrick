@@ -57,9 +57,9 @@ export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { lab
   run();
 }
 
-/** Escape closes the newest toast, when nothing else took the key (a dialog, a menu, a field). Not in a test without a page. */
+/** Escape closes the newest toast, when nothing else took the key (a dialog, a phone sheet, a menu, a field). Not in a test without a page. */
 globalThis.addEventListener?.('keydown', (e: Event) => {
-  if ((e as KeyboardEvent).key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('input, textarea, select, .dialog-wrap')) return;
+  if ((e as KeyboardEvent).key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('input, textarea, select, .dialog-wrap, .mb-sheetwrap')) return;
   const all = document.querySelectorAll<HTMLElement & { leave?: () => void }>('.toasts .toast:not(.leaving)');
   all[all.length - 1]?.leave?.();
 });
@@ -127,13 +127,14 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
     input.hidden = true; input.style.display = 'none';
     document.body.append(input);
     let settled = false;
-    const finish = (files: File[]) => { if (settled) return; settled = true; input.remove(); resolve(files); };
+    const finish = (files: File[]) => { if (settled) return; settled = true; input.remove(); if (pendingChooser === none) pendingChooser = null; resolve(files); };
+    const none = () => finish([]);
     input.addEventListener('change', () => finish([...(input.files ?? [])]));
     input.addEventListener('cancel', () => finish([]));
-    if (tapStillLive()) { input.click(); return; }
-    // the tap was used up: a fresh one on this button opens the picker at once
-    // one at a time: an earlier ask still on screen (its studio was left) is answered "none" and replaced
+    // one at a time: an earlier ask still waiting (its picker or its "Choose a file" on screen) is answered "none" and replaced
     pendingChooser?.();
+    if (tapStillLive()) { pendingChooser = none; input.click(); return; }
+    // the tap was used up: a fresh one on this button opens the picker at once
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
     wrap.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(t('Choose a file'))}"><h2>${esc(multiple ? t('Choose files') : t('Choose a file'))}</h2><div class="row"><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button type="button" class="primary press" data-go>${esc(multiple ? t('Choose files') : t('Choose a file'))}</button></div></div>`;
@@ -141,7 +142,7 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
     const close = () => { wrap.remove(); if (pendingChooser === drop) pendingChooser = null; };
     const drop = () => { close(); finish([]); };
     pendingChooser = drop;
-    wrap.querySelector('[data-go]')!.addEventListener('click', () => { close(); input.click(); });
+    wrap.querySelector('[data-go]')!.addEventListener('click', () => { close(); pendingChooser = none; input.click(); });
     wrap.querySelector('[data-x]')!.addEventListener('click', () => { close(); finish([]); });
     wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); finish([]); } });
     (wrap.querySelector('[data-go]') as HTMLElement).focus();

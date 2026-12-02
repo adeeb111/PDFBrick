@@ -97,7 +97,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   };
 
   /* each call counts: a page asked for later (quick taps on next, a turn of the phone) wins over one still drawing */
-  let shown = 0;
+  let shown = 0, placed = false;
   const show = async () => {
     const mine = ++shown;
     wrap.querySelector('.mb-edpg b')!.textContent = `${page + 1} / ${n}`;
@@ -110,10 +110,14 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     const src = await renderer.page(id, page, k * Math.min(2, devicePixelRatio || 1));
     if (mine !== shown) return;
     img.src = src;
-    // a signature arrives on the page in view: lower middle, about a quarter of the page wide
-    if (sig && mode === 'sign' && !list().some(m => m.kind === 'sig')) {
-      const w = Math.min(160, dispW * 0.35), h = w * sig.h / sig.w;
-      list().push({ kind: 'sig', u: (dispW - w) / 2, v: Math.min(dispH - h - 20, dispH * 0.72), w, h, src: sig.src });
+    /* a signature arrives on the page in view: lower middle, about a quarter of the page wide. Until it is moved or
+       sized it follows the page in view (one signature, not one on every page looked at); once placed it stays there */
+    if (sig && mode === 'sign' && !placed) {
+      for (const [i, l] of marks) if (i !== page) marks.set(i, l.filter(m => m.kind !== 'sig'));
+      if (!list().some(m => m.kind === 'sig')) {
+        const w = Math.min(160, dispW * 0.35), h = w * sig.h / sig.w;
+        list().push({ kind: 'sig', u: (dispW - w) / 2, v: Math.min(dispH - h - 20, dispH * 0.72), w, h, src: sig.src });
+      }
     }
     paint();
   };
@@ -122,7 +126,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   let drag: { k: number; grip: boolean; from: Pt; start: Mark } | null = null, ink: Mark | null = null;
   art.addEventListener('pointerdown', async e => {
     const p = at(e), g = (e.target as Element).closest<SVGGElement>('[data-sig]');
-    if (g) { const k = +g.dataset.sig!; art.setPointerCapture(e.pointerId); drag = { k, grip: !!(e.target as Element).closest('[data-grip]'), from: p, start: { ...list()[k] } }; return; }
+    if (g) { const k = +g.dataset.sig!; placed = true; art.setPointerCapture(e.pointerId); drag = { k, grip: !!(e.target as Element).closest('[data-grip]'), from: p, start: { ...list()[k] } }; return; }
     if (mode !== 'mark') return;
     if (tool === 'text') {
       const { askText } = await import('../app/form');
