@@ -30,6 +30,11 @@ const I = {
   share: svg('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v8h14v-8"/>'),
   pc: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>'),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
+  rotate: svg('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  up: svg('<path d="m6 15 6-6 6 6"/>'), down: svg('<path d="m6 9 6 6 6-6"/>'),
+  eye: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   doc: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>'),
 };
 
@@ -103,7 +108,7 @@ function showViewer(id: string) {
   const keepTop = root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
   root.dataset.screen = 'viewer'; root.dataset.viewing = id; shownRev = key;
   const bar = (k: string, ic: string, l: string) => `<button class="mb-act press" data-m="${k}">${ic}<span>${l}</span></button>`;
-  root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="Home">${I.back}</button><b class="mb-name">${esc(d.name)}</b><button class="mb-icon press" data-m="share" aria-label="Share">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></header>
+  root.innerHTML = `<header class="mb-vtop"><button class="mb-icon press" data-m="home" aria-label="Home">${I.back}</button><b class="mb-name">${esc(d.name)}</b>${d.cursor > 0 ? `<button class="mb-icon press" data-m="undo" aria-label="Undo: ${esc(rev.label)}">${I.undo}</button>` : ''}<button class="mb-icon press" data-m="share" aria-label="Share">${I.share}</button><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></header>
     <main class="mb-pages" aria-label="Pages">${Array.from({ length: rev.pageCount }, (_, i) => `<div class="mb-page" data-i="${i}"><img alt="Page ${i + 1}"></div>`).join('')}</main>
     <span class="mb-count" aria-live="polite">1 / ${rev.pageCount}</span>
     <nav class="mb-bar">${bar('sign', I.sign, 'Sign')}${bar('mark', I.mark, 'Mark')}${bar('pages', I.pages, 'Pages')}${bar('tools', I.tools, 'Tools')}${bar('save', I.save, 'Save')}</nav>`;
@@ -164,8 +169,9 @@ async function onClick(e: MouseEvent) {
   const a = await import('../app/actions');
   if (m === 'open') await a.openFiles();
   else if (m === 'home') document.querySelector<HTMLElement>('.hometab')?.click();
-  else if (m === 'sign') (await import('../app/sign')).openSign();
-  else if (m === 'mark') { const s = await import('../app/state'); s.state.workspace = 'draw'; s.refresh('chrome', 'workspace'); }
+  else if (m === 'sign') signSheet();
+  else if (m === 'mark') (await import('./pageedit')).openPageEdit('mark');
+  else if (m === 'undo' && state.activeDoc) controller.undo(state.activeDoc);
   else if (m === 'share') await share();
   else if (m === 'save') saveSheet();
   else if (m === 'pages') pagesSheet();
@@ -193,17 +199,78 @@ function toolsSheet() {
   }));
 }
 
+/** Pages: tap pages to pick them, then turn, move or remove them; one picked page can also be shown. */
 function pagesSheet() {
   const id = state.activeDoc; if (!id) return;
-  const n = controller.current(id).pageCount;
-  sheet('Pages', `<div class="mb-thumbs">${Array.from({ length: n }, (_, i) => `<button class="mb-thumb press" data-k="${i}"><img alt=""><span>${i + 1}</span></button>`).join('')}</div>`, (s, close) => {
-    s.querySelectorAll<HTMLElement>('.mb-thumb').forEach(b => {
-      const i = +b.dataset.k!, w = 200 / (renderer.get(id)?.doc.pages[i].size.width ?? 600);
-      void renderer.page(id, i, w).then(u => { b.querySelector('img')!.src = u; }).catch(() => {});
+  let picked = new Set<number>();
+  sheet('Pages', `<p class="mb-note">Tap pages to pick them.</p><div class="mb-thumbs"></div><div class="mb-pgacts">
+      <button class="press" data-k="show">${I.eye}<span>Show</span></button><button class="press" data-k="rotate">${I.rotate}<span>Turn</span></button>
+      <button class="press" data-k="up">${I.up}<span>Earlier</span></button><button class="press" data-k="down">${I.down}<span>Later</span></button>
+      <button class="press" data-k="delete">${I.trash}<span>Remove</span></button></div>`, (s, close) => {
+    const grid = s.querySelector<HTMLElement>('.mb-thumbs')!;
+    const acts = () => {
+      const n = controller.current(id).pageCount;
+      s.querySelector<HTMLButtonElement>('[data-k="show"]')!.disabled = picked.size !== 1;
+      s.querySelectorAll<HTMLButtonElement>('.mb-pgacts [data-k]:not([data-k="show"])').forEach(b => { b.disabled = !picked.size; });
+      s.querySelector<HTMLButtonElement>('[data-k="delete"]')!.disabled = !picked.size || picked.size >= n;
+      s.querySelector('.mb-note')!.textContent = picked.size ? `${picked.size} picked` : 'Tap pages to pick them.';
+    };
+    const fill = async () => {
+      const rev = controller.current(id), l = await renderer.sync(id, rev.id, rev.bytes);
+      grid.innerHTML = Array.from({ length: rev.pageCount }, (_, i) => `<button class="mb-thumb press" data-p="${i}" aria-pressed="${picked.has(i)}"><img alt="Page ${i + 1}"><span>${i + 1}</span></button>`).join('');
+      grid.querySelectorAll<HTMLElement>('.mb-thumb').forEach(b => {
+        const i = +b.dataset.p!; void renderer.page(id, i, 200 / l.doc.pages[i].size.width).then(u => { b.querySelector('img')!.src = u; }).catch(() => {});
+      });
+      acts();
+    };
+    s.addEventListener('click', async e => {
+      const t = e.target as Element, p = t.closest<HTMLElement>('[data-p]')?.dataset.p;
+      if (p != null) { const i = +p; if (picked.has(i)) picked.delete(i); else picked.add(i); t.closest('[data-p]')!.setAttribute('aria-pressed', String(picked.has(i))); acts(); return; }
+      const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
+      const ops = await import('../core/ops'), list = [...picked].sort((a, b) => a - b), n = controller.current(id).pageCount;
+      if (k === 'show') { close(); root.querySelector<HTMLElement>(`.mb-page[data-i="${list[0]}"]`)?.scrollIntoView({ block: 'start' }); return; }
+      if (k === 'rotate') await controller.apply(id, ops.rotate(list, 90));
+      if (k === 'delete') { await controller.apply(id, ops.deletePages(list)); picked = new Set(); }
+      if (k === 'up' || k === 'down') {
+        // the picked pages move one place together, keeping their order
+        const order = Array.from({ length: n }, (_, i) => i), step = k === 'up' ? -1 : 1;
+        const seq = k === 'up' ? list : [...list].reverse();
+        for (const i of seq) { const at = order.indexOf(i), to = at + step; if (to < 0 || to >= n || picked.has(order[to])) continue; [order[at], order[to]] = [order[to], order[at]]; }
+        await controller.apply(id, ops.reorder(order, 'Moved pages'));
+        picked = new Set(list.map(i => order.indexOf(i)));
+      }
+      await fill();
     });
-    s.addEventListener('click', e => {
-      const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (k == null) return; close();
-      root.querySelector<HTMLElement>(`.mb-page[data-i="${k}"]`)?.scrollIntoView({ block: 'start' });
+    void fill();
+  });
+}
+
+/** Sign: draw with a finger (or reuse the saved signature), then place it on the page. */
+async function signSheet() {
+  const { KEY, trimmed } = await import('../app/sign');
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') as { src: string; w: number; h: number } | null; } catch { return null; } })();
+  sheet('Sign', `${saved ? `<button class="mb-row press" data-k="saved"><img class="mb-sigprev" src="${saved.src}" alt="Your saved signature"><span><b>Use my signature</b><small>Saved on this phone</small></span></button><h3 class="mb-sub">Or sign again</h3>` : ''}
+    <canvas class="mb-pad" width="1000" height="420" aria-label="Sign here with your finger"></canvas>
+    <label class="mb-keep"><input type="checkbox" data-keepsig checked> Keep it on this phone for next time</label>
+    <div class="mb-btns"><button class="secondary press" data-k="clear">Clear</button><button class="primary press" data-k="place">Place on page</button></div>`, (s, close) => {
+    const c = s.querySelector('canvas')!, g = c.getContext('2d')!;
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#1B2A6B'; g.lineWidth = 6;
+    let last: { x: number; y: number } | null = null;
+    const at = (e: PointerEvent) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height }; };
+    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); last = at(e); });
+    c.addEventListener('pointermove', e => { if (!last) return; const p = at(e); g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke(); last = p; });
+    c.addEventListener('pointerup', () => { last = null; });
+    s.addEventListener('click', async e => {
+      const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
+      if (k === 'clear') { g.clearRect(0, 0, c.width, c.height); return; }
+      let sig = k === 'saved' ? saved : null;
+      if (k === 'place') {
+        sig = trimmed(c);
+        if (!sig) { (await import('../app/dom')).toast('Sign in the box first.'); return; }
+        if (s.querySelector<HTMLInputElement>('[data-keepsig]')!.checked) try { localStorage.setItem(KEY, JSON.stringify(sig)); } catch { /* not fatal */ }
+      }
+      if (!sig) return;
+      close(); (await import('./pageedit')).openPageEdit('sign', sig);
     });
   });
 }

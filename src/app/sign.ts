@@ -4,10 +4,10 @@ import { toast } from './dom';
 import { state, controller, refresh, renderer } from './state';
 import { drawings } from '../draw/store';
 
-const KEY = 'pdfbrick.signature';
+export const KEY = 'pdfbrick.signature';
 
 /** Crops a drawn signature to its ink and returns it as a PNG with a see-through background. */
-function trimmed(c: HTMLCanvasElement): { src: string; w: number; h: number } | null {
+export function trimmed(c: HTMLCanvasElement): { src: string; w: number; h: number } | null {
   const g = c.getContext('2d')!, d = g.getImageData(0, 0, c.width, c.height).data;
   let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
   for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }

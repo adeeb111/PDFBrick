@@ -65,3 +65,41 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-line:has(path[d^="m5 12"]) .ico { color: var(--good); }
 .mb-line:has(path[d^="M12 4v10"]) .ico { color: var(--warn); }
 .mb-note { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+
+/* Pages: picked pages and what can be done to them */
+.mb-thumb[aria-pressed="true"] img { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mb-thumb[aria-pressed="true"] span { color: var(--accent-text); font-weight: 600; }
+.mb-pgacts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.mb-pgacts button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; border: 0; border-radius: 12px; background: none; color: var(--text); font-size: 12px; }
+.mb-pgacts button:disabled { opacity: .35; }
+.mb-pgacts button:not(:disabled):active { background: var(--hover); }
+
+/* Sign */
+.mb-pad { width: 100%; aspect-ratio: 1000 / 420; border: 1px dashed var(--line-strong); border-radius: 12px; background: #fff; touch-action: none; }
+.mb-sigprev { width: 96px; height: 40px; object-fit: contain; background: #fff; border-radius: 6px; flex: none; }
+.mb-keep { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.mb-btns { display: flex; gap: 8px; }
+.mb-btns button { flex: 1; min-height: 48px; font-size: 15px; }
+
+/* Mark and Sign on a page */
+.mb-ed { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--canvas); color: var(--text); }
+.mb-ed .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.mb-edtop { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: max(4px, env(safe-area-inset-top)) 8px 4px 4px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.mb-edpg { display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+.mb-edpg b { min-width: 56px; text-align: center; font-size: 15px; }
+.mb-done { min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; }
+.mb-edstage { flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; }
+.mb-edpage { position: relative; background: #fff; box-shadow: var(--page-shadow); }
+.mb-edpage img, .mb-edsvg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mb-edsvg { touch-action: none; }
+.mb-edtools { display: flex; align-items: center; gap: 8px; padding: 6px 8px max(6px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+.mb-seg { display: flex; flex: 1; gap: 2px; }
+.mb-seg button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 11px; }
+.mb-seg button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
+.mb-swatches { display: flex; gap: 6px; }
+.mb-sw { width: 28px; height: 28px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line-strong); }
+.mb-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.mb-signhint { justify-content: center; min-height: 56px; font-size: 14px; color: var(--muted); }
+/* messages sit above the bottom bar, across the phone */
+body.mobile .toasts { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); align-items: stretch; }
+body.mobile .toast { min-width: 0; max-width: none; }
