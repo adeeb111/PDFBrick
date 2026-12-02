@@ -2,7 +2,7 @@
 // table, find the column that holds the main amount, a date column and a column of categories, and work out the
 // headline numbers, the amount by month, the amount by category and the five biggest rows. Excel makes people build
 // this by hand with pivot tables and charts; here it is one click, and the person changes what they like after.
-import { t } from '../i18n/i18n';
+import { t, locale } from '../i18n/i18n';
 
 export interface Series { name: string; labels: string[]; values: number[] }
 export interface Dash {
@@ -108,8 +108,10 @@ export function analyse(grid: string[][]): Dash | { error: string } {
  *  true for $). */
 export function compact(v: number, money: string | boolean = false, count = false): string {
   const sign = v < 0 ? '-' : '', a = Math.abs(v), cur = typeof money === 'string' ? money : money ? '$' : '';
-  if (count) return `${sign}${Math.round(a).toLocaleString('en-US')}`;
-  if (a >= 1e6) return `${sign}${cur}${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2)}M`;
-  if (a >= 1e5) return `${sign}${cur}${(a / 1e3).toFixed(0)}k`;
-  return `${sign}${cur}${a.toLocaleString('en-US', { maximumFractionDigits: a < 100 ? 2 : 0 })}`;
+  /* digits and separators as the chosen language writes them (12,345 in English, 12 345 in French) */
+  const loc = locale(), fixed = (x: number, d: number) => x.toLocaleString(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
+  if (count) return `${sign}${Math.round(a).toLocaleString(loc)}`;
+  if (a >= 1e6) return `${sign}${cur}${fixed(a / 1e6, a >= 1e7 ? 1 : 2)}M`;
+  if (a >= 1e5) return `${sign}${cur}${fixed(a / 1e3, 0)}k`;
+  return `${sign}${cur}${a.toLocaleString(loc, { maximumFractionDigits: a < 100 ? 2 : 0 })}`;
 }
