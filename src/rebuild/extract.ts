@@ -1,11 +1,12 @@
 // Reads a PDF into a simple document model for Rebuild (Word, PowerPoint, Excel): paragraphs
 // with their formatting, tables found from aligned text, and pictures with their positions.
-import { PDFDocument, PDFRawStream, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
 import { scanPage, stripText } from '../core/content';
 
-export interface Span { text: string; size: number; bold: boolean; italic: boolean; color: string; font: string }
+/** link: the web or mail address a link on the page over this text goes to */
+export interface Span { text: string; size: number; bold: boolean; italic: boolean; color: string; font: string; link?: string }
 export interface Para { kind: 'para'; rank?: number; x: number; y: number; w: number; h: number; spans: Span[]; size: number; align: 'left' | 'center' | 'right'; heading: number; list: boolean }
 export interface Table { kind: 'table'; rank?: number; x: number; y: number; w: number; h: number; cols: number[]; rows: string[][]; size: number }
 export interface Pic { kind: 'pic'; rank?: number; x: number; y: number; w: number; h: number; png?: Uint8Array; jpg?: Uint8Array }
@@ -21,11 +22,15 @@ const cleanFont = (n: string) => n.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold
 
 // Symbol-font bullets live in the private-use area; show them as real bullets
 const PUA = /[\uF0B7\uF0A7\uF0FC\uF076\uF0D8\uF06C\uF0A8\uF0E0]/g;
+// the hyphen PDFium gives for a word broken at a line's end (U+FFFE, or U+0002 in some files), and the soft hyphen: one
+// mark, taken out when the lines are joined (exam- / ple is example) and anywhere else
+const SOFT = /[\uFFFE\u0002\u00AD]/g;
+const unsoft = (t: string) => t.replace(/\u00AD/g, '');
 
 /** Lines in reading order. A page in two columns of running text (a paper, a newsletter) is read down the left
  *  column, then the right, with anything spanning both above or below them: never left and right words interleaved. */
 export function toLines(all: PdfTextRun[]): Line[] {
-  const runs = all.map(r => ({ ...r, text: r.text.replace(PUA, '•') })).filter(r => r.text.trim());
+  const runs = all.map(r => ({ ...r, text: r.text.replace(PUA, '•').replace(SOFT, '\u00AD') })).filter(r => unsoft(r.text).trim() || /\u00AD/.test(r.text));
   const cols = twoColumns(runs);
   if (!cols) return groupLines(runs);
   const out: Line[] = [];
@@ -79,17 +84,27 @@ function cells(l: Line): { x: number; x2: number; text: string }[] {
     if (last && x - last.x2 < r.fontSize * 1.6) { last.text += (x - last.x2 > r.fontSize * 0.15 && !last.text.endsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; }
     else out.push({ x, x2: x + r.rect.size.width, text: r.text });
   }
-  return out.map(c => ({ ...c, text: c.text.trim() }));
+  return out.map(c => ({ ...c, text: unsoft(c.text).trim() }));
 }
 
 export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
   const used = new Set<Line>(), tables: Table[] = [];
   let i = 0;
   while (i < lines.length) {
-    const group: Line[] = [];
+    const group: Line[] = [], wraps = new Set<Line>();
     let j = i;
-    while (j < lines.length && cells(lines[j]).length >= 2 && (!group.length || (lines[j].rank === group[0].rank && lines[j].y - (group[group.length - 1].y + group[group.length - 1].h) < group[group.length - 1].h * 2.2))) { group.push(lines[j]); j++; }
-    if (group.length >= 2) {
+    const near = (l: Line) => !group.length || (l.rank === group[0].rank && l.y - (group[group.length - 1].y + group[group.length - 1].h) < group[group.length - 1].h * 2.2);
+    while (j < lines.length && near(lines[j])) {
+      const n = cells(lines[j]).length;
+      if (n >= 2) { group.push(lines[j]); j++; continue; }
+      // a cell's text wrapped onto a line of its own: one cell, starting where a cell of the row above starts, under a
+      // column other than the first or with the table going on after it
+      const row = [...group].reverse().find(g => !wraps.has(g)), c = cells(lines[j])[0], next = lines[j + 1];
+      const k = row && c ? cells(row).findIndex(q => Math.abs(q.x - c.x) < 8) : -1;
+      if (n === 1 && k >= 0 && (k > 0 || (next && cells(next).length >= 2 && next.rank === group[0].rank && next.y - (lines[j].y + lines[j].h) < lines[j].h * 2.2))) { group.push(lines[j]); wraps.add(lines[j]); j++; continue; }
+      break;
+    }
+    if (group.length - wraps.size >= 2) {
       // column starts that repeat in many rows
       const xs: number[] = [];
       for (const l of group) for (const c of cells(l)) { if (!xs.some(x => Math.abs(x - c.x) < 8)) xs.push(c.x); }
@@ -111,7 +126,9 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
 
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
         const edge = (q: number) => cols[q + 1] ?? Infinity;
-        const rows = group.map(l => { const r = cols.map(() => ''); for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } return r; });
+        // a wrapped line's text goes on in its cell of the row above
+        const rows: string[][] = [];
+        for (const l of group) { const r = wraps.has(l) && rows.length ? rows[rows.length - 1] : cols.map(() => ''); for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } if (r !== rows[rows.length - 1]) rows.push(r); }
         const x = Math.min(...group.map(l => l.x)), x2 = Math.max(...group.map(l => l.x2));
         const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
         tables.push({ kind: 'table', rank: group[0].rank, x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
@@ -131,12 +148,14 @@ export function toParas(lines: Line[], pageW: number, body: number): Para[] {
     if (!cur) return;
     const ls = cur.lines, spans: Span[] = [];
     ls.forEach((l, li) => l.runs.forEach((r, ri) => {
-      const sp: Span = { text: r.text, size: r.fontSize, bold: r.font.weight >= 600 || /bold|black|heavy/i.test(r.font.name), italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: hex(r.color), font: cleanFont(r.font.familyName || r.font.name) };
+      const sp: Span = { text: r.text, link: (r as LinkedRun).link, size: r.fontSize, bold: r.font.weight >= 600 || /bold|black|heavy/i.test(r.font.name), italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: hex(r.color), font: cleanFont(r.font.familyName || r.font.name) };
       const prev = spans[spans.length - 1];
-      const join = ri === 0 ? (li ? (prev?.text.endsWith('-') ? '' : ' ') : '') : (r.rect.origin.x - (l.runs[ri - 1].rect.origin.x + l.runs[ri - 1].rect.size.width) > r.fontSize * 0.15 ? ' ' : '');
-      if (prev && prev.bold === sp.bold && prev.italic === sp.italic && prev.color === sp.color && Math.abs(prev.size - sp.size) < 0.3 && prev.font === sp.font) prev.text += join + sp.text;
+      // a word broken at the line's end (soft hyphen) joins up without its hyphen
+      const join = ri === 0 ? (li ? (prev?.text.endsWith('-') || prev?.text.endsWith('\u00AD') ? '' : ' ') : '') : (r.rect.origin.x - (l.runs[ri - 1].rect.origin.x + l.runs[ri - 1].rect.size.width) > r.fontSize * 0.15 ? ' ' : '');
+      if (prev && prev.link === sp.link && prev.bold === sp.bold && prev.italic === sp.italic && prev.color === sp.color && Math.abs(prev.size - sp.size) < 0.3 && prev.font === sp.font) prev.text += join + sp.text;
       else { if (prev && join) prev.text += join; spans.push(sp); }
     }));
+    for (const sp of spans) sp.text = unsoft(sp.text);
     const x = Math.min(...ls.map(l => l.x)), x2 = Math.max(...ls.map(l => l.x2)), size = ls[0].size;
     const mids = ls.map(l => (l.x + l.x2) / 2), centred = ls.every(l => Math.abs((l.x + l.x2) / 2 - pageW / 2) < pageW * 0.04) && x > pageW * 0.15;
     const right = !centred && ls.length > 1 && ls.every(l => Math.abs(l.x2 - x2) < 3) && ls.some(l => Math.abs(l.x - x) > 10);
@@ -185,6 +204,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     for (let i = 0; i < doc.pages.length; i++) {
       const pg = doc.pages[i];
       const runs = (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      linkRuns(runs, uriLinks(pdf, i, pg.size.height));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       perPage.push({ lines: toLines(runs), w: pg.size.width, h: pg.size.height });
     }
@@ -219,6 +239,34 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     }
     return { pages, bodySize: body };
   });
+}
+
+type LinkedRun = PdfTextRun & { link?: string };
+/** The page's web and mail links: where each is (top-left origin, points) and where it goes. */
+function uriLinks(pdf: PDFDocument, i: number, pageH: number): { x0: number; y0: number; x1: number; y1: number; url: string }[] {
+  const out: { x0: number; y0: number; x1: number; y1: number; url: string }[] = [];
+  try {
+    const annots = pdf.getPage(i).node.Annots();
+    for (let k = 0; k < (annots?.size() ?? 0); k++) {
+      const a = annots!.lookupMaybe(k, PDFDict);
+      if (!a || a.get(PDFName.of('Subtype'))?.toString() !== '/Link') continue;
+      const act = a.lookupMaybe(PDFName.of('A'), PDFDict), uri = act?.lookup(PDFName.of('URI'));
+      const url = uri instanceof PDFString || uri instanceof PDFHexString ? uri.decodeText().trim() : '';
+      const rect = a.lookupMaybe(PDFName.of('Rect'), PDFArray)?.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : NaN));
+      if (!/^(https?:|mailto:)/i.test(url) || !rect || rect.length < 4 || rect.some(n => !Number.isFinite(n))) continue;
+      out.push({ x0: Math.min(rect[0], rect[2]), x1: Math.max(rect[0], rect[2]), y0: pageH - Math.max(rect[1], rect[3]), y1: pageH - Math.min(rect[1], rect[3]), url });
+    }
+  } catch { /* a page whose links cannot be read keeps its text, without links */ }
+  return out;
+}
+/** Each run under a link (its middle inside the link's box) carries the link's address. */
+function linkRuns(runs: PdfTextRun[], links: { x0: number; y0: number; x1: number; y1: number; url: string }[]) {
+  if (!links.length) return;
+  for (const r of runs as LinkedRun[]) {
+    const mx = r.rect.origin.x + r.rect.size.width / 2, my = r.rect.origin.y + r.rect.size.height / 2;
+    const hit = links.find(l => mx >= l.x0 && mx <= l.x1 && my >= l.y0 - 1 && my <= l.y1 + 1);
+    if (hit) r.link = hit.url;
+  }
 }
 
 async function crop(full: OffscreenCanvas, x: number, y: number, w: number, h: number): Promise<Uint8Array> {
