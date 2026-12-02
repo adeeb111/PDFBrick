@@ -232,8 +232,9 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
   if (want.length > QR_PAGES && qrFound === 0) out.push({ id: 'qr', level: 'note', title: 'QR codes checked on the first 20 pages', detail: 'None found there.' });
 
   if (o.handling === 'booklet') {
-    const n = pages.length, per = o.signature ? o.signature * 4 : n, pad = (per === n ? Math.ceil(n / 4) * 4 - n : 0);
-    out.push(pad ? { id: 'booklet', level: 'note', title: `${plural(pad, 'blank page')} added to the booklet`, detail: `A folded booklet needs a multiple of four pages; ${n} pages become ${n + pad}.` } : { id: 'booklet', level: 'ok', title: 'Page count suits the booklet', detail: `${n} pages fold evenly.` });
+    // every signature holds a multiple of four pages, so only the last one (or the only one) gets blank pages
+    const n = pages.length, pad = (4 - (n % 4)) % 4, sig = !!o.signature && n > o.signature * 4;
+    out.push(pad ? { id: 'booklet', level: 'note', title: `${plural(pad, 'blank page')} added to the ${sig ? 'last signature' : 'booklet'}`, detail: `A folded booklet needs a multiple of four pages; ${n} pages become ${n + pad}.` } : { id: 'booklet', level: 'ok', title: 'Page count suits the booklet', detail: `${n} pages fold evenly.` });
   }
   const order: Record<Level, number> = { warn: 0, note: 1, ok: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);
