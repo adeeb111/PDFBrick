@@ -105,9 +105,63 @@ fn duplex_for(asked: &str, can: bool) -> &'static str {
     }
 }
 
+/// The copies a printer is sent: 1 to 999, whatever the page asked for.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn copies(asked: i32) -> i32 { asked.clamp(1, 999) }
+
+/// A print file's name (without .pdf), unique even for two jobs started in the same instant: the process, the time
+/// and a count.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn job_id(process: u32) -> String {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    format!("job-{process}-{nanos}-{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Print files left by a run that was stopped mid-print (closed, crashed, the PC turned off). Only job-*.pdf files over
+/// an hour old: a job is handed over or given up well within that (the longest wait is ten minutes).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sweep(dir: &std::path::Path) {
+    let Ok(list) = std::fs::read_dir(dir) else { return };
+    for e in list.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.starts_with("job-") || !name.ends_with(".pdf") { continue; }
+        let old = e.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3600);
+        if old { let _ = std::fs::remove_file(e.path()); }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::duplex_for;
+    use super::{copies, duplex_for, job_id, sweep};
+
+    #[test]
+    fn copies_stay_in_range() {
+        assert_eq!(copies(0), 1);
+        assert_eq!(copies(-5), 1);
+        assert_eq!(copies(3), 3);
+        assert_eq!(copies(1_000_000), 999);
+    }
+
+    #[test]
+    fn print_files_get_unique_names_and_fresh_ones_are_kept() {
+        let ids: std::collections::HashSet<String> = (0..1000).map(|_| job_id(7)).collect();
+        assert_eq!(ids.len(), 1000);
+        assert!(ids.iter().all(|i| i.starts_with("job-7-")));
+        let dir = std::env::temp_dir().join(format!("pdfbrick-print-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("job-1-2-0.pdf"), b"x").unwrap();
+        std::fs::write(dir.join("notes.txt"), b"x").unwrap();
+        std::fs::write(dir.join("job-1-1-0.pdf"), b"x").unwrap();
+        let two_hours_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+        std::fs::OpenOptions::new().write(true).open(dir.join("job-1-1-0.pdf")).unwrap().set_modified(two_hours_ago).unwrap();
+        sweep(&dir);
+        assert!(!dir.join("job-1-1-0.pdf").exists(), "one left by a stopped run goes");
+        assert!(dir.join("job-1-2-0.pdf").exists(), "a job that may still be printing stays");
+        assert!(dir.join("notes.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn one_sided_printers_get_one_sided_jobs() {
@@ -261,20 +315,25 @@ mod win {
     }
 
     pub async fn print(app: tauri::AppHandle, bytes: Vec<u8>, s: Settings) -> Result<String, String> {
-        // the print-ready PDF in the temp folder under a name nobody else picks; removed when the job is handed over
+        // the print-ready PDF in the temp folder under a name nobody else picks; removed when the job is handed over.
+        // Ones left by a run that was stopped mid-print are removed on the way.
         let dir = std::env::temp_dir().join("PDFBrick-print");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let file = dir.join(format!("job-{stamp}.pdf"));
-        std::fs::write(&file, &bytes).map_err(|e| e.to_string())?;
-        let result = run(&app, &file, &s, stamp).await;
+        let id = super::job_id(std::process::id());
+        let file = dir.join(format!("{id}.pdf"));
+        let to_write = file.clone();
+        crate::files::off_thread(move || {
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            super::sweep(&dir);
+            std::fs::write(&to_write, &bytes).map_err(|e| e.to_string())
+        }).await?;
+        let result = run(&app, &file, &s, &id).await;
         let _ = std::fs::remove_file(&file);
         result
     }
 
-    async fn run(app: &tauri::AppHandle, file: &std::path::Path, s: &Settings, stamp: u128) -> Result<String, String> {
+    async fn run(app: &tauri::AppHandle, file: &std::path::Path, s: &Settings, id: &str) -> Result<String, String> {
         let url = tauri::Url::from_file_path(file).map_err(|_| "The print file could not be opened.".to_string())?;
-        let label = format!("print-{stamp}");
+        let label = format!("print-{id}");
         let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(&s.name)
             .visible(false)
@@ -285,27 +344,31 @@ mod win {
 
         // wait until the PDF viewer has the file
         let loaded = Arc::new(AtomicBool::new(false));
-        let flag = loaded.clone();
+        // set when the viewer could not be reached at all: no point waiting for it to load
+        let failed = Arc::new(AtomicBool::new(false));
+        let (flag, broke) = (loaded.clone(), failed.clone());
         win.with_webview(move |pw| unsafe {
-            if let Ok(core) = pw.controller().CoreWebView2() {
-                let mut token = 0i64;
-                let f = flag.clone();
-                let _ = core.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, _| { f.store(true, Ordering::SeqCst); Ok(()) })), &mut token);
-            }
+            let mut token = 0i64;
+            let f = flag.clone();
+            let hooked = pw.controller().CoreWebView2().and_then(|core| core.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, _| { f.store(true, Ordering::SeqCst); Ok(()) })), &mut token));
+            if hooked.is_err() { broke.store(true, Ordering::SeqCst); }
         }).map_err(|e| { close(&win); e.to_string() })?;
         let start = Instant::now();
         while !loaded.load(Ordering::SeqCst) {
+            if failed.load(Ordering::SeqCst) { close(&win); return Err("The print file could not be opened for printing.".into()); }
             if start.elapsed() > Duration::from_secs(30) { close(&win); return Err("The print file did not open in time.".into()); }
             pause(150).await;
         }
-        // the viewer lays the pages out after the navigation finishes
+        // The viewer lays the pages out after the navigation finishes. WebView2 gives no signal for that: its PDF viewer
+        // is a built-in page that scripts cannot reach and that sends no event when it is drawn, so a short fixed wait
+        // stays, so the job is not sent before the pages are drawn.
         pause(1200).await;
 
         let (tx, rx) = mpsc::channel::<Result<String, String>>();
         // a printer that prints one side only is never sent a two-sided job, whatever the page asked for
         let can_duplex = s.printer.is_empty() || cap(&wide(&s.printer), DC_DUPLEX) == 1;
         let duplex = super::duplex_for(&s.duplex, can_duplex).to_string();
-        let (printer, copies, collate, gray) = (s.printer.clone(), s.copies.max(1), s.collate, s.gray);
+        let (printer, copies, collate, gray) = (s.printer.clone(), super::copies(s.copies), s.collate, s.gray);
         win.with_webview(move |pw| unsafe {
             let go = || -> windows::core::Result<()> {
                 let core = pw.controller().CoreWebView2()?.cast::<ICoreWebView2_16>()?;
