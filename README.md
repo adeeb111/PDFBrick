@@ -31,8 +31,8 @@ The Windows app is Tauri 2 on WebView2 with a per-user installer (`src-tauri/`).
 a tester build (Actions › Windows build › the run › Artifacts), never a release. The version changes only when a
 release is ready: set it in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add
 `RELEASE-NOTES-<version>.md` and its `CHANGELOG.md` entry, merge to `main`, then publish a GitHub release tagged
-`v<version>`. The build attaches the installer and its `.sha256` checksum and sets the release's title and notes. The website and PDFBrick Web are
-published from `site/` by `.github/workflows/pages.yml` on every push to main.
+`v<version>`. The build attaches the installer and its `.sha256` checksum and sets the release's title and notes (which end with the same SHA-256). The website and PDFBrick Web are
+published from `site/` by `.github/workflows/pages.yml` on every push to main and after each release build; its Download links point at the newest released installer that is not newer than main's version.
 
 ## How the code is laid out
 
