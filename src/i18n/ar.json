@@ -4466,7 +4466,6 @@
   "changes in red": "التغييرات بالأحمر",
   "charts": "المخططات",
   "close": "إغلاق",
-  "closes it": "يغلقه",
   "comments": "التعليقات",
   "conditional formatting": "التنسيق الشرطي",
   "crash copies are held by another PDFBrick window": "نسخ التعطل محجوزة لدى نافذة PDFBrick أخرى",
@@ -4624,7 +4623,6 @@
   "one-sided": "على وجه واحد",
   "one-sided only": "على وجه واحد فقط",
   "open now": "مفتوح الآن",
-  "opens {name}": "يفتح {name}",
   "or": "أو",
   "or drop it here": "أو أفلته هنا",
   "or drop them here": "أو أفلتها هنا",
@@ -6897,7 +6895,6 @@
   "{people} in {families} opened in Sheets, with the tree drawn behind it.": "فُتح {people} في {families} في الجداول، مع رسم الشجرة خلفها.",
   "{people} in {families} opened in Sheets; the tree could not be drawn.": "فُتح {people} في {families} في الجداول؛ تعذّر رسم الشجرة.",
   "{printed} of {pages} pages": "{printed} من {pages} صفحة",
-  "{project} has workbook changes that are not saved in a project file yet.\n\nOK {doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "في {project} تغييرات على المصنفات لم تُحفظ في ملف مشروع بعد.\n\n«موافق»: {doing} على أي حال؛ تُفقد تلك التغييرات من المشروع (تبقى الملفات المفتوحة مفتوحة).\n«إلغاء» يعود، لتتمكن من حفظ المشروع أولاً.",
   "{raw} is not a pattern this reads": "{raw} ليس نمطًا يقرؤه هذا",
   "{raw} is not a subnet": "{raw} ليس شبكة فرعية",
   "{rows} and {n} column opened in Sheets.|{rows} and {n} columns opened in Sheets.": {
@@ -7053,5 +7050,15 @@
   "◦  hollow bullets": "◦  تعداد بدوائر مفرغة",
   "Discard your marks?": "تجاهل العلامات؟",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "اضغط <b>مشاركة</b> أعلى Safari (المربع الذي فيه سهم).",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "اضغط زر <b>مشاركة</b> في المتصفح (المربع الذي فيه سهم، في شريط العنوان أو في قائمة المتصفح)."
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "اضغط زر <b>مشاركة</b> في المتصفح (المربع الذي فيه سهم، في شريط العنوان أو في قائمة المتصفح).",
+  "Flattened drawing into pages": "تم تسطيح الرسم في الصفحات",
+  "Saved drawing": "تم حفظ الرسم",
+  "Redacted": "حُجب",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "في {project} تغييرات على المصنفات لم تُحفظ في ملف مشروع بعد.\n\n«موافق» يغلقه على أي حال؛ تُفقد تلك التغييرات من المشروع (تبقى الملفات المفتوحة مفتوحة).\n«إلغاء» يعود، لتتمكن من حفظ المشروع أولاً.",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "في {project} تغييرات على المصنفات لم تُحفظ في ملف مشروع بعد.\n\n«موافق» يفتح {name} على أي حال؛ تُفقد تلك التغييرات من المشروع (تبقى الملفات المفتوحة مفتوحة).\n«إلغاء» يعود، لتتمكن من حفظ المشروع أولاً.",
+  "Sheet{n}": "ورقة{n}",
+  "Series {n}": "السلسلة {n}",
+  "Column {n}": "العمود {n}",
+  "Row {n}": "الصف {n}",
+  "Layer {n}": "الطبقة {n}"
 }

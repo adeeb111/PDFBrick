@@ -4139,7 +4139,6 @@
   "changes in red": "cambios en rojo",
   "charts": "gráficos",
   "close": "cerrar",
-  "closes it": "lo cierra",
   "comments": "comentarios",
   "conditional formatting": "formato condicional",
   "crash copies are held by another PDFBrick window": "otra ventana de PDFBrick tiene las copias de recuperación",
@@ -4297,7 +4296,6 @@
   "one-sided": "a una cara",
   "one-sided only": "solo a una cara",
   "open now": "abierto ahora",
-  "opens {name}": "abre {name}",
   "or": "o",
   "or drop it here": "o suéltalo aquí",
   "or drop them here": "o suéltalos aquí",
@@ -5841,7 +5839,6 @@
   "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{people} en {families} abiertas en Sheets, con el árbol dibujado detrás.",
   "{people} in {families} opened in Sheets; the tree could not be drawn.": "{people} en {families} abiertas en Sheets; no se pudo dibujar el árbol.",
   "{printed} of {pages} pages": "{printed} de {pages} páginas",
-  "{project} has workbook changes that are not saved in a project file yet.\n\nOK {doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} tiene cambios en libros que aún no se guardaron en un archivo de proyecto.\n\nAceptar: {doing} de todos modos; esos cambios se pierden del proyecto (los archivos abiertos siguen abiertos).\nCancelar vuelve atrás, para que puedas guardar primero el proyecto.",
   "{raw} is not a pattern this reads": "{raw} no es un patrón que esto lea",
   "{raw} is not a subnet": "{raw} no es una subred",
   "{rows} and {n} column opened in Sheets.|{rows} and {n} columns opened in Sheets.": {
@@ -5952,5 +5949,15 @@
   "◦  hollow bullets": "◦  viñetas huecas",
   "Discard your marks?": "¿Descartar tus marcas?",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "Toca <b>Compartir</b> en la parte superior de Safari (el cuadrado con una flecha).",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "Toca el botón <b>Compartir</b> del navegador (el cuadrado con una flecha, en la barra de direcciones o en el menú del navegador)."
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "Toca el botón <b>Compartir</b> del navegador (el cuadrado con una flecha, en la barra de direcciones o en el menú del navegador).",
+  "Flattened drawing into pages": "Dibujo aplanado en las páginas",
+  "Saved drawing": "Dibujo guardado",
+  "Redacted": "Censurado",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} tiene cambios en libros que aún no se guardaron en un archivo de proyecto.\n\nAceptar lo cierra de todos modos; esos cambios se pierden del proyecto (los archivos abiertos siguen abiertos).\nCancelar vuelve atrás, para que puedas guardar primero el proyecto.",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} tiene cambios en libros que aún no se guardaron en un archivo de proyecto.\n\nAceptar abre {name} de todos modos; esos cambios se pierden del proyecto (los archivos abiertos siguen abiertos).\nCancelar vuelve atrás, para que puedas guardar primero el proyecto.",
+  "Sheet{n}": "Hoja{n}",
+  "Series {n}": "Serie {n}",
+  "Column {n}": "Columna {n}",
+  "Row {n}": "Fila {n}",
+  "Layer {n}": "Capa {n}"
 }

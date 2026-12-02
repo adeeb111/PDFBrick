@@ -3921,7 +3921,6 @@
   "changes in red": "更改以红色显示",
   "charts": "图表",
   "close": "关闭",
-  "closes it": "关闭它",
   "comments": "批注",
   "conditional formatting": "条件格式",
   "crash copies are held by another PDFBrick window": "崩溃副本被另一个 PDFBrick 窗口占用",
@@ -4079,7 +4078,6 @@
   "one-sided": "单面",
   "one-sided only": "仅单面",
   "open now": "当前已打开",
-  "opens {name}": "打开 {name}",
   "or": "或",
   "or drop it here": "或拖放到这里",
   "or drop them here": "或将它们拖放到这里",
@@ -5137,7 +5135,6 @@
   "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{families}中的 {people} 已在表格中打开，其后附有绘制的家谱树。",
   "{people} in {families} opened in Sheets; the tree could not be drawn.": "{families}中的 {people} 已在表格中打开；无法绘制家谱树。",
   "{printed} of {pages} pages": "{pages} 页中的 {printed} 页",
-  "{project} has workbook changes that are not saved in a project file yet.\n\nOK {doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然{doing}；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
   "{raw} is not a pattern this reads": "{raw} 不是此处可读取的模式",
   "{raw} is not a subnet": "{raw} 不是子网",
   "{rows} and {n} column opened in Sheets.|{rows} and {n} columns opened in Sheets.": {
@@ -5218,5 +5215,15 @@
   "◦  hollow bullets": "◦  空心项目符号",
   "Discard your marks?": "放弃你的标记？",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "点按 Safari 顶部的<b>分享</b>（带箭头的方框）。",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "点按浏览器的<b>分享</b>按钮（带箭头的方框，在地址栏或浏览器菜单中）。"
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "点按浏览器的<b>分享</b>按钮（带箭头的方框，在地址栏或浏览器菜单中）。",
+  "Flattened drawing into pages": "已将绘图拼合到页面",
+  "Saved drawing": "已保存绘图",
+  "Redacted": "已涂黑",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然关闭它；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然打开 {name}；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
+  "Sheet{n}": "工作表{n}",
+  "Series {n}": "系列 {n}",
+  "Column {n}": "列 {n}",
+  "Row {n}": "行 {n}",
+  "Layer {n}": "图层 {n}"
 }
