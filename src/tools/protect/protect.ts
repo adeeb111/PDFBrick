@@ -19,12 +19,19 @@ export async function run(ctx: ToolContext) {
   if (String(v.user).length < 6) { ctx.toast('Use a password of at least 6 characters; a shorter one can be guessed in moments. Nothing was saved.', 'bad'); return; }
   // the permissions password guards the same file: as short a one would let anyone lift the limits
   if (String(v.owner) && String(v.owner).length < 6) { ctx.toast('Use a permissions password of at least 6 characters too, or leave it empty. Nothing was saved.', 'bad'); return; }
+  // the standard uses only the first 127 bytes of a password (UTF-8): a longer one would open here but not in readers
+  // that follow it. 127 bytes is about 42 letters in Chinese or Bengali.
+  const bytes = (s: string) => new TextEncoder().encode(s).length;
+  if (bytes(String(v.user)) > 127 || bytes(String(v.owner)) > 127) { ctx.toast('That password is too long for PDF files: at most 127 Latin letters, or about 42 in Chinese or Bengali. Nothing was saved.', 'bad'); return; }
   let flags = P.ExtractForAccessibility;
   if (v.print) flags |= P.Print | P.PrintHighQuality;
   if (v.copy) flags |= P.CopyContents;
   if (v.edit) flags |= P.ModifyContents | P.ModifyAnnotations | P.FillForms | P.AssembleDocument;
-  // no owner password given: the open password also unlocks the permissions, so they can be changed later
-  const owner = String(v.owner) || String(v.user);
+  // no permissions password given: with every permission allowed the open password serves for both; with a limit, a
+  // random one nobody knows, since opening with the permissions password lifts every limit
+  const limited = !v.print || !v.copy || !v.edit;
+  const random = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const owner = String(v.owner) || (limited ? random() : String(v.user));
   const out = await ctx.renderer.withDoc(ctx.controller.current(id).bytes, async (e, doc) => {
     const ok = await e.setDocumentEncryption(doc, String(v.user), owner, flags).toPromise();
     if (!ok) throw new Error('Encryption failed.');
