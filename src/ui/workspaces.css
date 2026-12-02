@@ -378,6 +378,7 @@
 .sheetapp { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); }
 .sbar { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .sbar .spacer { flex: 1; }
+.sheetapp .stools { display: contents; }
 .sgroup { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-right: 1px solid var(--line); }
 .sgroup:last-child { border-right: 0; }
 .sname { width: 180px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: 600 14px/1 inherit; }
@@ -1577,14 +1578,14 @@ body.solo .resultcard { display: none; }
    the drawing tools along the bottom, and the properties as a sheet that Format pulls up. ⋯ shows the full menus. */
 .phonetop, .phone-only { display: none; }
 @media (max-width: 720px) {
-  body:has(.drawstage):not(.ph-chrome) .titlebar,
-  body:has(.drawstage):not(.ph-chrome) .ribbon,
-  body:has(.drawstage):not(.ph-chrome) .search,
-  body:has(.drawstage):not(.ph-chrome) .navarrows,
-  body:has(.drawstage):not(.ph-chrome) .next-slot,
-  body:has(.drawstage):not(.ph-chrome) .status,
+  body:has(.phonetop):not(.ph-chrome) .titlebar,
+  body:has(.phonetop):not(.ph-chrome) .ribbon,
+  body:has(.phonetop):not(.ph-chrome) .search,
+  body:has(.phonetop):not(.ph-chrome) .navarrows,
+  body:has(.phonetop):not(.ph-chrome) .next-slot,
+  body:has(.phonetop):not(.ph-chrome) .status,
   body:has(.drawstage) .drawnav { display: none !important; }
-  body:has(.drawstage) .phonetop { display: flex; justify-content: space-between; gap: 8px; position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 30; pointer-events: none; }
+  body:has(.phonetop) .phonetop { display: flex; justify-content: space-between; gap: 8px; position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 30; pointer-events: none; }
   body.ph-chrome .phonetop { position: static; padding: 6px 10px; }
   .pt-pill { pointer-events: auto; display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel, var(--bg)); box-shadow: 0 4px 14px -6px rgba(0,0,0,.25); }
   .pt-pill .iconbtn { width: 40px; height: 40px; font-size: 20px; }
@@ -1603,10 +1604,68 @@ body.solo .resultcard { display: none; }
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) { body:has(.drawstage) .drawpanel { transition: none; } }
 @media (max-width: 720px) {
   /* the Save sheet under the top bar, and the bottom bar's menus (Devices, Templates...) as sheets above it */
-  body:has(.drawstage) .phsave:not([hidden]) { position: fixed; top: 64px; right: 10px; z-index: 31; width: min(300px, calc(100vw - 20px)); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel, var(--bg)); box-shadow: 0 10px 28px -10px rgba(0,0,0,.35); display: grid; gap: 2px; }
+  body:has(.phonetop) .phsave:not([hidden]) { position: fixed; top: 64px; right: 10px; z-index: 31; width: min(300px, calc(100vw - 20px)); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel, var(--bg)); box-shadow: 0 10px 28px -10px rgba(0,0,0,.35); display: grid; gap: 2px; }
   .phsave button { display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; cursor: pointer; }
   .phsave button:hover { background: var(--hover, rgba(0,0,0,.05)); }
   /* the menu places itself under its button on a wide screen (inline styles); on a phone it is a sheet instead */
   body:has(.drawstage) .drawtools .menu:not([hidden]) { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 70px !important; top: auto !important; width: auto !important; max-height: 60vh !important; overflow-y: auto; border-radius: 16px 16px 0 0; z-index: 32; }
 }
 .phsave[hidden] { display: none !important; }
+
+/* ---- "Learn how this tool works": the steps as a picture, then each in a short line, the method, the code */
+.learndlg { width: min(620px, 94vw); max-height: 88vh; overflow-y: auto; }
+/* the window is a flex column that may scroll: nothing in it is squeezed to fit */
+.learndlg > * { flex: none; }
+.learndlg h3 { font-size: 14px; margin: 18px 0 6px; }
+.lt-lede { color: var(--muted); margin: 0 0 14px; }
+.lt-flow { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; row-gap: 12px; column-gap: 4px; overflow-x: auto; padding: 12px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--hover, rgba(0,0,0,.03)); scrollbar-width: thin; }
+.lt-node { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; text-align: center; font-size: 11.5px; font-weight: 600; line-height: 1.25; }
+.lt-node .ri.ri { width: 40px; height: 40px; border-radius: 12px; }
+.lt-node .ri .ico { width: 20px; height: 20px; }
+.lt-arr { flex: none; width: 16px; height: 16px; margin-top: 12px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lt-steps { list-style: none; margin: 14px 0 0; padding: 0; counter-reset: lt; }
+.lt-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 9px 0; border-top: 1px solid var(--line); counter-increment: lt; }
+.lt-steps li > div { display: flex; flex-direction: column; gap: 2px; }
+.lt-steps b { font-size: 13.5px; }
+.lt-steps b::before { content: counter(lt) ". "; color: var(--muted); font-weight: 600; }
+.lt-steps span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.lt-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.lt-list li { margin: 3px 0; }
+.lt-p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); }
+.lt-where { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 13px; }
+.lt-code { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; }
+.lt-code a { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--accent-text); text-decoration: none; }
+.lt-code a:hover span { text-decoration: underline; }
+.lt-code .ri.ri { width: 26px; height: 26px; border-radius: 7px; }
+.lt-code .ri .ico { width: 15px; height: 15px; }
+.learnlink, .toolstart .linkbtn { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.toolstart .ts-head .linkbtn { margin-top: 4px; }
+.sp-learn { margin: -16px 0 24px; }
+
+/* ---- Write and Slides on a phone: the page fills the screen under the floating bar, and the formatting ribbon is
+   one row along the bottom that scrolls sideways, as phone office apps do */
+@media (max-width: 720px) {
+  body:has(.editstage):not(.ph-chrome) .wribbon { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; height: auto; overflow-x: auto; overflow-y: hidden; padding: 6px 6px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel, var(--bg)); scrollbar-width: none; }
+  body:has(.editstage):not(.ph-chrome) .wribbon::-webkit-scrollbar { display: none; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .rgroup { flex: none; display: flex; flex-direction: row; align-items: center; gap: 2px; padding: 0 6px; border-right: 1px solid var(--line); }
+  body:has(.editstage):not(.ph-chrome) .wribbon .rgroup:not(.ctx):empty, body:has(.editstage):not(.ph-chrome) .wribbon .rlabel, body:has(.editstage):not(.ph-chrome) .wribbon .spacer { display: none; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .rrow { flex: none; display: flex; flex-wrap: nowrap; gap: 2px; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .rb, body:has(.editstage):not(.ph-chrome) .wribbon .combo { min-height: 40px; min-width: 40px; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .rrow.big .tool { min-height: 48px; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .gallery { display: none; }
+  body:has(.editstage):not(.ph-chrome) .editstage { padding-top: 64px; padding-bottom: 80px; }
+}
+
+/* ---- Sheets on a phone: name, undo, redo and Save stay at the top; the formatting tools are one row along the bottom
+   that scrolls sideways, above nothing else, and the sheet tabs sit just above it */
+@media (max-width: 720px) {
+  .sheetapp { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .sheetapp .sbar { flex-wrap: nowrap; overflow: visible; gap: 2px; padding: 4px 6px; }
+  .sheetapp .sbar .crumbs, .sheetapp .sbar [data-c="close"], .sheetapp .snext { display: none; }
+  .sheetapp .sname { flex: 1; min-width: 0; width: auto; }
+  .sheetapp .sbar .spacer { display: none; }
+  .sheetapp .stools { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; overflow-x: auto; padding: 6px 6px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); scrollbar-width: none; }
+  .sheetapp .stools::-webkit-scrollbar { display: none; }
+  .sheetapp .stools .sgroup { flex: none; display: flex; gap: 2px; padding: 0 6px; border-right: 1px solid var(--line); }
+  .sheetapp .stools .sgroup:last-child { border-right: 0; }
+}

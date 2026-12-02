@@ -70,6 +70,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <div class="sgroup">
         <button class="rb press" data-c="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
         <button class="rb press" data-c="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
+      <div class="stools">
       <div class="sgroup">
         <button class="rb press" data-c="b" title="Bold (Ctrl+B)"><span class="glyph" style="font-weight:700">B</span></button>
         <button class="rb press" data-c="i" title="Italic (Ctrl+I)"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button>
@@ -90,6 +91,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <button class="rb wide press" data-c="rowins" title="Insert row above">+ Row</button><button class="rb wide press" data-c="colins" title="Insert column left">+ Column</button>
         <button class="rb wide press" data-c="rowdel" title="Delete row">− Row</button><button class="rb wide press" data-c="coldel" title="Delete column">− Column</button>
         <button class="rb wide press" data-c="freeze" title="Freeze the top row">Freeze top row</button></div>
+      </div>
       <div class="spacer"></div>
       <div class="sgroup"><button class="primary press" data-c="saveas">Save as…</button><button class="secondary press" data-c="close">Close</button></div>
     </header>

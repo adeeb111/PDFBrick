@@ -40,7 +40,7 @@ export async function openFromLink() {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap toolstart-wrap';
   wrap.innerHTML = `<div class="dialog toolstart" role="dialog" aria-modal="true" aria-labelledby="ts-h">
-    <header class="ts-head"><span class="ts-ic">${toolIcon(t.icon)}</span><div><h2 id="ts-h">${esc(t.label)}</h2>${ABOUT[t.id] ? `<p>${esc(ABOUT[t.id])}</p>` : ''}</div></header>
+    <header class="ts-head"><span class="ts-ic">${toolIcon(t.icon)}</span><div><h2 id="ts-h">${esc(t.label)}</h2>${ABOUT[t.id] ? `<p>${esc(ABOUT[t.id])}</p>` : ''}<button class="linkbtn" data-learn>Learn how this tool works</button></div></header>
     <div class="ts-drop">${pdf ? `<svg class="ico ts-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg><span>${t.id === 'merge' ? 'Drop your PDFs here' : 'Drop a PDF here'}</span><span class="ts-or">or</span>` : ''}
       <button class="primary press" data-go>${pdf ? (t.id === 'merge' ? 'Choose PDFs…' : 'Choose PDF…') : `Start ${esc(t.label)}`}</button></div>
     <p class="hint">${DESKTOP_ONLY.has(t.id) && !('__TAURI_INTERNALS__' in window) ? 'This tool needs the PDFBrick Windows app, which uses the Office or LibreOffice on your PC.' : 'It runs in this browser. Your files are not uploaded. <button class="linkbtn" data-how>How?</button>'}</p>
@@ -83,6 +83,7 @@ export async function openFromLink() {
     if (el === wrap || el.closest('[data-x]')) { close(); return; }
     /* PDFBrick Web lives under the website: back to its list of tools */
     if (el.closest('[data-how]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
+    if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(t.id)); return; }
     if (el.closest('[data-tools]')) { location.href = new URL('../#tools', location.href).href; return; }
     if (el.closest('[data-go]')) void go();
     if (el.closest('[data-open]')) { close(); void A.runTool(t.id); }
