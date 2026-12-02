@@ -105,4 +105,8 @@ jobs:
           # match package.json stops here instead of attaching a wrongly numbered installer
           if (-not (Test-Path "release-files/RELEASE-NOTES-$ver.md")) { throw "tag $tag does not match the version in package.json, or RELEASE-NOTES-$ver.md is missing" }
           gh release upload $tag (Get-ChildItem release-files -File | Where-Object Name -notlike "RELEASE-NOTES-*").FullName --clobber
+          # the installer's SHA-256 in the notes too, where people read before they download
+          $hash = (Get-Content -Raw release-files/PDFBrick-Setup.exe.sha256).Split(' ')[0]
+          if ($hash -notmatch '^[0-9a-f]{64}$') { throw "PDFBrick-Setup.exe.sha256 holds no checksum" }
+          Add-Content -Encoding utf8 "release-files/RELEASE-NOTES-$ver.md" "`n`nSHA-256 of PDFBrick-Setup.exe: ``$hash`` (check it in PowerShell with ``Get-FileHash PDFBrick-Setup.exe``)"
           gh release edit $tag --title "PDFBrick $ver (testers)" --notes-file "release-files/RELEASE-NOTES-$ver.md" --prerelease
