@@ -16,6 +16,7 @@ import { readTable, csvSafe, type Table } from './delimited';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
 import { t, tn } from '../i18n/i18n';
+import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
@@ -80,12 +81,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   openWindows.add({ el, name: () => name, dirty: () => dirty });
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Spreadsheet'));
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  /* undo and redo point along the line: they turn round in a right-to-left window */
+  const icd = (d: string) => `<svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   el.innerHTML = `<header class="sbar">
       ${backCrumb(t('Sheets'))}
       <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}">
       <div class="sgroup">
-        <button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
-        <button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
+        <button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+        <button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
       <div class="stools">
       <div class="sgroup">
         <button class="rb press" data-c="b" title="${esc(t('Bold (Ctrl+B)'))}"><span class="glyph" style="font-weight:700">B</span></button>
@@ -112,7 +115,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <div class="sgroup"><button class="primary press" data-c="saveas">${t('Save as…')}</button><button class="secondary press" data-c="close">${t('Close')}</button></div>
     </header>
     <div class="snext"></div>
-    <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></div>
+    <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" dir="auto" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></div>
     <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
@@ -159,33 +162,34 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     edges();
     const s = sheet(), W = colX(COLS), H = ROWS * ROW_H;
     (el.querySelector('.gsize') as HTMLElement).style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
-    const top = grid.scrollTop, left = grid.scrollLeft, vh = grid.clientHeight, vw = grid.clientWidth;
+    // (in Arabic the grid is mirrored: places are measured from the right, and the scroll counts from there too)
+    const top = grid.scrollTop, left = scrollFromStart(grid.scrollLeft), vh = grid.clientHeight, vw = grid.clientWidth, rtl = pageRtl();
     const r0 = Math.max(0, Math.floor(top / ROW_H) - 2), r1 = Math.min(ROWS - 1, Math.ceil((top + vh) / ROW_H) + 2);
-    let c0 = 0; while (c0 < COLS - 1 && colX(c0 + 1) < left) c0++;
-    let c1 = c0; while (c1 < COLS - 1 && colX(c1) < left + vw) c1++;
+    const { c0, c1 } = visibleColumns(left, vw, colX, COLS);
     const g = range();
     colsEl.style.cssText = `top:${top}px`;
-    colsEl.innerHTML = Array.from({ length: c1 - c0 + 1 }, (_, k) => { const c = c0 + k; return `<div class="ch${c >= g.c1 && c <= g.c2 ? ' on' : ''}" style="left:${HEAD_W + colX(c)}px;width:${width(c)}px" data-col="${c}">${colName(c)}<i data-resize="${c}"></i></div>`; }).join('');
-    rowsEl.style.cssText = `left:${left}px`;
+    colsEl.innerHTML = Array.from({ length: c1 - c0 + 1 }, (_, k) => { const c = c0 + k; return `<div class="ch${c >= g.c1 && c <= g.c2 ? ' on' : ''}" style="inset-inline-start:${HEAD_W + colX(c)}px;width:${width(c)}px" data-col="${c}">${colName(c)}<i data-resize="${c}"></i></div>`; }).join('');
+    rowsEl.style.cssText = `inset-inline-start:${left}px`;
     rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}" style="top:${ROW_H + r * ROW_H}px" data-row="${r}">${r + 1}</div>`; }).join('');
     let html = '';
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k);
       if (!raw && !st) continue;
       const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
-      const align = st?.align ?? (typeof v === 'number' ? 'right' : v instanceof Err || typeof v === 'boolean' ? 'center' : 'left');
-      html += `<div class="cell${v instanceof Err ? ' err' : ''}" style="left:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
+      const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
+      html += `<div class="cell${v instanceof Err ? ' err' : ''}" dir="auto" style="inset-inline-start:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
     }
     cellsEl.innerHTML = html;
     if (frozenRow(s)) {
       // frozen first row follows the scroll
       let fr = '';
-      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" style="left:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? 'left'}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
+      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" dir="auto" style="inset-inline-start:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? defaultAlign(v, v instanceof Err, rtl)}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
       cellsEl.insertAdjacentHTML('beforeend', fr);
     }
-    Object.assign(selEl.style, { left: `${HEAD_W + colX(g.c1)}px`, top: `${ROW_H + g.r1 * ROW_H}px`, width: `${colX(g.c2 + 1) - colX(g.c1)}px`, height: `${(g.r2 - g.r1 + 1) * ROW_H}px` });
+    Object.assign(selEl.style, { insetInlineStart: `${HEAD_W + colX(g.c1)}px`, top: `${ROW_H + g.r1 * ROW_H}px`, width: `${colX(g.c2 + 1) - colX(g.c1)}px`, height: `${(g.r2 - g.r1 + 1) * ROW_H}px` });
     fref.textContent = g.r1 === g.r2 && g.c1 === g.c2 ? addr(sel.r, sel.c) : `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
     if (document.activeElement !== finput) finput.value = s.cells.get(key(sel.r, sel.c)) ?? '';
+    finput.dir = entryDir(finput.value);
     const st0 = s.styles.get(key(sel.r, sel.c));
     (el.querySelector('[data-c="fmt"]') as HTMLSelectElement).value = st0?.fmt ?? 'general';
     el.querySelector('[data-c="b"]')!.setAttribute('aria-pressed', String(!!st0?.b));
@@ -205,17 +209,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 
   // ---- selecting and editing
   const cellAt = (e: MouseEvent) => {
-    const rc = grid.getBoundingClientRect(), x = e.clientX - rc.left + grid.scrollLeft - HEAD_W, y = e.clientY - rc.top + grid.scrollTop - ROW_H;
-    let c = 0; while (c < COLS - 1 && colX(c + 1) <= x) c++;
-    return { r: Math.max(0, Math.min(ROWS - 1, Math.floor(y / ROW_H))), c };
+    const rc = grid.getBoundingClientRect(), y = e.clientY - rc.top + grid.scrollTop - ROW_H;
+    const x = pointerFromStart(e.clientX, { left: rc.left, clientLeft: grid.clientLeft, clientWidth: grid.clientWidth, scrollLeft: grid.scrollLeft }, pageRtl()) - HEAD_W;
+    return { r: Math.max(0, Math.min(ROWS - 1, Math.floor(y / ROW_H))), c: columnAt(x, colX, COLS) };
   };
   grid.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement;
     if (t.dataset.resize) { /* drag a column edge */
-      e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c);
+      e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c), rtl = pageRtl();
       // the first move makes an undo step, so Undo puts this width back on its own
       let moved = false;
-      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } sheet().colW.set(c, Math.max(24, w0 + m.clientX - x0)); draw(); };
+      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } sheet().colW.set(c, Math.max(24, w0 + widthDrag(m.clientX - x0, rtl))); draw(); };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
     }
@@ -233,12 +237,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function startEdit(initial?: string) {
     const inp = document.createElement('input');
     inp.className = 'cedit'; inp.spellcheck = false;
-    Object.assign(inp.style, { left: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px`, width: `${Math.max(width(sel.c), 120)}px` });
+    Object.assign(inp.style, { insetInlineStart: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px`, width: `${Math.max(width(sel.c), 120)}px` });
     inp.value = initial ?? sheet().cells.get(key(sel.r, sel.c)) ?? '';
+    // a formula reads left to right; other text follows its own letters
+    inp.dir = entryDir(inp.value);
     grid.append(inp); inp.focus({ preventScroll: true });
     if (initial !== undefined) inp.setSelectionRange(inp.value.length, inp.value.length);
     editing = inp;
-    inp.addEventListener('input', () => (finput.value = inp.value));
+    inp.addEventListener('input', () => { finput.value = inp.value; inp.dir = finput.dir = entryDir(inp.value); });
     inp.addEventListener('keydown', ev => {
       ev.stopPropagation();
       if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); move(ev.shiftKey ? -1 : 1, 0); }
@@ -258,7 +264,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // keep the active cell in view
     const y = ROW_H + sel.r2 * ROW_H, x = HEAD_W + colX(sel.c2);
     if (y < grid.scrollTop + ROW_H * (frozenRow(sheet()) ? 2 : 1)) grid.scrollTop = y - ROW_H * (frozenRow(sheet()) ? 2 : 1); else if (y + ROW_H > grid.scrollTop + grid.clientHeight) grid.scrollTop = y + ROW_H - grid.clientHeight;
-    if (x < grid.scrollLeft + HEAD_W) grid.scrollLeft = x - HEAD_W; else if (x + width(sel.c2) > grid.scrollLeft + grid.clientWidth) grid.scrollLeft = x + width(sel.c2) - grid.clientWidth;
+    const sx = scrollFromStart(grid.scrollLeft), rtl = pageRtl();
+    if (x < sx + HEAD_W) grid.scrollLeft = scrollLeftFor(x - HEAD_W, rtl); else if (x + width(sel.c2) > sx + grid.clientWidth) grid.scrollLeft = scrollLeftFor(x + width(sel.c2) - grid.clientWidth, rtl);
     draw();
   }
   grid.addEventListener('keydown', e => {
@@ -319,6 +326,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v))); draw(); return; }
     parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v))); draw();
   });
+  finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });
   finput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); setCell(sel.r, sel.c, finput.value); grid.focus(); move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
 
   // ---- charts: drawn from their cells every time the cells change
@@ -335,7 +343,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     chartSig = sig;
     const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h));
 
-    chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${ch.id}" style="left:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
+    chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${ch.id}" style="inset-inline-start:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
       <div class="chartbar" role="toolbar" aria-label="${esc(t('Chart'))}">${(['bar', 'line', 'pie'] as const).map(ct => `<button class="rb press" data-ct="${ct}" aria-pressed="${ch.type === ct}">${ct === 'bar' ? t('Bar') : ct === 'line' ? t('Line') : t('Pie')}</button>`).join('')}
         <button class="rb press" data-ct="title" title="${esc(t('Chart title'))}">${t('Title')}</button><button class="rb press" data-ct="brick" title="${esc(t('Save as a brick to use in documents and slides'))}">${t('Brick')}</button><button class="rb press" data-ct="del" title="${esc(t('Delete chart'))}" aria-label="${esc(t('Delete chart'))}">×</button></div></div>`).join('');
   }
@@ -364,10 +372,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const box = (e.target as HTMLElement).closest<HTMLElement>('[data-chart]');
     if (!box || (e.target as HTMLElement).closest('button')) return;
     e.preventDefault();
-    const ch = sheet().charts!.find(x => x.id === box.dataset.chart)!, x0 = e.clientX, y0 = e.clientY, cx = ch.x, cy = ch.y;
+    const ch = sheet().charts!.find(x => x.id === box.dataset.chart)!, x0 = e.clientX, y0 = e.clientY, cx = ch.x, cy = ch.y, rtl = pageRtl();
     let moved = false;
     box.setPointerCapture(e.pointerId);
-    box.onpointermove = ev => { if (!moved) { commit(); moved = true; } ch.x = Math.max(0, cx + ev.clientX - x0); ch.y = Math.max(0, cy + ev.clientY - y0); box.style.left = `${HEAD_W + ch.x}px`; box.style.top = `${ROW_H + ch.y}px`; };
+    box.onpointermove = ev => { if (!moved) { commit(); moved = true; } ch.x = Math.max(0, cx + widthDrag(ev.clientX - x0, rtl)); ch.y = Math.max(0, cy + ev.clientY - y0); box.style.insetInlineStart = `${HEAD_W + ch.x}px`; box.style.top = `${ROW_H + ch.y}px`; };
     box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; if (moved) { chartSig = ''; draw(); } };
   });
 
@@ -471,7 +479,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     document.querySelector('.newmenu')?.remove();
     const m = document.createElement('div'); m.className = 'menu newmenu usedin';
     const a = el.querySelector('[data-c="usedin"]')!.getBoundingClientRect();
-    Object.assign(m.style, { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
+    /* the menu opens from the button's start edge (its right edge in Arabic) */
+    Object.assign(m.style, pageRtl() ? { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
     const { usesOf } = await import('../project/project');
     const uses = inProject() ? usesOf(wbId) : [];
     m.innerHTML = !inProject() ? `<p class="hint usedin-note">${esc(t('Not in a project yet. Keep it in one (Save as ▸ Keep in project), then use Live or Chart ▸ Brick to put its values on pages.'))}</p>`
@@ -498,7 +507,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     document.querySelector('.newmenu')?.remove();
     const m = document.createElement('div'); m.className = 'menu newmenu';
     const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
-    Object.assign(m.style, { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
+    /* the menu opens from the button's end edge (its left edge in Arabic) */
+    Object.assign(m.style, pageRtl() ? { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
     m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
     document.body.append(m);
     const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
