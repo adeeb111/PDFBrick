@@ -1,6 +1,7 @@
 // Photo details: camera, lens, exposure, when and where each photo was taken, as rows in Sheets. Photos are only read.
 import type { ToolContext } from '../types';
 import { readExif } from '../../formats/exif';
+import { tn } from '../../i18n/i18n';
 
 const COLS = ['Taken', 'Time offset', 'Camera make', 'Camera model', 'Lens', 'Exposure', 'Aperture', 'ISO', 'Focal length', 'Focal length (35 mm)', 'Flash', 'Width', 'Height', 'Place', 'Altitude', 'Software'];
 
@@ -26,5 +27,7 @@ export async function run(ctx: ToolContext) {
   const { jsonSheet } = await import('../../office/json-table');
   const { openSheet } = await import('../../office/sheet');
   openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: 'Photo details', book: [jsonSheet(rows, 'Photo details')] });
-  ctx.toast(`${rows.length - 1} photo${rows.length === 2 ? '' : 's'} listed${files.length > 500 ? ` (the first 500 of ${files.length}; pick the rest in a second run)` : ''}${none ? `; ${none} had no details saved in them` : ''}. Place is latitude, longitude.`);
+  const listed = rows.length - 1;
+  ctx.toast(files.length > 500 ? (none ? tn(listed, '{n} photo listed (the first 500 of {all}; pick the rest in a second run); {none} had no details saved in them. Place is latitude, longitude.', '{n} photos listed (the first 500 of {all}; pick the rest in a second run); {none} had no details saved in them. Place is latitude, longitude.', { all: files.length, none }) : tn(listed, '{n} photo listed (the first 500 of {all}; pick the rest in a second run). Place is latitude, longitude.', '{n} photos listed (the first 500 of {all}; pick the rest in a second run). Place is latitude, longitude.', { all: files.length }))
+    : none ? tn(listed, '{n} photo listed; {none} had no details saved in them. Place is latitude, longitude.', '{n} photos listed; {none} had no details saved in them. Place is latitude, longitude.', { none }) : tn(listed, '{n} photo listed. Place is latitude, longitude.', '{n} photos listed. Place is latitude, longitude.'));
 }

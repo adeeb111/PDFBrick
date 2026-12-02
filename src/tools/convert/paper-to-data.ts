@@ -8,6 +8,7 @@ import { parsePages } from '../../app/form';
 import { recognise } from '../optimize/ocr';
 import { readPaper, paperBook } from '../../paper/table';
 import { newPassport, keepPassport } from '../../formats/passport';
+import { t, tn } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
@@ -20,14 +21,14 @@ export async function run(ctx: ToolContext) {
   // an empty Pages box means the page in view, as the form suggests, not the whole file
   const pages = String(v.pages).trim() ? parsePages(String(v.pages), rev.pageCount) : [ctx.currentPage];
   const { progress, Cancelled } = await import('../../app/progress');
-  const pg = progress('Reading the paper…');
+  const pg = progress(t('Reading the paper…'));
   let found: Awaited<ReturnType<typeof recognise>>;
   // words the reader is under 10% sure of are noise and left out; the unsure ones above that come in amber
-  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, false, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 10, pg.signal); }
-  catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. No sheet was made.'); return; } throw e; }
+  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, false, (i, k, n) => pg.set(k / n, t('Reading page {page} ({k} of {n})…', { page: i + 1, k: k + 1, n })), 10, pg.signal); }
+  catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast(t('Stopped. No sheet was made.')); return; } throw e; }
   pg.done();
   const read = [...found].map(([page, words]) => ({ page, t: readPaper(words) })).filter(x => x.t.rows.length);
-  if (!read.length) { ctx.toast('No text was found on those pages. A sharper scan or photo helps.', 'bad'); return; }
+  if (!read.length) { ctx.toast(t('No text was found on those pages. A sharper scan or photo helps.'), 'bad'); return; }
   // what the reader was unsure of is checked now, value by value beside the scan (or left amber for later)
   const asked = read.reduce((a, x) => a + x.t.flags.length, 0);
   const corrected = asked ? await (await import('../../paper/review')).reviewFlags(read, ctx.renderer, rev.bytes) : 0;
@@ -46,6 +47,6 @@ export async function run(ctx: ToolContext) {
   delete pp.bytes; keepPassport(pp);
   const { openSheet } = await import('../../office/sheet');
   openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: `${name} data`, book });
-  const fixedNote = corrected ? ` ${corrected} value${corrected === 1 ? '' : 's'} corrected.` : '';
-  ctx.toast(flags ? `Read ${read.length} page${read.length === 1 ? '' : 's'}.${fixedNote} ${flags} value${flags === 1 ? ' is' : 's are'} still amber to check against the paper.` : `Read ${read.length} page${read.length === 1 ? '' : 's'}.${fixedNote || (asked ? ' Every unsure value was checked.' : ' Everything was read with confidence.')}`);
+  const fixedNote = corrected ? ` ${tn(corrected, '{n} value corrected.', '{n} values corrected.')}` : '', readNote = tn(read.length, 'Read {n} page.', 'Read {n} pages.');
+  ctx.toast(flags ? `${readNote}${fixedNote} ${tn(flags, '{n} value is still amber to check against the paper.', '{n} values are still amber to check against the paper.')}` : `${readNote}${fixedNote || ` ${asked ? t('Every unsure value was checked.') : t('Everything was read with confidence.')}`}`);
 }

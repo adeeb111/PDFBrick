@@ -1,6 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
+import { t, currentLang } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
@@ -12,11 +13,11 @@ export async function run(ctx: ToolContext) {
     { k: 'text', id: 'keywords', label: 'Keywords (comma separated)', value: d.getKeywords() ?? '' },
     { k: 'text', id: 'creator', label: 'Created with', value: d.getCreator() ?? '' },
     { k: 'text', id: 'producer', label: 'Producer', value: d.getProducer() ?? '' },
-    { k: 'note', text: `Created ${d.getCreationDate()?.toLocaleString() ?? 'unknown'} · Changed ${d.getModificationDate()?.toLocaleString() ?? 'unknown'}` },
+    { k: 'note', text: t('Created {created} · Changed {changed}', { created: d.getCreationDate()?.toLocaleString(currentLang()) ?? t('unknown'), changed: d.getModificationDate()?.toLocaleString(currentLang()) ?? t('unknown') }) },
   ], 'Save metadata');
   if (!v) return;
   await ctx.controller.apply(id, {
-    kind: 'metadata', label: 'Changed metadata',
+    kind: 'metadata', label: t('Changed metadata'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       doc.setTitle(String(v.title)); doc.setAuthor(String(v.author)); doc.setSubject(String(v.subject));
@@ -25,5 +26,5 @@ export async function run(ctx: ToolContext) {
       return doc.save();
     },
   });
-  ctx.toast('Metadata saved.');
+  ctx.toast(t('Metadata saved.'));
 }

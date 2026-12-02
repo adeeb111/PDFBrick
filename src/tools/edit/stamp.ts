@@ -1,6 +1,7 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
+import { t, tn } from '../../i18n/i18n';
 
 /** A rubber stamp (Approved, Paid, Draft…) with the date and a name, on the pages you pick. */
 export async function run(ctx: ToolContext) {
@@ -16,8 +17,8 @@ export async function run(ctx: ToolContext) {
   ], 'Stamp');
   if (!v) return;
   const word = v.word === 'custom' ? String(v.custom).trim() : String(v.word);
-  if (!word) { ctx.toast('Write the words for your stamp first.', 'bad'); return; }
+  if (!word) { ctx.toast(t('Write the words for your stamp first.'), 'bad'); return; }
   const color = STAMPS[word] ?? '#1F5FD6', pages = parsePages(String(v.pages), total);
-  await ctx.controller.apply(id, { kind: 'stamp', label: `Stamped ${word}`, run: b => stamp(b, { word, color, pages, spot: v.spot as 'tr', sub: String(v.sub).trim() || undefined }) });
-  ctx.toast(`Stamped ${word} on ${pages.length} page${pages.length === 1 ? '' : 's'}.`);
+  await ctx.controller.apply(id, { kind: 'stamp', label: t('Stamped {word}', { word }), run: b => stamp(b, { word, color, pages, spot: v.spot as 'tr', sub: String(v.sub).trim() || undefined }) });
+  ctx.toast(tn(pages.length, 'Stamped {word} on {n} page.', 'Stamped {word} on {n} pages.', { word }));
 }

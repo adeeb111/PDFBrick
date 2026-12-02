@@ -2,11 +2,13 @@ import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFRef, decode
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { collectGarbage } from '../../core/gc';
+import { t, tn } from '../../i18n/i18n';
 
+/* each label is read when shown, so it is in the chosen language */
 const LEVELS: Record<string, { max: number; q: number; label: string }> = {
-  low: { max: 4000, q: 0.85, label: 'Light: pictures stay sharp' },
-  medium: { max: 2200, q: 0.72, label: 'Recommended: good for screen and printing' },
-  high: { max: 1300, q: 0.55, label: 'Strong: smallest file, pictures get softer' },
+  low: { max: 4000, q: 0.85, get label() { return t('Light: pictures stay sharp'); } },
+  medium: { max: 2200, q: 0.72, get label() { return t('Recommended: good for screen and printing'); } },
+  high: { max: 1300, q: 0.55, get label() { return t('Strong: smallest file, pictures get softer'); } },
 };
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
@@ -75,10 +77,10 @@ export async function run(ctx: ToolContext) {
   const v = await ctx.form('Compress PDF', [{ k: 'select', id: 'level', label: 'How much', value: 'medium', options: Object.entries(LEVELS).map(([k, l]) => [k, l.label]) }], 'Compress');
   if (!v) return;
   let images = 0;
-  await ctx.controller.apply(id, { kind: 'compress', label: 'Compressed', async run(bytes) { const r = await compress(bytes, String(v.level)); images = r.images; return r.out.length < bytes.length ? r.out : bytes; } });
+  await ctx.controller.apply(id, { kind: 'compress', label: t('Compressed'), async run(bytes) { const r = await compress(bytes, String(v.level)); images = r.images; return r.out.length < bytes.length ? r.out : bytes; } });
   const after = ctx.controller.current(id).bytes.length;
-  if (after >= before) { ctx.toast('This file is already compact; nothing more could be saved.'); return; }
+  if (after >= before) { ctx.toast(t('This file is already compact; nothing more could be saved.')); return; }
   const { showResult } = await import('../../ui/result');
-  showResult(`${Math.round((1 - after / before) * 100)}% smaller`, [{ label: 'Before', value: before, text: kb(before), tone: 'ghost' }, { label: 'After', value: after, text: kb(after) }],
-    `${images} picture${images === 1 ? '' : 's'} re-encoded. Save to keep it.`);
+  showResult(t('{pct}% smaller', { pct: Math.round((1 - after / before) * 100) }), [{ label: t('Before'), value: before, text: kb(before), tone: 'ghost' }, { label: t('After'), value: after, text: kb(after) }],
+    tn(images, '{n} picture re-encoded. Save to keep it.', '{n} pictures re-encoded. Save to keep it.'));
 }

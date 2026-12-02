@@ -1,5 +1,6 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
+import { t, tn } from '../../i18n/i18n';
 
 /** A contents page from the headings (text clearly larger than the body), each linked to its page. */
 export async function run(ctx: ToolContext) {
@@ -23,14 +24,14 @@ export async function run(ctx: ToolContext) {
   // the contents pages added before are replaced, so their lines are not headings
   const old = new Set(await tocPages(rev.bytes));
   const found = findHeadings(pages, body).filter(e => !old.has(e.page));
-  if (!found.length) { ctx.toast('No headings found (lines in larger text than the rest). A scan needs Make searchable (OCR) first.', 'bad'); return; }
+  if (!found.length) { ctx.toast(t('No headings found (lines in larger text than the rest). A scan needs Make searchable (OCR) first.'), 'bad'); return; }
   const v = await ctx.form('Table of contents', [
     { k: 'text', id: 'title', label: 'Title', value: 'Contents' },
     { k: 'select', id: 'depth', label: 'Levels', value: '2', options: [['1', 'Main headings only'], ['2', 'Two levels'], ['3', 'Three levels']] },
-    { k: 'note', text: `${found.length} heading${found.length === 1 ? '' : 's'} found, such as “${found[0].title}”.` },
+    { k: 'note', text: tn(found.length, '{n} heading found, such as “{title}”.', '{n} headings found, such as “{title}”.', { title: found[0].title }) },
   ], 'Add contents');
   if (!v) return;
   const wanted = found.filter(e => e.level < Number(v.depth)), entries = wanted.slice(0, 400);
-  await ctx.controller.apply(id, { kind: 'toc', label: 'Added a table of contents', run: b => addToc(b, entries, String(v.title).trim() || 'Contents') });
-  ctx.toast(`Contents added at the start with ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}; click one to go there.${wanted.length > 400 ? ` Only the first 400 of ${wanted.length} headings fit; choose fewer levels for the rest.` : ''}`);
+  await ctx.controller.apply(id, { kind: 'toc', label: t('Added a table of contents'), run: b => addToc(b, entries, String(v.title).trim() || 'Contents') });
+  ctx.toast(`${tn(entries.length, 'Contents added at the start with {n} entry; click one to go there.', 'Contents added at the start with {n} entries; click one to go there.')}${wanted.length > 400 ? ` ${t('Only the first 400 of {n} headings fit; choose fewer levels for the rest.', { n: wanted.length })}` : ''}`);
 }

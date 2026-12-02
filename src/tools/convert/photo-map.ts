@@ -4,6 +4,7 @@ import type { ToolContext } from '../types';
 import { readPhotoExif, takenUtc } from '../../formats/exif';
 import { photoMapClip, placeOf, type PhotoSpot } from '../../formats/photo-map';
 import { RAW, jpegsIn } from '../../formats/raw';
+import { t, tn } from '../../i18n/i18n';
 
 const MAX = 300;
 
@@ -36,14 +37,14 @@ export async function run(ctx: ToolContext) {
     if (spots.length % 10 === 0) await new Promise(r => setTimeout(r));
   }
   // what was placed, what had no place, and what was not read at all (past the limit) are said apart
-  const over = Math.max(0, files.length - MAX), overNote = over ? ` ${over} photo${over === 1 ? ' was' : 's were'} not read: ${MAX} at a time; pick the rest on their own.` : '';
+  const over = Math.max(0, files.length - MAX), overNote = over ? ` ${tn(over, '{n} photo was not read: {max} at a time; pick the rest on their own.', '{n} photos were not read: {max} at a time; pick the rest on their own.', { max: MAX })}` : '';
   if (!spots.length) {
-    ctx.toast(`${missing.length === 1 ? `${missing[0]} has no place saved in it.` : `None of the ${missing.length} photos read has a place saved in it.`} Phones save one when location is on for the camera.${overNote}`, 'bad');
+    ctx.toast(`${missing.length === 1 ? t('{name} has no place saved in it.', { name: missing[0] }) : t('None of the {n} photos read has a place saved in it.', { n: missing.length })} ${t('Phones save one when location is on for the camera.')}${overNote}`, 'bad');
     return;
   }
-  const title = spots.length === 1 ? spots[0].name.replace(/\.[^.]+$/, '') : 'Photos on a map';
+  const title = spots.length === 1 ? spots[0].name.replace(/\.[^.]+$/, '') : t('Photos on a map');
   const { clip, note } = photoMapClip(title, spots, missing);
   const { newBlankDrawing, placeClip } = await import('../../workspaces/draw');
   await newBlankDrawing();
-  await placeClip(clip, `${note}${overNote} No background map: that would need the internet.`);
+  await placeClip(clip, `${note}${overNote} ${t('No background map: that would need the internet.')}`);
 }

@@ -1,6 +1,7 @@
 import type { ToolContext } from '../types';
 import type { Field } from '../../app/form';
 import { requireDoc } from '../organize/_shared';
+import { t, tn } from '../../i18n/i18n';
 
 /** Fill in a PDF form: every field in one list, typed answers written into the form (it stays fillable). Form
  *  Studio's rules apply: worked-out fields are calculated, fields shown only in some cases are left out until they
@@ -15,7 +16,7 @@ export async function run(ctx: ToolContext) {
   if (!fields.length) {
     // a form of only signature fields is not empty: those are signed, not typed into
     const sigs = await signatureFields(bytes);
-    ctx.toast(sigs ? `This PDF has only ${sigs === 1 ? 'a signature field' : `${sigs} signature fields`}, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.` : 'This PDF has no fields to fill in. Form Studio, or Make a fillable form, adds them.', 'bad');
+    ctx.toast(sigs ? (sigs === 1 ? t('This PDF has only a signature field, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.') : t('This PDF has only {n} signature fields, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.', { n: sigs })) : t('This PDF has no fields to fill in. Form Studio, or Make a fillable form, adds them.'), 'bad');
     return;
   }
   // the PDF's own Required flag counts like a Form Studio rule
@@ -39,7 +40,7 @@ export async function run(ctx: ToolContext) {
           /* several items chosen in a list (one per line): offered as they are, so pressing Fill in keeps them */
           ...(answers[f.name] && !f.options.includes(answers[f.name]) ? [[answers[f.name], answers[f.name].split('\n').join(', ')] as [string, string]] : [])] };
     });
-    if (calcd.length) ui.push({ k: 'note', text: `Worked out for you: ${calcd.map(f => `${f.name} = ${worked[f.name] || '0'}`).join(' · ')}. Press Fill in to see them with your answers.` });
+    if (calcd.length) ui.push({ k: 'note', text: t('Worked out for you: {values}. Press Fill in to see them with your answers.', { values: calcd.map(f => `${f.name} = ${worked[f.name] || '0'}`).join(' · ') }) });
     const v = await ctx.form('Fill in the form', ui, 'Fill in', 'Answers go into the form itself, so it stays fillable. Fields marked * need an answer.');
     if (!v) return;
     shown.forEach((f, i) => { const a = v[`f${i}`]; answers[f.name] = f.kind === 'check' ? (a ? 'yes' : '') : String(a ?? ''); });
@@ -49,7 +50,7 @@ export async function run(ctx: ToolContext) {
     const problems = nowShown.map(f => [f.name, M.check(rules[f.name], answers[f.name] ?? '')] as const).filter(([, p]) => p);
     const newly = nowShown.filter(f => !shown.includes(f));
     if (problems.length || newly.length) {
-      ctx.toast(problems.length ? `Check these answers: ${problems.slice(0, 4).map(([n, p]) => `${n}: ${p}`).join(' · ')}` : `${newly.length} more field${newly.length === 1 ? '' : 's'} now apply.`, problems.length ? 'bad' : 'ok');
+      ctx.toast(problems.length ? t('Check these answers: {list}', { list: problems.slice(0, 4).map(([n, p]) => `${n}: ${p}`).join(' · ') }) : tn(newly.length, '{n} more field now apply.', '{n} more fields now apply.'), problems.length ? 'bad' : 'ok');
       continue;
     }
     answers = after.values;
@@ -59,10 +60,11 @@ export async function run(ctx: ToolContext) {
     // tried first: when no answer changes, the file is left as it was (no unsaved change, no empty Undo step)
     const cur = ctx.controller.current(id).bytes, first = await fillForm(cur, answers, Object.keys(formulas));
     let n = first.changed, skipped: string[] = first.skipped;
-    if (n) await ctx.controller.apply(id, { kind: 'fill-form', label: 'Filled in the form', run: async b => { if (b === cur) return first.bytes; const r = await fillForm(b, answers, Object.keys(formulas)); n = r.changed; skipped = r.skipped; return r.bytes; } });
-    const left = skipped.length ? ` Not filled, the field could not take the answer: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.` : '';
-    ctx.toast((n ? `Filled in ${n} field${n === 1 ? '' : 's'}. Undo takes the answers back out.` : 'Nothing changed: the answers were already there.') + left, skipped.length ? 'bad' : undefined);
+    if (n) await ctx.controller.apply(id, { kind: 'fill-form', label: t('Filled in the form'), run: async b => { if (b === cur) return first.bytes; const r = await fillForm(b, answers, Object.keys(formulas)); n = r.changed; skipped = r.skipped; return r.bytes; } });
+    const names = skipped.slice(0, 5).join(', ');
+    const left = skipped.length ? ` ${skipped.length > 5 ? t('Not filled, the field could not take the answer: {names} and {more} more.', { names, more: skipped.length - 5 }) : t('Not filled, the field could not take the answer: {names}.', { names })}` : '';
+    ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + left, skipped.length ? 'bad' : undefined);
     return;
   }
-  ctx.toast('Stopped asking: the answers keep changing which fields apply.', 'bad');
+  ctx.toast(t('Stopped asking: the answers keep changing which fields apply.'), 'bad');
 }

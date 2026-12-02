@@ -1,19 +1,29 @@
 // The languages OCR reads: the 20 most spoken in the world that the reader has a model for (Chinese in both its
 // scripts), shipped with PDFBrick so reading works offline. Nigerian Pidgin and Hausa are written in Latin letters,
 // which the English model reads; there is no model of their own.
+import { t } from '../../i18n/i18n';
+/** A language and its name, which is read when shown (so it is in the chosen language), as the toolbox's names are. */
+const L = (code: string, name: () => string): [code: string, name: string] => {
+  const e: [string, string] = [code, ''];
+  Object.defineProperty(e, 1, { get: name, enumerable: true });
+  return e;
+};
 export const OCR_LANGS: [code: string, name: string][] = [
-  ['eng', 'English'], ['chi_sim', 'Chinese (Simplified)'], ['chi_tra', 'Chinese (Traditional)'], ['hin', 'Hindi'],
-  ['spa', 'Spanish'], ['ara', 'Arabic'], ['fra', 'French'], ['ben', 'Bengali'], ['por', 'Portuguese'], ['rus', 'Russian'],
-  ['urd', 'Urdu'], ['ind', 'Indonesian'], ['deu', 'German'], ['jpn', 'Japanese'], ['mar', 'Marathi'], ['tel', 'Telugu'],
-  ['tur', 'Turkish'], ['tam', 'Tamil'], ['vie', 'Vietnamese'], ['kor', 'Korean'], ['ita', 'Italian'],
+  L('eng', () => t('English')), L('chi_sim', () => t('Chinese (Simplified)')), L('chi_tra', () => t('Chinese (Traditional)')), L('hin', () => t('Hindi')),
+  L('spa', () => t('Spanish')), L('ara', () => t('Arabic')), L('fra', () => t('French')), L('ben', () => t('Bengali')), L('por', () => t('Portuguese')), L('rus', () => t('Russian')),
+  L('urd', () => t('Urdu')), L('ind', () => t('Indonesian')), L('deu', () => t('German')), L('jpn', () => t('Japanese')), L('mar', () => t('Marathi')), L('tel', () => t('Telugu')),
+  L('tur', () => t('Turkish')), L('tam', () => t('Tamil')), L('vie', () => t('Vietnamese')), L('kor', () => t('Korean')), L('ita', () => t('Italian')),
 ];
-export const langName = (code: string) => code.split('+').map(c => OCR_LANGS.find(l => l[0] === c)?.[1] ?? c).join(' and ');
+export const langName = (code: string) => {
+  const [a, b] = code.split('+').map(c => OCR_LANGS.find(l => l[0] === c)?.[1] ?? c);
+  return b === undefined ? a : t('{a} and {b}', { a, b });
+};
 /** Form fields: the language, and a second one for pages that mix two (English beside Bengali, say). */
 export const langFields = (value = 'eng') => {
   const [a, b = ''] = value.split('+');
   return [
     { k: 'select' as const, id: 'lang', label: 'Language of the text', value: a, options: OCR_LANGS },
-    { k: 'select' as const, id: 'lang2', label: 'Also reads', value: b, options: [['', 'Nothing else'] as [string, string], ...OCR_LANGS] },
+    { k: 'select' as const, id: 'lang2', label: 'Also reads', value: b, options: [['', t('Nothing else')] as [string, string], ...OCR_LANGS] },
   ];
 };
 /** The language setting from the two fields ("eng", or "ben+eng"). */

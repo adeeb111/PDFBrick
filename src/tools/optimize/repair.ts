@@ -2,6 +2,7 @@ import { ask } from '../../app/form';
 import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { whyNotOpened } from '../organize/_shared';
+import { t } from '../../i18n/i18n';
 
 /** PDFium reads damaged files leniently and writes a clean copy with a rebuilt cross-reference table. */
 export async function run(ctx: ToolContext) {
@@ -20,11 +21,11 @@ export async function run(ctx: ToolContext) {
       catch {
         // the page renderer fixed it, but the editor still cannot read it: the fixed copy is still worth having
         ctx.download(name, fixed);
-        ctx.toast(`${f.name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.`);
+        ctx.toast(t('{name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.', { name: f.name }));
         continue;
       }
       await ctx.openAsNew(name, await check.save());
-      ctx.toast(`${f.name}: repaired copy opened as a new tab (${check.getPageCount()} pages).`);
-    } catch (e) { ctx.toast(`${f.name} could not be repaired: ${whyNotOpened(e).why}.`, 'bad'); }
+      ctx.toast(t('{name}: repaired copy opened as a new tab ({n} pages).', { name: f.name, n: check.getPageCount() }));
+    } catch (e) { ctx.toast(t('{name} could not be repaired: {why}.', { name: f.name, why: whyNotOpened(e).why }), 'bad'); }
   }
 }

@@ -1,6 +1,7 @@
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFRef, PDFArray, decodePDFRawStream } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
+import { t, tn } from '../../i18n/i18n';
 
 /** 100 megapixels: far beyond any real picture in a PDF. */
 const MAX_PIXELS = 100_000_000;
@@ -48,8 +49,8 @@ export async function run(ctx: ToolContext) {
       files.push({ name: `${name}.png`, bytes: new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()) });
     } catch { skipped++; }
   }
-  const small = tiny ? ` ${tiny} very small picture${tiny === 1 ? '' : 's'} (under 64 × 64 pixels, such as icons) ${tiny === 1 ? 'was' : 'were'} left out.` : '';
-  if (!files.length) { ctx.toast(skipped ? `Found ${skipped} picture${skipped === 1 ? '' : 's'} in formats PDFBrick can't export yet. PDF to images saves whole pages instead.${small}` : tiny ? `Only very small pictures here: ${tiny} under 64 × 64 pixels (such as icons), which are not saved.` : 'No pictures in this file.'); return; }
+  const small = tiny ? ` ${tn(tiny, '{n} very small picture (under 64 × 64 pixels, such as icons) was left out.', '{n} very small pictures (under 64 × 64 pixels, such as icons) were left out.')}` : '';
+  if (!files.length) { ctx.toast(skipped ? `${tn(skipped, "Found {n} picture in formats PDFBrick can't export yet. PDF to images saves whole pages instead.", "Found {n} pictures in formats PDFBrick can't export yet. PDF to images saves whole pages instead.")}${small}` : tiny ? t('Only very small pictures here: {n} under 64 × 64 pixels (such as icons), which are not saved.', { n: tiny }) : t('No pictures in this file.')); return; }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-images.zip`);
-  ctx.toast(`Saved ${files.length} picture${files.length === 1 ? '' : 's'}${skipped ? `; ${skipped} in unusual formats were skipped` : ''}.${small}`);
+  ctx.toast(`${skipped ? tn(files.length, 'Saved {n} picture; {skipped} in unusual formats were skipped.', 'Saved {n} pictures; {skipped} in unusual formats were skipped.', { skipped }) : tn(files.length, 'Saved {n} picture.', 'Saved {n} pictures.')}${small}`);
 }
