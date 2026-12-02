@@ -24,6 +24,7 @@ export const wantsMobile = () => !('__TAURI_INTERNALS__' in window) && matchMedi
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
   back: svg('<path d="m15 18-6-6 6-6"/>'),
+  next: '<svg class="ico mb-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   more: svg('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
   open: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14l3-3 3 3"/>'),
   sign: svg('<path d="M3 18c3-1 4-6 6-6s0 5 2 5 3-3 4-3 1 2 2 2"/><path d="m14 4 5 5-6 6h-5v-5z"/>'),
@@ -111,16 +112,17 @@ function goHome() {
 function showHome() {
   shownRev = '';
   const docs = controller.list();
-  const tile = (id: string) => { const t = toolById(id); return t ? `<a class="mb-tool press" href="#tool=${t.id}"><span class="mb-ti">${toolIcon(t.icon)}</span><span>${esc(short(t.label))}</span></a>` : ''; };
+  // the tools as a grouped list: a neutral icon, the name, a chevron (brick stays for the one main action)
+  const tile = (id: string) => { const t = toolById(id); return t ? `<a class="mb-tool" href="#tool=${t.id}"><span class="mb-ti">${toolIcon(t.icon)}</span><span class="mb-tn">${esc(t.label)}</span>${I.next}</a>` : ''; };
   const rec = state.recoveryOffer;
-  const html = `<header class="mb-top"><span class="mb-brand">${icons.logo}<b>PDFBrick</b></span><span><button class="mb-icon mb-theme press" data-m="theme" aria-label="Light or dark">${THEME_ICON}</button><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></span></header>
+  const html = `<header class="mb-top"><span></span><span><button class="mb-icon mb-theme press" data-m="theme" aria-label="Light or dark">${THEME_ICON}</button><button class="mb-icon press" data-m="menu" aria-label="More">${I.more}</button></span></header>
     <main class="mb-home">
-      <button class="mb-open press" data-m="open">${I.open}<span><b>Open a PDF</b><small>It stays on this phone</small></span></button>
+      <h1 class="mb-title">${icons.logo}PDFBrick</h1>
+      <button class="mb-open press" data-m="open">${I.open}<span><b>Open a PDF</b><small>Stays on this phone</small></span>${I.next}</button>
       ${rec.length ? `<div class="mb-rec" role="alert"><p><b>Not saved last time</b>${rec.map(r => `<small>${esc(r.name)}, ${esc(new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">Discard</button><button class="primary press" data-m="restore">Restore</button></div></div>` : ''}
       ${docs.length ? `<h2>Open now</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? MAKE[1][2] : isWritten(d.id) || madeIn.has(d.id) ? MAKE[2][2] : I.doc}<span><b>${esc(d.name)}</b><small>${d.revisions[d.cursor].pageCount} page${d.revisions[d.cursor].pageCount === 1 ? '' : 's'}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="Close ${esc(d.name)}">${I.close}</button></div>`).join('')}</div>` : ''}
       <h2>Make</h2><div class="mb-make">${MAKE.map(([id, l, ic]) => `<button class="mb-mk press" data-make="${id}">${ic}<span>${l}</span></button>`).join('')}</div>
-      <h2>Tools</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}</div>
-      <a class="mb-all" href="../#tools">All tools</a>
+      <h2>Tools</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"><span class="mb-ti">${I.tools}</span><span class="mb-tn">All tools</span>${I.next}</a></div>
     </main>`;
   /* drawn again only when something on it changed (a document opened, a Write file recognised, a copy to restore) */
   if (root.dataset.screen === 'home' && html === lastHome) return;
@@ -130,8 +132,6 @@ function showHome() {
 /** A document made in Write (a flowing page), which opens in Write again rather than as a PDF. */
 const isWritten = (id: string) => { try { return !!flowFrame(drawings.page(id, 0)); } catch { return false; } };
 
-/** Tool names made short enough for a phone grid ("Merge PDF" → "Merge"). */
-const short = (l: string) => l.replace(/^(Merge|Split|Compress) PDF$/, '$1').replace(/^Make searchable \(OCR\)$/, 'Make searchable').replace(/^Add /, '').replace(/^(\w)/, c => c.toUpperCase());
 
 function showViewer(id: string) {
   const d = controller.get(id), rev = d.revisions[d.cursor], key = `${id}@${rev.id}`;
@@ -188,6 +188,8 @@ const choice = (k: string, ic: string, label: string, hint = '') => `<button cla
 
 async function onClick(e: MouseEvent) {
   const t = e.target as Element;
+  // what opens from here returns here, not to the website this tab may have started on
+  if (t.closest('[data-make], [data-doc], .mb-tool')) try { sessionStorage.removeItem('pdfbrick.fromsite'); } catch { /* not fatal */ }
   const shut = t.closest<HTMLElement>('[data-close]')?.dataset.close;
   if (shut) { await (await import('../app/actions')).closeDoc(shut); madeIn.delete(shut); state.atStart = true; sync(); return; }
   const doc = t.closest<HTMLElement>('[data-doc]')?.dataset.doc;

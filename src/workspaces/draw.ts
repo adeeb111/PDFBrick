@@ -145,15 +145,7 @@ export function mountDraw(el: HTMLElement) {
     if (p === 'save-png') void exportAs('png');
     if (p === 'save-svg') void exportAs('svg');
     if (p === 'add-pdf') void import('../app/actions').then(async m => { await m.openFiles(); state.workspace = 'draw'; refresh('chrome', 'workspace', 'status'); });
-    if (p === 'back') {
-      document.body.classList.remove('ph-format', 'ph-chrome');
-      /* came from the website's Draw card: back is the website; otherwise PDFBrick's own start screen */
-      let site = false; try { site = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
-      /* the phone screens have their own home, which shows at once */
-      if (document.body.classList.contains('mobile')) { document.dispatchEvent(new Event('pdfbrick:home')); return; }
-      if (site) location.href = new URL('../', location.href).href;
-      else document.querySelector<HTMLElement>('.hometab')?.click();
-    }
+    if (p === 'back') void import('../ui/phonetop').then(m => m.goBackOut());
   }, true);
   root.querySelector('.pt-name')!.textContent = controller.list().find(d => d.id === docId())?.name ?? 'Drawing';
   root.querySelector('.toolbar')!.addEventListener('click', e => {

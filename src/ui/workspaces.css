@@ -1550,18 +1550,18 @@ body.solo > .app, body.solo .welcome { display: none !important; }
 .solopage.over .sp-main { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 16px; }
 .sp-top { display: flex; align-items: center; justify-content: space-between; max-width: 960px; margin: 0 auto; padding: 14px 20px; }
 .sp-mark { display: inline-flex; align-items: center; gap: 10px; color: inherit; font-weight: 700; font-size: 18px; text-decoration: none; }
-.sp-all { color: inherit; font-weight: 600; text-decoration: none; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; }
+.sp-all { color: inherit; font-weight: 600; text-decoration: none; padding: 9px 16px; border: 0; border-radius: 999px; background: var(--surface); }
 .sp-tr { display: flex; align-items: center; gap: 6px; }
-.sp-theme { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line-strong); border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+.sp-theme { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--surface); color: inherit; cursor: pointer; }
 .sp-theme svg, .mb-theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .sp-main { max-width: 640px; margin: 6vh auto 40px; padding: 0 20px; text-align: center; }
-.sp-ic { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: var(--accent-tint); color: var(--accent-text); }
+.sp-ic { display: inline-grid; place-items: center; width: 72px; height: 72px; border-radius: 20px; background: var(--accent-tint); color: var(--accent-text); }
 .sp-ic svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sp-ok { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
-.solopage h1 { font-size: clamp(1.9rem, 6vw, 2.6rem); line-height: 1.1; margin: 16px 0 10px; font-weight: 800; }
+.solopage h1 { font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.08; margin: 18px 0 10px; font-weight: 700; letter-spacing: -0.03em; }
 .sp-lede { font-size: 1.1rem; color: var(--muted); margin: 0 0 28px; line-height: 1.5; }
 .sp-was { color: var(--muted); }
-.sp-big { display: block; width: 100%; max-width: 440px; margin: 0 auto; padding: 20px 24px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 1.3rem; font-weight: 700; text-decoration: none; cursor: pointer; transition: background-color 120ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.sp-big { display: block; width: 100%; max-width: 440px; margin: 0 auto; padding: 17px 24px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 1.3rem; font-weight: 700; text-decoration: none; cursor: pointer; transition: background-color 120ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
 @media (hover: hover) and (pointer: fine) { .sp-big:hover { background: var(--accent-hover); } }
 .sp-big:active { transform: scale(0.98); }
 .sp-drop { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); margin: 14px 0 0; }
@@ -1571,7 +1571,7 @@ body.solo > .app, body.solo .welcome { display: none !important; }
 .sp-bars i { display: block; height: 8px; border-radius: 4px; background: var(--track); }
 .sp-bars i.now { background: var(--good); }
 .sp-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 20px 0 0; }
-.sp-btn { padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.sp-btn { padding: 11px 18px; border: 0; background: var(--surface); border-radius: 12px; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .sp-safe { margin: 36px 0 6px; font-size: 0.95rem; }
 .sp-safe svg { vertical-align: -3px; color: var(--accent-text); }
 body.solo .resultcard { display: none; }
