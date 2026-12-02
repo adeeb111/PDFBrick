@@ -101,6 +101,13 @@ pub fn read_file(path: String) -> Result<Response, String> {
     std::fs::read(&path).map(Response::new).map_err(|e| format!("The file could not be read: {e}"))
 }
 
+/// A file's real full path (links, `..` and a mapped drive worked out to the network path), so the page knows two
+/// spellings of one file as one and never opens it in two tabs (each would save over the other's work).
+#[tauri::command]
+pub fn file_key(path: String) -> Option<String> {
+    std::fs::canonicalize(&path).ok().map(|c| c.to_string_lossy().into_owned())
+}
+
 #[cfg(windows)]
 mod menu {
     use super::{COMBINES, CONVERTS, OPENS};
@@ -280,12 +287,18 @@ pub(crate) fn body_bytes(request: &Request<'_>) -> Result<Vec<u8>, String> {
 
 pub(crate) fn pdf_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     let bytes = body_bytes(request)?;
-    // a PDF starts %PDF- and ends with %%EOF (allowing trailing whitespace); anything else is never written
-    let tail = &bytes[bytes.len().saturating_sub(1024)..];
-    if !bytes.starts_with(b"%PDF-") || !tail.windows(5).any(|w| w == b"%%EOF") {
+    if !complete_pdf(&bytes) {
         return Err("What would be written is not a complete PDF, so nothing was saved.".into());
     }
     Ok(bytes)
+}
+
+/// A PDF starts %PDF- and ends with %%EOF; anything else is never written. Padding after the %%EOF (spaces, line ends
+/// or zeros, as some programs and scanners leave) is allowed: the file opened with it, so it saves with it.
+fn complete_pdf(bytes: &[u8]) -> bool {
+    let end = bytes.iter().rposition(|&b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'\0' | 0x0c)).map_or(0, |i| i + 1);
+    let tail = &bytes[end.saturating_sub(1024)..end];
+    bytes.starts_with(b"%PDF-") && tail.windows(5).any(|w| w == b"%%EOF")
 }
 
 fn header_path(request: &Request<'_>) -> Result<PathBuf, String> {
@@ -316,20 +329,28 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let dir = target.parent().ok_or("The folder was not found.")?;
     let name = target.file_name().ok_or("No file name.")?.to_string_lossy().to_string();
-    // a name no other save uses, created only if it does not exist yet (never an existing file)
+    // a name no other save uses, created only if it does not exist yet (never an existing file). It starts with at most
+    // 40 characters of the file's name, so a file whose name is near the 255-character limit can still be saved
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let temp = dir.join(format!(".{name}.{}-{nanos:x}-{}.pdfbrick-saving", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let short: String = name.chars().take(40).collect();
+    let temp = dir.join(format!(".{short}.{:x}-{nanos:x}-{}.pdfbrick-saving", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let mut created = false;
     let result = (|| -> Result<(), String> {
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| format!("The folder could not be written to: {e}"))?;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                "You can't save in this folder (no permission). Use Save as to put it somewhere else.".to_string()
+            } else {
+                format!("The folder could not be written to: {e}")
+            }
+        })?;
         created = true;
         f.write_all(bytes).map_err(|e| format!("Writing failed (is the disk full?): {e}"))?;
         f.sync_all().map_err(|e| format!("Writing failed: {e}"))?;
         drop(f);
         let back = std::fs::read(&temp).map_err(|e| format!("The saved copy could not be read back: {e}"))?;
         if back != bytes {
-            return Err("The saved copy did not read back the same, so the original was kept.".into());
+            return Err("The saved copy did not read back the same, so the file was not replaced.".into());
         }
         // replaces the original in one step (on Windows, MoveFileEx with replace)
         std::fs::rename(&temp, target).map_err(|e| {
@@ -350,6 +371,10 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
 #[tauri::command]
 pub fn save_to(request: Request<'_>) -> Result<(), String> {
     let path = header_path(&request)?;
+    // moved, renamed or deleted since it was opened: the page offers Save as ("MISSING:" marks this)
+    if !path.exists() {
+        return Err("MISSING: The file is no longer where it was opened from.".into());
+    }
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
     if ext_of(&target.to_string_lossy()) != "pdf" {
         return Err("Only PDF files are saved in place.".into());
@@ -367,22 +392,38 @@ pub fn save_to(request: Request<'_>) -> Result<(), String> {
 }
 
 /// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
+/// The dialog opens in the folder the page suggests (x-dir: where a restored crash copy came from). With x-kind
+/// "brick" it saves a project file (a zip) instead of a PDF.
 #[tauri::command]
 pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let bytes = pdf_body(&request)?;
-    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.unwrap_or_else(|| "Document.pdf".into());
-    let Some(chosen) = app.dialog().file().set_file_name(&name).add_filter("PDF", &["pdf"]).blocking_save_file() else { return Ok(None) };
+    let brick = request.headers().get("x-kind").is_some_and(|v| v == "brick");
+    let (ext, label) = if brick { ("brick", "PDFBrick project") } else { ("pdf", "PDF") };
+    let bytes = if brick { zip_body(&request)? } else { pdf_body(&request)? };
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{ext}"));
+    let dir = request.headers().get("x-dir").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
+    let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext]);
+    if let Some(d) = dir { dialog = dialog.set_directory(d); }
+    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let mut path = chosen.into_path().map_err(|e| e.to_string())?;
-    if ext_of(&path.to_string_lossy()) != "pdf" {
-        path.set_extension("pdf");
+    if ext_of(&path.to_string_lossy()) != ext {
+        path.set_extension(ext);
     }
     {
         let _lock = SaveLock::take(&path)?;
         write_atomic(&path, &bytes)?;
     }
-    allow_save(&path);
+    if !brick { allow_save(&path); }
     Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// A project file: a zip, so it starts with a zip's local header.
+fn zip_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let bytes = body_bytes(request)?;
+    if !bytes.starts_with(b"PK\x03\x04") {
+        return Err("What would be written is not a project file, so nothing was saved.".into());
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -393,6 +434,31 @@ mod save_tests {
     fn decodes_percent_paths() {
         assert_eq!(percent_decode("C%3A%5CUsers%5Cme%5CR%C3%A9sum%C3%A9.pdf").unwrap(), "C:\\Users\\me\\Résumé.pdf");
         assert!(percent_decode("%ZZ").is_err());
+    }
+
+    #[test]
+    fn complete_pdfs_may_have_padding_after_the_end() {
+        assert!(complete_pdf(b"%PDF-1.7 body %%EOF"));
+        assert!(complete_pdf(b"%PDF-1.7 body %%EOF\r\n"));
+        let mut padded = b"%PDF-1.7 body %%EOF\n".to_vec();
+        padded.extend(std::iter::repeat(0u8).take(4096));
+        assert!(complete_pdf(&padded));
+        assert!(!complete_pdf(b"%PDF-1.7 cut off in the mid"));
+        let mut junk = b"%PDF-1.7 body %%EOF".to_vec();
+        junk.extend(std::iter::repeat(b'x').take(2048));
+        assert!(!complete_pdf(&junk));
+        assert!(!complete_pdf(b""));
+    }
+
+    #[test]
+    fn saves_a_file_whose_name_is_near_the_limit() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-long-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join(format!("{}.pdf", "L".repeat(240)));
+        std::fs::write(&target, b"%PDF-1.7 old %%EOF").unwrap();
+        write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 new %%EOF");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

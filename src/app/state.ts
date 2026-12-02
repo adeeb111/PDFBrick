@@ -20,7 +20,7 @@ export interface AppState {
   favourites: string[];
   recentTools: string[];
   prefs: Prefs;
-  recoveryOffer: { key: string; name: string; at: number }[];
+  recoveryOffer: { key: string; name: string; at: number; size?: number; path?: string }[];
 }
 
 export const controller = new DocumentController();
@@ -55,3 +55,7 @@ export function refresh(...parts: Part[]) {
   parts.forEach(p => queued!.add(p));
 }
 export const onRefresh = (fn: (parts: Set<Part>) => void) => listeners.add(fn);
+
+/** Work kept outside the open PDFs (a project's workbooks, an open sheet window): each part of the app that holds some
+ *  adds a function naming what is unsaved, so closing or leaving PDFBrick asks about it too. */
+export const unsavedElsewhere = new Set<() => string[]>();

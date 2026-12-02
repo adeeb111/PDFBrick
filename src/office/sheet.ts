@@ -4,6 +4,7 @@ import { ask, askText } from '../app/form';
 import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
+import { unsavedElsewhere } from '../app/state';
 import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
 import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, moveRefs, decimalCommas, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
@@ -17,6 +18,11 @@ const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
 let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
+/** The open sheet windows, each with whether it has changes not saved or kept: closing PDFBrick asks about them. */
+const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean }>();
+/** Names of the sheet windows open now with unsaved changes. */
+export const unsavedSheets = () => [...openWindows].filter(w => w.el.isConnected && w.dirty()).map(w => w.name());
+unsavedElsewhere.add(unsavedSheets);
 
 /** False when the file could not be read (said so already). */
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean } = {}): boolean {
@@ -66,6 +72,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const colX = (c: number) => { if (colXs.length > c && c >= 0) return colXs[c]; let x = 0; for (let i = 0; i < c; i++) x += width(i); return x; };
 
   const el = document.createElement('div');
+  for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
+  openWindows.add({ el, name: () => name, dirty: () => dirty });
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Spreadsheet');
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   el.innerHTML = `<header class="sbar">

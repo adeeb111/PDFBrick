@@ -20,7 +20,8 @@ const cliJob = (window as unknown as { __PDFBRICK_CLI__?: import('./app/cli').Cl
 // a job that fails before it can answer (its code did not load, or it threw) still ends the run with exit code 2 and
 // the reason, instead of waiting for --timeout
 if (cliJob) {
-  wireController();
+  // no crash copies: nothing is offered back after a run, and the documents (maybe unlocked) would stay on disk
+  wireController(false);
   void import('./app/cli').then(m => m.runCli(cliJob)).catch(async (e: unknown) => {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('cli_done', { code: 2, out: '', err: `PDFBrick could not run this: ${e instanceof Error ? e.message : String(e)}
