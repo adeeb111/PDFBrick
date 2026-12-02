@@ -290,7 +290,8 @@ function renderChrome(app: HTMLElement) {
       <button class="iconbtn" data-close-doc="${d.id}" aria-label="Close ${esc(d.name)}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));
   const rm = app.querySelector<HTMLButtonElement>('[data-act="readmode"]');
-  if (rm) rm.hidden = !state.activeDoc || state.workspace === 'home'; /* Home has Read in its own toolbar */
+  /* on every tab while a PDF is open, File too: File's own Read is in its tool row, which folding hides */
+  if (rm) rm.hidden = !state.activeDoc;
   const slot = $('.banner-slot', app)!;
   slot.innerHTML = state.recoveryOffer.length
     ? `<div class="banner" role="alert">PDFBrick closed before ${state.recoveryOffer.map(r => `${esc(r.name)} (${new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join(', ')} ${state.recoveryOffer.length === 1 ? 'was' : 'were'} saved.
