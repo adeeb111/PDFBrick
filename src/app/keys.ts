@@ -3,11 +3,12 @@
 // letter on every button in view, like Office; pressing that letter clicks it. Nothing animates.
 
 const AREAS = ['.titlebar', '.ribbon', '.ws', '.terminal', '.status'];
+// the tab that holds the document is labelled File, so it takes F, as in Office; search takes Q (Office's "Tell me")
 const FIXED: Record<string, string> = {
-  '[data-ws="home"]': 'H', '[data-ws="edit"]': 'E', '[data-ws="draw"]': 'D', '[data-ws="tools"]': 'T', '[data-ws="inspect"]': 'I',
-  '[data-act="newmenu"]': 'N', '#q': 'F', '[data-act="terminal"]': 'M', '[data-act="folders"]': 'O', '[data-act="daynight"]': 'L', '[data-act="settings"]': 'G',
+  '[data-ws="home"]': 'F', '[data-ws="edit"]': 'E', '[data-ws="draw"]': 'D', '[data-ws="tools"]': 'T', '[data-ws="inspect"]': 'I',
+  '[data-act="newmenu"]': 'N', '#q': 'Q', '[data-act="terminal"]': 'M', '[data-act="folders"]': 'O', '[data-act="daynight"]': 'L', '[data-act="settings"]': 'G',
 };
-const POOL = '123456789ABCJKPQRSUVWXYZ0'.split('');
+const POOL = '123456789ABCHJKPRSUVWXYZ0'.split('');
 
 const visible = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && !(el as HTMLButtonElement).disabled; };
 

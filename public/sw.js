@@ -11,15 +11,19 @@ const VERSION = 'pdfbrick-app-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './favicon.svg'];
 let CACHE = VERSION;
 
+// The build's own list. Without it the worker does not install: a cache holding only the page would leave every tool
+// broken offline, so the previous build's worker and cache stay until the list can be read.
 async function listed() {
-  try { const r = await fetch('./offline-files.json', { cache: 'no-store' }); if (r.ok) return await r.json(); } catch { /* offline or not built */ }
-  return { version: '', files: [] };
+  const r = await fetch('./offline-files.json', { cache: 'no-store' });
+  const list = r.ok ? await r.json() : null;
+  if (!list?.version || !Array.isArray(list.files)) throw new Error('offline-files.json could not be read');
+  return list;
 }
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const list = await listed();
-    CACHE = `${VERSION} ${list.version}`.trim();
+    CACHE = `${VERSION} ${list.version}`;
     const c = await caches.open(CACHE);
     await Promise.allSettled([...SHELL, ...list.files.map(f => `./${f}`)].map(async u => { const r = await fetch(u, { cache: 'reload' }); if (r.ok) await c.put(u, r); }));
     await self.skipWaiting();
@@ -28,11 +32,13 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    const keys = await caches.keys(), mine = keys.filter(k => k.startsWith(VERSION)).sort();
-    // the newest cache of this kind is kept; older builds' caches go
-    const keep = mine.at(-1);
-    await Promise.all(keys.filter(k => k !== keep).map(k => caches.delete(k)));
-    if (keep) CACHE = keep;
+    // The cache this worker filled is kept and the app's older ones go. Names are not ordered by age, so the kept one
+    // is this build's own: from install, or read again from the list if the browser restarted the worker in between.
+    // Other caches on the site (the landing page's) are not the app's to remove.
+    if (CACHE === VERSION) CACHE = await listed().then(l => `${VERSION} ${l.version}`, () => VERSION);
+    // (if even that fails, nothing is removed: which cache is this build's is not known)
+    const keys = await caches.keys();
+    if (CACHE !== VERSION) await Promise.all(keys.filter(k => k.startsWith(VERSION) && k !== CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });

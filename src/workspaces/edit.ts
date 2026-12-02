@@ -14,6 +14,7 @@ import { defaultFamily, cssStack, installFontFaces, type FontFamily } from '../t
 import * as W from '../text/word';
 import { replaceInPage, literal } from '../text/replace';
 import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
+import { phoneTop, wirePhoneTop } from '../ui/phonetop';
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
@@ -44,7 +45,7 @@ export function mountEdit(el: HTMLElement) {
   }
   void defaultFamily().then(f => { baseFamily = f; });
   try { recentFonts = JSON.parse(localStorage.getItem('pdfbrick.recentFonts') || '[]'); } catch { recentFonts = []; }
-  el.innerHTML = `
+  el.innerHTML = `${phoneTop([['pdf', 'pdf', 'Save as PDF', 'Stays editable in PDFBrick'], ['word', 'doc', 'Save as Word', '.docx'], ['ppt', 'slides', 'Save as PowerPoint', '.pptx']])}
     <div class="wribbon" role="toolbar" aria-label="Formatting">
       <div class="rgroup" data-g="font">
         <div class="rrow">
@@ -162,7 +163,13 @@ export function mountEdit(el: HTMLElement) {
     <div class="pop" hidden></div>`;
   layer = $('.frames', root)!;
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
-  wireRibbon(); wireStage();
+  wireRibbon();
+  wirePhoneTop(root, controller.list().find(d => d.id === docId())?.name ?? 'Document', p => {
+    if (p === 'undo' || p === 'redo') { run(p); return; }
+    const k = p.slice(5);
+    if (k === 'pdf') void import('../app/actions').then(m => m.saveActive());
+    else void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
+  }); wireStage();
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
@@ -177,7 +184,7 @@ export function unmountEdit() {
   unsub?.(); unsub = null;
 }
 
-let baseKey = '';
+let baseKey = '', fitted = '';
 async function loadPage() {
   const id = docId(), rev = controller.current(id), base = await withoutArt(rev.bytes);
   // a PDF with no drawn art is the same file: its own copy in the page renderer is used, not a second one
@@ -187,6 +194,9 @@ async function loadPage() {
   if (docMode()) state.currentPage = 0;
   const pg = l.doc.pages[state.currentPage];
   pageW = pg.size.width; pageH = pg.size.height;
+  // a page wider than the screen (a phone, a tablet held upright) opens at the screen's width; zooming afterwards is kept
+  const room = $('.editstage', root)!.clientWidth - 16;
+  if (fitted !== id) { fitted = id; if (room > 0 && pageW * PT * state.zoom > room) state.zoom = Math.max(0.25, room / (pageW * PT)); }
   const k = PT * state.zoom;
   const box = $('.editpage', root)!;
   box.classList.toggle('docpage', docMode());

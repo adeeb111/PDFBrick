@@ -1,7 +1,8 @@
 // pdfbrick.com itself, kept for reading without internet: the page is fetched fresh when the network is there and
 // comes from this cache when it is not. The app under /app/ has its own worker and is left entirely to it.
-const CACHE = 'pdfbrick-site-v1';
-const FILES = ['./', 'index.html', 'assets/site.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png',
+// the publish stamps the commit into the name, so each version of the site starts a fresh cache and drops the old one
+const CACHE = 'pdfbrick-site-dev';
+const FILES = ['./', 'index.html', 'assets/site.js', 'assets/icon.svg', 'assets/archivo.woff2', 'assets/apple-touch-icon.png', 'assets/icon-512.png',
   'assets/doc.webp', 'assets/sheet.webp', 'assets/story.webp', 'assets/terminal.webp', 'assets/tools.webp'];
 
 self.addEventListener('install', e => {
@@ -14,8 +15,9 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/app/') || url.pathname.startsWith('/app')) return;
+  // offline, only a page falls back to the home page: a picture, font or sitemap that is not kept gets an error, not HTML
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok && r.type === 'basic') { const copy = r.clone(); void caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return r;
-  }).catch(() => caches.match(e.request).then(r => r ?? caches.match('index.html')).then(r => r ?? Response.error())));
+  }).catch(() => caches.match(e.request).then(r => r ?? (e.request.mode === 'navigate' ? caches.match('index.html') : undefined)).then(r => r ?? Response.error())));
 });

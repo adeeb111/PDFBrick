@@ -18,17 +18,19 @@ permissions:
 
 jobs:
   publish:
-    # after a Windows build, only the one for a release (dev and main builds change nothing on the site)
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'release'
-    # one publish at a time, the newest wins; on the job, so the runs that skip (other builds) never cancel a publish
+    # after a Windows build, only one that can have attached an installer: a release, or a rebuild started by hand
+    # with a tag (dev and main builds change nothing on the site)
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'release' || github.event.workflow_run.event == 'workflow_dispatch'
+    # one publish at a time; a publish that has started is never cancelled (a later one waits, and the newest waiting
+    # one replaces any other waiting), so a push cannot stop the publish that moves Download to a new installer
     concurrency:
       group: pages
-      cancel-in-progress: true
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with: { ref: main }
+        with: { ref: main, fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -38,13 +40,38 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          # the newest published release (tester builds are pre-releases) that has PDFBrick-Setup.exe: one whose build is still
-          # running has none yet, and pointing at it showed a 404
-          tag=$(gh api "repos/$REPO/releases" --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe"))][0].tag_name // empty')
-          v=${tag#v}
-          if [ -z "$v" ]; then v=$(node -p "require('./package.json').version"); fi
+          # The newest published release (tester builds are pre-releases) that has PDFBrick-Setup.exe: one whose build
+          # is still running has none yet, and pointing at it showed a 404. Only tags shaped v<version> (the links are
+          # built that way), and none newer than main's own version: a pre-release published from a dev branch before
+          # its merge would otherwise be offered beside an older /app/ and changelog. Every page of releases is read.
+          main_v=$(node -p "require('./package.json').version")
+          tags=""
+          for try in 1 2 3; do
+            if tags=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe")) | .tag_name'); then break; fi
+            tags=""; echo "Reading the releases failed (try $try)"; sleep 10
+          done
+          v=""
+          for t in $(printf '%s\n' "$tags" | grep -E '^v[0-9]+(\.[0-9]+){1,3}$' || true); do
+            c=${t#v}
+            if [ "$(printf '%s\n%s\n' "$c" "$main_v" | sort -V | tail -n1)" = "$main_v" ]; then v=$c; break; fi
+          done
+          # without an answer (the releases could not be read), keep what the site offers now rather than guess a
+          # version that may never have been released
+          if [ -z "$v" ]; then
+            git fetch -q origin gh-pages || true
+            v=$(git show origin/gh-pages:index.html 2>/dev/null | grep -oE 'releases/download/v[0-9]+(\.[0-9]+){1,3}/PDFBrick-Setup\.exe' | head -n1 | sed -E 's#releases/download/v([^/]+)/.*#\1#' || true)
+          fi
+          if [ -z "$v" ]; then echo "No released installer found and none on the site now: Download has nothing to point at"; exit 1; fi
           echo "Download points at $v"
-          sed -i "s/__PDFBRICK_VERSION__/$v/g" site/index.html
+          # the committed page names a real version (so a preview works); every link and version label is rewritten
+          sed -i -E "s#releases/(download|tag)/v[0-9][^/\"]*#releases/\1/v$v#g; s#(data-ver>)[^<]*<#\1$v<#g" site/index.html
+          # and checked: a link or label the rewrite missed would send people to another version
+          if grep -oE 'releases/(download|tag)/v[^/"]*' site/index.html | grep -v "/v$v\$"; then echo "a release link was not rewritten"; exit 1; fi
+          if grep -oE 'data-ver>[^<]*<' site/index.html | grep -v ">$v<\$"; then echo "a version label was not rewritten"; exit 1; fi
+          grep -q "releases/download/v$v/PDFBrick-Setup.exe" site/index.html || { echo "no Download link found"; exit 1; }
+          # each published version of the site gets its own offline cache, so the visitors' copy is replaced
+          sed -i "s/'pdfbrick-site-dev'/'pdfbrick-site-${GITHUB_SHA::7}'/" site/sw.js
+          grep -q "pdfbrick-site-${GITHUB_SHA::7}" site/sw.js || { echo "site/sw.js cache name not stamped"; exit 1; }
       - name: Put the app under site/app (without source maps)
         run: |
           rm -rf site/app

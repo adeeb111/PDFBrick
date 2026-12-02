@@ -23,6 +23,11 @@ export function setPin(path: string, name: string, on: boolean) {
 /** At start: opens the pinned files, then shows the start screen with their tabs beside it. A file that has moved
  *  or gone is said once and unpinned. A file opened from Explorer meanwhile stays the one shown. */
 export async function openPinned() {
+  // started without waiting at launch, so a failure is said here rather than lost
+  try { await openPinnedFiles(); }
+  catch (e) { toast(`The pinned files could not be opened: ${e instanceof Error ? e.message : String(e)}`, 'bad'); }
+}
+async function openPinnedFiles() {
   const list = pins(); if (!list.length) return;
   const { readPaths } = await import('./native');
   const files = await readPaths(list.map(p => p.path));

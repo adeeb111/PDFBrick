@@ -60,6 +60,8 @@ const STEPS: Record<Kind, Step[]> = {
   ],
 };
 
+const hasImage = (b: Uint8Array) => { const t = new TextDecoder('latin1').decode(b); return /\/Subtype\s*\/Image/.test(t); };
+
 async function kindOf(id: string): Promise<Kind> {
   const k = kinds.get(id); if (k) return k;
   const pages = drawings.allPages(id), first = drawings.page(id, 0);
@@ -74,7 +76,9 @@ async function kindOf(id: string): Promise<Kind> {
       const rev = controller.current(id); await renderer.sync(id, rev.id, rev.bytes);
       const look = Math.min(3, rev.pageCount);
       let bare = 0; for (let i = 0; i < look; i++) if ((await renderer.pageText(id, i)).trim().length < 20) bare++;
-      if (look && bare === look) kind = 'scan';
+      // a scan is a picture of a page: no picture at all (a new blank drawing or document) is not a scan. Images are
+      // streams, and a stream's dictionary is never inside a compressed object stream, so this finds every one
+      if (look && bare === look && hasImage(rev.bytes)) kind = 'scan';
     } catch { /* keep pdf */ }
   }
   kinds.set(id, kind);

@@ -1,7 +1,7 @@
 import { state, controller, renderer, refresh, saveUi } from './state';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, download, readFiles, esc } from './dom';
-import { askForm, ask } from './form';
+import { askForm, ask, setFormTool } from './form';
 import { unlockForOpen } from './unlock';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
@@ -308,10 +308,11 @@ export async function runTool(id: string, op?: Operation) {
     state.recentTools = [id, ...state.recentTools.filter(x => x !== id)].slice(0, 5);
     saveUi();
     const mod = await def.load();
+    setFormTool(id);
     await mod.run(context(id));
   } catch (e) {
     toast((e as Error).message, 'bad');
-  }
+  } finally { setFormTool(''); }
 }
 
 /** Schedules a crash copy of a document (set up by wireController). */
