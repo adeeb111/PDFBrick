@@ -65,15 +65,50 @@ export function askNumber(question: string, initial: number, min: number, max: n
 // the same limit everywhere a file comes in (the opener and the PDF engine use 512 MB too)
 const MAX_FILE = 512 * 1024 * 1024;
 
+/** Whether the tap or click that started this is still usable to open the file picker. Browsers open it only straight
+ *  from a tap; Safari on iPhone counts the tap as used up after the app loads code or waits for anything first. */
+function tapStillLive(): boolean {
+  const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+  if (ua) return ua.isActive;
+  /* an older Safari cannot say: on a touch screen, ask for a fresh tap rather than risk a picker that never opens */
+  return !matchMedia('(pointer: coarse)').matches;
+}
+
 export function pickPdfs(multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
+  return pickWith(['application/pdf', ...ALL_EXTS.map(e => `.${e}`), ...BY_CONTENT.map(e => `.${e}`)].join(','), multiple);
+}
+
+/** The browser's file picker for these types (an accept list), opened safely on phones too, with the files read. */
+export async function pickWith(accept: string, multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
+  return readFiles(await chooseFiles(accept, multiple));
+}
+
+/** The chosen files themselves. `capture`: a phone opens its camera ('environment', the back one). */
+export function chooseFiles(accept: string, multiple: boolean, capture?: string): Promise<File[]> {
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = ['application/pdf', ...ALL_EXTS.map(e => `.${e}`), ...BY_CONTENT.map(e => `.${e}`)].join(',');
+    input.accept = accept;
     input.multiple = multiple;
-    input.onchange = async () => resolve(await readFiles([...(input.files ?? [])]));
-    input.oncancel = () => resolve([]);
-    input.click();
+    if (capture) input.setAttribute('capture', capture);
+    // in the page while it waits: Safari on iPhone may never report the chosen file for an input that is not
+    input.hidden = true; input.style.display = 'none';
+    document.body.append(input);
+    let settled = false;
+    const finish = (files: File[]) => { if (settled) return; settled = true; input.remove(); resolve(files); };
+    input.addEventListener('change', () => finish([...(input.files ?? [])]));
+    input.addEventListener('cancel', () => finish([]));
+    if (tapStillLive()) { input.click(); return; }
+    // the tap was used up: a fresh one on this button opens the picker at once
+    const wrap = document.createElement('div');
+    wrap.className = 'dialog-wrap';
+    wrap.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Choose a file"><h2>Choose ${multiple ? 'files' : 'a file'}</h2><div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button type="button" class="primary press" data-go>Choose ${multiple ? 'files' : 'a file'}</button></div></div>`;
+    document.body.append(wrap);
+    const close = () => wrap.remove();
+    wrap.querySelector('[data-go]')!.addEventListener('click', () => { close(); input.click(); });
+    wrap.querySelector('[data-x]')!.addEventListener('click', () => { close(); finish([]); });
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); finish([]); } });
+    (wrap.querySelector('[data-go]') as HTMLElement).focus();
   });
 }
 
