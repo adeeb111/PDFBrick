@@ -1,0 +1,152 @@
+# How to use PDFBrick
+
+*Everything you can do, screen by screen, in short steps. Version 0.8.0.*
+
+## The idea
+
+Open a file, pick what you want done, save. Nothing is uploaded: the work happens on your computer or phone.
+
+You can use PDFBrick two ways:
+
+| | Windows app | PDFBrick Web |
+|---|---|---|
+| Where | Windows 10 or 11, 64-bit | Any current browser, at pdfbrick.com/app |
+| Install | One file, no admin password | Nothing to install |
+| Offline | Always | After the first visit |
+| Only here | Office and web pages to PDF, printing, watched folders, search your folders | Works on phones and Macs |
+
+## First start
+
+1. **Windows**: download `PDFBrick-Setup.exe` and double-click it. It installs for you only. If Windows says the
+   publisher is unknown, choose **More info**, then **Run anyway**.
+2. **Browser**: open pdfbrick.com/app. To keep it like an app, use your browser's **Install** or **Add to Home Screen**.
+3. On the start screen, choose **Open** or drop files on the window. Or pick a tile to start something new.
+
+## Views
+
+A view decides which tiles and tools come first. Change it at any time from the start screen; nothing is removed.
+
+| View | Puts first |
+|---|---|
+| Everyday | PDFs, documents and scans |
+| Office | Write, Sheets and Slides |
+| Network engineer | Draw, Inspect and packet captures |
+| Developer | Code, Markdown and notebooks |
+| Student and research | References, maps and data |
+| Media and design | Story, Draw, 3D and photos |
+| Everything | All tools, formats and icons |
+
+## The window
+
+- **Tabs** along the top: one per open file. Ctrl+Tab moves between them.
+- **Workspaces** for the file shown: Read, Edit, Draw, Tools, Inspect.
+- **Search** box: type what you want ("compress", "sign", a word in your files).
+- **Undo** steps back one change at a time; nothing is lost until you close the file.
+
+## Read
+
+Zoom, turn pages, search, and read with aids (a ruler, focus). Books (EPUB and Kindle) open here too, and the
+**Library** remembers where you stopped. Mark passages to collect them or make study cards.
+
+## Edit
+
+Click text to change it, add text, pictures, links, comments and highlights. Fill forms. Move, rotate and delete
+pages in the thumbnails. Ctrl+H replaces words.
+
+## Draw {#draw}
+
+Diagrams, network maps and sketches, on a blank page or on top of a PDF.
+
+1. Choose a shape or a device icon (P).
+2. Drag to place it; drag from its edge to connect.
+3. Save: the drawing stays editable, or flatten it into the page.
+
+## Tools
+
+79 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.
+
+1. Open the file.
+2. Pick the tool (or type its name in Search).
+3. Check the settings and choose **Run**. The result becomes a new revision; Undo takes it back.
+
+Each tool also has its own page on the website, with what it does and how.
+
+## Inspect
+
+- **PDF Detective**: what is inside besides what you see (scripts, attachments, hidden text, signatures).
+- **Accessibility check**, **fingerprints** (SHA-256, SHA-1, MD5).
+- **Compare**: two files, the difference word by word. F7 jumps to the next change.
+
+## Write, Sheets and Slides {#make}
+
+| | Opens and saves | Good for |
+|---|---|---|
+| Write | Word (.docx) | Letters, reports |
+| Sheets | Excel (.xlsx), CSV | Lists, budgets, formulas, charts |
+| Slides | PowerPoint (.pptx) | Simple decks |
+
+When an Office file holds something these editors do not keep, PDFBrick tells you when it opens and again before you
+save.
+
+## Studios
+
+| Studio | For |
+|---|---|
+| Print Studio | Booklets, posters, labels, photos; checks before printing |
+| Form Studio | Fillable forms with totals and checks |
+| Scan Studio | Scanner, phone or pictures to PDF |
+| Screenshot Studio | Capture, mark up, make a how-to |
+| Workflow Studio | The same steps on many files |
+| Library, Study cards, Collected passages | Reading and study |
+
+## Terminal
+
+Ctrl+` opens a small shell. Every tool is a command, with its settings as flags; pipes and grep work. In Windows,
+`pdfbrick.exe run TOOL in.pdf` runs a tool with no window.
+
+## On a phone
+
+PDFBrick Web has its own phone screens:
+
+- **Home**: open a file or start something new.
+- **Viewer**: Sign, Mark, Pages, Tools and Save along the bottom.
+- **Write, Sheets, Slides and Draw** with phone toolbars.
+- To get the Windows app for your PC, open **More → PDFBrick for PC** and send the link to your computer.
+
+## Languages
+
+English, French, Spanish, Arabic, Bengali and Simplified Chinese. Change it in Settings; Arabic lays everything out
+right to left.
+
+## Shortcuts
+
+| Keys | Does |
+|---|---|
+| Ctrl+O, Ctrl+S, Ctrl+P | Open, save, print |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+F | Find in the open files |
+| Ctrl+Shift+F | Search your folders (Windows app) |
+| Ctrl+` | Terminal |
+| Alt | Show a letter on every button |
+| F11 | Full screen |
+
+The full list is in **Settings → Keyboard shortcuts**.
+
+## Privacy
+
+- Your files never leave your device.
+- No account, no ads, no cookies, no analytics.
+- The Windows app makes no network calls of its own. PDFBrick Web fetches OCR data once per language the first time
+  you read text from a scan.
+
+## Quick answers
+
+**Is it free?** Yes, and open source (Apache-2.0).
+
+**Do I need Microsoft Office?** No. Only Word and web pages *to* PDF use Office or LibreOffice, in the Windows app.
+
+**Mac or Linux?** Use PDFBrick Web; it works offline after the first visit.
+
+**I made a mistake.** Ctrl+Z. Every change can be undone until you close the file.
+
+**The app closed unexpectedly.** Open it again and choose **Restore**.
