@@ -2,7 +2,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
-import { colName, colIndex, parseRef, literal, type NumFmt } from './formula';
+import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, type NumFmt, type RefEnd } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 
 import type { Chart } from './chart';
@@ -78,41 +78,92 @@ export function toDelimited(rows: string[][], sep = ','): string {
 }
 
 // ---------------------------------------------------------------- .xlsx in
+const LAST_ROW = 1_048_575, LAST_COL = 16_383;
+
 /** Moves the relative references in a formula by a number of rows and columns ($-fixed parts stay put), for
- *  shared formulas: Excel writes the formula once and the cells below just say "same as B1". */
+ *  shared formulas and pasting: Excel writes the formula once and the cells below just say "same as B1". Whole
+ *  columns (A:A) move only sideways, whole rows (2:5) only up and down. */
 export function shiftFormula(f: string, dr: number, dc: number): string {
-  return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|''){1,62}'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\w(!])/g, (all, str, sh, cAbs, col, rAbs, row, at, src: string) => {
-    if (str) return str;
-    if (/[\w.]/.test(src[at - 1] ?? '')) return all; /* part of a longer name such as LOG10 */
-    const c = cAbs ? colIndex(col) : colIndex(col) + dc, r = rAbs ? Number(row) : Number(row) + dr;
-    return c < 0 || r < 1 ? '#REF!' : `${sh ?? ''}${cAbs}${colName(c)}${rAbs}${r}`;
+  return mapRefs(f, x => {
+    const mv = (e: RefEnd): RefEnd => ({ ...e, c: x.kind === 'row' || e.cAbs ? e.c : e.c + dc, r: x.kind === 'col' || e.rAbs ? e.r : e.r + dr });
+    const a = mv(x.a), b = x.b && mv(x.b);
+    const off = (e: RefEnd) => (x.kind !== 'row' && (e.c < 0 || e.c > LAST_COL)) || (x.kind !== 'col' && (e.r < 0 || e.r > LAST_ROW));
+    return off(a) || (b && off(b)) ? '#REF!' : { ...x, a, b };
   });
 }
 
 /** A row or column put in or taken out of one sheet: every reference to that sheet moves with it, from formulas on any
  *  sheet. Text in quotes and references to other sheets are left alone. A range keeps what is left of it when an
- *  edge row goes; a reference to the removed row itself becomes #REF!. */
-export function shiftRefs(f: string, o: { target: string; home: string; row: boolean; at: number; d: 1 | -1 }): string {
-  const move = (n: number, end: boolean): number | null => {
+ *  edge row goes; a reference to the removed row itself becomes #REF!. Whole columns (B:B) move with a column put in
+ *  or taken out and whole rows with a row; a range through several sheets (Jan:Mar!B2) moves when the sheet is one of
+ *  them (`sheets`, the tab order, tells which sheets lie between). */
+export function shiftRefs(f: string, o: { target: string; home: string; row: boolean; at: number; d: 1 | -1; sheets?: string[] }): string {
+  const move = (n: number, end: boolean): number => {
     if (o.d > 0) return n >= o.at ? n + 1 : n;
     if (n > o.at) return n - 1;
     if (n < o.at) return n;
     return end ? n - 1 : n; /* the removed row: a range's start stays (the next row moves up), its end steps back */
   };
-  return f.replace(/("(?:[^"]|"")*")|((?:'(?:[^']|''){1,62}'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?(?![\w(!])/g,
-    (all, str, sh, cA, col, rA, row, cB, col2, rB, row2, at, src: string) => {
-      if (str) return str;
-      if (/[\w.]/.test(src[at - 1] ?? '')) return all; /* part of a longer name such as LOG10 */
-      const named = sh ? sh.slice(0, -1).replace(/^'|'$/g, '').replace(/''/g, "'") : o.home;
-      if (named.toLowerCase() !== o.target.toLowerCase()) return all;
-      const ends = [[cA, col, rA, row], ...(col2 ? [[cB, col2, rB, row2]] : [])] as [string, string, string, string][];
-      const idx = ends.map(([, c, , r]) => (o.row ? Number(r) - 1 : colIndex(c)));
-      if (!col2 && o.d < 0 && idx[0] === o.at) return '#REF!';
-      const moved = idx.map((n, i) => move(n, i === 1));
-      if (moved.some(n => n === null || n < 0) || (moved.length === 2 && moved[1]! < moved[0]!)) return '#REF!';
-      const out = ends.map(([ca, c, ra, r], i) => (o.row ? `${ca}${c.toUpperCase()}${ra}${moved[i]! + 1}` : `${ca}${colName(moved[i]!)}${ra}${r}`));
-      return `${sh ?? ''}${out.join(':')}`;
-    });
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  return mapRefs(f, x => {
+    if (x.sheet2 !== undefined) {
+      const all = o.sheets?.map(n => n.toLowerCase()) ?? [], i = all.indexOf(x.sheet!.toLowerCase()), j = all.indexOf(x.sheet2.toLowerCase()), t = all.indexOf(o.target.toLowerCase());
+      const inside = same(x.sheet!, o.target) || same(x.sheet2, o.target) || (i >= 0 && j >= 0 && t >= Math.min(i, j) && t <= Math.max(i, j));
+      if (!inside) return undefined;
+    } else if (!same(x.sheet ?? o.home, o.target)) return undefined;
+    // a whole column does not move when rows are put in, nor a whole row with columns
+    if (o.row ? x.kind === 'col' : x.kind === 'row') return undefined;
+    const pos = (e: RefEnd) => (o.row ? e.r : e.c), last = o.row ? LAST_ROW : LAST_COL;
+    if (!x.b && o.d < 0 && pos(x.a) === o.at) return '#REF!';
+    const ends = [x.a, ...(x.b ? [x.b] : [])], moved = ends.map((e, i) => move(pos(e), i === 1));
+    if (moved.some(n => n < 0 || n > last) || (moved.length === 2 && moved[1] < moved[0])) return '#REF!';
+    const put = (e: RefEnd, n: number): RefEnd => (o.row ? { ...e, r: n } : { ...e, c: n });
+    return { ...x, a: put(x.a, moved[0]), b: x.b && put(x.b, moved[1]) };
+  });
+}
+
+/** Cells cut and pasted elsewhere on their sheet: references to them (on any sheet, $-fixed or not) follow them to
+ *  their new place, as in Excel, where a cut and paste moves cells rather than copying them. A range moves when it
+ *  lies wholly inside the cells moved. */
+export function moveRefs(f: string, home: string, o: { sheet: string; r1: number; c1: number; r2: number; c2: number; dr: number; dc: number }): string {
+  return mapRefs(f, x => {
+    if (x.sheet2 !== undefined || x.kind !== 'cell' || (x.sheet ?? home).toLowerCase() !== o.sheet.toLowerCase()) return undefined;
+    const inside = (e: RefEnd) => e.r >= o.r1 && e.r <= o.r2 && e.c >= o.c1 && e.c <= o.c2;
+    if (!inside(x.a) || (x.b && !inside(x.b))) return undefined;
+    const mv = (e: RefEnd): RefEnd => ({ ...e, r: e.r + o.dr, c: e.c + o.dc });
+    const a = mv(x.a), b = x.b && mv(x.b), off = (e: RefEnd) => e.r < 0 || e.r > LAST_ROW || e.c < 0 || e.c > LAST_COL;
+    return off(a) || (b && off(b)) ? '#REF!' : { ...x, a, b };
+  });
+}
+
+/** Why a sheet name cannot be used, by Excel's rules, or nothing when it can: at most 31 characters, none of
+ *  : \ / ? * [ ], no ' at either end, and no other sheet with the same name whatever the case. */
+export function sheetNameProblem(name: string, others: string[]): string | undefined {
+  if (!name.trim()) return 'A sheet needs a name.';
+  if (name.length > 31) return 'A sheet name can have at most 31 characters.';
+  if (/[:\\/?*[\]]/.test(name)) return 'A sheet name cannot have any of these: : \\ / ? * [ ]';
+  if (/^'|'$/.test(name)) return 'A sheet name cannot start or end with an apostrophe.';
+  if (name.toLowerCase() === 'history') return 'History is a name Excel keeps for itself. Choose another.';
+  if (others.some(o => o.toLowerCase() === name.toLowerCase())) return 'Another sheet already has that name.';
+  return undefined;
+}
+
+/** Renames sheet i of a workbook, and every formula and defined name that uses it, on any sheet, as Excel does. */
+export function renameSheet(book: Sheet[], i: number, to: string): void {
+  const from = book[i].name;
+  // a formula finds its sheet by the exact name first, then whatever the case, as when it is worked out
+  const target = (n: string) => (n === from || (!book.some(b => b.name === n) && n.toLowerCase() === from.toLowerCase()) ? to : undefined);
+  for (const s of book) {
+    for (const [k, v] of s.cells) if (v.startsWith('=')) { const nv = renameRefs(v, target); if (nv !== v) s.cells.set(k, nv); }
+    if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = renameRefs(v, target);
+  }
+  book[i].name = to;
+}
+
+/** Numbers written with a decimal comma (1,25 and 1.234,56), as Excel writes CSV files where the comma is the decimal
+ *  mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56. */
+export function decimalCommas(rows: string[][]): string[][] {
+  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/\./g, '').replace(',', '.') : v)));
 }
 
 /** Currency number formats: PDFBrick writes "#,##0.00 [$EUR]"; Excel's own forms carry a symbol. */
@@ -134,8 +185,10 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   const each = (e: El, n: string) => all(e, n);
   const wb = xml('xl/workbook.xml'), rels = xml('xl/_rels/workbook.xml.rels');
   const rel = new Map(each(rels, 'Relationship').map(r => [r.attrs.Id ?? '', r.attrs.Target ?? '']));
-  const textOf = (e: El) => each(e, 't').map(t => t.text).join('');
-  const shared = each(xml('xl/sharedStrings.xml'), 'si').map(si => (si.kids.some(k => k.name === 't') ? si.kids.filter(k => k.name === 't').map(t => t.text).join('') : textOf(si)));
+  // a string's text is its own <t> and the <t> of each run; a reading guide (<rPh>, added by Japanese Excel) is not
+  // part of the text
+  const textOf = (e: El) => e.kids.flatMap(k => (k.name === 't' ? [k.text] : k.name === 'r' ? kids(k, 't').map(t => t.text) : [])).join('');
+  const shared = each(xml('xl/sharedStrings.xml'), 'si').map(textOf);
   // styles: cellXfs → bold/italic/colour/fill/alignment/number format
   const st = xml('xl/styles.xml');
   // colours given by the workbook's theme (<color theme="1"/>, the usual case) are looked up in its theme; Excel
@@ -163,7 +216,10 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const f = fonts[Number(xf.attrs.fontId ?? 0)], fill = fills[Number(xf.attrs.fillId ?? 0)], n = Number(xf.attrs.numFmtId ?? 0);
     const al = kids(xf, 'alignment')[0]?.attrs.horizontal;
     const code = numFmts.get(String(n)) ?? '', cur = n >= 164 ? currencyOf(code) : undefined;
-    const fmt: NumFmt | undefined = [9, 10].includes(n) || (n >= 164 && /%/.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, ''))) ? 'percent' : cur ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
+    const bare = code.replace(/"[^"]*"|\[[^\]]*\]/g, '');
+    // a time of day alone (h:mm, h:mm:ss AM/PM) is a time; with a day, month or year it is a date (shown with its time)
+    const time = [18, 19, 20, 21, 45, 46, 47].includes(n) || (n >= 164 && /[hs]/i.test(bare) && !/[dy]/i.test(bare));
+    const fmt: NumFmt | undefined = time ? 'time' : [9, 10].includes(n) || (n >= 164 && /%/.test(bare)) ? 'percent' : cur ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
     const s: Style = {};
     if (f?.b) s.b = true; if (f?.i) s.i = true;
     if (f?.color && f.color !== '000000') s.color = `#${f.color}`;
@@ -186,17 +242,17 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     let lostShared = 0, lostText = 0;
     for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
       const fEl = kids(c, 'f')[0], ref = fEl?.attrs.t === 'shared' && fEl.text && fEl.attrs.si !== undefined ? parseRef(c.attrs.r ?? '') : null;
-      if (ref && !masters.has(fEl!.attrs.si!)) masters.set(fEl!.attrs.si!, { f: fEl!.text, r: ref.r, c: ref.c });
+      if (ref && !masters.has(fEl!.attrs.si!)) masters.set(fEl!.attrs.si!, { f: fromFileFormula(fEl!.text), r: ref.r, c: ref.c });
     }
     for (const row of data ? kids(data, 'row') : []) for (const c of kids(row, 'c')) {
       const ref = parseRef(c.attrs.r ?? ''); if (!ref) continue;
       const k = key(ref.r, ref.c), t = c.attrs.t, fEl = kids(c, 'f')[0], v = kids(c, 'v')[0]?.text ?? '';
-      let f = fEl?.text;
+      let f = fEl?.text ? fromFileFormula(fEl.text) : fEl?.text;
       if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined && !f) {
         const m = masters.get(fEl.attrs.si); if (m) f = shiftFormula(m.f, ref.r - m.r, ref.c - m.c); else lostShared++;
       }
       const xs = xfs[Number(c.attrs.s ?? 0)], st: Style = xs ? { ...xs } : {};
-      let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' || t === 'str' ? textOf(c) || v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
+      let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' ? textOf(kids(c, 'is')[0] ?? c) || v : t === 'str' ? v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
       // text that looks like a number (00123, 1e3) stays text: it is marked Text, as Excel shows it
       if (!f && (t === 's' || t === 'inlineStr' || t === 'str') && typeof literal(val) !== 'string') st.fmt = 'text';
       // text that starts with = is kept as text the same way; a formula in a cell formatted as Text still works out,
@@ -219,7 +275,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   const allDefs = each(wb, 'definedName').filter(n => n.attrs.name && !/^_xlnm\./i.test(n.attrs.name) && n.text.trim()), defs = allDefs.slice(0, MAX_NAMES);
   if (allDefs.length > MAX_NAMES) readNotes.push(`The workbook has ${allDefs.length.toLocaleString('en-US')} defined names; the first ${MAX_NAMES.toLocaleString('en-US')} were kept, so formulas using the others show #NAME?.`);
   for (const n of defs) {
-    const nm = n.attrs.name!.toUpperCase(), to = n.text.trim().slice(0, 1000), only = n.attrs.localSheetId;
+    const nm = n.attrs.name!.toUpperCase(), to = fromFileFormula(n.text.trim()).slice(0, 1000), only = n.attrs.localSheetId;
     for (const [i, sh] of out.entries()) if (only === undefined || Number(only) === i) (sh.names ??= {})[nm] = to;
   }
   return out;
@@ -237,11 +293,11 @@ function paneXml(split?: { rows: number; cols: number }) {
   return `<pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${col(cols)}${rows + 1}" activePane="${pane}" state="frozen"/>`;
 }
 /** Defined names: one every sheet has the same is written once for the workbook, the rest for their own sheet. */
-function namesXml(sheets: Sheet[]) {
+function namesXml(sheets: Sheet[], fileFormula: (f: string) => string) {
   const all = new Set(sheets.flatMap(s => Object.keys(s.names ?? {})));
   const out: string[] = [];
   for (const n of [...all].sort()) {
-    const vals = sheets.map(s => s.names?.[n]);
+    const vals = sheets.map(s => (s.names?.[n] === undefined ? undefined : fileFormula(s.names[n].replace(/^=/, ''))));
     if (vals.every(v => v !== undefined && v === vals[0])) out.push(`<definedName name="${x(n)}">${x(vals[0]!)}</definedName>`);
     else vals.forEach((v, i) => { if (v !== undefined) out.push(`<definedName name="${x(n)}" localSheetId="${i}">${x(v)}</definedName>`); });
   }
@@ -249,6 +305,19 @@ function namesXml(sheets: Sheet[]) {
 }
 
 export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown): Uint8Array {
+  // Excel's rules for sheet names: at most 31 characters, none of : \ / ? * [ ], and each one different
+  const names: string[] = [];
+  for (const sh of sheets) {
+    const base = (sh.name.replace(/[:\\/?*[\]]/g, ' ').replace(/^'+|'+$/g, '').trim() || 'Sheet').slice(0, 31);
+    let n = base, k = 1;
+    while (names.some(x => x.toLowerCase() === n.toLowerCase())) { const tag = ` (${++k})`; n = base.slice(0, 31 - tag.length) + tag; }
+    names.push(n);
+  }
+  // a name changed to meet those rules is changed in every formula and defined name that uses it too (a formula finds
+  // its sheet by the exact name first, then whatever the case, as when it is worked out)
+  const renamed = sheets.some((sh, i) => sh.name !== names[i]);
+  const savedName = (n: string) => { let i = sheets.findIndex(sh => sh.name === n); if (i < 0) i = sheets.findIndex(sh => sh.name.toLowerCase() === n.toLowerCase()); return i < 0 || names[i] === sheets[i].name ? undefined : names[i]; };
+  const fileFormula = (f: string) => toFileFormula(renamed ? renameRefs(f, savedName) : f);
   const styleKeys: string[] = [''];
   const styleId = (s?: Style) => { if (!s) return 0; const k = JSON.stringify(s); let i = styleKeys.indexOf(k); if (i < 0) { styleKeys.push(k); i = styleKeys.length - 1; } return i; };
   const files: Record<string, string> = {};
@@ -262,13 +331,13 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       // percentage; 2024-01-31 → a date), not as text
       // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept)
       const lv = raw && !raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) ? literal(raw) : null;
-      const auto: Style | undefined = typeof lv === 'number' && !s.styles.get(k)?.fmt ? (/%\s*$/.test(raw) ? { fmt: 'percent' } : /^\s*\d{4}-\d{2}-\d{2}/.test(raw) ? { fmt: 'date' } : undefined) : undefined;
+      const tf = typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined, auto: Style | undefined = tf ? { fmt: tf } : undefined;
       const st = auto ? { ...s.styles.get(k), ...auto } : s.styles.get(k), sid = styleId(st);
       if (!raw && !sid) continue;
       const ref = `${colName(c)}${r + 1}`, sa = sid ? ` s="${sid}"` : '';
       let cell: string;
       // text that starts with = in a cell formatted as Text stays text (an imported payee "=Acme" is never a formula)
-      if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(raw.slice(1))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
+      if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(fileFormula(raw.slice(1)))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
       else if (typeof lv === 'number') cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
       else if (/^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
       else cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(raw)}</t></is></c>` : `<c r="${ref}"${sa}/>`;
@@ -281,22 +350,14 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const st = styleKeys.map(k => (k ? JSON.parse(k) as Style : {}));
   // a currency keeps its code (EUR stays EUR) through its own number format
   const curs = [...new Set(st.filter(s => s.fmt === 'currency' && s.cur).map(s => s.cur!))];
-  const fmtId = (f?: NumFmt, cur?: string) => (f === 'currency' && cur && curs.includes(cur) ? 164 + curs.indexOf(cur) : f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 14 : f === 'text' ? 49 : 0);
+  const fmtId = (f?: NumFmt, cur?: string) => (f === 'currency' && cur && curs.includes(cur) ? 164 + curs.indexOf(cur) : f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 14 : f === 'time' ? 20 : f === 'text' ? 49 : 0);
   const numFmtsXml = curs.length ? `<numFmts count="${curs.length}">${curs.map((c, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(curFmt(c))}"/>`).join('')}</numFmts>` : '';
   const fontsXml = st.map(s => `<font>${s.b ? '<b/>' : ''}${s.i ? '<i/>' : ''}<sz val="11"/>${s.color ? `<color rgb="FF${s.color.slice(1).toUpperCase()}"/>` : ''}<name val="Calibri"/></font>`).join('');
   const fillsXml = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + st.map(s => s.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill>` : '<fill><patternFill patternType="none"/></fill>').join('');
   const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtId(s.fmt, s.cur)}" fontId="${i}" fillId="${i + 2}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
-  // Excel's rules for sheet names: at most 31 characters, none of : \ / ? * [ ], and each one different
-  const names: string[] = [];
-  for (const sh of sheets) {
-    const base = (sh.name.replace(/[:\\/?*[\]]/g, ' ').replace(/^'+|'+$/g, '').trim() || 'Sheet').slice(0, 31);
-    let n = base, k = 1;
-    while (names.some(x => x.toLowerCase() === n.toLowerCase())) { const tag = ` (${++k})`; n = base.slice(0, 31 - tag.length) + tag; }
-    names.push(n);
-  }
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
-  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
+  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
