@@ -132,6 +132,40 @@ describe('PDF Detective and accessibility check (PT-253 to PT-256)', () => {
   });
 });
 
+describe('bookmarks and page labels (PT-267, PT-268, PT-269)', () => {
+  it('a bookmark still on its page keeps where on the page it opens; a moved one shows the page', async () => {
+    const { nest, flatten } = await import('../src/tools/_bookmarks');
+    const dest = { pageIndex: 3, zoom: { mode: 1, params: { x: 0, y: 400, zoom: 0 } }, view: [0, 400, 0] };
+    const flat = flatten([{ title: 'Section', target: { type: 'destination', destination: dest } } as never]);
+    expect((nest(flat)[0].target as { destination: unknown }).destination).toEqual(dest);
+    flat[0].page = 5;
+    expect((nest(flat)[0].target as { destination: { pageIndex: number; zoom: { mode: number } } }).destination).toMatchObject({ pageIndex: 5, zoom: { mode: 2 } });
+  });
+  it('Make from headings joins the pieces of one heading', async () => {
+    const { headingsOn } = await import('../src/tools/_bookmarks');
+    const run = (text: string, x: number, y: number, w: number, fontSize: number) => ({ text, fontSize, rect: { origin: { x, y }, size: { width: w, height: fontSize } } });
+    const body = Array.from({ length: 6 }, (_, k) => run('Body text of the page goes here.', 50, 300 + k * 14, 300, 11));
+    const marks = headingsOn([run('3.', 50, 100, 20, 24), run('Results', 80, 100, 90, 24), ...body.slice(0, 3),
+      run('A long heading that runs over', 50, 200, 300, 24), run('onto a second line', 50, 228, 200, 24), ...body.slice(3)], 2);
+    expect(marks.map(m => m.title)).toEqual(['3. Results', 'A long heading that runs over onto a second line']);
+    expect(marks.every(m => m.page === 2)).toBe(true);
+  });
+  it('page labels follow their pages when pages are deleted or blank pages added', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const { deletePages } = await import('../src/core/ops');
+    const { addBlank } = await import('../src/core/pages-more');
+    const { readLabels, writeLabels } = await import('../src/core/carry');
+    const d = await PDFDocument.create();
+    for (let i = 0; i < 5; i++) d.addPage([200, 200]);
+    writeLabels(d, [{ style: 'r', prefix: '', n: 1 }, { style: 'r', prefix: '', n: 2 }, { style: 'D', prefix: '', n: 1 }, { style: 'D', prefix: '', n: 2 }, { style: 'D', prefix: '', n: 3 }]);
+    const bytes = await d.save();
+    const show = async (b: Uint8Array) => (readLabels(await PDFDocument.load(b)) ?? []).map(l => (l.style ? `${l.style}${l.n}` : '-'));
+    expect(await show(await deletePages([0]).run(bytes))).toEqual(['r2', 'D1', 'D2', 'D3']);
+    expect(await show(await addBlank(bytes, 'start'))).toEqual(['-', 'r1', 'r2', 'D1', 'D2', 'D3']);
+    expect(await show(await addBlank(bytes, 'each'))).toEqual(['r1', '-', 'r2', '-', 'D1', '-', 'D2', '-', 'D3', '-']);
+  });
+});
+
 describe('study cards (PT-259)', () => {
   it('fill the gap hides whole words only', async () => {
     const { hideWords } = await import('../src/reader/study');
