@@ -5,13 +5,14 @@ import { controller, renderer, state, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import { toPrims, toSvg } from '../draw/display';
 import { withoutArt } from '../draw/pdf';
+import { t } from '../i18n/i18n';
 
 export function present(o: { docId: string; page: number; notes: boolean }) {
   let page = o.page, notes = o.notes, laser = true, token = 0;
   const el = document.createElement('div');
   el.className = 'present';
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', 'Presenting');
+  el.setAttribute('aria-label', t('Presenting'));
   el.tabIndex = -1;
   el.innerHTML = `<div class="stage"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div><div class="dot" hidden></div>
     <div class="hud" role="status"></div>`;
@@ -38,15 +39,15 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   const go = (d: number) => {
     const n = controller.current(o.docId).pageCount, next = Math.max(0, Math.min(n - 1, page + d));
     if (next === page) return;
-    page = next; void show(); say(`Page ${page + 1} of ${n}`);
+    page = next; void show(); say(t('Page {n} of {total}', { n: page + 1, total: n }));
   };
   const onKey = (e: KeyboardEvent) => {
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); end(); return; }
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(1); }
     if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
-    if (e.key === 'Tab') { e.preventDefault(); notes = !notes; void show(); say(notes ? 'Notes shown' : 'Clean screen: notes hidden'); }
-    if (e.key.toLowerCase() === 'l') { laser = !laser; dot.hidden = !laser; say(laser ? 'Laser on' : 'Laser off'); }
+    if (e.key === 'Tab') { e.preventDefault(); notes = !notes; void show(); say(notes ? t('Notes shown') : t('Clean screen: notes hidden')); }
+    if (e.key.toLowerCase() === 'l') { laser = !laser; dot.hidden = !laser; say(laser ? t('Laser on') : t('Laser off')); }
   };
   const onMove = (e: PointerEvent) => {
     if (!laser) return;
@@ -83,5 +84,5 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   el.requestFullscreen?.().then(() => { fsWasOn = true; }).catch(() => {});
   el.focus({ preventScroll: true });
   void show();
-  say('Arrows change page · Tab hides notes · L laser · Esc ends');
+  say(t('Arrows change page · {tab} hides notes · {l} laser · {esc} ends', { tab: 'Tab', l: 'L', esc: 'Esc' }));
 }

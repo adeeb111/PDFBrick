@@ -4,20 +4,21 @@
 // into view.
 import { esc } from '../app/dom';
 import { cssStack, type FontFamily } from '../text/fonts';
+import { t, currentLang } from '../i18n/i18n';
 
 let built: { key: string; html: string } | null = null;
 
 /** The list's HTML: recently used, PDFBrick's own fonts, then those on this PC. Kept for the next opening. */
 export function fontListHtml(fam: FontFamily[], recentNames: string[]): string {
-  const key = `${fam.length}|${fam[0]?.family ?? ''}|${fam[fam.length - 1]?.family ?? ''}|${recentNames.join('|')}`;
+  const key = `${currentLang()}|${fam.length}|${fam[0]?.family ?? ''}|${fam[fam.length - 1]?.family ?? ''}|${recentNames.join('|')}`;
   if (built?.key === key) return built.html;
   /* the font is named in data-font and applied once the item is seen (showFontsWhenSeen) */
   const item = (f: FontFamily) => `<button class="pitem font" data-v="${esc(f.family)}"><span data-font="${esc(cssStack(f.family))}">${esc(f.family)}</span>${f.note ? `<small>${esc(f.note)}</small>` : ''}</button>`;
   const recent = recentNames.map(r => fam.find(f => f.family === r)).filter(Boolean) as FontFamily[];
-  const html = `<input class="psearch" placeholder="Find a font" aria-label="Find a font"><div class="plist">
-        ${recent.length ? `<h4>Recently used</h4>${recent.map(item).join('')}` : ''}
-        <h4>PDFBrick fonts · look the same on every PC</h4>${fam.filter(f => f.source === 'bundled').map(item).join('')}
-        <h4>On this PC</h4>${fam.filter(f => f.source === 'system').map(item).join('') || '<p class="hint">Installed fonts appear here in the desktop app.</p>'}</div>`;
+  const html = `<input class="psearch" placeholder="${t('Find a font')}" aria-label="${t('Find a font')}"><div class="plist">
+        ${recent.length ? `<h4>${t('Recently used')}</h4>${recent.map(item).join('')}` : ''}
+        <h4>${t('PDFBrick fonts · look the same on every PC')}</h4>${fam.filter(f => f.source === 'bundled').map(item).join('')}
+        <h4>${t('On this PC')}</h4>${fam.filter(f => f.source === 'system').map(item).join('') || `<p class="hint">${t('Installed fonts appear here in the desktop app.')}</p>`}</div>`;
   built = { key, html };
   return html;
 }
