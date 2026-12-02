@@ -131,6 +131,9 @@ export function switchDoc(id: string) {
 export async function closeDoc(id: string, force = false) {
   if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
   controller.close(id);
+  // the app moves off the closed file at once: a refresh during the awaits below (status bar, suggestions, reading view)
+  // read the closed document and threw "That document is no longer open" on the page
+  if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
   savedAt.delete(id); fileKeys.delete(id); recoveredFrom.delete(id); locked.delete(id);
   await renderer.close(id);
@@ -140,7 +143,6 @@ export async function closeDoc(id: string, force = false) {
   void import('./reader').then(m => m.forget(id));
   void import('../reader/library').then(m => m.forgetSession(id));
   state.search.hits = state.search.hits.filter(h => h.docId !== id);
-  if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   refresh('chrome', 'doc', 'search', 'status');
 }
 
