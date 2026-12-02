@@ -5349,6 +5349,14 @@
     "one": "লুকানো লেয়ারে {n}টি আকৃতি",
     "other": "লুকানো লেয়ারে {n}টি আকৃতি"
   },
+  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
+    "one": "ভরাট ও লেখা ছাড়া {n}টি খুব ছোট আকৃতি, বাদ দেওয়া হয়েছে",
+    "other": "ভরাট ও লেখা ছাড়া {n}টি খুব ছোট আকৃতি, বাদ দেওয়া হয়েছে"
+  },
+  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
+    "one": "48 pt-এর চেয়ে বড় {n}টি লেখা, 48 pt-এ দেখানো হয়েছে",
+    "other": "48 pt-এর চেয়ে বড় {n}টি লেখা, 48 pt-এ দেখানো হয়েছে"
+  },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
     "one": "এমন কোণে ঘোরানো {n}টি আকৃতি যা Draw দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)",
     "other": "এমন কোণে ঘোরানো {n}টি আকৃতি যা Draw দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)"
