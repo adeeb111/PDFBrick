@@ -8,6 +8,7 @@ import { reorder } from '../core/ops';
 import { runSearch, gotoHit } from '../search/search';
 import { row } from '../ui/rows';
 import { ask } from '../app/form';
+import { turnedLink } from '../reader/links';
 
 const PT = 96 / 72; /* CSS px per PDF point at 100% */
 
@@ -49,9 +50,9 @@ const toolBtn = (id: string, icon: string, label: string, extra = '') =>
   `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
 
 /** Leaving Home: its page watchers let go of the pages (they would keep them in memory until Home comes back). */
-export function unmountHome() { observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
+export function unmountHome() { hand = spaceHeld = false; observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
 /** Forgets what Home kept for a closed document (the phone fit, its page text). */
-export function forgetHomeDoc(docId: string) { fitDone.delete(docId); for (const k of runCache.keys()) if (k.startsWith(`${docId}@`)) runCache.delete(k); }
+export function forgetHomeDoc(docId: string) { fitDone.delete(docId); resumed.delete(docId); for (const k of runCache.keys()) if (k.startsWith(`${docId}@`)) runCache.delete(k); }
 
 export function mountHome(el: HTMLElement) {
   root = el;
@@ -143,7 +144,8 @@ export function mountHome(el: HTMLElement) {
     const to = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[e.key];
     if (to === undefined || !all.length) return;
     e.preventDefault();
-    const b = all[Math.max(0, Math.min(all.length - 1, at < 0 ? state.currentPage : to))];
+    // from the list itself (no picture focused) an arrow starts at the page shown; Home and End still go to the ends
+    const b = all[Math.max(0, Math.min(all.length - 1, at < 0 && e.key.startsWith('Arrow') ? state.currentPage : to))];
     b.focus(); scrollToPage(Number(b.dataset.i));
   });
 
@@ -598,7 +600,7 @@ function updateReadbar() {
 }
 
 /** The PDF's bookmarks in place of the page pictures; the section being read is marked. */
-let marks: { rev: number; list: { title: string; page: number; level: number }[] } | null = null;
+let marks: { rev: number; list: { title: string; page: number; level: number }[] | null } | null = null;
 async function showSide() {
   const nav = root?.querySelector<HTMLElement>('.marks'), thumbs = root?.querySelector<HTMLElement>('.thumbs'), id = state.activeDoc;
   if (!nav || !thumbs) return;
@@ -610,19 +612,22 @@ async function showSide() {
   const rev = controller.current(id);
   if (marks?.rev !== rev.id) {
     const { readMarks } = await import('../tools/_bookmarks');
-    marks = { rev: rev.id, list: await readMarks(renderer, rev.bytes).catch(() => []) };
+    // a contents list that could not be read is not the same as none: null says so below
+    marks = { rev: rev.id, list: await readMarks(renderer, rev.bytes).catch(() => null) };
   }
+  if (!marks.list) { nav.innerHTML = `<p class="hint" style="padding:10px">The contents list (bookmarks) of this PDF could not be read.</p>`; nav.onclick = null; return; }
   nav.innerHTML = marks.list.length
     ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-left:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('')
     : `<p class="hint" style="padding:10px">This PDF has no contents list (bookmarks). Tools › Edit bookmarks adds one.</p>`;
-  nav.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.mark'); const m = b && marks?.list[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page); };
+  nav.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.mark'); const m = b && marks?.list?.[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page); };
   markCurrentSection();
 }
 function markCurrentSection() {
   const nav = root?.querySelector<HTMLElement>('.marks');
-  if (!nav || nav.hidden || !marks) return;
+  const list = marks?.list;
+  if (!nav || nav.hidden || !list) return;
   let cur = -1;
-  marks.list.forEach((m, k) => { if (m.page >= 0 && m.page <= state.currentPage && (cur < 0 || m.page >= marks!.list[cur].page)) cur = k; });
+  list.forEach((m, k) => { if (m.page >= 0 && m.page <= state.currentPage && (cur < 0 || m.page >= list[cur].page)) cur = k; });
   nav.querySelectorAll('.mark').forEach(b => b.setAttribute('aria-current', String(Number((b as HTMLElement).dataset.k) === cur)));
 }
 
@@ -630,8 +635,8 @@ function markCurrentSection() {
 async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: number) {
   const l = await renderer.sync(docId, revId, controller.current(docId).bytes).catch(() => null);
   const p = l?.doc.pages[i];
-  if (!p || p.rotation || pg.querySelector('.llayer') || controller.current(docId).id !== revId) return;
-  const links = await renderer.links(docId, i).catch(() => []);
+  if (!p || pg.querySelector('.llayer') || controller.current(docId).id !== revId) return;
+  const links = (await renderer.links(docId, i).catch(() => [])).map(a => turnedLink(a, p.rotation));
   if (!links.length || !pg.isConnected || pg.querySelector('.llayer')) return;
   const k = PT * state.zoom;
   const layer = document.createElement('div');
@@ -649,6 +654,12 @@ async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
   pg.append(layer);
 }
 
+/** Keeps a menu under its button and inside the window, for the width it has now. */
+function placeMenu(m: HTMLElement, anchor: HTMLElement) {
+  const r = anchor.getBoundingClientRect();
+  Object.assign(m.style, { position: 'fixed', top: `${r.bottom + 4}px`, left: `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px` });
+}
+
 /** A small menu under a bar button; it stays open while its own controls are used. */
 function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, close: () => void) => void, cls = '') {
   const had = document.querySelector('.readmenu');
@@ -656,10 +667,9 @@ function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, c
   if (had && (had as HTMLElement).dataset.for === anchor.dataset.r) return;   /* a second click closes it */
   const m = document.createElement('div');
   m.className = `menu readmenu ${cls}`; m.setAttribute('role', 'menu'); m.dataset.for = anchor.dataset.r ?? '';
-  const r = anchor.getBoundingClientRect();
   m.innerHTML = html;
   document.body.append(m);
-  Object.assign(m.style, { position: 'fixed', top: `${r.bottom + 4}px`, left: `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px` });
+  placeMenu(m, anchor);
   anchor.setAttribute('aria-expanded', 'true');
   const close = () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
@@ -686,6 +696,8 @@ function viewMenu(anchor: HTMLElement) {
       ${seg('Pages', [['scroll', 'Scroll'], ['single', 'One at a time'], ['spread', 'Two side by side']], layout, 'lay')}
       ${seg('Page tint', [['normal', 'Normal'], ['sepia', 'Sepia'], ['night', 'Night']], R.tint(), 'tint')}
       <p class="rmlbl">Reading aids</p><div class="seg rmseg rmaids" role="group" aria-label="Reading aids">${([['ruler', 'Ruler'], ['spotlight', 'Spotlight'], ['lens', 'Magnifier'], ['scroll', 'Auto-scroll']] as const).map(([v, l]) => `<button data-aid="${v}" aria-pressed="${A.isOn(v)}">${l}</button>`).join('')}</div>`;
+    // filled after it opened, so placed again now that it has its width
+    placeMenu(m, anchor);
   });
   const m = popMenu(anchor, '', (el, close) => {
     const z = el.dataset.z, lay = el.dataset.lay, t = el.dataset.tint, aid = el.dataset.aid;
