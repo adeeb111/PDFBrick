@@ -49,6 +49,15 @@ describe('read aloud text (PT-250, PT-251, PT-252)', () => {
   });
 });
 
+describe('study cards (PT-259)', () => {
+  it('fill the gap hides whole words only', async () => {
+    const { hideWords } = await import('../src/reader/study');
+    expect(hideWords('The art of the start is an art.', ['art'])).toBe('The _____ of the start is an _____.');
+    expect(hideWords('Cats are a kind of animal.', ['a'])).toBe('Cats are _____ kind of animal.');
+    expect(hideWords('C++ and AT&T', ['C++', 'at&t'])).toBe('_____ and _____');
+  });
+});
+
 describe('Smart compare page pairing (PT-340)', () => {
   it('pairs long documents quickly and still finds inserted and removed pages', () => {
     const page = (i: number) => Array.from({ length: 300 }, (_, k) => `p${i}w${k % 50}`);

@@ -21,6 +21,15 @@ export class Stamper {
   /** Size of a page as displayed (rotation applied), in points. */
   static size(page: PDFPage) { const { width, height } = page.getSize(); const r = page.getRotation().angle % 180 !== 0; return r ? { w: height, h: width } : { w: width, h: height }; }
 
+  /** How wide text is drawn at a size, in points, in the font draw() would use (for wrapping lines). */
+  async width(s: string, size: number, bold = false) {
+    const face = await faceFor(s, 'Noto Sans', bold, false);
+    if (!face) return 0;
+    let ef = this.fonts.get(face.key);
+    if (!ef) { ef = await EmbeddedFont.create(this.doc, face.bytes, face.fakeBold, false); this.fonts.set(face.key, ef); }
+    return (ef.shape(s).width * size) / ef.upem;
+  }
+
   async draw(page: PDFPage, stamps: Stamp[]) {
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page))];
     for (const st of stamps) {

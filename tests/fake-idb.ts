@@ -9,7 +9,7 @@ function makeDb(name: string) {
     objectStoreNames: { contains: (n: string) => d.stores.has(n) },
     createObjectStore: (n: string, o: { keyPath: string }) => { d.stores.set(n, { keyPath: o.keyPath, rows: new Map() }); return {}; },
     close() {},
-    transaction(names: string | string[]) {
+    transaction() {
       let pending = 0, done = false;
       const tx: any = { oncomplete: null, onerror: null, onabort: null };
       const finish = () => later(() => { if (!pending && !done) { done = true; tx.oncomplete?.(); } });

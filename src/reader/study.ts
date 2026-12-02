@@ -29,6 +29,12 @@ export function schedule(c: Card, g: Grade, now = Date.now()): Card {
 
 export const cards = () => all<Card>('cards');
 
+/** A fill-the-gap front: each word to hide is hidden where it stands as a word of its own, not inside other words
+ *  ("art" is hidden in "an art", not in "start"). */
+export function hideWords(text: string, words: string[]): string {
+  return words.reduce((s, w) => s.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}\\p{N}_])`, 'giu'), '_____'), text);
+}
+
 /** A card from selected text: the person writes the question (the selection is the answer), or hides words in it. */
 export async function cardFrom(text: string, source: Card['source']) {
   const { askForm } = await import('../app/form');
@@ -46,7 +52,7 @@ export async function cardFrom(text: string, source: Card['source']) {
   if (v.kind === 'gap') {
     const words = q.split(',').map(w => w.trim()).filter(Boolean);
     if (!words.length) { toast('Type the words to hide, separated by commas.', 'bad'); return; }
-    front = words.reduce((s, w) => s.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '_____'), answer);
+    front = hideWords(answer, words);
     if (front === answer) { toast('Those words are not in the text.', 'bad'); return; }
   }
   if (!front || !back) { toast('A card needs a question and an answer.', 'bad'); return; }
@@ -120,29 +126,45 @@ function manage(body: HTMLElement, cs: Card[], del: (id: string) => Promise<void
 export async function printCards(cs: Card[]) {
   if (!cs.length) { toast('No cards to print.', 'bad'); return; }
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const { Stamper } = await import('../tools/_text');
+  const { faceFor } = await import('../text/fonts');
   const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const W = 252, H = 144, plain = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
-  const wrapText = (s: string, f: typeof font, size: number, width: number) => {
+  const W = 252, H = 144, latin1 = /^[\x20-\x7E\xA0-\xFF\s]*$/, plain = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  // text beyond Western European letters is drawn in the app's own fonts for its script (as stamps and the OCR layer
+  // are); letters no font here has (Chinese, Japanese, Korean) would print as question marks, so that is asked first
+  const st = new Stamper(doc);
+  const covered = async (s: string) => { const f = await faceFor(s, 'Noto Sans', false, false); return !!f && [...s].every(ch => { const c = ch.codePointAt(0)!; return c <= 32 || f.fk.hasGlyphForCodePoint(c); }); };
+  const texts = cs.flatMap(c => [c.front, c.back, c.deck, c.source?.name ?? '']).filter(s => !latin1.test(s));
+  const unprintable = (await Promise.all(texts.map(covered))).some(ok => !ok);
+  if (unprintable && !await ask('Some cards have letters there is no printing font for (such as Chinese, Japanese or Korean). Those letters print as question marks. Print anyway?', 'Print')) return;
+  const ownFont = async (s: string) => !latin1.test(s) && await covered(s);
+  const wrap = async (s: string, width: (t: string) => number | Promise<number>, max: number) => {
     const lines: string[] = []; let cur = '';
-    for (const w of plain(s).split(/\s+/)) { const t = cur ? `${cur} ${w}` : w; if (f.widthOfTextAtSize(t, size) > width && cur) { lines.push(cur); cur = w; } else cur = t; }
+    for (const w of s.split(/\s+/)) { const t = cur ? `${cur} ${w}` : w; if (await width(t) > max && cur) { lines.push(cur); cur = w; } else cur = t; }
     if (cur) lines.push(cur); return lines;
   };
-  const face = (text: string, small: string, isFront: boolean) => {
-    const p = doc.addPage([W, H]);
-    let size = 12, lines = wrapText(text, isFront ? bold : font, size, W - 28);
-    while (lines.length * size * 1.25 > H - 36 && size > 6) { size -= 0.5; lines = wrapText(text, isFront ? bold : font, size, W - 28); }
+  const face = async (text: string, small: string, isFront: boolean) => {
+    const p = doc.addPage([W, H]), f = isFront ? bold : font, own = await ownFont(text), body = own ? text : plain(text);
+    let size = 12;
+    const width = (t: string) => (own ? st.width(t, size, isFront) : f.widthOfTextAtSize(t, size));
+    let lines = await wrap(body, width, W - 28);
+    while (lines.length * size * 1.25 > H - 36 && size > 6) { size -= 0.5; lines = await wrap(body, width, W - 28); }
     const top = H / 2 + (lines.length * size * 1.25) / 2 - size;
-    lines.forEach((l, k) => { const w = (isFront ? bold : font).widthOfTextAtSize(l, size); p.drawText(l, { x: (W - w) / 2, y: top - k * size * 1.25, size, font: isFront ? bold : font, color: rgb(0.1, 0.1, 0.12) }); });
-    if (small) p.drawText(plain(small).slice(0, 60), { x: 10, y: 8, size: 6, font, color: rgb(0.5, 0.5, 0.5) });
+    // the stamper measures from the top of the card, with y at the middle of the letters (the baseline is 0.35 em lower)
+    if (own) await st.draw(p, lines.map((l, k) => ({ s: l, x: W / 2, y: H - (top - k * size * 1.25) - size * 0.35, size, color: '#1a1a1f', anchor: 'middle' as const, bold: isFront })));
+    else lines.forEach((l, k) => { const w = f.widthOfTextAtSize(l, size); p.drawText(l, { x: (W - w) / 2, y: top - k * size * 1.25, size, font: f, color: rgb(0.1, 0.1, 0.12) }); });
+    if (small && await ownFont(small)) await st.draw(p, [{ s: [...small].slice(0, 60).join(''), x: 10, y: H - 8 - 6 * 0.35, size: 6, color: '#808080' }]);
+    else if (small) p.drawText(plain(small).slice(0, 60), { x: 10, y: 8, size: 6, font, color: rgb(0.5, 0.5, 0.5) });
   };
   // ten cards a sheet (two across, five down): each sheet's backs swap left and right, as the paper flips on its long edge
   for (let k = 0; k < cs.length; k += 10) {
     const chunk = cs.slice(k, k + 10);
-    chunk.forEach(c => face(c.front, c.deck, true));
+    for (const c of chunk) await face(c.front, c.deck, true);
     // a part sheet is filled out with blanks, so its backs start on a sheet of their own
     for (let b = chunk.length; b < 10; b++) doc.addPage([W, H]);
-    for (let r = 0; r < 5; r++) for (const col of [1, 0]) { const c = chunk[r * 2 + col]; if (c) face(c.back, c.source ? `${c.source.name}, p. ${c.source.page + 1}` : '', false); else if (r * 2 + (1 - col) < chunk.length) doc.addPage([W, H]); }
+    for (let r = 0; r < 5; r++) for (const col of [1, 0]) { const c = chunk[r * 2 + col]; if (c) await face(c.back, c.source ? `${c.source.name}, p. ${c.source.page + 1}` : '', false); else if (r * 2 + (1 - col) < chunk.length) doc.addPage([W, H]); }
   }
+  await st.finish();
   const { printBytes } = await import('../app/print');
   await printBytes(`Study cards (${cs.length})`, await doc.save(), { handling: 'labels', label: 'avery-8371', labelRun: 'sequence', duplex: 'long', cutGuides: true });
 }
