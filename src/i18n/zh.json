@@ -85,6 +85,7 @@
   },
   "A click could open another PDF or a file attached to one, or load data from a file, possibly on another computer on the network. Treat this file with care.": "单击可能会打开另一个 PDF 或其中附加的文件，或从文件加载数据，该文件可能位于网络上的另一台电脑。请谨慎对待此文件。",
   "A click could try to start a program. Treat this file with care.": "单击可能会尝试启动程序。请谨慎对待此文件。",
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "点击或翻到某一页时，可能会启动媒体播放器。PDFBrick 从不播放媒体。安全导出会将其与附加的文件一起移除。",
   "A coffee": "一杯咖啡",
   "A contents page at the start, made from the headings, where each entry jumps to its page.": "在开头添加由标题生成的目录页，每个条目都可跳转到对应页面。",
   "A copy with light text on dark pages, easier on the eyes at night. Text stays searchable.": "深色页面浅色文字的副本，夜间阅读更护眼。文字仍可搜索。",
@@ -274,6 +275,9 @@
   "Allow printing": "允许打印",
   "Also compare where boxes sit and how big they are": "同时比较方框的位置和大小",
   "Also reads": "还可读取",
+  "Alternate text of {n} picture or part|Alternate text of {n} pictures or parts": {
+    "other": "{n} 个图片或部件的替代文字"
+  },
   "Ambulance": "救护车",
   "An idea in the middle with six branches": "中心一个想法，带六个分支",
   "Animations": "动画",
@@ -388,6 +392,9 @@
   "Booklet on {paper} (fold in half)": "{paper} 小册子（对折）",
   "Booklet with cutting guides": "带裁切线的小册子",
   "Booklets, posters, labels, photos": "小册子、海报、标签、照片",
+  "Bookmarks": "书签",
+  "Bookmarks and alternate text": "书签和替代文字",
+  "Bookmarks and links open the sheet each page is on. Form fields are printed in with their answers, and page labels are left out.": "书签和链接会打开每页所在的那张纸。表单字段连同填写的内容一起印入页面，页面标签不保留。",
   "Bookmarks, with where you are": "书签，显示当前位置",
   "Books you read in the reading view appear here, with how far you got.": "在阅读视图中阅读的书会显示在这里，并附阅读进度。",
   "Borders": "边框",
@@ -575,7 +582,7 @@
   "Clear marks": "清除标记",
   "Clear the Terminal files and history?": "清除终端文件和历史记录？",
   "Clear the bricks?": "清除积木？",
-  "Clear the crash copies?": "清除崩溃副本？",
+  "Clear the crash copies? Those of files open now with unsaved changes are kept.": "清除崩溃副本？当前打开且有未保存更改的文件，其副本会保留。",
   "Clear the folder search index?": "清除文件夹搜索索引？",
   "Clear the pinned tabs?": "清除固定的标签页？",
   "Clear the reading library?": "清除阅读书库？",
@@ -651,6 +658,7 @@
   "Colours off": "关闭配色",
   "Colours on": "开启配色",
   "Column": "列",
+  "Column {n}": "列 {n}",
   "Columns": "列",
   "Columns and rows must be whole numbers from 1, at most 100 pieces a page.": "列数和行数必须是从 1 开始的整数，每页最多 100 块。",
   "Combined {n} file into one PDF. Save it with Ctrl+S.|Combined {n} files into one PDF. Save it with Ctrl+S.": {
@@ -835,6 +843,7 @@
   "Direction": "方向",
   "Discard": "放弃",
   "Discard all": "全部放弃",
+  "Discard your marks?": "放弃你的标记？",
   "Disk is full.": "磁盘已满。",
   "Distance from edge": "距边缘的距离",
   "Distance from the edge": "距边缘的距离",
@@ -1026,6 +1035,7 @@
   "Extract pages": "提取页面",
   "FAILED: still in the form: {names}": "失败：仍在表单中：{names}",
   "FAILED: still readable: {text}": "失败：仍可读取：{text}",
+  "FAILED: the words are still there": "失败：这些词仍然存在",
   "Factory": "工厂",
   "Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.": "属于此对象的信息：接口、地址、部件号。移动时它们会随之一起移动。",
   "Failed": "失败",
@@ -1130,6 +1140,7 @@
     "other": "拼合 {n} 个表单字段？答案将成为页面的一部分，无法再更改（关闭文件前可按 Ctrl+Z 撤消）。"
   },
   "Flatten: text becomes part of the page for good": "拼合：文字永久成为页面的一部分",
+  "Flattened drawing into pages": "已将绘图拼合到页面",
   "Flattened form fields": "已拼合表单字段",
   "Flattened into the pages. Save the file to keep it.": "已拼合到页面中。保存文件即可保留。",
   "Flattened {n} form field. Undo brings them back.|Flattened {n} form fields. Undo brings them back.": {
@@ -1237,6 +1248,7 @@
   "Goes to page": "转到页面",
   "Going on from where you stopped.": "从你停下的地方继续。",
   "Gone: cannot be searched, selected or copied": "已消失：无法搜索、选择或复制",
+  "Gone: replaced by a black bar": "已去除：替换为黑条",
   "Good": "良好",
   "Grandmaster, boundary and slave clocks": "主时钟、边界时钟和从时钟",
   "Graph (GraphML or GEXF)": "图（GraphML 或 GEXF）",
@@ -1482,6 +1494,7 @@
   "Last used": "上次使用",
   "Later": "稍后",
   "Latin, Greek, Cyrillic": "拉丁、希腊、西里尔字母",
+  "Layer {n}": "图层 {n}",
   "Layers": "图层",
   "Layout": "布局",
   "Leads to customers, with the numbers at each stage": "从潜在客户到客户，附每个阶段的数量",
@@ -1768,6 +1781,7 @@
   "Name each file by": "文件命名依据",
   "Name each sheet": "为每个工作表命名",
   "Narrow (1.27 cm)": "窄（1.27 cm）",
+  "Nearby sharing, a chat to yourself": "附近分享、发给自己的聊天",
   "Needs an answer": "需要回答",
   "Needs an answer.": "需要回答。",
   "Needs attention": "需要注意",
@@ -1869,6 +1883,7 @@
   "No repeated pages found.": "未找到重复的页面。",
   "No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.": "还没有保存的绘图。在绘图中画出它（或粘贴图片），选中后选择“积木 › 将所选内容保存为积木”。之后每个文件都能在这里使用它。",
   "No screenshots yet.": "还没有截图。",
+  "No scripts, but other actions are listed below.": "没有脚本，但下面列出了其他操作。",
   "No shading": "无底纹",
   "No sidebar": "无侧边栏",
   "No sign-in, no cookies, no analytics, no telemetry and no automatic update checks, in the app or on the website.": "不登录、无 Cookie、无分析、无遥测，也不自动检查更新，无论是应用还是网站。",
@@ -2324,7 +2339,7 @@
   "Pages from a PDF": "来自 PDF 的页面",
   "Pages go from 1 to {total}.": "页码范围为 1 到 {total}。",
   "Pages in the front section (cover, contents)": "前置部分的页面（封面、目录）",
-  "Pages keep their proportions and turn to match. Links, comments and form fields are not kept on the resized pages.": "页面保持比例并自动转向以匹配。调整大小后的页面不保留链接、批注和表单字段。",
+  "Pages keep their proportions and turn to match. Comments are printed into the pages; links, bookmarks and form fields stay.": "页面保持比例并自动转向以匹配。批注会印入页面；链接、书签和表单字段保留。",
   "Pages laid out. Save the file to keep it.": "页面已排版。请保存文件以保留。",
   "Pages of the overlay": "叠加文件的页面",
   "Pages on each sheet": "每张纸上的页数",
@@ -2564,7 +2579,6 @@
   "Question, with the selection as the answer": "问题，以所选内容为答案",
   "Queue": "队列",
   "Queue / topic": "队列 / 主题",
-  "Nearby sharing, a chat to yourself": "附近分享、发给自己的聊天",
   "Quote": "引用",
   "Quote in a new document": "在新文档中引用",
   "Quote: fill in the items; amounts and the total work themselves out.": "报价单：填写项目；金额和总计会自动计算。",
@@ -2643,6 +2657,7 @@
   "Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.": "永久涂黑？标记的内容将从文件中删除，而不只是被遮盖。关闭文件前可撤消。",
   "Redact removes text for real, and checks it is gone. Secure Export strips hidden data before you send.": "涂黑会真正删除文字，并检查是否已删除。安全导出会在你发送前去除隐藏数据。",
   "Redact: text under the marks is removed for real, and checked": "涂黑：标记下的文字会被真正删除，并经过检查",
+  "Redacted": "已涂黑",
   "Redacted and checked": "已涂黑并检查",
   "Redacting…": "正在涂黑…",
   "Redaction check": "涂黑检查",
@@ -2671,8 +2686,9 @@
   "Remove all {n} collected passage? Research Boards already made are not changed.|Remove all {n} collected passages? Research Boards already made are not changed.": {
     "other": "删除全部 {n} 段收集的段落？已制作的研究看板不会更改。"
   },
-  "Remove attached files": "删除附加的文件",
+  "Remove attached files, sounds and movies": "移除附加的文件、声音和影片",
   "Remove blank pages": "删除空白页",
+  "Remove bookmarks and alternate text (what screen readers read for pictures)": "移除书签和替代文字（屏幕阅读器为图片朗读的内容）",
   "Remove comments": "删除批注",
   "Remove comments and marks": "删除批注和标记",
   "Remove comments and markup": "删除批注和标记",
@@ -2777,6 +2793,7 @@
   "Routes, places and areas (.gpx, .kml, .geojson) open as drawings, with distance and climb.": "路线、地点和区域（.gpx、.kml、.geojson）作为绘图打开，显示距离和爬升。",
   "Row": "行",
   "Row number": "行号",
+  "Row {n}": "行 {n}",
   "Rows": "行",
   "Rows go back to plain": "行恢复为普通样式",
   "Rows with empty cells": "含空单元格的行",
@@ -2859,6 +2876,7 @@
   "Saved \"{name}\". Add it to any page from Bricks.": "已保存“{name}”。可从“积木”中将其添加到任意页面。",
   "Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.": "已保存为积木。在绘图中，可从“积木”将其添加到任意文档或幻灯片。将此工作簿保存在项目中，积木会随之更新。",
   "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.": "已保存为实时积木：此工作簿更改时它会更新。可在绘图中从“积木”添加。",
+  "Saved drawing": "已保存绘图",
   "Saved logo": "已保存的标志",
   "Saved logo cleared.": "已保存的徽标已清除。",
   "Saved on this phone": "已保存在此手机上",
@@ -2973,6 +2991,7 @@
   "Sequence diagram": "时序图",
   "Sequences (FASTA)": "序列（FASTA）",
   "Serial RS-232 / V.35": "串口 RS-232 / V.35",
+  "Series {n}": "系列 {n}",
   "Server": "服务器",
   "Service tunnel": "业务隧道",
   "Set labels": "设置标签",
@@ -3012,6 +3031,7 @@
   "Sheets (every request) and a drawing (the waterfall)": "表格（每个请求）和一幅绘图（瀑布图）",
   "Sheets across": "横向张数",
   "Sheets across must be a whole number from 1 to 20.": "横向张数必须是 1 到 20 之间的整数。",
+  "Sheet{n}": "工作表{n}",
   "Ship": "发布",
   "Short edge": "短边",
   "Shot list": "镜头列表",
@@ -3266,9 +3286,10 @@
   "Tap <b>Add to Home Screen</b>, then <b>Add</b>.": "点按<b>添加到主屏幕</b>，然后点按<b>添加</b>。",
   "Tap <b>Install app</b> or <b>Add to Home screen</b>.": "点按<b>安装应用</b>或<b>添加到主屏幕</b>。",
   "Tap <b>Share</b> at the bottom of Safari (the square with an arrow).": "点按 Safari 底部的<b>分享</b>（带箭头的方框）。",
+  "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "点按 Safari 顶部的<b>分享</b>（带箭头的方框）。",
   "Tap pages to pick them.": "点按页面以选择它们。",
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "点按浏览器的<b>分享</b>按钮（带箭头的方框，在地址栏或浏览器菜单中）。",
   "Tap the browser's <b>⋮</b> menu.": "点按浏览器的 <b>⋮</b> 菜单。",
-  "To save it later, open the browser's menu and choose Install app or Add to Home screen.": "以后要保存，请打开浏览器菜单，选择“安装应用”或“添加到主屏幕”。",
   "Task, who, when and status, with a count of what is done": "任务、负责人、时间和状态，并统计已完成数量",
   "Tasks with owners, start and end dates, days and status": "带负责人、开始和结束日期、天数和状态的任务",
   "Teal": "青色",
@@ -3472,6 +3493,9 @@
   "The whole app is open source. Read the code that does this, or ask an AI assistant to read it and confirm nothing is sent.": "整个应用都是开源的。你可以阅读执行此操作的代码，或请 AI 助手阅读代码，确认没有发送任何内容。",
   "The whole app is open source. Read the code, or ask an AI assistant to read it and confirm nothing is sent.": "整个应用都是开源的。你可以阅读代码，或请 AI 助手阅读代码，确认没有发送任何内容。",
   "The whole file is already under that size.": "整个文件已小于该大小。",
+  "The words in {n} place|The words in {n} places": {
+    "other": "{n} 处的这些词"
+  },
   "The words read from files in the folders you search. The folders you chose stay.": "从你搜索的文件夹中的文件读取的文字。你选择的文件夹会保留。",
   "The workbook has {count} defined names; the first {kept} were kept, so formulas using the others show #NAME?.": "工作簿有 {count} 个定义的名称；只保留了前 {kept} 个，因此使用其他名称的公式会显示 #NAME?。",
   "The {n} file already open stays open but is not part of it.|The {n} files already open stay open but are not part of it.": {
@@ -3498,7 +3522,8 @@
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "这些页面已有文字，因此未重新识别。如仍要识别，请取消勾选“跳过已有任何文字的页面”。",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.": "无法绘制这些页面。撤消上一次更改（{key}）即可回到可显示的版本。",
   "Thesis, three body paragraphs, counter-argument, conclusion": "论点、三个正文段落、反方论点、结论",
-  "They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.": "它们也存在于{places}中，涂黑不会更改这些位置：请在那里删除，或在涂黑后使用安全导出。",
+  "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.": "它们还出现在{places}中，涂黑不会更改这些位置：请在那里编辑。安全导出可以移除批注和文档属性。",
+  "They are also in {places}: Redact takes them out of there too.": "它们还出现在{places}中：涂黑也会从那里去除。",
   "Thin border round each page": "每页周围的细边框",
   "Thinner and thicker lines": "线条粗细",
   "Third-party notices": "第三方声明",
@@ -3583,6 +3608,7 @@
   "To": "收件人",
   "To check": "待检查",
   "To cover the cost to keep PDFBrick free and running.": "用于支付让 PDFBrick 保持免费和运行的费用。",
+  "To save it later, open the browser's menu and choose Install app or Add to Home screen.": "以后要保存，请打开浏览器菜单，选择“安装应用”或“添加到主屏幕”。",
   "To suit each page": "适应每一页",
   "To this phone's Downloads": "保存到此手机的“下载”文件夹",
   "To, from, date, subject, then the point first": "收件人、发件人、日期、主题，然后开门见山",
@@ -3861,7 +3887,7 @@
   "Write the password down. Nobody, including PDFBrick, can open the file without it.": "请记下密码。没有密码，任何人（包括 PDFBrick）都无法打开此文件。",
   "Write the words for your stamp first.": "请先输入印章上的文字。",
   "Write, Sheets and Slides first": "文档、表格和演示优先",
-  "XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.": "XFA 表单是 Adobe 的一种动态格式；除 Acrobat 外，大多数阅读器只能显示其中一部分。",
+  "XFA forms are an older dynamic form format; most PDF readers show only part of them.": "XFA 表单是一种较旧的动态表单格式；大多数 PDF 阅读器只能显示其中一部分。",
   "XMP creator tool": "XMP 创建工具",
   "XMP metadata (including edit history)": "XMP 元数据（包括编辑历史）",
   "Yellow": "黄色",
@@ -4139,6 +4165,7 @@
   "the PDF has no pages (it may be damaged).": "该 PDF 没有页面（可能已损坏）。",
   "the PDF is damaged or cut short.": "该 PDF 已损坏或被截断。",
   "the RAW sensor data itself (it is not developed here)": "RAW 传感器数据本身（此处不做显影处理）",
+  "the Undo button": "撤消按钮",
   "the attachments themselves (listed by name: {names})": "附件本身（按名称列出：{names}）",
   "the book is empty": "这本书是空的",
   "the camera's preview picture ({n} found inside, the largest shown)": "相机的预览图片（内部找到 {n} 张，显示最大的一张）",
@@ -5026,12 +5053,6 @@
   "{n} shape on hidden layers|{n} shapes on hidden layers": {
     "other": "隐藏图层上的 {n} 个形状"
   },
-  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
-    "other": "{n} 个没有填充也没有文字的微小形状，已略去"
-  },
-  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
-    "other": "{n} 处大于 48 磅的文字，以 48 磅显示"
-  },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
     "other": "{n} 个以绘图无法显示的角度旋转的形状（它们显示为直立）"
   },
@@ -5056,6 +5077,12 @@
   "{n} slide listed in the file but missing from it|{n} slides listed in the file but missing from it": {
     "other": "文件中列出但缺失的 {n} 张幻灯片"
   },
+  "{n} sound, movie or other media that can play|{n} sounds, movies or other media that can play": {
+    "other": "{n} 个可播放的声音、影片或其他媒体"
+  },
+  "{n} sound, movie or other media|{n} sounds, movies or other media": {
+    "other": "{n} 个声音、影片或其他媒体"
+  },
   "{n} step · {date}|{n} steps · {date}": {
     "other": "{n} 个步骤 · {date}"
   },
@@ -5073,6 +5100,12 @@
   },
   "{n} text is turned in the file and drawn level here.|{n} texts are turned in the file and drawn level here.": {
     "other": "{n} 处文字在文件中是旋转的，此处水平绘制。"
+  },
+  "{n} text larger than 48 pt, shown at 48 pt|{n} texts larger than 48 pt, shown at 48 pt": {
+    "other": "{n} 处大于 48 磅的文字，以 48 磅显示"
+  },
+  "{n} tiny shape with no fill and no words, left out|{n} tiny shapes with no fill and no words, left out": {
+    "other": "{n} 个没有填充也没有文字的微小形状，已略去"
   },
   "{n} to fix": "{n} 项待修复",
   "{n} to know": "{n} 项须知",
@@ -5142,6 +5175,8 @@
   "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{families}中的 {people} 已在表格中打开，其后附有绘制的家谱树。",
   "{people} in {families} opened in Sheets; the tree could not be drawn.": "{families}中的 {people} 已在表格中打开；无法绘制家谱树。",
   "{printed} of {pages} pages": "{pages} 页中的 {printed} 页",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然关闭它；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
+  "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然打开 {name}；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
   "{raw} is not a pattern this reads": "{raw} 不是此处可读取的模式",
   "{raw} is not a subnet": "{raw} 不是子网",
   "{rows} and {n} column opened in Sheets.|{rows} and {n} columns opened in Sheets.": {
@@ -5219,19 +5254,5 @@
   "•  bullets": "•  项目符号",
   "…and {n} more": "…另有 {n} 个",
   "▪  square bullets": "▪  方形项目符号",
-  "◦  hollow bullets": "◦  空心项目符号",
-  "Discard your marks?": "放弃你的标记？",
-  "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "点按 Safari 顶部的<b>分享</b>（带箭头的方框）。",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "点按浏览器的<b>分享</b>按钮（带箭头的方框，在地址栏或浏览器菜单中）。",
-  "Flattened drawing into pages": "已将绘图拼合到页面",
-  "Saved drawing": "已保存绘图",
-  "Redacted": "已涂黑",
-  "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然关闭它；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
-  "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} 有尚未保存到项目文件中的工作簿更改。\n\n“确定”仍然打开 {name}；这些更改将从项目中丢失（打开的文件保持打开）。\n“取消”返回，以便你先保存项目。",
-  "the Undo button": "撤消按钮",
-  "Sheet{n}": "工作表{n}",
-  "Series {n}": "系列 {n}",
-  "Column {n}": "列 {n}",
-  "Row {n}": "行 {n}",
-  "Layer {n}": "图层 {n}"
+  "◦  hollow bullets": "◦  空心项目符号"
 }

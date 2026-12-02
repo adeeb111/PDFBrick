@@ -2,28 +2,29 @@
 // show on screen: only their visible (crop) area, turned as the file turns them, with filled form answers and printed
 // comments drawn in. Print Studio does the same in print/build.ts; pdf-lib's embedPages alone takes a page as stored
 // (whole media box, never turned) and leaves out everything that sits on top of it.
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, PDFObjectCopier, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenForPrint } from '../print/annots';
 
 export interface Shown { e: PDFEmbeddedPage; turn: number; w: number; h: number; src: PDFPage }
 
 /** Form answers and printable comments become part of each page, and an empty page gets empty content, so the pages
- *  can be placed. Changes the loaded copy only. */
-export function readyToPlace(src: PDFDocument): PDFDocument {
+ *  can be placed. With `keepFields` the form fields stay as they are (to be placed live by placeFields). Changes the
+ *  loaded copy only. */
+export function readyToPlace(src: PDFDocument, keepFields = false): PDFDocument {
   // what shows on screen is placed, so a comment shown but not marked for printing is drawn too (hidden ones are not)
   for (const p of src.getPages()) {
     const annots = p.node.lookup(PDFName.of('Annots'));
     if (!(annots instanceof PDFArray)) continue;
     for (let k = 0; k < annots.size(); k++) {
       const a = annots.lookup(k);
-      if (!(a instanceof PDFDict)) continue;
+      if (!(a instanceof PDFDict) || (keepFields && a.get(PDFName.of('Subtype'))?.toString() === '/Widget')) continue;
       const f = a.lookup(PDFName.of('F')), flags = f instanceof PDFNumber ? f.asNumber() : 0;
       if (flags & (2 | 32)) continue;
       a.set(PDFName.of('F'), PDFNumber.of(flags | 4));
       if (!a.has(PDFName.of('AP'))) appearance(src, a);
     }
   }
-  flattenForPrint(src, src.getPageIndices(), true);
+  flattenForPrint(src, src.getPageIndices(), true, keepFields);
   for (const p of src.getPages()) if (!p.node.get(PDFName.of('Contents'))) p.node.set(PDFName.of('Contents'), src.context.register(src.context.stream('')));
   return src;
 }
@@ -147,5 +148,44 @@ export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number
     const link = out.context.register(out.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: r, Border: [0, 0, 0], ...target } as never));
     const list = sheet.node.lookup(PDFName.of('Annots'));
     if (list instanceof PDFArray) list.push(link); else sheet.node.set(PDFName.of('Annots'), out.context.obj([link]));
+  }
+}
+
+/** The form, live, on pages placed one to one and unturned (each sheet turned as its page was): the fields keep their
+ *  answers and can still be filled, each box moved and sized to where its page went. Only for pages readied with
+ *  readyToPlace(src, true). */
+export function placeFields(src: PDFDocument, out: PDFDocument, placed: { p: Shown; sheet: PDFPage; x: number; y: number; s: number }[]) {
+  const acro = src.catalog.lookup(PDFName.of('AcroForm'));
+  if (!(acro instanceof PDFDict)) return;
+  const ctx = out.context, copier = PDFObjectCopier.for(src.context, ctx);
+  // a box names its page (/P) and a button may open a page: those point at the new sheets, so the copy does not
+  // bring the old pages along
+  const mapped = (copier as unknown as { traversedObjects: Map<unknown, unknown> }).traversedObjects;
+  for (const { p, sheet } of placed) mapped.set(p.src.ref, sheet.ref);
+  const form = ctx.obj({});
+  for (const [k, v] of acro.entries()) if (k.asString() !== '/XFA') form.set(k, copier.copy(v));
+  out.catalog.set(PDFName.of('AcroForm'), ctx.register(form));
+  for (const { p, sheet, x, y, s } of placed) {
+    const annots = p.src.node.lookup(PDFName.of('Annots'));
+    if (!(annots instanceof PDFArray)) continue;
+    const at = mapper({ ...p, turn: 0 }, x, y, s);
+    for (let k = 0; k < annots.size(); k++) {
+      const raw = annots.get(k), a = annots.lookup(k);
+      if (!(a instanceof PDFDict) || a.get(PDFName.of('Subtype'))?.toString() !== '/Widget') continue;
+      const rect = a.lookup(PDFName.of('Rect'));
+      if (!(rect instanceof PDFArray) || rect.size() < 4) continue;
+      const copy = copier.copy(raw), ref = copy instanceof PDFRef ? copy : ctx.register(copy as PDFDict), d = ctx.lookup(ref);
+      if (!(d instanceof PDFDict)) continue;
+      const [x0, y0] = at(num(rect, 0), num(rect, 1)), [x1, y1] = at(num(rect, 2), num(rect, 3));
+      d.set(PDFName.of('Rect'), ctx.obj([Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]));
+      d.set(PDFName.of('P'), sheet.ref);
+      // a signature signed the old file's bytes and would be shown as broken in the new one: its look stays, the
+      // signature itself does not
+      for (let f: unknown = d, guard = 0; f instanceof PDFDict && guard < 50; f = f.lookup(PDFName.of('Parent')), guard++) {
+        if (f.has(PDFName.of('FT'))) { if (f.get(PDFName.of('FT'))?.toString() === '/Sig' && f.has(PDFName.of('V'))) { f.delete(PDFName.of('V')); form.delete(PDFName.of('SigFlags')); } break; }
+      }
+      const list = sheet.node.lookup(PDFName.of('Annots'));
+      if (list instanceof PDFArray) list.push(ref); else sheet.node.set(PDFName.of('Annots'), ctx.obj([ref]));
+    }
   }
 }

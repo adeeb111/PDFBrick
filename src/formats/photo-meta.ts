@@ -50,7 +50,7 @@ const startsWith = (b: Uint8Array, at: number, word: string) => [...word].every(
 
 /** The JPEG without what it says about where, when and with what it was taken: EXIF (with its thumbnail and GPS),
  *  XMP, Photoshop/IPTC data, comments, maker segments, and pictures stored after the end (phones keep depth maps and
- *  second shots there). The picture data, its colour profile (ICC) and the Adobe colour marker stay byte for byte.
+ *  second shots there). The picture data, its colour profile (ICC) and the APP14 colour marker stay byte for byte.
  *  The same array back when there was nothing to take out, or when the file cannot be followed. */
 export function stripJpegMeta(b: Uint8Array): Uint8Array {
   const segs = segments(b);

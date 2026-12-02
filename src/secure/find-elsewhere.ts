@@ -42,3 +42,58 @@ export async function foundElsewhere(bytes: Uint8Array, words: string): Promise<
   }
   return [...found];
 }
+
+/** What Redact looks for outside the page text: words typed (found whatever their case, spacing, hyphens or joined
+ *  letters) or a pattern (e-mail addresses and the like). */
+export type Wanted = string | RegExp;
+
+const MASK = '███';
+
+/** The places outside the page text that Redact changes: bookmark titles, and the alternate text, actual text,
+ *  expansion and title of the parts of the document's structure (any object's /Alt, /ActualText or /E). */
+function eachPlace(doc: PDFDocument, visit: (d: PDFDict, key: string) => void) {
+  for (const [, o] of doc.context.enumerateIndirectObjects()) {
+    if (!(o instanceof PDFDict)) continue;
+    const st = o.get(PDFName.of('Subtype')), type = o.get(PDFName.of('Type'))?.toString();
+    if (!st && o.get(PDFName.of('Title')) && (o.get(PDFName.of('Parent')) || o.get(PDFName.of('Dest')) || o.get(PDFName.of('A')))) visit(o, 'Title');
+    for (const k of ['Alt', 'ActualText', 'E']) if (o.get(PDFName.of(k))) visit(o, k);
+    if (type === '/StructElem' && o.get(PDFName.of('T'))) visit(o, 'T');
+  }
+}
+
+const hit = (s: string, w: Wanted) => (typeof w === 'string' ? !!skeleton(w) && skeleton(s).includes(skeleton(w)) : new RegExp(w.source, w.flags.replace('g', '')).test(s));
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The words taken out of bookmark titles and alternate text: each one found is replaced by a black bar; text where
+ *  the words are found only once line breaks or joined letters are set aside is replaced whole. Returns how many
+ *  places changed. */
+export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
+  let n = 0;
+  eachPlace(doc, (d, key) => {
+    const v = d.lookup(PDFName.of(key));
+    if (!(v instanceof PDFString || v instanceof PDFHexString)) return;
+    const was = v.decodeText();
+    let s = was;
+    for (const w of wanted) {
+      if (typeof w === 'string' && !w.trim()) continue;
+      const re = typeof w === 'string' ? new RegExp(w.trim().split(/\s+/).map(escape).join('\\s+'), 'giu') : new RegExp(w.source, w.flags.includes('g') ? w.flags : `${w.flags}g`);
+      s = s.replace(re, MASK);
+      if (hit(s, w)) s = MASK;
+    }
+    if (s !== was) { d.set(PDFName.of(key), PDFHexString.fromText(s)); n++; }
+  });
+  return n;
+}
+
+/** Whether any of the words are still in bookmark titles or alternate text (the check after redacting). */
+export function leftElsewhere(doc: PDFDocument, wanted: Wanted[]): boolean {
+  let left = false;
+  eachPlace(doc, (d, key) => {
+    const v = d.lookup(PDFName.of(key));
+    if ((v instanceof PDFString || v instanceof PDFHexString) && wanted.some(w => hit(v.decodeText(), w))) left = true;
+  });
+  return left;
+}
+
+/** The kinds of place (as foundElsewhere names them) that Redact itself cleans. */
+export const cleanedByRedact = () => [t('bookmarks'), t('alternate text of pictures or parts')];

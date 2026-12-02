@@ -26,6 +26,8 @@ export async function openRedact() {
   const rev = controller.current(id), key = `${id}#redact`;
   await renderer.sync(key, rev.id, rev.bytes);
   const marks: Marks = new Map();
+  // what Mark all looked for: Redact also takes it out of bookmark titles and alternate text
+  const wanted: (string | RegExp)[] = [];
   let page = state.currentPage, scale = 1.5;
   const el = document.createElement('div');
   el.className = 'redact';
@@ -87,6 +89,8 @@ export async function openRedact() {
       if (re) for (let i = 0; i < rev.pageCount; i++) for (const m of (await renderer.pageText(key, i)).matchAll(re)) strings.add(m[0].trim());
       // words typed count too, beside the pattern chosen
       if (q) strings.add(q);
+      if (re) wanted.push(re);
+      if (q) wanted.push(q);
       let n = 0;
       const hitsOn = new Map<number, number>();
       for (const s of strings) for (const hit of await renderer.search(key, s, { matchCase: false, wholeWord: false })) {
@@ -95,15 +99,17 @@ export async function openRedact() {
       }
       // what the search cannot mark is said: the words split over lines, hyphenated or with joined letters, and the
       // words in bookmarks, comments, form answers, alternate text or properties
-      const { looseCount, foundElsewhere } = await import('../secure/find-elsewhere');
+      const { looseCount, foundElsewhere, cleanedByRedact } = await import('../secure/find-elsewhere');
       const missed: number[] = [];
       if (q) for (let i = 0; i < rev.pageCount; i++) if (looseCount(await renderer.pageText(key, i), q) > (hitsOn.get(i) ?? 0)) missed.push(i + 1);
-      const elsewhere = q ? await foundElsewhere(rev.bytes, q).catch(() => []) : [];
+      const found = q ? await foundElsewhere(rev.bytes, q).catch(() => []) : [], ours = cleanedByRedact();
+      const cleaned = found.filter(p => ours.includes(p)), elsewhere = found.filter(p => !ours.includes(p));
       const more = [
         missed.length ? tn(missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: missed.slice(0, 8).join(', ') }) : '',
-        elsewhere.length ? t('They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.', { places: elsewhere.join(', ') }) : '',
+        cleaned.length ? t('They are also in {places}: Redact takes them out of there too.', { places: cleaned.join(', ') }) : '',
+        elsewhere.length ? t('They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.', { places: elsewhere.join(', ') }) : '',
       ].filter(Boolean).join(' ');
-      toast(`${n ? tn(n, 'Marked {n} place. Check each page before you redact.', 'Marked {n} places. Check each page before you redact.') : t('Nothing found on the pages.')}${more ? ` ${more}` : ''}`, more ? 'bad' : undefined);
+      toast(`${n ? tn(n, 'Marked {n} place. Check each page before you redact.', 'Marked {n} places. Check each page before you redact.') : t('Nothing found on the pages.')}${more ? ` ${more}` : ''}`, missed.length || elsewhere.length ? 'bad' : undefined);
       drawMarks();
     }
     if (b.dataset.apply !== undefined) {
@@ -111,7 +117,7 @@ export async function openRedact() {
       if (!await ask(t('Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.'))) return;
       b.textContent = t('Redacting…'); (b as HTMLButtonElement).disabled = true;
       try {
-        const res = await redact(renderer, rev.bytes, new Map([...marks].filter(([, v]) => v.length)), strong);
+        const res = await redact(renderer, rev.bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted);
         if (!res.passed) { toast(t('The check found text that was not removed, so the file was not changed. Try the strongest mode.'), 'bad'); b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false); return; }
         await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
         close();

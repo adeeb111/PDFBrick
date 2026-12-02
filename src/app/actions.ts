@@ -18,6 +18,11 @@ import { t, tn } from '../i18n/i18n';
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
 const rkey = (docId: string) => `${SESSION}:${docId}`;
+/** What each document's crash copy holds now (its revision, drawings, name and place): a copy of the same is not
+ *  written again. Forgotten whenever the copy is removed. */
+const copied = new Map<string, string>();
+/** Removes a document's crash copy. */
+const removeCopy = (docId: string) => { copied.delete(docId); return recovery.remove(rkey(docId)); };
 
 const PICTURE = /\.(png|jpe?g)$/i;
 
@@ -149,7 +154,7 @@ export async function closeDoc(id: string, force = false) {
   savedAt.delete(id); fileKeys.delete(id); recoveredFrom.delete(id); locked.delete(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
-  await recovery.remove(rkey(id));
+  await removeCopy(id);
   void import('../workspaces/home').then(m => m.forgetHomeDoc(id));
   void import('./reader').then(m => m.forget(id));
   void import('../reader/library').then(m => m.forgetSession(id));
@@ -258,7 +263,7 @@ function saveFailed(e: unknown, original: boolean) {
 export async function savedOnToolPage(id: string, hand?: (bytes: Uint8Array) => void) {
   if (!controller.list().some(d => d.id === id)) return;
   await controller.save(id, { async writeAtomic(_name, bytes, check) { await check(bytes); hand?.(bytes); } });
-  if (!controller.isDirty(id) && !drawings.isDirty(id)) await recovery.remove(rkey(id));
+  if (!controller.isDirty(id) && !drawings.isDirty(id)) await removeCopy(id);
 }
 
 export async function saveActive(as = false) {
@@ -274,7 +279,7 @@ export async function saveActive(as = false) {
     // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy. The
     // tab may have been closed while it was written (its copy went with it)
     const open = controller.list().some(d => d.id === id);
-    if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await recovery.remove(rkey(id)); else copySoon(id);
+    if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await removeCopy(id); else copySoon(id);
     toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
     refresh('chrome', 'status');
   } catch (e) {
@@ -387,6 +392,9 @@ export async function runTool(id: string, op?: Operation) {
   } finally { setFormTool(''); }
 }
 
+/** Above this size a crash copy is made less often (each one writes the whole file). */
+const BIG_COPY = 25 * 1024 * 1024;
+
 /** Schedules a crash copy of a document (set up by wireController). */
 let copySoon: (docId: string) => void = () => {};
 
@@ -396,7 +404,7 @@ let leaving = false;
 /** Close without saving (the whole window): the copies of the files let go go with them, as when a tab is closed. */
 export async function dropCopies(ids: string[]) {
   leaving = true;
-  for (const id of ids) await recovery.remove(rkey(id));
+  for (const id of ids) await removeCopy(id);
 }
 
 /** Keeps the renderer and UI in step with the controller, and stores unsaved work. `copies` false: no crash copies
@@ -410,7 +418,7 @@ export function wireController(copies = true) {
     timers.delete(docId); firstChange.delete(docId);
     if (!copies || leaving || !controller.list().some(d => d.id === docId)) return;
     // back on the saved version (undone to it): nothing is unsaved, so an older copy would offer work that is not lost
-    if (!unsaved(docId)) { void recovery.remove(rkey(docId)); return; }
+    if (!unsaved(docId)) { void removeCopy(docId); return; }
     const d = controller.get(docId);
     if (locked.has(docId)) {
       if (!warned.has(docId)) { warned.add(docId); toast(t('{name} is protected by a password, so no crash copy of it is kept. Save it now and then.', { name: d.name })); }
@@ -421,20 +429,28 @@ export function wireController(copies = true) {
     const drawn = drawings.isDirty(docId) ? JSON.stringify([...drawings.allPages(docId)]) : undefined;
     const states = drawings.isDirty(docId) && drawings.states(docId).length ? JSON.stringify(drawings.states(docId)) : undefined;
     const path = savedAt.get(docId) ?? recoveredFrom.get(docId);
+    // the same work as the copy already kept (a change undone and redone, a drawing put back as it was): the whole
+    // file is not written again
+    const sig = [controller.current(docId).id, drawn ?? '', states ?? '', d.name, path ?? ''].join('\u0000');
+    if (copied.get(docId) === sig) return;
+    copied.delete(docId);
     void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}) }).then(async ok => {
       // saved or closed while the copy was being written: it is not needed
-      if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) await recovery.remove(rkey(docId));
-      if (ok || warned.has(docId)) return;
+      if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) { await removeCopy(docId); return; }
+      if (ok) { copied.set(docId, sig); return; }
+      if (warned.has(docId)) return;
       warned.add(docId);
       toast(t('{name} is too large to keep a crash copy of, so save it now and then.', { name: d.name }), 'bad');
     });
   };
-  // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too
+  // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too; a
+  // big file (each copy writes all of it) waits longer: 10 s after the last change, at most 60 s after the first
   copySoon = (docId: string) => {
     const now = Date.now(), first = firstChange.get(docId) ?? now;
+    const big = controller.list().some(x => x.id === docId) && controller.current(docId).bytes.byteLength > BIG_COPY;
     firstChange.set(docId, first);
     clearTimeout(timers.get(docId));
-    timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(3000, first + 20000 - now))));
+    timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(big ? 10000 : 3000, first + (big ? 60000 : 20000) - now))));
   };
   const searchTimers = new Map<string, number>();
   controller.on(e => {
@@ -526,6 +542,16 @@ export async function discardRecovered(keys?: string[]) {
   state.recoveryOffer = offer.filter(o => !pick.includes(o));
   refresh('chrome');
   for (const o of pick) await recovery.remove(o.key);
+}
+
+/** Clears the crash copies (Settings, Privacy and data), except those of documents open now with unsaved work: they
+ *  are what a crash in this session would lose. */
+export async function clearCrashCopies() {
+  const keep = new Set(controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id)).map(d => rkey(d.id)));
+  for (const d of controller.list()) if (!keep.has(rkey(d.id))) copied.delete(d.id);
+  state.recoveryOffer = [];
+  refresh('chrome');
+  for (const m of await recovery.list()) if (!keep.has(m.key)) await recovery.remove(m.key);
 }
 
 
