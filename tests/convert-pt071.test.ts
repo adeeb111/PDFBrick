@@ -1,0 +1,161 @@
+// @vitest-environment happy-dom
+// 0.7.1 PT fixes for files that are fine but were read wrong (the convert tier: PT-072 to PT-107, PT-355, PT-356, PT-455 to PT-457).
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import { zipSync, strToU8 } from 'fflate';
+import * as P from '../src/formats/parse';
+import { READERS, ansel } from '../src/formats/readers';
+import { looksLike, formatOf } from '../src/formats/registry';
+import { epubToHtml } from '../src/formats/epub';
+import { textOf } from '../src/formats/dxf';
+import { readMesh } from '../src/formats/mesh';
+import { readSav } from '../src/formats/stats';
+
+const enc = (s: string) => new TextEncoder().encode(s);
+const u16 = (s: string) => { const b = new Uint8Array(2 + s.length * 2); b[0] = 0xff; b[1] = 0xfe; for (let i = 0; i < s.length; i++) { b[2 + i * 2] = s.charCodeAt(i) & 255; b[3 + i * 2] = s.charCodeAt(i) >> 8; } return b; };
+const latin = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
+
+describe('EPUB (PT-072)', () => {
+  it('a chapter whose head has <title/> or <script src/> keeps its text', () => {
+    const ch = (n: number, head: string) => `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head>${head}</head><body><h1>Chapter ${n}</h1><p>Text ${n}</p></body></html>`;
+    const z = zipSync({
+      mimetype: strToU8('application/epub+zip'),
+      'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="OEBPS/c.opf"/></rootfiles></container>'),
+      'OEBPS/c.opf': strToU8('<package><metadata><dc:title xmlns:dc="x">Example Book</dc:title></metadata><manifest><item id="a" href="1.xhtml"/><item id="b" href="2.xhtml"/><item id="c" href="3.xhtml"/><item id="d" href="4.xhtml"/><item id="e" href="5.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/><itemref idref="c"/><itemref idref="d"/><itemref idref="e"/></spine></package>'),
+      'OEBPS/1.xhtml': strToU8(ch(1, '<title>One</title>')),
+      'OEBPS/2.xhtml': strToU8(ch(2, '<title/>')),
+      'OEBPS/3.xhtml': strToU8(ch(3, '<script type="text/javascript" src="x.js"/>')),
+      'OEBPS/4.xhtml': strToU8(ch(4, '<title>Four</title>')),
+      'OEBPS/5.xhtml': strToU8('<html><head><title/></head><body> </body></html>'),
+    });
+    const b = epubToHtml(z);
+    for (const n of [1, 2, 3, 4]) expect(b.html).toContain(`Text ${n}`);
+    expect(b.html).not.toContain('x.js');
+    // the empty fifth chapter is not counted as opened
+    expect(b.chapters).toBe(4);
+  });
+});
+
+describe('bank statements (PT-073 to PT-076, PT-356)', () => {
+  const ofx = (body: string, head = '') => `OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n${head}\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>CAD<BANKACCTFROM><ACCTID>12345678</BANKACCTFROM><BANKTRANLIST>${body}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+  const trn = (amt: string, name = 'Shop', d = '20261201') => `<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>${d}<TRNAMT>${amt}<NAME>${name}</STMTTRN>`;
+  it('comma decimals and a leading + are numbers', () => {
+    const r = READERS.ofx(enc(ofx(trn('-12,50') + trn('1000,00') + trn('-7,25') + trn('+250.00'))));
+    expect(r.rows.slice(1).map(x => x[2]).sort()).toEqual(['-12.50', '-7.25', '1000.00', '250.00']);
+    expect(P.qifRows('!Type:Bank\nD12/01/2026\nU+15.00\nPShop\n^\n')[1][2]).toBe('15.00');
+  });
+  it('the character set the header names is used (CHARSET:1252)', () => {
+    const r = READERS.ofx(latin(ofx(trn('-1.00', 'Caf\xe9 Montr\xe9al'), 'CHARSET:1252')));
+    expect(r.rows[1][1]).toBe('Café Montréal');
+  });
+  it('two accounts in two currencies: each row says its own, and nothing is labelled with the first', () => {
+    const two = `<OFX><STMTRS><CURDEF>CAD<BANKACCTFROM><ACCTID>11112222</BANKACCTFROM><BANKTRANLIST>${trn('-100.00')}${trn('50.00')}</BANKTRANLIST></STMTRS><STMTRS><CURDEF>USD<BANKACCTFROM><ACCTID>33334444</BANKACCTFROM><BANKTRANLIST>${trn('-20.00')}</BANKTRANLIST></STMTRS></OFX>`;
+    const r = READERS.ofx(enc(two));
+    expect(r.currency).toBe('');
+    expect(r.rows[0].slice(-2)).toEqual(['Account', 'Currency']);
+    expect(r.rows.slice(1).map(x => `${x[2]} ${x[6]} ${x[7]}`).sort()).toEqual(['-100.00 …2222 CAD', '-20.00 …4444 USD', '50.00 …2222 CAD']);
+  });
+  it('the per-currency totals the statement sheet writes add up one currency each', async () => {
+    const { Calc } = await import('../src/office/formula');
+    const cells: Record<string, string> = { '0,0': '-100.00', '1,0': '50.00', '2,0': '-20.00', '0,1': 'CAD', '1,1': 'CAD', '2,1': 'USD', '3,0': '=SUMIFS(A1:A3,B1:B3,"CAD",A1:A3,"<0")', '4,0': '=SUMIFS(A1:A3,B1:B3,"USD")' };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const c = new Calc({ names: () => undefined, raw: (_s: string, r: number, col: number) => cells[`${r},${col}`] ?? '', sheets: () => ['S'], text: () => false, fmt: () => undefined } as any);
+    expect([c.value('S', 3, 0), c.value('S', 4, 0)]).toEqual([-100, -20]);
+  });
+});
+
+describe('character sets (PT-076, PT-077)', () => {
+  it('GEDCOM in ANSEL and ANSI', () => {
+    const ged = (name: string, cs: string) => `0 HEAD\n1 CHAR ${cs}\n0 @I1@ INDI\n1 NAME ${name}\n0 TRLR\n`;
+    expect(READERS.gedcom(latin(ged('Ren\xe2ee /M\xe8uller/', 'ANSEL'))).people[0].name).toBe('Renée Müller');
+    expect(READERS.gedcom(latin(ged('Ren\xe9e /M\xfcller/', 'ANSI'))).people[0].name).toBe('Renée Müller');
+    expect(ansel(latin('Montr\xe2eal \xa2'))).toBe('Montréal Ø');
+  });
+  it('UTF-16 calendars, contacts and outlines with a byte-order mark pass the content check', () => {
+    expect(looksLike(formatOf('a.ics')!, u16('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'))).toBe(true);
+    expect(looksLike(formatOf('a.vcf')!, u16('BEGIN:VCARD\r\nEND:VCARD\r\n'))).toBe(true);
+    expect(looksLike(formatOf('a.opml')!, u16('<?xml version="1.0"?><opml/>'))).toBe(true);
+    expect(looksLike(formatOf('a.ics')!, u16('hello'))).toBe(false);
+  });
+});
+
+describe('calendars and contacts (PT-078 to PT-083)', () => {
+  it('vCard 2.1 quoted-printable, with a soft line break', () => {
+    const r = READERS.vcf(enc('BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=BCrgen;;;\r\nFN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:J=C3=BCrgen M=C3=BCller\r\nTEL;CELL;WORK:+49 30 1234567\r\nNOTE;ENCODING=QUOTED-PRINTABLE:Line one=0D=0ALine two is long and soft=\r\nwrapped\r\nEND:VCARD\r\n'));
+    expect(r.rows[1][0]).toBe('Jürgen Müller');
+    expect(r.rows[1][7]).toBe('Line one\nLine two is long and softwrapped');
+    expect(r.rows[1][3]).toBe('+49 30 1234567 (cell, work)');
+  });
+  it('repeated TYPE parameters are all kept', () => {
+    const r = READERS.vcf(enc('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\nTEL;TYPE=WORK;TYPE=VOICE:+1 613 555 0100\r\nTEL;TYPE=HOME,VOICE:+1 613 555 0101\r\nEND:VCARD\r\n'));
+    expect(r.rows[1][3]).toBe('+1 613 555 0100 (work, voice), +1 613 555 0101 (home, voice)');
+  });
+  it('a line folded inside a UTF-8 character is restored', () => {
+    const b = enc('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261204T100000Z\r\nSUMMARY:R\u00e9union au caf\u00e9\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n');
+    // fold between the two bytes of the first é (C3 A9)
+    const at = b.indexOf(0xc3), folded = new Uint8Array([...b.subarray(0, at + 1), 0x0d, 0x0a, 0x20, ...b.subarray(at + 1)]);
+    expect(READERS.ics(folded).rows[1][2]).toBe('Réunion au café');
+  });
+  it('events in time order across zones, \\\\ is a backslash, and an all-day end is its last day', () => {
+    const r = READERS.ics(enc(['BEGIN:VCALENDAR',
+      'BEGIN:VEVENT', 'DTSTART;TZID=America/Toronto:20261204T090000', 'SUMMARY:Toronto', 'END:VEVENT',
+      'BEGIN:VEVENT', 'DTSTART:20261204T120000Z', 'SUMMARY:Noon UTC', 'END:VEVENT',
+      'BEGIN:VEVENT', 'DTSTART;VALUE=DATE:20261225', 'DTEND;VALUE=DATE:20261226', 'SUMMARY:Christmas', 'END:VEVENT',
+      'BEGIN:VEVENT', 'DTSTART;TZID=Asia/Tokyo:20261204T080000', 'SUMMARY:Tokyo', 'END:VEVENT',
+      'BEGIN:VEVENT', 'DTSTART:20261204T100000Z', 'SUMMARY:Path C:\\\\new\\\\file\\, done', 'END:VEVENT',
+      'END:VCALENDAR', ''].join('\r\n')));
+    expect(r.rows.slice(1).map(x => x[2])).toEqual(['Tokyo', 'Path C:\\new\\file, done', 'Noon UTC', 'Toronto', 'Christmas']);
+    const xmas = r.rows.find(x => x[2] === 'Christmas')!;
+    expect([xmas[0], xmas[1]]).toEqual(['2026-12-25', '2026-12-25']);
+  });
+});
+
+describe('references and subtitles (PT-084 to PT-086)', () => {
+  it('LaTeX accents and a corporate author', () => {
+    const refs = P.bibtex(`@article{m1, author = {M{\\"u}ller, J{\\"o}rg and Garc{\\'\\i}a, Jos{\\'e}}, title = {{\\"U}ber die Theorie}, journal = {J}, year = 2021}
+@techreport{who, author = {{World Health Organization}}, title = {Global report}, institution = {Example}, year = {2020}}`);
+    expect(P.refLine(refs[0])).toBe('Müller, J., & García, J. (2021). Über die Theorie. J.');
+    expect(P.refLine(refs[1])).toBe('World Health Organization. (2020). Global report. Example.');
+    expect(P.latexText('\\c{c}a \\v s \\ss{} \\o')).toBe('ça š ß ø');
+  });
+  it('< and > in what is said stay; tags go', () => {
+    const c = P.subtitles('1\n00:00:01,000 --> 00:00:04,000\nHello <i>world</i>\n\n2\n00:00:05,500 --> 00:00:07,250\nIf x < 5 and y > 3, stop.\n\n3\n00:00:08,000 --> 00:00:09,000\n<v Anna><c.yellow>Hi</c> <00:00:08.500>there</v>\n');
+    expect(c.map(x => x.text)).toEqual(['Hello world', 'If x < 5 and y > 3, stop.', 'Hi there']);
+  });
+});
+
+describe('maps, CAD, 3D and statistics (PT-087 to PT-091)', () => {
+  it('a KML gx:Track is drawn as a route', () => {
+    const s = P.kml('<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><Placemark><name>Run</name><gx:Track><when>2026-01-01T00:00:00Z</when><gx:coord>-75.7 45.4 70</gx:coord><gx:coord>-75.71 45.41 72</gx:coord><gx:coord>-75.72 45.42 75</gx:coord></gx:Track></Placemark><Placemark><name>Home</name><Point><coordinates>-75.7,45.4</coordinates></Point></Placemark></Document></kml>');
+    expect(s.map(x => `${x.name} ${x.kind} ${x.pts.length}`)).toEqual(['Run line 3', 'Home point 1']);
+    expect(s[0].pts[2]).toEqual([-75.72, 45.42, 75]);
+  });
+  it('DXF text codes', () => {
+    expect(textOf('Caf\\U+00E9 and r\\U+00E9ception')).toBe('Café and réception');
+    expect(textOf('slope \\U+00B1 2')).toBe('slope ± 2');
+    expect(textOf('Bolt \\S1/2; inch')).toBe('Bolt 1/2 inch');
+    expect(textOf('\\{braces\\} {\\fArial|b1;bold}\\Pline 2 \\\\ back')).toBe('{braces} bold\nline 2 \\ back');
+  });
+  it('GLB triangle strips and fans, and OBJ lines with tabs', () => {
+    const glb = (mode: number) => {
+      const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), bin = new Uint8Array(pos.buffer);
+      const order = mode === 6 ? [0, 1, 3, 2] : [0, 1, 2, 3], idx = new Uint8Array(order);
+      const all = new Uint8Array(52); all.set(bin, 0); all.set(idx, 48);
+      const json = { asset: { version: '2.0' }, buffers: [{ byteLength: 52 }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 48 }, { buffer: 0, byteOffset: 48, byteLength: 4 }], accessors: [{ bufferView: 0, componentType: 5126, count: 4, type: 'VEC3' }, { bufferView: 1, componentType: 5121, count: 4, type: 'SCALAR' }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode }] }], nodes: [{ mesh: 0 }], scenes: [{ nodes: [0] }] };
+      const j = strToU8(JSON.stringify(json)), jl = (j.length + 3) & ~3, bl = (all.length + 3) & ~3, out = new Uint8Array(12 + 8 + jl + 8 + bl), d = new DataView(out.buffer);
+      d.setUint32(0, 0x46546C67, true); d.setUint32(4, 2, true); d.setUint32(8, out.length, true);
+      d.setUint32(12, jl, true); d.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(j, 20);
+      d.setUint32(20 + jl, bl, true); d.setUint32(24 + jl, 0x004E4942, true); out.set(all, 28 + jl);
+      return out;
+    };
+    expect(readMesh('s.glb', glb(5)).tri.length).toBe(6);
+    expect(readMesh('f.glb', glb(6)).tri.length).toBe(6);
+    expect(readMesh('t.obj', enc('v\t0 0 0\nv\t1 0 0\nv\t0 1 0\nf\t1 2 3\n')).tri.length).toBe(3);
+  });
+  it('the SPSS file label is read from its own place in the header', () => {
+    const b = new Uint8Array(fs.readFileSync('tests/fixtures/medium/survey.sav'));
+    expect(readSav(b).label).not.toMatch(/[\u0000-\u001f]/);
+    b.set(enc('Customer survey 2026'.padEnd(64, ' ')), 109);
+    expect(readSav(b).label).toBe('Customer survey 2026');
+  });
+});

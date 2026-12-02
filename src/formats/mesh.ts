@@ -49,8 +49,9 @@ function stl(b: Uint8Array, name: string): Mesh {
 function obj(t: string, name: string): Mesh {
   const v: number[] = [], f: number[] = [];
   for (const line of t.split(/\r?\n/)) {
-    if (line.startsWith('v ')) { const p = line.trim().split(/\s+/); v.push(+p[1], +p[2], +p[3]); }
-    else if (line.startsWith('f ')) {
+    // any white space after v and f (a tab, as some exporters write)
+    if (/^\s*v\s/.test(line)) { const p = line.trim().split(/\s+/); v.push(+p[1], +p[2], +p[3]); }
+    else if (/^\s*f\s/.test(line)) {
       const n = v.length / 3, ix = line.trim().split(/\s+/).slice(1).map(s => { const i = parseInt(s, 10); return i < 0 ? n + i : i - 1; });
       for (let k = 1; k + 1 < ix.length; k++) f.push(ix[0], ix[k], ix[k + 1]);   /* a polygon as a fan of triangles */
       if (f.length > MAX_TRIS * 3) throw tooBig();
@@ -114,11 +115,16 @@ function glb(b: Uint8Array, name: string): Mesh {
     for (const p of G.meshes?.[mi]?.primitives ?? []) {
       // triangles are drawn; lines and points (modes 0 to 3) are counted, so the viewer can say they are not shown
       if (p.attributes.POSITION == null) continue;
-      if ((p.mode ?? 4) !== 4) { if ((p.mode ?? 4) < 4) notDrawn++; continue; }
+      // triangle strips (5) and fans (6) are surfaces too, turned into plain triangles
+      const mode = p.mode ?? 4;
+      if (mode < 4 || mode > 6) { if (mode < 4) notDrawn++; continue; }
       const P = acc(p.attributes.POSITION), base = pos.length / 3;
       for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; pos.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]); }
       const I = p.indices != null ? acc(p.indices) : Float64Array.from({ length: P.length / 3 }, (_, i) => i);
-      for (let i = 0; i + 2 < I.length; i += 3) tri.push(base + I[i], base + I[i + 1], base + I[i + 2]);
+      if (mode === 4) for (let i = 0; i + 2 < I.length; i += 3) tri.push(base + I[i], base + I[i + 1], base + I[i + 2]);
+      /* a strip: each new point makes a triangle with the two before it, every other one turned to keep the facing */
+      else if (mode === 5) for (let i = 0; i + 2 < I.length; i++) tri.push(...(i % 2 ? [I[i + 1], I[i], I[i + 2]] : [I[i], I[i + 1], I[i + 2]]).map(k => base + k));
+      else for (let i = 1; i + 1 < I.length; i++) tri.push(base + I[0], base + I[i], base + I[i + 1]);
       if (tri.length > MAX_TRIS * 3) throw tooBig();
     }
   };
