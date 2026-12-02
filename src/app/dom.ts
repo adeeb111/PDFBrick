@@ -54,9 +54,9 @@ export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { lab
   run();
 }
 
-/** Escape closes the newest toast, when nothing else took the key (a dialog, a menu, a field). */
-addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('input, textarea, select, .dialog-wrap')) return;
+/** Escape closes the newest toast, when nothing else took the key (a dialog, a menu, a field). Not in a test without a page. */
+globalThis.addEventListener?.('keydown', (e: Event) => {
+  if ((e as KeyboardEvent).key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('input, textarea, select, .dialog-wrap')) return;
   const all = document.querySelectorAll<HTMLElement & { leave?: () => void }>('.toasts .toast:not(.leaving)');
   all[all.length - 1]?.leave?.();
 });
