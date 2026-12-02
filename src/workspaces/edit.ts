@@ -16,6 +16,7 @@ import * as W from '../text/word';
 import { replaceInPage, literal } from '../text/replace';
 import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
+import { t, tn } from '../i18n/i18n';
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
@@ -41,136 +42,136 @@ export function mountEdit(el: HTMLElement) {
   root = el;
   installFontFaces();
   if (!state.activeDoc) {
-    el.innerHTML = `<div class="empty"><div class="drop"><h1>Edit</h1><p>Open a PDF to add and format text, tables and pictures, or to change the PDF's own text.</p></div></div>`;
+    el.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Edit'))}</h1><p>${esc(t('Open a PDF to add and format text, tables and pictures, or to change the PDF\'s own text.'))}</p></div></div>`;
     return;
   }
   void defaultFamily().then(f => { baseFamily = f; });
   try { recentFonts = JSON.parse(localStorage.getItem('pdfbrick.recentFonts') || '[]'); } catch { recentFonts = []; }
-  el.innerHTML = `${phoneTop([['pdf', 'pdf', 'Save as PDF', 'Stays editable in PDFBrick'], ['word', 'doc', 'Save as Word', '.docx'], ['ppt', 'slides', 'Save as PowerPoint', '.pptx']])}
-    <div class="wribbon" role="toolbar" aria-label="Formatting">
+  el.innerHTML = `${phoneTop([['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}
+    <div class="wribbon" role="toolbar" aria-label="${esc(t('Formatting'))}">
       <div class="rgroup" data-g="font">
         <div class="rrow">
-          <button class="combo press" data-pop="family" aria-haspopup="listbox" title="Font"><span data-v="family">Font</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
-          <button class="combo sm press" data-pop="size" aria-haspopup="listbox" title="Font size"><span data-v="size">11</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
-          <button class="rb press" data-cmd="grow" title="Increase font size (Ctrl+])">${glyph('A<sup>+</sup>')}</button>
-          <button class="rb press" data-cmd="shrink" title="Decrease font size (Ctrl+[)">${glyph('A<sup>−</sup>', 'font-size:12px')}</button>
+          <button class="combo press" data-pop="family" aria-haspopup="listbox" title="${esc(t('Font'))}"><span data-v="family">${esc(t('Font'))}</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
+          <button class="combo sm press" data-pop="size" aria-haspopup="listbox" title="${esc(t('Font size'))}"><span data-v="size">11</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
+          <button class="rb press" data-cmd="grow" title="${esc(t('Increase font size (Ctrl+])'))}">${glyph('A<sup>+</sup>')}</button>
+          <button class="rb press" data-cmd="shrink" title="${esc(t('Decrease font size (Ctrl+[)'))}">${glyph('A<sup>−</sup>', 'font-size:12px')}</button>
         </div>
         <div class="rrow">
-          <button class="rb press" data-cmd="bold" data-state="bold" title="Bold (Ctrl+B)">${glyph('B', 'font-weight:700')}</button>
-          <button class="rb press" data-cmd="italic" data-state="italic" title="Italic (Ctrl+I)">${glyph('I', 'font-style:italic;font-family:serif')}</button>
-          <button class="rb press" data-cmd="underline" data-state="underline" title="Underline (Ctrl+U)">${glyph('U', 'text-decoration:underline')}</button>
-          <button class="rb press" data-cmd="strike" data-state="strike" title="Strikethrough">${glyph('ab', 'text-decoration:line-through')}</button>
-          <button class="rb press" data-cmd="sub" data-state="sub" title="Subscript (Ctrl+=)">${glyph('x<sub>2</sub>')}</button>
-          <button class="rb press" data-cmd="sup" data-state="sup" title="Superscript (Ctrl+Shift+=)">${glyph('x<sup>2</sup>')}</button>
-          <button class="rb press" data-pop="color" title="Font colour">${glyph('A', 'border-bottom:3px solid var(--fc,#E5484D);line-height:1')}</button>
-          <button class="rb press" data-pop="hilite" title="Text highlight colour">${ic('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="M4 21h16" stroke="#E5C000" stroke-width="3"/>')}</button>
-          <button class="rb press" data-cmd="clear" title="Clear all formatting">${ic('<path d="M6 5h12M12 5l-3 14M15 13l5 5M20 13l-5 5"/>')}</button>
-          <button class="rb press" data-pop="fontmore" title="More font options: character spacing, all caps">${ic('<path d="M14 4h6v6M20 4l-8 8"/>')}</button>
+          <button class="rb press" data-cmd="bold" data-state="bold" title="${esc(t('Bold (Ctrl+B)'))}">${glyph('B', 'font-weight:700')}</button>
+          <button class="rb press" data-cmd="italic" data-state="italic" title="${esc(t('Italic (Ctrl+I)'))}">${glyph('I', 'font-style:italic;font-family:serif')}</button>
+          <button class="rb press" data-cmd="underline" data-state="underline" title="${esc(t('Underline (Ctrl+U)'))}">${glyph('U', 'text-decoration:underline')}</button>
+          <button class="rb press" data-cmd="strike" data-state="strike" title="${esc(t('Strikethrough'))}">${glyph('ab', 'text-decoration:line-through')}</button>
+          <button class="rb press" data-cmd="sub" data-state="sub" title="${esc(t('Subscript (Ctrl+=)'))}">${glyph('x<sub>2</sub>')}</button>
+          <button class="rb press" data-cmd="sup" data-state="sup" title="${esc(t('Superscript (Ctrl+Shift+=)'))}">${glyph('x<sup>2</sup>')}</button>
+          <button class="rb press" data-pop="color" title="${esc(t('Font colour'))}">${glyph('A', 'border-bottom:3px solid var(--fc,#E5484D);line-height:1')}</button>
+          <button class="rb press" data-pop="hilite" title="${esc(t('Text highlight colour'))}">${ic('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="M4 21h16" stroke="#E5C000" stroke-width="3"/>')}</button>
+          <button class="rb press" data-cmd="clear" title="${esc(t('Clear all formatting'))}">${ic('<path d="M6 5h12M12 5l-3 14M15 13l5 5M20 13l-5 5"/>')}</button>
+          <button class="rb press" data-pop="fontmore" title="${esc(t('More font options: character spacing, all caps'))}">${ic('<path d="M14 4h6v6M20 4l-8 8"/>')}</button>
         </div>
-        <span class="rlabel">Font</span>
+        <span class="rlabel">${esc(t('Font'))}</span>
       </div>
       <div class="rgroup" data-g="para">
         <div class="rrow">
-          <button class="rb press" data-cmd="bullets" data-state="ul" title="Bullets">${ic('<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9 7h11M9 12h11M9 17h11"/>')}</button>
-          <button class="rb press" data-cmd="numbering" data-state="ol" title="Numbering">${ic('<path d="M4 5h1.5v4M4 9h3M9 7h11M9 12h11M9 17h11M4 14h3l-3 4h3"/>')}</button>
-          <button class="rb press" data-pop="numfmt" title="Numbering format">${ic('<path d="m8 10 4 4 4-4"/>')}</button>
-          <button class="rb press" data-cmd="outdent" title="Decrease indent">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M7 9l-3 3 3 3"/>')}</button>
-          <button class="rb press" data-cmd="indent" title="Increase indent">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M4 9l3 3-3 3"/>')}</button>
+          <button class="rb press" data-cmd="bullets" data-state="ul" title="${esc(t('Bullets'))}">${ic('<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9 7h11M9 12h11M9 17h11"/>')}</button>
+          <button class="rb press" data-cmd="numbering" data-state="ol" title="${esc(t('Numbering'))}">${ic('<path d="M4 5h1.5v4M4 9h3M9 7h11M9 12h11M9 17h11M4 14h3l-3 4h3"/>')}</button>
+          <button class="rb press" data-pop="numfmt" title="${esc(t('Numbering format'))}">${ic('<path d="m8 10 4 4 4-4"/>')}</button>
+          <button class="rb press" data-cmd="outdent" title="${esc(t('Decrease indent'))}">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M7 9l-3 3 3 3"/>')}</button>
+          <button class="rb press" data-cmd="indent" title="${esc(t('Increase indent'))}">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M4 9l3 3-3 3"/>')}</button>
         </div>
         <div class="rrow">
-          <button class="rb press" data-cmd="left" data-align="left" title="Align left (Ctrl+L)">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button>
-          <button class="rb press" data-cmd="center" data-align="center" title="Center (Ctrl+E)">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
-          <button class="rb press" data-cmd="right" data-align="right" title="Align right (Ctrl+R)">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button>
-          <button class="rb press" data-cmd="justify" data-align="justify" title="Justify (Ctrl+J)">${ic('<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>')}</button>
-          <button class="rb press" data-pop="spacing" title="Line and paragraph spacing">${ic('<path d="M10 6h10M10 12h10M10 18h10M5 4v16M3 6l2-2 2 2M3 18l2 2 2-2"/>')}</button>
+          <button class="rb press" data-cmd="left" data-align="left" title="${esc(t('Align left (Ctrl+L)'))}">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button>
+          <button class="rb press" data-cmd="center" data-align="center" title="${esc(t('Center (Ctrl+E)'))}">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
+          <button class="rb press" data-cmd="right" data-align="right" title="${esc(t('Align right (Ctrl+R)'))}">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button>
+          <button class="rb press" data-cmd="justify" data-align="justify" title="${esc(t('Justify (Ctrl+J)'))}">${ic('<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>')}</button>
+          <button class="rb press" data-pop="spacing" title="${esc(t('Line and paragraph spacing'))}">${ic('<path d="M10 6h10M10 12h10M10 18h10M5 4v16M3 6l2-2 2 2M3 18l2 2 2-2"/>')}</button>
         </div>
-        <span class="rlabel">Paragraph</span>
+        <span class="rlabel">${esc(t('Paragraph'))}</span>
       </div>
       <div class="rgroup" data-g="styles">
         <div class="gallery">${W.STYLES.slice(0, 5).map(s => `<button class="sty press" data-style="${s.id}" title="${s.label}"><span style="${s.preview}">AaBbCc</span><small>${s.label}</small></button>`).join('')}
-          <button class="rb press more" data-pop="styles" title="All styles">${ic('<path d="m7 10 5 5 5-5"/>')}</button></div>
-        <span class="rlabel">Styles</span>
+          <button class="rb press more" data-pop="styles" title="${esc(t('All styles'))}">${ic('<path d="m7 10 5 5 5-5"/>')}</button></div>
+        <span class="rlabel">${esc(t('Styles'))}</span>
       </div>
       <div class="rgroup" data-g="insert">
         <div class="rrow big">
-          <button class="tool press" data-cmd="textbox" title="Draw a text box">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 9h8M12 9v7"/>')}Text box</button>
-          <button class="tool press" data-pop="table" title="Insert a table">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}Table</button>
-          <button class="tool press" data-pack="dev" data-cmd="code" title="Insert a code block: paste code, it keeps its spacing and is coloured by language">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>')}Code</button>
-          <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}Format</button>
-          <button class="tool press" data-cmd="picture" title="Insert a picture">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button>
-          <button class="tool press" data-cmd="chart" title="Chart from Excel: pick a spreadsheet, the cells and the kind of chart">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button>
-          <button class="tool press" data-cmd="mark" aria-haspopup="menu" title="Confidential, Internal only, Draft and more across every page; or a watermark, stamp, header or footer">${ic('<path d="M5 19 19 5"/><path d="M4 9V5h4M20 15v4h-4"/>')}Mark</button>
-          <button class="tool press" data-cmd="pagecolor" aria-haspopup="menu" title="A soft colour on every page; Print can leave it out">${ic('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M5 15h14"/>')}Colour</button>
-          <button class="tool press" data-cmd="pdftext" data-state="pick" title="Click text on the page to change it">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}Edit PDF text</button>
+          <button class="tool press" data-cmd="textbox" title="${esc(t('Draw a text box'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 9h8M12 9v7"/>')}${esc(t('Text box'))}</button>
+          <button class="tool press" data-pop="table" title="${esc(t('Insert a table'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}${esc(t('Table'))}</button>
+          <button class="tool press" data-pack="dev" data-cmd="code" title="${esc(t('Insert a code block: paste code, it keeps its spacing and is coloured by language'))}">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>')}${esc(t('Code'))}</button>
+          <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="${esc(t('Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)'))}">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}${esc(t('Format'))}</button>
+          <button class="tool press" data-cmd="picture" title="${esc(t('Insert a picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}${esc(t('Picture'))}</button>
+          <button class="tool press" data-cmd="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
+          <button class="tool press" data-cmd="mark" aria-haspopup="menu" title="${esc(t('Confidential, Internal only, Draft and more across every page; or a watermark, stamp, header or footer'))}">${ic('<path d="M5 19 19 5"/><path d="M4 9V5h4M20 15v4h-4"/>')}${esc(t('Mark'))}</button>
+          <button class="tool press" data-cmd="pagecolor" aria-haspopup="menu" title="${esc(t('A soft colour on every page; Print can leave it out'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M5 15h14"/>')}${esc(t('Colour'))}</button>
+          <button class="tool press" data-cmd="pdftext" data-state="pick" title="${esc(t('Click text on the page to change it'))}">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}${esc(t('Edit PDF text'))}</button>
         </div>
-        <span class="rlabel">Insert</span>
+        <span class="rlabel">${esc(t('Insert'))}</span>
       </div>
       <div class="rgroup ctx" data-g="table" hidden>
         <div class="rrow">
-          <button class="rb wide press" data-pop="tstyles" title="Table styles">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18" stroke-width="3"/>')}Styles</button>
-          <label class="chk"><input type="checkbox" data-topt="header"> Header row</label>
-          <label class="chk"><input type="checkbox" data-topt="banded"> Banded rows</label>
-          <button class="rb press" data-pop="shade" title="Shading">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}</button>
+          <button class="rb wide press" data-pop="tstyles" title="${esc(t('Table styles'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18" stroke-width="3"/>')}${esc(t('Styles'))}</button>
+          <label class="chk"><input type="checkbox" data-topt="header"> ${esc(t('Header row'))}</label>
+          <label class="chk"><input type="checkbox" data-topt="banded"> ${esc(t('Banded rows'))}</label>
+          <button class="rb press" data-pop="shade" title="${esc(t('Shading'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}</button>
         </div>
         <div class="rrow">
-          <button class="rb press" data-cmd="rowAbove" title="Insert row above">${ic('<rect x="4" y="11" width="16" height="9" rx="1"/><path d="M12 3v6M9 6h6"/>')}</button>
-          <button class="rb press" data-cmd="rowBelow" title="Insert row below">${ic('<rect x="4" y="4" width="16" height="9" rx="1"/><path d="M12 15v6M9 18h6"/>')}</button>
-          <button class="rb press" data-cmd="colLeft" title="Insert column left">${ic('<rect x="11" y="4" width="9" height="16" rx="1"/><path d="M3 12h6M6 9v6"/>')}</button>
-          <button class="rb press" data-cmd="colRight" title="Insert column right">${ic('<rect x="4" y="4" width="9" height="16" rx="1"/><path d="M15 12h6M18 9v6"/>')}</button>
-          <button class="rb press" data-cmd="merge" title="Merge cells">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/>')}</button>
-          <button class="rb press" data-cmd="distribute" title="Distribute columns">${ic('<path d="M4 5v14M20 5v14M12 5v14M7 12h2M15 12h2"/>')}</button>
-          <button class="rb press" data-pop="tdelete" title="Delete">${ic('<path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
+          <button class="rb press" data-cmd="rowAbove" title="${esc(t('Insert row above'))}">${ic('<rect x="4" y="11" width="16" height="9" rx="1"/><path d="M12 3v6M9 6h6"/>')}</button>
+          <button class="rb press" data-cmd="rowBelow" title="${esc(t('Insert row below'))}">${ic('<rect x="4" y="4" width="16" height="9" rx="1"/><path d="M12 15v6M9 18h6"/>')}</button>
+          <button class="rb press" data-cmd="colLeft" title="${esc(t('Insert column left'))}">${ic('<rect x="11" y="4" width="9" height="16" rx="1"/><path d="M3 12h6M6 9v6"/>')}</button>
+          <button class="rb press" data-cmd="colRight" title="${esc(t('Insert column right'))}">${ic('<rect x="4" y="4" width="9" height="16" rx="1"/><path d="M15 12h6M18 9v6"/>')}</button>
+          <button class="rb press" data-cmd="merge" title="${esc(t('Merge cells'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/>')}</button>
+          <button class="rb press" data-cmd="distribute" title="${esc(t('Distribute columns'))}">${ic('<path d="M4 5v14M20 5v14M12 5v14M7 12h2M15 12h2"/>')}</button>
+          <button class="rb press" data-pop="tdelete" title="${esc(t('Delete'))}">${ic('<path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
         </div>
-        <span class="rlabel">Table</span>
+        <span class="rlabel">${esc(t('Table'))}</span>
       </div>
       <div class="rgroup ctx" data-g="box" hidden>
         <div class="rrow">
-          <button class="rb press" data-pop="boxfill" title="Box fill">${ic('<path d="m5 13 7-7 6 6-7 7z"/>')}</button>
-          <button class="rb press" data-pop="boxline" title="Box outline">${ic('<rect x="4" y="4" width="16" height="16" rx="1"/>')}</button>
+          <button class="rb press" data-pop="boxfill" title="${esc(t('Box fill'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/>')}</button>
+          <button class="rb press" data-pop="boxline" title="${esc(t('Box outline'))}">${ic('<rect x="4" y="4" width="16" height="16" rx="1"/>')}</button>
         </div>
         <div class="rrow">
-          <button class="rb press" data-cmd="lockbox" data-state="lock" title="Lock in place">${ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')}</button>
-          <button class="rb press" data-cmd="delbox" title="Delete text box">${ic('<path d="M5 7h14M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
+          <button class="rb press" data-cmd="lockbox" data-state="lock" title="${esc(t('Lock in place'))}">${ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')}</button>
+          <button class="rb press" data-cmd="delbox" title="${esc(t('Delete text box'))}">${ic('<path d="M5 7h14M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
         </div>
-        <span class="rlabel">Text box</span>
+        <span class="rlabel">${esc(t('Text box'))}</span>
       </div>
       <div class="rgroup ctx" data-g="page" hidden>
         <div class="rrow">
-          <button class="rb wide press" data-pop="paper" title="Paper size">${ic('<path d="M6 3h9l4 4v14H6z"/>')}Size</button>
-          <button class="rb wide press" data-pop="margins" title="Margins">${ic('<rect x="4" y="3" width="16" height="18" rx="1"/><rect x="8" y="7" width="8" height="10" stroke-dasharray="2 2"/>')}Margins</button>
+          <button class="rb wide press" data-pop="paper" title="${esc(t('Paper size'))}">${ic('<path d="M6 3h9l4 4v14H6z"/>')}${esc(t('Size'))}</button>
+          <button class="rb wide press" data-pop="margins" title="${esc(t('Margins'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="1"/><rect x="8" y="7" width="8" height="10" stroke-dasharray="2 2"/>')}${esc(t('Margins'))}</button>
         </div>
         <div class="rrow">
-          <button class="rb wide press" data-cmd="pnum" data-state="pnum" title="Page numbers at the bottom">${ic('<path d="M6 3h12v18H6z"/><path d="M11 17h2"/>')}Numbers</button>
-          <button class="rb wide press" data-cmd="pbreak" title="Page break (Ctrl+Enter)">${ic('<path d="M5 4v5h14V4M5 20v-5h14v5"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>')}Break</button>
+          <button class="rb wide press" data-cmd="pnum" data-state="pnum" title="${esc(t('Page numbers at the bottom'))}">${ic('<path d="M6 3h12v18H6z"/><path d="M11 17h2"/>')}${esc(t('Numbers'))}</button>
+          <button class="rb wide press" data-cmd="pbreak" title="${esc(t('Page break (Ctrl+Enter)'))}">${ic('<path d="M5 4v5h14V4M5 20v-5h14v5"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>')}${esc(t('Break'))}</button>
         </div>
-        <span class="rlabel">Page</span>
+        <span class="rlabel">${esc(t('Page'))}</span>
       </div>
       <div class="spacer"></div>
       <div class="rgroup" data-g="save">
         <div class="rrow">
-          <button class="rb press" data-cmd="undo" title="Undo (Ctrl+Z)">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
-          <button class="rb press" data-cmd="redo" title="Redo (Ctrl+Y)">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
-          <button class="rb press" data-pop="replace" title="Find and replace (Ctrl+H)">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/><path d="M7.5 10h5"/>')}</button>
-          <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: PDFBrick can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
+          <button class="rb press" data-cmd="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+          <button class="rb press" data-cmd="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
+          <button class="rb press" data-pop="replace" title="${esc(t('Find and replace (Ctrl+H)'))}">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/><path d="M7.5 10h5"/>')}</button>
+          <div class="seg mini" role="radiogroup" aria-label="${esc(t('When saving'))}"><button role="radio" data-mode="editable" title="${esc(t('Keep editable: PDFBrick can change the text boxes later'))}">${esc(t('Editable'))}</button><button role="radio" data-mode="flatten" title="${esc(t('Flatten: text becomes part of the page for good'))}">${esc(t('Flatten'))}</button></div>
         </div>
-        <div class="rrow"><button class="primary press rsave" data-cmd="save" title="Save (Ctrl+S): puts the text boxes and drawings into the PDF, then saves the file">Save</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button><button class="rb press" data-cmd="print" title="Print (Ctrl+P)" aria-label="Print">${ic('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button></div>
-        <span class="rlabel">Save</span>
+        <div class="rrow"><button class="primary press rsave" data-cmd="save" title="${esc(t('Save (Ctrl+S): puts the text boxes and drawings into the PDF, then saves the file'))}">${esc(t('Save'))}</button><button class="rb press" data-pop="saveas" title="${esc(t('Save as PDF, Word, PowerPoint or Excel'))}">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button><button class="rb press" data-cmd="print" title="${esc(t('Print (Ctrl+P)'))}" aria-label="${esc(t('Print'))}">${ic('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button></div>
+        <span class="rlabel">${esc(t('Save'))}</span>
       </div>
     </div>
     <div class="body">
-      <div class="drawnav"><button class="iconbtn press" data-nav="-1" aria-label="Previous page">${ic('<path d="m15 18-6-6 6-6"/>')}</button><span class="pg"></span><button class="iconbtn press" data-nav="1" aria-label="Next page">${ic('<path d="m9 18 6-6-6-6"/>')}</button></div>
-      <main class="viewer editstage" tabindex="-1" aria-label="Page"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div></main>
+      <div class="drawnav"><button class="iconbtn press" data-nav="-1" aria-label="${esc(t('Previous page'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button><span class="pg"></span><button class="iconbtn press" data-nav="1" aria-label="${esc(t('Next page'))}">${ic('<path d="m9 18 6-6-6-6"/>')}</button></div>
+      <main class="viewer editstage" tabindex="-1" aria-label="${esc(t('Page'))}"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div></main>
     </div>
     <div class="pop" hidden></div>`;
   layer = $('.frames', root)!;
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
   wireRibbon();
-  wirePhoneTop(root, controller.list().find(d => d.id === docId())?.name ?? 'Document', p => {
+  wirePhoneTop(root, controller.list().find(d => d.id === docId())?.name ?? t('Document'), p => {
     if (p === 'undo' || p === 'redo') { run(p); return; }
     const k = p.slice(5);
     if (k === 'pdf') void import('../app/actions').then(m => m.saveActive());
     else void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
-  }, () => docMode() ? [] : [['slide', 'page', 'New slide', 'A blank slide after this one', () => void addSlide()]]); wireStage();
+  }, () => docMode() ? [] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide()]]); wireStage();
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
@@ -192,7 +193,7 @@ async function addSlide() {
   const id = docId(), at = state.currentPage + 1;
   const { PDFDocument } = await import('pdf-lib');
   await controller.apply(id, {
-    kind: 'insert-blank', label: 'Added a slide',
+    kind: 'insert-blank', label: t('Added a slide'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       const ref = doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)).getSize();
@@ -236,7 +237,7 @@ async function loadPage() {
   Object.assign(layer.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
   const pl = $('.picklayer', root)!; Object.assign(pl.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
   $<HTMLImageElement>('img', box)!.src = await renderer.page(key, state.currentPage, k * (devicePixelRatio || 1));
-  $('.pg', root)!.textContent = `Page ${state.currentPage + 1} of ${rev.pageCount}`;
+  $('.pg', root)!.textContent = t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount });
   paintArt(); renderFrames(); updateRibbon(); sizeDocument();
   if (pickText) void showPickable();
   if (docMode()) requestAnimationFrame(() => { const ed = layer.querySelector<HTMLElement>('.ork-box .ork-frame'); if (ed && !W.activeFrame()) { ed.focus({ preventScroll: true }); } });
@@ -255,9 +256,9 @@ function sizeDocument() {
   layer.style.height = `${2 * m + n * content}px`;
   const lines = document.createElement('div');
   lines.className = 'pagelines';
-  lines.innerHTML = Array.from({ length: n - 1 }, (_, i) => `<div style="top:${(m + (i + 1) * content) * k}px"><span>Page ${i + 2}</span></div>`).join('');
+  lines.innerHTML = Array.from({ length: n - 1 }, (_, i) => `<div style="top:${(m + (i + 1) * content) * k}px"><span>${esc(t('Page {n}', { n: i + 2 }))}</span></div>`).join('');
   box.append(lines);
-  $('.pg', root)!.textContent = `About ${n} page${n === 1 ? '' : 's'}`;
+  $('.pg', root)!.textContent = tn(n, 'About {n} page', 'About {n} pages');
 }
 
 /** Drawing art (and covers) under the text boxes; not interactive here. */
@@ -278,7 +279,7 @@ function renderFrames() {
     if (!box) {
       box = document.createElement('div');
       box.className = 'ork-box'; box.dataset.id = f.id;
-      box.innerHTML = `<div class="grip" title="Drag to move. Click to select the box."></div><div class="ork-frame" contenteditable="true" spellcheck="true"></div><div class="wgrip" title="Drag to change the width"></div>`;
+      box.innerHTML = `<div class="grip" title="${esc(t('Drag to move. Click to select the box.'))}"></div><div class="ork-frame" contenteditable="true" spellcheck="true"></div><div class="wgrip" title="${esc(t('Drag to change the width'))}"></div>`;
       layer.append(box);
       wireFrame(box, f.id);
     }
@@ -400,7 +401,7 @@ function wireStage() {
 async function showPickable() {
   const pl = $('.picklayer', root)!;
   const lines = await pageLines(baseKey || `${docId()}#base`, state.currentPage);
-  pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="Click to change this text"></button>`).join('');
+  pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="${esc(t('Click to change this text'))}"></button>`).join('');
   pl.hidden = false;
   pl.onclick = e => {
     const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
@@ -417,7 +418,7 @@ function replaceLine(l: Line) {
   const c = lineCopy(l, fill);
   change(q => q.covers.push({ ...c.cover, id: coverId }));
   const id = newFrame(c.frame.x, c.frame.y, c.frame.w, c.frame.html);
-  toast('The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.');
+  toast(t('The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.'));
   void id;
 }
 
@@ -443,7 +444,7 @@ function wireRibbon() {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.dataset.pop) { openPop(b.dataset.pop, b); return; }
-    if (b.dataset.style) { W.saveSel(); if (W.restoreSel()) { W.setStyle(b.dataset.style); after(); } else toast('Click into a text box first.'); return; }
+    if (b.dataset.style) { W.saveSel(); if (W.restoreSel()) { W.setStyle(b.dataset.style); after(); } else toast(t('Click into a text box first.')); return; }
     if (b.dataset.mode) { mode = b.dataset.mode as typeof mode; try { localStorage.setItem(MODE_KEY, mode); } catch { /* this session */ } updateRibbon(); return; }
     run(b.dataset.cmd!);
   });
@@ -462,13 +463,13 @@ function run(cmd: string) {
     grow: () => W.grow(1), shrink: () => W.grow(-1), bullets: W.bullets, numbering: W.numbering, indent: W.indent, outdent: W.outdent,
     left: () => W.align('left'), center: () => W.align('center'), right: () => W.align('right'), justify: () => W.align('justify'),
     rowAbove: () => W.insertRow('above'), rowBelow: () => W.insertRow('below'), colLeft: () => W.insertCol('left'), colRight: () => W.insertCol('right'),
-    merge: () => { if (W.mergeCells() === false) toast('Select two or more cells to merge.'); }, distribute: W.distributeCols,
+    merge: () => { if (W.mergeCells() === false) toast(t('Select two or more cells to merge.')); }, distribute: W.distributeCols,
   };
   if (textCmds[cmd]) {
-    if (!W.restoreSel() && !W.activeFrame()) { toast('Click into a text box first, or draw one with Text box.'); return; }
+    if (!W.restoreSel() && !W.activeFrame()) { toast(t('Click into a text box first, or draw one with Text box.')); return; }
     textCmds[cmd](); after(); return;
   }
-  if (cmd === 'textbox') { drawingBox = !drawingBox; setPressed('textbox', drawingBox); if (drawingBox) toast('Drag on the page to draw a text box, or click for a standard width.'); return; }
+  if (cmd === 'textbox') { drawingBox = !drawingBox; setPressed('textbox', drawingBox); if (drawingBox) toast(t('Drag on the page to draw a text box, or click for a standard width.')); return; }
   if (cmd === 'picture') { void pickPicture(); return; }
   if (cmd === 'chart') { void insertChart(); return; }
   if (cmd === 'pagecolor') { const b = root.querySelector<HTMLElement>('[data-cmd="pagecolor"]')!; void import('../office/finish').then(m => m.addPageColor(b)); return; }
@@ -551,8 +552,8 @@ function openPop(kind: string, anchor: HTMLElement) {
   if (kind === 'table') {
     let r = 0, c = 0;
     const cells = () => pop.querySelectorAll<HTMLElement>('.tg i');
-    const mark = () => { cells().forEach(x => x.classList.toggle('on', Number(x.dataset.r) <= r && Number(x.dataset.c) <= c)); pop.querySelector('.tglabel')!.textContent = `${c + 1} × ${r + 1} table`; };
-    pop.tabIndex = -1; pop.setAttribute('aria-label', 'Table size: arrow keys choose, Enter inserts'); pop.focus(); mark();
+    const mark = () => { cells().forEach(x => x.classList.toggle('on', Number(x.dataset.r) <= r && Number(x.dataset.c) <= c)); pop.querySelector('.tglabel')!.textContent = t('{cols} × {rows} table', { cols: c + 1, rows: r + 1 }); };
+    pop.tabIndex = -1; pop.setAttribute('aria-label', t('Table size: arrow keys choose, Enter inserts')); pop.focus(); mark();
     pop.onkeydown = e => {
       const max = (k: 'r' | 'c') => Math.max(...[...cells()].map(x => Number(x.dataset[k])));
       if (e.key === 'ArrowDown') r = Math.min(max('r'), r + 1); else if (e.key === 'ArrowUp') r = Math.max(0, r - 1);
@@ -591,7 +592,7 @@ function openPop(kind: string, anchor: HTMLElement) {
       const c = (e.target as HTMLElement).closest<HTMLElement>('i'); if (!c) return;
       const rr = Number(c.dataset.r), cc = Number(c.dataset.c);
       cells.forEach(x => x.classList.toggle('on', Number(x.dataset.r) <= rr && Number(x.dataset.c) <= cc));
-      label.textContent = `${cc + 1} × ${rr + 1} table`;
+      label.textContent = t('{cols} × {rows} table', { cols: cc + 1, rows: rr + 1 });
     });
   }
   if (kind === 'fontmore' || kind === 'color' || kind === 'shade' || kind === 'boxfill' || kind === 'boxline') {
@@ -605,23 +606,23 @@ function popHtml(kind: string): string {
   const swatches = (list: string[], none?: string) => `${none ? `<button class="pitem" data-v="">${none}</button>` : ''}<div class="swgrid">${list.map(c => `<button class="sw" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>`;
   switch (kind) {
     case 'family': return fontListHtml(knownFamilies(), recentFonts);
-    case 'size': return `<input class="psearch" value="${W.currentFormat()?.size ?? 11}" inputmode="decimal" aria-label="Font size"><div class="plist">${W.SIZES.map(s => `<button class="pitem" data-v="${s}">${s}</button>`).join('')}</div>`;
-    case 'color': return `<button class="pitem" data-v="#16181D">Automatic</button>${swatches(WORD_COLORS)}<label class="pitem">More colours <input type="color"></label>`;
-    case 'hilite': return swatches(HIGHLIGHTS, 'No colour');
-    case 'shade': return `${swatches(['#FFFFFF', '#F2F2F2', '#D9D9D9', '#DEEAF6', '#E2EFD9', '#FFF2CC', '#FBE4D5', '#EDEDED', '#BDD7EE', '#C5E0B3'], 'No shading')}<label class="pitem">More colours <input type="color"></label>`;
-    case 'boxfill': return `${swatches(['#FFFFFF', '#FFF4C2', '#DEEAF6', '#E2EFD9', '#FBE4D5', '#F2F2F2'], 'No fill')}<label class="pitem">More colours <input type="color"></label>`;
-    case 'boxline': return `${swatches(['#16181D', '#5B6270', '#4472C4', '#E5484D', '#1E8E5A'], 'No outline')}<label class="pitem">More colours <input type="color"></label>`;
-    case 'fontmore': return `<label class="pitem">Character spacing (pt) <input type="number" step="0.5" min="-5" max="20" value="0"></label><label class="pitem"><input type="checkbox" data-caps> All caps</label><p class="hint">Fonts without a bold or italic face are made bold or slanted the way Word does it.</p>`;
-    case 'spacing': return `${['1.0', '1.15', '1.5', '2.0', '2.5', '3.0'].map(v => `<button class="pitem" data-v="ls:${v}">${v}</button>`).join('')}<hr><button class="pitem" data-v="before:12">Add space before paragraph</button><button class="pitem" data-v="before:0">Remove space before paragraph</button><button class="pitem" data-v="after:8">Add space after paragraph</button><button class="pitem" data-v="after:0">Remove space after paragraph</button>`;
-    case 'numfmt': return [['decimal', '1. 2. 3.'], ['lower-alpha', 'a. b. c.'], ['upper-alpha', 'A. B. C.'], ['lower-roman', 'i. ii. iii.'], ['upper-roman', 'I. II. III.'], ['disc', '•  bullets'], ['circle', '◦  hollow bullets'], ['square', '▪  square bullets']].map(([v, l]) => `<button class="pitem" data-v="${v}">${l}</button>`).join('');
+    case 'size': return `<input class="psearch" value="${W.currentFormat()?.size ?? 11}" inputmode="decimal" aria-label="${esc(t('Font size'))}"><div class="plist">${W.SIZES.map(s => `<button class="pitem" data-v="${s}">${s}</button>`).join('')}</div>`;
+    case 'color': return `<button class="pitem" data-v="#16181D">${esc(t('Automatic'))}</button>${swatches(WORD_COLORS)}<label class="pitem">${esc(t('More colours'))} <input type="color"></label>`;
+    case 'hilite': return swatches(HIGHLIGHTS, esc(t('No colour')));
+    case 'shade': return `${swatches(['#FFFFFF', '#F2F2F2', '#D9D9D9', '#DEEAF6', '#E2EFD9', '#FFF2CC', '#FBE4D5', '#EDEDED', '#BDD7EE', '#C5E0B3'], esc(t('No shading')))}<label class="pitem">${esc(t('More colours'))} <input type="color"></label>`;
+    case 'boxfill': return `${swatches(['#FFFFFF', '#FFF4C2', '#DEEAF6', '#E2EFD9', '#FBE4D5', '#F2F2F2'], esc(t('No fill')))}<label class="pitem">${esc(t('More colours'))} <input type="color"></label>`;
+    case 'boxline': return `${swatches(['#16181D', '#5B6270', '#4472C4', '#E5484D', '#1E8E5A'], esc(t('No outline')))}<label class="pitem">${esc(t('More colours'))} <input type="color"></label>`;
+    case 'fontmore': return `<label class="pitem">${esc(t('Character spacing (pt)'))} <input type="number" step="0.5" min="-5" max="20" value="0"></label><label class="pitem"><input type="checkbox" data-caps> ${esc(t('All caps'))}</label><p class="hint">${esc(t('Fonts without a bold or italic face are made bold or slanted the way Word does it.'))}</p>`;
+    case 'spacing': return `${['1.0', '1.15', '1.5', '2.0', '2.5', '3.0'].map(v => `<button class="pitem" data-v="ls:${v}">${v}</button>`).join('')}<hr><button class="pitem" data-v="before:12">${esc(t('Add space before paragraph'))}</button><button class="pitem" data-v="before:0">${esc(t('Remove space before paragraph'))}</button><button class="pitem" data-v="after:8">${esc(t('Add space after paragraph'))}</button><button class="pitem" data-v="after:0">${esc(t('Remove space after paragraph'))}</button>`;
+    case 'numfmt': return [['decimal', '1. 2. 3.'], ['lower-alpha', 'a. b. c.'], ['upper-alpha', 'A. B. C.'], ['lower-roman', 'i. ii. iii.'], ['upper-roman', 'I. II. III.'], ['disc', t('•  bullets')], ['circle', t('◦  hollow bullets')], ['square', t('▪  square bullets')]].map(([v, l]) => `<button class="pitem" data-v="${v}">${esc(l)}</button>`).join('');
     case 'styles': return W.STYLES.map(s => `<button class="pitem" data-v="${s.id}"><span style="${s.preview}">${s.label}</span></button>`).join('');
     case 'tstyles': return W.TABLE_STYLES.map(s => `<button class="pitem tsty" data-v="${s.id}"><i style="border-color:${s.border || '#D5DAE1'};${s.header ? `border-top:6px solid ${s.header.bg}` : ''};${s.band ? `background:repeating-linear-gradient(#fff 0 5px, ${s.band} 5px 10px)` : ''}"></i>${s.label}</button>`).join('');
-    case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">Letter (8.5 × 11 in)</button>`;
-    case 'margins': return `<button class="pitem" data-v="72">Normal (2.5 cm)</button><button class="pitem" data-v="36">Narrow (1.27 cm)</button><button class="pitem" data-v="54">Moderate (1.9 cm)</button><button class="pitem" data-v="108">Wide (3.8 cm)</button>`;
-    case 'replace': return `<div class="tglabel">Find and replace</div><div class="repl"><input data-r="find" placeholder="Find" aria-label="Find"><input data-r="with" placeholder="Replace with" aria-label="Replace with"><label class="chk"><input type="checkbox" data-r="case"> Match case</label><button class="primary press" data-v="all">Replace all</button></div>`;
-    case 'saveas': return `<button class="pitem" data-v="commit"><b>${docMode() ? 'Update pages' : 'Put into PDF'}</b><small>without saving</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>Excel (tables)</b><small>.xlsx</small></button>`;
-    case 'tdelete': return `<button class="pitem" data-v="row">Delete row</button><button class="pitem" data-v="col">Delete column</button><button class="pitem" data-v="table">Delete table</button>`;
-    case 'table': return `<div class="tglabel">Insert table</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div>`;
+    case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">${esc(t('Letter (8.5 × 11 in)'))}</button>`;
+    case 'margins': return `<button class="pitem" data-v="72">${esc(t('Normal (2.5 cm)'))}</button><button class="pitem" data-v="36">${esc(t('Narrow (1.27 cm)'))}</button><button class="pitem" data-v="54">${esc(t('Moderate (1.9 cm)'))}</button><button class="pitem" data-v="108">${esc(t('Wide (3.8 cm)'))}</button>`;
+    case 'replace': return `<div class="tglabel">${esc(t('Find and replace'))}</div><div class="repl"><input data-r="find" placeholder="${esc(t('Find'))}" aria-label="${esc(t('Find'))}"><input data-r="with" placeholder="${esc(t('Replace with'))}" aria-label="${esc(t('Replace with'))}"><label class="chk"><input type="checkbox" data-r="case"> ${esc(t('Match case'))}</label><button class="primary press" data-v="all">${esc(t('Replace all'))}</button></div>`;
+    case 'saveas': return `<button class="pitem" data-v="commit"><b>${esc(docMode() ? t('Update pages') : t('Put into PDF'))}</b><small>${esc(t('without saving'))}</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>${esc(t('Excel (tables)'))}</b><small>.xlsx</small></button>`;
+    case 'tdelete': return `<button class="pitem" data-v="row">${esc(t('Delete row'))}</button><button class="pitem" data-v="col">${esc(t('Delete column'))}</button><button class="pitem" data-v="table">${esc(t('Delete table'))}</button>`;
+    case 'table': return `<div class="tglabel">${esc(t('Insert table'))}</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div>`;
   }
   return '';
 }
@@ -654,7 +655,7 @@ function applyPop(kind: string, v: string) {
     change(q => { const f = q.frames.find(x => x.id === id); if (f) { if (kind === 'boxfill') f.fill = v || undefined; else f.border = v || undefined; } });
     return;
   }
-  if (!W.restoreSel()) { toast('Click into a text box first.'); return; }
+  if (!W.restoreSel()) { toast(t('Click into a text box first.')); return; }
   if (kind === 'family') { W.fontFamily(v); recentFonts = [v, ...recentFonts.filter(x => x !== v)].slice(0, 5); try { localStorage.setItem('pdfbrick.recentFonts', JSON.stringify(recentFonts)); } catch { /* fine */ } }
   else if (kind === 'size') W.fontSize(Number(v));
   else if (kind === 'color') { W.color(v); root.style.setProperty('--fc', v); }
@@ -683,21 +684,21 @@ async function recolour(ed: HTMLElement) {
 async function insertCode() {
   const { codeHtml } = await import('../text/code');
   const picked = getSelection()?.toString() ?? '';
-  const { html } = await codeHtml(picked || 'Paste or type code here', 'auto');
+  const { html } = await codeHtml(picked || t('Paste or type code here'), 'auto');
   if (W.restoreSel()) { W.insertHtml(`${html}<p><br></p>`); after(); }
   else newFrame(40, 60, Math.min(pageW - 80, 520), `${html}<p><br></p>`);
-  toast('Code block added. Paste code into it; colours appear when you click away. Format tidies it.');
+  toast(t('Code block added. Paste code into it; colours appear when you click away. Format tidies it.'));
 }
 async function formatBlock() {
   const b = (getSelection()?.anchorNode as Node | null)?.parentElement?.closest<HTMLElement>('[data-code]');
-  if (!b) { toast('Click into a code block first.'); return; }
+  if (!b) { toast(t('Click into a code block first.')); return; }
   const { codeHtml, codeText, formatCode } = await import('../text/code');
   try {
     const tidy = await formatCode(codeText(b), b.dataset.code ?? 'plaintext');
     const box = b.closest<HTMLElement>('.ork-box');
     b.outerHTML = (await codeHtml(tidy, 'auto')).html;
     if (box?.dataset.id) schedule(box.dataset.id);
-    toast('Code tidied. Ctrl+Z undoes it.');
+    toast(t('Code tidied. Ctrl+Z undoes it.'));
   } catch (e) { toast((e as Error).message); }
 }
 
@@ -717,7 +718,7 @@ async function onPaste(e: ClipboardEvent, id: string) {
 }
 
 async function toDataUri(file: Blob): Promise<string | null> {
-  if (file.size > 8 * 1024 * 1024) { toast('That picture is larger than 8 MB.', 'bad'); return null; }
+  if (file.size > 8 * 1024 * 1024) { toast(t('That picture is larger than 8 MB.'), 'bad'); return null; }
   const url = URL.createObjectURL(file);
   try {
     const img = new Image(); img.src = url; await img.decode();
@@ -725,7 +726,7 @@ async function toDataUri(file: Blob): Promise<string | null> {
     c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
     return file.type === 'image/jpeg' ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png');
-  } catch { toast('That picture could not be read.', 'bad'); return null; }
+  } catch { toast(t('That picture could not be read.'), 'bad'); return null; }
   finally { URL.revokeObjectURL(url); }
 }
 
@@ -755,7 +756,7 @@ function pickPicture() {
 function replaceAll() {
   const pop = $('.pop', root)!;
   const text = pop.querySelector<HTMLInputElement>('[data-r="find"]')!.value, rep = pop.querySelector<HTMLInputElement>('[data-r="with"]')!.value;
-  if (!text) { toast('Type what to find first.'); return; }
+  if (!text) { toast(t('Type what to find first.')); return; }
   for (const id of [...commitTimers.keys()]) flush(id);
   const re = literal(text, pop.querySelector<HTMLInputElement>('[data-r="case"]')!.checked);
   let n = 0;
@@ -763,7 +764,7 @@ function replaceAll() {
     const next = structuredClone(p), k = replaceInPage(next, re, rep);
     if (k) { n += k; drawings.change(docId(), i, q => Object.assign(q, next)); }
   }
-  toast(n ? `Replaced ${n} time${n === 1 ? '' : 's'}. Ctrl+Z undoes it.` : `"${text}" was not found in the text made here. To change the PDF's own text, click a line and type.`);
+  toast(n ? tn(n, 'Replaced {n} time. Ctrl+Z undoes it.', 'Replaced {n} times. Ctrl+Z undoes it.') : t('"{text}" was not found in the text made here. To change the PDF\'s own text, click a line and type.', { text }));
   if (n) refresh('doc');
 }
 
