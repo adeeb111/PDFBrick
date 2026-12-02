@@ -1,8 +1,8 @@
-# QA only: installs the Windows build of run 46975381472 and drives it over WebView2's DevTools port.
+# QA only (round 2): installs the Windows build of run 46982483590 (qa-r2, 7b423ee) and drives it with UI Automation.
 name: qa-desktop
 on:
   push:
-    branches: [qa-desktop]
+    branches: [qa-desktop2]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ permissions:
 jobs:
   qa:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
@@ -19,11 +19,17 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22 }
+      - name: Wait for the build under test
+        timeout-minutes: 32
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for ($i = 0; $i -lt 180; $i++) { $st = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/46982483590" --jq .status; Write-Host $st; if ($st -match '^completed') { break }; Start-Sleep 10 }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: pdfbrick-windows
           path: dl
-          run-id: 46975381472
+          run-id: 46982483590
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Install silently
         timeout-minutes: 5
@@ -47,67 +53,183 @@ jobs:
           # second way to open the DevTools port: WebView2's per-app policy (the env variable alone did not open it in run 1)
           New-Item -Force 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' | Out-Null
           New-ItemProperty -Force -Path 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' -Name $exe.Name -Value '--remote-debugging-port=9222' | Out-Null
-      - name: Command line
-        if: false
-        timeout-minutes: 12
+      - name: Files with odd names
+        timeout-minutes: 2
         run: |
           . qa/h.ps1
-          New-Item -ItemType Directory -Force C:\cliout | Out-Null
-          $h0 = (Get-FileHash "$T\bill.pdf").Hash
-          RunCli 'tools' 'tools' 0 60
-          RunCli 'help' 'help' 0 60
-          RunCli 'compress' 'run compress bill.pdf -o C:\cliout\bill-small.pdf' 0
-          if (Test-Path C:\cliout\bill-small.pdf) { $b = [IO.File]::ReadAllBytes('C:\cliout\bill-small.pdf'); Check 'cli-compress-file' ($(if ([Text.Encoding]::ASCII.GetString($b, 0, 5) -eq '%PDF-') { 'PASS' } else { 'FAIL' })) "$($b.Length) bytes" } else { Check 'cli-compress-file' 'FAIL' 'no output file' }
-          RunCli 'grayscale-json' 'run grayscale bill.pdf -o C:\cliout\ --json' 0
-          RunCli 'beside1' 'run compress bill.pdf' 0
-          RunCli 'beside2' 'run compress bill.pdf' 0
-          Check 'cli-no-overwrite' ($(if ((Get-FileHash "$T\bill.pdf").Hash -eq $h0) { 'PASS' } else { 'FAIL' })) "bill.pdf unchanged; files now: $((Get-ChildItem $T -Filter bill* | ForEach-Object Name) -join ',')"
-          RunCli 'check-ok' 'check bill.pdf --min-pages 1 --json' 0 90
-          RunCli 'check-fail' 'check bill.pdf --pages 999' 1 90
-          RunCli 'zero-bytes' 'run compress 12-zero-bytes.pdf -o C:\cliout\z.pdf' 1 90
-          RunCli 'not-pdf' 'run compress 11-not-really-a-pdf.pdf -o C:\cliout\n.pdf' 1 90
-          RunCli 'truncated' 'run compress 10-truncated.pdf -o C:\cliout\t.pdf' 0 90
-          RunCli 'locked' 'run compress locked.pdf -o C:\cliout\l.pdf' 1 90
-          RunCli 'missing' 'run compress nosuch.pdf -o C:\cliout\m.pdf' 2 60
-          RunCli 'badtool' 'run nosuchtool bill.pdf' 2 60
-          RunCli 'timeout' 'run ocr book.pdf -o C:\cliout\ocr.pdf --timeout 20s' 3 120
-          RunCli 'ocr-scan' 'run ocr scan.pdf -o C:\cliout\scan-ocr.pdf' 0 240
-          Check 'cliout-files' 'INFO' "$((Get-ChildItem C:\cliout | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', ')"
-      - name: App - second launch hands a plain PDF to the open window (confirm)
-        timeout-minutes: 6
+          New-Item -ItemType Directory -Force 'C:\qa files', 'C:\cliout' | Out-Null
+          Copy-Item "$T\form.pdf" 'C:\qa files\space name.pdf'
+          $u = 'C:\qa files\' + [string]::new([char[]](0xFC,0x6E,0xEF,0x63,0xF8,0x64,0xE9,0x20,0x6587,0x4EF6)) + '.pdf'
+          Copy-Item "$T\everyday.pdf" $u
+          Set-Content "$Q\uni.txt" $u
+          Copy-Item "$T\bill.pdf" "$T\gone-later.pdf"
+          Get-ChildItem $T, 'C:\qa files' | ForEach-Object { $_.FullName + ':' + $_.Length } | Out-String | ForEach-Object { Check 'files' 'INFO' $_ }
+      - name: App - second launches with many kinds of files
+        timeout-minutes: 14
         run: |
           . qa/h.ps1
-          $ok = Start2 @("$T\bill.pdf"); Check 'start-bill' ($(if ($ok) { 'PASS' } else { 'FAIL' })) (Title)
-          Second @("$T\everyday.pdf"); Start-Sleep 4
-          $d = Uia 'handover-everyday'; Screen51 'handover-everyday'
-          Check 'handover-plain-pdf' ($(if ((Title) -match 'everyday' -or $d -match 'TabItem:everyday') { 'PASS' } else { 'FAIL' })) "title=$(Title)"
-          $g = Get-Content -Raw "$env:APPDATA\io.github.adeeb111.pdfbrick\granted-files.json" -ErrorAction SilentlyContinue
-          if (-not $g) { $g = (Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Depth 2 -Filter granted-files.json -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' => ' + (Get-Content -Raw $_.FullName) }) -join ' ;; ' }
-          Check 'granted-list' 'INFO' $g
+          $pat = 'opens only|not found|could not|cannot|can.t|does not|damaged|broken|password|error|failed|larger than|empty|not a PDF|repair|moved or deleted|Opening'
+          function G($name, $secs = 9) { $o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File qa/uiag.ps1 -Pat $pat -Secs $secs 2>&1 | Out-String) -replace '\s+', ' '; Check "ui-$name" 'INFO' $o; return $o }
+          function H($name, [string]$argstr, $wd = 'C:\') {
+            $p = Start-Process (AppExe) -ArgumentList $argstr -WorkingDirectory $wd -PassThru; $null = $p.Handle
+            $ex = if ($p.WaitForExit(20000)) { $p.ExitCode } else { 'STILL RUNNING' }
+            $o = G $name
+            Check "hand-$name" 'INFO' "second exit=$ex wd=$wd args=$argstr"
+            return $o
+          }
+          $uni = (Get-Content "$Q\uni.txt" -Raw).Trim()
+          Start-Process (AppExe) -ArgumentList "`"$T\bill.pdf`""; Start-Sleep 3; G 'start-bill' 14 | Out-Null
+          H 'abs-pdf' "`"$T\everyday.pdf`"" | Out-Null
+          H 'rel-pdf' 'form.pdf' $T | Out-Null
+          H 'rel-dotdot' '..\qa-files\book.pdf' $T | Out-Null
+          H 'abs-docx' "`"$T\20-word-basic.docx`"" | Out-Null
+          H 'rel-xlsx' '21-sheet-formulas.xlsx' $T | Out-Null
+          H 'same-again' "`"$T\bill.pdf`"" | Out-Null
+          H 'same-upper' 'C:\QA-FILES\BILL.PDF' | Out-Null
+          H 'truncated' "`"$T\10-truncated.pdf`"" | Out-Null
+          H 'zero' "`"$T\12-zero-bytes.pdf`"" | Out-Null
+          H 'notpdf' "`"$T\11-not-really-a-pdf.pdf`"" | Out-Null
+          H 'bitflip' "`"$T\13-bitflipped.pdf`"" | Out-Null
+          H 'locked' "`"$T\locked.pdf`"" | Out-Null
+          H 'space' '"C:\qa files\space name.pdf"' | Out-Null
+          H 'unicode' "`"$uni`"" | Out-Null
+          H 'slashes' 'C:/qa-files/scan.pdf' | Out-Null
+          H 'two' "`"$T\p300.pdf`" `"$T\21-sheet-formulas.xlsx`"" | Out-Null
+          H 'html' "`"$T\page.html`"" | Out-Null
+          H 'missing' 'C:\qa-files\nosuch.pdf' | Out-Null
+          H 'gone-first' "`"$T\gone-later.pdf`"" | Out-Null
+          Remove-Item "$T\gone-later.pdf"; Check 'gone-removed' 'INFO' "removed: $(-not (Test-Path "$T\gone-later.pdf"))"
+          H 'gone-again' "`"$T\gone-later.pdf`"" | Out-Null
+          subst Q: C:\qa-files
+          H 'subst' 'Q:\form.pdf' | Out-Null
+          H 'unc' '\\localhost\C$\qa-files\everyday.pdf' | Out-Null
+          H 'rel-wrongdir' 'bill.pdf' 'C:\qa files' | Out-Null
+          H 'rel-space-wd' 'space name.pdf' 'C:\qa files' | Out-Null
+          Screen51 'handover-end'; Uia 'handover-end-dump' | Out-Null
+          $g = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Depth 2 -Filter granted-files.json -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' => ' + (Get-Content -Raw $_.FullName) }
+          Check 'granted-list' 'INFO' ($g -join ' ;; ')
           KillApp
-          $ok = Start2 @("$T\bill.pdf", "$T\everyday.pdf"); $d2 = Uia 'both-at-start'
-          Check 'everyday-at-start' ($(if ($d2 -match 'TabItem:everyday') { 'PASS' } else { 'FAIL' })) 'control: same file given at start, not by second launch'
+          # window open with no file, then a file by second launch
+          Start-Process (AppExe); Start-Sleep 3; G 'start-empty' 12 | Out-Null
+          H 'empty-then-abs' "`"$T\everyday.pdf`"" | Out-Null
+          H 'empty-then-rel' 'form.pdf' $T | Out-Null
           KillApp
-      - name: App - unsaved change, kill, crash-copy restore (UI Automation)
-        if: false
-        timeout-minutes: 6
+          # second launch while the first is still starting
+          Start-Process (AppExe) -ArgumentList "`"$T\bill.pdf`""; Start-Sleep -Milliseconds 700
+          H 'during-start' "`"$T\book.pdf`"" | Out-Null
+          G 'during-start-later' 6 | Out-Null
+          KillApp
+          # started with a relative path from a console folder
+          Start-Process (AppExe) -ArgumentList 'form.pdf' -WorkingDirectory $T; Start-Sleep 3; G 'start-rel' 12 | Out-Null
+          H 'startrel-then-rel' 'bill.pdf' $T | Out-Null
+          KillApp
+          # a restart: the files from before (Recent) should still be readable
+          Start-Process (AppExe); Start-Sleep 3; G 'restart' 12 | Out-Null
+          H 'restart-then-docx' "`"$T\20-word-basic.docx`"" | Out-Null
+          Uia 'restart-dump' | Out-Null; Screen51 'restart'
+          KillApp
+      - name: Version and About
+        timeout-minutes: 4
         run: |
           . qa/h.ps1
-          $ok = Start2 @("$T\bill.pdf"); Check 'start-bill' ($(if ($ok) { 'PASS' } else { 'FAIL' })) (Title)
-          Uia 'b-tools' 'invoke' '^Tools$' | Out-Null; Start-Sleep 2
-          Uia 'b-rotate' 'invoke' '^Rotate' | Out-Null; Start-Sleep 3
-          if (-not ((Title) -match '•')) { Uia 'b-dialog' | Out-Null; Uia 'b-confirm' 'invoke' '^(Rotate|Apply|OK|Run|Rotate pages)$' | Out-Null; Start-Sleep 3 }
-          $t1 = Title; Check 'dirty-title' ($(if ($t1 -match '•') { 'PASS' } else { 'FAIL' })) "title after rotate: $t1"
-          Screen51 'dirty'
-          Start-Sleep 20
+          $e = Get-Item (AppExe)
+          Check 'exe-version' ($(if ($e.VersionInfo.ProductVersion -match '^0\.8\.1' -and $e.VersionInfo.FileVersion -match '^0\.8\.1') { 'PASS' } else { 'FAIL' })) "file=$($e.VersionInfo.FileVersion) product=$($e.VersionInfo.ProductVersion) name=$($e.VersionInfo.ProductName) company=$($e.VersionInfo.CompanyName) desc=$($e.VersionInfo.FileDescription) copyright=$($e.VersionInfo.LegalCopyright)"
+          $u = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -match 'PDFBrick'
+          Check 'uninstall-version' ($(if ($u.DisplayVersion -eq '0.8.1') { 'PASS' } else { 'FAIL' })) "$($u.DisplayName) / $($u.DisplayVersion) / $($u.Publisher) / $($u.UninstallString) / size=$($u.EstimatedSize)"
+          $s = Get-ChildItem dl -Recurse -Filter PDFBrick-Setup.exe | Select-Object -First 1
+          Check 'setup-version' 'INFO' "setup file=$($s.VersionInfo.FileVersion) product=$($s.VersionInfo.ProductVersion)"
+          $ok = Start2 @(); Check 'about-start' ($(if ($ok) { 'PASS' } else { 'FAIL' })) (Title)
+          Uia 'about-settings' 'invoke' '^Settings$' | Out-Null; Start-Sleep 3
+          Uia 'about-section' 'invoke' '^About and licences$' | Out-Null; Start-Sleep 3
+          $o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File qa/uiag.ps1 -Pat 'PDFBrick 0|0\.8|tester build|version' -Secs 4 2>&1 | Out-String) -replace '\s+', ' '
+          Check 'about-version' ($(if ($o -match '0\.8\.1') { 'PASS' } else { 'FAIL' })) $o
+          Screen51 'about'
           KillApp
-          $ok = Start2 @(); Check 'relaunch' ($(if ($ok) { 'PASS' } else { 'FAIL' })) (Title)
-          $d = Uia 'after-restart'; Screen51 'after-restart'
-          Check 'crash-restore-offer' ($(if ($d -match 'closed before') { 'PASS' } elseif ($t1 -match '•') { 'FAIL' } else { 'BLOCKED' })) 'banner "PDFBrick closed before ... was saved" after kill with unsaved bill.pdf'
-          Uia 'restore' 'invoke' '^Restore$' | Out-Null; Start-Sleep 5
-          Check 'restored-title' ($(if ((Title) -match 'bill') { 'PASS' } else { 'FAIL' })) (Title)
-          Uia 'restored' | Out-Null; Screen51 'restored'
+      - name: Command line, odd inputs
+        timeout-minutes: 14
+        run: |
+          . qa/h.ps1
+          $uni = (Get-Content "$Q\uni.txt" -Raw).Trim()
+          function IsPdf($f) { if (Test-Path -LiteralPath $f) { $b = [IO.File]::ReadAllBytes($f); "$($b.Length) bytes, starts " + [Text.Encoding]::ASCII.GetString($b, 0, [Math]::Min(5, $b.Length)) } else { 'NO FILE' } }
+          RunCli 'space-in-out' 'run compress "C:\qa files\space name.pdf" -o "C:\qa files\out space.pdf"' 0
+          Check 'space-out-file' 'INFO' (IsPdf 'C:\qa files\out space.pdf')
+          RunCli 'unicode-in' "run grayscale `"$uni`" -o C:\cliout\uni-gray.pdf" 0
+          Check 'unicode-out-file' 'INFO' (IsPdf 'C:\cliout\uni-gray.pdf')
+          $uo = $uni -replace '\.pdf$', '-out.pdf'
+          RunCli 'unicode-out' "run compress bill.pdf -o `"$uo`"" 0
+          Check 'unicode-out-file2' 'INFO' (IsPdf $uo)
+          RunCli 'beside-unicode' "run compress `"$uni`"" 0
+          Check 'beside-unicode-files' 'INFO' ((Get-ChildItem 'C:\qa files' | ForEach-Object Name) -join ', ')
+          RunCli 'con-out' 'run compress bill.pdf -o CON.pdf' 1 90
+          RunCli 'con-out-dir' 'run compress bill.pdf -o C:\cliout\CON.pdf' 1 90
+          RunCli 'nul-out' 'run compress bill.pdf -o NUL' 1 90
+          RunCli 'aux-in' 'run compress AUX.pdf -o C:\cliout\aux.pdf' 2 60
+          Check 'con-files' 'INFO' ((Get-ChildItem $T, C:\cliout | ForEach-Object Name) -join ', ')
+          RunCli 'timeout-0' 'run compress bill.pdf -o C:\cliout\t0.pdf --timeout 0' 2 60
+          RunCli 'timeout-25h' 'run compress bill.pdf -o C:\cliout\t25.pdf --timeout 25h' 2 60
+          RunCli 'timeout-abc' 'run compress bill.pdf -o C:\cliout\tabc.pdf --timeout abc' 2 60
+          RunCli 'timeout-neg' 'run compress bill.pdf -o C:\cliout\tneg.pdf --timeout -5s' 2 60
+          RunCli 'timeout-missing' 'run compress bill.pdf -o C:\cliout\tmiss.pdf --timeout' 2 60
+          RunCli 'timeout-ms' 'run compress bill.pdf -o C:\cliout\tms.pdf --timeout 500ms' 2 60
+          $sw = [Diagnostics.Stopwatch]::StartNew(); RunCli 'timeout-3s-300p-ocr' 'run ocr p300.pdf -o C:\cliout\p300-ocr.pdf --timeout 3s' 3 120 | Out-Null
+          Check 'timeout-3s-elapsed' 'INFO' "$([int]$sw.Elapsed.TotalSeconds) s; partial file: $(IsPdf 'C:\cliout\p300-ocr.pdf')"
+          $sw = [Diagnostics.Stopwatch]::StartNew(); RunCli 'p300-compress' 'run compress p300.pdf -o C:\cliout\p300c.pdf' 0 240 | Out-Null
+          Check 'p300-compress-time' 'INFO' "$([int]$sw.Elapsed.TotalSeconds) s; $(IsPdf 'C:\cliout\p300c.pdf')"
+          RunCli 'p300-check' 'check C:\cliout\p300c.pdf --pages 300 --contains "Page 300 of 300" --json' 0 120
+          RunCli 'p300-grayscale' 'run grayscale p300.pdf -o C:\cliout\p300g.pdf' 0 240
+          RunCli 'p300g-check' 'check C:\cliout\p300g.pdf --pages 300' 0 120
+          RunCli 'html-in' 'run compress page.html -o C:\cliout\h.pdf' 2 60
+          RunCli 'html-check' 'check page.html' 2 60
+          RunCli 'empty-txt' 'run compress empty.txt -o C:\cliout\e.pdf' 2 60
+          RunCli 'empty-pdf' 'run compress 12-zero-bytes.pdf -o C:\cliout\z.pdf' 1 60
+          RunCli 'empty-check' 'check 12-zero-bytes.pdf --pages 1' 1 60
+          RunCli 'docx-in' 'run compress 20-word-basic.docx -o C:\cliout\d.pdf' 2 60
+          RunCli 'out-deep-missing' 'run compress bill.pdf -o C:\nope\deep\x.pdf' 1 60
+          Check 'out-deep-made' 'INFO' "C:\nope exists: $(Test-Path C:\nope)"
+          $h = (Get-FileHash "$T\bill.pdf").Hash
+          RunCli 'out-equals-in' 'run compress bill.pdf -o bill.pdf' 0 90
+          Check 'out-equals-in-file' 'INFO' "changed=$((Get-FileHash "$T\bill.pdf").Hash -ne $h); $(IsPdf "$T\bill.pdf")"
+          RunCli 'out-equals-in-check' 'check bill.pdf --min-pages 1' 0 60
+          RunCli 'glob-space' 'run grayscale "C:\qa files\*.pdf" -o C:\cliout\glob\' 0 240
+          Check 'glob-files' 'INFO' ((Get-ChildItem C:\cliout\glob -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', ')
+          RunCli 'glob-nomatch' 'run grayscale zz*.pdf -o C:\cliout\' 2 60
+          RunCli 'run-alone' 'run' 2 60
+          RunCli 'run-nofile' 'run compress' 2 60
+          RunCli 'dir-as-input' 'run compress C:\qa-files -o C:\cliout\dir.pdf' 2 60
+          RunCli 'long-name' ('run compress bill.pdf -o C:\cliout\' + ('a' * 250) + '.pdf') 1 60
+          Check 'cliout-final' 'INFO' ((Get-ChildItem C:\cliout | ForEach-Object { $_.Name.Substring(0, [Math]::Min(40, $_.Name.Length)) + ':' + $_.Length }) -join ', ')
+      - name: Uninstall silently
+        timeout-minutes: 4
+        run: |
+          . qa/h.ps1
           KillApp
+          $before = (Get-ChildItem $T, 'C:\qa files', C:\cliout -Recurse -File | ForEach-Object { $_.FullName + '|' + $_.Length }) -join ';'
+          $exe = AppExe; $dir = Split-Path $exe
+          $data = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory -ErrorAction SilentlyContinue | Where-Object Name -match 'pdfbrick' | ForEach-Object FullName
+          Check 'data-before' 'INFO' "install dir: $((Get-ChildItem $dir | ForEach-Object Name) -join ','); data dirs: $($data -join ',')"
+          $u = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -match 'PDFBrick'
+          $un = ($u.QuietUninstallString, $u.UninstallString | Where-Object { $_ } | Select-Object -First 1)
+          Check 'uninstall-cmd' 'INFO' "quiet=$($u.QuietUninstallString) plain=$($u.UninstallString)"
+          $path = ($u.UninstallString -replace '^"([^"]+)".*$', '$1')
+          $p = Start-Process $path -ArgumentList '/S' -PassThru; $null = $p.Handle
+          $fin = $p.WaitForExit(120000)
+          for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+          Start-Sleep 5
+          Check 'uninstall-exit' ($(if ($fin -and $p.ExitCode -eq 0) { 'PASS' } else { 'FAIL' })) "finished=$fin exit=$($p.ExitCode)"
+          Check 'exe-removed' ($(if (-not (Test-Path $exe)) { 'PASS' } else { 'FAIL' })) $exe
+          Check 'dir-removed' ($(if (-not (Test-Path $dir)) { 'PASS' } else { 'FAIL' })) "$dir left: $((Get-ChildItem $dir -Recurse -ErrorAction SilentlyContinue | ForEach-Object FullName) -join ',')"
+          $u2 = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -match 'PDFBrick'
+          Check 'uninstall-entry-removed' ($(if (-not $u2) { 'PASS' } else { 'FAIL' })) "$($u2.DisplayName)"
+          $lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -Recurse -Filter *PDFBrick*.lnk -ErrorAction SilentlyContinue
+          Check 'shortcuts-removed' ($(if (-not $lnk) { 'PASS' } else { 'FAIL' })) "$($lnk.FullName)"
+          $cls = Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object PSChildName -match 'PDFBrick' | ForEach-Object PSChildName
+          $menu = Get-ChildItem 'HKCU:\Software\Classes\SystemFileAssociations' -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'PDFBrick' | ForEach-Object Name
+          Check 'registry-left' ($(if (-not $cls -and -not $menu) { 'PASS' } else { 'FAIL' })) "classes: $($cls -join ','); menus: $($menu -join ',')"
+          $after = (Get-ChildItem $T, 'C:\qa files', C:\cliout -Recurse -File | ForEach-Object { $_.FullName + '|' + $_.Length }) -join ';'
+          Check 'user-files-kept' ($(if ($before -eq $after) { 'PASS' } else { 'FAIL' })) "before=$($before.Length) chars after=$($after.Length) chars"
+          $data2 = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory -ErrorAction SilentlyContinue | Where-Object Name -match 'pdfbrick' | ForEach-Object FullName
+          Check 'data-after' 'INFO' "data dirs left: $($data2 -join ',')"
+          Check 'procs-after' 'INFO' ((Get-Process | Where-Object { $_.Name -match 'pdfbrick|Au_|un_' } | ForEach-Object Name) -join ',')
       - name: Report
         if: always()
         timeout-minutes: 4
