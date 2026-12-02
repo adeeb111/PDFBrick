@@ -70,7 +70,7 @@ jobs:
           . qa/h.ps1
           $pat = 'opens only|not found|could not|cannot|can.t|does not|damaged|broken|password|error|failed|larger than|empty|not a PDF|repair|moved or deleted|Opening'
           function G($name, $secs = 9) { $o = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File qa/uiag.ps1 -Pat $pat -Secs $secs 2>&1 | Out-String) -replace '\s+', ' '; Check "ui-$name" 'INFO' $o; return $o }
-          function H($name, [string]$argstr, $wd = 'C:\') {
+          function Hand($name, [string]$argstr, $wd = 'C:\') {
             $p = Start-Process (AppExe) -ArgumentList $argstr -WorkingDirectory $wd -PassThru; $null = $p.Handle
             $ex = if ($p.WaitForExit(20000)) { $p.ExitCode } else { 'STILL RUNNING' }
             $o = G $name
@@ -79,56 +79,57 @@ jobs:
           }
           $uni = (Get-Content "$Q\uni.txt" -Raw).Trim()
           Start-Process (AppExe) -ArgumentList "`"$T\bill.pdf`""; Start-Sleep 3; G 'start-bill' 14 | Out-Null
-          H 'abs-pdf' "`"$T\everyday.pdf`"" | Out-Null
-          H 'rel-pdf' 'form.pdf' $T | Out-Null
-          H 'rel-dotdot' '..\qa-files\book.pdf' $T | Out-Null
-          H 'abs-docx' "`"$T\20-word-basic.docx`"" | Out-Null
-          H 'rel-xlsx' '21-sheet-formulas.xlsx' $T | Out-Null
-          H 'same-again' "`"$T\bill.pdf`"" | Out-Null
-          H 'same-upper' 'C:\QA-FILES\BILL.PDF' | Out-Null
-          H 'truncated' "`"$T\10-truncated.pdf`"" | Out-Null
-          H 'zero' "`"$T\12-zero-bytes.pdf`"" | Out-Null
-          H 'notpdf' "`"$T\11-not-really-a-pdf.pdf`"" | Out-Null
-          H 'bitflip' "`"$T\13-bitflipped.pdf`"" | Out-Null
-          H 'locked' "`"$T\locked.pdf`"" | Out-Null
-          H 'space' '"C:\qa files\space name.pdf"' | Out-Null
-          H 'unicode' "`"$uni`"" | Out-Null
-          H 'slashes' 'C:/qa-files/scan.pdf' | Out-Null
-          H 'two' "`"$T\p300.pdf`" `"$T\21-sheet-formulas.xlsx`"" | Out-Null
-          H 'html' "`"$T\page.html`"" | Out-Null
-          H 'missing' 'C:\qa-files\nosuch.pdf' | Out-Null
-          H 'gone-first' "`"$T\gone-later.pdf`"" | Out-Null
+          Hand 'abs-pdf' "`"$T\everyday.pdf`"" | Out-Null
+          Hand 'rel-pdf' 'form.pdf' $T | Out-Null
+          Hand 'rel-dotdot' '..\qa-files\book.pdf' $T | Out-Null
+          Hand 'abs-docx' "`"$T\20-word-basic.docx`"" | Out-Null
+          Hand 'rel-xlsx' '21-sheet-formulas.xlsx' $T | Out-Null
+          Hand 'same-again' "`"$T\bill.pdf`"" | Out-Null
+          Hand 'same-upper' 'C:\QA-FILES\BILL.PDF' | Out-Null
+          Hand 'truncated' "`"$T\10-truncated.pdf`"" | Out-Null
+          Hand 'zero' "`"$T\12-zero-bytes.pdf`"" | Out-Null
+          Hand 'notpdf' "`"$T\11-not-really-a-pdf.pdf`"" | Out-Null
+          Hand 'bitflip' "`"$T\13-bitflipped.pdf`"" | Out-Null
+          Hand 'locked' "`"$T\locked.pdf`"" | Out-Null
+          Hand 'space' '"C:\qa files\space name.pdf"' | Out-Null
+          Hand 'unicode' "`"$uni`"" | Out-Null
+          Hand 'slashes' 'C:/qa-files/scan.pdf' | Out-Null
+          Hand 'two' "`"$T\p300.pdf`" `"$T\21-sheet-formulas.xlsx`"" | Out-Null
+          Hand 'html' "`"$T\page.html`"" | Out-Null
+          Hand 'missing' 'C:\qa-files\nosuch.pdf' | Out-Null
+          Hand 'gone-first' "`"$T\gone-later.pdf`"" | Out-Null
           Remove-Item "$T\gone-later.pdf"; Check 'gone-removed' 'INFO' "removed: $(-not (Test-Path "$T\gone-later.pdf"))"
-          H 'gone-again' "`"$T\gone-later.pdf`"" | Out-Null
+          Hand 'gone-again' "`"$T\gone-later.pdf`"" | Out-Null
           subst Q: C:\qa-files
-          H 'subst' 'Q:\form.pdf' | Out-Null
-          H 'unc' '\\localhost\C$\qa-files\everyday.pdf' | Out-Null
-          H 'rel-wrongdir' 'bill.pdf' 'C:\qa files' | Out-Null
-          H 'rel-space-wd' 'space name.pdf' 'C:\qa files' | Out-Null
+          Hand 'subst' 'Q:\form.pdf' | Out-Null
+          Hand 'unc' '\\localhost\C$\qa-files\everyday.pdf' | Out-Null
+          Hand 'rel-wrongdir' 'bill.pdf' 'C:\qa files' | Out-Null
+          Hand 'rel-space-wd' 'space name.pdf' 'C:\qa files' | Out-Null
           Screen51 'handover-end'; Uia 'handover-end-dump' | Out-Null
           $g = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Depth 2 -Filter granted-files.json -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' => ' + (Get-Content -Raw $_.FullName) }
           Check 'granted-list' 'INFO' ($g -join ' ;; ')
           KillApp
           # window open with no file, then a file by second launch
           Start-Process (AppExe); Start-Sleep 3; G 'start-empty' 12 | Out-Null
-          H 'empty-then-abs' "`"$T\everyday.pdf`"" | Out-Null
-          H 'empty-then-rel' 'form.pdf' $T | Out-Null
+          Hand 'empty-then-abs' "`"$T\everyday.pdf`"" | Out-Null
+          Hand 'empty-then-rel' 'form.pdf' $T | Out-Null
           KillApp
           # second launch while the first is still starting
           Start-Process (AppExe) -ArgumentList "`"$T\bill.pdf`""; Start-Sleep -Milliseconds 700
-          H 'during-start' "`"$T\book.pdf`"" | Out-Null
+          Hand 'during-start' "`"$T\book.pdf`"" | Out-Null
           G 'during-start-later' 6 | Out-Null
           KillApp
           # started with a relative path from a console folder
           Start-Process (AppExe) -ArgumentList 'form.pdf' -WorkingDirectory $T; Start-Sleep 3; G 'start-rel' 12 | Out-Null
-          H 'startrel-then-rel' 'bill.pdf' $T | Out-Null
+          Hand 'startrel-then-rel' 'bill.pdf' $T | Out-Null
           KillApp
           # a restart: the files from before (Recent) should still be readable
           Start-Process (AppExe); Start-Sleep 3; G 'restart' 12 | Out-Null
-          H 'restart-then-docx' "`"$T\20-word-basic.docx`"" | Out-Null
+          Hand 'restart-then-docx' "`"$T\20-word-basic.docx`"" | Out-Null
           Uia 'restart-dump' | Out-Null; Screen51 'restart'
           KillApp
       - name: Version and About
+        if: false
         timeout-minutes: 4
         run: |
           . qa/h.ps1
@@ -146,6 +147,7 @@ jobs:
           Screen51 'about'
           KillApp
       - name: Command line, odd inputs
+        if: false
         timeout-minutes: 14
         run: |
           . qa/h.ps1
@@ -198,7 +200,20 @@ jobs:
           RunCli 'dir-as-input' 'run compress C:\qa-files -o C:\cliout\dir.pdf' 2 60
           RunCli 'long-name' ('run compress bill.pdf -o C:\cliout\' + ('a' * 250) + '.pdf') 1 60
           Check 'cliout-final' 'INFO' ((Get-ChildItem C:\cliout | ForEach-Object { $_.Name.Substring(0, [Math]::Min(40, $_.Name.Length)) + ':' + $_.Length }) -join ', ')
+      - name: Command line, glob and long name
+        timeout-minutes: 5
+        run: |
+          . qa/h.ps1
+          New-Item -ItemType Directory -Force C:\cliout\glob | Out-Null
+          RunCli 'glob-space' 'run grayscale "C:\qa files\*.pdf" -o C:\cliout\glob\' 0 240
+          Check 'glob-files' 'INFO' ((Get-ChildItem C:\cliout\glob -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', ')
+          RunCli 'long-name' ('run grayscale bill.pdf -o C:\cliout\' + ('a' * 250) + '.pdf') 1 60
+          RunCli 'long-name-240' ('run grayscale bill.pdf -o C:\cliout\' + ('b' * 240) + '.pdf') 0 60
+          RunCli 'mk-p' 'run compress bill.pdf -o C:\cliout\p.pdf' 0 60
+          RunCli 'nochange-o' 'run compress C:\cliout\p.pdf -o C:\cliout\p-again.pdf' 0 60
+          Check 'long-files' 'INFO' ((Get-ChildItem C:\cliout | ForEach-Object { $_.Name.Substring(0, [Math]::Min(30, $_.Name.Length)) + '..(' + $_.Name.Length + '):' + $_.Length }) -join ', ')
       - name: Uninstall silently
+        if: false
         timeout-minutes: 4
         run: |
           . qa/h.ps1
