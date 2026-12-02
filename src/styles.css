@@ -184,3 +184,8 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 
 .signpad .sig-type { width: 100%; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
 .viewer-error { margin: 48px auto; max-width: 46ch; color: var(--muted); text-align: center; line-height: 1.5; }
+
+/* The ribbon's Read button is the way back to reading from every tab, so it stands out as the reading view's Edit
+   button does (issue #1). */
+.ribbon .readmode { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.ribbon .readmode:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
