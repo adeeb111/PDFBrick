@@ -577,6 +577,10 @@ body { touch-action: pan-x pan-y; }
 :root[data-touch="true"] :is(.brand.sitehome, .foldtools, .welcome-foot .lnk, .start-links .lnk) { min-height: 40px; }
 :root[data-touch="true"] .search input { align-self: stretch; }
 :root[data-touch="true"] .hint-q::after { content: ""; position: absolute; inset: -8px; }
+/* a finger for a pointer (an iPad) gets the same 40 px target round the ? buttons, Touch mode or not; the ones not
+   placed on their own are the anchor of their target */
+@media (pointer: coarse) { .hint-q { position: relative; } .hint-q::after { content: ""; position: absolute; inset: -8px; } }
+.iconbtn[hidden] { display: none; }
 .repl { display: flex; flex-direction: column; gap: 6px; width: 260px; } .repl input:not([type]) { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); } .repl .primary { height: 32px; }
 .menu.bricks { min-width: 280px; } .brow { display: flex; align-items: center; } .brow > button[role=menuitem] { flex: 1; }
 .gcharts { position: absolute; inset-inline-start: 0; top: 0; width: 0; height: 0; }

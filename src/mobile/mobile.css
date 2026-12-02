@@ -92,7 +92,8 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 /* Sign */
 .mb-pad { width: 100%; aspect-ratio: 1000 / 420; border: 1px dashed var(--line-strong); border-radius: 12px; background: #fff; touch-action: none; }
 .mb-sigprev { width: 96px; height: 40px; object-fit: contain; background: #fff; border-radius: 6px; flex: none; }
-.mb-keep { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.mb-keep { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--muted); }
+.mb-keep input { width: 20px; height: 20px; margin: 0; }
 .mb-btns { display: flex; gap: 8px; }
 .mb-btns button { flex: 1; min-height: 48px; font-size: 15px; }
 
