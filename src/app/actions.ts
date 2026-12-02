@@ -55,7 +55,12 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
     if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad')); continue; }
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
-    if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
+    if (PICTURE.test(f.name)) {
+      // a damaged picture is named here like every other kind of file; nothing outside catches it
+      let pdf: Uint8Array;
+      try { pdf = await picturesToPdf([f]); } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}.`, 'bad'); continue; }
+      await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }]); markUnsaved(); continue;
+    }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
     if (/\.pdf$/i.test(f.name) && !inProject) {
       const pr = await import('../project/project');
@@ -507,8 +512,11 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
   const { toEmbeddable } = await import('../tools/convert/images-to-pdf');
   const doc = await PDFDocument.create();
   for (const f of files) {
-    const e = await toEmbeddable(f.name, f.bytes);
-    const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
+    // the picture readers throw their own words ("Unknown JPEG channel."), and some throw plain text, not an Error
+    if (!f.bytes.length) throw new Error('the file is empty');
+    let img: Awaited<ReturnType<typeof doc.embedJpg>>;
+    try { const e = await toEmbeddable(f.name, f.bytes); img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes); }
+    catch { throw new Error('the picture is damaged or cut short'); }
     const w = img.width * 0.75, h = img.height * 0.75;
     doc.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
   }
