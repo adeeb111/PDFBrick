@@ -10,7 +10,8 @@ import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
 import { flowFrame, flowSize } from '../office/flow';
 import { sanitizeHtml } from '../text/sanitize';
-import { defaultFamily, cssStack, installFontFaces, type FontFamily } from '../text/fonts';
+import { defaultFamily, cssStack, installFontFaces } from '../text/fonts';
+import { fontListHtml, showFontsWhenSeen } from './font-menu';
 import * as W from '../text/word';
 import { replaceInPage, literal } from '../text/replace';
 import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
@@ -529,14 +530,18 @@ function updateRibbon() {
 }
 
 // ---------------------------------------------------------------- popovers (font list, colours, tables…)
+/** Stops the font list drawing names in their fonts (when the panel is replaced by another). */
+let stopFonts = () => {};
 function openPop(kind: string, anchor: HTMLElement) {
   W.saveSel();
   const pop = $('.pop', root)!;
   const r = anchor.getBoundingClientRect(), host = root.getBoundingClientRect();
   Object.assign(pop.style, { left: `${Math.min(r.left - host.left, host.width - 300)}px`, top: `${r.bottom - host.top + 4}px` });
   pop.dataset.kind = kind;
+  stopFonts(); stopFonts = () => {};
   pop.innerHTML = popHtml(kind);
   pop.hidden = false;
+  if (kind === 'family') stopFonts = showFontsWhenSeen(pop);
   const close = (ev: Event) => { if (!pop.contains(ev.target as Node) && ev.target !== anchor) { pop.hidden = true; removeEventListener('pointerdown', close, true); } };
   addEventListener('pointerdown', close, true);
   // Escape closes any of these panels and gives the keyboard back to the button that opened it
@@ -599,15 +604,7 @@ function openPop(kind: string, anchor: HTMLElement) {
 function popHtml(kind: string): string {
   const swatches = (list: string[], none?: string) => `${none ? `<button class="pitem" data-v="">${none}</button>` : ''}<div class="swgrid">${list.map(c => `<button class="sw" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>`;
   switch (kind) {
-    case 'family': {
-      const fam = knownFamilies();
-      const item = (f: FontFamily) => `<button class="pitem font" data-v="${esc(f.family)}"><span style="font-family:${esc(cssStack(f.family))}">${esc(f.family)}</span>${f.note ? `<small>${esc(f.note)}</small>` : ''}</button>`;
-      const recent = recentFonts.map(r => fam.find(f => f.family === r)).filter(Boolean) as FontFamily[];
-      return `<input class="psearch" placeholder="Find a font" aria-label="Find a font"><div class="plist">
-        ${recent.length ? `<h4>Recently used</h4>${recent.map(item).join('')}` : ''}
-        <h4>PDFBrick fonts · look the same on every PC</h4>${fam.filter(f => f.source === 'bundled').map(item).join('')}
-        <h4>On this PC</h4>${fam.filter(f => f.source === 'system').map(item).join('') || '<p class="hint">Installed fonts appear here in the desktop app.</p>'}</div>`;
-    }
+    case 'family': return fontListHtml(knownFamilies(), recentFonts);
     case 'size': return `<input class="psearch" value="${W.currentFormat()?.size ?? 11}" inputmode="decimal" aria-label="Font size"><div class="plist">${W.SIZES.map(s => `<button class="pitem" data-v="${s}">${s}</button>`).join('')}</div>`;
     case 'color': return `<button class="pitem" data-v="#16181D">Automatic</button>${swatches(WORD_COLORS)}<label class="pitem">More colours <input type="color"></label>`;
     case 'hilite': return swatches(HIGHLIGHTS, 'No colour');

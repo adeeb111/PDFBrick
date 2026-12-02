@@ -74,4 +74,22 @@ describe('Renderer', () => {
     /* three pictures of 80 MB pass the 192 MB limit: the oldest goes */
     expect(revoked).toEqual([first]);
   });
+
+  it('draws a giant page at a lower scale: 16 megapixels for a thumbnail, 64 for the page view (PT-348)', async () => {
+    const { MAX_VIEW_PIXELS } = await import('../src/engine/pdfium');
+    engine.openDocumentBuffer.mockImplementation(({ id }: { id: string }) => task(Promise.resolve({ id, pages: [
+      { index: 0, size: { width: 50000, height: 50000 } }, { index: 1, size: { width: 2e9, height: 2e9 } }, { index: 2, size: { width: 612, height: 792 } },
+    ] })));
+    const r = new Renderer();
+    await r.sync('a', 1, new Uint8Array([1]));
+    const scaleOf = (n: number) => (engine.renderPage.mock.calls[n][2] as { scaleFactor: number }).scaleFactor;
+    /* the 0.2 thumbnail was 10,000 x 10,000 pixels */
+    await r.page('a', 0, 0.2);
+    expect(50000 * scaleOf(0)).toBeLessThanOrEqual(4000);
+    await r.page('a', 1, 3);
+    expect((2e9 * scaleOf(1)) ** 2).toBeLessThanOrEqual(MAX_VIEW_PIXELS * 1.0001);
+    /* a normal page keeps the scale asked, even at 400% on a sharp screen */
+    await r.page('a', 2, 4 * (96 / 72) * 2);
+    expect(scaleOf(2)).toBe(4 * (96 / 72) * 2);
+  });
 });

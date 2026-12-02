@@ -22,7 +22,21 @@ const RETIRE_WAIT_MS = 15_000;
  *  loading, and revoking the address at once would leave that page blank. */
 const REVOKE_DELAY_MS = 10_000;
 
-const revokeLater = (url: string) => { setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS); };
+/** The most pixels one page picture may have. A page can claim any size (50,000 points square, or far more with a
+ *  user unit): drawn at the scale asked, its thumbnail was 10,000 pixels square and its page view gigabytes. A
+ *  picture drawn smaller than the page (a thumbnail or preview) gets 16 megapixels; one drawn at full size or more (the
+ *  page view) gets 64, so an ordinary page at 400% on a sharp screen (about 55) is not made blurry. */
+export const MAX_RENDER_PIXELS = 16_000_000;
+export const MAX_VIEW_PIXELS = 64_000_000;
+
+/** The scale to draw a page of w x h points at: the one asked, lowered until the picture fits its limit. The views
+ *  size a picture by its page, not by its pixels, so a lower scale only makes a giant page less sharp. */
+export function fitScale(w: number, h: number, scale: number): number {
+  const area = w * h * scale * scale, max = scale < 1 ? MAX_RENDER_PIXELS : MAX_VIEW_PIXELS;
+  return Number.isFinite(area) && area > max ? Math.sqrt(max / (w * h)) : scale;
+}
+
+const revokeLater =(url: string) => { setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS); };
 
 /** The engine's extractText reads a page's text into a buffer it never ends when the page has no text at all, so a
  *  page with only pictures came back as random characters (different each time). A page whose text runs are empty is
@@ -161,7 +175,9 @@ export class Renderer {
   async page(docId: string, index: number, scale: number): Promise<string> {
     const l = this.loaded.get(docId);
     if (!l) throw new Error('Document is not loaded');
-    const key = `${docId}@${l.revId}#${index}x${scale.toFixed(4)}`;
+    const pg = this.pageAt(l.doc, index);
+    scale = fitScale(pg.size?.width ?? 0, pg.size?.height ?? 0, scale);
+    const key = `${docId}@${l.revId}#${index}x${scale.toPrecision(6)}`;
     const hit = this.urls.get(key);
     // the most recently used pictures are kept (a picture shown again moves to the back of the queue)
     if (hit) { this.urls.delete(key); this.urls.set(key, hit); return hit; }
@@ -169,7 +185,7 @@ export class Renderer {
     const going = this.drawing.get(key);
     if (going) return going;
     const p = (async () => {
-      const blob = await this.use(l.doc, this.engine.renderPage(l.doc, this.pageAt(l.doc, index), { scaleFactor: scale, withAnnotations: true }).toPromise());
+      const blob = await this.use(l.doc, this.engine.renderPage(l.doc, pg, { scaleFactor: scale, withAnnotations: true }).toPromise());
       const url = URL.createObjectURL(blob);
       // a newer revision may have replaced this one while it drew; only the current one is cached
       if (this.loaded.get(docId) === l) {
