@@ -13,7 +13,8 @@
     "sbom": "npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json",
     "bench": "vitest run --config bench/vitest.config.ts",
     "site": "node scripts/site-check.mjs",
-    "check:comments": "node scripts/trailing-comments.mjs"
+    "check:comments": "node scripts/trailing-comments.mjs",
+    "i18n": "node scripts/i18n-strings.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {
