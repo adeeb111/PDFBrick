@@ -106,7 +106,13 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   // those objects could not be read for them (the two lists overlap, so they are not added or compared)
   let fileLink = 0, remote = 0;
   ({ js, launch, uri, submit, fileLink, remote } = countActions(doc));
-  if (!js) js = (await r.withDoc(bytes, async (e, d) => e.getDocumentJavaScriptActions(d).toPromise()).catch(() => [])).length;
+  // the reader opens the file once for both questions: opening it is the slow part (seconds for a file that lists a
+  // page 300,000 times)
+  const fromReader = await r.withDoc(bytes, async (e, d) => ({
+    scripts: js ? [] : await e.getDocumentJavaScriptActions(d).toPromise().catch(() => []),
+    attachments: await e.getAttachments(d).toPromise().catch(() => []),
+  })).catch(() => ({ scripts: [], attachments: [] }));
+  if (!js) js = fromReader.scripts.length;
   act.push({ level: js ? 'warn' : 'ok', title: js ? `JavaScript: ${js} script${js === 1 ? '' : 's'}` : 'No JavaScript', detail: js ? 'Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.' : 'Nothing in the file can run code.' });
 
   if (openAction || aa) act.push({ level: 'note', title: 'Does something when opened', detail: 'The file asks the reader to jump somewhere or run an action as it opens.' });
@@ -116,7 +122,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   if (submit) act.push({ level: 'note', title: `${submit} form submit action${submit === 1 ? '' : 's'}`, detail: 'Form data can be sent to a web address when you press a button.' });
   act.push({ level: 'ok', title: `${uri} web link${uri === 1 ? '' : 's'}`, detail: 'List links shows where each one goes.' });
   if (fields) act.push({ level: 'ok', title: `${fields} form field${fields === 1 ? '' : 's'}${xfa ? ' (XFA form)' : ''}`, detail: xfa ? 'XFA forms are a dynamic Adobe format; most readers other than Acrobat show only part of them.' : 'Fillable form.' });
-  const attachments = await r.withDoc(bytes, async (e, d) => e.getAttachments(d).toPromise()).catch(() => []);
+  const { attachments } = fromReader;
   if (attachments.length) act.push({ level: 'note', title: `${attachments.length} attached file${attachments.length === 1 ? '' : 's'}`, detail: attachments.map(a => `${a.name}${a.size ? ` (${kb(a.size)})` : ''}`).join(', ') });
   out.push({ id: 'active', title: 'Active content', findings: act });
 
@@ -124,12 +130,19 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const hid: Finding[] = [];
   let invisible = 0, white = 0, offPage = 0, ocrPages = 0, plainHidden = 0;
   const imgRows: string[][] = [];
-  doc.getPages().forEach((p, i) => {
+  // a page tree can list one page object many times (a hostile file lists one 300,000 times): each is scanned once,
+  // and the thread is given back now and then so a long file does not freeze the window
+  const pages = doc.getPages(), scanned = new Set<object>();
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i];
+    if (scanned.has(p.node)) continue;
+    scanned.add(p.node);
+    if (scanned.size % 50 === 0) await new Promise(res => setTimeout(res, 0));
     const s = scanPage(doc, p);
     if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > p.getWidth() * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
     white += s.whiteText; offPage += s.offPage;
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
-  });
+  }
   // invisible text over a page-sized picture is most likely OCR; any on a page without one is said as hidden
   if (invisible) hid.push({ level: plainHidden ? 'warn' : 'ok', title: `${invisible} invisible text block${invisible === 1 ? '' : 's'}`, detail: !plainHidden ? 'Most likely an OCR text layer over scanned pages (normal for searchable scans), though it could hold other words: Find shows what it says.' : `${plainHidden} ${plainHidden === 1 ? 'is' : 'are'} on pages that are not scans: text that is in the file but not drawn. Search finds it and copying picks it up, but you cannot see it.${ocrPages ? ' The rest is most likely an OCR layer over scanned pages.' : ''}` });
   if (white) hid.push({ level: 'note', title: `${white} text block${white === 1 ? '' : 's'} in white`, detail: 'White text is invisible on a white page. It may be harmless (text on dark boxes) or hidden on purpose.' });
