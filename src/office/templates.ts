@@ -6,6 +6,7 @@
 import { STYLES, tableHtml } from '../text/word';
 import type { DPage, DBox, DFrame } from '../draw/model';
 import { emptyPage } from '../draw/model';
+import { t } from '../i18n/i18n';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const blk = (id: string, text: string) => { const d = STYLES.find(s => s.id === id)!; return `<${d.tag} data-style="${id}" style="${d.css}">${esc(text)}</${d.tag}>`; };
@@ -432,46 +433,48 @@ function certificate(): DPage[] {
   return [p];
 }
 
-export async function useTemplate(t: TemplateId) {
+export async function useTemplate(which: TemplateId) {
   const nf = await import('./newfile');
   const { toast } = await import('../app/dom');
-  const tip = 'Click any line to change it.';
-  if (t === 'invoice') { await invoice(); toast('Invoice: fill in the items; Amount, Subtotal, Tax and Total work themselves out. Save as › PDF to send it.'); }
-  if (t === 'budget') { await budget(); toast('Budget: change Planned and Actual; the totals, what is left and the chart follow.'); }
-  if (t === 'planner') { await planner(); toast('Weekly planner: type in any hour. Save as › PDF to print it.'); }
-  if (t === 'todo') { await todo(); toast('To-do list: type Done in Status and the count at the bottom moves.'); }
-  if (t === 'calendar') { await nf.newDocument(undefined, calendarHtml(), 'Calendar.pdf'); toast(`Calendar for this month. ${tip}`); }
-  if (t === 'resume') { await nf.newDocument(undefined, resumeHtml(), 'Resume.pdf'); toast(`Resume. ${tip}`); }
-  if (t === 'letter') { await nf.newDocument(undefined, letterHtml(), 'Letter.pdf'); toast(`Letter. ${tip}`); }
-  if (t === 'meeting') { await nf.newDocument(undefined, meetingHtml(), 'Meeting notes.pdf'); toast(`Meeting notes. ${tip}`); }
-  if (t === 'report') { await nf.newDocument(undefined, reportHtml(), 'Report.pdf'); toast('Report template: click any line to change it.'); }
-  if (t === 'guide') await nf.newPresentation(guide(), { w: 960, h: 540 }, 'Guide.pdf');
-  if (t === 'infographic') await nf.newPresentation(infographic(), { w: 595, h: 842 }, 'Infographic.pdf');
-  if (t === 'clickable') { await nf.newPresentation(clickable(), { w: 960, h: 540 }, 'Clickable presentation.pdf'); toast('Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.'); }
-  if (t === 'quote') { await quote(); toast('Quote: fill in the items; amounts and the total work themselves out.'); }
-  if (t === 'po') { await purchaseOrder(); toast('Purchase order: fill in the items; amounts and the total work themselves out.'); }
-  if (t === 'receipt') { await receipt(); toast('Receipt: fill in what was paid for; the total works itself out.'); }
-  if (t === 'timesheet') { await timesheet(); toast('Timesheet: change the start and finish times; hours and pay follow.'); }
-  if (t === 'expenses') { await expenses(); toast('Expense report: add a row per expense; the totals by category follow.'); }
-  if (t === 'project') { await project(); toast('Project plan: change the dates and status; the days, count and finish date follow.'); }
-  if (t === 'grocery') { await grocery(); toast('Grocery list: put an x in Got it as you shop.'); }
-  if (t === 'habits') { await habits(); toast('Habit tracker: put an x on each day you kept a habit.'); }
-  if (t === 'cover-letter') { await nf.newDocument(undefined, coverLetterHtml(), 'Cover letter.pdf'); toast(`Cover letter. ${tip}`); }
-  if (t in POSTER_IDS) {
-    const { POSTERS } = await import('./templates-posters'), d = POSTERS[t as keyof typeof POSTERS];
+  if (which === 'invoice') { await invoice(); toast(t('Invoice: fill in the items; Amount, Subtotal, Tax and Total work themselves out. Save as › PDF to send it.')); }
+  if (which === 'budget') { await budget(); toast(t('Budget: change Planned and Actual; the totals, what is left and the chart follow.')); }
+  if (which === 'planner') { await planner(); toast(t('Weekly planner: type in any hour. Save as › PDF to print it.')); }
+  if (which === 'todo') { await todo(); toast(t('To-do list: type Done in Status and the count at the bottom moves.')); }
+  if (which === 'calendar') { await nf.newDocument(undefined, calendarHtml(), 'Calendar.pdf'); toast(t('Calendar for this month. Click any line to change it.')); }
+  if (which === 'resume') { await nf.newDocument(undefined, resumeHtml(), 'Resume.pdf'); toast(t('Resume. Click any line to change it.')); }
+  if (which === 'letter') { await nf.newDocument(undefined, letterHtml(), 'Letter.pdf'); toast(t('Letter. Click any line to change it.')); }
+  if (which === 'meeting') { await nf.newDocument(undefined, meetingHtml(), 'Meeting notes.pdf'); toast(t('Meeting notes. Click any line to change it.')); }
+  if (which === 'report') { await nf.newDocument(undefined, reportHtml(), 'Report.pdf'); toast(t('Report template: click any line to change it.')); }
+  if (which === 'guide') await nf.newPresentation(guide(), { w: 960, h: 540 }, 'Guide.pdf');
+  if (which === 'infographic') await nf.newPresentation(infographic(), { w: 595, h: 842 }, 'Infographic.pdf');
+  if (which === 'clickable') { await nf.newPresentation(clickable(), { w: 960, h: 540 }, 'Clickable presentation.pdf'); toast(t('Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.')); }
+  if (which === 'quote') { await quote(); toast(t('Quote: fill in the items; amounts and the total work themselves out.')); }
+  if (which === 'po') { await purchaseOrder(); toast(t('Purchase order: fill in the items; amounts and the total work themselves out.')); }
+  if (which === 'receipt') { await receipt(); toast(t('Receipt: fill in what was paid for; the total works itself out.')); }
+  if (which === 'timesheet') { await timesheet(); toast(t('Timesheet: change the start and finish times; hours and pay follow.')); }
+  if (which === 'expenses') { await expenses(); toast(t('Expense report: add a row per expense; the totals by category follow.')); }
+  if (which === 'project') { await project(); toast(t('Project plan: change the dates and status; the days, count and finish date follow.')); }
+  if (which === 'grocery') { await grocery(); toast(t('Grocery list: put an x in Got it as you shop.')); }
+  if (which === 'habits') { await habits(); toast(t('Habit tracker: put an x on each day you kept a habit.')); }
+  if (which === 'cover-letter') { await nf.newDocument(undefined, coverLetterHtml(), 'Cover letter.pdf'); toast(t('Cover letter. Click any line to change it.')); }
+  if (which in POSTER_IDS) {
+    const { POSTERS } = await import('./templates-posters'), d = POSTERS[which as keyof typeof POSTERS];
     await nf.newPresentation(d.make(), d.size, `${d.name}.pdf`);
     const { printActive } = await import('../app/print');
-    toast(`${d.name}: click any text to change it; paste a picture onto a photo spot.`, 'ok', { label: 'Print', run: () => void printActive() });
+    toast(t('{name}: click any text to change it; paste a picture onto a photo spot.', { name: t(d.name) }), 'ok', { label: t('Print'), run: () => void printActive() });
     return;
   }
-  if (t === 'memo') { await nf.newDocument(undefined, memoHtml(), 'Memo.pdf'); toast(`Memo. ${tip}`); }
-  if (t === 'lesson') { await nf.newDocument(undefined, lessonHtml(), 'Lesson plan.pdf'); toast(`Lesson plan. ${tip}`); }
-  if (t === 'certificate') { await nf.newPresentation(certificate(), { w: 842, h: 595 }, 'Certificate.pdf'); toast('Certificate: click the name and the lines to change them; Save as › PDF to print.'); }
-  if (t === 'dashboard') { await dashboard(); toast('Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.'); }
+  if (which === 'memo') { await nf.newDocument(undefined, memoHtml(), 'Memo.pdf'); toast(t('Memo. Click any line to change it.')); }
+  if (which === 'lesson') { await nf.newDocument(undefined, lessonHtml(), 'Lesson plan.pdf'); toast(t('Lesson plan. Click any line to change it.')); }
+  if (which === 'certificate') { await nf.newPresentation(certificate(), { w: 842, h: 595 }, 'Certificate.pdf'); toast(t('Certificate: click the name and the lines to change them; Save as › PDF to print.')); }
+  if (which === 'dashboard') { await dashboard(); toast(t('Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.')); }
 }
 
 export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides' | 'Draw';
-const KINDS: [TplKind, string][] = [['all', 'All'], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint'], ['Draw', 'Diagrams']];
+// made when shown, so the words follow the language chosen (Word, Excel and PowerPoint are names of formats)
+const KINDS = (): [TplKind, string][] => [['all', t('All')], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint'], ['Draw', t('Diagrams')]];
+/** The editor a template opens in, in the chosen language. */
+const editorName = (w: string) => (w === 'Write' ? t('Write') : w === 'Sheets' ? t('Sheets') : w === 'Slides' ? t('Slides') : w === 'Draw' ? t('Draw') : w);
 let lastKind: TplKind = 'all';
 
 /** The template gallery, drawn into `host`: a row of file kinds (All, Word, Excel, PowerPoint), the view's own
@@ -481,6 +484,7 @@ let lastKind: TplKind = 'all';
 export async function templateGallery(host: HTMLElement, o: { all?: boolean; kind?: TplKind; title?: string; lead?: string; picked?: () => void; focus?: string }) {
   const [{ VIEW_TEMPLATES, DIAGRAMS, openDiagram }, { state }, { viewOf }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views')]);
   // diagrams for everyone, led by the one-click dashboard made from a spreadsheet
+  // labels, hints and group names are kept in English in the tables and said in the chosen language when shown
   const general = [{ id: 'dash-data', label: 'Dashboard from your data', hint: 'Pick a spreadsheet or CSV: totals, charts and a top-five table in one click', where: 'Draw' }, ...DIAGRAMS.filter(d => !d.pack).map(d => ({ id: `dg-${d.id}`, label: d.label, hint: d.hint, where: 'Draw' }))];
   const all = !!o.all, kind = o.kind ?? lastKind;
   lastKind = kind;
@@ -488,18 +492,19 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
   const fits = (t: { where: string }) => kind === 'all' || t.where === kind;
   const mine = VIEW_TEMPLATES.filter(t => on(t) && fits(t));
   const hasOthers = VIEW_TEMPLATES.some(t => !on(t));
-  const viewName = viewOf(state.prefs.view).name;
-  const item = (id: string, label: string, hint: string, where: string) => `<button class="pitem" data-tpl="${id}"><b>${label}</b><small>${hint}. Opens in ${where}.</small></button>`;
+  const viewName = t(viewOf(state.prefs.view).name);
+  const item = (id: string, label: string, hint: string, where: string) => `<button class="pitem" data-tpl="${id}"><b>${t(label)}</b><small>${t(hint)}. ${t('Opens in {editor}.', { editor: editorName(where) })}</small></button>`;
   const sections = [
     ...[...new Set(mine.map(t => t.group))].map(g => [g, mine.filter(t => t.group === g)] as const),
     ...(['Everyday', 'Posters and flyers', 'Work'] as const).map(g => [g, TEMPLATES.filter(t => t.group === g && fits(t))] as const),
-    ['Diagrams', general.filter(fits)] as const,
+    [t('Diagrams'), general.filter(fits)] as const,
   ].filter(([, ts]) => ts.length);
   const radios = (cls: string, label: string, opts: [string, string, boolean][]) => `<div class="${cls}" role="radiogroup" aria-label="${label}">${opts.map(([v, l, c]) => `<button role="radio" aria-checked="${c}" tabindex="${c ? 0 : -1}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  host.innerHTML = `<div class="tplhead">${o.lead ?? ''}<h2>${o.title ?? 'Start from a template'}</h2>
-      ${hasOthers || all ? radios('tplscope', 'Which templates', [['', viewName, !all], ['1', 'Everything', all]]) : ''}</div>
-    ${radios('tplscope tplkind', 'File kind', KINDS.map(([v, l]) => [v, l, v === kind]))}
-    ${sections.map(([g, ts]) => `<h3 class="tplgrp">${g}</h3><div class="tplgrid">${ts.map(t => item(t.id, t.label, t.hint, t.where)).join('')}</div>`).join('') || `<p class="hint" style="padding:10px">No ${KINDS.find(k => k[0] === kind)![1]} templates for this view. Try Everything.</p>`}`;
+  const kinds = KINDS();
+  host.innerHTML = `<div class="tplhead">${o.lead ?? ''}<h2>${o.title ?? t('Start from a template')}</h2>
+      ${hasOthers || all ? radios('tplscope', t('Which templates'), [['', viewName, !all], ['1', t('Everything'), all]]) : ''}</div>
+    ${radios('tplscope tplkind', t('File kind'), kinds.map(([v, l]) => [v, l, v === kind]))}
+    ${sections.map(([g, ts]) => `<h3 class="tplgrp">${t(g)}</h3><div class="tplgrid">${ts.map(x => item(x.id, x.label, x.hint, x.where)).join('')}</div>`).join('') || `<p class="hint" style="padding:10px">${t('No {kind} templates for this view. Try Everything.', { kind: kinds.find(k => k[0] === kind)![1] })}</p>`}`;
   const again = (p: { all?: boolean; kind?: TplKind }, focus: string) => void templateGallery(host, { ...o, all, kind, ...p, focus });
   host.onkeydown = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.tplscope [data-v]');
@@ -515,13 +520,13 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
       if (isKind ? v !== kind : (v === '1') !== all) again(isKind ? { kind: v as TplKind } : { all: v === '1' }, `.${isKind ? 'tplkind' : 'tplscope:not(.tplkind)'} [data-v="${v}"]`);
       return;
     }
-    const t = el.closest<HTMLElement>('[data-tpl]')?.dataset.tpl;
-    if (!t) return;
+    const tpl = el.closest<HTMLElement>('[data-tpl]')?.dataset.tpl;
+    if (!tpl) return;
     o.picked?.();
-    const v = VIEW_TEMPLATES.find(x => x.id === t);
-    if (t === 'dash-data') { void import('./dashboard').then(m => m.dashboardFromFile()); return; }
-    const dg = !v && t.startsWith('dg-') ? DIAGRAMS.find(d => `dg-${d.id}` === t) : undefined;
-    void (v ? v.make() : dg ? openDiagram(dg.id, dg.label) : useTemplate(t as TemplateId));
+    const v = VIEW_TEMPLATES.find(x => x.id === tpl);
+    if (tpl === 'dash-data') { void import('./dashboard').then(m => m.dashboardFromFile()); return; }
+    const dg = !v && tpl.startsWith('dg-') ? DIAGRAMS.find(d => `dg-${d.id}` === tpl) : undefined;
+    void (v ? v.make() : dg ? openDiagram(dg.id, dg.label) : useTemplate(tpl as TemplateId));
   };
   host.querySelector<HTMLElement>(o.focus ?? '[data-tpl]')?.focus();
 }
@@ -531,7 +536,7 @@ export async function pickTemplate(all = false) {
   document.querySelector('.tplpick-wrap')?.remove();
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap tplpick-wrap';
-  wrap.innerHTML = `<div class="dialog wide tplpick" role="dialog" aria-modal="true" aria-label="Start from a template"><div class="tplbody"></div><div class="row"><button class="secondary press" data-x>Cancel</button></div></div>`;
+  wrap.innerHTML = `<div class="dialog wide tplpick" role="dialog" aria-modal="true" aria-label="${esc(t('Start from a template'))}"><div class="tplbody"></div><div class="row"><button class="secondary press" data-x>${esc(t('Cancel'))}</button></div></div>`;
   document.body.append(wrap);
   const close = () => wrap.remove();
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });

@@ -6,6 +6,7 @@ import { Calc, show, addr, parseRef } from './formula';
 import { newSheet, key, used, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
 import { readNumber } from '../paper/table';
+import { t } from '../i18n/i18n';
 
 // numbers as people write them: 1,234.5, 1.234,5 and 1,5 (decimal comma), with a currency sign or a % (charted in
 // percent points: 12% is 12)
@@ -25,7 +26,7 @@ export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
           parseDelimited(text, guessSeparator(text, f.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v)));
           resolve({ name: f.name, book: [s] });
         }
-      } catch (e) { toast(`${f.name} could not be read: ${(e as Error).message}`, 'bad'); resolve(null); }
+      } catch (e) { toast(t('{name} could not be read: {why}', { name: f.name, why: (e as Error).message }), 'bad'); resolve(null); }
     };
     input.oncancel = () => resolve(null);
     input.click();
@@ -37,7 +38,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
   const got = await pickBook();
   if (!got) return null;
   const sheets = got.book.filter(s => used(s).rows);
-  if (!sheets.length) { toast(`${got.name} has no cells with values.`, 'bad'); return null; }
+  if (!sheets.length) { toast(t('{name} has no cells with values.', { name: got.name }), 'bad'); return null; }
   const st = (sn: string, r: number, c: number) => got.book.find(b => b.name === sn)?.styles.get(key(r, c));
   const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name), text: (s, r, c) => st(s, r, c)?.fmt === 'text', fmt: (s, r, c) => st(s, r, c)?.fmt });
   const whole = (s: Sheet) => { const u = used(s); return `A1:${addr(u.rows - 1, u.cols - 1)}`; };
@@ -74,15 +75,15 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
   return new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
-    wrap.innerHTML = `<form class="dialog wide chartdlg" role="dialog" aria-modal="true" aria-label="Chart from Excel"><h2>Chart from ${esc(got.name)}</h2>
+    wrap.innerHTML = `<form class="dialog wide chartdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Chart from Excel'))}"><h2>${esc(t('Chart from {name}', { name: got.name }))}</h2>
       <div class="chartgrid"><div class="chartopts">
-        ${sheets.length > 1 ? `<label class="lbl" for="ch-sheet">Sheet</label><select id="ch-sheet">${sheets.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')}</select>` : ''}
-        <label class="lbl" for="ch-range">Cells</label><input id="ch-range" value="${range}" spellcheck="false" autocomplete="off">
-        <p class="hint">The first row and column are used as names when they hold text.</p>
-        <span class="lbl">Kind</span><div class="seg" role="radiogroup" aria-label="Kind of chart">${(['bar', 'line', 'pie'] as const).map(t => `<button type="button" role="radio" data-t="${t}" aria-checked="${t === type}">${t === 'bar' ? 'Bar' : t === 'line' ? 'Line' : 'Pie'}</button>`).join('')}</div>
-        <label class="lbl" for="ch-title">Title</label><input id="ch-title" value="${esc(title)}" autocomplete="off">
+        ${sheets.length > 1 ? `<label class="lbl" for="ch-sheet">${t('Sheet')}</label><select id="ch-sheet">${sheets.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')}</select>` : ''}
+        <label class="lbl" for="ch-range">${t('Cells')}</label><input id="ch-range" value="${range}" spellcheck="false" autocomplete="off">
+        <p class="hint">${t('The first row and column are used as names when they hold text.')}</p>
+        <span class="lbl">${t('Kind')}</span><div class="seg" role="radiogroup" aria-label="${esc(t('Kind of chart'))}">${(['bar', 'line', 'pie'] as const).map(k => `<button type="button" role="radio" data-t="${k}" aria-checked="${k === type}">${k === 'bar' ? t('Bar') : k === 'line' ? t('Line') : t('Pie')}</button>`).join('')}</div>
+        <label class="lbl" for="ch-title">${t('Title')}</label><input id="ch-title" value="${esc(title)}" autocomplete="off">
       </div><div class="chartprev" aria-live="polite"></div></div>
-      <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">Add chart</button></div></form>`;
+      <div class="row"><button type="button" class="secondary press" data-x>${t('Cancel')}</button><button class="primary press">${t('Add chart')}</button></div></form>`;
     document.body.append(wrap);
     const form = wrap.querySelector('form')!, prev = wrap.querySelector<HTMLElement>('.chartprev')!;
     const rangeIn = wrap.querySelector<HTMLInputElement>('#ch-range')!;
@@ -91,20 +92,20 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     const draw = () => {
       const c = cells();
       const d = c ? chartData(c, numOf) : null;
-      if (!d || !d.series.length) { svg = ''; prev.innerHTML = `<p class="hint">${c ? 'No numbers in these cells to chart.' : 'Write the cells like A1:D12 or Sheet2!A1:D12.'}</p>`; return; }
+      if (!d || !d.series.length) { svg = ''; prev.innerHTML = `<p class="hint">${c ? t('No numbers in these cells to chart.') : t('Write the cells like A1:D12 or Sheet2!A1:D12.')}</p>`; return; }
       // percentages are charted in percent points, so the axis says %
       if (c!.some(r => r.some(v => /%\s*$/.test(v)))) d.unit = '%';
       svg = chartSvg(type, d, title, W, H);
-      prev.innerHTML = svg + (cut ? `<p class="hint">Only the first ${MAX_R} rows and ${MAX_C} columns of these cells are charted.</p>` : '');
+      prev.innerHTML = svg + (cut ? `<p class="hint">${t('Only the first {rows} rows and {cols} columns of these cells are charted.', { rows: MAX_R, cols: MAX_C })}</p>` : '');
     };
     wrap.querySelector<HTMLSelectElement>('#ch-sheet')?.addEventListener('change', e => { sheet = sheets[Number((e.target as HTMLSelectElement).value)]; range = whole(sheet); rangeIn.value = range; draw(); });
     rangeIn.addEventListener('input', () => { range = rangeIn.value.toUpperCase(); draw(); });
     wrap.querySelector<HTMLInputElement>('#ch-title')!.addEventListener('input', e => { title = (e.target as HTMLInputElement).value.slice(0, 120); draw(); });
     wrap.querySelector('.seg')!.addEventListener('click', e => {
-      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t as ChartType | undefined;
-      if (!t) return;
-      type = t;
-      wrap.querySelectorAll('.seg [data-t]').forEach(b => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.t === t)));
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t as ChartType | undefined;
+      if (!k) return;
+      type = k;
+      wrap.querySelectorAll('.seg [data-t]').forEach(b => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.t === k)));
       draw();
     });
     const done = (v: Awaited<ReturnType<typeof chartFromFile>>) => { wrap.remove(); resolve(v); };

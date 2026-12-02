@@ -6,12 +6,13 @@ import { drawings } from '../draw/store';
 import { withoutArt } from '../draw/pdf';
 import { flowFrame, flowSize } from './flow';
 import { isEmpty } from '../draw/model';
+import { t, tn } from '../i18n/i18n';
 
 const base = () => controller.get(state.activeDoc!).name.replace(/\.[^.]+$/, '');
 
 export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   const id = state.activeDoc;
-  if (!id) { toast('Open or make something first.'); return; }
+  if (!id) { toast(t('Open or make something first.')); return; }
   const { saveActive, runTool } = await import('../app/actions');
   const pages = drawings.allPages(id), flow = flowFrame(pages.get(0));
   if (kind === 'pdf') return void saveActive(true);
@@ -21,7 +22,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     const { htmlToDocx, picturesForWord } = await import('./docx-io');
     const [w, h] = flowSize(flow.flow);
     download(`${base()}.docx`, htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    toast('Word file saved to your downloads.');
+    toast(t('Word file saved to your downloads.'));
     return;
   }
   if (kind === 'ppt') {
@@ -50,18 +51,18 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     download(`${base()}.pptx`, slidesToPptx(slides, { w: sz.width, h: sz.height }, base(), out), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
     // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
     const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
-    const notes = [odd ? `${odd} slide${odd === 1 ? ' has' : 's have'} a different size from the first; PowerPoint uses one size for all, so ${odd === 1 ? 'it is' : 'they are'} shown at the first slide's size.` : '', lost ? `${lost} picture${lost === 1 ? '' : 's'} could not be read and ${lost === 1 ? 'was' : 'were'} left out.` : ''].filter(Boolean);
-    toast(`PowerPoint file saved to your downloads.${notes.length ? ` ${notes.join(' ')}` : ''}`, notes.length ? 'bad' : undefined);
+    const notes = [odd ? tn(odd, '{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide\'s size.', '{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide\'s size.') : '', lost ? tn(lost, '{n} picture could not be read and was left out.', '{n} pictures could not be read and were left out.') : ''].filter(Boolean);
+    toast([t('PowerPoint file saved to your downloads.'), ...notes].join(' '), notes.length ? 'bad' : undefined);
     return;
   }
   if (flow) {
     // tables in the document → one sheet each
     const d = new DOMParser().parseFromString(`<body>${flow.html}</body>`, 'text/html');
     const { buildXlsx, tableRows } = await import('../rebuild/xlsx');
-    const sheets = [...d.querySelectorAll('table')].map((t, i) => ({ name: `Table ${i + 1}`, rows: tableRows(t) }));
-    if (!sheets.length) { toast('This document has no tables to put in Excel.'); return; }
+    const sheets = [...d.querySelectorAll('table')].map((tb, i) => ({ name: `Table ${i + 1}`, rows: tableRows(tb) }));
+    if (!sheets.length) { toast(t('This document has no tables to put in Excel.')); return; }
     download(`${base()}.xlsx`, buildXlsx(sheets, base()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    toast(`Excel file saved with ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}.`);
+    toast(tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.'));
     return;
   }
   void runTool('pdf-to-excel');

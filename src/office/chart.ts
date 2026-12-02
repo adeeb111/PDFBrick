@@ -1,5 +1,7 @@
 // Charts for Sheets: bar, line and pie, drawn as SVG from a range of cells. The same picture
 // shows on the sheet, goes into the PDF and becomes a brick for documents and slides.
+import { t, tn } from '../i18n/i18n';
+
 export type ChartType = 'bar' | 'line' | 'pie';
 /** A blank cell is null: a line has a gap there and a bar is left out, never a made-up zero. */
 export interface ChartData { labels: string[]; series: { name: string; values: (number | null)[] }[]; /** written after each axis number (%) */ unit?: string }
@@ -52,20 +54,20 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
   const top = title ? 34 : 14, legendH = d.series.length > 1 || type === 'pie' ? 8 + 14 * legendRows(names.length, W) : 0;
   const head = title ? `<text x="${W / 2}" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1C1E22">${esc(title)}</text>` : '';
   let body = '';
-  if (!d.series.length || !d.labels.length) body = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#5B6270">Select numbers to chart</text>`;
+  if (!d.series.length || !d.labels.length) body = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#5B6270">${esc(t('Select numbers to chart'))}</text>`;
   else if (type === 'pie') {
     // a pie shows one series of parts of a whole: what it cannot show is said on the chart, never dropped quietly
     const raw = d.series[0].values, vals = raw.map(v => (v !== null && v > 0 ? v : 0)), total = vals.reduce((a, b) => a + b, 0) || 1;
     const neg = d.labels.filter((_, i) => (raw[i] ?? 0) < 0), notes: string[] = [];
-    if (d.series.length > 1) notes.push(`Only ${d.series[0].name} is shown; a pie draws one series (${d.series.length - 1} more not drawn).`);
-    if (neg.length) notes.push(`Negative values cannot be slices and are left out: ${neg.slice(0, 3).join(', ')}${neg.length > 3 ? '…' : ''}.`);
+    if (d.series.length > 1) notes.push(tn(d.series.length - 1, 'Only {name} is shown; a pie draws one series ({n} more not drawn).', 'Only {name} is shown; a pie draws one series ({n} more not drawn).', { name: d.series[0].name }));
+    if (neg.length) notes.push(t('Negative values cannot be slices and are left out: {names}.', { names: neg.slice(0, 3).join(', ') + (neg.length > 3 ? '…' : '') }));
     const noteH = notes.length * 13;
     const cx = W / 2, cy = top + noteH + (H - top - noteH - legendH) / 2, r = Math.max(10, Math.min(W, H - top - noteH - legendH) / 2 - 8);
     body += notes.map((n, i) => `<text x="${W / 2}" y="${top + 10 + i * 13}" text-anchor="middle" font-size="10" fill="#8A4B0F">${esc(n)}</text>`).join('');
     let a = -Math.PI / 2;
     body += vals.map((v, i) => {
       const da = (v / total) * Math.PI * 2, a2 = a + da;
-      const p = (t: number) => `${(cx + r * Math.cos(t)).toFixed(1)} ${(cy + r * Math.sin(t)).toFixed(1)}`;
+      const p = (ang: number) => `${(cx + r * Math.cos(ang)).toFixed(1)} ${(cy + r * Math.sin(ang)).toFixed(1)}`;
       const path = da >= Math.PI * 2 - 1e-6 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PALETTE[i % PALETTE.length]}"/>`
         : `<path d="M${cx} ${cy} L${p(a)} A${r} ${r} 0 ${da > Math.PI ? 1 : 0} 1 ${p(a2)} Z" fill="${PALETTE[i % PALETTE.length]}" stroke="#fff" stroke-width="1.5"/>`;
       const mid = a + da / 2, pct = Math.round((v / total) * 100);

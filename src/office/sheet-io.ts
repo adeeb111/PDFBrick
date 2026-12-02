@@ -5,6 +5,7 @@ import { x, XML, zip, coreProps } from '../rebuild/ooxml';
 import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, type NumFmt, type RefEnd } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 import type { Chart } from './chart';
 
@@ -114,12 +115,12 @@ export function moveRefs(f: string, home: string, o: { sheet: string; r1: number
 /** Why a sheet name cannot be used, by Excel's rules, or nothing when it can: at most 31 characters, none of
  *  : \ / ? * [ ], no ' at either end, and no other sheet with the same name whatever the case. */
 export function sheetNameProblem(name: string, others: string[]): string | undefined {
-  if (!name.trim()) return 'A sheet needs a name.';
-  if (name.length > 31) return 'A sheet name can have at most 31 characters.';
-  if (/[:\\/?*[\]]/.test(name)) return 'A sheet name cannot have any of these: : \\ / ? * [ ]';
-  if (/^'|'$/.test(name)) return 'A sheet name cannot start or end with an apostrophe.';
-  if (name.toLowerCase() === 'history') return 'History is a name Excel keeps for itself. Choose another.';
-  if (others.some(o => o.toLowerCase() === name.toLowerCase())) return 'Another sheet already has that name.';
+  if (!name.trim()) return t('A sheet needs a name.');
+  if (name.length > 31) return t('A sheet name can have at most 31 characters.');
+  if (/[:\\/?*[\]]/.test(name)) return t('A sheet name cannot have any of these: : \\ / ? * [ ]');
+  if (/^'|'$/.test(name)) return t('A sheet name cannot start or end with an apostrophe.');
+  if (name.toLowerCase() === 'history') return t('History is a name Excel keeps for itself. Choose another.');
+  if (others.some(o => o.toLowerCase() === name.toLowerCase())) return t('Another sheet already has that name.');
   return undefined;
 }
 
@@ -147,7 +148,7 @@ function currencyOf(code: string): string | undefined {
 export function readXlsx(bytes: Uint8Array): Sheet[] {
   readNotes.length = 0;
   const z = safeUnzip(bytes);
-  if (!z['xl/workbook.xml']) throw new Error('it has no workbook part (xl/workbook.xml): it is damaged or not an Excel file');
+  if (!z['xl/workbook.xml']) throw new Error(t('it has no workbook part (xl/workbook.xml): it is damaged or not an Excel file'));
   // read with the small XML reader rather than a full DOM: a 100,000-cell sheet is a flat list of <c> elements, and
   // a DOM for it costs many times the memory (and every lookup through it walks the whole tree)
   const xml = (p: string) => (z[p] ? parseXml(strFromU8(z[p])) : parseXml('<x/>'));
@@ -209,7 +210,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const target = rel.get(sh.attrs.id ?? '') ?? '', part = `xl/${target.replace(/^\/?xl\//, '').replace(/^\.\//, '')}`;
     const s = newSheet(sh.attrs.name ?? 'Sheet');
     // a sheet whose part is not in the file (or not linked to it) is said to be missing, never shown as an empty sheet
-    if (!target || !z[part]) { missing++; readNotes.push(`${s.name}: the sheet's cells are missing from the file (it is damaged), so it is empty.`); }
+    if (!target || !z[part]) { missing++; readNotes.push(t('{sheet}: the sheet\'s cells are missing from the file (it is damaged), so it is empty.', { sheet: s.name })); }
     // a sheet part too big to read whole stops at a limit, and says how far it got
     const d = z[part] ? parseXml(strFromU8(z[part]), SHEET_NODES) : parseXml('<x/>');
     if (sh.attrs.state === 'hidden' || sh.attrs.state === 'veryHidden') s.hidden = true;
@@ -232,7 +233,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         if (r <= LAST_ROW && col <= LAST_COL) placed.push([c, r, col]);
       }
     }
-    if (guessed) readNotes.push(`${s.name}: ${guessed} cell${guessed === 1 ? ' had a damaged' : 's had damaged'} position${guessed === 1 ? '' : 's'}, so ${guessed === 1 ? 'it was' : 'they were'} placed by ${guessed === 1 ? 'its' : 'their'} order in the row.`);
+    if (guessed) readNotes.push(tn(guessed, '{sheet}: {n} cell had a damaged position, so it was placed by its order in the row.', '{sheet}: {n} cells had damaged positions, so they were placed by their order in the row.', { sheet: s.name }));
     // shared formulas: the first cell holds the text, the others only its number (si)
     // (found first, over the whole sheet: a cell that uses one may come before the cell that holds it)
     const masters = new Map<string, { f: string; r: number; c: number }>();
@@ -263,10 +264,10 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       if (val !== '') s.cells.set(k, val);
       if (Object.keys(st).length) s.styles.set(k, st);
     }
-    if (lostText) readNotes.push(`${s.name}: ${lostText} cell${lostText === 1 ? '' : 's'} pointed at text missing from the file, so ${lostText === 1 ? 'it is' : 'they are'} empty.`);
-    if (cached) readNotes.push(`${s.name}: ${cached} formula${cached === 1 ? ' uses' : 's use'} an Excel table or another workbook, which PDFBrick cannot work out; ${cached === 1 ? 'it shows its' : 'they show their'} last saved value${cached === 1 ? '' : 's'}, not recalculated.`);
-    if (lostShared) readNotes.push(`${s.name}: ${lostShared} cell${lostShared === 1 ? '' : 's'} shared a formula that is missing from the file, so only the saved value was kept.`);
-    if (d.stopped) readNotes.push(`${s.name} is too big to read whole here: its first ${rowEls.length.toLocaleString('en-US')} rows were read, and the rest left out.`);
+    if (lostText) readNotes.push(tn(lostText, '{sheet}: {n} cell pointed at text missing from the file, so it is empty.', '{sheet}: {n} cells pointed at text missing from the file, so they are empty.', { sheet: s.name }));
+    if (cached) readNotes.push(tn(cached, '{sheet}: {n} formula uses an Excel table or another workbook, which PDFBrick cannot work out; it shows its last saved value, not recalculated.', '{sheet}: {n} formulas use an Excel table or another workbook, which PDFBrick cannot work out; they show their last saved values, not recalculated.', { sheet: s.name }));
+    if (lostShared) readNotes.push(tn(lostShared, '{sheet}: {n} cell shared a formula that is missing from the file, so only the saved value was kept.', '{sheet}: {n} cells shared a formula that is missing from the file, so only the saved value was kept.', { sheet: s.name }));
+    if (d.stopped) readNotes.push(t('{sheet} is too big to read whole here: its first {rows} rows were read, and the rest left out.', { sheet: s.name, rows: rowEls.length.toLocaleString(currentLang()) }));
     // hidden rows and columns are kept hidden in the saved file; the opening note says they show here
     const hr = (data ? kids(data, 'row') : []).filter(r => /^(1|true)$/.test(r.attrs.hidden ?? '')).map(r => Number(r.attrs.r) - 1).filter(r => r >= 0 && r < MAX_ROWS);
     const hc: number[] = [];
@@ -280,16 +281,18 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     }
     if (hr.length) s.hiddenRows = hr;
     if (hc.length) s.hiddenCols = hc;
-    if (hr.length || hc.length) readNotes.push(`${s.name}: ${[hr.length ? `${hr.length} row${hr.length === 1 ? '' : 's'}` : '', hc.length ? `${hc.length} column${hc.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} hidden in Excel ${hr.length + hc.length === 1 ? 'shows' : 'show'} here; saved as Excel, ${hr.length + hc.length === 1 ? 'it stays' : 'they stay'} hidden.`);
+    if (hr.length && hc.length) readNotes.push(t('{sheet}: {rows} and {cols} hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name, rows: tn(hr.length, '{n} row', '{n} rows'), cols: tn(hc.length, '{n} column', '{n} columns') }));
+    else if (hr.length) readNotes.push(tn(hr.length, '{sheet}: {n} row hidden in Excel shows here; saved as Excel, it stays hidden.', '{sheet}: {n} rows hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name }));
+    else if (hc.length) readNotes.push(tn(hc.length, '{sheet}: {n} column hidden in Excel shows here; saved as Excel, it stays hidden.', '{sheet}: {n} columns hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name }));
     const pane = each(d, 'pane').find(p => p.attrs.state === 'frozen');
     s.freeze = !!pane;
     if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
     return s;
   });
-  if (out.length && missing === out.length) throw new Error('none of its sheets could be found in the file (it is damaged)');
+  if (out.length && missing === out.length) throw new Error(t('none of its sheets could be found in the file (it is damaged)'));
   // defined names: a workbook-wide one goes to every sheet, one for one sheet (localSheetId) to that sheet only
   const allDefs = each(wb, 'definedName').filter(n => n.attrs.name && !/^_xlnm\./i.test(n.attrs.name) && n.text.trim()), defs = allDefs.slice(0, MAX_NAMES);
-  if (allDefs.length > MAX_NAMES) readNotes.push(`The workbook has ${allDefs.length.toLocaleString('en-US')} defined names; the first ${MAX_NAMES.toLocaleString('en-US')} were kept, so formulas using the others show #NAME?.`);
+  if (allDefs.length > MAX_NAMES) readNotes.push(t('The workbook has {count} defined names; the first {kept} were kept, so formulas using the others show #NAME?.', { count: allDefs.length.toLocaleString(currentLang()), kept: MAX_NAMES.toLocaleString(currentLang()) }));
   for (const n of defs) {
     const nm = n.attrs.name!.toUpperCase(), to = fromFileFormula(n.text.trim()).slice(0, 1000), only = n.attrs.localSheetId;
     for (const [i, sh] of out.entries()) if (only === undefined || Number(only) === i) (sh.names ??= {})[nm] = to;
@@ -386,7 +389,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   writeNotes.length = 0;
-  if (cut) writeNotes.push(`${cut} cell${cut === 1 ? '' : 's'} longer than Excel's limit of 32,767 characters ${cut === 1 ? 'was' : 'were'} cut to it in the Excel file.`);
+  if (cut) writeNotes.push(tn(cut, '{n} cell longer than Excel\'s limit of 32,767 characters was cut to it in the Excel file.', '{n} cells longer than Excel\'s limit of 32,767 characters were cut to it in the Excel file.'));
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
   files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
@@ -403,12 +406,12 @@ export function bookFromJson(raw: unknown): Sheet[] {
   const int = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : 0);
   const okKey = (k: unknown) => typeof k === 'string' && /^\d{1,7},\d{1,5}$/.test(k) && unkey(k)[0] < MAX_ROWS && unkey(k)[1] < MAX_COLS;
   // more sheets than the limit is refused whole: dropping the last ones without a word would lose their data
-  if (raw.length > MAX_SHEETS) throw new Error(`This workbook has ${raw.length} sheets; PDFBrick opens up to ${MAX_SHEETS}.`);
+  if (raw.length > MAX_SHEETS) throw new Error(t('This workbook has {count} sheets; PDFBrick opens up to {max}.', { count: raw.length, max: MAX_SHEETS }));
   return raw.map((x: Record<string, unknown>) => {
     const s = newSheet(str(x?.name, 31) || 'Sheet1');
     if (typeof x?.id === 'string' && /^[\w-]{1,40}$/.test(x.id)) s.id = x.id;
-    if (Array.isArray(x?.cells)) { if (x.cells.length > 2_000_000) throw new Error(`Sheet ${s.name} has too many cells to open.`); for (const c of x.cells) if (Array.isArray(c) && okKey(c[0]) && typeof c[1] === 'string') s.cells.set(c[0], c[1].slice(0, 32_767)); }
-    if (Array.isArray(x?.styles) && x.styles.length > 2_000_000) throw new Error(`Sheet ${s.name} has too many cells to open.`);
+    if (Array.isArray(x?.cells)) { if (x.cells.length > 2_000_000) throw new Error(t('Sheet {sheet} has too many cells to open.', { sheet: s.name })); for (const c of x.cells) if (Array.isArray(c) && okKey(c[0]) && typeof c[1] === 'string') s.cells.set(c[0], c[1].slice(0, 32_767)); }
+    if (Array.isArray(x?.styles) && x.styles.length > 2_000_000) throw new Error(t('Sheet {sheet} has too many cells to open.', { sheet: s.name }));
     if (Array.isArray(x?.styles)) for (const c of x.styles) if (Array.isArray(c) && okKey(c[0]) && c[1] && typeof c[1] === 'object') {
       const st = c[1] as Style, ok: Style = {};
       if (st.b) ok.b = true; if (st.i) ok.i = true;

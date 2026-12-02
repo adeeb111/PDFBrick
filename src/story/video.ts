@@ -2,6 +2,7 @@
 // MP4 where the PC supports it, otherwise VP9 in a WebM. No narration or music, by design.
 import type { Story } from './model';
 import { drawScene } from './render';
+import { t } from '../i18n/i18n';
 
 const FPS = 30, FADE = 0.6;
 
@@ -12,12 +13,12 @@ async function pickCodec(W: number, H: number, bitrate: number) {
     { codec: 'avc1.640028', ext: 'mp4' as const }, { codec: 'avc1.4d0028', ext: 'mp4' as const },
     { codec: 'avc1.42001f', ext: 'mp4' as const }, { codec: 'vp09.00.40.08', ext: 'webm' as const }, { codec: 'vp8', ext: 'webm' as const },
   ];
-  if (typeof VideoEncoder === 'undefined') throw new Error('__TAURI_INTERNALS__' in window ? 'This PC cannot make videos here (no video encoder in WebView2). Update Windows or Microsoft Edge WebView2.' : 'This browser cannot make videos. Use a recent Chrome or Edge, or the PDFBrick Windows app.');
+  if (typeof VideoEncoder === 'undefined') throw new Error('__TAURI_INTERNALS__' in window ? t('This PC cannot make videos here (no video encoder in WebView2). Update Windows or Microsoft Edge WebView2.') : t('This browser cannot make videos. Use a recent Chrome or Edge, or the PDFBrick Windows app.'));
   for (const t of tries) {
     const config: VideoEncoderConfig = { codec: t.codec, width: W, height: H, bitrate, framerate: FPS, ...(t.ext === 'mp4' ? { avc: { format: 'avc' as const } } : {}) };
     try { if ((await VideoEncoder.isConfigSupported(config)).supported) return { config, ext: t.ext }; } catch { /* try the next */ }
   }
-  throw new Error('No video format is available on this PC.');
+  throw new Error(t('No video format is available on this PC.'));
 }
 
 /** Renders every frame and encodes it. `progress` gets 0..1; `cancelled` stops early. */
@@ -25,7 +26,7 @@ export async function makeVideo(story: Story, progress: (f: number) => void, can
   const [W, H] = story.video === '720p' ? [1280, 720] : [1920, 1080];
   const { config, ext } = await pickCodec(W, H, story.video === '720p' ? 5_000_000 : 8_000_000);
   const scenes = story.scenes;
-  if (!scenes.length) throw new Error('Add a scene first.');
+  if (!scenes.length) throw new Error(t('Add a scene first.'));
   // a picture that cannot be read shows as a blank scene (as in the preview), so one bad picture does not stop the video
   // pictures are decoded as their scene comes up and let go once it has passed, so a long story holds two at a time
   const own = new Map<number, ImageBitmap | undefined>();

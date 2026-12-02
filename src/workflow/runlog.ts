@@ -1,4 +1,5 @@
 // The run log: one line per file a workflow handled (by hand or from a watched folder), kept on this computer.
+import { t } from '../i18n/i18n';
 export interface RunEntry { at: number; flow: string; file: string; ok: boolean; result: string; outputs: string[]; ms: number; source: 'manual' | 'watch' }
 
 const KEY = 'pdfbrick.runlog', MAX = 1000;
@@ -22,6 +23,7 @@ export function clearRunLog() { cache = []; if (pending) { clearTimeout(pending)
 /** The log as CSV, for a spreadsheet or an audit folder. */
 export function runLogCsv(list = runLog()): string {
   const q = (s: string | number) => `"${String(s).replace(/"/g, '""')}"`;
-  return ['When,Workflow,File,Result,Details,Made,Seconds,Started by',
-    ...list.map(e => [new Date(e.at).toISOString(), e.flow, e.file, e.ok ? 'Done' : 'Problem', e.result, e.outputs.join('; '), (e.ms / 1000).toFixed(1), e.source === 'watch' ? 'Watched folder' : 'By hand'].map(q).join(','))].join('\r\n');
+  // the column names and words are a report for the person, in the chosen language; times stay ISO for spreadsheets
+  return [[t('When'), t('Workflow'), t('File'), t('Result'), t('Details'), t('Made'), t('Seconds'), t('Started by')].map(h => (/[",]/.test(h) ? q(h) : h)).join(','),
+    ...list.map(e => [new Date(e.at).toISOString(), e.flow, e.file, e.ok ? t('Done') : t('Problem'), e.result, e.outputs.join('; '), (e.ms / 1000).toFixed(1), e.source === 'watch' ? t('Watched folder') : t('By hand')].map(q).join(','))].join('\r\n');
 }

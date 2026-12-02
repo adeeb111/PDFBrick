@@ -2,6 +2,7 @@
 // table, find the column that holds the main amount, a date column and a column of categories, and work out the
 // headline numbers, the amount by month, the amount by category and the five biggest rows. Excel makes people build
 // this by hand with pivot tables and charts; here it is one click, and the person changes what they like after.
+import { t } from '../i18n/i18n';
 
 export interface Series { name: string; labels: string[]; values: number[] }
 export interface Dash {
@@ -48,7 +49,7 @@ function dayFirstIn(vals: string[]): boolean {
 
 export function analyse(grid: string[][]): Dash | { error: string } {
   const rows = grid.map(r => r.map(c => (c ?? '').toString())).filter(r => r.some(c => c.trim()));
-  if (rows.length < 3) return { error: 'There need to be a heading row and at least two rows of data.' };
+  if (rows.length < 3) return { error: t('There need to be a heading row and at least two rows of data.') };
   const head = rows[0].map((h, i) => h.trim() || `Column ${i + 1}`), data = rows.slice(1);
   const col = (i: number) => data.map(r => r[i] ?? '');
   const filled = (i: number) => col(i).filter(v => v.trim());
@@ -58,7 +59,7 @@ export function analyse(grid: string[][]): Dash | { error: string } {
 
   const dateCol = head.findIndex((h, i) => share(i, v => !!month(v, dateHead(h))) >= 0.7 && (dateHead(h) || share(i, v => toNum(v) === null) > 0.5));
   const nums = head.map((_h, i) => i).filter(i => i !== dateCol && !idLike(head[i]) && share(i, v => toNum(v) !== null) >= 0.7 && filled(i).length >= 2);
-  if (!nums.length) return { error: 'No column of numbers was found to add up.' };
+  if (!nums.length) return { error: t('No column of numbers was found to add up.') };
   const prefer = /amount|total|revenue|sales|income|cost|spend|expense|price|value|profit|paid|balance|qty|quantity|hours/i;
   const main = nums.find(i => prefer.test(head[i])) ?? nums[0];
   const texts = head.map((_h, i) => i).filter(i => i !== dateCol && !nums.includes(i) && filled(i).length >= 2);
@@ -71,18 +72,18 @@ export function analyse(grid: string[][]): Dash | { error: string } {
   const cur = signOf(main), money = !!cur;
 
   const sum = (i: number) => data.reduce((t, r) => t + val(r, i), 0);
-  const kpis: Dash['kpis'] = [{ label: `Total ${head[main].toLowerCase()}`, value: sum(main), money: cur }, { label: 'Rows', value: data.length, count: true }];
-  kpis.push({ label: `Average ${head[main].toLowerCase()}`, value: sum(main) / Math.max(1, filled(main).length), money: cur });
+  const kpis: Dash['kpis'] = [{ label: t('Total {column}', { column: head[main].toLowerCase() }), value: sum(main), money: cur }, { label: t('Rows'), value: data.length, count: true }];
+  kpis.push({ label: t('Average {column}', { column: head[main].toLowerCase() }), value: sum(main) / Math.max(1, filled(main).length), money: cur });
   const other = nums.find(i => i !== main);
-  if (other !== undefined) kpis.push({ label: `Total ${head[other].toLowerCase()}`, value: sum(other), money: signOf(other) });
-  else if (cats[0] !== undefined) kpis.push({ label: `${head[cats[0]]} (kinds)`, value: distinct(cats[0]), count: true });
+  if (other !== undefined) kpis.push({ label: t('Total {column}', { column: head[other].toLowerCase() }), value: sum(other), money: signOf(other) });
+  else if (cats[0] !== undefined) kpis.push({ label: t('{column} (kinds)', { column: head[cats[0]] }), value: distinct(cats[0]), count: true });
 
   const group = (i: number, limit = 8): Series => {
     const m = new Map<string, { label: string; v: number }>();
     for (const r of data) { const k = (r[i] ?? '').trim(); if (!k) continue; const e = m.get(k.toLowerCase()) ?? { label: k, v: 0 }; e.v += val(r, main); m.set(k.toLowerCase(), e); }
     const all = [...m.values()].sort((a, b) => b.v - a.v);
     const keep = all.slice(0, limit), rest = all.slice(limit).reduce((t, e) => t + e.v, 0);
-    if (all.length > limit) keep.push({ label: 'Other', v: rest });
+    if (all.length > limit) keep.push({ label: t('Other'), v: rest });
     return { name: head[main], labels: keep.map(e => e.label), values: keep.map(e => Math.round(e.v * 100) / 100) };
   };
 

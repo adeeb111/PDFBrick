@@ -9,6 +9,7 @@ import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
 import { layoutPages } from '../text/layout';
 import { uid } from '../draw/model';
 import { STYLES } from '../text/word';
+import { t } from '../i18n/i18n';
 
 export const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
 
@@ -78,7 +79,7 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   layout.frames.set(f.id, cut[0]);
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
   return {
-    kind: 'document-save', label: 'Laid out the document',
+    kind: 'document-save', label: t('Laid out the document'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       while (doc.getPageCount() > cut.length) doc.removePage(doc.getPageCount() - 1);

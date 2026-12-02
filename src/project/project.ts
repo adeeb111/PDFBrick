@@ -9,6 +9,7 @@ import { toast, download, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import type { DPage, LiveRef } from '../draw/model';
 import { bookToJson, bookFromJson, key, used, type Sheet } from '../office/sheet-io';
+import { t, tn } from '../i18n/i18n';
 
 export interface Workbook { id: string; name: string; book: Sheet[] }
 export interface Project {
@@ -45,7 +46,7 @@ export const currentProject = () => project;
 /** The contents list of the project file open now (as opened or last saved), to know when that same file is opened again. */
 let openedSig: string | null = null;
 // workbook changes kept only in the project: closing or leaving PDFBrick asks about them as about unsaved files
-unsavedElsewhere.add(() => (project?.dirty ? [`${project.name} (project)`] : []));
+unsavedElsewhere.add(() => (project?.dirty ? [t('{name} (project)', { name: project.name })] : []));
 const changed = () => document.dispatchEvent(new CustomEvent('pdfbrick-project'));
 
 export function ensureProject(name: string): Project {
@@ -59,14 +60,15 @@ export const projectDocs = () => controller.list().filter(d => !project?.outside
 /** True when the open project has workbooks kept only in memory since it was last saved. (Its story is not at risk:
  *  the story is kept on this PC whatever happens to the project.) */
 const unsavedWork = async () => !!project?.dirty;
-/** Asks before the open project goes away with work not saved in a project file. */
+/** Asks before the open project goes away with work not saved in a project file. `doing`: what OK does, in the
+ *  chosen language ("closes it", "opens Budget"). */
 async function mayLeave(doing: string): Promise<boolean> {
   if (!(await unsavedWork())) return true;
-  return await ask(`${project!.name} has workbook changes that are not saved in a project file yet.\n\nOK ${doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.`);
+  return await ask(t('{project} has workbook changes that are not saved in a project file yet.\n\nOK {doing} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.', { project: project!.name, doing }));
 }
 
 export async function closeProject(ask = true) {
-  if (ask && !(await mayLeave('closes it'))) return false;
+  if (ask && !(await mayLeave(t('closes it')))) return false;
   // its waiting update goes with it: the banner would offer values from workbooks that are no longer open
   project = null; openedSig = null; pending = null; broken.clear(); liveBanner(); changed();
   return true;
@@ -115,7 +117,7 @@ export async function keepWorkbook(wb: Workbook) {
   // counts every waiting update, so keeping a second workbook does not hide the first one's
   const n = await refreshLive(wb.id, false);
   const all = await refreshLive(undefined, false);
-  pending = all ? { book: all === n ? wb.name : `the workbooks in ${p.name}`, n: all } : null;
+  pending = all ? { book: all === n ? wb.name : t('the workbooks in {project}', { project: p.name }), n: all } : null;
   liveBanner();
   return n;
 }
@@ -174,8 +176,8 @@ export async function liveState(item: { live?: LiveRef; text?: string; src?: str
 export function usesOf(bookId: string): { docId: string; doc: string; page: number; what: string; where: string }[] {
   const out: { docId: string; doc: string; page: number; what: string; where: string }[] = [];
   for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) {
-    for (const t of p.texts) if (t.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: t.live.chart ? 'Chart' : `Value ${t.text.slice(0, 24)}`, where: liveWhere(t.live) });
-    for (const x of p.pics) if (x.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: x.live.chart ? `${x.live.chart.type} chart` : 'Picture', where: liveWhere(x.live) });
+    for (const tx of p.texts) if (tx.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: tx.live.chart ? t('Chart') : t('Value {text}', { text: tx.text.slice(0, 24) }), where: liveWhere(tx.live) });
+    for (const x of p.pics) if (x.live?.book === bookId) out.push({ docId: d.id, doc: d.name, page: i, what: x.live.chart ? t('{type} chart', { type: x.live.chart.type }) : t('Picture'), where: liveWhere(x.live) });
   }
   return out.sort((a, b) => a.doc.localeCompare(b.doc) || a.page - b.page);
 }
@@ -184,9 +186,9 @@ export function usesOf(bookId: string): { docId: string; doc: string; page: numb
 export function liveWhere(ref: LiveRef): string {
   const wb = project?.books.find(b => b.id === ref.book), sheetName = wb?.book.find(s => ref.sheetId && s.id === ref.sheetId)?.name ?? ref.sheet;
   const col = (c: number) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
-  if (ref.range.r < 0) return `${wb?.name ?? 'a workbook not in the open project'} › ${sheetName} › cells that were deleted`;
+  if (ref.range.r < 0) return `${wb?.name ?? t('a workbook not in the open project')} › ${sheetName} › ${t('cells that were deleted')}`;
   const a = `${col(ref.range.c)}${ref.range.r + 1}`, b = `${col(ref.range.c2)}${ref.range.r2 + 1}`;
-  return `${wb?.name ?? 'a workbook not in the open project'} › ${sheetName} › ${a === b ? a : `${a}:${b}`}${ref.chart ? ` (${ref.chart.type} chart)` : ''}`;
+  return `${wb?.name ?? t('a workbook not in the open project')} › ${sheetName} › ${a === b ? a : `${a}:${b}`}${ref.chart ? ` ${t('({type} chart)', { type: ref.chart.type })}` : ''}`;
 }
 
 // updates that wait for a yes: a workbook changed, and items showing it would change with it
@@ -195,11 +197,11 @@ let pending: { book: string; n: number } | null = null;
 export const pendingLive = () => pending;
 function liveBanner() {
   const slot = document.querySelector<HTMLElement>('.live-slot'); if (!slot) return;
-  slot.innerHTML = pending ? `<div class="banner" role="status">${pending.n} live item${pending.n === 1 ? '' : 's'} in your documents ${pending.n === 1 ? 'has a newer value' : 'have newer values'} from ${esc(pending.book)}.
-    <div class="spacer"></div><button class="secondary press" data-live="review">Review</button><button class="secondary press" data-live="later">Not now</button><button class="primary press" data-live="apply">Update all</button></div>` : '';
+  slot.innerHTML = pending ? `<div class="banner" role="status">${esc(tn(pending.n, '{n} live item in your documents has a newer value from {book}.', '{n} live items in your documents have newer values from {book}.', { book: pending.book }))}
+    <div class="spacer"></div><button class="secondary press" data-live="review">${esc(t('Review'))}</button><button class="secondary press" data-live="later">${esc(t('Not now'))}</button><button class="primary press" data-live="apply">${esc(t('Update all'))}</button></div>` : '';
   slot.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-live]')?.dataset.live;
-    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); toast(`Updated ${n} live item${n === 1 ? '' : 's'}.`); }
+    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); toast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.')); }
     if (a === 'later') { pending = null; liveBanner(); }
     if (a === 'review') { const { showSources } = await import('../workspaces/inspect'); showSources(); }
   };
@@ -231,7 +233,7 @@ export async function refreshLive(bookId?: string, apply = true): Promise<number
   if (n && apply) { refresh('doc'); if (!bookId) { pending = null; liveBanner(); } changed(); }
   // said when items are updated; counting what would change (a workbook kept, a project opened) stays quiet, and
   // Sources shows the broken ones
-  if (broken.size && apply) toast(`Some live items point to a sheet that is not there any more (${[...broken].slice(0, 3).join(', ')}). They keep their last value until the sheet is back or the item is linked again.`, 'bad');
+  if (broken.size && apply) toast(t('Some live items point to a sheet that is not there any more ({list}). They keep their last value until the sheet is back or the item is linked again.', { list: [...broken].slice(0, 3).join(', ') }), 'bad');
   return n;
 }
 
@@ -246,7 +248,7 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
   try { w = new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' }); } catch { return packProject(files); }
   return new Promise(resolve => {
     // a pack that stalls is stopped after two minutes, so Save never waits forever
-    const stop = setTimeout(() => { w.terminate(); resolve({ error: 'packing the project took too long and was stopped' }); }, 120_000);
+    const stop = setTimeout(() => { w.terminate(); resolve({ error: t('packing the project took too long and was stopped') }); }, 120_000);
     w.onmessage = e => { clearTimeout(stop); w.terminate(); resolve(e.data); };
     w.onerror = ev => { clearTimeout(stop); ev.preventDefault(); w.terminate(); resolve(packProject(files)); };
     w.postMessage(files);
@@ -260,7 +262,7 @@ async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zi
   // the story as it is on screen now (an edit made a moment ago included)
   const now = await S.currentStory();
   const hasStory = !!now && !S.isBlankStory(now) && !(project?.storyFrom !== undefined && S.storyChangedAt < project.storyFrom);
-  if (!docs.length && !project?.books.length && !hasStory) { toast('Open or make something first; a project holds your open files, workbooks and story.'); return null; }
+  if (!docs.length && !project?.books.length && !hasStory) { toast(t('Open or make something first; a project holds your open files, workbooks and story.')); return null; }
   const p = ensureProject(project?.name ?? docs[0]?.name ?? 'Project');
   const gen = p.gen ?? 0;
   const { commitDrawings } = await import('../draw/commit');
@@ -268,10 +270,10 @@ async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zi
   const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: p.name, saved: new Date().toISOString(), docs: [] as { file: string; name: string }[], books: [] as { id: string; name: string; file: string }[], story: '' };
   for (const [i, d] of docs.entries()) {
     // a project that left out drawings would look saved while missing work, so it is not saved at all
-    if (drawings.isDirty(d.id) && !(await commitDrawings(d.id, 'editable', true))) { toast(`The project was not saved: the drawings in ${d.name} could not be put into it. Your open files are unchanged.`, 'bad'); return null; }
+    if (drawings.isDirty(d.id) && !(await commitDrawings(d.id, 'editable', true))) { toast(t('The project was not saved: the drawings in {name} could not be put into it. Your open files are unchanged.', { name: d.name }), 'bad'); return null; }
     const file = `docs/${i + 1}.pdf`; files[file] = controller.current(d.id).bytes; manifest.docs.push({ file, name: d.name });
     // said before packing, with the file and the limit (a project file holds parts of up to 256 MB)
-    if (files[file].byteLength > MAX_ENTRY) { toast(`The project was not saved: ${d.name} is larger than 256 MB, the most a project can hold for one file. Your open files are unchanged.`, 'bad'); return null; }
+    if (files[file].byteLength > MAX_ENTRY) { toast(t('The project was not saved: {name} is larger than 256 MB, the most a project can hold for one file. Your open files are unchanged.', { name: d.name }), 'bad'); return null; }
   }
   for (const b of p.books) { const file = `books/${b.id}.json`; files[file] = strToU8(JSON.stringify(bookToJson(b.book))); manifest.books.push({ id: b.id, name: b.name, file }); }
   // another project's story never comes along: a project opened without one takes the story only once it is
@@ -282,9 +284,9 @@ async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zi
   // the project is checked as it will be opened (limits, contents list, every part there) before it is handed over:
   // a project that would not open again is never saved
   const { progress } = await import('../app/progress');
-  const pg = progress(`Packing ${p.name}.brick…`, false);
+  const pg = progress(t('Packing {name}…', { name: `${p.name}.brick` }), false);
   const packed = await pack(files).finally(() => pg.done());
-  if ('error' in packed) { toast(`The project was not saved: ${packed.error}. Your open files are unchanged.`, 'bad'); return null; }
+  if ('error' in packed) { toast(t('The project was not saved: {why}. Your open files are unchanged.', { why: packed.error }), 'bad'); return null; }
   return { p, gen, name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
 }
 
@@ -294,7 +296,7 @@ async function writeOut(name: string, bytes: Uint8Array, kind: 'brick' | 'pdf'):
   const { isTauri, saveAsPath } = await import('../app/native');
   if (!isTauri()) { download(name, bytes, kind === 'brick' ? 'application/zip' : 'application/pdf'); return true; }
   try { return (await saveAsPath(name, bytes, undefined, kind)) ?? false; }
-  catch (e) { toast(`The project was not saved: ${String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '')} Your open files are unchanged.`, 'bad'); return false; }
+  catch (e) { toast(t('The project was not saved: {why} Your open files are unchanged.', { why: String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '') }), 'bad'); return false; }
 }
 
 function savedNote(b: { p: Project; gen: number; docs: number; books: number; story: boolean; files: Record<string, Uint8Array> }, what: string) {
@@ -304,13 +306,15 @@ function savedNote(b: { p: Project; gen: number; docs: number; books: number; st
   if (project === b.p) { b.p.savedAt = Date.now(); if ((b.p.gen ?? 0) === b.gen) b.p.dirty = false; openedSig = strFromU8(b.files['manifest.json']); }
   refresh('chrome', 'status');
   const docs = projectDocs(), unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
-  toast(`${what}: ${b.docs} file${b.docs === 1 ? '' : 's'}, ${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and the story' : ''}.${unsaved ? ` ${unsaved} open file${unsaved === 1 ? ' has' : 's have'} changes not saved to ${unsaved === 1 ? 'its' : 'their'} own PDF yet.` : ''}`);
+  const files = tn(b.docs, '{n} file', '{n} files'), books = tn(b.books, '{n} workbook', '{n} workbooks');
+  const said = b.story ? t('{what}: {files}, {books} and the story.', { what, files, books }) : t('{what}: {files}, {books}.', { what, files, books });
+  toast(unsaved ? `${said} ${tn(unsaved, '{n} open file has changes not saved to its own PDF yet.', '{n} open files have changes not saved to their own PDF yet.')}` : said);
 }
 
 export async function saveProject() {
   const b = await buildBrick(); if (!b) return;
   const at = await writeOut(`${b.name}.brick`, b.zipped, 'brick');
-  if (at) savedNote(b, at === true ? 'Project saved' : `Project saved to ${at}`);
+  if (at) savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: at }));
 }
 
 /** The cover title as a picture drawn with this computer's fonts (any script, emoji), wrapped to the page width. */
@@ -344,43 +348,44 @@ async function coverTitle(title: string, maxWidth: number): Promise<{ png: Uint8
 export async function saveProjectPdf() {
   const b = await buildBrick(); if (!b) return;
   const { progress } = await import('../app/progress');
-  const pg = progress(`Putting ${b.name} into one PDF…`, false);
+  const pg = progress(t('Putting {name} into one PDF…', { name: b.name }), false);
   let made: Uint8Array;
   try {
     const { projectPdf } = await import('./manifest');
     made = await projectPdf(b.name, b.zipped, b.order.map(f => b.files[f]), `${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and a story' : ''}`, coverTitle, b.order);
-  } catch (e) { toast(`The project PDF was not made: ${(e as Error).message}. Your open files are unchanged.`, 'bad'); return; }
+  } catch (e) { toast(t('The project PDF was not made: {why}. Your open files are unchanged.', { why: (e as Error).message }), 'bad'); return; }
   finally { pg.done(); }
   const at = await writeOut(`${b.name}.pdf`, made, 'pdf');
-  if (at) savedNote(b, at === true ? 'Project saved inside a PDF' : `Project saved inside a PDF at ${at}`);
+  if (at) savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: at }));
 }
 
 export { carriesProject, projectInPdf } from './manifest';
 
 export async function openProject(file: { name: string; bytes: Uint8Array }, from?: { inPdf: string }) {
-  const no = (why: string) => toast(`${file.name} could not be opened: ${why}.`, 'bad');
+  const no = (why: string) => toast(t('{name} could not be opened: {why}.', { name: file.name, why }), 'bad');
   const bad = checkArchive(file.bytes);
   if (bad) { no(bad); return; }
   // each part is unpacked on its own and checked against the check value it was saved with: one damaged part is listed
   // in the question below, and the rest of the project still opens
   let z: Record<string, Uint8Array>, damaged: Set<string>;
   try { ({ parts: z, damaged } = unzipParts(file.bytes, /^(manifest\.json|story\.json|docs\/\d+\.pdf|books\/[\w-]+\.json)$/)); }
-  catch { no('it is not a zip file'); return; }
-  if (damaged.has('manifest.json')) { no('its contents list is damaged'); return; }
+  catch { no(t('it is not a zip file')); return; }
+  if (damaged.has('manifest.json')) { no(t('its contents list is damaged')); return; }
   let raw: unknown;
-  try { raw = JSON.parse(strFromU8(z['manifest.json'] ?? new Uint8Array())); } catch { no('it is not a PDFBrick project'); return; }
+  try { raw = JSON.parse(strFromU8(z['manifest.json'] ?? new Uint8Array())); } catch { no(t('it is not a PDFBrick project')); return; }
   const m = readManifest(raw);
   if (typeof m === 'string') { no(m); return; }
   const sig = strFromU8(z['manifest.json']);
-  const lost = (f: string) => (damaged.has(f) ? 'damaged' : 'missing');
+  /** A part named with why it is not there: damaged (its check value is wrong) or missing. */
+  const lost = (name: string, f: string) => (damaged.has(f) ? t('{name} (damaged)', { name }) : t('{name} (missing)', { name }));
   // everything is read first; the open project is replaced only when the whole file has been read
   const books: Workbook[] = [], problems: string[] = [];
   for (const b of m.books) {
     const bytes = z[b.file];
-    if (!bytes) { problems.push(`${b.name} (${lost(b.file)})`); continue; }
+    if (!bytes) { problems.push(lost(b.name, b.file)); continue; }
     // a part that is JSON but not a workbook (not a list of sheets) is damaged, never opened as an empty workbook
     try { const raw = JSON.parse(strFromU8(bytes)); if (!Array.isArray(raw)) throw new SyntaxError('not a workbook'); books.push({ id: b.id, name: b.name, book: bookFromJson(raw) }); }
-    catch (e) { problems.push(`${b.name} (${e instanceof SyntaxError ? 'damaged' : (e as Error).message})`); }
+    catch (e) { problems.push(e instanceof SyntaxError ? t('{name} (damaged)', { name: b.name }) : t('{name} ({why})', { name: b.name, why: (e as Error).message })); }
   }
   // a document must at least be a PDF: the bytes start %PDF (a part renamed docs/1.pdf is not trusted on its name)
   const isPdf = (b: Uint8Array) => b.length > 8 && new TextDecoder('latin1').decode(b.subarray(0, 1024)).includes('%PDF-');
@@ -389,38 +394,39 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
   const { PDFDocument } = await import('pdf-lib');
   const docs: { name: string; bytes: Uint8Array }[] = [];
   for (const d of m.docs) {
-    if (!z[d.file]) { problems.push(`${d.name} (${lost(d.file)})`); continue; }
-    if (!isPdf(z[d.file])) { problems.push(`${d.name} (damaged)`); continue; }
+    if (!z[d.file]) { problems.push(lost(d.name, d.file)); continue; }
+    if (!isPdf(z[d.file])) { problems.push(t('{name} (damaged)', { name: d.name })); continue; }
     try { if (!(await PDFDocument.load(z[d.file], { ignoreEncryption: true, updateMetadata: false })).getPageCount()) throw new Error('no pages'); }
-    catch { problems.push(`${d.name} (damaged)`); continue; }
+    catch { problems.push(t('{name} (damaged)', { name: d.name })); continue; }
     docs.push({ name: /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, bytes: z[d.file] });
   }
   const S = await import('../story/model');
   let story: ReturnType<typeof S.cleanStory> | null = null;
   if (m.story) {
-    if (!z['story.json']) problems.push(`the story (${lost('story.json')})`);
+    if (!z['story.json']) problems.push(damaged.has('story.json') ? t('the story (damaged)') : t('the story (missing)'));
     else {
       // a story is an object with a list of scenes; anything else is damaged, never opened as a blank story
       try { const raw = JSON.parse(strFromU8(z['story.json'])); if (!raw || typeof raw !== 'object' || !Array.isArray(raw.scenes)) throw new Error(); story = S.cleanStory(raw);
-        if (raw.scenes.length > S.MAX_SCENES) problems.push(`the story's scenes after the first ${S.MAX_SCENES}`);
+        if (raw.scenes.length > S.MAX_SCENES) problems.push(t('the story\'s scenes after the first {n}', { n: S.MAX_SCENES }));
         // a scene left out on reading (a picture that is not JPEG or PNG) is listed, never dropped in silence
         const lost = Math.min(raw.scenes.length, S.MAX_SCENES) - story.scenes.length;
-        if (lost > 0) problems.push(`${lost} story picture${lost === 1 ? '' : 's'} that could not be read`); }
-      catch { problems.push('the story (damaged)'); }
+        if (lost > 0) problems.push(tn(lost, '{n} story picture that could not be read', '{n} story pictures that could not be read')); }
+      catch { problems.push(t('the story (damaged)')); }
     }
   }
   const name = (m.name || file.name).replace(/\.brick$/i, '');
   // nothing has changed yet. A project with parts that could not be read is opened only if the person says so, and
   // then it says what was left out; an empty one is not opened at all
-  if (!docs.length && !books.length && !story) { no(problems.length ? `none of its parts could be read (${problems.slice(0, 3).join(', ')})` : 'it is empty'); return; }
+  if (!docs.length && !books.length && !story) { no(problems.length ? t('none of its parts could be read ({parts})', { parts: problems.slice(0, 3).join(', ') }) : t('it is empty')); return; }
   // the same project file opened again while it is open would open a second copy of every document
-  if (project && openedSig === sig && projectDocs().length && !await ask(`${file.name} is already open.\n\nOK opens a second copy of its files. Cancel keeps the project as it is.`)) return;
-  if (problems.length && !await ask(`${file.name} is damaged. These parts cannot be read:\n\n${problems.slice(0, 8).join('\n')}${problems.length > 8 ? `\n…and ${problems.length - 8} more` : ''}\n\nOpen the rest of the project? Cancel leaves everything as it is now.`)) return;
+  if (project && openedSig === sig && projectDocs().length && !await ask(t('{name} is already open.\n\nOK opens a second copy of its files. Cancel keeps the project as it is.', { name: file.name }))) return;
+  const partList = problems.slice(0, 8).join('\n') + (problems.length > 8 ? `\n${t('…and {n} more', { n: problems.length - 8 })}` : '');
+  if (problems.length && !await ask(t('{name} is damaged. These parts cannot be read:\n\n{parts}\n\nOpen the rest of the project? Cancel leaves everything as it is now.', { name: file.name, parts: partList }))) return;
   // committed: from here the project is replaced as a whole
   // a story in the project replaces the one already in PDFBrick only if the person says so; kept, the project opens
   // without its story (and does not take the kept one into its saves unless it is worked on)
   // the project open now goes: asked first when it has work only in memory
-  if (project && !(await mayLeave(`opens ${name}`))) return;
+  if (project && !(await mayLeave(t('opens {name}', { name })))) return;
   let takeStory = !!story;
   if (story) {
     // the story on screen if the editor is open, otherwise the kept one
@@ -429,7 +435,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
     // heading typed in is the person's own)
     const blank = S.isBlankStory(mine);
     const differs = !blank && JSON.stringify(mine) !== JSON.stringify(story);
-    if (differs && !await ask(`${file.name} has its own story, "${story.title}".\n\nOK replaces your current story ("${mine!.title}", ${mine!.scenes.length} scene${mine!.scenes.length === 1 ? '' : 's'}) with it.\nCancel keeps yours; the project opens without its story.`)) takeStory = false;
+    if (differs && !await ask(tn(mine!.scenes.length, '{name} has its own story, "{story}".\n\nOK replaces your current story ("{mine}", {n} scene) with it.\nCancel keeps yours; the project opens without its story.', '{name} has its own story, "{story}".\n\nOK replaces your current story ("{mine}", {n} scenes) with it.\nCancel keeps yours; the project opens without its story.', { name: file.name, story: story.title, mine: mine!.title }))) takeStory = false;
   }
   // the files open now stay open but are not this project's: not saved with it, not filled from its workbooks
   const before = new Set(controller.list().map(d => d.id));
@@ -441,10 +447,11 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
   changed();
   // live items keep the values they were saved with; if the workbooks say otherwise, the banner asks
   const waiting = await refreshLive(undefined, false);
-  pending = waiting ? { book: `the workbooks in ${name}`, n: waiting } : null;
+  pending = waiting ? { book: t('the workbooks in {project}', { project: name }), n: waiting } : null;
   liveBanner();
-  toast(`Opened project ${project.name}: ${docs.length} file${docs.length === 1 ? '' : 's'}, ${project.books.length} workbook${project.books.length === 1 ? '' : 's'}.${before.size ? ` The ${before.size} file${before.size === 1 ? '' : 's'} already open stay${before.size === 1 ? 's' : ''} open but ${before.size === 1 ? 'is' : 'are'} not part of it.` : ''}`);
+  const opened = t('Opened project {name}: {files}, {books}.', { name: project.name, files: tn(docs.length, '{n} file', '{n} files'), books: tn(project.books.length, '{n} workbook', '{n} workbooks') });
+  toast(before.size ? `${opened} ${tn(before.size, 'The {n} file already open stays open but is not part of it.', 'The {n} files already open stay open but are not part of it.')}` : opened);
   // what could not be opened is said plainly, never skipped in silence
-  if (problems.length) setTimeout(() => toast(`Not opened from the project: ${problems.slice(0, 5).join(', ')}${problems.length > 5 ? ` and ${problems.length - 5} more` : ''}.`, 'bad'), 500);
+  if (problems.length) setTimeout(() => toast(problems.length > 5 ? t('Not opened from the project: {parts} and {more} more.', { parts: problems.slice(0, 5).join(', '), more: problems.length - 5 }) : t('Not opened from the project: {parts}.', { parts: problems.slice(0, 5).join(', ') }), 'bad'), 500);
   state.workspace = 'home'; refresh('chrome', 'workspace', 'doc');
 }
