@@ -20,7 +20,7 @@ const I = {
   pen: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>'),
   hl: svg('<path d="m9 11-5 5v4h4l5-5M9 11l6-6 4 4-6 6z"/><path d="M14 20h6"/>'),
   text: svg('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
-  undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
+  undo: '<svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
 };
 const PEN = ['#1B1D21', '#1F4FD8', '#C9302C'], HL = ['#FFD84D', '#7CE38B', '#FF8FC7'];
 
