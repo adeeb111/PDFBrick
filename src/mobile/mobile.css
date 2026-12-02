@@ -10,38 +10,49 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--text); }
 .mb-icon:active { background: var(--hover); }
 
-/* home */
-.mb-top { display: flex; align-items: center; justify-content: space-between; padding: max(8px, env(safe-area-inset-top)) 8px 4px 16px; flex: none; }
-.mb-brand { display: flex; align-items: center; gap: 10px; font-size: 17px; }
-.mb-brand .logo { width: 28px; height: 28px; }
-.mb-home { flex: 1; overflow-y: auto; padding: 8px 16px calc(24px + env(safe-area-inset-bottom)); }
-.mb-home h2 { margin: 24px 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.mb-open { display: flex; align-items: center; gap: 14px; width: 100%; padding: 18px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); text-align: left; }
-.mb-open .ico { width: 30px; height: 30px; }
-.mb-open b, .mb-doc b, .mb-row b { display: block; font-size: 16px; font-weight: 600; }
-.mb-open small { display: block; margin-top: 2px; font-size: 13px; opacity: .85; }
-.mb-list { display: flex; flex-direction: column; gap: 8px; }
-.mb-doc, .mb-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; text-decoration: none; }
+/* home: a large title, the one main action in brick, then grouped lists in the phone's own manner */
+.mb-top { display: flex; align-items: center; justify-content: space-between; padding: max(6px, env(safe-area-inset-top)) 8px 0 16px; flex: none; }
+.mb-home { flex: 1; overflow-y: auto; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
+.mb-title { display: flex; align-items: center; gap: 10px; margin: 2px 0 18px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -0.02em; }
+.mb-title .logo { width: 36px; height: 36px; border-radius: 9px; flex: none; }
+.mb-home h2 { margin: 30px 4px 10px; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+.mb-open { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 14px 12px 18px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); text-align: left; }
+.mb-open > span { flex: 1; }
+.mb-open .ico { width: 26px; height: 26px; }
+.mb-open .mb-chev { width: 20px; height: 20px; opacity: .8; }
+.mb-open b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.mb-open small { display: block; font-size: 13px; line-height: 18px; opacity: .85; }
+.mb-doc b, .mb-row b { display: block; font-size: 17px; line-height: 22px; font-weight: 400; }
+/* grouped lists: one rounded surface, rows split by hairlines that start after the icon */
+.mb-list, .mb-tools { display: flex; flex-direction: column; border-radius: 14px; background: var(--surface); overflow: hidden; }
+.mb-docrow { position: relative; }
+.mb-docrow + .mb-docrow::before, .mb-tool + .mb-tool::before { content: ""; position: absolute; top: 0; left: 58px; right: 0; height: 1px; background: var(--line); }
+.mb-doc, .mb-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: left; text-decoration: none; }
+.mb-doc:active, .mb-tool:active, .mb-row:active { background: var(--hover); }
 .mb-doc span, .mb-row span:last-child { min-width: 0; }
 .mb-doc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mb-doc small, .mb-row small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.mb-doc small, .mb-row small { display: block; font-size: 13px; line-height: 18px; color: var(--muted); }
 .mb-make { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.mb-mk { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 12px; }
-.mb-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.mb-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 84px; padding: 10px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; text-align: center; text-decoration: none; }
-.mb-ti { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-tint); color: var(--accent-text); }
-.mb-all { display: block; margin: 16px 0 0; padding: 14px; border-radius: 12px; text-align: center; color: var(--accent-text); font-weight: 600; text-decoration: none; }
+.mb-mk { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--text); font-size: 12px; line-height: 16px; font-weight: 500; }
+.mb-mk .ico { width: 24px; height: 24px; }
+.mb-tool { position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 12px 8px 14px; color: var(--text); text-decoration: none; }
+.mb-ti { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--track); color: var(--text); }
+.mb-ti .ico { width: 18px; height: 18px; }
+.mb-tn { flex: 1; min-width: 0; font-size: 17px; line-height: 22px; }
+.mb-chev { width: 18px; height: 18px; color: var(--muted); opacity: .7; }
+.mb-all .mb-tn { color: var(--accent-text); }
+.mb-all .mb-ti { background: none; color: var(--accent-text); }
 
 /* viewer */
-.mb-vtop { display: flex; align-items: center; gap: 2px; padding: max(4px, env(safe-area-inset-top)) 4px 4px; border-bottom: 1px solid var(--line); background: var(--surface); flex: none; }
-.mb-name { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
-.mb-pages { flex: 1; overflow-y: auto; padding: 12px; background: var(--canvas); touch-action: pan-y pinch-zoom; }
-.mb-page { width: 100%; margin: 0 auto 12px; background: #fff; box-shadow: var(--page-shadow); }
+.mb-vtop { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 2px; padding: max(4px, env(safe-area-inset-top)) 4px 4px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+.mb-name { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; text-align: center; }
+.mb-pages { flex: 1; overflow-y: auto; padding: calc(64px + env(safe-area-inset-top)) 12px calc(84px + env(safe-area-inset-bottom)); background: var(--canvas); touch-action: pan-y pinch-zoom; }
+.mb-page { width: 100%; margin: 0 auto 14px; border-radius: 4px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px -12px rgba(0,0,0,.25); }
 .mb-page img { display: block; width: 100%; height: 100%; }
 .mb-page img:not([src]) { visibility: hidden; }
 .mb-count { position: absolute; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 75%, transparent); color: var(--surface); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.mb-bar { display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); flex: none; }
-.mb-act { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; padding: 6px 0; border: 0; border-radius: 12px; background: none; color: var(--text); font-size: 12px; }
+.mb-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+.mb-act { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; padding: 6px 0; border: 0; border-radius: 12px; background: none; color: var(--text); font-size: 11px; line-height: 13px; font-weight: 500; }
 .mb-act:active { background: var(--hover); }
 
 /* bottom sheets */
@@ -50,7 +61,8 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 @keyframes mb-up { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .mb-sheet { animation: none; } }
 .mb-grip { width: 36px; height: 4px; margin: 4px auto 6px; border-radius: 2px; background: var(--line-strong); }
-.mb-sheet h2 { margin: 0 0 4px; font-size: 17px; }
+.mb-sheet h2 { margin: 0 0 6px; font-size: 20px; line-height: 25px; font-weight: 700; }
+.mb-sheet .mb-row { background: var(--surface); border-radius: 14px; }
 .mb-sheet .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .mb-scroll { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .mb-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; overflow-y: auto; padding: 2px; }
@@ -97,9 +109,40 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-seg button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 11px; }
 .mb-seg button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
 .mb-swatches { display: flex; gap: 6px; }
-.mb-sw { width: 28px; height: 28px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line-strong); }
+.mb-sw { width: 36px; height: 36px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line-strong); }
 .mb-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
 .mb-signhint { justify-content: center; min-height: 56px; font-size: 14px; color: var(--muted); }
 /* messages sit above the bottom bar, across the phone */
 body.mobile .toasts { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); align-items: stretch; }
 body.mobile .toast { min-width: 0; max-width: none; }
+
+/* a part that is starting: its tile shows it was heard */
+.mb-mk.mb-busy { background: var(--accent-tint); color: var(--accent-text); border-color: var(--accent); }
+/* unsaved work from last time, offered on the home screen */
+.mb-rec { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.mb-rec p { margin: 0; }
+.mb-rec b { display: block; font-size: 15px; }
+.mb-rec small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+/* the PC window's banners are not shown on a phone: the home screen offers the same */
+body.mobile .banner-slot { display: none; }
+
+/* Open now: each file has its own close button */
+.mb-docrow { display: flex; align-items: stretch; gap: 6px; }
+.mb-docrow .mb-doc { flex: 1; min-width: 0; }
+.mb-docx { flex: none; width: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); display: grid; place-items: center; }
+/* the tool pages' app name is a button on a phone (back to the app's home) */
+button.sp-mark { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; font-size: 18px; color: inherit; cursor: pointer; }
+
+/* the home bar's right side: the Light/Dark switch, then ⋯ */
+.mb-top > span { display: flex; align-items: center; gap: 2px; }
+
+/* keyboard focus shows on every control of the phone screens, in the accent */
+.mob :is(button, a):focus-visible, .mb-sheet :is(button, a):focus-visible, .mb-ed button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* PDFBrick for PC: the short link, large enough to type from */
+.mb-url { margin: 0; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); text-align: center; font-weight: 700; font-size: 18px; user-select: all; }
+.mb-sheet .mb-note { margin: 0; color: var(--muted); font-size: 14px; }
+.mb-said:empty { display: none; }
+
+/* reduced transparency: the bars are solid */
+@media (prefers-reduced-transparency: reduce) { .mb-vtop, .mb-bar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }

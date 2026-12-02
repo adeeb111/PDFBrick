@@ -63,7 +63,9 @@ jobs:
           fi
           if [ -z "$v" ]; then echo "No released installer found and none on the site now: Download has nothing to point at"; exit 1; fi
           echo "Download points at $v"
-          # the committed page names a real version (so a preview works); every link and version label is rewritten
+          # the pages name the version as __PDFBRICK_VERSION__ (index.html and get.html); it is filled in first
+          sed -i "s/__PDFBRICK_VERSION__/$v/g" site/index.html site/get.html
+          # links and labels that name a real version (kept so a local preview works) are rewritten too
           sed -i -E "s#releases/(download|tag)/v[0-9][^/\"]*#releases/\1/v$v#g; s#(data-ver>)[^<]*<#\1$v<#g" site/index.html
           # and checked: a link or label the rewrite missed would send people to another version
           if grep -oE 'releases/(download|tag)/v[^/"]*' site/index.html | grep -v "/v$v\$"; then echo "a release link was not rewritten"; exit 1; fi

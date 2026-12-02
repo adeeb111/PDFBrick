@@ -53,8 +53,8 @@ function startApp() {
     else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
   }, true);
   // links inside documents (kept from Word or Markdown) are never followed: the app would leave itself. The page's own
-  // link layer (href="#") does its own thing.
-  document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#') e.preventDefault(); }, true);
+  // link layer (href="#") does its own thing. The phone screens' own links (a tool, All tools, Privacy) do go.
+  document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#' && !a.closest('.mob, .mb-sheetwrap')) e.preventDefault(); }, true);
   // watched folders keep running in the desktop app whenever PDFBrick is open
   if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
   void checkRecovery();

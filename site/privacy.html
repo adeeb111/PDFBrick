@@ -3,19 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; script-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; script-src 'self'; base-uri 'self'; form-action 'none'">
 <title>Privacy · PDFBrick</title>
 <meta name="description" content="PDFBrick's privacy policy: no account, no uploads, no tracking. What stays on your device and the few things that leave it only when you choose.">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<script src="assets/theme.js"></script>
 <style>
 @font-face { font-family: Archivo; src: url(assets/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-:root { --paper: #FFFFFF; --line: #D9D6D0; --ink: #23262B; --ink-2: #555A62; --brick: #A6321F; --tint: #F6E9E4; }
+:root { --paper: #FFFFFF; --line: #E5E5EA; --ink: #1D1D1F; --ink-2: #6E6E73; --brick: #A6321F; --tint: #F6E9E4; color-scheme: light; }
+:root[data-theme="dark"] { --paper: #0E0E10; --line: #2C2C2E; --ink: #F5F5F7; --ink-2: #A1A1A6; --brick: #F0A38F; --tint: #3A2621; color-scheme: dark; }
+.head { display: flex; align-items: center; justify-content: space-between; }
+.themeflip { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; }
+.themeflip:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
+.themeflip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 Archivo, system-ui, sans-serif; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; }
 ::selection { background: var(--tint); }
 main { max-width: 44rem; margin: 0 auto; padding: 32px 20px 64px; }
 .mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; text-decoration: none; }
-h1 { font-size: clamp(2rem, 6vw, 2.75rem); font-stretch: 110%; line-height: 1.1; margin: 36px 0 8px; }
+h1 { font-size: clamp(2rem, 6vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.1; margin: 36px 0 8px; }
 .lead { color: var(--ink-2); margin: 0 0 28px; }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .rows li { display: grid; grid-template-columns: 44px 1fr; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line); }
@@ -31,7 +37,7 @@ a:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; border-r
 </head>
 <body>
 <main>
-<a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a>
+<div class="head"><a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a><button class="themeflip" type="button" data-theme-flip aria-label="Light or dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div>
 <h1>Privacy</h1>
 <p class="lead">Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.</p>
 
