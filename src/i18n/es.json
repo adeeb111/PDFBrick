@@ -2826,7 +2826,6 @@
     "many": "¿Quitar los {n} de pasajes reunidos? Los tableros de investigación ya creados no cambian.",
     "other": "¿Quitar los {n} pasajes reunidos? Los tableros de investigación ya creados no cambian."
   },
-  "Remove attached files": "Quitar archivos adjuntos",
   "Remove blank pages": "Quitar páginas en blanco",
   "Remove comments": "Quitar comentarios",
   "Remove comments and marks": "Quitar comentarios y marcas",
@@ -3704,7 +3703,6 @@
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "Estas páginas ya tienen texto, así que no se volvieron a leer. Para leerlas de todos modos, desmarca \"Omitir páginas que ya tienen texto\".",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.": "No se pudieron dibujar estas páginas. Deshaz el último cambio ({key}) para volver a la versión que se mostraba.",
   "Thesis, three body paragraphs, counter-argument, conclusion": "Tesis, tres párrafos de desarrollo, contraargumento, conclusión",
-  "They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.": "También están en {places}, que Censurar no cambia: quítalos allí, o usa Exportación segura después de censurar.",
   "Thin border round each page": "Borde fino alrededor de cada página",
   "Thinner and thicker lines": "Líneas más finas y más gruesas",
   "Third-party notices": "Avisos de terceros",
@@ -5953,5 +5951,28 @@
   "◦  hollow bullets": "◦  viñetas huecas",
   "Discard your marks?": "¿Descartar tus marcas?",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "Toca <b>Compartir</b> en la parte superior de Safari (el cuadrado con una flecha).",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "Toca el botón <b>Compartir</b> del navegador (el cuadrado con una flecha, en la barra de direcciones o en el menú del navegador)."
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "Toca el botón <b>Compartir</b> del navegador (el cuadrado con una flecha, en la barra de direcciones o en el menú del navegador).",
+  "Alternate text of {n} picture or part|Alternate text of {n} pictures or parts": {
+    "one": "Texto alternativo de {n} imagen o parte",
+    "many": "Texto alternativo de {n} de imágenes o partes",
+    "other": "Texto alternativo de {n} imágenes o partes"
+  },
+  "Bookmarks": "Marcadores",
+  "Bookmarks and alternate text": "Marcadores y texto alternativo",
+  "FAILED: the words are still there": "ERROR: las palabras siguen ahí",
+  "Gone: replaced by a black bar": "Eliminadas: sustituidas por una barra negra",
+  "Remove attached files, sounds and movies": "Quitar archivos adjuntos, sonidos y vídeos",
+  "Remove bookmarks and alternate text (what screen readers read for pictures)": "Quitar marcadores y texto alternativo (lo que leen los lectores de pantalla en las imágenes)",
+  "The words in {n} place|The words in {n} places": {
+    "one": "Las palabras en {n} lugar",
+    "many": "Las palabras en {n} de lugares",
+    "other": "Las palabras en {n} lugares"
+  },
+  "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.": "También están en {places}, que Censurar no cambia: edítalas allí. Exportación segura puede quitar los comentarios y las propiedades del documento.",
+  "They are also in {places}: Redact takes them out of there too.": "También están en {places}: Censurar también las quita de ahí.",
+  "{n} sound, movie or other media|{n} sounds, movies or other media": {
+    "one": "{n} sonido, vídeo u otro medio",
+    "many": "{n} de sonidos, vídeos u otros medios",
+    "other": "{n} sonidos, vídeos u otros medios"
+  }
 }

@@ -6,6 +6,7 @@ import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
+import { blankElsewhere, leftElsewhere, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -158,7 +159,9 @@ function drawBoxes(page: PDFPage, boxes: Box[]) {
   }
 }
 
-export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, strongest: boolean): Promise<RedactResult> {
+/** `wanted`: the words (or patterns) marked with Mark all; they are also taken out of bookmark titles and alternate
+ *  text, which are not page text and so are not under any mark. */
+export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, strongest: boolean, wanted: Wanted[] = []): Promise<RedactResult> {
   const before = await textUnder(r, bytes, marks);
   // 1. text removed from the content stream; PDFium changes the pictures and drawings a marked page uses in place,
   // so those also drawn on other pages are first copied for the marked pages
@@ -223,6 +226,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     drawBoxes(page, boxes);
   }
   if (fieldsGone.length) notes.push([t('Form fields under the marks'), t('{n} removed with their answers', { n: fieldsGone.length }), t('Done')]);
+  // the words in bookmark titles and alternate text (read aloud, copied, searched) go too
+  const blanked = wanted.length ? blankElsewhere(doc, wanted) : 0;
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
@@ -282,6 +287,11 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     const left = await PDFDocument.load(out, { updateMetadata: false }).then(d => d.getForm().getFields().map(f => f.getName())).catch(() => [] as string[]);
     const still = fieldsGone.filter(n => left.includes(n));
     if (still.length) { passed = false; checks.push([t('Form'), t('FAILED: still in the form: {names}', { names: still.join(', ') }), '']); }
+  }
+  const left = wanted.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
+  if (blanked || left) {
+    if (left) passed = false;
+    checks.push([t('Bookmarks and alternate text'), tn(blanked, 'The words in {n} place', 'The words in {n} places'), left ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
   }
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];

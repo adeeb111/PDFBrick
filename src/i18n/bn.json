@@ -2749,7 +2749,6 @@
     "one": "সংগ্রহ করা {n}টি অংশ সরাবেন? আগে তৈরি রিসার্চ বোর্ড বদলাবে না।",
     "other": "সংগ্রহ করা সব {n}টি অংশ সরাবেন? আগে তৈরি রিসার্চ বোর্ড বদলাবে না।"
   },
-  "Remove attached files": "সংযুক্ত ফাইল সরান",
   "Remove blank pages": "ফাঁকা পৃষ্ঠা সরান",
   "Remove comments": "মন্তব্য সরান",
   "Remove comments and marks": "মন্তব্য ও চিহ্ন সরান",
@@ -3601,7 +3600,6 @@
   "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".": "এই পৃষ্ঠাগুলোতে আগে থেকেই টেক্সট আছে, তাই কোনোটি আবার পড়া হয়নি। তবুও পড়তে \"যেসব পৃষ্ঠায় আগে থেকেই টেক্সট আছে সেগুলো বাদ দিন\" থেকে টিক তুলে দিন।",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.": "এই পৃষ্ঠাগুলো আঁকা যায়নি। যে সংস্করণ দেখাচ্ছিল সেখানে ফিরতে শেষ পরিবর্তন আনডু করুন ({key})।",
   "Thesis, three body paragraphs, counter-argument, conclusion": "মূল বক্তব্য, তিনটি মূল অনুচ্ছেদ, পাল্টা যুক্তি, উপসংহার",
-  "They are also in {places}, which Redact does not change: remove them there, or use Secure Export after redacting.": "এগুলো {places}-এও আছে, যা রিড্যাক্ট বদলায় না: সেখান থেকে সরান, অথবা রিড্যাক্ট করার পরে নিরাপদ এক্সপোর্ট ব্যবহার করুন।",
   "Thin border round each page": "প্রতিটি পৃষ্ঠার চারপাশে সরু বর্ডার",
   "Thinner and thicker lines": "সরু ও মোটা লাইন",
   "Third-party notices": "তৃতীয় পক্ষের নোটিশ",
@@ -5586,5 +5584,25 @@
   "◦  hollow bullets": "◦  ফাঁপা বুলেট",
   "Discard your marks?": "আপনার চিহ্নগুলো বাদ দেবেন?",
   "Tap <b>Share</b> at the top of Safari (the square with an arrow).": "Safari-র উপরে <b>Share</b>-এ ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি)।",
-  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "ব্রাউজারের <b>Share</b> বোতামে ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি, ঠিকানা বারে বা ব্রাউজারের মেনুতে)।"
+  "Tap the browser's <b>Share</b> button (the square with an arrow, in the address bar or in the browser's menu).": "ব্রাউজারের <b>Share</b> বোতামে ট্যাপ করুন (তীরচিহ্নসহ চৌকো ঘরটি, ঠিকানা বারে বা ব্রাউজারের মেনুতে)।",
+  "Alternate text of {n} picture or part|Alternate text of {n} pictures or parts": {
+    "one": "{n}টি ছবি বা অংশের বিকল্প টেক্সট",
+    "other": "{n}টি ছবি বা অংশের বিকল্প টেক্সট"
+  },
+  "Bookmarks": "বুকমার্ক",
+  "Bookmarks and alternate text": "বুকমার্ক ও বিকল্প টেক্সট",
+  "FAILED: the words are still there": "ব্যর্থ: শব্দগুলো এখনও আছে",
+  "Gone: replaced by a black bar": "সরানো হয়েছে: কালো দাগ দিয়ে বদলানো",
+  "Remove attached files, sounds and movies": "সংযুক্ত ফাইল, শব্দ ও ভিডিও সরান",
+  "Remove bookmarks and alternate text (what screen readers read for pictures)": "বুকমার্ক ও বিকল্প টেক্সট সরান (ছবির জন্য স্ক্রিন রিডার যা পড়ে)",
+  "The words in {n} place|The words in {n} places": {
+    "one": "{n}টি জায়গায় শব্দগুলো",
+    "other": "{n}টি জায়গায় শব্দগুলো"
+  },
+  "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.": "এগুলো {places}-এও আছে, যা রিড্যাক্ট বদলায় না: সেখানে গিয়ে বদলান। নিরাপদ এক্সপোর্ট মন্তব্য ও ডকুমেন্টের বৈশিষ্ট্য সরাতে পারে।",
+  "They are also in {places}: Redact takes them out of there too.": "এগুলো {places}-এও আছে: রিড্যাক্ট সেখান থেকেও সরিয়ে দেয়।",
+  "{n} sound, movie or other media|{n} sounds, movies or other media": {
+    "one": "{n}টি শব্দ, ভিডিও বা অন্য মিডিয়া",
+    "other": "{n}টি শব্দ, ভিডিও বা অন্য মিডিয়া"
+  }
 }
