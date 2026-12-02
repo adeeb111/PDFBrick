@@ -17,6 +17,8 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   if (v.user !== v.again) { ctx.toast('The two passwords are different. Nothing was saved.', 'bad'); return; }
   if (String(v.user).length < 6) { ctx.toast('Use a password of at least 6 characters; a shorter one can be guessed in moments. Nothing was saved.', 'bad'); return; }
+  // the permissions password guards the same file: as short a one would let anyone lift the limits
+  if (String(v.owner) && String(v.owner).length < 6) { ctx.toast('Use a permissions password of at least 6 characters too, or leave it empty. Nothing was saved.', 'bad'); return; }
   let flags = P.ExtractForAccessibility;
   if (v.print) flags |= P.Print | P.PrintHighQuality;
   if (v.copy) flags |= P.CopyContents;

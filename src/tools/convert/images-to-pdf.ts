@@ -4,11 +4,23 @@ import type { ToolContext } from '../types';
 const PAPER: Record<string, [number, number] | null> = { fit: null, a4: [595.28, 841.89], letter: [612, 792] };
 
 /** PNG and JPEG go in as they are; other formats (HEIC excepted) are converted in the browser first. */
-/** The dots per inch a JPEG (JFIF) or PNG (pHYs) says it was made at, or 0. */
+/** The dots per inch a JPEG (JFIF or EXIF) or PNG (pHYs) says it was made at, or 0. */
 export function dpiOf(b: Uint8Array): number {
-  if (b[0] === 0xff && b[1] === 0xd8 && b[6] === 0x4a && b[7] === 0x46 && b[8] === 0x49 && b[9] === 0x46) {
-    const unit = b[13], x = (b[14] << 8) | b[15];
-    return unit === 1 ? x : unit === 2 ? x * 2.54 : 0;
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    // the header segments, up to the picture data: JFIF (APP0) or EXIF (APP1, where phones and scanners put it)
+    for (let i = 2; i + 4 <= b.length && i < 1 << 20;) {
+      if (b[i] !== 0xff) break;
+      const marker = b[i + 1], len = (b[i + 2] << 8) | b[i + 3], at = i + 4;
+      if (marker === 0xda || len < 2) break;
+      if (marker === 0xe0 && b[at] === 0x4a && b[at + 1] === 0x46 && b[at + 2] === 0x49 && b[at + 3] === 0x46) {
+        const unit = b[at + 7], x = (b[at + 8] << 8) | b[at + 9];
+        if (unit === 1 && x) return x;
+        if (unit === 2 && x) return x * 2.54;
+      }
+      if (marker === 0xe1 && String.fromCharCode(...b.subarray(at, at + 4)) === 'Exif') { const d = exifDpi(b.subarray(at + 6, i + 2 + len)); if (d) return d; }
+      i += 2 + len;
+    }
+    return 0;
   }
   if (b[0] === 0x89 && b[1] === 0x50) {
     for (let i = 8; i + 12 <= b.length && i < 1 << 20;) {
@@ -19,6 +31,24 @@ export function dpiOf(b: Uint8Array): number {
     }
   }
   return 0;
+}
+
+/** XResolution and ResolutionUnit from an EXIF block's first directory (TIFF layout), as dots per inch, or 0. */
+function exifDpi(t: Uint8Array): number {
+  if (t.length < 8) return 0;
+  const le = t[0] === 0x49, u16 = (o: number) => (le ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1]);
+  const u32 = (o: number) => (le ? (t[o] | (t[o + 1] << 8) | (t[o + 2] << 16) | (t[o + 3] << 24)) : ((t[o] << 24) | (t[o + 1] << 16) | (t[o + 2] << 8) | t[o + 3])) >>> 0;
+  const ifd = u32(4);
+  if (ifd + 2 > t.length) return 0;
+  let res = 0, unit = 2;
+  for (let k = 0, n = u16(ifd); k < n; k++) {
+    const e = ifd + 2 + k * 12;
+    if (e + 12 > t.length) break;
+    const tag = u16(e);
+    if (tag === 0x011a) { const o = u32(e + 8); if (o + 8 <= t.length && u32(o + 4)) res = u32(o) / u32(o + 4); }
+    if (tag === 0x0128) unit = u16(e + 8);
+  }
+  return unit === 2 ? res : unit === 3 ? res * 2.54 : 0;
 }
 
 export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array }> {

@@ -3,6 +3,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
+import { displayMatrix } from '../../draw/pdf';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount;
@@ -24,28 +25,38 @@ export async function run(ctx: ToolContext) {
   ctx.toast('Watermark added. Undo takes it away.');
 }
 
+/** A PNG by its first bytes; the name decides only when the bytes say neither PNG nor JPEG. */
+export function isPng(pic: Uint8Array, name: string) {
+  if (pic[0] === 0x89 && pic[1] === 0x50 && pic[2] === 0x4e && pic[3] === 0x47) return true;
+  if (pic[0] === 0xff && pic[1] === 0xd8) return false;
+  return /\.png$/i.test(name);
+}
+
 /** Used by the tool and by Workflow Studio. */
 export async function applyWatermark(bytes: Uint8Array, v: Record<string, unknown>, pages: number[] | null, pic: Uint8Array | null = null, picName = '') {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       pages ??= doc.getPageIndices();
       const st = new Stamper(doc), op = Number(v.opacity) / 100, size = Number(v.size);
-      const img = pic ? (/\.png$/i.test(picName) || pic[0] === 0x89 ? await doc.embedPng(pic) : await doc.embedJpg(pic)) : null;
+      const img = pic ? (isPng(pic, picName) ? await doc.embedPng(pic) : await doc.embedJpg(pic)) : null;
       for (const i of pages) {
         const page = doc.getPage(i), { w, h } = Stamper.size(page);
         if (img) {
           const k = Math.min((w * 0.5) / img.width, (h * 0.5) / img.height), iw = img.width * k, ih = img.height * k;
-          const at = v.layout === 'top' ? { x: (w - iw) / 2, y: h - ih - 30 } : v.layout === 'bottom' ? { x: (w - iw) / 2, y: 30 } : { x: (w - iw) / 2, y: (h - ih) / 2 };
-          // image positions are in PDF space; for rotated pages the page's own rotation is applied by readers.
-          // Diagonal turns the picture along the page's diagonal about its centre (pdf-lib turns about the corner).
+          // placed on the page as it is shown (y down from the top, turned pages included): the picture's bottom-left
+          // corner is taken to PDF space and the picture turned with the page, so it stands upright on screen; `turn`
+          // turns it further, anticlockwise as seen (pdf-lib turns about that corner)
+          const angle = ((page.getRotation().angle % 360) + 360) % 360, [ma, mb, mc, md, me, mf] = displayMatrix(page);
+          const put = (x: number, bottom: number, width: number, height: number, turn = 0) =>
+            page.drawImage(img, { x: x * ma + bottom * mc + me, y: x * mb + bottom * md + mf, width, height, opacity: op, rotate: degrees(angle + turn) });
           if (v.layout === 'tile') {
             // smaller copies in rows across the page
             const t = Math.min((w * 0.22) / img.width, (h * 0.22) / img.height), tw = img.width * t, th = img.height * t, gx = tw * 0.6, gy = th * 0.8;
-            for (let y = gy / 2; y < h; y += th + gy) for (let x = gx / 2; x < w; x += tw + gx) page.drawImage(img, { x, y, width: tw, height: th, opacity: op });
+            for (let y = gy / 2; y < h; y += th + gy) for (let x = gx / 2; x < w; x += tw + gx) put(x, y + th, tw, th);
           } else if (v.layout === 'diagonal') {
+            // along the shown page's diagonal, about its centre
             const a = Math.atan2(h, w), cx = w / 2, cy = h / 2;
-            const x = cx - (iw / 2) * Math.cos(a) + (ih / 2) * Math.sin(a), y = cy - (iw / 2) * Math.sin(a) - (ih / 2) * Math.cos(a);
-            page.drawImage(img, { x, y, width: iw, height: ih, opacity: op, rotate: degrees((a * 180) / Math.PI) });
-          } else page.drawImage(img, { x: at.x, y: at.y, width: iw, height: ih, opacity: op });
+            put(cx - (iw / 2) * Math.cos(a) + (ih / 2) * Math.sin(a), cy + (iw / 2) * Math.sin(a) + (ih / 2) * Math.cos(a), iw, ih, (a * 180) / Math.PI);
+          } else put((w - iw) / 2, v.layout === 'top' ? 30 + ih : v.layout === 'bottom' ? h - 30 : (h + ih) / 2, iw, ih);
           continue;
         }
         const base = { s: String(v.text), size, color: String(v.color), opacity: op, anchor: 'middle' as const, bold: true };
