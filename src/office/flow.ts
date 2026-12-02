@@ -1,7 +1,7 @@
 // Word-style documents in PDFBrick. The whole body is one flowing text box on page 0; when it is
 // put into the PDF it is laid out once and cut into pages at line boundaries, so text never
 // splits across a page edge. The editable body stays in the PDF, so PDFBrick reopens it as a document.
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, type PDFDict as PDFDictT } from 'pdf-lib';
 import type { DPage, DFrame } from '../draw/model';
 import type { Prim } from '../draw/display';
 import type { Operation } from '../core/controller';
@@ -85,7 +85,66 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
       while (doc.getPageCount() < cut.length) doc.addPage([paper.w, paper.h]);
       // the page colour goes on every page, new ones included (white takes it off)
       (await import('../core/page-color')).setPageColor(doc, f.flow!.bg ?? null);
-      return saveDrawingsOp(pages, mode, layout).run(await doc.save());
+      const saved = await saveDrawingsOp(pages, mode, layout).run(await doc.save());
+      return linksAndBookmarks(saved, cut, paper.h, f.html);
     },
   };
+}
+
+/** The document's links (each <a href> a link over its words), its bookmarks (from the h1 to h3 headings) and its
+ *  title (the first heading, when the file was given none of its own). Earlier ones PDFBrick made are replaced. */
+export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], H: number, html: string): Promise<Uint8Array> {
+  const { PDFName, PDFArray, PDFDict, PDFHexString, PDFString } = await import('pdf-lib');
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false }), all = doc.getPages(), ctx = doc.context;
+  const heads: { page: number; y: number; level: number; title: string }[] = [];
+  cut.forEach((prims, i) => {
+    const page = all[i]; if (!page) return;
+    const links: { href: string; x1: number; x2: number; y1: number; y2: number }[] = [];
+    for (const p of prims) {
+      if (p.t !== 'run') continue;
+      if (p.outline) heads.push({ page: i, y: p.y - p.size, ...p.outline });
+      if (!p.href) continue;
+      const last = links[links.length - 1], y1 = p.y - p.size * 0.95, y2 = p.y + p.size * 0.3, x2 = p.x + (p.w ?? p.size * p.s.length * 0.5);
+      // words of one link on one line make one area
+      if (last && last.href === p.href && Math.abs(last.y1 - y1) < 1) { last.x2 = Math.max(last.x2, x2); continue; }
+      links.push({ href: p.href, x1: p.x, x2, y1, y2 });
+    }
+    const old = page.node.lookup(PDFName.of('Annots'));
+    const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = ctx.lookup(r); return !(a instanceof PDFDict && a.get(PDFName.of('PDFBrickWebLink'))); }) : [];
+    const made = links.map(l => ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickWebLink: true, Rect: [l.x1, H - l.y2, l.x2, H - l.y1], A: { S: 'URI', URI: PDFString.of(l.href) } })));
+    if (keep.length || made.length) page.node.set(PDFName.of('Annots'), ctx.obj([...keep, ...made]));
+    else if (old) page.node.delete(PDFName.of('Annots'));
+  });
+  // bookmarks: PDFBrick's own are made again; an outline from somewhere else is left as it is
+  const outlines = doc.catalog.lookup(PDFName.of('Outlines'));
+  const ours = !(outlines instanceof PDFDict) || !!outlines.get(PDFName.of('PDFBrickOutline'));
+  if (ours) {
+    doc.catalog.delete(PDFName.of('Outlines'));
+    if (heads.length) {
+      const root = ctx.obj({ Type: 'Outlines', PDFBrickOutline: true }) as PDFDictT, rootRef = ctx.register(root);
+      type Node = { ref: ReturnType<typeof ctx.register>; dict: PDFDictT; level: number; kids: Node[] };
+      const top: Node = { ref: rootRef, dict: root, level: 0, kids: [] }, stack: Node[] = [top];
+      for (const h of heads) {
+        while (stack.length > 1 && stack[stack.length - 1].level >= h.level) stack.pop();
+        const parent = stack[stack.length - 1];
+        const dict = ctx.obj({ Title: PDFHexString.fromText(h.title), Parent: parent.ref, Dest: [all[h.page].ref, PDFName.of('XYZ'), 0, Math.round(H - h.y), null] }) as PDFDictT;
+        const node: Node = { ref: ctx.register(dict), dict, level: h.level, kids: [] };
+        parent.kids.push(node); stack.push(node);
+      }
+      const link = (n: Node): number => {
+        n.kids.forEach((k, i) => { if (i) k.dict.set(PDFName.of('Prev'), n.kids[i - 1].ref); if (i + 1 < n.kids.length) k.dict.set(PDFName.of('Next'), n.kids[i + 1].ref); });
+        let count = n.kids.length;
+        for (const k of n.kids) count += link(k);
+        if (n.kids.length) { n.dict.set(PDFName.of('First'), n.kids[0].ref); n.dict.set(PDFName.of('Last'), n.kids[n.kids.length - 1].ref); n.dict.set(PDFName.of('Count'), ctx.obj(count)); }
+        return count;
+      };
+      link(top);
+      doc.catalog.set(PDFName.of('Outlines'), rootRef);
+    }
+  }
+  // the title readers show: the file's own, else the first heading (a book's, a message's subject)
+  const first = heads[0]?.title ?? /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(html)?.[1]?.replace(/<[^>]+>/g, '').trim();
+  const now = doc.getTitle();
+  if (first && (!now || now === 'Document')) doc.setTitle(first);
+  return doc.save();
 }

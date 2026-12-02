@@ -184,7 +184,8 @@ export function addPicturePage(doc: PDFDocument, pic: Picture, dpi: number, pape
   const paper = PAPER[paperId] ?? null;
   // at its own size: a scan made at 150, 300 or 600 dpi says so, and keeps its real print size; pictures that say
   // less than 96 (phone photos often say 72) are taken at 96, so a page is not metres wide
-  const pt = 72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96);
+  // (and no side longer than the 200 inches PDF readers accept)
+  const pt = Math.min(72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96), (14_400 - 2 * m) / Math.max(pic.w, pic.h));
   let W = pic.w * pt + 2 * m, H = pic.h * pt + 2 * m;
   if (paper) {
     [W, H] = paper;

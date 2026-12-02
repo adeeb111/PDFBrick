@@ -7,6 +7,7 @@ import { state, controller, refresh } from '../app/state';
 import { toast } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
+import { regionPaper } from './paper';
 import type { DPage } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
 import { t } from '../i18n/i18n';
@@ -50,7 +51,7 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
   await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = navigator.language === 'en-US' ? 'letter' : 'a4', html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false) {
+export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false) {
   const b = blankDocument(paper, html, landscape);
   if (numbers) b.page.frames[0].flow!.numbers = true;
   if (margin) { const f = b.page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }

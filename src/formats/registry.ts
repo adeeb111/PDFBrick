@@ -162,7 +162,8 @@ export function looksLike(f: Format, b: Uint8Array): boolean {
     if (!f.starts) return false;
   }
   if (f.starts) {
-    const head = new TextDecoder().decode(b.subarray(0, 512)).replace(/^﻿/, '').trimStart().toLowerCase();
+    // read as the reader will read it, so a UTF-16 file (Windows tools save calendars and contacts that way) is seen
+    const head = decodeText(b.subarray(0, 1024)).replace(/^﻿/, '').trimStart().toLowerCase();
     return f.starts.some(s => head.startsWith(s.replace(/^﻿/, '')));
   }
   // a binary format with no fixed start of its own (RAW, STL, DICOM, MOBI) is still not a file whose start says it is

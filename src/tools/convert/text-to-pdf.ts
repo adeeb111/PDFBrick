@@ -4,8 +4,12 @@ import type { ToolContext } from '../types';
  *  plain text (notes, logs, configs) becomes tidy monospaced pages. */
 export async function run(ctx: ToolContext) {
   const files = await ctx.pickFiles('.txt,.text,.log,.md,.markdown,.cfg,.conf,.ini,.csv,.json,.xml,.yaml,.yml', true);
+  const { decodeText } = await import('../../formats/registry');
+  const { takeMissing, missingSentence } = await import('../../text/line');
+  takeMissing();
   for (const f of files) {
-    const text = new TextDecoder().decode(f.bytes), base = f.name.replace(/\.[^.]+$/, '');
+    // UTF-16 (Notepad's "Unicode") and Windows-1252 files are read as what they are, not as UTF-8
+    const text = decodeText(f.bytes), base = f.name.replace(/\.[^.]+$/, '');
     try {
       if (/\.(md|markdown)$/i.test(f.name)) {
         const { markdownToHtml } = await import('../../office/markdown');
@@ -14,5 +18,6 @@ export async function run(ctx: ToolContext) {
     } catch (e) { ctx.toast(`${f.name}: ${(e as Error).message}`, 'bad'); }
   }
   const md = files.filter(f => /\.(md|markdown)$/i.test(f.name)).length;
-  if (files.length) ctx.toast(`${files.length} file${files.length === 1 ? '' : 's'} opened as PDF${files.length === 1 ? '' : 's'}.${md ? ' Markdown opens as a document you can still edit; Save or Export makes the PDF.' : ''}`);
+  const boxes = missingSentence(takeMissing());
+  if (files.length) ctx.toast(`${files.length} file${files.length === 1 ? '' : 's'} opened as PDF${files.length === 1 ? '' : 's'}.${md ? ' Markdown opens as a document you can still edit; Save or Export makes the PDF.' : ''}${boxes ? ` ${boxes}` : ''}`, boxes ? 'bad' : undefined);
 }

@@ -532,7 +532,8 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
     let pic: Awaited<ReturnType<typeof embedPicture>>;
     try { pic = await embedPicture(doc, f.name, f.bytes); }
     catch { throw new Error('the picture is damaged or cut short'); }
-    const w = pic.w * 0.75, h = pic.h * 0.75;
+    // at 96 dpi, with no side longer than the 200 inches PDF readers accept
+    const k = Math.min(0.75, 14_400 / Math.max(pic.w, pic.h)), w = pic.w * k, h = pic.h * k;
     drawPicture(doc.addPage([w, h]), pic, 0, 0, w, h);
   }
   return doc.save();

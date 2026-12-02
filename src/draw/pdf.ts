@@ -10,7 +10,7 @@ import {
   type PDFFont, type PDFPage,
 } from 'pdf-lib';
 import { pathOps } from './svgpath';
-import { EmbeddedFont, gidHex } from '../text/embed';
+import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
 import type { Operation } from '../core/controller';
 import { sanitizePage, isEmpty, type DPage, type DBox } from './model';
 import type { DrawState } from './store';
@@ -145,11 +145,13 @@ function runOps(s: string, x: number, y: number, size: number, color: string, f:
     ops.push(setTextMatrix(1, 0, slant, -1, x, y), showText(gidHex(sh.gids)));
   } else {
     // shaped text (marks, conjuncts, kerning): each glyph goes exactly where HarfBuzz put it
+    // (Arabic and Indic glyphs that are not their letters one by one carry the letters as ActualText, for copy and search)
     let pen = 0;
-    sh.gids.forEach((g, i) => {
-      ops.push(setTextMatrix(1, 0, slant, -1, x + (pen + sh.dx[i]) * k, y - sh.dy[i] * k), showText(gidHex([g])));
+    ops.push(...withSpans(f.ef, sh, i => {
+      const o = [setTextMatrix(1, 0, slant, -1, x + (pen + sh.dx[i]) * k, y - sh.dy[i] * k), showText(gidHex([sh.gids[i]]))];
       pen += sh.adv[i] + (spacing && sh.clusterStart[i + 1] ? spacing / k : 0);
-    });
+      return o;
+    }));
   }
   ops.push(endText());
   return ops;

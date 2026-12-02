@@ -10,7 +10,8 @@ describe('calendars (011–015)', () => {
   it('011 a lone quote in the value keeps the text', () => expect(ev('DTSTART:20261129T120000Z\nSUMMARY:Bob said "hello')[2]).toBe('Bob said "hello'));
   it('012 DURATION gives the end', () => {
     expect(ev('DTSTART:20261129T120000Z\nDURATION:PT1H\nSUMMARY:x')[1]).toBe('2026-11-29 13:00 UTC');
-    expect(ev('DTSTART;VALUE=DATE:20261129\nDURATION:P2D\nSUMMARY:x')[1]).toBe('2026-12-01');
+    // a two-day all-day event ends on its second day (the end the file implies is the day after, PT-082)
+    expect(ev('DTSTART;VALUE=DATE:20261129\nDURATION:P2D\nSUMMARY:x')[1]).toBe('2026-11-30');
   });
   it('013 an alarm’s description is not the event’s notes', () => expect(ev('DTSTART:20261129T120000Z\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:Reminder\nEND:VALARM\nDESCRIPTION:Event notes')[6]).toBe('Event notes'));
   it('014 seconds are kept', () => expect(ev('DTSTART:20261129T120045Z')[0]).toBe('2026-11-29 12:00:45 UTC'));
