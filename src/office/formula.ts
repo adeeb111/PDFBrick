@@ -329,7 +329,8 @@ export class Calc {
     // a cell formatted as Text shows what was typed, even =A1 (as in Excel): imported text that starts with = is
     // kept this way so it is never run as a formula
     const text = raw !== '' && !!this.book.text?.(sheet, r, c);
-    if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? raw : literal(raw); sc.set(ck, v); return v; }
+    /* a leading apostrophe only marks text, in a Text cell too: it is never shown */
+    if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? (raw.startsWith("'") ? raw.slice(1) : raw) : literal(raw); sc.set(ck, v); return v; }
     const key = `${sheet}!${r},${c}`;
     if (this.busy.has(key) || this.pending.has(key)) return ERR.circ;
     if (this.depth >= MAX_DEPTH) throw new Deep(sheet, r, c);
