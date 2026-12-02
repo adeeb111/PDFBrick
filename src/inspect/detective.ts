@@ -42,7 +42,11 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   const ctx = doc.context, out: Section[] = [];
 
   // ---- overview
-  const version = /%PDF-(\d\.\d)/.exec(raw.slice(0, 1024))?.[1] ?? '?';
+  // the catalog's /Version overrides the header when it is later (PDF 2.0, 7.2.2): an update to a newer version is
+  // written that way, as the header cannot be changed by an appended save
+  const header = /%PDF-(\d\.\d)/.exec(raw.slice(0, 1024))?.[1];
+  const catalogVersion = /^\/?(\d\.\d)$/.exec(doc.catalog.get(PDFName.of('Version'))?.toString() ?? '')?.[1];
+  const version = [header, catalogVersion].filter((v): v is string => !!v).sort((a, b) => Number(b) - Number(a))[0] ?? '?';
   const created = doc.getCreationDate(), modified = doc.getModificationDate();
   const ov: Finding[] = [
     { level: 'ok', title: `${doc.getPageCount()} page${doc.getPageCount() === 1 ? "" : "s"} · ${kb(bytes.length)} · PDF ${version}`, detail: [doc.getTitle() && `Title: ${doc.getTitle()}`, doc.getAuthor() && `Author: ${doc.getAuthor()}`].filter(Boolean).join(' · ') || 'No title or author recorded.' },
@@ -62,7 +66,10 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
 
   // ---- revisions (incremental saves)
   // a save ends with startxref, its offset and %%EOF: counted together, so %%EOF inside a stream is not a save
-  const eofs = Math.max(1, [...raw.matchAll(/startxref\s+\d+\s+%%EOF/g)].length);
+  // a linearized ("fast web view") file has one more: its first-page section ends like a save but is part of the
+  // first one
+  const linearized = /\/Linearized\s/.test(raw.slice(0, 4096));
+  const eofs = Math.max(1, [...raw.matchAll(/startxref\s+\d+\s+%%EOF/g)].length - (linearized ? 1 : 0));
   const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? `Changed ${eofs - 1} time${eofs - 1 === 1 ? '' : 's'} after it was first saved` : 'Saved once', detail: eofs > 1 ? 'Each save added changes after the original. Earlier versions are still inside the file and can be recovered.' : 'No later changes were appended to the file.' }];
   // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
   const { checkSignatures } = await import('../secure/sign-pdf');

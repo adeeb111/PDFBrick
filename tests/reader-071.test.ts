@@ -87,6 +87,51 @@ describe('folder search readers (PT-261 to PT-266, PT-370)', () => {
   });
 });
 
+describe('PDF Detective and accessibility check (PT-253 to PT-256)', () => {
+  const noRenderer = { withDoc: async () => { throw new Error('no renderer in this test'); } } as never;
+  const finding = (sections: { id: string; findings: { title: string }[] }[], id: string) => sections.find(s => s.id === id)!.findings.map(f => f.title);
+  it('a linearized file saved once is not reported as changed', async () => {
+    const { investigate } = await import('../src/inspect/detective');
+    // a linearization dictionary first, the first-page section ending "startxref 0 %%EOF" as linearized files do,
+    // then the main cross-reference at the end
+    const pdf = ['%PDF-1.7', '1 0 obj\n<< /Linearized 1 /L 900 /H [ 0 0 ] /O 4 /E 0 /N 1 /T 0 >>\nendobj',
+      'xref\n1 1\n0000000009 00000 n \ntrailer\n<< /Size 6 /Root 2 0 R /Prev 700 >>\nstartxref\n0\n%%EOF',
+      '2 0 obj\n<< /Type /Catalog /Pages 3 0 R >>\nendobj', '3 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj',
+      '4 0 obj\n<< /Type /Page /Parent 3 0 R /MediaBox [0 0 200 200] /Contents 5 0 R >>\nendobj',
+      '5 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj',
+      'xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 6 /Root 2 0 R >>\nstartxref\n700\n%%EOF\n'].join('\n');
+    const s = await investigate(new TextEncoder().encode(pdf), noRenderer);
+    expect(finding(s, 'revisions')[0]).toBe('Saved once');
+  }, 60_000);
+  it('the catalog version counts when it is later than the header', async () => {
+    const { investigate } = await import('../src/inspect/detective');
+    const { PDFDocument, PDFName } = await import('pdf-lib');
+    const d = await PDFDocument.create(); d.addPage([200, 200]);
+    d.catalog.set(PDFName.of('Version'), PDFName.of('2.0'));
+    expect(finding(await investigate(await d.save(), noRenderer), 'overview')[0]).toMatch(/PDF 2\.0$/);
+  });
+  it('inline pictures are counted with their size, filter and place', async () => {
+    const { scanPage } = await import('../src/core/content');
+    const { PDFDocument, PDFName } = await import('pdf-lib');
+    const d = await PDFDocument.create(); const p = d.addPage([612, 792]);
+    const px = 'x'.repeat(16 * 16);
+    p.node.set(PDFName.of('Contents'), d.context.register(d.context.stream(`q 200 0 0 200 100 192 cm BI /W 16 /H 16 /CS /G /BPC 8 /F /Fl ID ${px} EI Q`)));
+    const im = scanPage(d, p).images;
+    expect(im).toHaveLength(1);
+    expect(im[0]).toMatchObject({ ref: null, pxW: 16, pxH: 16, filter: 'FlateDecode', x: 100, y: 400, w: 200, h: 200 });
+  });
+  it('fonts used in form XObjects are checked', async () => {
+    const { accessibility } = await import('../src/inspect/a11y');
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const src = await PDFDocument.create(), f = await src.embedFont(StandardFonts.Helvetica);
+    src.addPage([300, 300]).drawText('Words in a form XObject', { x: 20, y: 200, size: 12, font: f });
+    const d = await PDFDocument.create(), [emb] = await d.embedPdf(await src.save(), [0]);
+    d.addPage([300, 300]).drawPage(emb, { x: 0, y: 0 });
+    const fonts = (await accessibility(await d.save(), [20])).find(x => x.check === 'Fonts')!;
+    expect(fonts.level).toBe('warn');
+  });
+});
+
 describe('study cards (PT-259)', () => {
   it('fill the gap hides whole words only', async () => {
     const { hideWords } = await import('../src/reader/study');
