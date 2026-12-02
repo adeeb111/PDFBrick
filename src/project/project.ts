@@ -18,6 +18,8 @@ export interface Project {
   storyFrom?: number;
   /** When it was made or opened, and whether a workbook was kept in it since the last save. */
   openedAt?: number; dirty?: boolean;
+  /** Counts the workbook changes, so a save marks saved only what it packed (not a change made while it packed). */
+  gen?: number;
   /** Documents that were already open when the project was opened from a file: they are not its own, so they are not
    *  saved with it and their live items are not filled from its workbooks. Anything opened afterwards joins it. */
   outside?: Set<string>;
@@ -102,7 +104,7 @@ export async function keepWorkbook(wb: Workbook) {
   const p = ensureProject(wb.name);
   const at = p.books.findIndex(b => b.id === wb.id);
   if (at >= 0) p.books[at] = wb; else p.books.push(wb);
-  p.dirty = true;
+  p.dirty = true; p.gen = (p.gen ?? 0) + 1;
   applyShifts(wb.id);
   changed();
   // the documents are not changed behind your back: what would change is counted, and the banner asks. The banner
@@ -248,7 +250,7 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
 }
 
 /** The project packed as a .brick (zip), checked as it will be opened; null when there is nothing to save. */
-async function buildBrick(): Promise<{ p: Project; name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
+async function buildBrick(): Promise<{ p: Project; gen: number; name: string; zipped: Uint8Array; docs: number; books: number; story: boolean; files: Record<string, Uint8Array>; order: string[] } | null> {
   const docs = projectDocs();
   const S = await import('../story/model');
   // the story as it is on screen now (an edit made a moment ago included)
@@ -256,11 +258,13 @@ async function buildBrick(): Promise<{ p: Project; name: string; zipped: Uint8Ar
   const hasStory = !!now && !S.isBlankStory(now) && !(project?.storyFrom !== undefined && S.storyChangedAt < project.storyFrom);
   if (!docs.length && !project?.books.length && !hasStory) { toast('Open or make something first; a project holds your open files, workbooks and story.'); return null; }
   const p = ensureProject(project?.name ?? docs[0]?.name ?? 'Project');
+  const gen = p.gen ?? 0;
   const { commitDrawings } = await import('../draw/commit');
   const files: Record<string, Uint8Array> = {};
   const manifest = { app: 'PDFBrick', kind: 'project', v: 1, name: p.name, saved: new Date().toISOString(), docs: [] as { file: string; name: string }[], books: [] as { id: string; name: string; file: string }[], story: '' };
   for (const [i, d] of docs.entries()) {
-    if (drawings.isDirty(d.id)) await commitDrawings(d.id, 'editable', true);
+    // a project that left out drawings would look saved while missing work, so it is not saved at all
+    if (drawings.isDirty(d.id) && !(await commitDrawings(d.id, 'editable', true))) { toast(`The project was not saved: the drawings in ${d.name} could not be put into it. Your open files are unchanged.`, 'bad'); return null; }
     const file = `docs/${i + 1}.pdf`; files[file] = controller.current(d.id).bytes; manifest.docs.push({ file, name: d.name });
   }
   for (const b of p.books) { const file = `books/${b.id}.json`; files[file] = strToU8(JSON.stringify(bookToJson(b.book))); manifest.books.push({ id: b.id, name: b.name, file }); }
@@ -275,14 +279,14 @@ async function buildBrick(): Promise<{ p: Project; name: string; zipped: Uint8Ar
   const pg = progress(`Packing ${p.name}.brick…`, false);
   const packed = await pack(files).finally(() => pg.done());
   if ('error' in packed) { toast(`The project was not saved: ${packed.error}. Your open files are unchanged.`, 'bad'); return null; }
-  return { p, name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
+  return { p, gen, name: p.name, zipped: packed.zipped, docs: manifest.docs.length, books: manifest.books.length, story: !!manifest.story, files, order: manifest.docs.map(d => d.file) };
 }
 
-function savedNote(b: { p: Project; docs: number; books: number; story: boolean }, what: string) {
+function savedNote(b: { p: Project; gen: number; docs: number; books: number; story: boolean }, what: string) {
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
   // project download is not the PDF itself being written, and a download can be cancelled. Only the project that was
   // saved is marked saved: if it was closed, or another opened, while it was being packed, nothing else is touched.
-  if (project === b.p) { b.p.savedAt = Date.now(); b.p.dirty = false; }
+  if (project === b.p) { b.p.savedAt = Date.now(); if ((b.p.gen ?? 0) === b.gen) b.p.dirty = false; }
   refresh('chrome', 'status');
   const docs = projectDocs(), unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
   toast(`${what}: ${b.docs} file${b.docs === 1 ? '' : 's'}, ${b.books} workbook${b.books === 1 ? '' : 's'}${b.story ? ' and the story' : ''}.${unsaved ? ` ${unsaved} open file${unsaved === 1 ? ' has' : 's have'} changes not saved to ${unsaved === 1 ? 'its' : 'their'} own PDF yet.` : ''}`);

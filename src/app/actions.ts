@@ -28,6 +28,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
   for (const given of list) {
     const f = await trueName(given);
     if (!f) continue;
+    // a file already open is shown, not opened a second time: two tabs on one file would each save over the other's work
+    const open = openAt((given as { path?: string }).path);
+    if (open) { state.activeDoc = open; state.atStart = false; toast(`${f.name} is already open.`); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     if (isOfficeName(f.name)) { await openOffice(f); continue; }
     if (/\.vsdx$/i.test(f.name)) {
@@ -134,6 +137,13 @@ export async function closeDoc(id: string, force = false) {
 
 /** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
 const savedAt = new Map<string, string>();
+/** The open document saved to this path, if any (Windows paths: case does not matter). */
+function openAt(path?: string) {
+  if (!path) return null;
+  const want = path.replace(/\//g, '\\').toLowerCase();
+  for (const [id, p] of savedAt) if (p.replace(/\//g, '\\').toLowerCase() === want && controller.list().some(d => d.id === id)) return id;
+  return null;
+}
 /** Where an open PDF lives on disk (the desktop app), for the reading library. */
 export const pathOf = (id: string) => savedAt.get(id);
 
@@ -166,6 +176,9 @@ function desktopWriter(docId: string, ask: boolean): AtomicWriter {
       const chosen = await saveAsPath(name, copy);
       if (!chosen) throw new SaveCancelled();
       // the file is written; the tab may have been closed while the dialog was open
+      // another tab that was saved to the same file no longer saves there without asking (it would overwrite this)
+      const other = openAt(chosen);
+      if (other && other !== docId) savedAt.delete(other);
       if (controller.list().some(d => d.id === docId)) { savedAt.set(docId, chosen); controller.get(docId).name = baseName(chosen); }
       rememberRecent([{ name: baseName(chosen), bytes: new Uint8Array(), path: chosen }]);
     },
@@ -181,7 +194,8 @@ export async function saveActive(as = false) {
   const writer = isTauri() ? desktopWriter(id, as) : downloadWriter;
   try {
     await controller.save(id, writer);
-    await recovery.remove(rkey(id));
+    // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy
+    if (!controller.isDirty(id) && !drawings.isDirty(id)) await recovery.remove(rkey(id)); else copySoon(id);
     const at = savedAt.get(id);
     toast(at ? `Saved to ${at}.` : 'Saved.');
     refresh('chrome', 'status');
@@ -300,20 +314,35 @@ export async function runTool(id: string, op?: Operation) {
   }
 }
 
+/** Schedules a crash copy of a document (set up by wireController). */
+let copySoon: (docId: string) => void = () => {};
+
 /** Keeps the renderer and UI in step with the controller, and stores unsaved work. */
 export function wireController() {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const firstChange = new Map<string, number>();
   const warned = new Set<string>();
+  const unsaved = (docId: string) => controller.isDirty(docId) || drawings.isDirty(docId);
   const snapshot = (docId: string) => {
     timers.delete(docId); firstChange.delete(docId);
-    if (!controller.list().some(d => d.id === docId) || !controller.isDirty(docId)) return;
+    if (!controller.list().some(d => d.id === docId) || !unsaved(docId)) return;
     const d = controller.get(docId);
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes }).then(ok => {
+    // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too
+    const drawn = drawings.isDirty(docId) ? JSON.stringify([...drawings.allPages(docId)]) : undefined;
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn }).then(async ok => {
+      // saved or closed while the copy was being written: it is not needed
+      if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) await recovery.remove(rkey(docId));
       if (ok || warned.has(docId)) return;
       warned.add(docId);
       toast(`${d.name} is too large to keep a crash copy of, so save it now and then.`, 'bad');
     });
+  };
+  // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too
+  copySoon = (docId: string) => {
+    const now = Date.now(), first = firstChange.get(docId) ?? now;
+    firstChange.set(docId, first);
+    clearTimeout(timers.get(docId));
+    timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(3000, first + 20000 - now))));
   };
   const searchTimers = new Map<string, number>();
   controller.on(e => {
@@ -322,28 +351,33 @@ export function wireController() {
       // Hits point into the old revision; search again so boxes match the new pages.
       // only the changed document is searched again, a moment after the last change (not on every step of a burst)
       if (state.search.open && state.search.query) { clearTimeout(searchTimers.get(e.docId)); searchTimers.set(e.docId, window.setTimeout(() => { if (controller.list().some(x => x.id === e.docId)) void runSearch(e.docId); }, 300)); }
-      // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too
-      const now = Date.now(), first = firstChange.get(e.docId) ?? now;
-      firstChange.set(e.docId, first);
-      clearTimeout(timers.get(e.docId));
-      timers.set(e.docId, setTimeout(() => snapshot(e.docId), Math.max(0, Math.min(3000, first + 20000 - now))));
+      copySoon(e.docId);
     }
     if (e.type === 'saved') refresh('chrome', 'status');
+  });
+  // drawing changes are kept in the drawing store, not the PDF, so they are watched too
+  const drawnAt = new Map<string, number>();
+  drawings.on(() => {
+    for (const d of controller.list()) {
+      const v = drawings.version(d.id);
+      if (drawnAt.get(d.id) === v) continue;
+      drawnAt.set(d.id, v);
+      if (drawings.isDirty(d.id)) copySoon(d.id);
+    }
   });
 }
 
 export async function checkRecovery() {
   // only the list of copies is read at start (not every copy's bytes)
   const all = await recovery.list();
-  // copies older than two weeks are dropped, and of several copies of one file only the newest is offered
-  const old = Date.now() - 14 * 864e5, newest = new Map<string, RecoveryMeta>();
+  // copies older than two weeks are dropped. Every other copy is offered, even two with the same name: they can be
+  // different files (two report.pdf from different folders), and each copy belongs to one open document
+  const old = Date.now() - 14 * 864e5, entries: RecoveryMeta[] = [];
   for (const e of all) {
-    if (e.at < old) { await recovery.remove(e.key); continue; }
-    const have = newest.get(e.name);
-    if (!have || e.at > have.at) { if (have) await recovery.remove(have.key); newest.set(e.name, e); }
-    else await recovery.remove(e.key);
+    if (e.at < old) await recovery.remove(e.key);
+    else entries.push(e);
   }
-  const entries = [...newest.values()];
+  entries.sort((a, b) => a.at - b.at);
   state.recoveryOffer = entries.map(e => ({ key: e.key, name: e.name, at: e.at }));
   if (entries.length) refresh('chrome');
 }
@@ -361,8 +395,13 @@ export async function restoreRecovered() {
     try { await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }
     if (controller.list().length > before) {
       const d = controller.list().at(-1);
-      if (d) d.savedRevisionId = null;
-      await recovery.remove(e.key);
+      if (d) {
+        d.savedRevisionId = null;
+        if (e.drawings) { try { drawings.load(d.id, new Map(JSON.parse(e.drawings))); drawings.markUnsaved(d.id); } catch { /* the PDF itself is still restored */ } }
+        // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
+        // it moves to the restored document's own key
+        if (await recovery.put({ ...e, key: rkey(d.id) })) await recovery.remove(e.key);
+      }
     } else kept++;
   }
   if (kept) toast(`${kept} recovered ${kept === 1 ? 'copy' : 'copies'} could not be opened and ${kept === 1 ? 'is' : 'are'} kept for next time.`, 'bad');

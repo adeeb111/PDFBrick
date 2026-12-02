@@ -34,12 +34,13 @@ function watchUndo() {
 }
 
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {
-  const all = new Map(drawings.allPages(docId));
+  // what is put in is this version; a change made while it is laid out stays unsaved
+  const version = drawings.version(docId), all = new Map(drawings.allPages(docId));
   const flow = flowFrame(all.get(0));
   if (flow) {
     // a Word-style document: lay the body out over as many pages as it needs
     const [w, h] = flowSize(flow.flow);
-    try { await controller.apply(docId, await documentOp(all, mode, { w, h })); drawings.markSaved(docId); if (!quiet) toast('Pages laid out. Save the file to keep it.'); return true; }
+    try { await controller.apply(docId, await documentOp(all, mode, { w, h })); drawings.markSaved(docId, version); if (!quiet) toast('Pages laid out. Save the file to keep it.'); return true; }
     catch (e) { toast(`The document could not be laid out: ${(e as Error).message}`, 'bad'); return false; }
   }
   if (mode === 'flatten' && !asked && !await ask('Flatten the drawings and text boxes into the pages? They can no longer be edited afterwards (Undo still works until you close the file).')) return false;
@@ -50,7 +51,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId) });
       // only the flattens undo can still reach are kept (the controller keeps at most about 30 versions)
       for (const m of [beforeFlatten, flattened] as Map<number, unknown>[]) while (m.size > 40) m.delete(m.keys().next().value as number); flattened.set(controller.current(docId).id, docId); drawings.load(docId, new Map()); }
-    else { watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId); }
+    else { watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId, version); }
     if (!quiet) toast(mode === 'flatten' ? 'Flattened into the pages. Save the file to keep it.' : 'Put into the PDF. Save the file to keep it.');
     return true;
   } catch (e) { toast(`It was not put into the PDF: ${(e as Error).message}`, 'bad'); return false; }
