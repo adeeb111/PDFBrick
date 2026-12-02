@@ -33,10 +33,12 @@ const BOOK = ICO('<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c
 /** The reading view's bar (app/reader.ts): shown instead of the toolbar, the ribbon and the Next strip. Zoom, fit,
  *  layout and tint live in one View menu, so the bar stays short. */
 const CARET = '<svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+/** The reading bar's find box searches every open file while its All open files button is on (WEBSPACES-3, round 2). */
+let findAll = false;
 const READBAR = () => `<div class="readbar" role="toolbar" aria-label="${t('Reading')}">
   <button class="rbtn press" data-r="side" aria-haspopup="menu" title="${t('Pages, contents or nothing at the side')}">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>')}<span class="rside">${t('Pages')}</span>${CARET}</button>
   <label class="readpage">${t('Page')} <input data-r="page" inputmode="numeric" aria-label="${t('Page number')}" size="3"> <span class="rcount"></span></label>
-  <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="${t('Find in this file')}" aria-label="${t('Find in this file')}" spellcheck="false"></label>
+  <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="${findAll ? t('Find in all open files') : t('Find in this file')}" aria-label="${findAll ? t('Find in all open files') : t('Find in this file')}" spellcheck="false"><button type="button" class="rall press" aria-pressed="${findAll}" aria-label="${t('All open files')}" title="${t('All open files')}">${ICO('<rect x="8" y="3" width="12" height="15" rx="1.5"/><path d="M5 7v12.5A1.5 1.5 0 0 0 6.5 21H16"/>')}</button></label>
   <div class="spacer"></div>
   <span class="rzoom" role="group" aria-label="${t('Zoom')}"><button class="rbtn press" data-r="zout" aria-label="${t('Zoom out')}" title="${t('Zoom out ({key})', { key: 'Ctrl+−' })}">${ICO('<path d="M5 12h14"/>')}</button><button class="rbtn press rz" data-r="zfit" title="${t('Fit the page to the window')}">100%</button><button class="rbtn press" data-r="zin" aria-label="${t('Zoom in')}" title="${t('Zoom in ({key})', { key: 'Ctrl++' })}">${ICO('<path d="M12 5v14M5 12h14"/>')}</button></span>
   <button class="rbtn press" data-r="hand" aria-pressed="false" aria-label="${t('Hand tool')}" title="${t('Hand tool: drag the pages to move around (hold Space for a moment)')}">${ICO('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.6 15.4a1.5 1.5 0 0 1 2.2-2L8 14.6"/>')}</button>
@@ -440,7 +442,8 @@ function renderPanel() {
   drawHighlights();
 }
 
-function saveAsMenu(anchor: HTMLElement) {
+/** Save as: the formats to choose from (also the Write suggestion "Save as Word or PDF", OFFICE-3). */
+export function saveAsMenu(anchor: HTMLElement) {
   document.querySelector('.newmenu')?.remove();
   const m = document.createElement('div');
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
@@ -545,7 +548,7 @@ function wireReadbar() {
   page.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || !state.activeDoc) return;
     const n = controller.current(state.activeDoc).pageCount, v = /^\s*\d+\s*$/.test(page.value) ? Number(page.value) : NaN; /* whole numbers only: 1.5 and 1e2 are refused (WEBSPACES-7) */
-    if (v >= 1 && v <= n) { scrollToPage(v - 1); page.blur(); } else { page.select(); toast(t('This file has pages 1 to {n}.', { n })); }
+    if (v >= 1 && v <= n) { scrollToPage(v - 1); page.blur(); } else { page.value = String(state.currentPage + 1); page.select(); toast(t('This file has pages 1 to {n}.', { n })); } /* the page on screen again, selected for the next try (PDFCORE-2) */
   });
   /* a number that was not a page goes when the box is left: it shows the page on screen again (round 1, WEBSPACES-8) */
   page.addEventListener('blur', () => { if (state.activeDoc) page.value = String(state.currentPage + 1); });
@@ -555,9 +558,20 @@ function wireReadbar() {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const s = state.search;
-    if (find.value === s.query && s.hits.length && s.scope === state.activeDoc) gotoHit((s.active + (e.shiftKey ? s.hits.length - 1 : 1)) % s.hits.length);
-    // Find in this file searches this file only; the box at the top searches every open file (PB-R1-005)
-    else { s.query = find.value; s.scope = state.activeDoc; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
+    const scope = findAll ? null : state.activeDoc;
+    if (find.value === s.query && s.hits.length && s.scope === scope) gotoHit((s.active + (e.shiftKey ? s.hits.length - 1 : 1)) % s.hits.length);
+    // Find in this file searches this file only; the box at the top searches every open file (PB-R1-005), and so does
+    // this one with its All open files button on
+    else { s.query = find.value; s.scope = scope; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
+  });
+  const all = bar.querySelector<HTMLButtonElement>('.rall')!;
+  all.addEventListener('click', e => {
+    e.preventDefault();
+    findAll = !findAll; all.setAttribute('aria-pressed', String(findAll));
+    const say = findAll ? t('Find in all open files') : t('Find in this file');
+    find.placeholder = say; find.setAttribute('aria-label', say); find.focus();
+    /* a search shown now is run again over the new choice */
+    if (find.value.trim()) { state.search.query = find.value; state.search.scope = findAll ? null : state.activeDoc; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
   });
   if (!keysHooked) { keysHooked = true; addEventListener('keydown', pageKeys); addEventListener('keydown', spaceHand); addEventListener('keyup', spaceHand); }
   const viewer = $('.viewer', root)!;

@@ -1,4 +1,7 @@
 {
+  "All open files": "সব খোলা ফাইল",
+  "Don't save": "সংরক্ষণ করবেন না",
+  "Find in all open files": "সব খোলা ফাইলে খুঁজুন",
   "First {n} matches shown": "প্রথম {n}টি মিল দেখানো হলো",
   "Full layout opens without {names}. Save first to keep your changes.": "পূর্ণ লেআউট {names} ছাড়াই খোলে। আপনার পরিবর্তন রাখতে আগে সংরক্ষণ করুন।",
   "Go to page": "পৃষ্ঠায় যান",
@@ -8,6 +11,10 @@
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "PDFBrick শুধু আপনার বেছে নেওয়া ফাইল খোলে। খুলুন দিয়ে খুলুন, বা ফাইলটি উইন্ডোতে টেনে আনুন।",
   "Phone layout": "ফোন লেআউট",
   "Phone layout opens without {names}. Save first to keep your changes.": "ফোন লেআউট {names} ছাড়াই খুলবে। পরিবর্তন রাখতে আগে সেভ করুন।",
+  "Rotated {n} page.|Rotated {n} pages.": {
+    "one": "{n}টি পৃষ্ঠা ঘোরানো হয়েছে।",
+    "other": "{n}টি পৃষ্ঠা ঘোরানো হয়েছে।"
+  },
   "Save to keep it.": "রাখতে সংরক্ষণ করুন।",
   "Searching {name}…": "{name}-এ খোঁজা হচ্ছে…",
   "Show more": "আরও দেখুন",
@@ -23,6 +30,7 @@
   "it has a part this cannot check for outside links, so it was not converted": "এতে এমন একটি অংশ আছে যার বাইরের লিঙ্ক যাচাই করা যায় না, তাই এটি রূপান্তর করা হয়নি",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "{name} খোলা যায়নি: এর নাম .pdf দিয়ে শেষ হলেও এটি PDF নয়।",
   "{name} could not be opened: the file is empty (0 bytes).": "{name} খোলা যায়নি: ফাইলটি খালি (0 বাইট)।",
+  "{name} has unsaved changes. Save before closing?": "{name}-এ অসংরক্ষিত পরিবর্তন আছে। বন্ধ করার আগে সংরক্ষণ করবেন?",
   "{name} is protected (a password, or locked against changes), so nothing was merged. Open it in PDFBrick, save a copy with Save as, and merge that copy.": "{name} সুরক্ষিত (পাসওয়ার্ড বা পরিবর্তনের বিরুদ্ধে লক করা), তাই কিছুই একত্র করা হয়নি। এটি PDFBrick-এ খুলুন, এই নামে সংরক্ষণ করে একটি কপি রাখুন, তারপর সেই কপি একত্র করুন।",
   "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "{name}-এ {m}টি পৃষ্ঠা থাকার কথা, কিন্তু {n}টি পড়া গেছে। সংরক্ষণ করার সময় কোথায় রাখবেন তা জিজ্ঞেস করা হবে; মূল ফাইলটি অপরিবর্তিত থাকে।",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
@@ -4523,7 +4531,6 @@
   "{name} has no place saved in it.": "{name}-এ কোনো জায়গা সংরক্ষিত নেই।",
   "{name} has no rows under its column names.": "{name}-এ কলামের নামের নিচে কোনো সারি নেই।",
   "{name} has unsaved changes. Close PDFBrick anyway?": "{name}-এ সংরক্ষণ না করা পরিবর্তন আছে। তবুও PDFBrick বন্ধ করবেন?",
-  "{name} has unsaved changes. Close it anyway?": "{name}-এ অসংরক্ষিত পরিবর্তন আছে। তবুও বন্ধ করবেন?",
   "{name} has {things}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.": "{name}-এ {things} আছে, যা PDFBrick রাখে না। সেগুলো আপনার মূল ফাইলে থেকে যায়; এখানে সংরক্ষিত কপিতে সেগুলো থাকবে না।",
   "{name} is already open.": "{name} আগে থেকেই খোলা।",
   "{name} is already open.\n\nOK opens a second copy of its files. Cancel keeps the project as it is.": "{name} আগে থেকেই খোলা।\n\nOK এর ফাইলগুলোর দ্বিতীয় একটি কপি খোলে। Cancel প্রজেক্টটি যেমন আছে তেমন রাখে।",
@@ -4880,6 +4887,10 @@
   "{n} file has unsaved changes. Close PDFBrick anyway?|{n} files have unsaved changes. Close PDFBrick anyway?": {
     "one": "{n}টি ফাইলে সংরক্ষণ না করা পরিবর্তন আছে। তবুও PDFBrick বন্ধ করবেন?",
     "other": "{n}টি ফাইলে সংরক্ষণ না করা পরিবর্তন আছে। তবুও PDFBrick বন্ধ করবেন?"
+  },
+  "{n} file has unsaved changes. Save before closing?|{n} files have unsaved changes. Save before closing?": {
+    "one": "{n}টি ফাইলে সংরক্ষণ না করা পরিবর্তন আছে। বন্ধ করার আগে সংরক্ষণ করবেন?",
+    "other": "{n}টি ফাইলে সংরক্ষণ না করা পরিবর্তন আছে। বন্ধ করার আগে সংরক্ষণ করবেন?"
   },
   "{n} file is ready.|{n} files are ready.": {
     "one": "{n}টি ফাইল প্রস্তুত।",

@@ -21,8 +21,9 @@ export async function runSearch(only?: string) {
   const my = ++runId;
   const kept = only ? s.hits.filter(h => h.docId !== only) : [];
   s.open = true; s.error = ''; s.hits = []; s.active = -1;
-  if (!s.query.trim()) { s.running = false; refresh('search'); return; }
-  s.running = true; refresh('search');
+  /* the status bar too: the last search's "1 of 31 hits" goes while this one runs (PDFCORE-3) */
+  if (!s.query.trim()) { s.running = false; refresh('search', 'status'); return; }
+  s.running = true; refresh('search', 'status');
   const hits: SearchHit[] = [...kept];
   try {
     let re: RegExp | null = null;

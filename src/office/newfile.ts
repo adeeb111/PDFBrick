@@ -3,7 +3,7 @@
 import { routeOf } from '../formats/registry';
 import { row } from '../ui/rows';
 import { PDFDocument } from 'pdf-lib';
-import { state, controller, refresh } from '../app/state';
+import { state, controller, refresh, shownNames } from '../app/state';
 import { toast, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
@@ -14,7 +14,7 @@ import { t, tn } from '../i18n/i18n';
 
 export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
-async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw') {
+async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw', shown?: string) {
   const { openFiles } = await import('../app/actions');
   // the pages are laid out before the file opens, so the reading view (another file opened with it, a tab clicked)
   // shows the document rather than an empty page, and an untouched file closes without asking (WEBSPACES-1, -3)
@@ -23,6 +23,7 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
   await openFiles([{ name, bytes }]);
   const d = controller.list().at(-1);
   if (!d) return;
+  if (shown) shownNames.set(d.id, shown);
   drawings.load(d.id, pages);
   if (built) drawings.markSaved(d.id);
   else { d.savedRevisionId = null; for (const i of pages.keys()) drawings.change(d.id, i, () => {}); /* marks them unsaved, so Save writes them */ }
@@ -65,18 +66,18 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
   await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false) {
+export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string) {
   const b = blankDocument(paper, html, landscape);
   if (numbers) b.page.frames[0].flow!.numbers = true;
   if (margin) { const f = b.page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
-  await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit');
+  await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
 }
 
-export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 }, name = 'Presentation.pdf') {
+export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 }, name = 'Presentation.pdf', shown?: string) {
   const doc = await PDFDocument.create();
   const list = slides?.length ? slides : [titleSlide(size)];
   list.forEach(() => doc.addPage([size.w, size.h]));
-  await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), slides ? 'edit' : 'edit');
+  await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), 'edit', shown);
   if (document.body.classList.contains('mobile')) toast(slides ? t('Presentation opened. Tap a text box to edit it.') : t('New presentation. ⋯ ▸ New slide adds the next one.'));
   else toast(slides ? t('Presentation opened. Edit text here, shapes in Draw; Present is in Draw.') : t('New presentation. Add slides with Blank page in Draw; Present shows it full screen.'));
 }
@@ -104,16 +105,19 @@ async function inWorker<K extends ReaderId>(id: K, f: { name: string; bytes: Uin
 }
 
 /** Opens .docx / .pptx / .xlsx / .csv files in the matching PDFBrick editor. */
-export async function openOffice(f: { name: string; bytes: Uint8Array }) {
+export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: string }) {
   const base = f.name.replace(/\.[^.]+$/, '');
+  /* the name the person picked: a .docm read as a Word file by its contents is still "x.docm" in every message and on
+     its tab (SAFETY-5, OFFICE-3); f.name (as its format) only chooses the reader */
+  const shown = f.shown ?? f.name;
   const { officeLosses, lossNote, rememberLosses } = await import('./losses');
   // a .docx that is really something else is said so, before any reader is tried
-  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: f.name, why: (e as Error).message }), 'bad'); return; }
+  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return; }
   // an empty file is said to be empty, as every other kind is, rather than opening as a blank sheet or document
-  if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(t('{name} could not be opened: the file is empty.', { name: f.name }), 'bad'); return; }
+  if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(t('{name} could not be opened: the file is empty.', { name: shown }), 'bad'); return; }
   const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
   const P = await import('../formats/passport');
-  const rep = P.newPassport(f, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
+  const rep = P.newPassport({ ...f, name: shown }, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
   rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? t('A Write document') : /\.pptx$/i.test(f.name) ? t('Slides') : t('Sheets');
   if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? t('parts PDFBrick could not check') : t('{what} (kept in the original file only)', { what: x }))));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
@@ -126,16 +130,16 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers); keep();
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown); keep();
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
-      await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`);
+      await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`, undefined, false, false, shown);
     } else if (/\.json$/i.test(f.name)) {
       const { jsonSheet } = await import('./json-table');
       // straight into a sheet (not through CSV): a long ID stays exact and text starting = stays text
       const j = await inWorker('json', f);
       (await import('./sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [jsonSheet(j.rows, base)] });
-      if (j.notes.length) { rep.left.push(...j.notes); toast(t('{name} opened, but check it: {notes}', { name: f.name, notes: j.notes.join(' ') }), 'bad'); }
+      if (j.notes.length) { rep.left.push(...j.notes); toast(t('{name} opened, but check it: {notes}', { name: shown, notes: j.notes.join(' ') }), 'bad'); }
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides, picturesToPng } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
@@ -145,8 +149,8 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       if (lostPics) rep.left.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)', '{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)'));
       if (p.hidden) rep.left.push(tn(p.hidden, '{n} hidden slide (shown here as ordinary slides)', '{n} hidden slides (shown here as ordinary slides)'));
       if (p.turned) rep.left.push(tn(p.turned, '{n} turned text box (shown upright)', '{n} turned text boxes (shown upright)'));
-      if (p.missing) { rep.left.push(tn(p.missing, '{n} slide listed in the file but missing from it', '{n} slides listed in the file but missing from it')); toast(tn(p.missing, '{name}: {n} slide is missing from the file (it may be damaged); the rest opened.', '{name}: {n} slides are missing from the file (it may be damaged); the rest opened.', { name: f.name }), 'bad'); }
-      await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
+      if (p.missing) { rep.left.push(tn(p.missing, '{n} slide listed in the file but missing from it', '{n} slides listed in the file but missing from it')); toast(tn(p.missing, '{name}: {n} slide is missing from the file (it may be damaged); the rest opened.', '{name}: {n} slides are missing from the file (it may be damaged); the rest opened.', { name: shown }), 'bad'); }
+      await newPresentation(p.slides, p.size, `${base}.pdf`, shown); keep();
     } else {
       (await import('./losses')).rememberSheetLosses(f.bytes, lost);
       // a CSV or TSV is read in the reader worker: a big one shows its progress and can be stopped
@@ -154,10 +158,10 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       if (!(await import('./sheet')).openSheet(f, undefined, { table })) rep.failed = t('it could not be read');
     }
     // what the file had that is not kept is said once it has opened, never for a file that failed
-    if (lost.length && !rep.failed) setTimeout(() => toast(lossNote(f.name, lost), 'bad'), 400);
+    if (lost.length && !rep.failed) setTimeout(() => toast(lossNote(shown, lost), 'bad'), 400);
   } catch (e) {
-    if (e instanceof (await import('../app/progress')).Cancelled) { rep.failed = t('stopped before it was read'); toast(t('Stopped reading {name}.', { name: f.name })); }
-    else { rep.failed = (await import('../formats/open')).friendly(e); toast(t('{name} could not be opened: {why}.', { name: f.name, why: rep.failed }), 'bad'); }
+    if (e instanceof (await import('../app/progress')).Cancelled) { rep.failed = t('stopped before it was read'); toast(t('Stopped reading {name}.', { name: shown })); }
+    else { rep.failed = (await import('../formats/open')).friendly(e); toast(t('{name} could not be opened: {why}.', { name: shown, why: rep.failed }), 'bad'); }
   }
   // kept once the outcome is known, so the "opened as" note never shows for a file that failed
   P.keepPassport(rep);

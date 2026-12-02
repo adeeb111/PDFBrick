@@ -1,6 +1,7 @@
 import { rotate } from '../../core/ops';
 import type { ToolContext } from '../types';
 import { requireDoc, targetPages, pageList } from './_shared';
+import { tn } from '../../i18n/i18n';
 
 const LAST = 'pdfbrick.rotate';
 
@@ -16,5 +17,8 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   try { localStorage.setItem(LAST, String(v.deg)); } catch { /* not kept */ }
   const { parsePages } = await import('../../app/form');
-  await ctx.controller.apply(id, rotate(parsePages(String(v.pages ?? ''), total), Number(v.deg) as 90 | 180 | 270));
+  const pages = parsePages(String(v.pages ?? ''), total);
+  await ctx.controller.apply(id, rotate(pages, Number(v.deg) as 90 | 180 | 270));
+  /* said, as Remove pages does (PDFCORE-4) */
+  ctx.toast(tn(pages.length, 'Rotated {n} page.', 'Rotated {n} pages.'));
 }
