@@ -9,12 +9,16 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   // a web page is made self-contained first, so Office fetches nothing while converting it (no web, no local network,
   // no files on this PC named in the page)
   if (/\.html?$/i.test(name)) bytes = offlineHtml(bytes);
+  /* the clean-up follows what the file is, not its name: a .docx renamed .doc, or an .odt renamed, is still cleaned,
+     and RTF loses its template and linked fields (round 3, SAFETY-1) */
+  const zip = bytes[0] === 0x50 && bytes[1] === 0x4b, odf = zip && new TextDecoder('latin1').decode(bytes.subarray(0, 200)).includes('opendocument');
+  if (/^\{\\rtf/.test(new TextDecoder('latin1').decode(bytes.subarray(0, 8)))) bytes = offlineRtf(bytes);
   // the same for Word, PowerPoint and Excel files: a template, picture or linked file on another computer would be
   // fetched while converting (and Windows sends its sign-in to a network share)
-  if (/\.(docx|docm|pptx|ppsx|pptm|xlsx|xlsm)$/i.test(name)) bytes = await offlineOoxml(bytes);
+  if (zip && !odf) bytes = await offlineOoxml(bytes);
   // and for OpenDocument files (a linked picture, section, sheet or object, or a macro named by its address). The old
   // binary formats (.doc, .ppt, .pps, .xls) cannot be changed this way: Word and Excel are told not to update links
-  if (/\.(odt|odp|ods)$/i.test(name)) bytes = await offlineOdf(bytes);
+  if (odf) bytes = await offlineOdf(bytes);
   const { invoke } = await import('@tauri-apps/api/core');
   // the file goes as a raw body with its name in a header (a list of numbers was slow for a large file)
   try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', bytes, { headers: { 'x-name': encodeURIComponent(name) } })); }
@@ -61,12 +65,22 @@ export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
  * ./Object 1) and not a hyperlink in the text (text:a, draw:a) is changed. The mimetype entry stays first and
  * uncompressed. A file that is not a readable package is returned as it was.
  */
+/** RTF with nothing that reaches outside: the attached template group goes, and fields that pull in a picture, text or
+ *  object from elsewhere (INCLUDEPICTURE, INCLUDETEXT, LINK, DDE, DDEAUTO, IMPORT) are turned into plain, inert words. */
+export function offlineRtf(bytes: Uint8Array): Uint8Array {
+  const text = new TextDecoder('latin1').decode(bytes);
+  const out = text.replace(/\{\\\*\\template[^{}]*\}/g, '').replace(/\b(INCLUDEPICTURE|INCLUDETEXT|LINK|DDEAUTO|DDE|IMPORT)\b/gi, 'REMOVED');
+  if (out === text) return bytes;
+  return Uint8Array.from(out, c => c.charCodeAt(0) & 0xff);
+}
+
 /**
  * Every link attribute (an href under any prefix, and xml:base) in an XML part whose address is not `inside` the
  * package is changed to "removed-link"; text:a and draw:a hyperlinks stay. A single pass over the text, so a crafted
  * part cannot make it slow; a quoted value may hold ">" (allowed in XML), and each attribute is read whole, name then
  * value, so an href written inside another value is never mistaken for one (round 1 and 2, CODE-1/3/4).
  */
+const outside = (v: string) => /^\s*([a-z][a-z0-9+.-]*:\/\/|\\\\|file:|vnd\.sun\.star|ftp:|smb:)/i.test(v.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => String.fromCodePoint(n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : parseInt(n, 10))).replace(/[\u0000-\u001f\u007f]/g, ''));
 export function cleanLinks(xml: string, inside: (v: string) => boolean): string {
   let out = '', i = 0;
   const n = xml.length, space = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\r';
@@ -100,7 +114,9 @@ export function cleanLinks(xml: string, inside: (v: string) => boolean): string 
       if (q !== '"' && q !== "'") { out += xml.slice(ns, k); j = k; continue; }
       const close = xml.indexOf(q, k + 1), ve = close < 0 ? n : close;
       const value = xml.slice(k + 1, ve);
-      const link = /(^|:)href$/i.test(name) || /^xml:base$/i.test(name);
+      /* an href or xml:base anywhere, and any other attribute (form:image-data, office:dde-topic, …) whose value is an
+         outside address; namespace names (xmlns) are only names, never fetched (round 3, SAFETY-2) */
+      const link = /(^|:)href$/i.test(name) || /^xml:base$/i.test(name) || (!/^xmlns(:|$)/i.test(name) && outside(value));
       out += link && !keep && !inside(value) ? `${name}="removed-link"` : xml.slice(ns, Math.min(n, ve + 1));
       j = Math.min(n, ve + 1);
     }
@@ -117,7 +133,7 @@ export async function offlineOdf(bytes: Uint8Array): Promise<Uint8Array> {
   /* an address with a scheme (http:, file:, vnd.sun.star.script:), a path from the root or a share, or one that leaves
      the package (../); written with character references too, and with tabs or line ends inside, which address
      readers drop (round 2, CODE-3) */
-  const inside = (v: string) => !/^\s*([a-z][a-z0-9+.-]*:|[\\/]|\.\.)/i.test(v.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => { const c = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : parseInt(n, 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }).replace(/&amp;/gi, '&').replace(/[\u0000-\u001f\u007f]/g, ''));
+  const inside = (v: string) => !/^\s*([a-z][a-z0-9+.-]*:|[\\/]|\.\.)|(^|[\\/])\.\.([\\/]|$)/i.test(v.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => { const c = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : parseInt(n, 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }).replace(/&amp;/gi, '&').replace(/[\u0000-\u001f\u007f]/g, ''));
   let changed = false;
   for (const [path, data] of Object.entries(files)) {
     if (!/\.xml$/i.test(path)) continue;
@@ -145,7 +161,9 @@ export function offlineHtml(bytes: Uint8Array): Uint8Array {
   const doc = new DOMParser().parseFromString(text, 'text/html');
   doc.querySelectorAll('script, noscript, iframe, frame, frameset, object, embed, applet, link, base, form, portal, meta[http-equiv]').forEach(e => e.remove());
   const inside = (v: string) => /^\s*data:image\/(png|jpe?g|gif|webp|svg\+xml|bmp);/i.test(v) || /^\s*#/.test(v);
-  const css = (t: string) => t.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (m, _q, u: string) => (inside(u) ? m : 'none'));
+  /* url(), and image-set() or any other function given a quoted address (round 3, SAFETY-4) */
+  const css = (t: string) => t.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (m, _q, u: string) => (inside(u) ? m : 'none'))
+    .replace(/(['"])([^'"]*)\1/g, (m, _q, u: string) => (/^\s*([a-z][a-z0-9+.-]*:|\/\/|\\)/i.test(u) && !inside(u) ? '""' : m));
   for (const el of doc.querySelectorAll<HTMLElement>('*')) {
     for (const a of [...el.attributes]) {
       const n = a.name.toLowerCase(), v = a.value;

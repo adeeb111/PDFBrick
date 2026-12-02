@@ -297,7 +297,7 @@ add({
 <div class="doc">
 <h1>PDFBrick. The facts.</h1>
 <p class="dek">${esc(F.description)}</p>
-<ul class="meta"><li>Released version ${esc(F.released_version)} (${esc(F.release_status)})</li><li>Facts reviewed <time datetime="${F.reviewed}">${F.reviewed}</time></li><li>Licence ${esc(F.license)}</li></ul>
+<ul class="meta"><li>Version ${esc(F.released_version)} (${esc(F.release_status)})</li><li>Facts reviewed <time datetime="${F.reviewed}">${F.reviewed}</time></li><li>Licence ${esc(F.license)}</li></ul>
 <div class="cta"><a class="btn primary" href="/app/">Open PDFBrick Web</a><a class="btn plain" href="/get">Windows app</a></div>
 <h2>What it does</h2><ul>${F.features.map(x => `<li>${esc(x.text)} <a href="${esc(x.url)}">${esc(x.link ?? 'More')}</a></li>`).join('')}</ul>
 <h2>Requirements</h2><p>${esc(F.requirements)}</p><p>Languages: ${esc(F.languages.join(', '))}.</p>
@@ -311,7 +311,7 @@ files.set('site/llms.txt', `# PDFBrick
 
 > ${F.description}
 
-Publisher-provided reference links. Released version: ${F.released_version} (${F.release_status}). Reviewed: ${F.reviewed}.
+Publisher-provided reference links. Version: ${F.released_version} (${F.release_status}). Reviewed: ${F.reviewed}.
 
 - [Product facts](${SITE}product-facts.html)
 - [All tools](${SITE}tools/)
