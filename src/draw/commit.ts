@@ -7,14 +7,16 @@ import { drawings } from './store';
 import { saveDrawingsOp } from './pdf';
 import { layoutPages } from '../text/layout';
 import { flowFrame, documentOp, flowSize } from '../office/flow';
-import type { DPage } from './model';
+import { emptyPage, isEmpty, type DPage } from './model';
 import type { Revision } from '../core/controller';
 
 // Flattening removes the editable drawings. Undo goes back to the page before flattening, so the drawings are
 // kept here against that revision and come back with it (and leave again on Redo), with the unsaved mark they had.
 // That revision is kept in the undo history while it is listed here (rev.keep), or the drawings could never come back.
-const beforeFlatten = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean; rev: Revision }>();
+const beforeFlatten = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean; rev: Revision; late?: Map<number, DPage> }>();
 const flattened = new Map<number, string>(); /* revision id after flattening -> document */
+/** Drawn while a flatten ran (not in its pages), by the revision after it: they stay through Undo and Redo. */
+const lateDrawn = new Map<number, Map<number, DPage>>();
 // An editable commit: undoing it takes the drawings out of the PDF, so they count as not put in again
 const putIn = new Map<number, string>(), notIn = new Map<number, string>();
 let watching = false;
@@ -24,16 +26,47 @@ function watchUndo() {
   controller.on(e => {
     if (e.type === 'closed') {
       for (const [k, v] of beforeFlatten) if (v.docId === e.docId) { v.rev.keep = false; beforeFlatten.delete(k); }
-      for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === e.docId) m.delete(k);
+      for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === e.docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); }
       return;
     }
     if (e.type !== 'changed') return;
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
-    if (back?.docId === e.docId) { drawings.load(e.docId, new Map(back.pages), back.history); if (back.dirty) drawings.markUnsaved(e.docId); }
-    else if (flattened.get(rev) === e.docId) drawings.load(e.docId, new Map());
+    if (back?.docId === e.docId) { drawings.load(e.docId, withLate(back.pages, back.late), back.history); if (back.dirty || back.late?.size) drawings.markUnsaved(e.docId); }
+    else if (flattened.get(rev) === e.docId) { const late = lateDrawn.get(rev); drawings.load(e.docId, new Map(late ?? [])); if (late?.size) drawings.markUnsaved(e.docId); }
     else if (notIn.get(rev) === e.docId) drawings.markUnsaved(e.docId);
     else if (putIn.get(rev) === e.docId) drawings.markSaved(e.docId);
   });
+}
+
+/** The drawings now that were not among those flattened (`was`): a page left as it was is all in the PDF; on a page
+ *  changed since, every item not flattened as it is now stays. An item moved meanwhile stays too (its old place is in
+ *  the page): a copy too many is better than work lost. */
+/** The drawings from before a flatten with those drawn while it ran added (Undo of that flatten). */
+function withLate(pages: Map<number, DPage>, late?: Map<number, DPage>): Map<number, DPage> {
+  const out = new Map(pages);
+  for (const [i, extra] of late ?? []) {
+    const page = structuredClone(out.get(i) ?? emptyPage());
+    for (const k of Object.keys(extra) as (keyof DPage)[]) { const a = page[k], b = extra[k]; if (Array.isArray(a) && Array.isArray(b)) (page[k] as unknown[]) = [...a, ...b]; }
+    out.set(i, page);
+  }
+  return out;
+}
+
+function notFlattened(was: Map<number, DPage>, now: Map<number, DPage>): Map<number, DPage> {
+  const out = new Map<number, DPage>();
+  for (const [i, page] of now) {
+    const before = was.get(i);
+    if (page === before) continue;
+    const left = emptyPage();
+    for (const k of Object.keys(left) as (keyof DPage)[]) {
+      const items = page[k], old = before?.[k];
+      if (!Array.isArray(items)) continue;
+      const seen = new Set(Array.isArray(old) ? old.map(x => JSON.stringify(x)) : []);
+      (left[k] as unknown[]) = items.filter(x => !seen.has(JSON.stringify(x)));
+    }
+    if (!isEmpty(left)) out.set(i, left);
+  }
+  return out;
 }
 
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {
@@ -57,8 +90,14 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty, rev: base });
       // only the flattens undo can still reach are kept (the controller keeps at most about 30 versions)
       while (beforeFlatten.size > 40) { const k = beforeFlatten.keys().next().value as number; beforeFlatten.get(k)!.rev.keep = false; beforeFlatten.delete(k); }
-      while (flattened.size > 40) flattened.delete(flattened.keys().next().value as number);
-      flattened.set(controller.current(docId).id, docId); drawings.load(docId, new Map()); }
+      while (flattened.size > 40) { const k = flattened.keys().next().value as number; flattened.delete(k); lateDrawn.delete(k); }
+      const after = controller.current(docId).id;
+      flattened.set(after, docId);
+      // what was drawn while the flatten ran is not in the pages: it stays, editable and unsaved (R1)
+      const later = drawings.version(docId) === version ? new Map<number, DPage>() : notFlattened(all, drawings.allPages(docId));
+      if (later.size) { lateDrawn.set(after, later); beforeFlatten.get(before)!.late = later; }
+      drawings.load(docId, new Map(later));
+      if (later.size) drawings.markUnsaved(docId); }
     else { watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId, version); }
     if (!quiet) toast(mode === 'flatten' ? t('Flattened into the pages. Save the file to keep it.') : t('Put into the PDF. Save the file to keep it.'));
     return true;

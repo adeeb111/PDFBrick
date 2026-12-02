@@ -39,7 +39,17 @@ fn run_with_timeout(mut cmd: Command, secs: u64) -> Result<(), String> {
     }
 }
 
-fn ps_quote(p: &Path) -> String { format!("'{}'", p.to_string_lossy().replace('\'', "''")) }
+/// A path as a PowerShell single-quoted string. PowerShell also takes the curly quotes ‘ ’ ‚ ‛ as single
+/// quotes, so each is doubled too: a folder like C:\Users\O’Brien would otherwise end the string early.
+fn ps_quote(p: &Path) -> String {
+    let mut out = String::from("'");
+    for c in p.to_string_lossy().chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') { out.push(c); }
+        out.push(c);
+    }
+    out.push('\'');
+    out
+}
 
 /// Stops the Office program a conversion that took too long started, so it does not keep running with the copy in
 /// the temporary folder open. Only one started for automation (-Embedding) since the conversion began: an Office
@@ -209,6 +219,13 @@ pub async fn office_to_pdf(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quotes_paths_for_powershell_including_curly_quotes() {
+        assert_eq!(ps_quote(Path::new("C:\\A\\b.docx")), "'C:\\A\\b.docx'");
+        assert_eq!(ps_quote(Path::new("C:\\O'Brien\\x")), "'C:\\O''Brien\\x'");
+        assert_eq!(ps_quote(Path::new("C:\\O\u{2019}Brien\\x")), "'C:\\O\u{2019}\u{2019}Brien\\x'");
+    }
 
     #[test]
     fn conversion_folders_go_and_only_they_are_swept() {

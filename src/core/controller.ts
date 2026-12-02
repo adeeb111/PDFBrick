@@ -79,7 +79,14 @@ export async function validatePdf(bytes: Uint8Array, opening = false): Promise<n
     console.warn('[PDFBrick open]', e);
     throw new OperationError(/encrypt/i.test((e as Error).message) ? t('it is locked with a password PDFBrick could not use.') : t('the PDF is damaged or cut short.'));
   }
-  const n = doc.getPageCount();
+  // the page tree is read here, lazily: a file cut short loads and then fails on its pages (PB-R1-006)
+  let n: number;
+  try { n = doc.getPageCount(); }
+  catch (e) {
+    if (!opening) throw new OperationError(t('The result is not a readable PDF ({why}).', { why: (e as Error).message }));
+    console.warn('[PDFBrick open]', e);
+    throw new OperationError(t('the PDF is damaged or cut short.'));
+  }
   if (n < 1) throw new OperationError(opening ? t('the PDF has no pages (it may be damaged).') : t('The result has no pages.'));
   return n;
 }

@@ -42,8 +42,9 @@ export async function rebuild(ctx: ToolContext, target: 'word' | 'ppt') {
   const backgrounds = mode === 'layout' ? await pageImages(ctx, await stripText(bytes), isPpt ? 150 : 150) : undefined;
   const orig = v.orig ? bytes : undefined, title = baseName(ctx.docName());
   const out = isPpt ? buildPptx(d, mode, title, orig, backgrounds) : buildDocx(d, mode, title, orig, backgrounds);
-  ctx.download(`${title}.${isPpt ? 'pptx' : 'docx'}`, out, isPpt ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  ctx.toast(t('{format} file saved to your downloads.', { format: isPpt ? 'PowerPoint' : 'Word' }));
+  // the desktop app asks where, as Save as PDF does (PB-R1-004); a browser downloads it
+  const where = await (await import('../app/native')).keepFile(`${title}.${isPpt ? 'pptx' : 'docx'}`, out, isPpt ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  if (where) ctx.toast(where === 'download' ? t('{format} file saved to your downloads.', { format: isPpt ? 'PowerPoint' : 'Word' }) : t('Saved to {path}.', { path: where }));
 }
 
 export async function tablesToExcel(ctx: ToolContext) {

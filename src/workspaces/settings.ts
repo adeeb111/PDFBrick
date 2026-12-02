@@ -192,7 +192,10 @@ function draw() {
       ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys() }].filter(g => g.keys.length).map(g => `<p class="lbl">${esc(t(g.group))}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
 
       <h1 class="packs-h" id="set-about">${esc(t('About and licences'))}</h1>
-      <p class="hint">${esc(t('PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
+      <p class="hint">${esc(/^v\d/.test(__APP_BUILD__)
+        ? t('PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ })
+        /* a build from a branch says so: a tester build is never taken for the release (PB-R1-012) */
+        : t('PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
       <div class="about-line"><button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
 }

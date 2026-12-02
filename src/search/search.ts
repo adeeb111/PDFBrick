@@ -15,6 +15,9 @@ const MAX_REGEX_MS = 4000;
 /** `only`: one document changed; its hits are found again and the other documents' hits are kept as they are. */
 export async function runSearch(only?: string) {
   const s = state.search;
+  // a search of one file is not widened by a change in another (PB-R1-005); a file closed since searches them all
+  if (s.scope && !controller.list().some(d => d.id === s.scope)) s.scope = null;
+  if (s.scope && only && only !== s.scope) return;
   const my = ++runId;
   const kept = only ? s.hits.filter(h => h.docId !== only) : [];
   s.open = true; s.error = ''; s.hits = []; s.active = -1;
@@ -30,7 +33,7 @@ export async function runSearch(only?: string) {
       catch { throw new Error(tr('That regular expression is not valid.')); }
     }
     const started = Date.now();
-    for (const d of controller.list().filter(x => !only || x.id === only)) {
+    for (const d of controller.list().filter(x => (!only || x.id === only) && (!s.scope || x.id === s.scope))) {
       const rev = controller.current(d.id);
       await renderer.sync(d.id, rev.id, rev.bytes);
       // where each match sits: the page renderer searches for the matched words themselves, and a match takes the box

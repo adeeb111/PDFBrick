@@ -42,6 +42,9 @@
 .dialog { width: 340px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px rgba(16,24,40,.25); display: flex; flex-direction: column; gap: 6px; }
 .dialog input { height: 36px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); }
 .dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+/* fields keep their full height: in a long, scrolling dialog the column squeezed them and cut off their bottom edge
+   (PB-R1-007) */
+.dialog > input, .dialog > select, .dialog > textarea, .dialog > .withunit, .dialog > .chk { flex-shrink: 0; }
 
 /* Draw workspace */
 .drawnav { width: 148px; flex: none; border-inline-end: 1px solid var(--line); display: flex; align-items: flex-start; justify-content: center; gap: 4px; padding-top: 14px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -208,9 +211,11 @@
 .ork-frame ::selection { background: #B4D5FE; }
 
 /* tool option dialogs */
-.dialog.wide { width: 420px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.dialog.wide { width: 420px; max-height: calc(100vh - 80px); overflow-y: auto; padding-bottom: 0; }
 /* a tool window taller than the screen scrolls its fields; its buttons stay in sight at the bottom */
-.dialog.wide > .row:last-child { position: sticky; bottom: 0; z-index: 1; margin: 8px -20px -20px; padding: 10px 20px 20px; background: var(--surface); }
+/* the buttons stay in view at the bottom of a long dialog. No negative bottom margin: with one, the sticky row sat
+   10px over the last field and cut off its edge (PB-R1-007) */
+.dialog.wide > .row:last-child { position: sticky; bottom: 0; z-index: 1; margin: 8px -20px 0; padding: 10px 20px 20px; background: var(--surface); }
 .dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
 .dialog select { height: 36px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); }
 .dialog textarea { padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; font: inherit; }
@@ -579,6 +584,9 @@ body { touch-action: pan-x pan-y; }
 .fs-head { display: flex; align-items: center; }
 .fs-head h2 { margin: 0; }
 .fs-row { display: flex; align-items: center; gap: 10px; }
+/* the box takes the room; "Pattern" and "Match case" never break inside a word (PB-R1-008) */
+.fs-row .fs-q { flex: 1; min-width: 0; }
+.fs-row .chk { flex: none; white-space: nowrap; overflow-wrap: normal; margin-top: 0; }
 .fs-q { flex: 1; height: 40px !important; font-size: 15px; }
 .fs-folders { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fs-chip { display: inline-flex; align-items: center; gap: 2px; padding-block: 0 0; padding-inline: 10px 2px; height: 30px; border-radius: 8px; background: var(--track); }

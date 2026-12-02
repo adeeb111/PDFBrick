@@ -14,6 +14,7 @@ const H = vi.hoisted(() => ({
   saveAsCalls: [] as { name: string; dir?: string; kind?: string }[],
   listFails: 0,
   saveError: null as null | string,
+  stamps: [] as (string | undefined)[],
 }));
 vi.mock('../src/core/recovery', () => ({
   MAX_RECOVERY_BYTES: 200 * 1024 * 1024,
@@ -32,7 +33,7 @@ vi.mock('../src/app/native', async orig => ({
   isTauri: () => true,
   rememberRecent: () => undefined,
   fileKey: async () => null,
-  saveToPath: async (path: string, bytes: Uint8Array) => { if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); H.disk.set(path.toLowerCase(), bytes.slice()); },
+  saveToPath: async (path: string, bytes: Uint8Array, _over?: boolean, stamp?: string) => { H.stamps.push(stamp); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); H.disk.set(path.toLowerCase(), bytes.slice()); return `written-${H.stamps.length}`; },
   saveAsPath: async (name: string, bytes: Uint8Array, dir?: string, kind?: string) => { H.saveAsCalls.push({ name, dir, kind }); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); const p = H.saveAsAnswer; if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
 }));
 // a file whose name starts with "locked" needed a password to open
@@ -95,6 +96,66 @@ describe('flatten and undo (PT-015, PT-016)', () => {
     } finally { lim.maxRevisionBytes = was; }
   });
 });
+
+// before 'crash copies' below: its last test closes the window, which stops crash copies for the rest of the run
+describe('R1 crash recovery retests (0.7.0 QA blockers, rerun at 0.8.0)', () => {
+  it('two different report.pdf from one crash are both offered and both restored', async () => {
+    H.store.clear();
+    H.store.set('oldA:doc1', { key: 'oldA:doc1', name: 'report.pdf', at: Date.now() - 9000, bytes: await pdf(1), path: 'C:\\A\\report.pdf' });
+    H.store.set('oldB:doc1', { key: 'oldB:doc1', name: 'report.pdf', at: Date.now() - 8000, bytes: await pdf(2), path: 'C:\\B\\report.pdf' });
+    await checkRecovery();
+    expect(state.recoveryOffer.map(o => o.path)).toEqual(['C:\\A\\report.pdf', 'C:\\B\\report.pdf']);
+    const n = controller.list().length;
+    await restoreRecovered();
+    expect(controller.list().slice(n).map(d => controller.current(d.id).pageCount)).toEqual([1, 2]);
+    for (const d of controller.list().slice(n)) await closeDoc(d.id);
+  });
+
+  it('a restored document keeps its copy until it is saved, so a second crash still has it', async () => {
+    H.store.clear();
+    const bytes = await pdf(3);
+    H.store.set('oldC:doc1', { key: 'oldC:doc1', name: 'restored.pdf', at: Date.now() - 5000, bytes });
+    await checkRecovery();
+    await restoreRecovered();
+    const d = controller.list().at(-1)!;
+    expect(unsaved(d.id)).toBe(true);
+    /* the crash: nothing saved, the copy is still there under the restored document, with the same pages */
+    expect(H.store.has('oldC:doc1')).toBe(false);
+    const kept = H.store.get(copyOf(d.id)!)!;
+    expect(Buffer.from(kept.bytes).equals(Buffer.from(bytes))).toBe(true);
+    await closeDoc(d.id);
+  });
+
+  it('work done only in Draw gets a crash copy', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\drawonly.pdf');
+    box(id, 'only in Draw');
+    expect(controller.isDirty(id)).toBe(false);
+    await wait(3300);
+    const e = H.store.get(copyOf(id)!);
+    expect(e?.drawings).toContain('only in Draw');
+    await closeDoc(id);
+  }, 15000);
+
+  it('saving an older revision while a newer one is copied keeps the newer copy', async () => {
+    H.store.clear();
+    const id = await openAt('C:\\Docs\\race.pdf');
+    state.activeDoc = id;
+    await controller.apply(id, rotate([0], 90));
+    let release!: () => void;
+    H.gate = new Promise<void>(r => { release = r; });
+    const saving = saveActive();
+    await wait(50);
+    await controller.apply(id, rotate([0], 90));
+    await wait(3300);
+    release(); await saving;
+    expect(unsaved(id)).toBe(true);
+    const e = H.store.get(copyOf(id)!);
+    expect(e && Buffer.from(e.bytes).equals(Buffer.from(controller.current(id).bytes))).toBe(true);
+    await closeDoc(id);
+  }, 15000);
+});
+
 
 describe('crash copies (PT-017, PT-019, PT-033, PT-273, PT-374, PT-378, PT-476, PT-051, PT-494)', () => {
   it('Discard removes only the offered copies; a document open now keeps its copy', async () => {
@@ -410,5 +471,83 @@ describe('projects (PT-021, PT-022, PT-272, PT-276, PT-377)', () => {
     expect(H.asked.some(q => /is already open/.test(q))).toBe(true);
     expect(controller.list().length).toBe(n);
     await pr.closeProject(false);
+  });
+});
+
+describe('R1 stale save: each tab saves with the file as it last knew it', () => {
+  it('hands back the stamp from opening, then the one from its own save', async () => {
+    H.stamps.length = 0;
+    await openFiles([{ name: 'stamped.pdf', bytes: await pdf(), path: 'C:\\Docs\\stamped.pdf', stamp: 'opened-1' }]);
+    const id = state.activeDoc!;
+    await controller.apply(id, rotate([0], 90));
+    await saveActive();
+    await controller.apply(id, rotate([0], 90));
+    await saveActive();
+    expect(H.stamps).toEqual(['opened-1', 'written-1']);
+    await closeDoc(id);
+  });
+});
+
+describe('R1 project and drawing save retests (0.7.0 QA blockers, rerun at 0.8.0)', () => {
+  const noWorker = async (f: () => Promise<void>) => { const g = globalThis as Record<string, unknown>, W = g.Worker; delete g.Worker; try { await f(); } finally { g.Worker = W; } };
+
+  it('a drawing that cannot be put in stops the project save; no project file is written', () => noWorker(async () => {
+    const pr = await import('../src/project/project');
+    const id = await openAt('C:\\Docs\\inproject.pdf');
+    box(id, 'unsaved drawing');
+    const calls = H.saveAsCalls.length;
+    const spy = vi.spyOn(controller, 'apply').mockRejectedValueOnce(new Error('layout failed'));
+    try { await pr.saveProject(); } finally { spy.mockRestore(); }
+    expect(H.saveAsCalls.length).toBe(calls);
+    expect(H.toasts.some(m => /project was not saved/.test(m))).toBe(true);
+    expect(drawings.isDirty(id)).toBe(true);
+    await pr.closeProject(false);
+    await closeDoc(id, true);
+  }));
+
+  it('a workbook changed while the project is written stays unsaved', () => noWorker(async () => {
+    const pr = await import('../src/project/project');
+    const { newSheet } = await import('../src/office/sheet-io');
+    await pr.keepWorkbook({ id: 'Wrace', name: 'Race', book: [newSheet('Sheet1')] });
+    H.saveAsAnswer = 'C:\\Docs\\Race.brick';
+    let release!: () => void;
+    H.gate = new Promise<void>(r => { release = r; });
+    const saving = pr.saveProject();
+    await wait(50);
+    await pr.keepWorkbook({ id: 'Wrace', name: 'Race', book: [newSheet('Sheet2')] });
+    release(); await saving;
+    expect(pr.currentProject()?.dirty).toBe(true);
+    await pr.closeProject(false);
+  }));
+
+  it('a drawing changed while Save lays out the drawings stays unsaved and is kept', async () => {
+    const id = await openAt('C:\\Docs\\layout.pdf');
+    state.activeDoc = id;
+    box(id, 'first');
+    const real = controller.apply.bind(controller);
+    const spy = vi.spyOn(controller, 'apply').mockImplementationOnce(async (...a: Parameters<typeof controller.apply>) => { box(id, 'during layout'); return real(...a); });
+    try { await saveActive(); } finally { spy.mockRestore(); }
+    expect(drawings.isDirty(id)).toBe(true);
+    expect(JSON.stringify([...drawings.allPages(id)])).toContain('during layout');
+    await closeDoc(id, true);
+  });
+
+  it('a drawing changed while Flatten runs is not lost', async () => {
+    const { commitDrawings } = await import('../src/draw/commit');
+    const id = await openAt('C:\\Docs\\flatten.pdf');
+    box(id, 'flatten me');
+    const real = controller.apply.bind(controller);
+    const spy = vi.spyOn(controller, 'apply').mockImplementationOnce(async (...a: Parameters<typeof controller.apply>) => { box(id, 'added during flatten'); return real(...a); });
+    try { expect(await commitDrawings(id, 'flatten', true, true)).toBe(true); } finally { spy.mockRestore(); }
+    expect(JSON.stringify([...drawings.allPages(id)])).toContain('added during flatten');
+    expect(drawings.isDirty(id)).toBe(true);
+    const flat = JSON.stringify([...drawings.allPages(id)]);
+    expect(flat).not.toContain('flatten me');
+    /* undo brings both back; redo leaves only the one drawn during the flatten */
+    controller.undo(id);
+    expect(JSON.stringify([...drawings.allPages(id)])).toMatch(/flatten me[\s\S]*added during flatten|added during flatten[\s\S]*flatten me/);
+    controller.redo(id);
+    expect(JSON.stringify([...drawings.allPages(id)])).toBe(flat);
+    await closeDoc(id, true);
   });
 });

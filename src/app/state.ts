@@ -14,7 +14,8 @@ export interface AppState {
   currentPage: number;
   selection: number[];
   zoom: number;
-  search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string };
+  /** `scope`: the one document searched (the reading bar's Find in this file), or null for every open file. */
+  search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string; scope: string | null };
   toolQuery: string;
   toolView: 'tiles' | 'list' | 'questions';
   favourites: string[];
@@ -43,7 +44,7 @@ export function saveUi() {
 
 export const state: AppState = {
   workspace: 'home', activeDoc: null, atStart: false, currentPage: 0, selection: [], zoom: 1,
-  search: { open: false, query: '', matchCase: false, wholeWord: false, regex: false, hits: [], active: -1, running: false, error: '' },
+  search: { open: false, query: '', matchCase: false, wholeWord: false, regex: false, hits: [], active: -1, running: false, error: '', scope: null },
   toolQuery: '', prefs: loadPrefs(), recoveryOffer: [],
   ...loadUi(),
 };

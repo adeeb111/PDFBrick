@@ -6,7 +6,15 @@ import { t } from '../i18n/i18n';
 
 export const isTauri = () => '__TAURI_INTERNALS__' in window;
 
-export type Picked = { name: string; bytes: Uint8Array; path?: string };
+/** `stamp`: the file as it was read (its size and time, from the app), kept by the tab so Save can tell when the file
+ *  was saved since by another tab or program. */
+export type Picked = { name: string; bytes: Uint8Array; path?: string; stamp?: string };
+
+/** A one-time name for the app to file a read's or Save as's stamp under (read_stamp hands it back). */
+const ticket = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+async function takeStamp(t: string): Promise<string | undefined> {
+  try { return (await invoke<string | null>('read_stamp', { ticket: t })) ?? undefined; } catch { return undefined; }
+}
 
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -37,8 +45,9 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
   const out: Picked[] = [];
   for (const path of paths) {
     try {
-      const buf = await invoke<ArrayBuffer>('read_file', { path });
-      out.push({ name: baseName(path), bytes: new Uint8Array(buf), path });
+      const t = ticket();
+      const buf = await invoke<ArrayBuffer>('read_file', { path, ticket: t });
+      out.push({ name: baseName(path), bytes: new Uint8Array(buf), path, stamp: await takeStamp(t) });
     } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${String(e)}`, 'bad'); forgetRecent(path); } }
   }
   return out;
@@ -55,10 +64,13 @@ export async function pickNative(multiple: boolean): Promise<Picked[] | null> {
 // ---------------------------------------------------------------- saving
 const enc = (s: string) => encodeURIComponent(s);
 
-/** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. */
-export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false): Promise<void> {
+/** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. `stamp`:
+ *  the file as this tab last read or wrote it; when the file is no longer that, nothing is written (CHANGED). Returns
+ *  the stamp of the file now written. */
+export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string): Promise<string | undefined> {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}) } });
+  const now = await invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}) } });
+  return now ?? undefined;
 }
 /** The error Save gives when another program changed the file after PDFBrick opened it. */
 export const changedElsewhere = (e: unknown) => String((e as Error)?.message ?? e).startsWith('CHANGED:');
@@ -67,9 +79,23 @@ export const missingFile = (e: unknown) => String((e as Error)?.message ?? e).st
 
 /** The native Save as dialog, opening in `dir` when given. Returns the chosen path, or null when the person cancelled.
  *  `kind` 'brick' saves a project file instead of a PDF. */
-export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, kind: 'pdf' | 'brick' = 'pdf'): Promise<string | null> {
+export type SaveKind = 'pdf' | 'brick' | 'docx' | 'pptx' | 'xlsx' | 'csv';
+export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, kind: SaveKind = 'pdf', got?: { stamp?: string }): Promise<string | null> {
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name), ...(dir ? { 'x-dir': enc(dir) } : {}), ...(kind === 'brick' ? { 'x-kind': 'brick' } : {}) } });
+  const t = ticket();
+  const chosen = await invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name), 'x-ticket': t, ...(dir ? { 'x-dir': enc(dir) } : {}), ...(kind !== 'pdf' ? { 'x-kind': kind } : {}) } });
+  if (chosen && got) got.stamp = await takeStamp(t);
+  return chosen;
+}
+
+/** A file made here (Save as Word, PowerPoint, Excel or CSV, a converted copy): in the desktop app the person picks where
+ *  it goes, as for a PDF; in a browser it is downloaded. These once went quietly to Downloads with no word (PB-R1-004).
+ *  Returns the path written, 'download', or null when the person cancelled. */
+export async function keepFile(name: string, bytes: Uint8Array, mime: string): Promise<string | 'download' | null> {
+  if (!isTauri()) { (await import('./dom')).download(name, bytes, mime); return 'download'; }
+  const ext = (name.split('.').pop() ?? '').toLowerCase();
+  const kind: SaveKind = (['pdf', 'docx', 'pptx', 'xlsx', 'csv'] as const).find(k => k === ext) ?? 'pdf';
+  return saveAsPath(name, bytes, undefined, kind);
 }
 
 /** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are

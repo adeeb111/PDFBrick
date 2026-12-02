@@ -409,20 +409,21 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     result.unwrap_or_else(|| Err(format!("{}: 9,999 files of that name are there already; nothing was written", p.display())))
 }
 
-/// The longest a file name may be, in UTF-16 units as Windows counts them.
+/// The longest a file name may be: 255 UTF-16 units as Windows counts them, 255 bytes (UTF-8) on macOS and Linux.
 const NAME_MAX: usize = 255;
+fn char_units(c: char) -> usize { if cfg!(windows) { c.len_utf16() } else { c.len_utf8() } }
 
 /// A name's stem, cut (never mid-character) so that stem, " (9999)" and the ending fit in NAME_MAX. A name that fits
 /// is kept whole.
 fn fit_stem(stem: &str, ext: &str) -> String {
-    let units = |s: &str| s.encode_utf16().count();
+    let units = |s: &str| s.chars().map(char_units).sum::<usize>();
     if units(stem) + units(ext) <= NAME_MAX - " (9999)".len() { return stem.to_string(); }
     let room = NAME_MAX.saturating_sub(units(ext) + " (9999)".len());
     let mut out = String::new();
     let mut used = 0;
     for c in stem.chars() {
-        if used + c.len_utf16() > room { break; }
-        used += c.len_utf16();
+        if used + char_units(c) > room { break; }
+        used += char_units(c);
         out.push(c);
     }
     let out = out.trim_end().to_string();

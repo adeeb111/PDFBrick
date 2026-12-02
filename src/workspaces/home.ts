@@ -414,7 +414,7 @@ function renderPanel() {
   const body = s.running ? `<p class="hint" style="padding:8px">${t('Searching…')}</p>`
     : s.error ? `<p class="hint" style="padding:8px;color:var(--bad)">${esc(s.error)}</p>`
     : !s.query ? `<p class="hint" style="padding:8px">${t('Type in the search box and press Enter. All open files are searched.')}</p>`
-    : !s.hits.length ? `<p class="hint" style="padding:8px">${tn(controller.list().length, 'No matches in {n} open file.', 'No matches in {n} open files.')}</p>`
+    : !s.hits.length ? `<p class="hint" style="padding:8px">${s.scope ? t('No matches in this file.') : tn(controller.list().length, 'No matches in {n} open file.', 'No matches in {n} open files.')}</p>`
     : [...groups].map(([docId, ks]) => {
         const d = controller.list().find(x => x.id === docId);
         return `<div class="group">${esc(d?.name ?? '')} <span>· ${tn(ks.length, '{n} hit', '{n} hits')}</span></div>` +
@@ -541,7 +541,8 @@ function wireReadbar() {
     e.preventDefault();
     const s = state.search;
     if (find.value === s.query && s.hits.length) gotoHit((s.active + (e.shiftKey ? s.hits.length - 1 : 1)) % s.hits.length);
-    else { s.query = find.value; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
+    // Find in this file searches this file only; the box at the top searches every open file (PB-R1-005)
+    else { s.query = find.value; s.scope = state.activeDoc; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
   });
   if (!keysHooked) { keysHooked = true; addEventListener('keydown', pageKeys); addEventListener('keydown', spaceHand); addEventListener('keyup', spaceHand); }
   const viewer = $('.viewer', root)!;
@@ -842,7 +843,7 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
     }
     if (it === 'find') {
       const f = root?.querySelector<HTMLInputElement>('.rsearch input');
-      if (f) { f.value = text.trim().slice(0, 100); state.search.query = f.value; await runSearch(); if (state.search.hits.length) gotoHit(0); toast(tn(state.search.hits.length, '{n} place in this file.', '{n} places in this file.')); }
+      if (f) { f.value = text.trim().slice(0, 100); state.search.query = f.value; state.search.scope = state.activeDoc; await runSearch(); if (state.search.hits.length) gotoHit(0); toast(tn(state.search.hits.length, '{n} place in this file.', '{n} places in this file.')); }
     }
   });
 }

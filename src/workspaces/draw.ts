@@ -200,7 +200,7 @@ export function mountDraw(el: HTMLElement) {
     if (go != null && Number(go) !== state.currentPage) { state.currentPage = Number(go); ui.sel.clear(); void loadBackground(); }
     const use = (e.target as HTMLElement).closest<HTMLElement>('[data-use]')?.dataset.use, del = (e.target as HTMLElement).closest<HTMLElement>('[data-sdel]')?.dataset.sdel;
     if (use) void ask(t('Make this state the drawing again? Ctrl+Z goes back.')).then(yes => { if (yes) { drawings.restoreState(docId(), use); toast(t('The drawing is back as it was in that state. Ctrl+Z undoes it.')); refresh('status'); } });
-    if (del) void ask(t('Delete this captured state?')).then(yes => { if (yes) { drawings.deleteState(docId(), del); refresh('status'); } });
+    if (del) void ask(t('Delete this captured state?'), 'OK', { cancelFirst: true }).then(yes => { if (yes) { drawings.deleteState(docId(), del); refresh('status'); } });
     refresh('status');
   });
   root.querySelector('.drawnav')!.addEventListener('dblclick', e => {
@@ -856,7 +856,7 @@ async function insertBrick(id: string) {
   setTool('select'); ui.sel = new Set(ids); paint(); panel();
 }
 async function removeBrick(id: string) {
-  const b = (await listBricks()).find(x => x.id === id); if (!b || !await ask(t('Delete the brick "{name}"? Pages that already use it keep their copy.', { name: b.name }))) return;
+  const b = (await listBricks()).find(x => x.id === id); if (!b || !await ask(t('Delete the brick "{name}"? Pages that already use it keep their copy.', { name: b.name }), 'OK', { cancelFirst: true })) return;
   await deleteBrick(id); await fillBricksMenu();
 }
 

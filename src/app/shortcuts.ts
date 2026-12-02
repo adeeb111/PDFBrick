@@ -2,7 +2,7 @@
 // key in shell.ts, keys.ts, reader or Draw, and change it here too (Draw's tool letters are read from Draw itself).
 export const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
   { group: 'Everywhere', keys: [
-    ['Ctrl+O', 'Open files'], ['Ctrl+S', 'Save'], ['Ctrl+P', 'Print'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y or Ctrl+Shift+Z', 'Redo'],
+    ['Ctrl+O', 'Open files'], ['Ctrl+S', 'Save'], ['Ctrl+Shift+S', 'Save as'], ['Ctrl+P', 'Print'], ['Ctrl+Z', 'Undo'], ['Ctrl+Y or Ctrl+Shift+Z', 'Redo'],
     ['Ctrl+F', 'Find in the open files'], ['Ctrl+Shift+F', 'Search your folders (Windows app)'], ['Ctrl+`', 'Terminal'],
     ['F6, Shift+F6', 'Move between the areas of the window'], ['Alt', 'Show a letter on every button; press it to click'], ['Esc', 'Close a menu, dialog or search'],
     ['Alt+Left, Alt+Right', 'Back and forward'], ['Ctrl+Tab, Ctrl+Shift+Tab', 'Next and previous open file'], ['Ctrl+W', 'Close the file shown'],

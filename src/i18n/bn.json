@@ -1905,6 +1905,7 @@
   "No invisible or white text, hidden layers or off-page pictures.": "কোনো অদৃশ্য বা সাদা টেক্সট, লুকানো লেয়ার বা পৃষ্ঠার বাইরের ছবি নেই।",
   "No later changes were appended to the file.": "ফাইলে পরে কোনো পরিবর্তন যোগ করা হয়নি।",
   "No lines contain “{word}”.": "কোনো লাইনে “{word}” নেই।",
+  "No matches in this file.": "এই ফাইলে কোনো মিল নেই।",
   "No matches in {n} open file.|No matches in {n} open files.": {
     "one": "{n}টি খোলা ফাইলে কোনো মিল নেই।",
     "other": "{n}টি খোলা ফাইলে কোনো মিল নেই।"
@@ -2280,6 +2281,7 @@
   "PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.": "PDFBrick নতুন ফাইলটি এমনভাবে আবার পড়েছে যেমন যে কেউ এটি পেলে পড়বে। রাখতে ফাইলটি সংরক্ষণ করুন। শেয়ার করার জন্য মেটাডেটা ও আগের সংস্করণ সরাতে নিরাপদ এক্সপোর্টও চালান।",
   "PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.": "PDFBrick-কে এখানে ক্লিপবোর্ড পড়ার অনুমতি দেওয়া হয়নি। পেস্ট করতে Ctrl+V চাপুন।",
   "PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version} ({build})। Apache 2.0 লাইসেন্সের অধীনে বিনামূল্যে ও ওপেন সোর্স। সমস্যা জানানোর সময় বিল্ডটি উল্লেখ করুন।",
+  "PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}, পরীক্ষামূলক সংস্করণ ({build}), প্রকাশিত রিলিজ নয়। Apache 2.0 লাইসেন্সে বিনামূল্যে ও ওপেন সোর্স। সমস্যা জানানোর সময় সংস্করণটি উল্লেখ করুন।",
   "PDFBrick's file reader stopped before it could read the file ({why}). Try again; if it keeps happening, restart PDFBrick": "PDFBrick-এর ফাইল রিডার ফাইলটি পড়ার আগেই থেমে গেছে ({why})। আবার চেষ্টা করুন; বারবার এমন হলে PDFBrick আবার চালু করুন",
   "PDFBrick's file reader stopped before it could read the file. Try again; if it keeps happening, restart PDFBrick": "PDFBrick-এর ফাইল রিডার ফাইলটি পড়ার আগেই থেমে গেছে। আবার চেষ্টা করুন; বারবার এমন হলে PDFBrick আবার চালু করুন",
   "PDFs, Word, Excel and PowerPoint, and files from other programs: bank statements, mail, CAD drawings, notebooks. Each opens as something you can edit.": "PDF, Word, Excel ও PowerPoint, এবং অন্য প্রোগ্রামের ফাইল: ব্যাংক স্টেটমেন্ট, মেইল, CAD ড্রয়িং, নোটবুক। প্রতিটি সম্পাদনাযোগ্য কিছু হিসেবে খোলে।",
@@ -4465,6 +4467,7 @@
   "{name} contacts": "{name} পরিচিতি",
   "{name} could not be converted: {reason}": "{name} রূপান্তর করা যায়নি: {reason}",
   "{name} could not be made into a PDF: {why}": "{name} থেকে PDF তৈরি করা যায়নি: {why}",
+  "{name} could not be opened: the PDF is damaged or cut short, and PDFBrick could not repair it. The file is unchanged.": "{name} খোলা যায়নি: PDFটি ক্ষতিগ্রস্ত বা অসম্পূর্ণ, এবং PDFBrick এটি মেরামত করতে পারেনি। ফাইলটি অপরিবর্তিত আছে।",
   "{name} could not be opened: the file is empty.": "{name} খোলা যায়নি: ফাইলটি খালি।",
   "{name} could not be opened: {reason}": "{name} খোলা যায়নি: {reason}",
   "{name} could not be opened: {reason}.": "{name} খোলা যায়নি: {reason}।",
@@ -4497,6 +4500,8 @@
   "{name} is cut short: only {shown} of {total} cases are in it.": "{name} মাঝপথে কাটা: {total}টি কেসের মধ্যে শুধু {shown}টি এতে আছে।",
   "{name} is cut short: {why}.": "{name} মাঝপথে কাটা: {why}।",
   "{name} is damaged. These parts cannot be read:\n\n{parts}\n\nOpen the rest of the project? Cancel leaves everything as it is now.": "{name} ক্ষতিগ্রস্ত। এই অংশগুলো পড়া যায় না:\n\n{parts}\n\nপ্রজেক্টের বাকিটা খুলবেন? Cancel সবকিছু এখন যেমন আছে তেমন রাখে।",
+  "{name} is damaged: PDFBrick repaired what it could ({n} pages), and some content may be missing. The file itself is unchanged. Save asks where to keep the copy.": "{name} ক্ষতিগ্রস্ত: PDFBrick যতটুকু পেরেছে মেরামত করেছে ({n} পৃষ্ঠা), কিছু বিষয়বস্তু হারিয়ে থাকতে পারে। মূল ফাইলটি অপরিবর্তিত আছে। সেভ করার সময় কপিটি কোথায় রাখবেন তা জিজ্ঞেস করা হবে।",
+  "{name} is damaged: {n} of its {m} pages could be read, and some may be incomplete. A repaired copy is open; the file itself is unchanged. Save asks where to keep the copy.": "{name} ক্ষতিগ্রস্ত: এর {m} পৃষ্ঠার মধ্যে {n}টি পড়া গেছে, কিছু অসম্পূর্ণ হতে পারে। একটি মেরামত করা কপি খোলা আছে; মূল ফাইলটি অপরিবর্তিত আছে। সেভ করার সময় কপিটি কোথায় রাখবেন তা জিজ্ঞেস করা হবে।",
   "{name} is larger than 512 MB, so it was not opened.": "{name} 512 MB-এর চেয়ে বড়, তাই খোলা হয়নি।",
   "{name} is larger than {mb} MB, more than PDFBrick can open.": "{name} {mb} MB-এর চেয়ে বড়, PDFBrick যতটা খুলতে পারে তার চেয়ে বেশি।",
   "{name} is locked against some changes by its author. PDFBrick opened a working copy; saving makes a new file and leaves the original as it is.": "{name}-এর লেখক কিছু পরিবর্তনের বিরুদ্ধে এটি লক করেছেন। PDFBrick একটি কাজের কপি খুলেছে; সংরক্ষণ করলে নতুন ফাইল তৈরি হয় আর মূল ফাইলটি যেমন আছে তেমন থাকে।",

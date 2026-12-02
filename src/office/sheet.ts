@@ -3,7 +3,7 @@ import { ask, askText } from '../app/form';
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
 import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
 import { PDFDocument, rgb } from 'pdf-lib';
-import { esc, toast, download } from '../app/dom';
+import { esc, toast } from '../app/dom';
 import { unsavedElsewhere } from '../app/state';
 import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
 import { newSheet, sheetName, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
@@ -277,7 +277,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (mod && (k === 'Home' || k === 'End')) {
       e.preventDefault();
       const u = used(sheet()), r = k === 'Home' ? 0 : Math.max(0, u.rows - 1), c = k === 'Home' ? 0 : Math.max(0, u.cols - 1);
-      sel = e.shiftKey ? { ...sel, r2: r, c2: c } : { r, c, r2: r, c2: c }; draw(); return;
+      // and brought into view: Ctrl+End selected the last cell off screen (PB-R1-010)
+      sel = e.shiftKey ? { ...sel, r2: r, c2: c } : { r, c, r2: r, c2: c }; move(0, 0, e.shiftKey); return;
     }
     if (k === 'Enter') { e.preventDefault(); move(e.shiftKey ? -1 : 1, 0); return; }
     if (k === 'Tab') { e.preventDefault(); move(0, e.shiftKey ? -1 : 1); return; }
@@ -427,7 +428,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return;
     }
     else if (c === 'saveas') return void saveMenu();
-    else if (c === 'close') { if (dirty && !await ask(t('Close {name} without saving? Use Save as to keep it.', { name }))) return; el.remove(); removeEventListener('resize', draw); return; }
+    else if (c === 'close') { if (dirty && !await ask(t('Close {name} without saving? Use Save as to keep it.', { name }), 'OK', { cancelFirst: true })) return; el.remove(); removeEventListener('resize', draw); return; }
     draw();
   }
   /** Inserts or removes a row/column and moves cells, styles and formula references with them. */
@@ -464,7 +465,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
   el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || t('Spreadsheet'); });
-  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); } if (b.dataset.c) act(b.dataset.c); });
+  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); grid.focus({ preventScroll: true }); /* so Ctrl+Z and the arrows work at once (PB-R1-010) */ } if (b.dataset.c) act(b.dataset.c); });
   el.querySelector('footer')!.addEventListener('dblclick', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return;
     const i = Number(b.dataset.sheet), n = (await askText(t('Sheet name'), book[i].name))?.trim();
@@ -521,20 +522,23 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
       if (k === 'xlsx' && book.some(b => b.charts?.length)) toast(t('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.'));
-      if (k === 'xlsx') download(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
+      let where: string | null = null;
+      const keep = async (n: string, b: Uint8Array, mime: string) => { where = await (await import('../app/native')).keepFile(n, b, mime); };
+      if (k === 'xlsx') await keep(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
       if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
         let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
         if (typeof v === 'string') t = csvSafe(t);
-        row.push(t); } out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
+        row.push(t); } out.push(row); } await keep(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
       if (k === 'pdf' || k === 'open') {
         const pdf = await sheetsToPdf(book, calc);
-        if (k === 'pdf') download(`${name}.pdf`, pdf);
+        if (k === 'pdf') await keep(`${name}.pdf`, pdf, 'application/pdf');
         else { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: pdf }]); }
       }
-      if (k !== 'open') { dirty = false; toast(t('Saved to your downloads.')); }
+      if (k !== 'open' && where) { dirty = false; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
     });
   }
   draw(); grid.focus();
