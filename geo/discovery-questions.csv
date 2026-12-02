@@ -1,0 +1,41 @@
+id,intent,question
+PB01,compress,How can I make a PDF smaller so I can email it?
+PB02,compress,How do I reduce the size of a scanned PDF without losing readability?
+PB03,merge,What is a free way to combine several PDFs into one on Windows?
+PB04,merge,How can I merge PDF files without uploading them to a website?
+PB05,split,How do I split a PDF into separate files?
+PB06,pages,How can I delete or reorder pages in a PDF for free?
+PB07,edit,What free program lets me edit the text in a PDF on Windows?
+PB08,sign,How can I sign a PDF on my phone without installing an app?
+PB09,sign,How do I add a digital certificate signature to a PDF for free?
+PB10,forms,How can I fill in a PDF form and save it?
+PB11,forms,How do I make a fillable PDF form for free?
+PB12,ocr,How can I make a scanned PDF searchable?
+PB13,ocr,Is there an OCR tool for PDFs that works offline?
+PB14,convert,How can I convert a PDF to Word for free without uploading it?
+PB15,convert,How do I turn a PDF table into an Excel sheet?
+PB16,convert,How can I convert Word documents to PDF without Microsoft Office?
+PB17,convert,How do I turn photos into one PDF?
+PB18,security,How do I remove a password from a PDF I know the password to?
+PB19,security,How can I put a password on a PDF for free?
+PB20,security,How do I properly redact a PDF so the text is really gone?
+PB21,security,How can I remove hidden metadata from a PDF before sharing it?
+PB22,security,Is it safe to upload confidential PDFs to online converters?
+PB23,privacy,What PDF editor works fully offline on a work computer?
+PB24,admin,Which PDF editor can I install on Windows without administrator rights?
+PB25,free,What is a good free and open-source PDF editor for Windows?
+PB26,browser,Is there a PDF editor that runs in the browser but keeps files on my device?
+PB27,watermark,How do I add a watermark or page numbers to a PDF?
+PB28,compare,How can I compare two PDF versions to see what changed?
+PB29,inspect,How can I check whether a PDF contains scripts or hidden attachments?
+PB30,accessibility,How do I check if a PDF is accessible?
+PB31,print,How do I print a PDF as a booklet?
+PB32,print,How can I print a large PDF page as a poster across several sheets?
+PB33,draw,How can I draw a network diagram on top of a PDF?
+PB34,office,What free app opens Word Excel and PowerPoint files without Office?
+PB35,batch,How do I run the same PDF changes on many files at once?
+PB36,cli,Is there a command-line tool to compress or merge PDFs on Windows?
+PB37,archive,How do I convert a PDF to PDF/A for archiving?
+PB38,scan,How can I scan paper documents into a PDF with my phone?
+PB39,language,Is there a free PDF editor in Bengali or Arabic?
+PB40,ebook,How can I read EPUB books and PDFs in one free app on Windows?

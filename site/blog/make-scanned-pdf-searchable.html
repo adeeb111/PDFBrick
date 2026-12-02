@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to make a scanned PDF searchable (OCR) | PDFBrick</title>
+<meta name="description" content="Turn a scan into a PDF you can search and copy from, with OCR that runs on your own device. What works well and what does not.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://pdfbrick.com/blog/make-scanned-pdf-searchable.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PDFBrick">
+<meta property="og:url" content="https://pdfbrick.com/blog/make-scanned-pdf-searchable.html">
+<meta property="og:title" content="How to make a scanned PDF searchable (OCR)">
+<meta property="og:description" content="Turn a scan into a PDF you can search and copy from, with OCR that runs on your own device. What works well and what does not.">
+<meta property="og:image" content="https://pdfbrick.com/assets/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/page.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PDFBrick","item":"https://pdfbrick.com/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://pdfbrick.com/blog/"},{"@type":"ListItem","position":3,"name":"How to make a scanned PDF searchable","item":"https://pdfbrick.com/blog/make-scanned-pdf-searchable.html"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"How to make a scanned PDF searchable","description":"Turn a scan into a PDF you can search and copy from, with OCR that runs on your own device. What works well and what does not.","url":"https://pdfbrick.com/blog/make-scanned-pdf-searchable.html","mainEntityOfPage":"https://pdfbrick.com/blog/make-scanned-pdf-searchable.html","datePublished":"2026-12-02","dateModified":"2026-12-02","inLanguage":"en","image":"https://pdfbrick.com/assets/og.png","author":{"@type":"Person","name":"Adeeb Khan"},"publisher":{"@type":"Organization","name":"PDFBrick","url":"https://pdfbrick.com/","logo":"https://pdfbrick.com/assets/icon-512.png"}}</script>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
+<nav aria-label="Site"><a href="/tools/">Tools</a><a href="/blog/" aria-current="page">Blog</a><a href="/how-to-use.html">How to use</a><a href="/get">Windows app</a></nav>
+<button class="themeflip" type="button" data-theme-flip aria-label="Light or dark" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div></header>
+<main><div class="wrap">
+<p class="crumbs"><a href="/">PDFBrick</a> / <a href="/blog/">Blog</a> / <span>How to make a scanned PDF searchable</span></p>
+<article>
+<h1>How to make a scanned PDF searchable</h1>
+<p class="dek">A scan is a picture of a page. OCR reads the words in it, so you can search and copy them.</p>
+<ul class="meta"><li>4 min read</li><li>Reviewed <time datetime="2026-12-02">2 December 2026</time></li><li>PDFBrick 0.8.0</li></ul>
+<h2 id="the-short-answer">The short answer</h2>
+<p>Open the scan in <strong>Make searchable (OCR)</strong>, choose the document's language and run it. The pages look the same, but Ctrl+F now finds words and you can copy text out.</p>
+<h2 id="how-it-works">How it works</h2>
+<figure class="visual"><svg viewBox="0 0 600 150" role="img" aria-label="A scanned page, the words read by OCR, and invisible text laid exactly over the picture">
+<rect x="20" y="15" width="110" height="120" rx="6" fill="none" stroke="currentColor" stroke-width="2"/>
+<g stroke="currentColor" stroke-width="5" opacity=".55"><path d="M35 40h80M35 58h70M35 76h80M35 94h55"/></g>
+<path d="M150 75h50" stroke="currentColor" stroke-width="2"/><path d="M192 68l10 7-10 7" fill="none" stroke="currentColor" stroke-width="2"/>
+<g font-size="15" fill="currentColor"><text x="220" y="48">Invoice</text><text x="220" y="70">Total 412.50</text><text x="220" y="92">Due 15 Jan</text></g>
+<path d="M330 75h50" stroke="currentColor" stroke-width="2"/><path d="M372 68l10 7-10 7" fill="none" stroke="currentColor" stroke-width="2"/>
+<rect x="400" y="15" width="110" height="120" rx="6" fill="none" stroke="var(--brick)" stroke-width="2.5"/>
+<g stroke="currentColor" stroke-width="5" opacity=".55"><path d="M415 40h80M415 58h70M415 76h80M415 94h55"/></g>
+<rect x="412" y="51" width="76" height="14" fill="var(--brick)" opacity=".25"/>
+<g font-size="13" fill="currentColor" text-anchor="middle"><text x="75" y="148">Scan</text><text x="265" y="148">Words read</text><text x="455" y="148">Same page, searchable</text></g>
+</svg></figure>
+<ol><li>Each page is drawn at 300 dpi.</li><li><strong>Tesseract</strong>, an open-source reader, finds each word and where it sits.</li><li>The words are laid on the page as invisible text, exactly over the picture.</li></ol>
+<p>Pages that already have text are skipped.</p>
+<h2 id="steps">Steps</h2>
+<ol><li>Open the scanned PDF in PDFBrick.</li><li>Choose <strong>Make searchable (OCR)</strong>.</li><li>Pick the language of the text.</li><li>Run it, then save. Try Ctrl+F to check.</li></ol>
+<p>In the Windows app, OCR works with no internet. In PDFBrick Web, the language data is downloaded once the first time you use that language, then kept on your device. Your scan itself is never sent.</p>
+<h2 id="for-better-results">For better results</h2>
+<ul><li>Scan at 300 dpi, straight and flat.</li><li><strong>Clean up scans</strong> straightens crooked pages and removes shadows before OCR.</li><li>Handwriting and very small print may come out wrong; check important numbers.</li></ul>
+<h2 id="what-next">What next</h2>
+<ul><li><strong>PDF to Word</strong> gives you an editable document.</li><li><strong>Tables to Excel</strong> pulls tables out into a sheet.</li></ul>
+<section class="sources"><h2>Sources</h2><ul>
+<li><a href="https://github.com/tesseract-ocr/tesseract">Tesseract OCR</a></li>
+<li><a href="https://github.com/adeeb111/PDFBrick/blob/main/src/tools/optimize/ocr.ts">PDFBrick's OCR code</a></li>
+</ul></section>
+<h2>The tools in this guide</h2><ul class="grid"><li><a class="card" href="/tools/ocr-pdf.html"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8M8 12h8M8 15h5"/></svg></span><span><b>Make searchable (OCR)</b><span>Read the text in scanned pages so you can search, select and copy it. 21 languages, including Chinese, Hindi, Arabic and Bengali.</span></span></a></li><li><a class="card" href="/tools/clean-up-scans.html"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/></svg></span><span><b>Clean up scans</b><span>Straighten crooked pages, whiten the paper and remove shadows.</span></span></a></li><li><a class="card" href="/tools/pdf-to-word.html"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="m8.5 11 1.5 6 2-4 2 4 1.5-6"/></svg></span><span><b>PDF to Word</b><span>Make an editable Word file from a PDF.</span></span></a></li><li><a class="card" href="/tools/tables-to-excel.html"><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM3 10h18M3 15h18M10 4v16"/></svg></span><span><b>Tables to Excel</b><span>Find the tables on the pages and save them in an Excel workbook (one sheet per table) or as CSV files.</span></span></a></li></ul>
+<section class="end"><h2>Try it on your own file.</h2><p>PDFBrick is free and open source. Your file stays on your device.</p><div class="cta"><a class="btn primary" href="/app/#tool=ocr">Open PDFBrick Web</a><a class="btn plain" href="/get">Windows app</a></div></section>
+</article>
+</div></main>
+<footer class="foot"><div class="wrap"><nav aria-label="More">
+<a href="/tools/">All tools</a><a href="/blog/">Blog</a><a href="/how-to-use.html">How to use</a><a href="/theory-of-everything.html">Theory of Everything</a><a href="/product-facts.html">Product facts</a><a href="/privacy.html">Privacy</a><a href="/app/">Open PDFBrick Web</a>
+</nav><p>Read. Create. Understand. Automate. Publish. Free and open source.</p></div></footer>
+</body>
+</html>
