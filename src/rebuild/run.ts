@@ -6,7 +6,7 @@ import { extract } from './extract';
 import { stripText } from '../core/content';
 import { buildDocx } from './docx';
 import { buildPptx } from './pptx';
-import { buildXlsx } from './xlsx';
+import { buildXlsx, csvCell } from './xlsx';
 
 async function pageImages(ctx: ToolContext, bytes: Uint8Array, dpi: number): Promise<Uint8Array[]> {
   return ctx.renderer.withDoc(bytes, async (e, doc) => {
@@ -61,8 +61,7 @@ export async function tablesToExcel(ctx: ToolContext) {
     sheets[0].rows.unshift(['Page', 'Text']);
   }
   if (v.as === 'csv') {
-    const cell = (c: string) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c);
-    const csv = (rows: string[][]) => new TextEncoder().encode('\ufeff' + rows.map(r => r.map(c => cell(String(c ?? ''))).join(',')).join('\r\n'));
+    const csv = (rows: string[][]) => new TextEncoder().encode('\ufeff' + rows.map(r => r.map(c => csvCell(String(c ?? ''))).join(',')).join('\r\n'));
     await ctx.saveFiles(sheets.map(sh => ({ name: `${baseName(ctx.docName())} - ${sh.name}.csv`, bytes: csv(sh.rows), type: 'text/csv' })), `${baseName(ctx.docName())} tables.zip`);
     ctx.toast(`Saved ${sheets.length} CSV file${sheets.length === 1 ? '' : 's'}.`);
     return;
