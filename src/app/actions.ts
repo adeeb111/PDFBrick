@@ -3,6 +3,7 @@ import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, download, readFiles, esc } from './dom';
 import { askForm, ask, setFormTool } from './form';
 import { unlockForOpen } from './unlock';
+import { PAGE_SHAPE_TOOLS } from './pageshape';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
 import type { Operation, AtomicWriter } from '../core/controller';
@@ -276,10 +277,6 @@ function context(toolId?: string): ToolContext {
 }
 
 /** Runs a tool by id (loading its code on first use), or a ready-made operation. */
-// Tools that move, remove or turn pages. Drawings are stored per page, so these wait until
-// drawings are flattened, or they would end up on the wrong page.
-const PAGE_SHAPE_TOOLS = new Set(['rotate', 'remove-pages', 'reverse', 'organize', 'add-blank', 'remove-blank', 'remove-duplicates', 'divide-pages', 'scale-pages', 'toc']);
-
 function hasDrawings(docId: string | null) {
   return !!docId && [...drawings.allPages(docId).values()].some(p => !isEmpty(p));
 }
