@@ -3,6 +3,7 @@
 // app), and plain text (configs, logs, notes) becomes monospaced pages. Anything else is named in the log and skipped.
 import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFName, type PDFOperator } from 'pdf-lib';
 import type { EmbeddedFont as EF } from '../text/embed';
+import { t } from '../i18n/i18n';
 
 const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i, SHEET = /\.(xlsx|xlsm|csv|tsv)$/i, OFFICE = /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i;
 const TEXT = /\.(txt|log|cfg|conf|ini|md|markdown|json|xml|yaml|yml|csv|cli|text)$/i;
@@ -25,8 +26,8 @@ export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ n
     // no control bytes; anything else is not turned into a page of garbled characters
     const text = asText(f.bytes, TEXT.test(f.name));
     if (text !== null) return { name: pdfName, bytes: await textToPdf(f.name, text) };
-  } catch (e) { return `${f.name} could not be made into a PDF: ${(e as Error).message}`; }
-  return `${f.name} is not a kind of file a workflow can turn into a PDF. Open it in PDFBrick first, then run the workflow on the open files.`;
+  } catch (e) { return t('{name} could not be made into a PDF: {why}', { name: f.name, why: (e as Error).message }); }
+  return t('{name} is not a kind of file a workflow can turn into a PDF. Open it in PDFBrick first, then run the workflow on the open files.', { name: f.name });
 }
 
 /** The bytes as text, or null when they are not text. `named`: the file's name says text, so any bytes are decoded. */

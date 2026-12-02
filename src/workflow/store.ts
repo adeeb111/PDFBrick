@@ -1,6 +1,7 @@
 // Where workflows are kept on this computer: their steps and settings, never a password (sessionPasswords).
 import { toast } from '../app/dom';
-import { EXAMPLES, sessionPasswords, type Workflow } from './steps';
+import { examples, sessionPasswords, type Workflow } from './steps';
+import { t } from '../i18n/i18n';
 
 const KEY = 'pdfbrick.workflows';
 // ready-made workflows added in a later version are offered once (appended); one the person deleted stays deleted
@@ -15,13 +16,13 @@ export const load = (): Workflow[] => {
       for (const f of v as Workflow[]) for (const st of f.steps ?? []) if (st.params && 'pw' in st.params) { if (st.params.pw) sessionPasswords.set(f.id, String(st.params.pw)); delete st.params.pw; }
       try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* moved next time */ }
     }
-    if (!Array.isArray(v)) { localStorage.setItem(OFFERED, JSON.stringify(EXAMPLES.map(e => e.id))); return structuredClone(EXAMPLES); }
+    if (!Array.isArray(v)) { localStorage.setItem(OFFERED, JSON.stringify(examples().map(e => e.id))); return examples(); }
     const offered: string[] = JSON.parse(localStorage.getItem(OFFERED) || '["ex-share","ex-archive","ex-confidential"]');
-    const fresh = EXAMPLES.filter(e => !offered.includes(e.id) && !v.some((w: Workflow) => w.id === e.id));
+    const fresh = examples().filter(e => !offered.includes(e.id) && !v.some((w: Workflow) => w.id === e.id));
     if (fresh.length) localStorage.setItem(OFFERED, JSON.stringify([...offered, ...fresh.map(e => e.id)]));
-    return [...v, ...structuredClone(fresh)];
-  } catch { return structuredClone(EXAMPLES); }
+    return [...v, ...fresh];
+  } catch { return examples(); }
 };
 /** Saved without any password: an Add password step's password lives only in memory (sessionPasswords). */
-export const save = (w: Workflow[]) => { try { localStorage.setItem(KEY, JSON.stringify(w.map(f => ({ ...f, steps: f.steps.map(s => { const { pw: _pw, ...rest } = s.params; return { ...s, params: rest }; }) })))); } catch { toast('Workflows could not be saved on this computer.', 'bad'); } };
+export const save = (w: Workflow[]) => { try { localStorage.setItem(KEY, JSON.stringify(w.map(f => ({ ...f, steps: f.steps.map(s => { const { pw: _pw, ...rest } = s.params; return { ...s, params: rest }; }) })))); } catch { toast(t('Workflows could not be saved on this computer.'), 'bad'); } };
 

@@ -8,6 +8,7 @@ import { x, XML, zip, coreProps, imageSize, EMU } from '../rebuild/ooxml';
 import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
+import { t } from '../i18n/i18n';
 // elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
 // or a namespace given this way); Word and PowerPoint reuse no local name across the namespaces read here
 const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
@@ -245,7 +246,7 @@ function symChar(font: string, hex: string): string {
 export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const z = safeUnzip(bytes);
   // the body is the document: without it this is not a Word file (or it is damaged), never a blank page
-  if (!z['word/document.xml']) throw new Error('it has no document body (word/document.xml): it is damaged or not a Word file');
+  if (!z['word/document.xml']) throw new Error(t('it has no document body (word/document.xml): it is damaged or not a Word file'));
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
   const xml = (p: string) => parseSafeXml(read(p) || '<x/>');
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

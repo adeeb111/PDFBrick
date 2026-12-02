@@ -3,6 +3,7 @@
 // into In\Processing first; after the results are written it moves to In\Done (or In\Problems). A small journal
 // records how far each file got, so after a crash a file is finished, not run twice.
 import type { Workflow } from './steps';
+import { t } from '../i18n/i18n';
 
 export interface Watch { flowId: string; inDir: string; outDir: string }
 interface Seen { size: number; modified: number }
@@ -42,9 +43,9 @@ const inside = (child: string, parent: string) => norm(child).startsWith(`${norm
 
 /** Why a new watch would make files run in circles (its results feeding back into a watched folder), or ''. */
 export function loopProblem(w: Watch, others: Watch[]): string {
-  if (norm(w.outDir) === norm(w.inDir)) return 'The results folder is the folder being watched, so results would be run again.';
-  if (inside(w.outDir, w.inDir)) return 'The results folder is inside the folder being watched. Pick a folder outside it.';
-  if (inside(w.inDir, w.outDir)) return 'The watched folder is inside the results folder. Pick folders side by side.';
+  if (norm(w.outDir) === norm(w.inDir)) return t('The results folder is the folder being watched, so results would be run again.');
+  if (inside(w.outDir, w.inDir)) return t('The results folder is inside the folder being watched. Pick a folder outside it.');
+  if (inside(w.inDir, w.outDir)) return t('The watched folder is inside the results folder. Pick folders side by side.');
   // follow results into other watches: in -> out -> (a watch on that out) -> its out ...
   const all = [...others.filter(o => o.flowId !== w.flowId), w];
   // a watch on the results folder, on a folder inside it or around it counts: folders that overlap are one place
@@ -52,7 +53,7 @@ export function loopProblem(w: Watch, others: Watch[]): string {
   const seen = new Set<string>(), todo = [w.outDir];
   while (todo.length) {
     const d = todo.pop()!;
-    if (norm(d) === norm(w.inDir) || inside(d, w.inDir) || inside(w.inDir, d)) return 'Another watched folder\u2019s results lead back into this one, so files would run in circles.';
+    if (norm(d) === norm(w.inDir) || inside(d, w.inDir) || inside(w.inDir, d)) return t('Another watched folder\u2019s results lead back into this one, so files would run in circles.');
     if (seen.has(norm(d))) continue;
     seen.add(norm(d)); todo.push(...next(d));
   }
@@ -99,7 +100,7 @@ async function resume() {
         if (st?.stage === 'written') {
           await invoke('file_away', { path: w.inDir, name: x.name, into: 'Done', from: 'Processing' }).catch(() => undefined);
           record(null, w.inDir, x.name);
-          logRun({ at: Date.now(), flow: f?.name ?? '?', file: x.name, ok: true, result: 'Finished after PDFBrick restarted (results were already written)', outputs: st.outputs, ms: 0, source: 'watch' });
+          logRun({ at: Date.now(), flow: f?.name ?? '?', file: x.name, ok: true, result: t('Finished after PDFBrick restarted (results were already written)'), outputs: st.outputs, ms: 0, source: 'watch' });
         } else if (f) await handle(w, f, x.name, runSteps, logRun, true);
         else { await invoke('file_away', { path: w.inDir, name: x.name, into: 'Problems', from: 'Processing' }).catch(() => undefined); record(null, w.inDir, x.name); }
       }
@@ -120,7 +121,7 @@ async function tick(): Promise<boolean> {
       const f = flows.find(x => x.id === w.flowId);
       // its workflow was deleted (before deleting stopped the watch): the watch stops, and says so, rather than
       // leaving files in the folder that no one runs
-      if (!f) { removeWatch(w.flowId); void import('../app/dom').then(({ toast }) => toast(`Stopped watching ${w.inDir}: its workflow was deleted.`)); continue; }
+      if (!f) { removeWatch(w.flowId); void import('../app/dom').then(({ toast }) => toast(t('Stopped watching {folder}: its workflow was deleted.', { folder: w.inDir }))); continue; }
       let files: { name: string; size: number; modified: number; busy?: boolean }[];
       try { files = await invoke('list_watch_folder', { path: w.inDir }); } catch { continue; }
       // files no longer in the folder are forgotten (the list of what was seen does not grow forever)
@@ -155,13 +156,13 @@ async function handle(w: Watch, f: Workflow, name: string, runSteps: (f: Workflo
     const failed = new Map<number, string>();
     const out = await runSteps(f, [{ name: taken, bytes }], s => notes.push(s), failed);
     // one file per run: if it stopped anywhere it goes to Problems, whatever else came out
-    if (failed.size || !out.length) throw new Error([...failed.values()][0] ?? notes.slice(-1)[0] ?? 'Nothing came out of the steps');
+    if (failed.size || !out.length) throw new Error([...failed.values()][0] ?? notes.slice(-1)[0] ?? t('Nothing came out of the steps'));
     const made: string[] = [];
     for (const o of out) made.push(await invoke<string>('write_watch_file', undefined, o.bytes, { 'x-folder': encodeURIComponent(w.outDir), 'x-name': encodeURIComponent(o.name.replace(/(\.pdf)?$/i, '.pdf')) }));
     record({ inDir: w.inDir, name: taken, stage: 'written', outputs: made }, w.inDir, taken);
-    await invoke('file_away', { path: w.inDir, name: taken, into: 'Done', from: 'Processing' }).catch(() => notes.push('the original could not be moved to Done (is it open?)'));
+    await invoke('file_away', { path: w.inDir, name: taken, into: 'Done', from: 'Processing' }).catch(() => notes.push(t('the original could not be moved to Done (is it open?)')));
     record(null, w.inDir, taken);
-    logRun({ at: Date.now(), flow: f.name, file: taken, ok: true, result: already ? 'Finished after PDFBrick restarted' : notes.slice(-1)[0] ?? 'Done', outputs: made, ms: Date.now() - t0, source: 'watch' });
+    logRun({ at: Date.now(), flow: f.name, file: taken, ok: true, result: already ? t('Finished after PDFBrick restarted') : notes.slice(-1)[0] ?? t('Done'), outputs: made, ms: Date.now() - t0, source: 'watch' });
   } catch (e) {
     await invoke('file_away', { path: w.inDir, name: taken, into: 'Problems', from: 'Processing' }).catch(() => undefined);
     record(null, w.inDir, taken);

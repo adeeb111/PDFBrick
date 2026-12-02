@@ -6,6 +6,7 @@ import { toast } from '../app/dom';
 import { analyse, compact, type Series } from './dashboard-data';
 import type { DPage } from '../draw/model';
 import { emptyPage } from '../draw/model';
+import { t, currentLang } from '../i18n/i18n';
 
 const W = 842, H = 595, M = 32, INK = '#16181D', SOFT = '#5B6270';
 const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -30,7 +31,7 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const inView = sheetIndex !== undefined ? got.book[sheetIndex] : undefined;
   const sheet = inView && used(inView).rows > 2 ? inView : [...got.book].sort((a, b) => used(b).rows * used(b).cols - used(a).rows * used(a).cols)[0];
   const u = sheet ? used(sheet) : { rows: 0, cols: 0 };
-  if (!sheet || !u.rows) { toast(`${got.name} has no cells with values.`, 'bad'); return false; }
+  if (!sheet || !u.rows) { toast(t('{name} has no cells with values.', { name: got.name }), 'bad'); return false; }
   const st = (sn: string, r: number, c: number) => got.book.find(b => b.name === sn)?.styles.get(key(r, c));
   const calc = new Calc({ names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name), text: (s, r, c) => st(s, r, c)?.fmt === 'text', fmt: (s, r, c) => st(s, r, c)?.fmt });
   // the first 20,000 rows and 200 columns are read; the page says so when the sheet is bigger
@@ -38,13 +39,15 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
   const grid: string[][] = [];
   for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : ''); grid.push(row); }
   const d = analyse(grid);
-  if ('error' in d) { toast(`${got.name}: ${d.error} The first row should name the columns.`, 'bad'); return false; }
+  if ('error' in d) { toast(t('{name}: {problem} The first row should name the columns.', { name: got.name, problem: d.error }), 'bad'); return false; }
 
   const base = got.name.replace(/\.[^.]+$/, ''), p: DPage = emptyPage();
   const text = (s: string, x: number, y: number, size: number, color = INK, b = false) => p.texts.push({ id: uid('DT:'), text: s, x, y, size, color, b });
   text(base, M, 40, 22, INK, true);
-  const cut = u.rows > MAX_R || u.cols > MAX_C ? ` · only the first ${u.rows > MAX_R ? `${MAX_R.toLocaleString('en-US')} rows` : ''}${u.rows > MAX_R && u.cols > MAX_C ? ' and ' : ''}${u.cols > MAX_C ? `${MAX_C} columns` : ''} were read` : '';
-  text(`${d.rows.toLocaleString('en-US')} rows from ${got.name} · ${new Date().toLocaleDateString()}${cut}`, M, 62, 10.5, SOFT);
+  const lang = currentLang(), maxR = MAX_R.toLocaleString(lang);
+  const cut = u.rows > MAX_R && u.cols > MAX_C ? t(' · only the first {rows} rows and {cols} columns were read', { rows: maxR, cols: MAX_C })
+    : u.rows > MAX_R ? t(' · only the first {rows} rows were read', { rows: maxR }) : u.cols > MAX_C ? t(' · only the first {cols} columns were read', { cols: MAX_C }) : '';
+  text(t('{rows} rows from {name} · {date}', { rows: d.rows.toLocaleString(lang), name: got.name, date: new Date().toLocaleDateString(lang) }) + cut, M, 62, 10.5, SOFT);
 
   // the headline numbers
   const cw = (W - 2 * M - 3 * 12) / 4;
@@ -52,8 +55,8 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
 
   // charts: the amount over time (or by its main category), then a breakdown
   const top = 158, ch = 220, leftW = 470, rightW = W - 2 * M - leftW - 14;
-  const by = (n?: string) => `${d.amount} by ${(n ?? 'group').toLowerCase()}`;
-  const first: [('bar' | 'line'), Series, string] | null = d.byMonth ? ['line', d.byMonth, `${d.amount} by month`] : d.byCat ? ['bar', d.byCat, by(d.catName)] : null;
+  const by = (n?: string) => t('{amount} by {group}', { amount: d.amount, group: (n ?? t('group')).toLowerCase() });
+  const first: [('bar' | 'line'), Series, string] | null = d.byMonth ? ['line', d.byMonth, t('{amount} by month', { amount: d.amount })] : d.byCat ? ['bar', d.byCat, by(d.catName)] : null;
   const second = d.byMonth ? d.byCat : d.byCat2, secondName = d.byMonth ? d.catName : d.cat2Name;
   const pic = async (type: 'bar' | 'line' | 'pie', s: Series, title: string, x: number, y: number, w: number, h: number) =>
     p.pics.push({ id: uid('DP:'), x, y, w, h, src: await chart(type, s, title, w, h), origin: { file: got.name, where: title, at: Date.now() } });
@@ -62,13 +65,13 @@ export async function dashboardFromBook(got: { name: string; book: import('./she
 
   // the five biggest rows, and a third view when there is one
   const ty = top + ch + 16;
-  text(`Biggest by ${d.amount.toLowerCase()}`, M, ty + 10, 12, INK, true);
-  p.tables.push({ id: uid('DT:'), x: M, y: ty + 20, cols: [250, 110], rows: [[d.topBy || 'Row', d.amount], ...d.top.map(t => [t.label, compact(t.value, d.cur)])], header: true, fs: 10.5 });
+  text(t('Biggest by {amount}', { amount: d.amount.toLowerCase() }), M, ty + 10, 12, INK, true);
+  p.tables.push({ id: uid('DT:'), x: M, y: ty + 20, cols: [250, 110], rows: [[d.topBy || t('Row'), d.amount], ...d.top.map(r => [r.label, compact(r.value, d.cur)])], header: true, fs: 10.5 });
   const third = d.byMonth && d.byCat2 ? d.byCat2 : null;
   if (third) await pic('bar', third, by(d.cat2Name), M + 380, ty, W - 2 * M - 380, H - ty - 34);
-  text('Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.', M, H - 16, 9, SOFT);
+  text(t('Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.'), M, H - 16, 9, SOFT);
 
   await (await import('./newfile')).openDrawingPages(`${base} dashboard.pdf`, [{ w: W, h: H, page: p }]);
-  if (!quiet) toast(`Dashboard made from ${got.name}.`);
+  if (!quiet) toast(t('Dashboard made from {name}.', { name: got.name }));
   return true;
 }

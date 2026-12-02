@@ -8,6 +8,7 @@ import { state, controller, renderer } from '../app/state';
 import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES } from './model';
 import { drawScene, bitmap, forgetBitmaps, videoCuts } from './render';
 import { bookCuts } from './book';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -17,8 +18,9 @@ const I = {
   up: ic('<path d="m6 15 6-6 6 6"/>'), down: ic('<path d="m6 9 6 6 6-6"/>'), trash: ic('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
   grip: ic('<circle cx="9" cy="7" r="1"/><circle cx="15" cy="7" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="17" r="1"/><circle cx="15" cy="17" r="1"/>'),
 };
-const OUT: { v: Output; label: string; make: string }[] = [
-  { v: 'video', label: 'Video', make: 'Make video' }, { v: 'scroll', label: 'Scrolling story', make: 'Make story page' }, { v: 'photo', label: 'Photo book', make: 'Make photo book' },
+// made when shown, so the words follow the language chosen
+const OUT = (): { v: Output; label: string; make: string }[] => [
+  { v: 'video', label: t('Video'), make: t('Make video') }, { v: 'scroll', label: t('Scrolling story'), make: t('Make story page') }, { v: 'photo', label: t('Photo book'), make: t('Make photo book') },
 ];
 
 let story: Story, sel = 0, removed: { scene: Scene; at: number }[] = [], el: HTMLElement | null = null;
@@ -35,33 +37,33 @@ export async function openStory() {
   if (el) { el.querySelector<HTMLElement>('.st-list')?.focus(); return; }
   story = (await loadStory()) ?? newStory(); sel = 0;
   el = document.createElement('div');
-  el.className = 'storyapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Story');
+  el.className = 'storyapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Story'));
   el.innerHTML = `<header class="sbar">
-      ${backCrumb('Story')}
-      <button class="iconbtn press" data-a="close" aria-label="Close Story" title="Close (Esc)" hidden>${I.close}</button>
-      <input class="sname" data-f="title" aria-label="Story name" maxlength="200">
-      <div class="seg" role="radiogroup" aria-label="Make it as">${OUT.map(o => `<button role="radio" data-out="${o.v}">${o.label}</button>`).join('')}</div>
+      ${backCrumb(t('Story'))}
+      <button class="iconbtn press" data-a="close" aria-label="${esc(t('Close Story'))}" title="${esc(t('Close (Esc)'))}" hidden>${I.close}</button>
+      <input class="sname" data-f="title" aria-label="${esc(t('Story name'))}" maxlength="200">
+      <div class="seg" role="radiogroup" aria-label="${esc(t('Make it as'))}">${OUT().map(o => `<button role="radio" data-out="${o.v}">${esc(o.label)}</button>`).join('')}</div>
       <div class="st-global"></div>
       <div class="spacer"></div>
       <span class="st-len" aria-live="polite"></span>
-      <button class="secondary press" data-a="preview" title="Play the video here (Space)">${I.play}<span>Preview</span></button>
+      <button class="secondary press" data-a="preview" title="${esc(t('Play the video here (Space)'))}">${I.play}<span>${esc(t('Preview'))}</span></button>
       <button class="primary press" data-a="make"></button>
     </header>
     <div class="st-body">
       <aside class="st-side">
-        <div class="st-list" role="listbox" tabindex="0" aria-label="Scenes. Arrows pick a scene, Alt+arrows move it, Delete removes it."></div>
-        <div class="st-add" role="group" aria-label="Add">
-          <button class="secondary press" data-a="pics">${I.pic}Pictures</button>
-          <button class="secondary press" data-a="text">${I.text}Text</button>
-          <button class="secondary press" data-a="page" title="Pages from a PDF">${I.page}Pages</button>
+        <div class="st-list" role="listbox" tabindex="0" aria-label="${esc(t('Scenes. Arrows pick a scene, Alt+arrows move it, Delete removes it.'))}"></div>
+        <div class="st-add" role="group" aria-label="${esc(t('Add'))}">
+          <button class="secondary press" data-a="pics">${I.pic}${esc(t('Pictures'))}</button>
+          <button class="secondary press" data-a="text">${I.text}${esc(t('Text'))}</button>
+          <button class="secondary press" data-a="page" title="${esc(t('Pages from a PDF'))}">${I.page}${esc(t('Pages'))}</button>
         </div>
       </aside>
       <main class="st-main">
-        <div class="st-stage"><canvas class="st-canvas" width="1280" height="720" aria-label="Scene preview"></canvas></div>
+        <div class="st-stage"><canvas class="st-canvas" width="1280" height="720" aria-label="${esc(t('Scene preview'))}"></canvas></div>
         <div class="st-opts"></div>
       </main>
     </div>
-    <div class="st-busy" hidden><div class="dialog"><p class="st-msg">Making the video…</p><div class="bar"><i></i></div><button class="secondary press" data-a="cancel">Cancel</button></div></div>`;
+    <div class="st-busy" hidden><div class="dialog"><p class="st-msg">${esc(t('Making the video…'))}</p><div class="bar"><i></i></div><button class="secondary press" data-a="cancel">${esc(t('Cancel'))}</button></div></div>`;
   document.body.append(el);
   wire();
   render();
@@ -79,22 +81,30 @@ function render() {
   if (!el) return;
   $<HTMLInputElement>('.sname').value = story.title;
   el.querySelectorAll<HTMLElement>('[data-out]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.out === story.output)));
-  $('[data-a="make"]').textContent = OUT.find(o => o.v === story.output)!.make;
+  $('[data-a="make"]').textContent = OUT().find(o => o.v === story.output)!.make;
   $('[data-a="preview"]').hidden = story.output !== 'video';
   const g = $('.st-global');
   const seg = (key: string, opts: [string, string][], v: string, label: string) => `<div class="seg mini" role="radiogroup" aria-label="${label}" title="${label}">${opts.map(([k, l]) => `<button role="radio" data-g="${key}" data-v="${k}" aria-checked="${k === v}">${l}</button>`).join('')}</div>`;
-  g.innerHTML = seg('theme', [['light', 'Light'], ['dark', 'Dark']], story.theme, 'Story background')
-    + (story.output === 'video' ? seg('video', [['1080p', '1080p'], ['720p', '720p']], story.video, 'Video size') : '')
-    + (story.output === 'photo' ? seg('paper', [['a4', 'A4'], ['letter', 'Letter']], story.paper, 'Paper') : '');
-  $('.st-len').textContent = story.output === 'video' ? `${story.scenes.length} scene${story.scenes.length === 1 ? '' : 's'} · ${fmtTime(totalSeconds(story))}` : `${story.scenes.length} scene${story.scenes.length === 1 ? '' : 's'}`;
+  g.innerHTML = seg('theme', [['light', esc(t('Light'))], ['dark', esc(t('Dark'))]], story.theme, esc(t('Story background')))
+    + (story.output === 'video' ? seg('video', [['1080p', '1080p'], ['720p', '720p']], story.video, esc(t('Video size'))) : '')
+    + (story.output === 'photo' ? seg('paper', [['a4', 'A4'], ['letter', esc(t('Letter'))]], story.paper, esc(t('Paper'))) : '');
+  $('.st-len').textContent = lengthText();
   renderList(); renderOpts(); void paintStage();
 }
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+/** How many scenes, and for a video how long it plays. */
+const lengthText = () => story.output === 'video' ? tn(story.scenes.length, '{n} scene · {time}', '{n} scenes · {time}', { time: fmtTime(totalSeconds(story)) }) : tn(story.scenes.length, '{n} scene', '{n} scenes');
+/** The parts of a scene whose words are shortened (heading, text, caption), said in the chosen language. */
+const cutText = (cut: string[]) => {
+  const words = cut.map(c => (c === 'heading' ? t('heading') : c === 'text' ? t('text') : c === 'caption' ? t('caption') : c));
+  const parts = currentLang() === 'en' ? words.join(' and ') : new Intl.ListFormat(currentLang(), { type: 'conjunction' }).format(words);
+  return t(' · {parts} shortened to fit', { parts });
+};
 const meta = (s: Scene) => {
-  const kind = s.kind === 'text' ? 'Text' : s.kind === 'page' ? 'PDF page' : 'Picture';
-  if (story.output === 'video') { const cut = videoCuts(s); return `${kind} · ${s.seconds} s${s.kind !== 'text' && s.zoom ? ', slow zoom' : ''}${cut.length ? ` · ${cut.join(' and ')} shortened to fit` : ''}`; }
-  if (story.output === 'photo') { const cut = bookCuts(s, story.paper, story.scenes[0] === s); return `${kind} · ${s.kind === 'text' ? 'text page' : s.layout === 'half' ? 'half page' : 'full page'}${cut.length ? ` · ${cut.join(' and ')} shortened to fit` : ''}`; }
+  const kind = s.kind === 'text' ? t('Text') : s.kind === 'page' ? t('PDF page') : t('Picture');
+  if (story.output === 'video') { const cut = videoCuts(s); return (s.kind !== 'text' && s.zoom ? t('{kind} · {n} s, slow zoom', { kind, n: s.seconds }) : t('{kind} · {n} s', { kind, n: s.seconds })) + (cut.length ? cutText(cut) : ''); }
+  if (story.output === 'photo') { const cut = bookCuts(s, story.paper, story.scenes[0] === s); return `${kind} · ${s.kind === 'text' ? t('text page') : s.layout === 'half' ? t('half page') : t('full page')}${cut.length ? cutText(cut) : ''}`; }
   return kind;
 };
 
@@ -104,8 +114,8 @@ function renderList() {
   list.innerHTML = story.scenes.map((s, i) => `<div class="st-item" role="option" id="sc-${s.id}" data-i="${i}" aria-selected="${i === sel}">
       <span class="grip" data-grip="${i}" aria-hidden="true">${I.grip}</span>
       <canvas class="st-thumb" width="128" height="72" data-thumb="${i}" aria-hidden="true"></canvas>
-      <span class="st-cap"><b>${esc(s.caption || (s.kind === 'text' ? 'Untitled text' : 'No caption'))}</b><small>${meta(s)}</small></span>
-    </div>`).join('') || '<p class="hint st-emptyhint">Add pictures, text or pages from a PDF below.</p>';
+      <span class="st-cap"><b>${esc(s.caption || (s.kind === 'text' ? t('Untitled text') : t('No caption')))}</b><small>${esc(meta(s))}</small></span>
+    </div>`).join('') || `<p class="hint st-emptyhint">${esc(t('Add pictures, text or pages from a PDF below.'))}</p>`;
   list.querySelectorAll<HTMLCanvasElement>('[data-thumb]').forEach(c => void paintThumb(c, story.scenes[Number(c.dataset.thumb)]));
   list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
@@ -131,19 +141,19 @@ function renderOpts() {
   if (!s) { o.innerHTML = ''; return; }
   const video = story.output === 'video', photo = story.output === 'photo';
   o.innerHTML = `<div class="st-fields">
-    <label class="fld wide"><span>${s.kind === 'text' ? 'Heading' : 'Caption'}</span><input data-f="caption" maxlength="400" value="${esc(s.caption)}" placeholder="${s.kind === 'text' ? 'Spring at the garden' : 'Beds ready for planting'}"></label>
-    ${s.kind === 'text' ? `<label class="fld wide"><span>Text under it</span><textarea data-f="text" rows="3" maxlength="4000" placeholder="A line or two (optional)">${esc(s.text)}</textarea></label>` : ''}
-    ${video ? `<label class="fld"><span>Seconds</span><input data-f="seconds" type="number" min="1" max="30" step="1" value="${s.seconds}"></label>` : ''}
-    ${video && s.kind !== 'text' ? `<label class="chk"><input type="checkbox" data-f="zoom" ${s.zoom ? 'checked' : ''}> Slow zoom</label>` : ''}
-    ${photo && s.kind !== 'text' ? `<div class="fld"><span>On the page</span><div class="seg mini" role="radiogroup" aria-label="On the page"><button role="radio" data-lay="full" aria-checked="${s.layout === 'full'}">Full page</button><button role="radio" data-lay="half" aria-checked="${s.layout === 'half'}">Half page</button></div></div>` : ''}
-    <div class="st-move"><button class="iconbtn press" data-a="up" aria-label="Move scene up (Alt+Up)" title="Move up (Alt+Up)">${I.up}</button><button class="iconbtn press" data-a="down" aria-label="Move scene down (Alt+Down)" title="Move down (Alt+Down)">${I.down}</button><button class="iconbtn press" data-a="remove" aria-label="Remove scene (Delete)" title="Remove (Delete)">${I.trash}</button></div>
+    <label class="fld wide"><span>${esc(s.kind === 'text' ? t('Heading') : t('Caption'))}</span><input data-f="caption" maxlength="400" value="${esc(s.caption)}" placeholder="${esc(s.kind === 'text' ? t('Spring at the garden') : t('Beds ready for planting'))}"></label>
+    ${s.kind === 'text' ? `<label class="fld wide"><span>${esc(t('Text under it'))}</span><textarea data-f="text" rows="3" maxlength="4000" placeholder="${esc(t('A line or two (optional)'))}">${esc(s.text)}</textarea></label>` : ''}
+    ${video ? `<label class="fld"><span>${esc(t('Seconds'))}</span><input data-f="seconds" type="number" min="1" max="30" step="1" value="${s.seconds}"></label>` : ''}
+    ${video && s.kind !== 'text' ? `<label class="chk"><input type="checkbox" data-f="zoom" ${s.zoom ? 'checked' : ''}> ${esc(t('Slow zoom'))}</label>` : ''}
+    ${photo && s.kind !== 'text' ? `<div class="fld"><span>${esc(t('On the page'))}</span><div class="seg mini" role="radiogroup" aria-label="${esc(t('On the page'))}"><button role="radio" data-lay="full" aria-checked="${s.layout === 'full'}">${esc(t('Full page'))}</button><button role="radio" data-lay="half" aria-checked="${s.layout === 'half'}">${esc(t('Half page'))}</button></div></div>` : ''}
+    <div class="st-move"><button class="iconbtn press" data-a="up" aria-label="${esc(t('Move scene up (Alt+Up)'))}" title="${esc(t('Move up (Alt+Up)'))}">${I.up}</button><button class="iconbtn press" data-a="down" aria-label="${esc(t('Move scene down (Alt+Down)'))}" title="${esc(t('Move down (Alt+Down)'))}">${I.down}</button><button class="iconbtn press" data-a="remove" aria-label="${esc(t('Remove scene (Delete)'))}" title="${esc(t('Remove (Delete)'))}">${I.trash}</button></div>
   </div>`;
 }
 
 // ---------------------------------------------------------------- changing the story
 function update(f: () => void, opts: { list?: boolean; all?: boolean } = {}) {
   f(); keep();
-  if (opts.all) render(); else { if (opts.list !== false) renderList(); void paintStage(); $('.st-len').textContent = story.output === 'video' ? `${story.scenes.length} scenes · ${fmtTime(totalSeconds(story))}` : `${story.scenes.length} scenes`; }
+  if (opts.all) render(); else { if (opts.list !== false) renderList(); void paintStage(); $('.st-len').textContent = lengthText(); }
 }
 function move(by: number) {
   const j = sel + by; if (!cur() || j < 0 || j >= story.scenes.length) return;
@@ -154,7 +164,7 @@ function remove() {
   // each removal can be brought back, latest first
   removed.push({ scene: cur(), at: sel }); if (removed.length > 50) removed.shift();
   update(() => { story.scenes.splice(sel, 1); sel = Math.max(0, Math.min(sel, story.scenes.length - 1)); }, { all: true });
-  toast('Scene removed. Ctrl+Z brings it back.');
+  toast(t('Scene removed. Ctrl+Z brings it back.'));
 }
 function undoRemove() {
   const r = removed.pop(); if (!r) return;
@@ -163,7 +173,7 @@ function undoRemove() {
 function insert(scenes: Scene[]) {
   // a story holds at most MAX_SCENES scenes (what a saved story keeps); the rest are said, never dropped in silence
   const room = MAX_SCENES - story.scenes.length;
-  if (scenes.length > room) { toast(room > 0 ? `A story holds up to ${MAX_SCENES} scenes: ${room} of ${scenes.length} were added.` : `A story holds up to ${MAX_SCENES} scenes. Remove some to add more.`, 'bad'); scenes = scenes.slice(0, Math.max(0, room)); }
+  if (scenes.length > room) { toast(room > 0 ? t('A story holds up to {max} scenes: {added} of {count} were added.', { max: MAX_SCENES, added: room, count: scenes.length }) : t('A story holds up to {max} scenes. Remove some to add more.', { max: MAX_SCENES }), 'bad'); scenes = scenes.slice(0, Math.max(0, room)); }
   if (!scenes.length) return;
   update(() => { const at = story.scenes.length ? sel + 1 : 0; story.scenes.splice(at, 0, ...scenes); sel = at; }, { all: true });
 }
@@ -185,23 +195,23 @@ async function addPictures() {
   const out: Scene[] = [];
   for (const f of files) {
     try { out.push(newScene('picture', { src: await toJpeg(f), caption: '' })); }
-    catch { toast(`${f.name} could not be read as a picture.`, 'bad'); }
+    catch { toast(t('{name} could not be read as a picture.', { name: f.name }), 'bad'); }
   }
   insert(out);
 }
 
 async function addPages() {
   const docs = controller.list();
-  const v = await askForm('Add pages from a PDF', [
-    { k: 'select', id: 'doc', label: 'From', value: state.activeDoc ?? (docs[0]?.id ?? 'file'), options: [...docs.map(d => [d.id, d.name] as [string, string]), ['file', 'Another PDF…']] },
-    { k: 'text', id: 'pages', label: 'Pages', value: '1', placeholder: '1-3, 5' },
-  ], 'Add');
+  const v = await askForm(t('Add pages from a PDF'), [
+    { k: 'select', id: 'doc', label: t('From'), value: state.activeDoc ?? (docs[0]?.id ?? 'file'), options: [...docs.map(d => [d.id, d.name] as [string, string]), ['file', t('Another PDF…')]] },
+    { k: 'text', id: 'pages', label: t('Pages'), value: '1', placeholder: '1-3, 5' },
+  ], t('Add'));
   if (!v) return;
   let id = String(v.doc), temp = false, count: number;
   if (id === 'file') {
     const [f] = await pickPdfs(false); if (!f) return;
     id = `story-${Date.now()}`; temp = true;
-    try { count = (await renderer.sync(id, 1, f.bytes)).doc.pages.length; } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); return; }
+    try { count = (await renderer.sync(id, 1, f.bytes)).doc.pages.length; } catch (e) { toast(t('{name} could not be opened: {why}', { name: f.name, why: (e as Error).message }), 'bad'); return; }
   } else {
     // drawings and documents typed in PDFBrick are laid onto the pages first, so they show
     const { drawings } = await import('../draw/store');
@@ -212,7 +222,7 @@ async function addPages() {
     let pages: number[];
     try { pages = parsePages(String(v.pages), count); } catch (e) { toast((e as Error).message, 'bad'); return; }
     const out: Scene[] = [], MAX = 60, failed: number[] = [];
-    if (pages.length > MAX) toast(`Up to ${MAX} pages are added at a time: the first ${MAX} of the ${pages.length} you picked now. Add pages again for the rest.`);
+    if (pages.length > MAX) toast(t('Up to {max} pages are added at a time: the first {max} of the {count} you picked now. Add pages again for the rest.', { max: MAX, count: pages.length }));
     for (const p of pages.slice(0, MAX)) {
       // a page that cannot be drawn is skipped and named, the others still come in
       try {
@@ -220,23 +230,23 @@ async function addPages() {
         out.push(newScene('page', { src: await toJpeg(await (await fetch(url)).blob()), caption: '', zoom: false }));
       } catch { failed.push(p); }
     }
-    if (failed.length) toast(`Page${failed.length === 1 ? '' : 's'} ${failed.slice(0, 8).join(', ')}${failed.length > 8 ? '…' : ''} could not be drawn and ${failed.length === 1 ? 'was' : 'were'} left out.`, 'bad');
+    if (failed.length) toast(tn(failed.length, 'Page {pages} could not be drawn and was left out.', 'Pages {pages} could not be drawn and were left out.', { pages: failed.slice(0, 8).join(', ') + (failed.length > 8 ? '…' : '') }), 'bad');
     insert(out);
   } finally { if (temp) await renderer.close(id); }
 }
 
 // ---------------------------------------------------------------- making it
 async function make() {
-  if (!story.scenes.length) { toast('Add a scene first.', 'bad'); return; }
+  if (!story.scenes.length) { toast(t('Add a scene first.'), 'bad'); return; }
   const name = (story.title.trim() || 'Story').replace(/[\\/:*?"<>|]+/g, ' ').trim();
   if (story.output === 'scroll') {
     const { storyHtml } = await import('./html');
     download(`${name}.html`, new TextEncoder().encode(storyHtml(story)), 'text/html');
-    toast('Story page saved. It opens in any browser, even offline.');
+    toast(t('Story page saved. It opens in any browser, even offline.'));
     return;
   }
   if (story.output === 'photo') {
-    busy(true, 'Making the photo book…', 0.3);
+    busy(true, t('Making the photo book…'), 0.3);
     try {
       const { photoBook } = await import('./book');
       const bytes = await photoBook(story);
@@ -245,22 +255,23 @@ async function make() {
       await openFiles([{ name: `${name}.pdf`, bytes }]);
       // only the tab that just opened is marked unsaved
       const d = controller.list().find(x => !before.has(x.id)); if (d) d.savedRevisionId = null;
-      toast('Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.');
-    } catch (e) { toast(`The photo book could not be made: ${(e as Error).message}`, 'bad'); }
+      toast(t('Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.'));
+    } catch (e) { toast(t('The photo book could not be made: {why}', { why: (e as Error).message }), 'bad'); }
     finally { busy(false); }
     return;
   }
   // a very long video takes a long time to make: asked first
   const secs = totalSeconds(story);
-  if (secs > 30 * 60 && !await ask(`This video is ${fmtTime(secs)} long and will take a long time to make (about as long as it plays, or longer).\n\nMake it anyway?`)) return;
+  if (secs > 30 * 60 && !await ask(t('This video is {time} long and will take a long time to make (about as long as it plays, or longer).\n\nMake it anyway?', { time: fmtTime(secs) }))) return;
   let stop = false;
-  busy(true, 'Making the video…', 0, () => { stop = true; });
+  busy(true, t('Making the video…'), 0, () => { stop = true; });
   try {
     const { makeVideo } = await import('./video');
-    const r = await makeVideo(story, f => busy(true, `Making the video… ${Math.round(f * 100)}%`, f), () => stop);
+    const r = await makeVideo(story, f => busy(true, t('Making the video… {pct}%', { pct: Math.round(f * 100) }), f), () => stop);
     download(`${name}.${r.ext}`, r.bytes, r.type);
-    toast(`Video saved (${(r.bytes.length / 1048576).toFixed(1)} MB${r.ext === 'webm' ? ', WebM: this PC has no MP4 encoder' : ''}).`);
-  } catch (e) { if ((e as Error).message !== 'cancelled') toast(`The video could not be made: ${(e as Error).message}`, 'bad'); }
+    const mb = (r.bytes.length / 1048576).toFixed(1);
+    toast(r.ext === 'webm' ? t('Video saved ({mb} MB, WebM: this PC has no MP4 encoder).', { mb }) : t('Video saved ({mb} MB).', { mb }));
+  } catch (e) { if ((e as Error).message !== 'cancelled') toast(t('The video could not be made: {why}', { why: (e as Error).message }), 'bad'); }
   finally { busy(false); }
 }
 
@@ -280,12 +291,12 @@ function busy(on: boolean, msg = '', f = 0, cancel?: () => void) {
 function preview() {
   if (playing) { playing.stop = true; return; }
   const p = { stop: false }; playing = p;
-  const btn = $('[data-a="preview"]'); btn.innerHTML = `${I.stop}<span>Stop</span>`;
+  const btn = $('[data-a="preview"]'); btn.innerHTML = `${I.stop}<span>${esc(t('Stop'))}</span>`;
   const scenes = story.scenes.slice(sel), t0 = performance.now();
   const starts: number[] = []; let acc = 0; for (const s of scenes) { starts.push(acc); acc += s.seconds; }
   const tick = async () => {
     const time = (performance.now() - t0) / 1000;
-    if (p.stop || time >= acc || !el) { playing = null; if (el) { btn.innerHTML = `${I.play}<span>Preview</span>`; void paintStage(); } return; }
+    if (p.stop || time >= acc || !el) { playing = null; if (el) { btn.innerHTML = `${I.play}<span>${esc(t('Preview'))}</span>`; void paintStage(); } return; }
     const i = Math.max(0, starts.findIndex((st, k) => time >= st && time < st + scenes[k].seconds));
     await paintStage((time - starts[i]) / scenes[i].seconds, scenes[i]);
     requestAnimationFrame(() => void tick());
@@ -297,19 +308,19 @@ function preview() {
 function wire() {
   const root = el!;
   root.addEventListener('click', e => {
-    const t = e.target as HTMLElement;
-    const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
-    const out = t.closest<HTMLElement>('[data-out]')?.dataset.out as Output | undefined;
-    const gl = t.closest<HTMLElement>('[data-g]');
-    const lay = t.closest<HTMLElement>('[data-lay]')?.dataset.lay as 'full' | 'half' | undefined;
-    const item = t.closest<HTMLElement>('.st-item');
+    const tg = e.target as HTMLElement;
+    const a = tg.closest<HTMLElement>('[data-a]')?.dataset.a;
+    const out = tg.closest<HTMLElement>('[data-out]')?.dataset.out as Output | undefined;
+    const gl = tg.closest<HTMLElement>('[data-g]');
+    const lay = tg.closest<HTMLElement>('[data-lay]')?.dataset.lay as 'full' | 'half' | undefined;
+    const item = tg.closest<HTMLElement>('.st-item');
     if (out) { story.output = out; keep(); render(); return; }
     if (gl) { (story as unknown as Record<string, string>)[gl.dataset.g!] = gl.dataset.v!; keep(); render(); return; }
     if (lay && cur()) { update(() => { cur().layout = lay; }); renderOpts(); return; }
-    if (item && !t.closest('[data-grip]')) { sel = Number(item.dataset.i); renderList(); renderOpts(); void paintStage(); return; }
+    if (item && !tg.closest('[data-grip]')) { sel = Number(item.dataset.i); renderList(); renderOpts(); void paintStage(); return; }
     if (a === 'close') close();
     if (a === 'pics') void addPictures();
-    if (a === 'text') insert([newScene('text', { caption: 'Heading' })]);
+    if (a === 'text') insert([newScene('text', { caption: t('Heading') })]);
     if (a === 'page') void addPages();
     if (a === 'up') move(-1);
     if (a === 'down') move(1);

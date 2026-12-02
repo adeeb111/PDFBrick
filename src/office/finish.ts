@@ -7,6 +7,7 @@ import { toast, esc } from '../app/dom';
 import type { DPic } from '../draw/model';
 import { row, leadIn } from '../ui/rows';
 import { MARKS } from '../ui/marks';
+import { t, currentLang } from '../i18n/i18n';
 
 const LOGO = 'pdfbrick.logo';
 const remembered = () => { try { return localStorage.getItem(LOGO); } catch { return null; } };
@@ -45,7 +46,7 @@ function readPicture(): Promise<string | null> {
         const c = document.createElement('canvas'); c.width = Math.max(1, Math.round((img.naturalWidth || 600) * k)); c.height = Math.max(1, Math.round((img.naturalHeight || 300) * k));
         c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
         resolve(c.toDataURL('image/png'));
-      } catch { toast('That picture could not be read. Try a PNG or JPEG.', 'bad'); resolve(null); }
+      } catch { toast(t('That picture could not be read. Try a PNG or JPEG.'), 'bad'); resolve(null); }
       finally { URL.revokeObjectURL(url); }
     };
     input.oncancel = () => resolve(null);
@@ -63,7 +64,7 @@ async function placeLogo(src: string) {
   const pic: DPic = { id: `DP:${Date.now().toString(36)}`, x: pw - m - w, y: Math.max(12, m / 2 - h / 2 + 6), w, h, src, layer: 'drawing' };
   drawings.change(id, 0, p => { p.pics = [...p.pics.filter(x => !x.id.startsWith('DP:logo')), { ...pic, id: `DP:logo${Date.now().toString(36)}` }]; });
   refresh('doc', 'pages');
-  toast('Logo added to the top corner of page 1. Drag it in Draw to move or resize it.');
+  toast(t('Logo added to the top corner of page 1. Drag it in Draw to move or resize it.'));
 }
 
 export function addLogo(anchor: HTMLElement) {
@@ -74,8 +75,8 @@ export function addLogo(anchor: HTMLElement) {
     await placeLogo(src);
   };
   if (!saved) { void choose(); return; }
-  menu(anchor, `<button role="menuitem" data-k="saved" class="logoitem"><img src="${saved}" alt=""><span><b>Your logo</b><span>The one you used last time</span></span></button>
-    <button role="menuitem" data-k="new"><b>Choose a picture…</b><span>PNG, JPEG or SVG; it is remembered for next time</span></button>`,
+  menu(anchor, `<button role="menuitem" data-k="saved" class="logoitem"><img src="${saved}" alt=""><span><b>${esc(t('Your logo'))}</b><span>${esc(t('The one you used last time'))}</span></span></button>
+    <button role="menuitem" data-k="new"><b>${esc(t('Choose a picture…'))}</b><span>${esc(t('PNG, JPEG or SVG; it is remembered for next time'))}</span></button>`,
   k => void (k === 'saved' ? placeLogo(saved) : choose()));
 }
 
@@ -84,16 +85,16 @@ export async function addDrawing(anchor: HTMLElement) {
   const { listBricks, brickBounds } = await import('../draw/bricks');
   const bricks = await listBricks();
   if (!bricks.length) {
-    toast('No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.');
+    toast(t('No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.'));
     return;
   }
-  menu(anchor, bricks.map(b => `<button role="menuitem" data-k="${esc(b.id)}"><b>${esc(b.name)}</b><span>Saved ${new Date(b.at).toLocaleDateString()}</span></button>`).join(''), async k => {
+  menu(anchor, bricks.map(b => `<button role="menuitem" data-k="${esc(b.id)}"><b>${esc(b.name)}</b><span>${esc(t('Saved {date}', { date: new Date(b.at).toLocaleDateString(currentLang()) }))}</span></button>`).join(''), async k => {
     const b = bricks.find(x => x.id === k); if (!b) return;
     const { pasteClip } = await import('../draw/features');
     const i = Math.min(state.currentPage, controller.current(id).pageCount - 1), { w, h } = pageSize(id, i), bb = brickBounds(b.clip);
     drawings.change(id, i, p => { pasteClip(p, b.clip, w / 2 - (bb.x + bb.w / 2), h / 2 - (bb.y + bb.h / 2)); });
     refresh('doc', 'pages');
-    toast(`${b.name} added to page ${i + 1}. Move it in Draw.`);
+    toast(t('{name} added to page {page}. Move it in Draw.', { name: b.name, page: i + 1 }));
   });
 }
 
@@ -101,20 +102,21 @@ export async function addDrawing(anchor: HTMLElement) {
 /** Confidential, Draft and the like across every page (a faint diagonal watermark), or the full watermark, stamp and
  *  header and footer tools for anything else. Marks go into the pages, so they are best added when the text is done. */
 export function addMark(anchor: HTMLElement) {
-  menu(anchor, `${MARKS.map(([t, colour, h]) => `<button role="menuitem" data-k="m:${t}">${leadIn('mark', colour)}<span class="rt"><b>${t.charAt(0) + t.slice(1).toLowerCase()}</b><span>${h}</span></span></button>`).join('')}
-    <button role="menuitem" data-k="t:watermark">${row('mark', 'Your own watermark…', 'Text or a picture')}</button>
-    <button role="menuitem" data-k="t:stamp">${row('stamp', 'A stamp…', 'Approved, Paid, Received')}</button>
-    <button role="menuitem" data-k="t:header-footer">${row('header', 'In the header or footer…', 'On every page')}</button>`,
+  menu(anchor, `${MARKS.map(([mk, colour, h]) => `<button role="menuitem" data-k="m:${mk}">${leadIn('mark', colour)}<span class="rt"><b>${mk.charAt(0) + mk.slice(1).toLowerCase()}</b><span>${h}</span></span></button>`).join('')}
+    <button role="menuitem" data-k="t:watermark">${row('mark', t('Your own watermark…'), t('Text or a picture'))}</button>
+    <button role="menuitem" data-k="t:stamp">${row('stamp', t('A stamp…'), t('Approved, Paid, Received'))}</button>
+    <button role="menuitem" data-k="t:header-footer">${row('header', t('In the header or footer…'), t('On every page'))}</button>`,
   async k => {
     const id = state.activeDoc; if (!id) return;
     if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
     if (k.startsWith('t:')) { await (await import('../app/actions')).runTool(k.slice(2)); return; }
     const [text, color] = MARKS.find(m => `m:${m[0]}` === k)!;
     const { applyWatermark } = await import('../tools/edit/watermark');
-    await controller.apply(id, { kind: 'watermark', label: `${text} on every page`, run: bytes => applyWatermark(bytes, { kind: 'text', text, size: text.length > 10 ? 54 : 72, color, opacity: 18, layout: 'diagonal' }, null) });
+    await controller.apply(id, { kind: 'watermark', label: t('{mark} on every page', { mark: text }), run: bytes => applyWatermark(bytes, { kind: 'text', text, size: text.length > 10 ? 54 : 72, color, opacity: 18, layout: 'diagonal' }, null) });
     refresh('doc', 'pages');
     const flow = drawings.page(id, 0).frames.some(f => f.flow);
-    toast(`${text.charAt(0) + text.slice(1).toLowerCase()} is on every page${flow ? ': you see it on the File tab and when printed, not while typing' : ''}. Undo takes it away.`);
+    const mark = text.charAt(0) + text.slice(1).toLowerCase();
+    toast(flow ? t('{mark} is on every page: you see it on the File tab and when printed, not while typing. Undo takes it away.', { mark }) : t('{mark} is on every page. Undo takes it away.', { mark }));
   });
 }
 
@@ -123,7 +125,7 @@ export function addMark(anchor: HTMLElement) {
 export async function addPageColor(anchor: HTMLElement) {
   const { PAGE_COLORS, withPageColor } = await import('../core/page-color');
   const opts: [string, string][] = [['', 'White'], ...PAGE_COLORS];
-  menu(anchor, opts.map(([c, l]) => `<button role="menuitem" data-k="c:${c}" class="logoitem"><i class="swatch" style="background:${c || '#fff'}"></i><span><b>${l}</b><span>${c ? 'Prints as well; Print can leave it out' : 'No colour'}</span></span></button>`).join(''), async k => {
+  menu(anchor, opts.map(([c, l]) => `<button role="menuitem" data-k="c:${c}" class="logoitem"><i class="swatch" style="background:${c || '#fff'}"></i><span><b>${l === 'White' ? esc(t('White')) : l}</b><span>${esc(c ? t('Prints as well; Print can leave it out') : t('No colour'))}</span></span></button>`).join(''), async k => {
     const id = state.activeDoc; if (!id) return;
     const color = k.slice(2) || null, label = opts.find(o => o[0] === (color ?? ''))![1];
     const flow = drawings.page(id, 0).frames.find(f => f.flow);
@@ -133,9 +135,9 @@ export async function addPageColor(anchor: HTMLElement) {
       await commitDrawings(id, 'editable', true);
     } else {
       if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
-      await controller.apply(id, { kind: 'page-color', label: `Page colour: ${label}`, run: bytes => withPageColor(bytes, color) });
+      await controller.apply(id, { kind: 'page-color', label: t('Page colour: {colour}', { colour: label }), run: bytes => withPageColor(bytes, color) });
     }
     refresh('doc', 'pages');
-    toast(color ? `Pages are ${label.toLowerCase()} now. Pick White to take it off.` : 'Pages are white again.');
+    toast(color ? t('Pages are {colour} now. Pick White to take it off.', { colour: label.toLowerCase() }) : t('Pages are white again.'));
   });
 }
