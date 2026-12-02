@@ -84,7 +84,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
 }
 
 /** "1-3, 5, 8-" → [0,1,2,4,7,…]; empty = all pages. 1-based in, 0-based out. */
-export function parsePages(s: string, total: number): number[] {
+export function parsePages(s: string, total: number, inOrder = false): number[] {
   const text = s.trim();
   if (!text) return Array.from({ length: total }, (_, i) => i);
   const out = new Set<number>();
@@ -99,7 +99,8 @@ export function parsePages(s: string, total: number): number[] {
     if (a < 1 || b > total || a > b) throw new Error(t('Pages go from 1 to {total}.', { total }));
     for (let i = a; i <= b; i++) out.add(i - 1);
   }
-  return [...out].sort((x, y) => x - y);
+  /* in the order typed when asked (Extract pages: "3, 1" makes page 3 first; round 2, WEBTOOLS-4) */
+  return inOrder ? [...out] : [...out].sort((x, y) => x - y);
 }
 
 // window.confirm, prompt and alert are not used: in the desktop app Tauri's dialog plugin replaces them with versions
