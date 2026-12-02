@@ -222,6 +222,8 @@ const PLAIN = /^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^-?\.\d+$/;
 /** Turns a cell's raw text into a value: numbers, booleans, percentages, money, dates and times as Excel takes them
  *  when typed, otherwise text. */
 export function literal(raw: string): Val {
+  // a leading apostrophe makes the rest text, shown and saved without it, as in Excel ('007 is the text 007)
+  if (raw.startsWith("'")) return raw.slice(1);
   const t = raw.trim();
   // only an empty cell is blank: a cell holding a space is text, as in Excel
   if (t === '') return raw === '' ? null : raw;

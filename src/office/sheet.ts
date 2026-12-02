@@ -239,14 +239,16 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   });
   grid.addEventListener('dblclick', e => { if ((e.target as HTMLElement).closest('.ch,.rh')) return; startEdit(); });
-  function startEdit(initial?: string) {
-    const inp = document.createElement('input');
-    inp.className = 'cedit'; inp.spellcheck = false;
+  function startEdit(initial?: string, took?: HTMLInputElement) {
+    const inp = took ?? document.createElement('input');
+    if (took) took.style.cssText = '';
+    inp.className = 'cedit'; inp.spellcheck = false; inp.removeAttribute('aria-label');
     Object.assign(inp.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px`, width: `${Math.max(width(sel.c), 120)}px` });
-    inp.value = initial ?? sheet().cells.get(key(sel.r, sel.c)) ?? '';
+    if (!took) inp.value = initial ?? sheet().cells.get(key(sel.r, sel.c)) ?? '';
+    else { catcher = newCatcher(); }
     // a formula reads left to right; other text follows its own letters
     inp.dir = entryDir(inp.value);
-    grid.append(inp); inp.focus({ preventScroll: true });
+    if (!took) { grid.append(inp); inp.focus({ preventScroll: true }); }
     if (initial !== undefined) inp.setSelectionRange(inp.value.length, inp.value.length);
     editing = inp;
     inp.addEventListener('input', () => { finput.value = inp.value; inp.dir = finput.dir = entryDir(inp.value); });
@@ -257,6 +259,22 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       else if (ev.key === 'Escape') { finishEdit(false); }
     });
   }
+  // Text that comes without a key press for each letter (an IME for Chinese, Japanese or Bengali, an on-screen
+  // keyboard, dictation) needs a text field to land in: while a cell is only selected, the keyboard is in this unseen
+  // field, and the moment text starts arriving it becomes the cell's editor where it stands (WEBSPACES-5)
+  function newCatcher() {
+    const c = document.createElement('input');
+    c.className = 'gcatch'; c.spellcheck = false; c.setAttribute('autocomplete', 'off');
+    c.setAttribute('aria-label', grid.getAttribute('aria-label') ?? '');
+    Object.assign(c.style, { position: 'absolute', left: '0', top: '0', width: '1px', height: '1px', opacity: '0', padding: '0', border: '0', pointerEvents: 'none' });
+    const take = () => { if (!editing && catcher === c) startEdit('', c); };
+    c.addEventListener('compositionstart', take);
+    c.addEventListener('beforeinput', take);
+    grid.append(c);
+    return c;
+  }
+  let catcher = newCatcher();
+  grid.addEventListener('focus', () => { if (!editing) { Object.assign(catcher.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px` }); catcher.focus({ preventScroll: true }); } });
   function finishEdit(save: boolean) {
     if (!editing) return;
     const v = editing.value; editing.remove(); editing = null;
