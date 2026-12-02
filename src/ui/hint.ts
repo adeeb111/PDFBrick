@@ -3,11 +3,12 @@
 // closes it. One tip element serves the whole app.
 import { esc } from '../app/dom';
 import { toolIcon } from './tool-icons';
+import { t } from '../i18n/i18n';
 
 /** The ? button. Put it beside (never inside) the button it explains, in the same wrapper. It is not a Tab stop of
  *  its own: focusing the button it explains with the keyboard shows the same tip, so Tab does not double. */
 export const hintBtn = (text: string, label: string) =>
-  `<button type="button" class="hint-q" tabindex="-1" data-hint="${esc(text)}" aria-label="About ${esc(label)}">${toolIcon('help', 'ico')}</button>`;
+  `<button type="button" class="hint-q" tabindex="-1" data-hint="${esc(text)}" aria-label="${esc(t('About {name}', { name: label }))}">${toolIcon('help', 'ico')}</button>`;
 
 /** The ? that belongs to a focused button, if it has one. */
 const partner = (el: HTMLElement) => el.parentElement?.querySelector<HTMLElement>(':scope > .hint-q') ?? null;

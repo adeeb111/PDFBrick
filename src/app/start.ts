@@ -9,7 +9,7 @@ import { state } from './state';
 import { viewOf, ordered } from '../ui/views';
 import { welcomeHtml, wireWelcome } from '../onboard/welcome';
 import { hintBtn } from '../ui/hint';
-import { t, tn } from '../i18n/i18n';
+import { t, tn, locale } from '../i18n/i18n';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
@@ -54,8 +54,8 @@ const ago = (at: number) => {
   const day = (ms: number) => { const x = new Date(ms); return Math.round(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 86400000); };
   const d = day(Date.now()) - day(at);
   // a date in the future (a clock that was wrong, a restored file) is shown as the date, not as today
-  if (at > Date.now() + 60_000) return new Date(at).toLocaleDateString();
-  return d <= 0 ? t('Today') : d === 1 ? t('Yesterday') : d < 7 ? tn(d, '{n} day ago', '{n} days ago') : new Date(at).toLocaleDateString();
+  if (at > Date.now() + 60_000) return new Date(at).toLocaleDateString(locale());
+  return d <= 0 ? t('Today') : d === 1 ? t('Yesterday') : d < 7 ? tn(d, '{n} day ago', '{n} days ago') : new Date(at).toLocaleDateString(locale());
 };
 const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;
 

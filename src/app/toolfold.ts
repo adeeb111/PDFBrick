@@ -1,6 +1,8 @@
 // Folding the tool row (Open, Save, Merge… under Home; the formatting row under Edit) away, like Office's "show tabs only".
 // Folded, the page gets the room; a click on Home, Edit, Draw… slides that tab's row down over the page, and it slides
 // back up after a command, a click elsewhere or Esc. The button by the search box (or Ctrl+F1) folds and unfolds it.
+import { t } from '../i18n/i18n';
+
 const KEY = 'pdfbrick.toolsFolded';
 const ROW = '.ws > .toolbar, .ws > .wribbon';
 const UP = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
@@ -10,8 +12,8 @@ export function folded(app: HTMLElement) { return app.classList.contains('tb-fol
 
 function paint(app: HTMLElement) {
   const b = app.querySelector<HTMLButtonElement>('[data-act="foldtools"]'); if (!b) return;
-  const f = folded(app), tip = f ? 'Show the tool row (Ctrl+F1)' : 'Hide the tool row (Ctrl+F1)';
-  b.innerHTML = `${f ? DOWN : UP}<span>${f ? 'Unfold' : 'Fold'}</span>`; b.title = tip; b.setAttribute('aria-label', tip); b.setAttribute('aria-pressed', String(f));
+  const f = folded(app), tip = f ? t('Show the tool row ({key})', { key: 'Ctrl+F1' }) : t('Hide the tool row ({key})', { key: 'Ctrl+F1' });
+  b.innerHTML = `${f ? DOWN : UP}<span>${f ? t('Unfold') : t('Fold')}</span>`; b.title = tip; b.setAttribute('aria-label', tip); b.setAttribute('aria-pressed', String(f));
 }
 export function setFolded(app: HTMLElement, on: boolean) {
   app.classList.toggle('tb-fold', on); app.classList.remove('tb-peek');

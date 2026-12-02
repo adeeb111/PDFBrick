@@ -3,6 +3,7 @@
 // numbered steps, black out what is private, read their text (OCR), and make them into a numbered how-to document,
 // pictures, or a drawing. Nothing leaves this computer.
 import { toast, esc, download } from '../app/dom';
+import { t, tn, locale } from '../i18n/i18n';
 
 type Mark = { k: 'box' | 'arrow' | 'black'; x: number; y: number; x2: number; y2: number } | { k: 'num'; x: number; y: number; n: number };
 interface Shot { id: string; img: ImageBitmap; caption: string; marks: Mark[] }
@@ -11,12 +12,12 @@ const ACCENT = '#D93B2B'; /* markup red, the usual colour for screenshot callout
 
 /** One frame of the screen, window or tab the person picks, after the delay. null when cancelled or not possible. */
 async function grab(delay: number): Promise<ImageBitmap | null> {
-  if (!navigator.mediaDevices?.getDisplayMedia) { toast('Screen capture is not available here. Take a screenshot with Windows + Shift + S, then press Ctrl+V in Screenshot Studio.', 'bad'); return null; }
+  if (!navigator.mediaDevices?.getDisplayMedia) { toast(t('Screen capture is not available here. Take a screenshot with Windows + Shift + S, then press Ctrl+V in Screenshot Studio.'), 'bad'); return null; }
   let stream: MediaStream;
   try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false }); }
   catch { return null; }
   try {
-    for (let s = delay; s > 0; s--) { toast(`Taking the screenshot in ${s}…`); await new Promise(r => setTimeout(r, 1000)); }
+    for (let s = delay; s > 0; s--) { toast(t('Taking the screenshot in {s}…', { s })); await new Promise(r => setTimeout(r, 1000)); }
     const v = document.createElement('video'); v.srcObject = stream; v.muted = true; await v.play();
     await new Promise(r => setTimeout(r, 250)); /* the first frame can be blank */
     return await createImageBitmap(v);
@@ -30,7 +31,7 @@ function pickRegion(img: ImageBitmap): Promise<ImageBitmap | null> {
     const el = document.createElement('div');
     el.className = 'capregion'; el.tabIndex = -1;
     const c = document.createElement('canvas'); el.append(c);
-    el.insertAdjacentHTML('beforeend', '<p class="caphint">Drag over the part to keep. Enter keeps all of it; Esc cancels.</p><div class="capsel" hidden></div>');
+    el.insertAdjacentHTML('beforeend', `<p class="caphint">${esc(t('Drag over the part to keep. Enter keeps all of it; Esc cancels.'))}</p><div class="capsel" hidden></div>`);
     document.body.append(el); el.focus();
     const k = Math.min(innerWidth / img.width, innerHeight / img.height), ox = (innerWidth - img.width * k) / 2, oy = (innerHeight - img.height * k) / 2;
     c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; c.style.width = `${innerWidth}px`; c.style.height = `${innerHeight}px`;
@@ -90,16 +91,16 @@ export async function openScreenshotStudio() {
   let cur = -1, tool: Tool = 'box', delay = 0;
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog capdlg" role="dialog" aria-modal="true" aria-label="Screenshot Studio">
-    <div class="fhead"><h2>Screenshot Studio</h2><span class="grow"></span>
-      <select data-delay aria-label="Delay"><option value="0">No delay</option><option value="3">After 3 seconds</option><option value="5">After 5 seconds</option><option value="10">After 10 seconds</option></select>
-      <button class="primary press" data-take>Take a screenshot</button></div>
-    <p class="hint">Pick a screen, window or tab, then drag over the part to keep. Or take one with Windows + Shift + S and press Ctrl+V here.</p>
-    <div class="capbody"><nav class="captray" aria-label="Screenshots"></nav>
-      <div class="capmain"><div class="captools" role="radiogroup" aria-label="Mark up">${([['box', 'Box'], ['arrow', 'Arrow'], ['num', 'Step number'], ['black', 'Black out']] as [Tool, string][]).map(([v, l]) => `<label><input type="radio" name="captool" value="${v}"${v === tool ? ' checked' : ''}><span>${l}</span></label>`).join('')}<button class="secondary press" data-undo>Undo mark</button><button class="secondary press" data-ocr>Copy its text</button><button class="secondary press" data-del>Remove</button></div>
-        <div class="capstage"><canvas></canvas><p class="hint capempty">No screenshots yet.</p></div>
-        <label class="fl">Caption<input data-caption placeholder="What this step shows, for the how-to document" autocomplete="off"></label></div></div>
-    <div class="row ffoot"><span class="grow"></span><button class="secondary press" data-png>Save as pictures</button><button class="secondary press" data-draw>Open in Draw</button><button class="secondary press" data-x>Close</button><button class="primary press" data-doc>Make a how-to document</button></div>
+  wrap.innerHTML = `<div class="dialog capdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Screenshot Studio'))}">
+    <div class="fhead"><h2>${esc(t('Screenshot Studio'))}</h2><span class="grow"></span>
+      <select data-delay aria-label="${esc(t('Delay'))}"><option value="0">${esc(t('No delay'))}</option>${[3, 5, 10].map(n => `<option value="${n}">${esc(tn(n, 'After {n} second', 'After {n} seconds'))}</option>`).join('')}</select>
+      <button class="primary press" data-take>${esc(t('Take a screenshot'))}</button></div>
+    <p class="hint">${esc(t('Pick a screen, window or tab, then drag over the part to keep. Or take one with Windows + Shift + S and press Ctrl+V here.'))}</p>
+    <div class="capbody"><nav class="captray" aria-label="${esc(t('Screenshots'))}"></nav>
+      <div class="capmain"><div class="captools" role="radiogroup" aria-label="${esc(t('Mark up'))}">${([['box', t('Box')], ['arrow', t('Arrow')], ['num', t('Step number')], ['black', t('Black out')]] as [Tool, string][]).map(([v, l]) => `<label><input type="radio" name="captool" value="${v}"${v === tool ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}<button class="secondary press" data-undo>${esc(t('Undo mark'))}</button><button class="secondary press" data-ocr>${esc(t('Copy its text'))}</button><button class="secondary press" data-del>${esc(t('Remove'))}</button></div>
+        <div class="capstage"><canvas></canvas><p class="hint capempty">${esc(t('No screenshots yet.'))}</p></div>
+        <label class="fl">${esc(t('Caption'))}<input data-caption placeholder="${esc(t('What this step shows, for the how-to document'))}" autocomplete="off"></label></div></div>
+    <div class="row ffoot"><span class="grow"></span><button class="secondary press" data-png>${esc(t('Save as pictures'))}</button><button class="secondary press" data-draw>${esc(t('Open in Draw'))}</button><button class="secondary press" data-x>${esc(t('Close'))}</button><button class="primary press" data-doc>${esc(t('Make a how-to document'))}</button></div>
   </div>`;
   document.body.append(wrap);
   const $ = <T extends Element = HTMLElement>(s: string) => wrap.querySelector<T>(s)!;
@@ -107,7 +108,7 @@ export async function openScreenshotStudio() {
   let view = { k: 1, ox: 0, oy: 0 };
   const add = (img: ImageBitmap) => { shots.push({ id: Math.random().toString(36).slice(2), img, caption: '', marks: [] }); cur = shots.length - 1; draw(); $<HTMLInputElement>('[data-caption]').focus(); };
   const draw = () => {
-    $('.captray').innerHTML = shots.map((s, i) => `<button class="${i === cur ? 'on' : ''}" data-i="${i}" aria-label="Screenshot ${i + 1}"><b>${i + 1}</b><span>${esc(s.caption || `${s.img.width} × ${s.img.height}`)}</span></button>`).join('');
+    $('.captray').innerHTML = shots.map((s, i) => `<button class="${i === cur ? 'on' : ''}" data-i="${i}" aria-label="${esc(t('Screenshot {n}', { n: i + 1 }))}"><b>${i + 1}</b><span>${esc(s.caption || `${s.img.width} × ${s.img.height}`)}</span></button>`).join('');
     $('.capempty').hidden = shots.length > 0; canvas.hidden = !shots.length;
     $<HTMLInputElement>('[data-caption]').value = shots[cur]?.caption ?? '';
     const s = shots[cur]; if (!s) return;
@@ -145,10 +146,10 @@ export async function openScreenshotStudio() {
   addEventListener('keydown', keys, true); addEventListener('resize', draw);
 
   wrap.addEventListener('click', async e => {
-    const t = e.target as HTMLElement;
-    const i = t.closest<HTMLElement>('.captray [data-i]')?.dataset.i; if (i) { cur = Number(i); draw(); return; }
-    if (t.closest('[data-x]')) { close(); return; }
-    if (t.closest('[data-take]')) {
+    const el = e.target as HTMLElement;
+    const i = el.closest<HTMLElement>('.captray [data-i]')?.dataset.i; if (i) { cur = Number(i); draw(); return; }
+    if (el.closest('[data-x]')) { close(); return; }
+    if (el.closest('[data-take]')) {
       wrap.hidden = true;
       const frame = await grab(delay);
       const part = frame && await pickRegion(frame);
@@ -157,24 +158,24 @@ export async function openScreenshotStudio() {
       return;
     }
     const s = shots[cur];
-    if (t.closest('[data-undo]') && s) { s.marks.pop(); draw(); return; }
-    if (t.closest('[data-del]') && s) { shots.splice(cur, 1)[0].img.close(); cur = Math.min(cur, shots.length - 1); draw(); return; }
-    if (t.closest('[data-ocr]') && s) {
-      toast('Reading the text…');
+    if (el.closest('[data-undo]') && s) { s.marks.pop(); draw(); return; }
+    if (el.closest('[data-del]') && s) { shots.splice(cur, 1)[0].img.close(); cur = Math.min(cur, shots.length - 1); draw(); return; }
+    if (el.closest('[data-ocr]') && s) {
+      toast(t('Reading the text…'));
       const text = await ocrText(s);
-      if (!text) { toast('No text was found in this screenshot.', 'bad'); return; }
-      await navigator.clipboard.writeText(text).then(() => toast('Text copied.'), () => toast('The text could not be put on the clipboard.', 'bad'));
+      if (!text) { toast(t('No text was found in this screenshot.'), 'bad'); return; }
+      await navigator.clipboard.writeText(text).then(() => toast(t('Text copied.')), () => toast(t('The text could not be put on the clipboard.'), 'bad'));
       return;
     }
-    if (!shots.length) { if (t.closest('[data-png], [data-draw], [data-doc]')) toast('Take or paste a screenshot first.'); return; }
-    if (t.closest('[data-png]')) {
+    if (!shots.length) { if (el.closest('[data-png], [data-draw], [data-doc]')) toast(t('Take or paste a screenshot first.')); return; }
+    if (el.closest('[data-png]')) {
       const files = await Promise.all(shots.map(async (x, n) => ({ name: `${String(n + 1).padStart(2, '0')} ${(x.caption || 'Screenshot').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60)}.png`, bytes: new Uint8Array(await (await flatten(x).convertToBlob({ type: 'image/png' })).arrayBuffer()) })));
       if (files.length === 1) download(files[0].name, files[0].bytes, 'image/png');
       else { const { zipSync } = await import('fflate'); download('Screenshots.zip', zipSync(Object.fromEntries(files.map(f => [f.name, f.bytes]))), 'application/zip'); }
       return;
     }
-    if (t.closest('[data-draw]')) { const d = await toDrawing(shots); close(); await d(); return; }
-    if (t.closest('[data-doc]')) { const bytes = await howTo(shots); const { openFiles } = await import('../app/actions'); close(); await openFiles([{ name: 'How-to.pdf', bytes }]); toast('How-to document made: each screenshot is a numbered step with its caption.'); }
+    if (el.closest('[data-draw]')) { const d = await toDrawing(shots); close(); await d(); return; }
+    if (el.closest('[data-doc]')) { const bytes = await howTo(shots); const { openFiles } = await import('../app/actions'); close(); await openFiles([{ name: 'How-to.pdf', bytes }]); toast(t('How-to document made: each screenshot is a numbered step with its caption.')); }
   });
   draw();
 }
@@ -226,8 +227,8 @@ async function howTo(shots: Shot[]): Promise<Uint8Array> {
     return out;
   };
   let page = doc.addPage([W, H]), y = H - M;
-  await put(page, 'How-to', M, y - 20, 22, '#1A1A1F', true);
-  await put(page, `${shots.length} step${shots.length === 1 ? '' : 's'} · ${new Date().toLocaleDateString()}`, M, y - 40, 10, '#73737F');
+  await put(page, t('How-to'), M, y - 20, 22, '#1A1A1F', true);
+  await put(page, tn(shots.length, '{n} step · {date}', '{n} steps · {date}', { date: new Date().toLocaleDateString(locale()) }), M, y - 40, 10, '#73737F');
   y -= 70;
   for (const [n, s] of shots.entries()) {
     const png = await doc.embedPng(new Uint8Array(await (await flatten(s).convertToBlob({ type: 'image/png' })).arrayBuffer()));
@@ -236,7 +237,7 @@ async function howTo(shots: Shot[]): Promise<Uint8Array> {
     // the step starts on a new page when it does not fit here and would on a page of its own
     const need = 24 + capLines.length * 15 + 6 + full + 30;
     if (y - need < M && y < H - M) { page = doc.addPage([W, H]); y = H - M; }
-    await put(page, `Step ${n + 1}`, M, y - 14, 14, '#D93B2B', true);
+    await put(page, t('Step {n}', { n: n + 1 }), M, y - 14, 14, '#D93B2B', true);
     y -= 24;
     for (const l of capLines) {
       if (y - 15 < M) { page = doc.addPage([W, H]); y = H - M; }
@@ -269,6 +270,6 @@ async function toDrawing(shots: Shot[]) {
       y += h + 40;
     }
     await newBlankDrawing();
-    await placeClip({ kind: 'pdfbrick-drawing', page }, `${shots.length} screenshot${shots.length === 1 ? '' : 's'} on a new drawing. Draw's tools mark them up further.`);
+    await placeClip({ kind: 'pdfbrick-drawing', page }, tn(shots.length, '{n} screenshot on a new drawing. Draw\'s tools mark them up further.', '{n} screenshots on a new drawing. Draw\'s tools mark them up further.'));
   };
 }

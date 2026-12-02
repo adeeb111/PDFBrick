@@ -1,6 +1,7 @@
 /** Escapes text from files, file names or search input before it goes into HTML. */
 import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 import { onToolPage, forToolPage } from './tool-page-words';
+import { t } from '../i18n/i18n';
 export const esc = (s: unknown) =>
   String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -26,7 +27,7 @@ export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { lab
   const text = document.createElement('span');
   text.className = 'toast-text'; text.textContent = message;
   const x = document.createElement('button');
-  x.type = 'button'; x.className = 'toast-x'; x.setAttribute('aria-label', 'Close'); x.title = 'Close (Esc)';
+  x.type = 'button'; x.className = 'toast-x'; x.setAttribute('aria-label', t('Close')); x.title = t('Close ({key})', { key: 'Esc' });
   x.innerHTML = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   x.onclick = () => { clearTimeout(timer); leave(); };
   el.append(text, x);
@@ -70,8 +71,8 @@ export function askNumber(question: string, initial: number, min: number, max: n
     wrap.innerHTML = `<form class="dialog" role="dialog" aria-modal="true" aria-label="${esc(question)}">
       <label class="lbl" for="dlg-n">${esc(question)}</label>
       <input id="dlg-n" type="number" min="${min}" max="${max}" value="${initial}" required>
-      <p class="hint">Between ${min} and ${max}.</p>
-      <div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">OK</button></div>
+      <p class="hint">${esc(t('Between {min} and {max}.', { min, max }))}</p>
+      <div class="row"><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press">${esc(t('OK'))}</button></div>
     </form>`;
     document.body.append(wrap);
     const input = $<HTMLInputElement>('input', wrap)!;
@@ -82,7 +83,7 @@ export function askNumber(question: string, initial: number, min: number, max: n
     $('form', wrap)!.addEventListener('submit', e => {
       e.preventDefault();
       const v = Number(input.value);
-      if (!Number.isInteger(v) || v < min || v > max) { input.setCustomValidity(`Enter a whole number from ${min} to ${max}.`); input.reportValidity(); return; }
+      if (!Number.isInteger(v) || v < min || v > max) { input.setCustomValidity(t('Enter a whole number from {min} to {max}.', { min, max })); input.reportValidity(); return; }
       done(v);
     });
     input.addEventListener('input', () => input.setCustomValidity(''));
@@ -131,7 +132,7 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
     // the tap was used up: a fresh one on this button opens the picker at once
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
-    wrap.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Choose a file"><h2>Choose ${multiple ? 'files' : 'a file'}</h2><div class="row"><button type="button" class="secondary press" data-x>Cancel</button><button type="button" class="primary press" data-go>Choose ${multiple ? 'files' : 'a file'}</button></div></div>`;
+    wrap.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(t('Choose a file'))}"><h2>${esc(multiple ? t('Choose files') : t('Choose a file'))}</h2><div class="row"><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button type="button" class="primary press" data-go>${esc(multiple ? t('Choose files') : t('Choose a file'))}</button></div></div>`;
     document.body.append(wrap);
     const close = () => wrap.remove();
     wrap.querySelector('[data-go]')!.addEventListener('click', () => { close(); input.click(); });
@@ -145,11 +146,11 @@ export async function readFiles(files: File[]) {
   const out: { name: string; bytes: Uint8Array }[] = [];
   const unread: string[] = [];
   for (const f of files) {
-    if (f.size > MAX_FILE) { toast(`${f.name} is larger than 512 MB, so it was not opened.`, 'bad'); continue; }
+    if (f.size > MAX_FILE) { toast(t('{name} is larger than 512 MB, so it was not opened.', { name: f.name }), 'bad'); continue; }
     // one file that cannot be read (moved or deleted after it was chosen, or kept online only) does not stop the others
     try { out.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); } catch { unread.push(f.name); }
   }
-  if (unread.length) toast(unread.length === 1 ? `${unread[0]} could not be read.` : `These files could not be read: ${unread.join(', ')}.`, 'bad');
+  if (unread.length) toast(unread.length === 1 ? t('{name} could not be read.', { name: unread[0] }) : t('These files could not be read: {names}.', { names: unread.join(', ') }), 'bad');
   return out;
 }
 

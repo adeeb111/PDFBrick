@@ -13,6 +13,7 @@ import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere, missingFile, fileKey } from './native';
+import { t, tn } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -35,7 +36,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     // its network path) are one file
     const givenPath = (given as { path?: string }).path, key = givenPath ? await keyOf(givenPath) : undefined;
     const open = openAt(key);
-    if (open) { state.activeDoc = open; state.atStart = false; toast(`${f.name} is already open.`); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
+    if (open) { state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     if (isOfficeName(f.name)) { await openOffice(f); continue; }
     if (/\.vsdx$/i.test(f.name)) {
@@ -44,22 +45,22 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         const pages = readVsdx(f.bytes), skipped = pages.reduce((n, p) => n + p.skipped, 0);
         await (await import('../office/newfile')).openDrawingPages(f.name.replace(/\.vsdx$/i, '.pdf'), pages);
         const P = await import('../formats/passport'), rep = P.newPassport(f, 'Visio drawing');
-        rep.into = 'A drawing'; rep.imported.push(`${pages.length} page${pages.length === 1 ? '' : 's'}: ${pages.map(p => p.name).slice(0, 10).join(', ')}`, `${pages.reduce((n, p) => n + p.page.boxes.length, 0)} shapes and ${pages.reduce((n, p) => n + p.page.links.length, 0)} connectors`);
-        if (skipped) rep.left.push(`${skipped} pictures in EMF, TIFF or other formats this does not read`);
+        rep.into = t('A drawing'); rep.imported.push(tn(pages.length, '{n} page: {names}', '{n} pages: {names}', { names: pages.map(p => p.name).slice(0, 10).join(', ') }), t('{shapes} shapes and {links} connectors', { shapes: pages.reduce((n, p) => n + p.page.boxes.length, 0), links: pages.reduce((n, p) => n + p.page.links.length, 0) }));
+        if (skipped) rep.left.push(t('{n} pictures in EMF, TIFF or other formats this does not read', { n: skipped }));
         rep.left.push(...visioNotes);
-        if (visioNotes.length) toast(`${f.name}: not everything came in (${visioNotes.join('; ')}).`, 'bad');
+        if (visioNotes.length) toast(t('{name}: not everything came in ({notes}).', { name: f.name, notes: visioNotes.join('; ') }), 'bad');
         P.keepPassport(rep);
-      } catch (e) { failed.add(given); toast(`${f.name} could not be opened: ${(await import('../formats/open')).friendly(e)}.`, 'bad'); }
+      } catch (e) { failed.add(given); toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (await import('../formats/open')).friendly(e) }), 'bad'); }
       continue;
     }
     const { SPECIAL, openSpecial } = await import('../formats/open');
     if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
-    if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => { failed.add(given); toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }); continue; }
+    if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => { failed.add(given); toast(t('{name} could not be opened: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }); continue; }
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
     if (PICTURE.test(f.name)) {
       // a damaged picture is named here like every other kind of file; nothing outside catches it
       let pdf: Uint8Array;
-      try { pdf = await picturesToPdf([f]); } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}.`, 'bad'); continue; }
+      try { pdf = await picturesToPdf([f]); } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
       await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }]); markUnsaved(); continue;
     }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
@@ -68,7 +69,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (pr.carriesProject(f.bytes)) {
         const brick = await pr.projectInPdf(f.bytes);
         if (brick && 'note' in brick) toast(`${f.name}: ${brick.note}`);
-        else if (brick && await ask(`${f.name} carries a PDFBrick project (${brick.name}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.`)) { await pr.openProject(brick, { inPdf: f.name }); continue; }
+        else if (brick && await ask(t('{name} carries a PDFBrick project ({project}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.', { name: f.name, project: brick.name }))) { await pr.openProject(brick, { inPdf: f.name }); continue; }
       }
     }
     try {
@@ -90,7 +91,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (/\.pdf$/i.test(given.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
     } catch (e) {
       failed.add(given);
-      toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad');
+      toast(t('{name} could not be opened: {reason}', { name: f.name, reason: (e as Error).message }), 'bad');
     }
   }
   rememberRecent(list.filter(f => !failed.has(f)));
@@ -104,21 +105,26 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
 async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
   const R = await import('../formats/registry');
   const dot = f.name.lastIndexOf('.'), base = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '';
-  const as = (e: string, how: string) => { toast(`${f.name} opened as ${R.formatOf(`x.${e}`)?.name ?? e} (${how}).`); return { ...f, name: `${base}.${e}` }; };
+  /* each way of telling has its own whole sentence: by its contents, or its real format */
+  const as = (e: string, how: 'contents' | 'real') => {
+    const vars = { name: f.name, format: R.formatOf(`x.${e}`)?.name ?? e };
+    toast(how === 'contents' ? t('{name} opened as {format} (by its contents).', vars) : t('{name} opened as {format} (its real format).', vars));
+    return { ...f, name: `${base}.${e}` };
+  };
   if (R.BY_CONTENT.includes(ext)) {
     const real = R.byContent(f.bytes);
-    if (real) return as(real, 'by its contents');
-    toast(`${f.name} was not opened: PDFBrick opens .${ext} files that are bank statements (CAMT.053), graphs, outlines or maps, and this one is none of those.`, 'bad');
+    if (real) return as(real, 'contents');
+    toast(t('{name} was not opened: PDFBrick opens .{ext} files that are bank statements (CAMT.053), graphs, outlines or maps, and this one is none of those.', { name: f.name, ext }), 'bad');
     return null;
   }
   const said = R.formatOf(f.name);
   // a name that says nothing PDFBrick knows (.txt, no extension): the contents may still say what it is
-  if (!said && f.bytes.length) { const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes); if (real) return as(real, 'by its contents'); }
+  if (!said && f.bytes.length) { const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes); if (real) return as(real, 'contents'); }
   if (!said || !f.bytes.length || R.looksLike(said, f.bytes)) return f;
   const real = R.sniff(f.bytes)?.exts[0] ?? R.byContent(f.bytes);
   const realFmt = real ? R.formatOf(`x.${real}`) : undefined;
   if (!real || !realFmt || realFmt.id === said.id) return f;
-  return await ask(`${f.name} is named as ${said.name}, but its contents are ${realFmt.name}.\n\nOpen it as ${realFmt.name}? The file itself is not changed or renamed.`) ? as(real, 'its real format') : f;
+  return await ask(t('{name} is named as {said}, but its contents are {real}.\n\nOpen it as {real}? The file itself is not changed or renamed.', { name: f.name, said: said.name, real: realFmt.name })) ? as(real, 'real') : f;
 }
 
 export function switchDoc(id: string) {
@@ -134,7 +140,7 @@ export function switchDoc(id: string) {
 
 /** force: no question (a copy the Terminal made for a moment, closed again). */
 export async function closeDoc(id: string, force = false) {
-  if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
+  if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(t('{name} has unsaved changes. Close it anyway?', { name: controller.get(id).name }))) return;
   controller.close(id);
   // the app moves off the closed file at once: a refresh during the awaits below (status bar, suggestions, reading view)
   // read the closed document and threw "That document is no longer open" on the page
@@ -202,13 +208,13 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
         catch (e) {
           if (missingFile(e)) {
             // moved, renamed or deleted since it was opened: nothing is written there, the person picks a place
-            if (!await ask(`${baseName(path)} is no longer at ${path}. It may have been moved, renamed or deleted.\n\nSave it somewhere else?`, 'Save as')) throw new SaveCancelled();
+            if (!await ask(t('{name} is no longer at {path}. It may have been moved, renamed or deleted.\n\nSave it somewhere else?', { name: baseName(path), path }), t('Save as'))) throw new SaveCancelled();
           } else {
             if (!changedElsewhere(e)) throw e;
             // another program saved over it since it was opened here: never overwrite that without asking
-            const v = await askForm(`${baseName(path)} was changed outside PDFBrick`, [
-              { k: 'select', id: 'how', label: 'What to do', value: 'copy', options: [['copy', 'Save my version as a new file (recommended)'], ['over', 'Overwrite: the other changes are lost']] },
-            ], 'Save', 'Another program saved this file after you opened it here. Saving now would replace those changes with yours.');
+            const v = await askForm(t('{name} was changed outside PDFBrick', { name: baseName(path) }), [
+              { k: 'select', id: 'how', label: t('What to do'), value: 'copy', options: [['copy', t('Save my version as a new file (recommended)')], ['over', t('Overwrite: the other changes are lost')]] },
+            ], t('Save'), t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
             if (!v) throw new SaveCancelled();
             if (v.how === 'over') { await saveToPath(path, copy, true); wrote.path = path; return; }
           }
@@ -238,9 +244,11 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
  *  there was an original file it was being saved over (a failed save never touches it). */
 function saveFailed(e: unknown, original: boolean) {
   let m = String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim();
-  if (/^The folder could not be written to\b.*(access is denied|permission denied)/i.test(m)) m = "You can't save in this folder (no permission). Use Save as to put it somewhere else";
-  if (!/[.?!]$/.test(m)) m += '.';
-  return `Not saved: ${m}${original && !/original/i.test(m) ? ' The original file is unchanged.' : ''}`;
+  const noRight = /^The folder could not be written to\b.*(access is denied|permission denied)/i.test(m);
+  if (noRight) m = t("You can't save in this folder (no permission). Use Save as to put it somewhere else.");
+  else if (!/[.?!]$/.test(m)) m += '.';
+  /* the reason and the note on the original are each whole sentences */
+  return t('Not saved: {reason}', { reason: m }) + (original && !/original/i.test(m) ? ` ${t('The original file is unchanged.')}` : '');
 }
 
 /** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
@@ -267,7 +275,7 @@ export async function saveActive(as = false) {
     // tab may have been closed while it was written (its copy went with it)
     const open = controller.list().some(d => d.id === id);
     if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await recovery.remove(rkey(id)); else copySoon(id);
-    toast(wrote.path ? `Saved to ${wrote.path}.` : 'Saved.');
+    toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
     refresh('chrome', 'status');
   } catch (e) {
     if (e instanceof SaveCancelled) return;
@@ -309,8 +317,8 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
     wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${note ? `<p class="hint">${esc(note)}</p>` : ''}
-      <div style="max-height:55vh;overflow:auto">${rows.length ? `<table><thead><tr>${columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, j) => `<td>${bars[j] ? barCell(c, bars[j]!) : esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="hint">Nothing found.</p>'}</div>
-      <div class="row">${rows.length ? '<button class="secondary press" data-csv>Save as CSV</button>' : ''}<button class="primary press" data-x>Close</button></div></div>`;
+      <div style="max-height:55vh;overflow:auto">${rows.length ? `<table><thead><tr>${columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, j) => `<td>${bars[j] ? barCell(c, bars[j]!) : esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="hint">${esc(t('Nothing found.'))}</p>`}</div>
+      <div class="row">${rows.length ? `<button class="secondary press" data-csv>${esc(t('Save as CSV'))}</button>` : ''}<button class="primary press" data-x>${esc(t('Close'))}</button></div></div>`;
     document.body.append(wrap);
     const done = () => { wrap.remove(); resolve(); };
     wrap.querySelector('[data-x]')!.addEventListener('click', done);
@@ -349,9 +357,9 @@ export async function runTool(id: string, op?: Operation) {
   try {
     if ((PAGE_SHAPE_TOOLS.has(id) || op?.kind === 'reorder') && hasDrawings(state.activeDoc)) {
       // drawings are kept per page, so they are flattened first or they would end up on the wrong pages
-      const label = toolById(id)?.label ?? 'This tool';
-      const go = await askForm(`${label} needs the drawings flattened`, [], 'Flatten and continue',
-        `This file has drawings or text boxes you can still edit. ${label} moves pages around, so they are first flattened into the pages, where they can no longer be edited. Undo still brings them back until you close the file.`);
+      const label = toolById(id)?.label ?? t('This tool');
+      const go = await askForm(t('{tool} needs the drawings flattened', { tool: label }), [], t('Flatten and continue'),
+        t('This file has drawings or text boxes you can still edit. {tool} moves pages around, so they are first flattened into the pages, where they can no longer be edited. Undo still brings them back until you close the file.', { tool: label }));
       if (!go || !state.activeDoc) return;
       const { commitDrawings } = await import('../draw/commit');
       if (!(await commitDrawings(state.activeDoc, 'flatten', true, true))) return;
@@ -361,11 +369,11 @@ export async function runTool(id: string, op?: Operation) {
       const { commitDrawings } = await import('../draw/commit');
       if (!(await commitDrawings(state.activeDoc, 'editable', true))) return;
     }
-    if (op) { if (!state.activeDoc) throw new Error('Open a PDF first.'); await controller.apply(state.activeDoc, op); return; }
+    if (op) { if (!state.activeDoc) throw new Error(t('Open a PDF first.')); await controller.apply(state.activeDoc, op); return; }
     const def = toolById(id);
     if (!def) return;
-    if (!def.load) { toast(`${def.label} arrives in milestone ${def.milestone}.`); return; }
-    if (def.needsDocument && !state.activeDoc) { toast('Open a PDF first, then pick the tool.'); return; }
+    if (!def.load) { toast(t('{tool} arrives in milestone {milestone}.', { tool: def.label, milestone: def.milestone ?? '' })); return; }
+    if (def.needsDocument && !state.activeDoc) { toast(t('Open a PDF first, then pick the tool.')); return; }
     state.recentTools = [id, ...state.recentTools.filter(x => x !== id)].slice(0, 5);
     saveUi();
     const mod = await def.load();
@@ -402,7 +410,7 @@ export function wireController(copies = true) {
     if (!unsaved(docId)) { void recovery.remove(rkey(docId)); return; }
     const d = controller.get(docId);
     if (locked.has(docId)) {
-      if (!warned.has(docId)) { warned.add(docId); toast(`${d.name} is protected by a password, so no crash copy of it is kept. Save it now and then.`); }
+      if (!warned.has(docId)) { warned.add(docId); toast(t('{name} is protected by a password, so no crash copy of it is kept. Save it now and then.', { name: d.name })); }
       return;
     }
     // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too (with the drawing's
@@ -415,7 +423,7 @@ export function wireController(copies = true) {
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) await recovery.remove(rkey(docId));
       if (ok || warned.has(docId)) return;
       warned.add(docId);
-      toast(`${d.name} is too large to keep a crash copy of, so save it now and then.`, 'bad');
+      toast(t('{name} is too large to keep a crash copy of, so save it now and then.', { name: d.name }), 'bad');
     });
   };
   // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too
@@ -458,9 +466,9 @@ export async function checkRecovery(tries = 0): Promise<void> {
   try { all = await recovery.list(true); }
   catch {
     if (tries < 6) {
-      if (!tries) toast('Copies of unsaved work from last time cannot be read yet. PDFBrick tries again in a moment.');
+      if (!tries) toast(t('Copies of unsaved work from last time cannot be read yet. PDFBrick tries again in a moment.'));
       setTimeout(() => void checkRecovery(tries + 1), 5000);
-    } else toast('Copies of unsaved work from last time could not be read. Restart PDFBrick to try again; they are kept for two weeks.', 'bad');
+    } else toast(t('Copies of unsaved work from last time could not be read. Restart PDFBrick to try again; they are kept for two weeks.'), 'bad');
     return;
   }
   // copies older than two weeks are dropped. Every other copy is offered, even two with the same name: they can be
@@ -505,7 +513,7 @@ export async function restoreRecovered(keys?: string[]) {
       }
     } else kept++;
   }
-  if (kept) toast(`${kept} recovered ${kept === 1 ? 'copy' : 'copies'} could not be opened and ${kept === 1 ? 'is' : 'are'} kept for next time.`, 'bad');
+  if (kept) toast(tn(kept, '{n} recovered copy could not be opened and is kept for next time.', '{n} recovered copies could not be opened and are kept for next time.'), 'bad');
   refresh('chrome', 'status');
 }
 
@@ -527,11 +535,11 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
   const doc = await PDFDocument.create();
   for (const f of files) {
     // the picture readers throw their own words ("Unknown JPEG channel."), and some throw plain text, not an Error
-    if (!f.bytes.length) throw new Error('the file is empty');
+    if (!f.bytes.length) throw new Error(t('the file is empty'));
     // shown the way up the camera says (a phone photo held upright is stored on its side)
     let pic: Awaited<ReturnType<typeof embedPicture>>;
     try { pic = await embedPicture(doc, f.name, f.bytes); }
-    catch { throw new Error('the picture is damaged or cut short'); }
+    catch { throw new Error(t('the picture is damaged or cut short')); }
     // at 96 dpi, with no side longer than the 200 inches PDF readers accept
     const k = Math.min(0.75, 14_400 / Math.max(pic.w, pic.h)), w = pic.w * k, h = pic.h * k;
     drawPicture(doc.addPage([w, h]), pic, 0, 0, w, h);
@@ -556,9 +564,9 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: 
         (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
       } catch { skipped++; }
     }
-    if (!out.getPageCount()) { toast('None of the files could be combined. Password-protected PDFs need their password removed first.', 'bad'); return; }
+    if (!out.getPageCount()) { toast(t('None of the files could be combined. Password-protected PDFs need their password removed first.'), 'bad'); return; }
     await openFiles([{ name: 'Combined.pdf', bytes: await out.save() }]); markUnsaved();
-    toast(`Combined ${files.length - skipped} file${files.length - skipped === 1 ? '' : 's'} into one PDF. Save it with Ctrl+S.${skipped ? ` ${skipped} could not be read.` : ''}`);
+    toast(tn(files.length - skipped, 'Combined {n} file into one PDF. Save it with Ctrl+S.', 'Combined {n} files into one PDF. Save it with Ctrl+S.') + (skipped ? ` ${tn(skipped, '{n} could not be read.', '{n} could not be read.')}` : ''));
     return;
   }
   // convert: each file becomes its own PDF tab, ready to save
@@ -571,8 +579,8 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: 
       else if (PICTURE.test(f.name)) { await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }]); markUnsaved(); }
       else await openFiles([f]);
       if (controller.list().length > before) converted++;
-    } catch (e) { toast(`${f.name} could not be converted: ${(e as Error).message}`, 'bad'); }
+    } catch (e) { toast(t('{name} could not be converted: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }
   }
   /* the files that opened, not the ones that failed (each of those has its own message) */
-  if (converted) toast(`Converted ${converted} file${converted === 1 ? '' : 's'}. Each opened as a PDF; save with Ctrl+S.`);
+  if (converted) toast(tn(converted, 'Converted {n} file. Each opened as a PDF; save with Ctrl+S.', 'Converted {n} files. Each opened as a PDF; save with Ctrl+S.'));
 }

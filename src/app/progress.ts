@@ -2,6 +2,7 @@
 // bar with what is happening, how far it is when that is known, and Cancel when the work can really stop. It appears
 // only after half a second, so quick jobs never flash it. Not modal: the rest of the window stays usable.
 import { esc } from './dom';
+import { t } from '../i18n/i18n';
 
 export interface Progress { set(fraction: number | null, text?: string): void; done(): void; signal: AbortSignal }
 const SHOW_AFTER = 500;
@@ -20,8 +21,8 @@ export function progress(label: string, cancellable = true): Progress {
     if (finished) return;
     el = document.createElement('div');
     el.className = 'pgpanel'; el.setAttribute('role', 'status');
-    el.innerHTML = `<div class="pg-row"><span class="pg-text">${esc(label)}</span>${cancellable ? '<button class="lnk pg-cancel" data-cancel>Cancel</button>' : ''}</div><div class="pg-bar"><i></i></div>`;
-    el.querySelector('[data-cancel]')?.addEventListener('click', () => { ctl.abort(); if (el) el.querySelector('.pg-text')!.textContent = 'Stopping…'; });
+    el.innerHTML = `<div class="pg-row"><span class="pg-text">${esc(label)}</span>${cancellable ? `<button class="lnk pg-cancel" data-cancel>${esc(t('Cancel'))}</button>` : ''}</div><div class="pg-bar"><i></i></div>`;
+    el.querySelector('[data-cancel]')?.addEventListener('click', () => { ctl.abort(); if (el) el.querySelector('.pg-text')!.textContent = t('Stopping…'); });
     document.body.append(el);
     draw();
   }, SHOW_AFTER);
