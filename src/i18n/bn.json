@@ -594,7 +594,6 @@
   "Clear marks": "চিহ্ন মুছে ফেলুন",
   "Clear the Terminal files and history?": "টার্মিনালের ফাইল ও ইতিহাস মুছে ফেলবেন?",
   "Clear the bricks?": "ব্রিকগুলো মুছে ফেলবেন?",
-  "Clear the crash copies?": "ক্র্যাশ কপিগুলো মুছে ফেলবেন?",
   "Clear the folder search index?": "ফোল্ডার খোঁজার ইনডেক্স মুছে ফেলবেন?",
   "Clear the pinned tabs?": "পিন করা ট্যাবগুলো মুছে ফেলবেন?",
   "Clear the reading library?": "পড়ার লাইব্রেরি মুছে ফেলবেন?",
@@ -5610,5 +5609,6 @@
     "one": "চালানো যায় এমন {n}টি শব্দ, ভিডিও বা অন্য মিডিয়া",
     "other": "চালানো যায় এমন {n}টি শব্দ, ভিডিও বা অন্য মিডিয়া"
   },
-  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "একটি ক্লিক, বা কোনো পৃষ্ঠায় গেলে, মিডিয়া প্লেয়ার চালু হতে পারে। PDFBrick কখনো মিডিয়া চালায় না। নিরাপদ এক্সপোর্ট সংযুক্ত ফাইলের সঙ্গে এটি সরিয়ে দেয়।"
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "একটি ক্লিক, বা কোনো পৃষ্ঠায় গেলে, মিডিয়া প্লেয়ার চালু হতে পারে। PDFBrick কখনো মিডিয়া চালায় না। নিরাপদ এক্সপোর্ট সংযুক্ত ফাইলের সঙ্গে এটি সরিয়ে দেয়।",
+  "Clear the crash copies? Those of files open now with unsaved changes are kept.": "ক্র্যাশ কপিগুলো মুছে ফেলবেন? এখন খোলা যে ফাইলে না-সংরক্ষিত পরিবর্তন আছে, সেগুলোর কপি রাখা হবে।"
 }

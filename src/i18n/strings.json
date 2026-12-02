@@ -542,7 +542,7 @@
   "Clear marks",
   "Clear the Terminal files and history?",
   "Clear the bricks?",
-  "Clear the crash copies?",
+  "Clear the crash copies? Those of files open now with unsaved changes are kept.",
   "Clear the folder search index?",
   "Clear the pinned tabs?",
   "Clear the reading library?",
