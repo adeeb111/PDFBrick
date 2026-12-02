@@ -4,6 +4,7 @@ import { esc, toast } from '../app/dom';
 import { isTauri, readPaths } from '../app/native';
 import { state, renderer, refresh, controller } from '../app/state';
 import { textUnits, type Unit } from './extract';
+import { joinSplitWords } from './split-words';
 
 interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[] }
 interface Found { path: string; size: number; modified: number }
@@ -52,7 +53,8 @@ async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = (
     for (let i = 0; i < n; i++) {
       if (stop()) throw new Stopped();
       if (n > 50 && i % 25 === 0) status(`Reading ${baseName(path)}… page ${i + 1} of ${n}`);
-      const t = await renderer.pageText(id, i); if (t.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: t.replace(/\s+/g, ' ').slice(0, 20_000) });
+      const t = joinSplitWords(await renderer.pageText(id, i));
+      if (t.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: t.replace(/\s+/g, ' ').slice(0, 20_000) });
     }
     // a longer PDF is indexed to page 1000, and that is said where it is found
     if (l.doc.pages.length > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${l.doc.pages.length} pages are in the index.` });
@@ -185,8 +187,8 @@ export async function openFolderSearch() {
     try {
       const res = await find(q.value, p.querySelector<HTMLInputElement>('[data-o="regex"]')!.checked, p.querySelector<HTMLInputElement>('[data-o="case"]')!.checked);
       // what is not shown is said: more places in the files listed, or the search stopping at 400
-      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}${res.more ? `; ${res.more > MORE_CAP ? `over ${MORE_CAP.toLocaleString()}` : res.more} more place
-${res.more === 1 ? '' : 's'} in them not shown (open a file to see all)` : ''}${res.stopped ? '; stopped at 400 places, so some files are not listed: search for something narrower' : ''}` : 'Not found in the indexed folders.');
+      const more = res.more > MORE_CAP ? `over ${MORE_CAP.toLocaleString()}` : res.more;
+      status(res.length ? `${res.length} file${res.length === 1 ? '' : 's'}${res.more ? `; ${more} more place${res.more === 1 ? '' : 's'} in them not shown (open a file to see all)` : ''}${res.stopped ? '; stopped at 400 places, so some files are not listed: search for something narrower' : ''}` : 'Not found in the indexed folders.');
       box.innerHTML = res.map(({ e, hits }) => `<div class="fs-file" role="listitem"><b title="${esc(e.path)}">${esc(e.name)}</b>${hits.map(h => `<button class="fs-hit" data-path="${esc(e.path)}" data-page="${h.u.page ?? ''}"><span class="fs-where">${esc(h.u.where)}</span><span>${snippet(h.u.text, h.at, h.len)}</span></button>`).join('')}</div>`).join('');
     } catch (err) { status((err as Error).message); }
   };
