@@ -6,6 +6,13 @@ import { pageCorners, fingerprint, same } from '../src/scan/detect';
 import { qrModules } from '../src/print/doctor';
 import { applyLook } from '../src/phone/scan';
 import { paperLevel, stretch } from '../src/tools/optimize/clean-scans';
+import fs from 'node:fs';
+import { PDFDocument, PDFName, PDFRawStream, PDFArray } from 'pdf-lib';
+import { stripJpegMeta, jpegOrientation, orientMatrix, iccProfile } from '../src/formats/photo-meta';
+import { readExif } from '../src/formats/exif';
+import { embedPicture, addPicturePage, animatedPng } from '../src/tools/convert/images-to-pdf';
+import { secureClean, CLEAN_DEFAULTS } from '../src/secure/clean';
+import { jsonSheet } from '../src/office/json-table';
 
 /** A white RGBA picture with helpers to paint on it. */
 function canvas(w: number, h: number, bg = 255) {
@@ -93,6 +100,93 @@ describe('Clean up scans: whitening', () => {
     expect(band[2] - band[0]).toBeGreaterThan(100);
     expect(at(1100, 1200).every(v => v > 245)).toBe(true);
     expect(at(50, 50).every(v => v > 245)).toBe(true);
+  });
+});
+
+/** A little TIFF block: IFD0 with Orientation and a Camera model text (little endian). */
+function exifBlock(orient: number, model: string) {
+  const s = new TextEncoder().encode(`${model}\0`), t = new Uint8Array(64 + s.length), v = new DataView(t.buffer);
+  t.set([0x49, 0x49]); v.setUint16(2, 42, true); v.setUint32(4, 8, true);
+  v.setUint16(8, 2, true);
+  v.setUint16(10, 0x0110, true); v.setUint16(12, 2, true); v.setUint32(14, s.length, true); v.setUint32(18, 64, true);
+  v.setUint16(22, 0x0112, true); v.setUint16(24, 3, true); v.setUint32(26, 1, true); v.setUint16(30, orient, true);
+  t.set(s, 64);
+  return t;
+}
+/** photo.jpg (64 x 48) with segments put in after its first one. */
+function jpegWith(...segs: [number, Uint8Array][]) {
+  const base = new Uint8Array(fs.readFileSync('tests/fixtures/photo.jpg')), len = 2 + 2 + ((base[4] << 8) | base[5]);
+  const parts: Uint8Array[] = [base.subarray(0, len)];
+  for (const [m, d] of segs) { const h = new Uint8Array(4); h.set([0xff, m, (d.length + 2) >> 8, (d.length + 2) & 255]); parts.push(h, d); }
+  parts.push(base.subarray(len));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+const withHeader = (head: string, d: Uint8Array) => { const h = new TextEncoder().encode(head), o = new Uint8Array(h.length + d.length); o.set(h); o.set(d, h.length); return o; };
+const has = (b: Uint8Array, word: string) => Buffer.from(b).includes(word);
+
+describe('Photos in PDFs: camera details, orientation, colour profile', () => {
+  const photo = (o: number) => jpegWith([0xe1, withHeader('Exif\0\0', exifBlock(o, 'SERIAL-0042'))]);
+  it('a JPEG loses its camera details but not its picture', () => {
+    const b = photo(6), s = stripJpegMeta(b);
+    expect(readExif(b)['Camera model']).toBe('SERIAL-0042');
+    expect(has(s, 'SERIAL-0042')).toBe(false);
+    expect(readExif(s)).toEqual({});
+    const sos = (x: Uint8Array) => Buffer.from(x).indexOf(Buffer.from([0xff, 0xda]));
+    expect(Buffer.from(s.subarray(sos(s))).equals(Buffer.from(b.subarray(sos(b))))).toBe(true);
+    expect(stripJpegMeta(s)).toBe(s);
+  });
+  it('a photo held upright (orientation 6) makes an upright page, its picture turned', async () => {
+    expect(jpegOrientation(photo(6))).toBe(6);
+    const doc = await PDFDocument.create(), pic = await embedPicture(doc, 'p.jpg', photo(6));
+    expect([pic.w, pic.h]).toEqual([48, 64]);
+    addPicturePage(doc, pic, 0);
+    const page = doc.getPage(0), { width, height } = page.getSize();
+    expect(width).toBeLessThan(height);
+    const ops = (doc.context.lookup((page.node.Contents() as PDFArray).get(0)) as unknown as { getContentsString(): string }).getContentsString();
+    expect(ops).toMatch(/0 -48 36 0 0 48 cm/);
+    // and A4 with "Turn to fit each picture" stays portrait for it
+    addPicturePage(doc, pic, 0, 'a4', 'auto');
+    expect(doc.getPage(1).getSize().width).toBeCloseTo(595.28);
+  });
+  it('the orientation matrices put every corner of the picture where it is shown', () => {
+    // stored corner (u, v) -> where it should land, for a 2 x 1 box at 0, 0; stored top-left is u 0, v 1
+    const at = (o: number, u: number, v: number) => { const m = orientMatrix(o, 0, 0, 2, 1); return [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]; };
+    expect(at(1, 0, 1)).toEqual([0, 1]);
+    expect(at(3, 0, 1)).toEqual([2, 0]);
+    expect(at(6, 0, 1)).toEqual([2, 1]);
+    expect(at(8, 0, 1)).toEqual([0, 0]);
+    expect(at(2, 0, 1)).toEqual([2, 1]);
+  });
+  it('Secure Export takes the camera details out of photos in the PDF', async () => {
+    const doc = await PDFDocument.create(), img = await doc.embedJpg(photo(1));
+    doc.addPage([64, 48]).drawImage(img, { x: 0, y: 0, width: 64, height: 48 });
+    const before = await doc.save({ useObjectStreams: false });
+    expect(has(before, 'SERIAL-0042')).toBe(true);
+    const { out, removed } = await secureClean(before, CLEAN_DEFAULTS);
+    expect(has(out, 'SERIAL-0042')).toBe(false);
+    expect(removed.join(' ')).toMatch(/Camera details in 1 photo/);
+    expect((await PDFDocument.load(out)).getPageCount()).toBe(1);
+  });
+  it('a JPEG colour profile goes into the PDF as an ICCBased colour space', async () => {
+    const icc = new Uint8Array(200); icc.set(new TextEncoder().encode('RGB '), 16);
+    const doc = await PDFDocument.create(), pic = await embedPicture(doc, 'p.jpg', jpegWith([0xe2, withHeader('ICC_PROFILE\0', new Uint8Array([1, 1, ...icc]))]));
+    const x = doc.context.lookup(pic.img.ref) as PDFRawStream, cs = x.dict.get(PDFName.of('ColorSpace'));
+    expect(cs?.toString()).toMatch(/^\[ \/ICCBased \d+ 0 R \]$/);
+    expect(iccProfile(jpegWith([0xe2, withHeader('ICC_PROFILE\0', new Uint8Array([1, 1, ...icc]))]))?.n).toBe(3);
+  });
+  it('an animated PNG is told apart (it goes through the browser, as its first frame)', () => {
+    const sig = [137, 80, 78, 71, 13, 10, 26, 10], chunk = (t: string, n: number) => [0, 0, 0, n, ...[...t].map(c => c.charCodeAt(0)), ...new Array(n + 4).fill(0)];
+    expect(animatedPng(Uint8Array.from([...sig, ...chunk('IHDR', 13), ...chunk('acTL', 8), ...chunk('IDAT', 2)]))).toBe(true);
+    expect(animatedPng(Uint8Array.from([...sig, ...chunk('IHDR', 13), ...chunk('IDAT', 2)]))).toBe(false);
+  });
+});
+
+describe('Photo details', () => {
+  it('text from a photo that starts with = stays text, never a formula or link', () => {
+    const s = jsonSheet([['File', 'Camera model', 'Software'], ['a.jpg', '=2+3', '=HYPERLINK("https://example.com/x","Click")']], 'Photo details');
+    expect(s.styles.get('1,1')?.fmt).toBe('text');
+    expect(s.styles.get('1,2')?.fmt).toBe('text');
   });
 });
 

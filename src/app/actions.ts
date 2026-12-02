@@ -504,13 +504,12 @@ const markUnsaved = () => { const d = controller.list().at(-1); if (d) controlle
 /** Pictures as one PDF, one picture per page at its own size. */
 async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib');
-  const { toEmbeddable } = await import('../tools/convert/images-to-pdf');
+  const { embedPicture, drawPicture } = await import('../tools/convert/images-to-pdf');
   const doc = await PDFDocument.create();
   for (const f of files) {
-    const e = await toEmbeddable(f.name, f.bytes);
-    const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
-    const w = img.width * 0.75, h = img.height * 0.75;
-    doc.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+    // shown the way up the camera says (a phone photo held upright is stored on its side)
+    const pic = await embedPicture(doc, f.name, f.bytes), w = pic.w * 0.75, h = pic.h * 0.75;
+    drawPicture(doc.addPage([w, h]), pic, 0, 0, w, h);
   }
   return doc.save();
 }
