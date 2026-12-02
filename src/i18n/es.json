@@ -3607,6 +3607,7 @@
   },
   "The form could not be saved: {why}": "No se pudo guardar el formulario: {why}",
   "The form field \"{name}\" on those pages could not be removed, so no pages were deleted.": "No se pudo quitar el campo de formulario \"{name}\" de esas páginas, así que no se eliminó ninguna página.",
+  "The form was not filled in: {list} still needed an answer or a correction. Run Fill in a form again to finish it.": "El formulario no se rellenó: {list} aún necesitaban una respuesta o una corrección. Vuelve a ejecutar Rellenar un formulario para terminarlo.",
   "The formula ends too soon.": "La fórmula termina demasiado pronto.",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra page goes at the end; check that no sheet was missed.": "Las caras delanteras tienen {nf} páginas y las traseras {nb}. Las páginas se emparejan en orden y la página sobrante va al final; comprueba que no falte ninguna hoja.",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra pages go at the end; check that no sheet was missed.": "Las caras delanteras tienen {nf} páginas y las traseras {nb}. Las páginas se emparejan en orden y las páginas sobrantes van al final; comprueba que no falte ninguna hoja.",

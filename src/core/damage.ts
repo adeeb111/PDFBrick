@@ -1,7 +1,10 @@
 // A damaged PDF is never shown as if it were whole (R1, PB-R1-002). The editor's reader (pdf-lib) skips objects it
-// cannot read and quietly opened a 10-page file as 4 blank pages. Here a PDF is first read strictly; when that fails,
-// PDFium (the page renderer, which reads damaged files leniently and rebuilds the cross-reference table) makes a
-// repaired copy, and whichever reading keeps more pages is opened, as a new unsaved file, with what was found said.
+// cannot read and quietly opened a 10-page file as 4 blank pages. A file counts as damaged only when pages are lost:
+// it cannot be read at all, or fewer pages are found than its own page tree states. A stray unreadable object that
+// costs nothing (common in sloppy but readable files) is not damage, and an encrypted file is left to the password
+// step (its objects cannot be read before it is unlocked). For a damaged file PDFium (the page renderer, which reads
+// leniently and rebuilds the cross-reference table) makes a repaired copy, and whichever reading keeps more pages is
+// opened, as a new unsaved file, with what was found said.
 import { PDFDocument, PDFName, PDFNumber, PDFDict } from 'pdf-lib';
 
 export interface Damage {
@@ -30,15 +33,21 @@ async function pagesIn(bytes: Uint8Array): Promise<{ n: number; declared: number
   } catch { return null; }
 }
 
-/** True when every object of the file reads cleanly. Encryption is not damage. */
-export async function readsCleanly(bytes: Uint8Array): Promise<boolean> {
-  // the page tree is read lazily: walking it is part of reading the file (a cut-off file loads, then has no pages)
-  try { const d = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: true }); return d.getPageCount() > 0; }
-  catch { return false; }
+/** 'ok' (whole, or encrypted: the password step decides), or 'damaged' (unreadable, or pages lost). */
+export async function checkPdf(bytes: Uint8Array): Promise<'ok' | 'damaged'> {
+  let d: PDFDocument;
+  try { d = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }); }
+  catch { return 'damaged'; }
+  if (d.isEncrypted) return 'ok';
+  let n: number;
+  /* the page tree is read lazily: a file cut short loads, then fails on its pages */
+  try { n = d.getPageCount(); } catch { return 'damaged'; }
+  const declared = declaredPages(d);
+  return declared !== null && n < declared ? 'damaged' : 'ok';
 }
 
-/** For a file that does not read cleanly: the best reading of it. `repair` is PDFium's rebuilt copy (null when it
- *  could not read the file either). Null when nothing could read any page. */
+/** For a damaged file: the best reading of it. `repair` is PDFium's rebuilt copy (null when it could not read the
+ *  file either). Null when nothing could read any page. */
 export async function bestReading(bytes: Uint8Array, repair: () => Promise<Uint8Array | null>): Promise<Damage | null> {
   const own = await pagesIn(bytes);
   let fixed: Uint8Array | null = null;
