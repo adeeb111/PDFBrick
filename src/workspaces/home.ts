@@ -226,15 +226,34 @@ function trackNow(viewer: HTMLElement) {
     cur = Number(pages[lo].dataset.i);
   }
   if (cur !== state.currentPage) {
-    state.currentPage = cur; refresh('status'); markCurrentThumb(); updateReadbar(); markCurrentSection();
+    state.currentPage = cur; refresh('status'); markThumbs(); updateReadbar(); markCurrentSection();
     if (state.activeDoc) void import('../app/reader').then(m => m.rememberPage(state.activeDoc!, cur));
   }
 }
 
-function markCurrentThumb() {
-  // only the two thumbnails whose state changes are written: setting every one on each page turn changed 200+ elements
-  // per scroll step in a long file
-  root.querySelectorAll<HTMLElement>('.thumb').forEach(t => { const v = String(Number(t.dataset.i) === state.currentPage); if (t.getAttribute('aria-current') !== v) t.setAttribute('aria-current', v); });
+// What the page list shows as selected and current. A change writes only the thumbnails whose state differs, found by
+// place, not by going through every thumbnail: on each page turn or update in a long file that touched 200+ elements.
+// The page list is a list of thumbnails in page order; `list` is the one these marks were written to, and a new or
+// rebuilt list starts again from a full pass.
+let shown: { list: Element | null; sel: Set<number>; cur: number } = { list: null, sel: new Set(), cur: -1 };
+function markThumbs() {
+  const list = root?.querySelector('.thumbs');
+  if (!list) return;
+  const at = (i: number) => list.children[i] as HTMLElement | undefined;
+  const want = new Set(state.selection);
+  if (shown.list !== list) {
+    [...list.children].forEach((t, i) => { t.setAttribute('aria-selected', String(want.has(i))); t.setAttribute('aria-current', String(i === state.currentPage)); });
+    shown = { list, sel: want, cur: state.currentPage };
+    return;
+  }
+  for (const i of shown.sel) if (!want.has(i)) at(i)?.setAttribute('aria-selected', 'false');
+  for (const i of want) if (!shown.sel.has(i)) at(i)?.setAttribute('aria-selected', 'true');
+  shown.sel = want;
+  if (shown.cur !== state.currentPage) {
+    at(shown.cur)?.setAttribute('aria-current', 'false');
+    at(state.currentPage)?.setAttribute('aria-current', 'true');
+    shown.cur = state.currentPage;
+  }
 }
 
 /** Rebuilds page lists when the document, revision or zoom changes; otherwise updates marks only. */
@@ -245,7 +264,7 @@ export async function updateHome(parts: Set<string>) {
   const thumbs = $('.thumbs', root), viewer = $('.viewer', root);
   // the start screen (no file open) has no page list: nothing to update (going back from Settings came here)
   if (!thumbs || !viewer) { shownKey = ''; return; }
-  if (!docId) { thumbs.innerHTML = ''; viewer.innerHTML = ''; shownKey = ''; return; }
+  if (!docId) { thumbs.innerHTML = ''; viewer.innerHTML = ''; shownKey = ''; shown.list = null; return; }
   const rev = controller.current(docId);
   let loaded;
   try { loaded = await renderer.sync(docId, rev.id, rev.bytes); }
@@ -254,7 +273,7 @@ export async function updateHome(parts: Set<string>) {
     if (state.activeDoc !== docId) return;
     shownKey = '';
     viewer.innerHTML = `<p class="viewer-error">These pages could not be drawn. Undo the last change (Ctrl+Z) to get back to the version that showed.</p>`;
-    thumbs.innerHTML = '';
+    thumbs.innerHTML = ''; shown.list = null;
     return;
   }
   if (state.activeDoc !== docId) return; /* user switched while loading */
@@ -293,6 +312,7 @@ export async function updateHome(parts: Set<string>) {
     const pages = loaded.doc.pages;
     // PDFium reports the page size with /Rotate already applied.
     const dims = pages.map(p => ({ w: p.size.width, h: p.size.height }));
+    shown.list = null;
     thumbs.innerHTML = pages.map((_, i) => {
       const r = dims[i].h / dims[i].w;
       return `<button class="thumb" draggable="true" data-i="${i}" aria-label="Page ${i + 1}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
@@ -311,11 +331,7 @@ export async function updateHome(parts: Set<string>) {
     void showSide();
     applyLayout();
   }
-  thumbs.querySelectorAll<HTMLElement>('.thumb').forEach(t => {
-    const i = Number(t.dataset.i);
-    t.setAttribute('aria-selected', String(state.selection.includes(i)));
-    t.setAttribute('aria-current', String(i === state.currentPage));
-  });
+  markThumbs();
   drawHighlights();
   void showSide();
   applyLayout();
@@ -571,7 +587,7 @@ function pageKeys(e: KeyboardEvent) {
   // the page is taken as turned at once, so a quick run of presses counts every one
   const page = Math.max(0, Math.min(n - 1, to));
   scrollToPage(page);
-  if (page !== state.currentPage) { state.currentPage = page; markCurrentThumb(); updateReadbar(); markCurrentSection(); refresh('status'); void import('../app/reader').then(m => m.rememberPage(state.activeDoc!, page)); }
+  if (page !== state.currentPage) { state.currentPage = page; markThumbs(); updateReadbar(); markCurrentSection(); refresh('status'); void import('../app/reader').then(m => m.rememberPage(state.activeDoc!, page)); }
 }
 
 function fit(kind: 'width' | 'page') {
