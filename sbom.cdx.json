@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:5962d6a2-1b25-4220-8a54-5544aebd12de",
+  "serialNumber": "urn:uuid:52dec13f-edc0-4e7d-ab4a-7f6886d5356f",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-30T05:39:52.655Z",
+    "timestamp": "2026-12-02T07:57:40.667Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -15,22 +15,18 @@
       {
         "vendor": "npm",
         "name": "cli",
-        "version": "10.9.9"
+        "version": "11.20.0"
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@0.6.1",
+      "bom-ref": "pdfbrick@0.7.0",
       "type": "library",
-      "name": "orkpdf",
-      "version": "0.6.1",
+      "name": "PDFBrick-dev",
+      "version": "0.7.0",
       "scope": "required",
-      "description": "Offline PDF editing, drawing, automation and inspection workspace",
-      "purl": "pkg:npm/pdfbrick@0.6.1",
+      "description": "PDFBrick: Read. Create. Understand. Automate. Publish. Offline, on your own computer.",
+      "purl": "pkg:npm/pdfbrick@0.7.0",
       "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": ""
-        },
         {
           "name": "cdx:npm:package:private",
           "value": "true"
@@ -53,15 +49,10 @@
       "name": "@babel/helper-string-parser",
       "version": "7.29.15",
       "scope": "required",
-      "author": "The Babel Team",
+      "author": "The Babel Team (https://babel.dev/team)",
       "description": "A utility package to parse strings",
       "purl": "pkg:npm/%40babel/helper-string-parser@7.29.15",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@babel/helper-string-parser"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -69,15 +60,11 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/babel/babel.git"
+          "url": "https://github.com/babel/babel.git"
         },
         {
           "type": "website",
           "url": "https://babel.dev/docs/en/next/babel-helper-string-parser"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/babel/babel/issues"
         }
       ],
       "hashes": [
@@ -100,15 +87,10 @@
       "name": "@babel/helper-validator-identifier",
       "version": "7.29.7",
       "scope": "required",
-      "author": "The Babel Team",
+      "author": "The Babel Team (https://babel.dev/team)",
       "description": "Validate identifier/keywords name",
       "purl": "pkg:npm/%40babel/helper-validator-identifier@7.29.7",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@babel/helper-validator-identifier"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -116,15 +98,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/babel/babel.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/babel/babel#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/babel/babel/issues"
+          "url": "https://github.com/babel/babel.git"
         }
       ],
       "hashes": [
@@ -147,15 +121,10 @@
       "name": "@babel/parser",
       "version": "7.29.15",
       "scope": "required",
-      "author": "The Babel Team",
+      "author": "The Babel Team (https://babel.dev/team)",
       "description": "A JavaScript parser",
       "purl": "pkg:npm/%40babel/parser@7.29.15",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@babel/parser"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -163,15 +132,11 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/babel/babel.git"
+          "url": "https://github.com/babel/babel.git"
         },
         {
           "type": "website",
           "url": "https://babel.dev/docs/en/next/babel-parser"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/babel/babel/issues?utf8=%E2%9C%93&q=is%3Aissue+label%3A%22pkg%3A+parser+%28babylon%29%22+is%3Aopen"
         }
       ],
       "hashes": [
@@ -194,15 +159,10 @@
       "name": "@babel/types",
       "version": "7.29.15",
       "scope": "required",
-      "author": "The Babel Team",
+      "author": "The Babel Team (https://babel.dev/team)",
       "description": "Babel Types is a Lodash-esque utility library for AST nodes",
       "purl": "pkg:npm/%40babel/types@7.29.15",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@babel/types"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -210,15 +170,11 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/babel/babel.git"
+          "url": "https://github.com/babel/babel.git"
         },
         {
           "type": "website",
           "url": "https://babel.dev/docs/en/next/babel-types"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/babel/babel/issues?utf8=%E2%9C%93&q=is%3Aissue+label%3A%22pkg%3A%20types%22+is%3Aopen"
         }
       ],
       "hashes": [
@@ -244,12 +200,7 @@
       "author": "Bob Singor, Ji Chang",
       "description": "Pluggable runtime layer that abstracts over multiple PDF engines (PDF-ium, Web Workers, mocks, etc.) to provide a unified API for rendering, search, annotation, and other document-level operations in EmbedPDF.",
       "purl": "pkg:npm/%40embedpdf/engines@2.15.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/engines"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -257,7 +208,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -291,12 +242,7 @@
       "author": "Bob Singor",
       "description": "Arabic fallback fonts for EmbedPDF - Noto Naskh Arabic (Regular and Bold)",
       "purl": "pkg:npm/%40embedpdf/fonts-arabic@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/fonts-arabic"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -304,7 +250,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -338,12 +284,7 @@
       "author": "Bob Singor",
       "description": "Hebrew fallback fonts for EmbedPDF - Noto Sans Hebrew (Regular and Bold)",
       "purl": "pkg:npm/%40embedpdf/fonts-hebrew@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/fonts-hebrew"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -351,7 +292,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -385,12 +326,7 @@
       "author": "Bob Singor",
       "description": "Japanese (Shift-JIS) fallback fonts for EmbedPDF - Noto Sans JP (7 weights)",
       "purl": "pkg:npm/%40embedpdf/fonts-jp@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/fonts-jp"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -398,7 +334,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -432,12 +368,7 @@
       "author": "Bob Singor",
       "description": "Korean (Hangeul) fallback fonts for EmbedPDF - Noto Sans KR (7 weights)",
       "purl": "pkg:npm/%40embedpdf/fonts-kr@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/fonts-kr"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -445,7 +376,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -479,12 +410,7 @@
       "author": "Bob Singor",
       "description": "Latin/European fallback fonts for EmbedPDF - Noto Sans (9 weights × 2 styles)",
       "purl": "pkg:npm/%40embedpdf/fonts-latin@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/fonts-latin"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -492,7 +418,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -526,12 +452,7 @@
       "author": "Bob Singor",
       "description": "Simplified Chinese (GB2312) fallback fonts for EmbedPDF - Noto Sans Hans (5 weights)",
       "purl": "pkg:npm/%40embedpdf/fonts-sc@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/fonts-sc"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -539,7 +460,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -573,12 +494,7 @@
       "author": "Bob Singor",
       "description": "Traditional Chinese (Big5) fallback fonts for EmbedPDF - Noto Sans Hant (7 weights)",
       "purl": "pkg:npm/%40embedpdf/fonts-tc@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/fonts-tc"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -586,7 +502,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -620,12 +536,7 @@
       "author": "Bob Singor, Ji Chang",
       "description": "Shared type definitions, data models, and utility helpers (geometry, tasks, logging, PDF primitives) that underpin every package in the EmbedPDF ecosystem.",
       "purl": "pkg:npm/%40embedpdf/models@2.15.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/models"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -633,7 +544,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -667,12 +578,7 @@
       "author": "Bob Singor, Ji Chang",
       "description": "PDFium WebAssembly for the web platform. This package provides a powerful JavaScript interface to PDFium, enabling high-quality PDF rendering and manipulation directly in web applications.",
       "purl": "pkg:npm/%40embedpdf/pdfium@2.15.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@embedpdf/pdfium"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -680,7 +586,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/embedpdf/embed-pdf-viewer.git"
+          "url": "https://github.com/embedpdf/embed-pdf-viewer"
         },
         {
           "type": "website",
@@ -714,12 +620,7 @@
       "author": "Google Inc.",
       "description": "Self-host the Inter font in a neatly bundled NPM package.",
       "purl": "pkg:npm/%40fontsource-variable/inter@5.3.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@fontsource-variable/inter"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -732,10 +633,6 @@
         {
           "type": "website",
           "url": "https://fontsource.org/fonts/inter"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/fontsource/font-files/issues"
         }
       ],
       "hashes": [
@@ -761,12 +658,7 @@
       "author": "Formulajs",
       "description": "JavaScript implementation of most Microsoft Excel formula functions",
       "purl": "pkg:npm/%40formulajs/formulajs@4.6.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@formulajs/formulajs"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -774,7 +666,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/formulajs/formulajs.git"
+          "url": "https://github.com/formulajs/formulajs.git"
         },
         {
           "type": "website",
@@ -805,15 +697,10 @@
       "name": "@jridgewell/gen-mapping",
       "version": "0.3.13",
       "scope": "required",
-      "author": "Justin Ridgewell",
+      "author": "Justin Ridgewell <justin@ridgewell.name>",
       "description": "Generate source maps",
       "purl": "pkg:npm/%40jridgewell/gen-mapping@0.3.13",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@jridgewell/gen-mapping"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -826,10 +713,6 @@
         {
           "type": "website",
           "url": "https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/jridgewell/sourcemaps/issues"
         }
       ],
       "hashes": [
@@ -852,15 +735,10 @@
       "name": "@jridgewell/remapping",
       "version": "2.3.5",
       "scope": "required",
-      "author": "Justin Ridgewell",
+      "author": "Justin Ridgewell <justin@ridgewell.name>",
       "description": "Remap sequential sourcemaps through transformations to point at the original source code",
       "purl": "pkg:npm/%40jridgewell/remapping@2.3.5",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@jridgewell/remapping"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -873,10 +751,6 @@
         {
           "type": "website",
           "url": "https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/jridgewell/sourcemaps/issues"
         }
       ],
       "hashes": [
@@ -899,15 +773,10 @@
       "name": "@pdf-lib/fontkit",
       "version": "1.1.1",
       "scope": "required",
-      "author": "Andrew Dillon",
+      "author": "Andrew Dillon <andrew.dillon.j@gmail.com>",
       "description": "An advanced font engine for Node and the browser",
       "purl": "pkg:npm/%40pdf-lib/fontkit@1.1.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@pdf-lib/fontkit"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -946,31 +815,18 @@
       "name": "@pdf-lib/standard-fonts",
       "version": "1.0.0",
       "scope": "required",
-      "author": "Andrew Dillon",
+      "author": "Andrew Dillon <andrew.dillon.j@gmail.com>",
       "description": "Metrics for the Standard 14 PDF fonts and their encodings",
       "purl": "pkg:npm/%40pdf-lib/standard-fonts@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@pdf-lib/standard-fonts"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/@pdf-lib/standard-fonts/-/standard-fonts-1.0.0.tgz"
         },
         {
-          "type": "vcs",
-          "url": "git+https://github.com/Hopding/standard-fonts.git"
-        },
-        {
           "type": "website",
           "url": "https://github.com/Hopding/standard-fonts"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/Hopding/standard-fonts/issues"
         }
       ],
       "hashes": [
@@ -993,15 +849,10 @@
       "name": "@pdf-lib/upng",
       "version": "1.0.1",
       "scope": "required",
-      "author": "photopea",
+      "author": "photopea (https://github.com/photopea)",
       "description": "Small, fast and advanced PNG / APNG encoder and decoder",
       "purl": "pkg:npm/%40pdf-lib/upng@1.0.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@pdf-lib/upng"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1009,15 +860,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/Hopding/upng.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/Hopding/upng#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/Hopding/upng/issues"
+          "url": "https://github.com/Hopding/upng"
         }
       ],
       "hashes": [
@@ -1043,12 +886,7 @@
       "author": "tyrealhu and the Svelte team",
       "description": "Acorn plugin that parses TypeScript",
       "purl": "pkg:npm/%40sveltejs/acorn-typescript@1.0.13",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@sveltejs/acorn-typescript"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1089,12 +927,7 @@
       "scope": "required",
       "description": "Tauri API definitions",
       "purl": "pkg:npm/%40tauri-apps/api@2.12.5",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@tauri-apps/api"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1132,28 +965,11 @@
       "version": "2.8.4",
       "scope": "required",
       "purl": "pkg:npm/%40tauri-apps/plugin-dialog@2.8.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@tauri-apps/plugin-dialog"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.8.4.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/tauri-apps/plugins-workspace.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/tauri-apps/plugins-workspace#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/tauri-apps/plugins-workspace/issues"
         }
       ],
       "hashes": [
@@ -1174,15 +990,10 @@
       "name": "@tesseract.js-data/ben",
       "version": "1.0.0",
       "scope": "required",
-      "author": "Balearica",
+      "author": "Balearica <admin@scribeocr.com>",
       "description": "traineddata for tesseract.js",
       "purl": "pkg:npm/%40tesseract.js-data/ben@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@tesseract.js-data/ben"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1190,7 +1001,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/naptha/tessdata.git"
+          "url": "https://github.com/naptha/tessdata.git"
         },
         {
           "type": "website",
@@ -1221,15 +1032,10 @@
       "name": "@tesseract.js-data/eng",
       "version": "1.0.0",
       "scope": "required",
-      "author": "Balearica",
+      "author": "Balearica <admin@scribeocr.com>",
       "description": "traineddata for tesseract.js",
       "purl": "pkg:npm/%40tesseract.js-data/eng@1.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@tesseract.js-data/eng"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1237,7 +1043,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/naptha/tessdata.git"
+          "url": "https://github.com/naptha/tessdata.git"
         },
         {
           "type": "website",
@@ -1270,12 +1076,7 @@
       "scope": "required",
       "description": "TypeScript definitions for dom-webcodecs",
       "purl": "pkg:npm/%40types/dom-webcodecs@0.1.19",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@types/dom-webcodecs"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1283,15 +1084,11 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git"
         },
         {
           "type": "website",
           "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/dom-webcodecs"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues"
         }
       ],
       "hashes": [
@@ -1316,12 +1113,7 @@
       "scope": "required",
       "description": "TypeScript definitions for File System Access API",
       "purl": "pkg:npm/%40types/wicg-file-system-access@2020.9.8",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@types/wicg-file-system-access"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1329,15 +1121,11 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git"
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped.git"
         },
         {
           "type": "website",
           "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/wicg-file-system-access"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues"
         }
       ],
       "hashes": [
@@ -1363,12 +1151,7 @@
       "author": "Evan You",
       "description": "@vue/compiler-core",
       "purl": "pkg:npm/%40vue/compiler-core@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/compiler-core"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1410,12 +1193,7 @@
       "author": "Evan You",
       "description": "@vue/compiler-dom",
       "purl": "pkg:npm/%40vue/compiler-dom@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/compiler-dom"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1457,12 +1235,7 @@
       "author": "Evan You",
       "description": "@vue/compiler-sfc",
       "purl": "pkg:npm/%40vue/compiler-sfc@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/compiler-sfc"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1504,12 +1277,7 @@
       "author": "Evan You",
       "description": "@vue/compiler-ssr",
       "purl": "pkg:npm/%40vue/compiler-ssr@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/compiler-ssr"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1551,12 +1319,7 @@
       "author": "Evan You",
       "description": "@vue/reactivity",
       "purl": "pkg:npm/%40vue/reactivity@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/reactivity"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1598,12 +1361,7 @@
       "author": "Evan You",
       "description": "@vue/runtime-core",
       "purl": "pkg:npm/%40vue/runtime-core@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/runtime-core"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1645,12 +1403,7 @@
       "author": "Evan You",
       "description": "@vue/runtime-dom",
       "purl": "pkg:npm/%40vue/runtime-dom@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/runtime-dom"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1692,12 +1445,7 @@
       "author": "Evan You",
       "description": "@vue/server-renderer",
       "purl": "pkg:npm/%40vue/server-renderer@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/server-renderer"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1739,12 +1487,7 @@
       "author": "Evan You",
       "description": "internal utils shared across @vue packages",
       "purl": "pkg:npm/%40vue/shared@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@vue/shared"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1785,12 +1528,7 @@
       "scope": "required",
       "description": "ECMAScript parser",
       "purl": "pkg:npm/acorn@8.19.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/acorn"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1803,10 +1541,6 @@
         {
           "type": "website",
           "url": "https://github.com/acornjs/acorn"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/acornjs/acorn/issues"
         }
       ],
       "hashes": [
@@ -1829,15 +1563,10 @@
       "name": "aria-query",
       "version": "5.3.1",
       "scope": "required",
-      "author": "Jesse Beach",
+      "author": "Jesse Beach <splendidnoise@gmail.com>",
       "description": "Programmatic access to the ARIA specification",
       "purl": "pkg:npm/aria-query@5.3.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/aria-query"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1876,15 +1605,10 @@
       "name": "axobject-query",
       "version": "4.1.0",
       "scope": "required",
-      "author": "Jesse Beach",
+      "author": "Jesse Beach <splendidnoise@gmail.com>",
       "description": "Programmatic access to information about the AXObject Model",
       "purl": "pkg:npm/axobject-query@4.1.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/axobject-query"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1926,12 +1650,7 @@
       "author": "SheetJS",
       "description": "Pure-JS Bessel Functions",
       "purl": "pkg:npm/bessel@1.0.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/bessel"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1973,12 +1692,7 @@
       "author": "shaozilee",
       "description": "A pure javascript BMP encoder and decoder",
       "purl": "pkg:npm/bmp-js@0.1.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/bmp-js"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -1986,15 +1700,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/shaozilee/bmp-js.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/shaozilee/bmp-js#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/shaozilee/bmp-js/issues"
+          "url": "https://github.com/shaozilee/bmp-js"
         }
       ],
       "hashes": [
@@ -2020,28 +1726,11 @@
       "author": "Luke Edwards",
       "description": "A tiny (239B) utility for constructing className strings conditionally.",
       "purl": "pkg:npm/clsx@2.1.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/clsx"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/lukeed/clsx.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/lukeed/clsx#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/lukeed/clsx/issues"
         }
       ],
       "hashes": [
@@ -2064,31 +1753,14 @@
       "name": "csstype",
       "version": "3.2.4",
       "scope": "required",
-      "author": "Fredrik Nicol",
+      "author": "Fredrik Nicol <fredrik.nicol@gmail.com>",
       "description": "Strict TypeScript and Flow types for style based on MDN data",
       "purl": "pkg:npm/csstype@3.2.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/csstype"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/frenic/csstype.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/frenic/csstype#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/frenic/csstype/issues"
         }
       ],
       "hashes": [
@@ -2113,28 +1785,11 @@
       "scope": "required",
       "description": "Gets the job done when JSON.stringify can't",
       "purl": "pkg:npm/devalue@6.0.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/devalue"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/devalue/-/devalue-6.0.4.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/sveltejs/devalue.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/sveltejs/devalue#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/sveltejs/devalue/issues"
         }
       ],
       "hashes": [
@@ -2157,14 +1812,9 @@
       "name": "esm-env",
       "version": "1.2.2",
       "scope": "required",
-      "author": "Ben McCann",
+      "author": "Ben McCann (https://www.benmccann.com)",
       "purl": "pkg:npm/esm-env@1.2.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/esm-env"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2172,15 +1822,11 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/benmccann/esm-env.git"
+          "url": "https://github.com/benmccann/esm-env.git"
         },
         {
           "type": "website",
           "url": "https://github.com/benmccann/esm-env"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/benmccann/esm-env/issues"
         }
       ],
       "hashes": [
@@ -2205,12 +1851,7 @@
       "scope": "required",
       "description": "Parse in reverse",
       "purl": "pkg:npm/esrap@2.4.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/esrap"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2219,14 +1860,6 @@
         {
           "type": "vcs",
           "url": "git+https://github.com/sveltejs/esrap.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/sveltejs/esrap#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/sveltejs/esrap/issues"
         }
       ],
       "hashes": [
@@ -2252,12 +1885,7 @@
       "author": "Rich Harris",
       "description": "Traverse an ESTree-compliant AST",
       "purl": "pkg:npm/estree-walker@2.0.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/estree-walker"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2265,15 +1893,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/Rich-Harris/estree-walker.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/Rich-Harris/estree-walker#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/Rich-Harris/estree-walker/issues"
+          "url": "https://github.com/Rich-Harris/estree-walker"
         }
       ],
       "hashes": [
@@ -2296,23 +1916,14 @@
       "name": "fflate",
       "version": "0.8.3",
       "scope": "required",
-      "author": "Arjun Barrett",
+      "author": "Arjun Barrett <arjunbarrett@gmail.com>",
       "description": "High performance (de)compression in an 8kB package",
       "purl": "pkg:npm/fflate@0.8.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/fflate"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/101arrowz/fflate.git"
         },
         {
           "type": "website",
@@ -2346,12 +1957,7 @@
       "author": "Arjun Barrett",
       "description": "High performance Zstandard (de)compression",
       "purl": "pkg:npm/fzstd@0.1.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/fzstd"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2360,10 +1966,6 @@
         {
           "type": "vcs",
           "url": "git+https://github.com/101arrowz/fzstd.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/101arrowz/fzstd#readme"
         },
         {
           "type": "issue-tracker",
@@ -2392,12 +1994,7 @@
       "scope": "required",
       "description": "Minimal version of HarfBuzz for JavaScript use",
       "purl": "pkg:npm/harfbuzzjs@1.6.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/harfbuzzjs"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2410,10 +2007,6 @@
         {
           "type": "website",
           "url": "https://harfbuzz.github.io/harfbuzzjs"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/harfbuzz/harfbuzzjs/issues"
         }
       ],
       "hashes": [
@@ -2436,15 +2029,10 @@
       "name": "highlight.js",
       "version": "11.12.0",
       "scope": "required",
-      "author": "Josh Goebel",
+      "author": "Josh Goebel <hello@joshgoebel.com>",
       "description": "Syntax highlighting with language autodetection.",
       "purl": "pkg:npm/highlight.js@11.12.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/highlight.js"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2486,12 +2074,7 @@
       "author": "Hyperparam",
       "description": "Parquet file parser for JavaScript",
       "purl": "pkg:npm/hyparquet@1.33.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/hyparquet"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2504,10 +2087,6 @@
         {
           "type": "website",
           "url": "https://hyperparam.app"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/hyparam/hyparquet/issues"
         }
       ],
       "hashes": [
@@ -2533,12 +2112,7 @@
       "author": "Jake Archibald",
       "description": "A super-simple-small keyval store built on top of IndexedDB",
       "purl": "pkg:npm/idb-keyval@6.3.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/idb-keyval"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2580,12 +2154,7 @@
       "author": "Rich Harris",
       "description": "Determine whether an AST node is a reference",
       "purl": "pkg:npm/is-reference@3.0.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/is-reference"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2626,28 +2195,11 @@
       "scope": "required",
       "description": "Check whether a string is a URL.",
       "purl": "pkg:npm/is-url@1.2.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/is-url"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/is-url/-/is-url-1.2.4.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/segmentio/is-url.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/segmentio/is-url#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/segmentio/is-url/issues"
         }
       ],
       "hashes": [
@@ -2673,12 +2225,7 @@
       "author": "Trevor Norris",
       "description": "Statistical Library for JavaScript",
       "purl": "pkg:npm/jstat@1.9.6",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/jstat"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2686,21 +2233,24 @@
         },
         {
           "type": "vcs",
-          "url": "git+ssh://git@github.com/jstat/jstat.git"
+          "url": "http://github.com/jstat/jstat.git"
         },
         {
           "type": "website",
           "url": "http://github.com/jstat/jstat"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/jstat/jstat/issues"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
           "content": "acf06425b2b64e703ca73b3ddd07030cf94a72bb595aeb82a367554744c52ce252c61a9f58e5424a9f1a577fe849b9fee2e638cb0d5446d2e91d079db665dfba"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
         }
       ]
     },
@@ -2713,12 +2263,7 @@
       "author": "Rich Harris",
       "description": "Get the line and column number of a specific character in a string",
       "purl": "pkg:npm/locate-character@3.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/locate-character"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2760,12 +2305,7 @@
       "author": "Rich Harris",
       "description": "Modify strings, generate sourcemaps",
       "purl": "pkg:npm/magic-string@0.30.21",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/magic-string"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2774,14 +2314,6 @@
         {
           "type": "vcs",
           "url": "git+https://github.com/Rich-Harris/magic-string.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/Rich-Harris/magic-string#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/Rich-Harris/magic-string/issues"
         }
       ],
       "hashes": [
@@ -2807,12 +2339,7 @@
       "author": "Christopher Jeffrey",
       "description": "A markdown parser built for speed",
       "purl": "pkg:npm/marked@15.0.12",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/marked"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2854,12 +2381,7 @@
       "author": "Vanilagy",
       "description": "MP4 multiplexer in pure TypeScript with support for WebCodecs API, video & audio.",
       "purl": "pkg:npm/mp4-muxer@5.2.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/mp4-muxer"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2901,12 +2423,7 @@
       "author": "David Frank",
       "description": "A light-weight module that brings window.fetch to node.js",
       "purl": "pkg:npm/node-fetch@2.7.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/node-fetch"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2914,7 +2431,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/bitinn/node-fetch.git"
+          "url": "https://github.com/bitinn/node-fetch.git"
         },
         {
           "type": "website",
@@ -2948,12 +2465,7 @@
       "author": "Digital Bazaar, Inc.",
       "description": "JavaScript implementations of network transports, cryptography, ciphers, PKI, message digests, and various utilities.",
       "purl": "pkg:npm/node-forge@1.4.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/node-forge"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -2961,7 +2473,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/digitalbazaar/forge.git"
+          "url": "https://github.com/digitalbazaar/forge"
         },
         {
           "type": "website",
@@ -2990,15 +2502,10 @@
       "name": "opencollective-postinstall",
       "version": "2.0.3",
       "scope": "required",
-      "author": "Xavier Damman",
+      "author": "Xavier Damman (@xdamman)",
       "description": "Lightweight npm postinstall message to invite people to donate to your collective",
       "purl": "pkg:npm/opencollective-postinstall@2.0.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/opencollective-postinstall"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3039,28 +2546,15 @@
       "scope": "required",
       "description": "zlib port to javascript - fast, modularized, with browser support",
       "purl": "pkg:npm/pako@1.0.11",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/pako"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/pako/-/pako-1.0.11.tgz"
         },
         {
-          "type": "vcs",
-          "url": "git+https://github.com/nodeca/pako.git"
-        },
-        {
           "type": "website",
           "url": "https://github.com/nodeca/pako"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/nodeca/pako/issues"
         }
       ],
       "hashes": [
@@ -3081,23 +2575,14 @@
       "name": "pdf-lib",
       "version": "1.17.1",
       "scope": "required",
-      "author": "Andrew Dillon",
+      "author": "Andrew Dillon <andrew.dillon.j@gmail.com>",
       "description": "Create and modify PDF files with JavaScript",
       "purl": "pkg:npm/pdf-lib@1.17.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/pdf-lib"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/pdf-lib/-/pdf-lib-1.17.1.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/Hopding/pdf-lib.git"
         },
         {
           "type": "website",
@@ -3131,12 +2616,7 @@
       "author": "Andris Reinman",
       "description": "Email parser for Node.js and browser environments",
       "purl": "pkg:npm/postal-mime@4.2.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/postal-mime"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3177,28 +2657,15 @@
       "scope": "required",
       "description": "Fast 3kb React-compatible Virtual DOM library.",
       "purl": "pkg:npm/preact@10.29.8",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/preact"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/preact/-/preact-10.29.8.tgz"
         },
         {
-          "type": "vcs",
-          "url": "git+https://github.com/preactjs/preact.git"
-        },
-        {
           "type": "website",
           "url": "https://preactjs.com"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/preactjs/preact/issues"
         }
       ],
       "hashes": [
@@ -3224,28 +2691,15 @@
       "author": "James Long",
       "description": "Prettier is an opinionated code formatter",
       "purl": "pkg:npm/prettier@3.10.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/prettier"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/prettier/-/prettier-3.10.1.tgz"
         },
         {
-          "type": "vcs",
-          "url": "git+https://github.com/prettier/prettier.git"
-        },
-        {
           "type": "website",
           "url": "https://prettier.io"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/prettier/prettier/issues"
         }
       ],
       "hashes": [
@@ -3271,12 +2725,7 @@
       "author": "Kazuhiko Arase",
       "description": "QR Code Generator implementation in JavaScript.",
       "purl": "pkg:npm/qrcode-generator@2.0.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/qrcode-generator"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3284,11 +2733,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/kazuhikoarase/qrcode-generator.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/kazuhikoarase/qrcode-generator#readme"
+          "url": "https://github.com/kazuhikoarase/qrcode-generator.git"
         },
         {
           "type": "issue-tracker",
@@ -3317,12 +2762,7 @@
       "scope": "required",
       "description": "React is a JavaScript library for building user interfaces.",
       "purl": "pkg:npm/react@19.3.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/react"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3330,15 +2770,11 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/react/react.git"
+          "url": "https://github.com/react/react.git"
         },
         {
           "type": "website",
           "url": "https://react.dev/"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/react/react/issues"
         }
       ],
       "hashes": [
@@ -3363,12 +2799,7 @@
       "scope": "required",
       "description": "React package for working with the DOM.",
       "purl": "pkg:npm/react-dom@19.3.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/react-dom"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3376,7 +2807,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/react/react.git"
+          "url": "https://github.com/react/react.git"
         },
         {
           "type": "website",
@@ -3407,15 +2838,10 @@
       "name": "regenerator-runtime",
       "version": "0.14.1",
       "scope": "required",
-      "author": "Ben Newman",
+      "author": "Ben Newman <bn@cs.stanford.edu>",
       "description": "Runtime for Regenerator-compiled generator and async functions.",
       "purl": "pkg:npm/regenerator-runtime@0.14.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/regenerator-runtime"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3423,15 +2849,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/facebook/regenerator.git#main"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/facebook/regenerator/tree/main#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/facebook/regenerator/issues"
+          "url": "https://github.com/facebook/regenerator/tree/main/packages/runtime"
         }
       ],
       "hashes": [
@@ -3456,12 +2874,7 @@
       "scope": "required",
       "description": "Cooperative scheduler for the browser environment.",
       "purl": "pkg:npm/scheduler@0.28.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/scheduler"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3469,7 +2882,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/react/react.git"
+          "url": "https://github.com/react/react.git"
         },
         {
           "type": "website",
@@ -3502,12 +2915,7 @@
       "scope": "required",
       "description": "Cybernetically enhanced web apps",
       "purl": "pkg:npm/svelte@5.59.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/svelte"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3548,12 +2956,7 @@
       "scope": "required",
       "description": "Pure Javascript Multilingual OCR",
       "purl": "pkg:npm/tesseract.js@7.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/tesseract.js"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3561,7 +2964,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/naptha/tesseract.js.git"
+          "url": "https://github.com/naptha/tesseract.js.git"
         },
         {
           "type": "website",
@@ -3595,12 +2998,7 @@
       "author": "antimatter15",
       "description": "Tesseract C++ API in Pure Javascript",
       "purl": "pkg:npm/tesseract.js-core@7.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/tesseract.js-core"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3608,7 +3006,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/naptha/tesseract.js-core.git"
+          "url": "https://github.com/naptha/tesseract.js-core.git"
         },
         {
           "type": "website",
@@ -3639,15 +3037,10 @@
       "name": "regenerator-runtime",
       "version": "0.13.11",
       "scope": "required",
-      "author": "Ben Newman",
+      "author": "Ben Newman <bn@cs.stanford.edu>",
       "description": "Runtime for Regenerator-compiled generator and async functions.",
       "purl": "pkg:npm/regenerator-runtime@0.13.11",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/tesseract.js/node_modules/regenerator-runtime"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3655,15 +3048,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/facebook/regenerator.git#main"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/facebook/regenerator/tree/main#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/facebook/regenerator/issues"
+          "url": "https://github.com/facebook/regenerator/tree/main/packages/runtime"
         }
       ],
       "hashes": [
@@ -3686,15 +3071,10 @@
       "name": "tr46",
       "version": "0.0.3",
       "scope": "required",
-      "author": "Sebastian Mayr",
+      "author": "Sebastian Mayr <npm@smayr.name>",
       "description": "An implementation of the Unicode TR46 spec",
       "purl": "pkg:npm/tr46@0.0.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/tr46"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3736,12 +3116,7 @@
       "author": "Microsoft Corp.",
       "description": "Runtime library for TypeScript helper functions",
       "purl": "pkg:npm/tslib@1.14.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/tslib"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3749,7 +3124,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/Microsoft/tslib.git"
+          "url": "https://github.com/Microsoft/tslib.git"
         },
         {
           "type": "website",
@@ -3783,12 +3158,7 @@
       "author": "Evan You",
       "description": "The progressive JavaScript framework for building modern web UI.",
       "purl": "pkg:npm/vue@3.5.46",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/vue"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3827,31 +3197,14 @@
       "name": "wasm-feature-detect",
       "version": "1.10.1",
       "scope": "required",
-      "author": "Surma",
+      "author": "Surma <surma@surma.link>",
       "description": "A small library to detect which features of WebAssembly are supported in your current browser.",
       "purl": "pkg:npm/wasm-feature-detect@1.10.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/wasm-feature-detect"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/wasm-feature-detect/-/wasm-feature-detect-1.10.1.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/GoogleChromeLabs/wasm-feature-detect.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/GoogleChromeLabs/wasm-feature-detect#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/GoogleChromeLabs/wasm-feature-detect/issues"
         }
       ],
       "hashes": [
@@ -3874,31 +3227,14 @@
       "name": "webidl-conversions",
       "version": "3.0.1",
       "scope": "required",
-      "author": "Domenic Denicola",
+      "author": "Domenic Denicola <d@domenic.me> (https://domenic.me/)",
       "description": "Implements the WebIDL algorithms for converting to and from JavaScript values",
       "purl": "pkg:npm/webidl-conversions@3.0.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/webidl-conversions"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/jsdom/webidl-conversions.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/jsdom/webidl-conversions#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/jsdom/webidl-conversions/issues"
         }
       ],
       "hashes": [
@@ -3924,12 +3260,7 @@
       "author": "Vanilagy",
       "description": "WebM multiplexer in pure TypeScript with support for WebCodecs API, video & audio.",
       "purl": "pkg:npm/webm-muxer@5.1.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/webm-muxer"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -3968,31 +3299,14 @@
       "name": "whatwg-url",
       "version": "5.0.0",
       "scope": "required",
-      "author": "Sebastian Mayr",
+      "author": "Sebastian Mayr <github@smayr.name>",
       "description": "An implementation of the WHATWG URL Standard's URL API and parsing machinery",
       "purl": "pkg:npm/whatwg-url@5.0.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/whatwg-url"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
           "url": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/jsdom/whatwg-url.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/jsdom/whatwg-url#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/jsdom/whatwg-url/issues"
         }
       ],
       "hashes": [
@@ -4017,12 +3331,7 @@
       "scope": "required",
       "description": "A tool for walking ASTs",
       "purl": "pkg:npm/zimmerframe@1.1.5",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/zimmerframe"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -4030,15 +3339,7 @@
         },
         {
           "type": "vcs",
-          "url": "git+https://github.com/sveltejs/zimmerframe.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/sveltejs/zimmerframe#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/sveltejs/zimmerframe/issues"
+          "url": "https://github.com/sveltejs/zimmerframe"
         }
       ],
       "hashes": [
@@ -4064,12 +3365,7 @@
       "author": "Yuta Imaya",
       "description": "zlib, gzip and zip implementation in JavaScript",
       "purl": "pkg:npm/zlibjs@0.3.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/zlibjs"
-        }
-      ],
+      "properties": [],
       "externalReferences": [
         {
           "type": "distribution",
@@ -4082,10 +3378,6 @@
         {
           "type": "website",
           "url": "https://github.com/imaya/zlib.js"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/imaya/zlib.js/issues"
         }
       ],
       "hashes": [
@@ -4105,7 +3397,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@0.6.1",
+      "ref": "pdfbrick@0.7.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",

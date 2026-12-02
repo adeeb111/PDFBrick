@@ -11,6 +11,7 @@
     "tauri": "tauri",
     "formats": "node --experimental-strip-types --no-warnings scripts/formats.ts",
     "sbom": "npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json",
+    "notices": "node scripts/notices.mjs",
     "bench": "vitest run --config bench/vitest.config.ts",
     "site": "node scripts/site-check.mjs",
     "check:comments": "node scripts/trailing-comments.mjs",
