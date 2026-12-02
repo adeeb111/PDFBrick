@@ -660,5 +660,32 @@
   "Restore all": "全部恢复",
   "Tick the files to open again. The others stay offered here until you discard them.": "勾选要重新打开的文件。其他文件会一直留在这里，直到你放弃它们。",
   "Unsaved work from last time": "上次未保存的工作",
-  "{name} ({time})": "{name}（{time}）"
+  "{name} ({time})": "{name}（{time}）",
+  "Align left, centre, right, justify": "左对齐、居中、右对齐、两端对齐",
+  "All settings": "所有设置",
+  "Back and forward": "后退和前进",
+  "Back to {place} ({key})": "返回{place} ({key})",
+  "Bold and italic": "加粗和倾斜",
+  "Clear the screen": "清屏",
+  "Close the file shown": "关闭当前显示的文件",
+  "Edit the cell": "编辑单元格",
+  "Every choice on this page back to how PDFBrick starts. Files, Recent and pinned files are kept.": "此页上的每个选项都恢复为 PDFBrick 初始状态。文件、最近使用和固定的文件会保留。",
+  "Fold or show the tools": "折叠或显示工具",
+  "Forward to {place} ({key})": "前进到{place} ({key})",
+  "Full screen": "全屏",
+  "In nano: save, close, find": "在 nano 中：保存、关闭、查找",
+  "Line spacing 1, 2 and 1.5": "行距 1、2 和 1.5",
+  "Next and previous open file": "下一个和上一个打开的文件",
+  "Put every setting back as PDFBrick starts? Your files, Recent and pinned files are kept.": "将每项设置恢复为 PDFBrick 初始状态？您的文件、最近使用和固定的文件会保留。",
+  "Replace": "替换",
+  "Reset": "重置",
+  "Settings are back as PDFBrick starts.": "设置已恢复为 PDFBrick 初始状态。",
+  "Smaller and larger text": "缩小和放大文字",
+  "Stop the running command": "停止正在运行的命令",
+  "Subscript and superscript": "下标和上标",
+  "Turn the pages": "翻页",
+  "Unpin": "取消固定",
+  "{names}: a folder cannot be opened. Drop the files inside it instead.|{names}: folders cannot be opened. Drop the files inside them instead.": {
+    "other": "{names}：无法打开文件夹。请改为拖入其中的文件。"
+  }
 }
