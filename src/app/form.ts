@@ -114,7 +114,7 @@ export async function ask(question: string, ok = 'OK'): Promise<boolean> {
   if (unattended) { unattended.say(question); if (!unattended.yes) unattended.no(); return unattended.yes; }
   /* English shown in Arabic comes back isolated (i18n.ts): the marks go before it is cut in two, and askForm isolates
      the title and the text each on their own */
-  const [title, rest] = firstSentence(t(question).replace(/[\u2066\u2069]/g, ''));
+  const [title, rest] = firstSentence(t(question).replace(/[\u2066-\u2069]/g, ''));
   return !!(await askForm(title, [], ok, rest));
 }
 /** One line of text in the app's own dialog; null when cancelled. */
