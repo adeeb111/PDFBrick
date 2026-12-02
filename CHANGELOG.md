@@ -2,10 +2,23 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
-## 0.8.1 (2026-12-02)
+## 1.0.0 (2026-12-02)
 
-A release test of 0.8.0 (first-time-user and senior testing on Windows, the web and phones, plus an independent code
-review), all fixed.
+The first stable release. Three rounds of release testing of 0.8.0 (first-time-user and senior testing on Windows, the
+web and phones, plus independent code reviews), all fixed.
+
+### Final release testing
+- Chinese, Japanese and Korean text and symbols such as ✓ in PDFs made by Write and in filled form fields (fonts are
+  included; PDFBrick Web fetches them only when such text is used); a warning names any character still left out
+- Closing a file with changes asks Save, Don't save or Cancel; Cancel is the default
+- Office files keep their own name on the tab; Save as offers PDF, Word, PowerPoint or Excel
+- Phones: Fill in a form, Go to page, Search, a way back from Full layout, 40 px tap targets
+- Office conversion cleans outside links by content (renamed files, RTF fields and templates, linked objects, every
+  attribute holding an outside address); a part it cannot check is not converted
+- An operation that runs too long now stops its work, not only its wait
+- Installing while PDFBrick is open asks to close it; uninstalling removes every right-click entry and the list of
+  opened files; the publisher reads Adeeb Khan
+- Translations: Draw, Write, Sheets, Slides, Story and Inspect named in French, Spanish and Bengali
 
 ### Saving and files
 - A tab never saves over a newer save of its file made outside PDFBrick; it asks first
