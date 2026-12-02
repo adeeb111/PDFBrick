@@ -93,6 +93,31 @@ pub async fn print_pdf(app: tauri::AppHandle, request: Request<'_>) -> Result<St
     { let _ = (app, bytes, settings); Err("Printing straight to a printer is only in the Windows app.".into()) }
 }
 
+/// The two-sided setting a printer is given: "long" or "short" only when it can print both sides, "off" otherwise
+/// (and for anything unknown).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn duplex_for(asked: &str, can: bool) -> &'static str {
+    match asked {
+        "long" if can => "long",
+        "short" if can => "short",
+        _ => "off",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::duplex_for;
+
+    #[test]
+    fn one_sided_printers_get_one_sided_jobs() {
+        assert_eq!(duplex_for("long", false), "off");
+        assert_eq!(duplex_for("short", false), "off");
+        assert_eq!(duplex_for("long", true), "long");
+        assert_eq!(duplex_for("short", true), "short");
+        assert_eq!(duplex_for("sideways", true), "off");
+    }
+}
+
 #[cfg(windows)]
 mod win {
     use super::{Job, Paper, Printer, Settings};
@@ -276,7 +301,10 @@ mod win {
         pause(1200).await;
 
         let (tx, rx) = mpsc::channel::<Result<String, String>>();
-        let (printer, copies, duplex, collate, gray) = (s.printer.clone(), s.copies.max(1), s.duplex.clone(), s.collate, s.gray);
+        // a printer that prints one side only is never sent a two-sided job, whatever the page asked for
+        let can_duplex = s.printer.is_empty() || cap(&wide(&s.printer), DC_DUPLEX) == 1;
+        let duplex = super::duplex_for(&s.duplex, can_duplex).to_string();
+        let (printer, copies, collate, gray) = (s.printer.clone(), s.copies.max(1), s.collate, s.gray);
         win.with_webview(move |pw| unsafe {
             let go = || -> windows::core::Result<()> {
                 let core = pw.controller().CoreWebView2()?.cast::<ICoreWebView2_16>()?;
