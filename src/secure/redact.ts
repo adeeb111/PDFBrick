@@ -36,8 +36,16 @@ export function shownMatrix(page: PDFPage): M {
   return [1, 0, 0, -1, x0, y0 + H0];
 }
 
+/** Empties a removed comment, link, field or field box: a tagged file's structure (or a form's calculation order)
+ *  may still point to it, which would keep it in the file with its text, answer and appearance. */
+function wipe(doc: PDFDocument, d: PDFDict) {
+  const co = doc.catalog.lookup(PDFName.of('AcroForm')), order = co instanceof PDFDict ? co.lookup(PDFName.of('CO')) : undefined;
+  if (order instanceof PDFArray) for (let k = order.size() - 1; k >= 0; k--) if (order.lookup(k) === d) order.remove(k);
+  for (const k of d.keys()) if (!['Type', 'Subtype', 'Rect'].includes(k.asString().slice(1))) d.delete(k);
+}
+
 /** Removes a form field from the form (with its value) and every box of it from every page. Returns its name. */
-function removeField(doc: PDFDocument, widget: PDFDict): string | null {
+function removeField(doc: PDFDocument, widget: PDFDict, gone: Set<PDFDict>): string | null {
   const ctx = doc.context;
   const field = widget.get(PDFName.of('T')) ? widget : widget.lookup(PDFName.of('Parent'));
   if (!(field instanceof PDFDict)) return null;
@@ -58,6 +66,7 @@ function removeField(doc: PDFDocument, widget: PDFDict): string | null {
     if (list instanceof PDFArray) for (let k = list.size() - 1; k >= 0; k--) if (list.lookup(k) === node) list.remove(k);
     node = parent instanceof PDFDict && list instanceof PDFArray && list.size() === 0 ? parent : undefined;
   }
+  for (const b of boxes) gone.add(b);
   return name;
 }
 
@@ -176,6 +185,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const fieldsGone: string[] = [];
   // pages given their own picture list, and the blacked-out copies only they draw (changed in place if marked again)
   const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
+  /* every comment, link, field and field box removed, emptied at the end */
+  const removed = new Set<PDFDict>();
   for (const [i, boxes] of marks) {
     const page = doc.getPage(i);
     const toShown = inv(shownMatrix(page));
@@ -190,15 +201,16 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         const [x1, y1, x2, y2] = rect.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : 0));
         const shown = mapBox(toShown, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
         if (!boxes.some(b => overlap(b, shown) > 0)) continue;
-        const field = a.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? removeField(doc, a) : null;
+        const field = a.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? removeField(doc, a, removed) : null;
         if (field !== null) fieldsGone.push(field); else { annots.remove(k); gone.add(a); }
       }
       // a removed comment's pop-up and replies go with it: they hold its text, or point back to it and so would keep
       // it in the file
       for (let k = annots.size() - 1; k >= 0 && gone.size; k--) {
         const a = annots.lookup(k);
-        if (a instanceof PDFDict && ['Parent', 'IRT'].some(key => { const p = a.lookup(PDFName.of(key)); return p instanceof PDFDict && gone.has(p); })) annots.remove(k);
+        if (a instanceof PDFDict && ['Parent', 'IRT'].some(key => { const p = a.lookup(PDFName.of(key)); return p instanceof PDFDict && gone.has(p); })) { annots.remove(k); removed.add(a); }
       }
+      for (const a of gone) removed.add(a);
     }
     // 3. pictures under the marks
     if (strongest) raster.add(i);
@@ -225,8 +237,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     }
     drawBoxes(page, boxes);
   }
+  for (const d of removed) wipe(doc, d);
   if (fieldsGone.length) notes.push([t('Form fields under the marks'), t('{n} removed with their answers', { n: fieldsGone.length }), t('Done')]);
-  // the words in bookmark titles and alternate text (read aloud, copied, searched) go too
+  // the words outside the page text (bookmarks, alternate text, comments, form fields, properties, names of attached
+  // files) go too
   const blanked = wanted.length ? blankElsewhere(doc, wanted) : 0;
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
@@ -291,7 +305,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const left = wanted.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
   if (blanked || left) {
     if (left) passed = false;
-    checks.push([t('Bookmarks and alternate text'), tn(blanked, 'The words in {n} place', 'The words in {n} places'), left ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
+    checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), tn(blanked, 'The words in {n} place', 'The words in {n} places'), left ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
   }
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];

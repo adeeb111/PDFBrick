@@ -1,6 +1,6 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
 import { ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString, decodePDFRawStream } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -11,8 +11,8 @@ export interface Section { id: string; title: string; findings: Finding[]; rows?
 
 const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 
-const MEDIA_ANNOTS = new Set(['/Sound', '/Movie', '/Screen', '/RichMedia']);
-const MEDIA_ACTIONS = new Set(['/Sound', '/Movie', '/Rendition', '/RichMediaExecute']);
+const MEDIA_ANNOTS = new Set(['/Sound', '/Movie', '/Screen', '/RichMedia', '/3D']);
+const MEDIA_ACTIONS = new Set(['/Sound', '/Movie', '/Rendition', '/RichMediaExecute', '/GoTo3DView']);
 
 /** The JavaScript actions in a file, each counted once: every action dictionary with /S /JavaScript or a /JS entry,
  *  whether it is an object of its own or written inside another (a link's action, an "additional actions" entry, the
@@ -32,16 +32,19 @@ export function countActions(doc: PDFDocument): { js: number; launch: number; ur
   const mediaAnnots: PDFDict[] = [], mediaActions = new Set<PDFDict>();
   const visit = (o: unknown) => {
     if (o instanceof PDFArray) { for (let i = 0; i < o.size(); i++) visit(o.get(i)); return; }
+    /* a 3D model's stream carries its script in its own dictionary */
+    if (o instanceof PDFRawStream) { visit(o.dict); return; }
     if (!(o instanceof PDFDict) || seen.has(o)) return;
     seen.add(o);
     const s = o.get(PDFName.of('S'))?.toString();
     if (MEDIA_ANNOTS.has(o.get(PDFName.of('Subtype'))?.toString() ?? '')) mediaAnnots.push(o);
     if (MEDIA_ACTIONS.has(s ?? '')) mediaActions.add(o);
-    if (s === '/JavaScript' || o.get(PDFName.of('JS'))) n.js++;
+    if (s === '/JavaScript' || o.get(PDFName.of('JS')) || o.get(PDFName.of('OnInstantiate'))) n.js++;
     else if (s === '/Launch') n.launch++;
     else if (s === '/URI') {
-      /* spaces and control characters before the scheme are ignored by browsers, so they are here too */
-      const u = textOf(o.lookup(PDFName.of('URI'))).replace(/^[\s\x00-\x1f]+/, '').toLowerCase();
+      /* spaces and control characters before the scheme, and tabs and line breaks inside it, are ignored by browsers,
+         so they are here too */
+      const u = textOf(o.lookup(PDFName.of('URI'))).replace(/^[\s\x00-\x1f]+/, '').replace(/[\t\r\n]+/g, '').toLowerCase();
       if (/^(javascript|vbscript|data):/.test(u)) n.js++;
       else if (/^file:/.test(u) || /^[\\/]{2}/.test(u)) n.fileLink++;
       else n.uri++;
@@ -136,6 +139,11 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     attachments: await e.getAttachments(d).toPromise().catch(() => []),
   })).catch(() => ({ scripts: [], attachments: [] }));
   if (!js) js = fromReader.scripts.length;
+  // an XFA form carries its own scripts, in its XML
+  if (xfa && acro instanceof PDFDict) {
+    const x = acro.lookup(PDFName.of('XFA')), parts = x instanceof PDFArray ? x.asArray().map(p => (p instanceof PDFRef ? ctx.lookup(p) : p)) : [x];
+    for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodePDFRawStream(p).decode()).match(/<script\b/gi) ?? []).length; } catch { /* not readable */ } }
+  }
   act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
 
   if (openAction || aa) act.push({ level: 'note', title: t('Does something when opened'), detail: t('The file asks the reader to jump somewhere or run an action as it opens.') });

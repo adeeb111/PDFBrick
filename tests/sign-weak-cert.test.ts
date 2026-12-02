@@ -1,0 +1,22 @@
+import { it, expect } from 'vitest';
+import forge from 'node-forge';
+import { checkCms } from '../src/secure/certs';
+it('a signer certificate signed with MD5 makes the signature not trusted', async () => {
+  const keys = forge.pki.rsa.generateKeyPair(1024);
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = keys.publicKey; cert.serialNumber = '01';
+  cert.validity.notBefore = new Date(Date.now() - 864e5); cert.validity.notAfter = new Date(Date.now() + 864e5);
+  cert.setSubject([{ name: 'commonName', value: 'Old' }]); cert.setIssuer([{ name: 'commonName', value: 'Old' }]);
+  cert.sign(keys.privateKey, forge.md.md5.create());
+  const data = new TextEncoder().encode('signed bytes');
+  const p7 = forge.pkcs7.createSignedData();
+  p7.content = forge.util.createBuffer(Buffer.from(data).toString('binary'));
+  p7.addCertificate(cert);
+  p7.addSigner({ key: keys.privateKey, certificate: cert, digestAlgorithm: forge.pki.oids.sha256, authenticatedAttributes: [{ type: forge.pki.oids.contentType, value: forge.pki.oids.data }, { type: forge.pki.oids.messageDigest }] });
+  p7.sign({ detached: true });
+  const der = forge.asn1.toDer(p7.toAsn1()).getBytes();
+  const res = await checkCms(Uint8Array.from(der, c => c.charCodeAt(0)), [data]);
+  expect(res.digestOk).toBe(true);
+  expect(res.signatureOk).toBe(true);
+  expect(res.weak).toBe('MD5');
+}, 30_000);

@@ -12,6 +12,9 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   // the same for Word, PowerPoint and Excel files: a template, picture or linked file on another computer would be
   // fetched while converting (and Windows sends its sign-in to a network share)
   if (/\.(docx|docm|pptx|ppsx|pptm|xlsx|xlsm)$/i.test(name)) bytes = await offlineOoxml(bytes);
+  // and for OpenDocument files (a linked picture, section, sheet or object, or a macro named by its address). The old
+  // binary formats (.doc, .ppt, .pps, .xls) cannot be changed this way: Word and Excel are told not to update links
+  if (/\.(odt|odp|ods)$/i.test(name)) bytes = await offlineOdf(bytes);
   const { invoke } = await import('@tauri-apps/api/core');
   // the file goes as a raw body with its name in a header (a list of numbers was slow for a large file)
   try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', bytes, { headers: { 'x-name': encodeURIComponent(name) } })); }
@@ -50,6 +53,35 @@ export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
     if (out !== xml) { files[path] = strToU8(out); changed = true; }
   }
   return changed ? zipSync(files) : bytes;
+}
+
+/**
+ * An OpenDocument file whose links to things outside it (pictures, sections, sheets, objects, frames, sounds, fonts,
+ * macros) point nowhere, so converting it fetches nothing: every link (xlink:href, under any prefix) that is not inside the package (Pictures/…,
+ * ./Object 1) and not a hyperlink in the text (text:a, draw:a) is changed. The mimetype entry stays first and
+ * uncompressed. A file that is not a readable package is returned as it was.
+ */
+export async function offlineOdf(bytes: Uint8Array): Promise<Uint8Array> {
+  const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(bytes); } catch { return bytes; }
+  /* an address with a scheme (http:, file:, vnd.sun.star.script:), a path from the root or a share, or one that leaves
+     the package (../); written with character references too */
+  const inside = (v: string) => !/^\s*([a-z][a-z0-9+.-]*:|[\\/]|\.\.)/i.test(v.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => { const c = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : parseInt(n, 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }).replace(/&amp;/gi, '&'));
+  let changed = false;
+  for (const [path, data] of Object.entries(files)) {
+    if (!/\.xml$/i.test(path)) continue;
+    const xml = strFromU8(data);
+    const out = xml.replace(/<([\w.-]+:[\w.-]+|[\w.-]+)(\s[^>]*)>/g, (tag, el: string, attrs: string) => {
+      if (/^(text|draw):a$/.test(el)) return tag;
+      const a2 = attrs.replace(/(\s(?:[\w.-]+:)?href\s*=\s*)("[^"]*"|'[^']*')/g, (m, k: string, v: string) => (inside(v.slice(1, -1)) ? m : `${k}"removed-link"`));
+      return a2 === attrs ? tag : `<${el}${a2}>`;
+    });
+    if (out !== xml) { files[path] = strToU8(out); changed = true; }
+  }
+  if (!changed) return bytes;
+  const { mimetype, ...rest } = files;
+  return zipSync(mimetype ? { mimetype: [mimetype, { level: 0 }], ...rest } : rest);
 }
 
 /**

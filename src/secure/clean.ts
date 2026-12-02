@@ -52,8 +52,9 @@ function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean, on
 }
 
 /** Takes /Alt, /ActualText and /E (with their text) out of the property lists written in page content
- *  (/Span << /ActualText (…) >> BDC): what a screen reader or a copy reads instead of what is drawn. */
-export function withoutInlineAlt(src: string): string {
+ *  (/Span << /ActualText (…) >> BDC): what a screen reader or a copy reads instead of what is drawn. `drop` is
+ *  given each such string as written, and says whether it goes (all go by default). */
+export function withoutInlineAlt(src: string, drop: (written: string) => boolean = () => true): string {
   const out: string[] = [];
   let i = 0, kept = 0, depth = 0;
   const skipString = (k: number) => {
@@ -75,6 +76,7 @@ export function withoutInlineAlt(src: string): string {
       let k = j; while (k < src.length && /\s/.test(src[k])) k++;
       if ((name === 'ActualText' || name === 'Alt' || name === 'E') && (src[k] === '(' || (src[k] === '<' && src[k + 1] !== '<'))) {
         const end = skipString(k);
+        if (!drop(src.slice(k, end))) { i = end; continue; }
         out.push(src.slice(kept, i), ' ');
         kept = i = end;
         continue;
@@ -147,8 +149,8 @@ export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo): str
 
 const RISKY = new Set(['/JavaScript', '/Launch', '/SubmitForm', '/ImportData', '/GoToE', '/GoToR', '/Movie', '/Sound', '/RichMediaExecute', '/Rendition']);
 /** Comments that hold a sound, a movie or other media (with its data), and the actions that play them. */
-const MEDIA_ANNOTS = new Set(['/Sound', '/Movie', '/Screen', '/RichMedia']);
-const MEDIA_ACTIONS = new Set(['/Movie', '/Sound', '/RichMediaExecute', '/Rendition']);
+const MEDIA_ANNOTS = new Set(['/Sound', '/Movie', '/Screen', '/RichMedia', '/3D']);
+const MEDIA_ACTIONS = new Set(['/Movie', '/Sound', '/RichMediaExecute', '/Rendition', '/GoTo3DView']);
 
 /** True when an action, or any after it in its /Next chain, plays media. */
 function mediaAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): boolean {
@@ -164,7 +166,7 @@ const textOf = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexStr
 
 /** True when an action, or any action after it in its /Next chain, runs code, opens other files, plays media or
  *  sends data; a link to a javascript:, vbscript: or data: address counts as code (the address is decoded first: it
- *  may be written in hex or UTF-16). */
+ *  may be written in hex or UTF-16, and a browser ignores tabs and line breaks inside it: java\tscript:). */
 function riskyAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): boolean {
   if (a instanceof PDFRef) a = ctx.lookup(a);
   if (seen.has(a)) return false;
@@ -173,7 +175,7 @@ function riskyAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): bo
   if (!(a instanceof PDFDict)) return false;
   const S = a.get(PDFName.of('S'))?.toString() ?? '';
   if (RISKY.has(S) || a.get(PDFName.of('JS'))) return true;
-  if (S === '/URI' && /^(javascript|vbscript|data):/.test(textOf(a.lookup(PDFName.of('URI'))).replace(/^[\s\x00-\x1f]+/, '').toLowerCase())) return true;
+  if (S === '/URI' && /^(javascript|vbscript|data):/.test(textOf(a.lookup(PDFName.of('URI'))).replace(/[\s\x00-\x1f]+/g, '').toLowerCase())) return true;
   return riskyAction(a.get(PDFName.of('Next')), ctx, seen);
 }
 
@@ -289,6 +291,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (a && riskyAction(a, ctx)) { obj.delete(PDFName.of('A')); n++; }
       if (obj.get(PDFName.of('AA'))) { obj.delete(PDFName.of('AA')); n++; }
       if (obj.get(PDFName.of('JS'))) { obj.delete(PDFName.of('JS')); n++; }
+    }
+    // a 3D model's own script, run when the model is shown
+    for (const [, obj] of ctx.enumerateIndirectObjects()) {
+      const d = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : undefined;
+      if (d?.get(PDFName.of('OnInstantiate'))) { d.delete(PDFName.of('OnInstantiate')); n++; }
     }
     // XFA forms carry their own scripts
     const af = cat.lookup(PDFName.of('AcroForm'));

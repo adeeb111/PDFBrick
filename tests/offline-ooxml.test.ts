@@ -26,3 +26,31 @@ describe('Word, PowerPoint and Excel files are converted without fetching anythi
     expect(await offlineOoxml(junk)).toBe(junk);
   });
 });
+
+describe('OpenDocument files are converted without fetching anything', () => {
+  it('points linked pictures, sections, objects and macros nowhere; keeps pictures inside, hyperlinks and the mimetype first', async () => {
+    const { offlineOdf } = await import('../src/tools/convert/office-to-pdf');
+    const content = `<office:document-content xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xl="http://www.w3.org/1999/xlink">
+<draw:frame><draw:image xlink:href="http://example.com/a.png" xlink:type="simple"/></draw:frame>
+<draw:frame><draw:image xlink:href="Pictures/inside.png"/></draw:frame>
+<draw:frame><draw:image xl:href="\\host\share\b.png"/></draw:frame>
+<text:section><text:section-source xlink:href="file:///C:/secret.odt"/></text:section>
+<draw:object xlink:href="./Object 1"/><draw:object xlink:href="../beside.ods"/>
+<script:event-listener xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"/>
+<draw:image xlink:href="http&#58;//example.com/c.png"/>
+<draw:image xlink:href="&#104;ttp://example.com/d.png"/><draw:image xlink:href="&#x66;ile:///C:/zz.png"/>
+<text:p><text:a xlink:href="https://example.com/keep">web</text:a></text:p>
+</office:document-content>`;
+    const odt = zipSync({ mimetype: [strToU8('application/vnd.oasis.opendocument.text'), { level: 0 }], 'content.xml': strToU8(content) });
+    const back = await offlineOdf(odt);
+    const out = strFromU8(unzipSync(back)['content.xml']);
+    for (const gone of ['example.com/a.png', '\\host', 'secret.odt', 'beside.ods', 'vnd.sun.star.script', 'c.png', 'd.png', 'zz.png']) expect(out).not.toContain(gone);
+    expect(out).toContain('Pictures/inside.png');
+    expect(out).toContain('./Object 1');
+    expect(out).toContain('https://example.com/keep');
+    expect(out.match(/removed-link/g)).toHaveLength(8);
+    // the mimetype is the first entry, stored as it is
+    expect(strFromU8(back.subarray(30, 38))).toBe('mimetype');
+    expect(strFromU8(back.subarray(38, 38 + 39))).toBe('application/vnd.oasis.opendocument.text');
+  });
+});
