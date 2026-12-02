@@ -2,6 +2,7 @@ import { PDFDocument, PDFName, PDFRawStream, pushGraphicsState, popGraphicsState
 import { stripJpegMeta, jpegOrientation, turnsSideways, orientMatrix, iccProfile } from '../../formats/photo-meta';
 import { unzlibSync } from 'fflate';
 import type { ToolContext } from '../types';
+import { t } from '../../i18n/i18n';
 
 const PAPER: Record<string, [number, number] | null> = { fit: null, a4: [595.28, 841.89], letter: [612, 792] };
 
@@ -57,16 +58,16 @@ function exifDpi(t: Uint8Array): number {
  *  chunk inside the file, IHDR first, IEND at the end, and the picture data unpacking to all the rows it says. */
 export function pngProblem(b: Uint8Array): string {
   const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (b.length < 8 || SIG.some((v, i) => b[i] !== v)) return 'it is not a PNG picture';
+  if (b.length < 8 || SIG.some((v, i) => b[i] !== v)) return t('it is not a PNG picture');
   const u32 = (o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
   let w = 0, h = 0, depth = 0, color = 0, interlace = 0, ended = false, size = 0;
   const parts: Uint8Array[] = [];
   for (let i = 8, first = true; i < b.length;) {
-    if (i + 12 > b.length) return 'the picture is cut short';
+    if (i + 12 > b.length) return t('the picture is cut short');
     const len = u32(i), type = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
-    if (i + 12 + len > b.length) return 'the picture is cut short';
+    if (i + 12 + len > b.length) return t('the picture is cut short');
     if (first) {
-      if (type !== 'IHDR' || len < 13) return 'the picture is damaged';
+      if (type !== 'IHDR' || len < 13) return t('the picture is damaged');
       w = u32(i + 8); h = u32(i + 12); depth = b[i + 16]; color = b[i + 17]; interlace = b[i + 20];
       first = false;
     }
@@ -74,13 +75,13 @@ export function pngProblem(b: Uint8Array): string {
     if (type === 'IEND') { ended = true; break; }
     i += 12 + len;
   }
-  if (!ended) return 'the picture is cut short';
+  if (!ended) return t('the picture is cut short');
   const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[color];
-  if (!w || !h || !channels || ![1, 2, 4, 8, 16].includes(depth) || !parts.length) return 'the picture is damaged';
+  if (!w || !h || !channels || ![1, 2, 4, 8, 16].includes(depth) || !parts.length) return t('the picture is damaged');
   const packed = new Uint8Array(size);
   for (let o = 0, k = 0; k < parts.length; o += parts[k].length, k++) packed.set(parts[k], o);
   let rows: Uint8Array;
-  try { rows = unzlibSync(packed); } catch { return 'the picture is damaged or cut short'; }
+  try { rows = unzlibSync(packed); } catch { return t('the picture is damaged or cut short'); }
   // each row is one filter byte and its pixels; an interlaced picture is seven smaller pictures one after the other
   const line = (pw: number) => (pw ? 1 + Math.ceil((pw * channels * depth) / 8) : 0);
   let need = 0;
@@ -90,7 +91,7 @@ export function pngProblem(b: Uint8Array): string {
       if (pw > 0 && ph > 0) need += ph * line(pw);
     }
   } else need = h * line(w);
-  return rows.length < need ? 'the picture is damaged or cut short' : '';
+  return rows.length < need ? t('the picture is damaged or cut short') : '';
 }
 
 /** A picture as PDF-ready bytes. A JPEG goes in as it is, without what it says about where, when and with what it was
@@ -101,7 +102,7 @@ export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ k
   if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(bytes), turn: jpegOrientation(bytes) };
   if (bytes[0] === 0x89 && bytes[1] === 0x50) {
     const why = pngProblem(bytes);
-    if (why) throw new Error(`${name} could not be read: ${why}`);
+    if (why) throw new Error(t('{name} could not be read: {why}', { name, why }));
     if (!animatedPng(bytes)) return { kind: 'png', bytes, turn: 1 };
   }
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer]));
@@ -111,7 +112,7 @@ export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ k
     const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
     const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.92));
     return { kind: 'jpg', bytes: new Uint8Array(await blob!.arrayBuffer()), turn: 1 };
-  } catch { throw new Error(`${name} could not be read as a picture.`); }
+  } catch { throw new Error(t('{name} could not be read as a picture.', { name })); }
   finally { URL.revokeObjectURL(url); }
 }
 
@@ -157,7 +158,7 @@ export function drawPicture(page: PDFPage, p: Picture, x: number, y: number, w: 
 export async function run(ctx: ToolContext) {
   const files = await ctx.pickFiles('image/*,.webp,.bmp,.gif,.tif,.tiff', true);
   if (!files.length) return;
-  const v = await ctx.form(`Images to PDF (${files.length})`, [
+  const v = await ctx.form(t('Images to PDF ({n})', { n: files.length }), [
     { k: 'select', id: 'paper', label: 'Page size', value: 'fit', options: [['fit', 'Same as each picture'], ['a4', 'A4'], ['letter', 'Letter']] },
     { k: 'select', id: 'orient', label: 'Orientation', value: 'auto', options: [['auto', 'Turn to fit each picture'], ['portrait', 'Portrait'], ['landscape', 'Landscape']] },
     { k: 'note', text: 'Orientation applies to A4 and Letter pages; with "Same as each picture" each page takes the picture\'s own shape. iPhone HEIC photos: export them as JPEG first.' },
@@ -174,9 +175,10 @@ export async function run(ctx: ToolContext) {
     try { pic = await embedPicture(doc, f.name, f.bytes); } catch { bad.push(f.name); continue; }
     addPicturePage(doc, pic, dpiOf(f.bytes), String(v.paper), String(v.orient), Number(v.margin));
   }
-  if (!doc.getPageCount()) { ctx.toast(`None of the pictures could be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? 'â€¦' : ''}.`, 'bad'); return; }
+  if (!doc.getPageCount()) { ctx.toast(t('None of the pictures could be read: {files}.', { files: `${bad.slice(0, 3).join(', ')}${bad.length > 3 ? 'â€¦' : ''}` }), 'bad'); return; }
   await ctx.openAsNew(files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Images.pdf', await doc.save());
-  ctx.toast(`Made a ${doc.getPageCount()}-page PDF. It opened as a new tab.${bad.length ? ` Skipped, could not be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}`, bad.length ? 'bad' : undefined);
+  const names = bad.slice(0, 3).join(', '), skipped = bad.length > 3 ? t('Skipped, could not be read: {names} and {more} more.', { names, more: bad.length - 3 }) : t('Skipped, could not be read: {names}.', { names });
+  ctx.toast(`${t('Made a {n}-page PDF. It opened as a new tab.', { n: doc.getPageCount() })}${bad.length ? ` ${skipped}` : ''}`, bad.length ? 'bad' : undefined);
 }
 
 /** A page for one picture: its own shape at its own size, or A4 or Letter turned to suit it (by its shape as shown). */

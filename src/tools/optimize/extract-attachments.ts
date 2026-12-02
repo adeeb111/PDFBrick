@@ -1,5 +1,6 @@
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
+import { t, tn } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
@@ -9,7 +10,7 @@ export async function run(ctx: ToolContext) {
     for (const a of list) out.push({ name: a.name || `attachment-${a.index + 1}`, bytes: new Uint8Array(await e.readAttachmentContent(doc, a).toPromise()) });
     return out;
   });
-  if (!files.length) { ctx.toast('This file has no attachments.'); return; }
+  if (!files.length) { ctx.toast(t('This file has no attachments.')); return; }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-attachments.zip`);
-  ctx.toast(`Saved ${files.length} attachment${files.length === 1 ? '' : 's'}. Open attachments from unknown senders with care.`);
+  ctx.toast(tn(files.length, 'Saved {n} attachment. Open attachments from unknown senders with care.', 'Saved {n} attachments. Open attachments from unknown senders with care.'));
 }

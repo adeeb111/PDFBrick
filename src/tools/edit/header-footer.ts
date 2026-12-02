@@ -1,8 +1,8 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
+import { t } from '../../i18n/i18n';
 
-const TOKENS = '{page}, {pages}, {date}, {file} and {title} are filled in.';
 
 /** Text at the top and bottom of pages: left, centre and right, with page numbers and dates filled in. Any language. */
 export async function run(ctx: ToolContext) {
@@ -18,16 +18,16 @@ export async function run(ctx: ToolContext) {
     { k: 'color', id: 'color', label: 'Colour', value: '#4B5563' },
     { k: 'number', id: 'margin', label: 'Distance from the edge', value: 24, min: 4, max: 144, unit: 'pt' },
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total: rev.pageCount },
-    { k: 'note', text: TOKENS },
+    { k: 'note', text: '{page}, {pages}, {date}, {file} and {title} are filled in.' },
   ], 'Add');
   if (!v) return;
   // six empty boxes would add nothing, yet still be an undo step and a "changed" file
-  if (!(['hl', 'hc', 'hr', 'fl', 'fc', 'fr'] as const).some(f => String(v[f]).trim())) { ctx.toast('Type at least one header or footer.', 'bad'); return; }
+  if (!(['hl', 'hc', 'hr', 'fl', 'fc', 'fr'] as const).some(f => String(v[f]).trim())) { ctx.toast(t('Type at least one header or footer.'), 'bad'); return; }
   const { PDFDocument } = await import('pdf-lib');
   const { Stamper } = await import('../_text');
   const { place } = await import('./page-numbers');
   const pages = parsePages(String(v.pages), rev.pageCount), name = ctx.docName();
-  await ctx.controller.apply(id, { kind: 'header-footer', label: 'Added header and footer', run: async b => {
+  await ctx.controller.apply(id, { kind: 'header-footer', label: t('Added header and footer'), run: async b => {
     const doc = await PDFDocument.load(b, { updateMetadata: false }), st = new Stamper(doc), size = Number(v.size), date = new Date().toLocaleDateString();
     const fill = (s: string, i: number) => s.replace(/\{page\}/g, String(i + 1)).replace(/\{pages\}/g, String(doc.getPageCount())).replace(/\{date\}/g, date).replace(/\{file\}/g, name.replace(/\.pdf$/i, '')).replace(/\{title\}/g, doc.getTitle() || name.replace(/\.pdf$/i, ''));
     for (const i of pages) {
@@ -38,5 +38,5 @@ export async function run(ctx: ToolContext) {
     await st.finish();
     return doc.save();
   } });
-  ctx.toast('Added the header and footer. Undo takes them off.');
+  ctx.toast(t('Added the header and footer. Undo takes them off.'));
 }

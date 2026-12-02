@@ -3,6 +3,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { collectGarbage } from '../../core/gc';
+import { t, tn } from '../../i18n/i18n';
 
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
@@ -16,7 +17,7 @@ export async function run(ctx: ToolContext) {
     for (let i = 0; i < rev.pageCount; i++) if (String(await e.extractText(doc, [i]).toPromise()).trim()) texted.add(i);
   });
   const v = await ctx.form('Clean up scans', [
-    ...(texted.size ? [{ k: 'check' as const, id: 'skipText', label: texted.size === rev.pageCount ? 'Leave pages that have text as they are (every page here has text, so it may not be a scan)' : `Leave the ${texted.size} page${texted.size === 1 ? '' : 's'} that have text as they are`, value: true }] : []),
+    ...(texted.size ? [{ k: 'check' as const, id: 'skipText', label: texted.size === rev.pageCount ? t('Leave pages that have text as they are (every page here has text, so it may not be a scan)') : tn(texted.size, 'Leave the {n} page that have text as they are', 'Leave the {n} pages that have text as they are'), value: true }] : []),
     { k: 'check', id: 'deskew', label: 'Straighten crooked pages', value: true },
     { k: 'check', id: 'whiten', label: 'Whiten the paper and remove shadows', value: true },
     { k: 'check', id: 'gray', label: 'Make black and white (smaller, sharper text)', value: false },
@@ -26,13 +27,13 @@ export async function run(ctx: ToolContext) {
   ], 'Clean pages');
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount).filter(i => !(v.skipText && texted.has(i))), scale = Number(v.dpi) / 72;
-  if (!pages.length) { ctx.toast('Every chosen page has text, so none was changed. Untick the box about pages with text to clean them anyway.'); return; }
+  if (!pages.length) { ctx.toast(t('Every chosen page has text, so none was changed. Untick the box about pages with text to clean them anyway.')); return; }
   const out = new Map<number, Uint8Array>();
   // only the finished, compressed pages are kept; the working buffers and the two canvases are reused page to page
   let tmp: OffscreenCanvas | null = null, c: OffscreenCanvas | null = null, gray = new Float32Array(0);
   await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
     for (const i of pages) {
-      ctx.toast(`Cleaning page ${i + 1}…`);
+      ctx.toast(t('Cleaning page {n}…', { n: i + 1 }));
       const px = await ctx.renderer.pixels(e, doc, i, scale);
       const W = px.width, H = px.height, src = px.data;
       if (gray.length < W * H) gray = new Float32Array(W * H);
@@ -58,7 +59,7 @@ export async function run(ctx: ToolContext) {
     }
   });
   await ctx.controller.apply(id, {
-    kind: 'clean-scans', label: `Cleaned ${out.size} page${out.size === 1 ? '' : 's'}`,
+    kind: 'clean-scans', label: tn(out.size, 'Cleaned {n} page', 'Cleaned {n} pages'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       for (const [i, data] of out) {
@@ -77,7 +78,7 @@ export async function run(ctx: ToolContext) {
   });
   // clean pictures at the chosen resolution can take more room than the scan did: said, with what to do about it
   const before = rev.bytes.length, after = ctx.controller.current(id).bytes.length;
-  ctx.toast(`Cleaned ${out.size} page${out.size === 1 ? '' : 's'}. Undo brings the originals back.${after > before * 1.05 ? ` The file grew from ${kb(before)} to ${kb(after)}: Compress PDF, black and white or a lower resolution makes it smaller.` : ''}`);
+  ctx.toast(`${tn(out.size, 'Cleaned {n} page. Undo brings the originals back.', 'Cleaned {n} pages. Undo brings the originals back.')}${after > before * 1.05 ? ` ${t('The file grew from {before} to {after}: Compress PDF, black and white or a lower resolution makes it smaller.', { before: kb(before), after: kb(after) })}` : ''}`);
 }
 
 /** A value divided by the paper's brightness (0 to 1) made a colour again, with the contrast stretched. */

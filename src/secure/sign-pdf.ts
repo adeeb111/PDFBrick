@@ -3,6 +3,7 @@
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, type PDFObject } from 'pdf-lib';
 import { checkCms, signCms, type Identity, type CmsCheck } from './certs';
 import { shownMatrix } from './redact';
+import { t } from '../i18n/i18n';
 
 const enc = new TextEncoder();
 const latin1 = (u: Uint8Array) => new TextDecoder('latin1').decode(u);
@@ -21,7 +22,7 @@ const serialize = (o: PDFObject) => { const b = new Uint8Array(o.sizeInBytes());
 /** Signs with the identity. Returns the new file: the old bytes, then the signature as an added update. */
 export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptions = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.load(original, { updateMetadata: false, ignoreEncryption: true });
-  if (doc.isEncrypted) throw new Error('This file has a password. Remove it first (Tools, Remove password), then sign');
+  if (doc.isEncrypted) throw new Error(t('This file has a password. Remove it first (Tools, Remove password), then sign'));
   const ctx = doc.context, when = opt.when ?? new Date();
   const pageIndex = Math.min(Math.max(0, opt.page ?? doc.getPageCount() - 1), doc.getPageCount() - 1);
   const page = doc.getPage(pageIndex);
@@ -137,11 +138,11 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
   const s = latin1(out.subarray(sigAt, sigAt + sigDict.length + 10));
   const c0 = sigAt + s.indexOf('/Contents <') + '/Contents '.length, c1 = c0 + ROOM * 2 + 2;
   const range = [0, c0, c1, out.length - c1];
-  if (range.some(n => String(n).length > 10)) throw new Error('The file is too large to sign here');
+  if (range.some(n => String(n).length > 10)) throw new Error(t('The file is too large to sign here'));
   const br = `/ByteRange [0 ${range.slice(1).map(n => String(n).padEnd(10, ' ')).join(' ')}]`;
   out.set(enc.encode(br), sigAt + s.indexOf(ph));
   const cms = signCms(id, concat(out.subarray(0, c0), out.subarray(c1)), when);
-  if (cms.length > ROOM) throw new Error('The signature is larger than expected (a very long certificate chain)');
+  if (cms.length > ROOM) throw new Error(t('The signature is larger than expected (a very long certificate chain)'));
   out.set(enc.encode([...cms].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()), c0 + 1);
   return out;
 }
@@ -175,7 +176,7 @@ function runs(nums: number[]) { const out: number[][] = []; for (const n of nums
 function lastXref(b: Uint8Array) {
   const tail = latin1(b.subarray(Math.max(0, b.length - 4096)));
   const m = [...tail.matchAll(/startxref\s+(\d+)/g)].pop();
-  if (!m) throw new Error('This PDF has no cross-reference table, so it cannot be signed safely. Use Repair first');
+  if (!m) throw new Error(t('This PDF has no cross-reference table, so it cannot be signed safely. Use Repair first'));
   const offset = Number(m[1]);
   const at = latin1(b.subarray(offset, Math.min(b.length, offset + 65536)));
   const size = Number(at.match(/\/Size\s+(\d+)/)?.[1] ?? 0);
@@ -238,32 +239,32 @@ async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | n
 
 /** Finds and checks every signature. The byte range says exactly which bytes were signed; nothing else is trusted. */
 export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
-  const t = latin1(b), out: SigReport[] = [];
+  const text = latin1(b), out: SigReport[] = [];
   const known = await declared(b), found = new Set<string>();
-  for (const m of t.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)) {
+  for (const m of text.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)) {
     const r = m.slice(1, 5).map(Number);
     if (r[0] !== 0 || r[1] >= r[2] || r[2] + r[3] > b.length) continue;
-    const raw = t.slice(r[1], r[2]), key = r.join(' ');
+    const raw = text.slice(r[1], r[2]), key = r.join(' ');
     // the unsigned gap must be exactly the signature's hex string: anything else there (a /Reason written into the
     // padding after signing) is outside what was signed, and would be shown as if it were part of the signature
     if (!/^<[0-9A-Fa-f\s]*>$/.test(raw)) {
       if (found.has(key)) continue;
       found.add(key);
-      out.push({ name: '', reason: '', location: '', when: '', range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length, attached: known ? known.ranges.has(key) : null, mdp: known?.ranges.get(key) ?? null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: false, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: 'Something other than the signature was written into the unsigned space it sits in, after signing: the signature is not valid' });
+      out.push({ name: '', reason: '', location: '', when: '', range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length, attached: known ? known.ranges.has(key) : null, mdp: known?.ranges.get(key) ?? null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: false, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: t('Something other than the signature was written into the unsigned space it sits in, after signing: the signature is not valid') });
       continue;
     }
     const gap = raw.replace(/[<>\s]/g, '');
     const cms = Uint8Array.from(gap.match(/../g) ?? [], h => parseInt(h, 16));
     // name, reason, place and date come from the parsed signature dictionary; when the file cannot be parsed, from the
     // innermost dictionary round this byte range only (balanced << >>), so a nested or neighbouring entry is not taken
-    const dict = known?.shown.get(key) ? '' : enclosingDict(t, m.index!);
+    const dict = known?.shown.get(key) ? '' : enclosingDict(text, m.index!);
     const field = (k: keyof Shown, pk: string) => { const v = known?.shown.get(key); if (v) return v[k]; const f = dict.match(new RegExp(`/${pk}\\s*(\\((?:\\\\.|[^\\\\)])*\\)|<[0-9A-Fa-f\\s]*>)`)); return f ? pdfText(f[1]) : ''; };
     if (found.has(key)) continue;
     found.add(key);
     const base = { name: field('name', 'Name'), reason: field('reason', 'Reason'), location: field('location', 'Location'), when: field('when', 'M'), range: r, coversAll: r[2] + r[3] === b.length, changedAfter: r[2] + r[3] < b.length,
       attached: known ? known.ranges.has(key) : null, mdp: known?.ranges.get(key) ?? null };
     try { out.push({ ...base, ...(await checkCms(cms, [b.subarray(0, r[1]), b.subarray(r[2], r[2] + r[3])])) }); }
-    catch (e) { out.push({ ...base, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: `It could not be read (${(e as Error).message})` }); }
+    catch (e) { out.push({ ...base, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: t('It could not be read ({why})', { why: (e as Error).message }) }); }
   }
   // signatures the form declares but whose bytes are not where their byte range says: the file was written again
   // after signing (a tool that rewrites the whole file moves the signature into a packed object). The signature is
@@ -276,12 +277,12 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
     const parts = [b.subarray(Math.min(r[0], b.length), Math.min(r[1], b.length)), b.subarray(Math.min(r[2], b.length), Math.min(r[2] + r[3], b.length))];
     try {
       const res = await checkCms(cms, parts);
-      out.push({ ...base, ...res, problem: res.problem ?? 'The file was saved again after signing, in a way that rewrote it: the signature no longer matches the document' });
+      out.push({ ...base, ...res, problem: res.problem ?? t('The file was saved again after signing, in a way that rewrote it: the signature no longer matches the document') });
       found.add(key);
     } catch { /* unreadable: counted below */ }
   }
   const missing = known ? [...known.ranges.keys()].filter(k => !found.has(k)).length + known.unread : 0;
-  for (let i = 0; i < missing; i++) out.push({ name: '', reason: '', location: '', when: '', range: [], coversAll: false, changedAfter: false, attached: true, mdp: null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: 'A signature field holds a signature PDFBrick could not read (malformed or stored in an unusual way)' });
+  for (let i = 0; i < missing; i++) out.push({ name: '', reason: '', location: '', when: '', range: [], coversAll: false, changedAfter: false, attached: true, mdp: null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: t('A signature field holds a signature PDFBrick could not read (malformed or stored in an unusual way)') });
   return out;
 }
 

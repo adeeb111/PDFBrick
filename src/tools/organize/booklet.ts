@@ -1,5 +1,6 @@
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from './_shared';
+import { t } from '../../i18n/i18n';
 
 /** A booklet to print on both sides and fold: two pages a side, in folding order. Opens as a new file. */
 export async function run(ctx: ToolContext) {
@@ -11,5 +12,5 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const { booklet } = await import('../../core/pages-more');
   await ctx.openAsNew(`${baseName(ctx.docName())}-booklet.pdf`, await booklet(ctx.controller.current(id).bytes, String(v.paper)));
-  ctx.toast('Made the booklet. It opened as a new tab.');
+  ctx.toast(t('Made the booklet. It opened as a new tab.'));
 }

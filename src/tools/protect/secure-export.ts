@@ -2,6 +2,7 @@ import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { secureClean, CLEAN_DEFAULTS } from '../../secure/clean';
 import { investigate } from '../../inspect/detective';
+import { t } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), d = CLEAN_DEFAULTS;
@@ -24,7 +25,7 @@ export async function run(ctx: ToolContext) {
   });
   const { out, removed } = await secureClean(ctx.controller.current(id).bytes, v as never, flatten);
   // check the copy like the PDF Detective would
-  const left = (await investigate(out, ctx.renderer)).flatMap(s => s.findings.filter(f => f.level !== 'ok').map(f => ['Still in the copy', `${s.title}: ${f.title}`]));
+  const left = (await investigate(out, ctx.renderer)).flatMap(s => s.findings.filter(f => f.level !== 'ok').map(f => [t('Still in the copy'), `${s.title}: ${f.title}`]));
   ctx.download(`${baseName(ctx.docName())}-clean.pdf`, out);
-  await ctx.report('Secure Export', ['', 'What'], [...removed.map(r => ['Removed', r]), ...left], left.length ? 'Saved to your downloads. The points marked "Still in the copy" were not part of what you chose to remove.' : 'Saved to your downloads. The Detective found nothing else to report in the copy.');
+  await ctx.report(t('Secure Export'), ['', t('What')], [...removed.map(r => [t('Removed'), r]), ...left], left.length ? t('Saved to your downloads. The points marked "Still in the copy" were not part of what you chose to remove.') : t('Saved to your downloads. The Detective found nothing else to report in the copy.'));
 }

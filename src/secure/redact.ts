@@ -6,6 +6,7 @@ import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
+import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Marks = Map<number, Box[]>;
@@ -221,7 +222,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     }
     drawBoxes(page, boxes);
   }
-  if (fieldsGone.length) notes.push(['Form fields under the marks', `${fieldsGone.length} removed with their answers`, 'Done']);
+  if (fieldsGone.length) notes.push([t('Form fields under the marks'), t('{n} removed with their answers', { n: fieldsGone.length }), t('Done')]);
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
@@ -252,7 +253,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     /* the replaced pages, with their text and comments, go from the file */
     collectGarbage(d2);
     out = await d2.save();
-    notes.push(['Pages turned into pictures', `${[...raster].map(i => i + 1).join(', ')}${strongest ? ' (strongest mode)' : ' (pictures there could not be edited directly)'}`, 'Done']);
+    notes.push([t('Pages turned into pictures'), strongest ? t('{pages} (strongest mode)', { pages: [...raster].map(i => i + 1).join(', ') }) : t('{pages} (pictures there could not be edited directly)', { pages: [...raster].map(i => i + 1).join(', ') }), t('Done')]);
   }
   // 5. verification: read the result back like an attacker would
   const after = await r.withDoc(out, async (e, d) => {
@@ -280,12 +281,12 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   if (fieldsGone.length) {
     const left = await PDFDocument.load(out, { updateMetadata: false }).then(d => d.getForm().getFields().map(f => f.getName())).catch(() => [] as string[]);
     const still = fieldsGone.filter(n => left.includes(n));
-    if (still.length) { passed = false; checks.push(['Form', `FAILED: still in the form: ${still.join(', ')}`, '']); }
+    if (still.length) { passed = false; checks.push([t('Form'), t('FAILED: still in the form: {names}', { names: still.join(', ') }), '']); }
   }
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];
     if (still.length) passed = false;
-    checks.push([`Page ${i + 1}`, was.length ? `${was.length} piece${was.length === 1 ? '' : 's'} of text under the marks` : 'No text under the marks', still.length ? `FAILED: still readable: ${still.slice(0, 3).join(' · ')}` : 'Gone: cannot be searched, selected or copied']);
+    checks.push([t('Page {n}', { n: i + 1 }), was.length ? tn(was.length, '{n} piece of text under the marks', '{n} pieces of text under the marks') : t('No text under the marks'), still.length ? t('FAILED: still readable: {text}', { text: still.slice(0, 3).join(' · ') }) : t('Gone: cannot be searched, selected or copied')]);
   }
   return { out, checks: [...checks, ...notes], passed };
 }

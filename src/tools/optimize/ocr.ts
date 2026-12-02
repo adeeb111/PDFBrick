@@ -5,6 +5,7 @@ import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
 import type { Renderer } from '../../engine/pdfium';
+import { t, tn, currentLang } from '../../i18n/i18n';
 
 /** Makes scanned pages searchable: Tesseract reads each page offline, and the words go in as an invisible layer. */
 export async function run(ctx: ToolContext) {
@@ -18,20 +19,20 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const pages = parsePages(String(v.pages), rev.pageCount);
   const { progress, Cancelled } = await import('../../app/progress');
-  const pg = progress('Reading pages…');
+  const pg = progress(t('Reading pages…'));
   let found: Words;
-  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, !!v.skip, (i, k, n) => pg.set(k / n, `Reading page ${i + 1} (${k + 1} of ${n})…`), 30, pg.signal); }
-  catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast('Stopped. Nothing was changed.'); return; } throw e; }
+  try { found = await recognise(ctx.renderer, rev.bytes, langOf(v), pages, !!v.skip, (i, k, n) => pg.set(k / n, t('Reading page {page} ({k} of {n})…', { page: i + 1, k: k + 1, n })), 30, pg.signal); }
+  catch (e) { pg.done(); if (e instanceof Cancelled) { ctx.toast(t('Stopped. Nothing was changed.')); return; } throw e; }
   pg.done();
   const n = [...found.values()].reduce((a, w) => a + w.length, 0);
   // no page read at all: each already had text and was skipped (a scan app's own text layer, as Adobe Scan adds)
-  if (!found.size && v.skip) { ctx.toast('These pages already have text, so none was read again. To read them anyway, untick "Skip pages that already have any text".'); return; }
-  if (!n) { ctx.toast('No text was found on those pages.'); return; }
+  if (!found.size && v.skip) { ctx.toast(t('These pages already have text, so none was read again. To read them anyway, untick "Skip pages that already have any text".')); return; }
+  if (!n) { ctx.toast(t('No text was found on those pages.')); return; }
   // pages are counted where words were found; the rest are said apart
   const withWords = [...found.values()].filter(w => w.length).length, none = found.size - withWords;
-  await ctx.controller.apply(id, { kind: 'ocr', label: `OCR on ${withWords} page${withWords === 1 ? '' : 's'}`, run: bytes => addTextLayer(bytes, found) });
+  await ctx.controller.apply(id, { kind: 'ocr', label: tn(withWords, 'OCR on {n} page', 'OCR on {n} pages'), run: bytes => addTextLayer(bytes, found) });
   const { showResult } = await import('../../ui/result');
-  showResult(`${n.toLocaleString()} words found`, [{ label: 'With text', value: withWords, text: `${withWords} page${withWords === 1 ? '' : 's'}` }, ...(none ? [{ label: 'No text', value: none, text: `${none} page${none === 1 ? '' : 's'}`, tone: 'ghost' as const }] : [])], 'You can now search and copy them.');
+  showResult(tn(n, '{count} word found', '{count} words found', { count: n.toLocaleString(currentLang()) }), [{ label: t('With text'), value: withWords, text: tn(withWords, '{n} page', '{n} pages') }, ...(none ? [{ label: t('No text'), value: none, text: tn(none, '{n} page', '{n} pages'), tone: 'ghost' as const }] : [])], t('You can now search and copy them.'));
 }
 
 type Words = Map<number, { s: string; x: number; y: number; w: number; h: number; c?: number }[]>;
