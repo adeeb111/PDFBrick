@@ -4,14 +4,16 @@ import { esc, $ } from './dom';
 import { onToolPage, forToolPage, forPhone } from './tool-page-words';
 
 export type Field =
-  | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean }
+  | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean; raw?: boolean }
   | { k: 'number'; id: string; label: string; value: number; min?: number; max?: number; step?: number; unit?: string }
-  | { k: 'select'; id: string; label: string; value: string; options: [string, string][] }
-  | { k: 'check'; id: string; label: string; value: boolean }
+  /* raw: the labels (and the options' labels) are the file's own words (a PDF form's field names and choices), shown
+     as they are and never translated */
+  | { k: 'select'; id: string; label: string; value: string; options: [string, string][]; raw?: boolean }
+  | { k: 'check'; id: string; label: string; value: boolean; raw?: boolean }
   | { k: 'color'; id: string; label: string; value: string }
   | { k: 'range'; id: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
   | { k: 'pages'; id: string; label: string; value: string; total: number }
-  | { k: 'area'; id: string; label: string; value?: string; placeholder?: string; rows?: number; mono?: boolean }
+  | { k: 'area'; id: string; label: string; value?: string; placeholder?: string; rows?: number; mono?: boolean; raw?: boolean }
   | { k: 'note'; text: string };
 
 export type FormValues = Record<string, string | number | boolean>;
@@ -29,12 +31,12 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     wrap.className = 'dialog-wrap';
     const row = (f: Field) => {
       if (f.k === 'note') return `<p class="hint">${esc(t(f.text))}</p>`;
-      const id = `fld-${f.id}`;
-      if (f.k === 'check') return `<label class="frow chk"><input type="checkbox" id="${id}" name="${f.id}" ${f.value ? 'checked' : ''}> ${esc(t(f.label))}</label>`;
+      const id = `fld-${f.id}`, raw = 'raw' in f && !!f.raw, tr = (w: string) => raw ? w : t(w);
+      if (f.k === 'check') return `<label class="frow chk"><input type="checkbox" id="${id}" name="${f.id}" ${f.value ? 'checked' : ''}> ${esc(tr(f.label))}</label>`;
       /* a short choice on a phone is a list of choices, so each wraps instead of being cut off in a select */
       const input = f.k === 'select' && document.body.classList.contains('mobile') && f.options.length <= 4
-        ? `<span class="fradios" role="radiogroup">${f.options.map(([v, l], i) => `<label class="fradio"><input type="radio" ${i ? '' : `id="${id}"`} name="${f.id}" value="${esc(v)}" ${v === f.value || (!i && !f.options.some(o => o[0] === f.value)) ? 'checked' : ''}> <span>${esc(t(l))}</span></label>`).join('')}</span>`
-        : f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select>`
+        ? `<span class="fradios" role="radiogroup">${f.options.map(([v, l], i) => `<label class="fradio"><input type="radio" ${i ? '' : `id="${id}"`} name="${f.id}" value="${esc(v)}" ${v === f.value || (!i && !f.options.some(o => o[0] === f.value)) ? 'checked' : ''}> <span dir="auto">${esc(tr(l))}</span></label>`).join('')}</span>`
+        : f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(tr(l))}</option>`).join('')}</select>`
         /* a number without a unit is a count (pages, sheets): whole numbers only unless the field says otherwise */
         : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? (f.unit ? 'any' : 1)}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
         : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`
@@ -42,7 +44,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
         : f.k === 'color' ? `<input type="color" id="${id}" name="${f.id}" value="${f.value}">`
         : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="${esc(t('All pages, or e.g. 1-3, 5, 8-'))}" data-total="${f.total}">`
         : `<input id="${id}" name="${f.id}" type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(t(f.placeholder ?? ''))}" ${f.required ? 'required' : ''} autocomplete="off">`;
-      return `<label class="lbl" for="${id}">${esc(t(f.label))}</label>${input}`;
+      return `<label class="lbl" for="${id}"${raw ? ' dir="auto"' : ''}>${esc(tr(f.label))}</label>${input}`;
     };
     wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t(title))}"><h2>${esc(t(title))}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(t(intro))}</p>` : ''}
       ${fields.map(row).join('')}

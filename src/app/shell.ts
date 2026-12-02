@@ -113,6 +113,7 @@ export function mountShell(app: HTMLElement) {
       <div class="menuwrap langwrap"><button class="langchip press" data-act="langmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu langmenu" role="menu" hidden></div></div>
       <div class="menuwrap viewwrap"><button class="viewchip press" data-act="viewmenu" aria-haspopup="menu" aria-expanded="false"></button><div class="menu viewmenu" role="menu" hidden></div></div>
       <button class="iconbtn press daynight" data-act="daynight" style="align-self:center"><span class="dn-moon">${icons.moon}</span><span class="dn-sun">${icons.sun}</span></button>
+      <button class="iconbtn press" data-act="phoneview" style="align-self:center" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg></button>
       <button class="iconbtn press" data-act="settings" style="align-self:center;margin-inline-end:10px">${icons.settings}</button>
     </header>
     <div class="banner-slot"></div>
@@ -163,6 +164,7 @@ export function mountShell(app: HTMLElement) {
     }
     if (act === 'newmenu') void import('../office/newfile').then(m => m.newMenu(e.target instanceof Element ? (e.target.closest('button') as HTMLElement) : document.body));
     if (act === 'settings') { state.workspace = 'settings'; refresh('chrome', 'workspace'); }
+    if (act === 'phoneview') void import('../mobile/shell').then(m => m.phoneLayout());
     if (act === 'daynight') toggleDayNight(app);
     if (act === 'viewmenu') toggleViewMenu(app);
     if (act === 'langmenu') toggleLangMenu(app);
