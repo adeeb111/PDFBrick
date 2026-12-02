@@ -12,16 +12,16 @@ words and you can copy text out.
 
 ## How it works
 
-<figure class="visual"><svg viewBox="0 0 600 150" role="img" aria-label="A scanned page, the words read by OCR, and invisible text laid exactly over the picture">
-<rect x="20" y="15" width="110" height="120" rx="6" fill="none" stroke="currentColor" stroke-width="2"/>
-<g stroke="currentColor" stroke-width="5" opacity=".55"><path d="M35 40h80M35 58h70M35 76h80M35 94h55"/></g>
-<path d="M150 75h50" stroke="currentColor" stroke-width="2"/><path d="M192 68l10 7-10 7" fill="none" stroke="currentColor" stroke-width="2"/>
-<g font-size="15" fill="currentColor"><text x="220" y="48">Invoice</text><text x="220" y="70">Total 412.50</text><text x="220" y="92">Due 15 Jan</text></g>
-<path d="M330 75h50" stroke="currentColor" stroke-width="2"/><path d="M372 68l10 7-10 7" fill="none" stroke="currentColor" stroke-width="2"/>
-<rect x="400" y="15" width="110" height="120" rx="6" fill="none" stroke="var(--brick)" stroke-width="2.5"/>
-<g stroke="currentColor" stroke-width="5" opacity=".55"><path d="M415 40h80M415 58h70M415 76h80M415 94h55"/></g>
-<rect x="412" y="51" width="76" height="14" fill="var(--brick)" opacity=".25"/>
-<g font-size="13" fill="currentColor" text-anchor="middle"><text x="75" y="148">Scan</text><text x="265" y="148">Words read</text><text x="455" y="148">Same page, searchable</text></g>
+<figure class="visual"><svg viewBox="0 0 360 150" role="img" aria-label="A scanned page, the words read by OCR, and invisible text laid exactly over the picture">
+<rect x="10" y="10" width="80" height="100" rx="6" fill="none" stroke="currentColor" stroke-width="2"/>
+<g stroke="currentColor" stroke-width="5" opacity=".55"><path d="M22 32h56M22 48h48M22 64h56M22 80h38"/></g>
+<path d="M98 60h22" stroke="currentColor" stroke-width="2"/><path d="M114 54l8 6-8 6" fill="none" stroke="currentColor" stroke-width="2"/>
+<g font-size="14" fill="currentColor"><text x="130" y="42">Invoice</text><text x="130" y="64">Total 412.50</text><text x="130" y="86">Due 15 Jan</text></g>
+<path d="M226 60h22" stroke="currentColor" stroke-width="2"/><path d="M242 54l8 6-8 6" fill="none" stroke="currentColor" stroke-width="2"/>
+<rect x="260" y="10" width="90" height="100" rx="6" fill="none" stroke="var(--brick)" stroke-width="2.5"/>
+<g stroke="currentColor" stroke-width="5" opacity=".55"><path d="M272 32h66M272 48h56M272 64h66M272 80h44"/></g>
+<rect x="268" y="41" width="64" height="14" fill="var(--brick)" opacity=".25"/>
+<g font-size="15" fill="currentColor" text-anchor="middle"><text x="50" y="138">Scan</text><text x="176" y="138">Words read</text><text x="305" y="138">Searchable</text></g>
 </svg></figure>
 
 1. Each page is drawn at 300 dpi.

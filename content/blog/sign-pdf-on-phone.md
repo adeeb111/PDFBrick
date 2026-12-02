@@ -12,13 +12,13 @@ save.
 
 ## Steps
 
-<figure class="visual"><svg viewBox="0 0 600 130" role="img" aria-label="Four steps: open, draw, place, save">
-<g fill="none" stroke="currentColor" stroke-width="2"><rect x="10" y="15" width="120" height="80" rx="12"/><rect x="160" y="15" width="120" height="80" rx="12"/><rect x="310" y="15" width="120" height="80" rx="12"/><rect x="460" y="15" width="120" height="80" rx="12" stroke="var(--brick)"/></g>
-<path d="M185 70c15-30 25 10 40-15s20 20 35-5" fill="none" stroke="currentColor" stroke-width="2.5"/>
-<rect x="340" y="38" width="60" height="30" rx="4" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
-<path d="M505 58l12 12 22-26" fill="none" stroke="var(--brick)" stroke-width="3"/>
-<path d="M50 40h40M50 52h40M50 64h28" stroke="currentColor" stroke-width="2"/>
-<g font-size="14" fill="currentColor" text-anchor="middle"><text x="70" y="118">Open</text><text x="220" y="118">Draw</text><text x="370" y="118">Place</text><text x="520" y="118">Save</text></g>
+<figure class="visual"><svg viewBox="0 0 360 108" role="img" aria-label="Four steps: open, draw, place, save">
+<g fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="10" width="72" height="60" rx="10"/><rect x="98" y="10" width="72" height="60" rx="10"/><rect x="188" y="10" width="72" height="60" rx="10"/><rect x="278" y="10" width="72" height="60" rx="10" stroke="var(--brick)"/></g>
+<path d="M30 28h28M30 38h28M30 48h18" stroke="currentColor" stroke-width="2"/>
+<path d="M110 50c9-18 15 6 24-9s12 12 24-3" fill="none" stroke="currentColor" stroke-width="2.5"/>
+<rect x="204" y="29" width="40" height="22" rx="4" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+<path d="M300 40l9 9 16-19" fill="none" stroke="var(--brick)" stroke-width="3"/>
+<g font-size="15" fill="currentColor" text-anchor="middle"><text x="44" y="96">Open</text><text x="134" y="96">Draw</text><text x="224" y="96">Place</text><text x="314" y="96">Save</text></g>
 </svg></figure>
 
 1. On your phone, open **pdfbrick.com/app** in the browser.

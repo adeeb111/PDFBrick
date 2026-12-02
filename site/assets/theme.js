@@ -7,6 +7,9 @@
     root.dataset.theme = t;
     // the phone browser's own bar takes the page's colour
     var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#0E0E10' : '#FFFFFF');
+    // the button says whether dark is on, for screen readers
+    var bs = document.querySelectorAll('[data-theme-flip]');
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', t === 'dark' ? 'true' : 'false');
   };
   paint(get());
   document.addEventListener('DOMContentLoaded', function () { paint(root.dataset.theme); });

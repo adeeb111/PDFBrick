@@ -17,7 +17,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 80px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 var(--font); -webkit-font-smoothing: antialiased; }
 a { color: var(--brick-text); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 :focus-visible { outline: 2px solid var(--brick-text); outline-offset: 2px; }
@@ -39,8 +39,15 @@ header.top nav a:hover, header.top nav a[aria-current] { opacity: 1; }
 @media (max-width: 700px) {
   header.top .wrap { flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; }
   header.top .themeflip { margin-left: auto; }
-  header.top nav { order: 3; width: 100%; margin: 0; gap: 18px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  html { scroll-padding-top: 116px; }
+  header.top nav { order: 3; width: 100%; margin: 0; gap: 0 16px; flex-wrap: wrap; }
+  header.top nav a { display: inline-flex; align-items: center; min-height: 40px; }
+  footer.foot nav a { display: inline-flex; align-items: center; min-height: 40px; }
 }
+
+/* keyboard: the first stop jumps past the bar to the page; hidden until it has focus */
+.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 10px 16px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 600; text-decoration: none; box-shadow: 0 0 0 2px var(--brick-text); }
+.skip:focus { top: 10px; }
 
 /* reading column */
 main { padding: 28px 0 72px; }
@@ -111,7 +118,7 @@ details.q p { margin: 0 0 16px; color: var(--ink-2); }
 
 /* blog figures: flat, in the page's own colours */
 figure.visual { margin: 24px 0; padding: 18px; border-radius: 18px; background: var(--mortar); }
-figure.visual svg { display: block; width: 100%; height: auto; color: var(--ink); }
+figure.visual svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; color: var(--ink); }
 figure.visual figcaption { margin-top: 10px; font-size: .9rem; color: var(--ink-2); }
 .sources { font-size: .92rem; color: var(--ink-2); }
 .sources a { color: var(--ink-2); overflow-wrap: anywhere; }

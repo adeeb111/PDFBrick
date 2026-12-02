@@ -12,9 +12,10 @@ A file of plain text barely changes, because there is little to remove.
 
 ## Why PDFs get big
 
-<figure class="visual"><svg viewBox="0 0 600 150" role="img" aria-label="Pictures make up most of a large PDF; text and fonts are small">
-<rect x="10" y="40" width="460" height="44" rx="8" fill="currentColor" opacity=".85"/><rect x="474" y="40" width="70" height="44" rx="8" fill="currentColor" opacity=".45"/><rect x="548" y="40" width="42" height="44" rx="8" fill="currentColor" opacity=".2"/>
-<text x="20" y="68" font-size="16" fill="var(--paper)">Pictures and scans</text><text x="474" y="110" font-size="14" fill="currentColor">Fonts</text><text x="548" y="130" font-size="14" fill="currentColor">Text</text>
+<figure class="visual"><svg viewBox="0 0 360 112" role="img" aria-label="Pictures make up most of a large PDF; text and fonts are small">
+<rect x="10" y="20" width="250" height="44" rx="8" fill="currentColor" opacity=".85"/><rect x="264" y="20" width="52" height="44" rx="8" fill="currentColor" opacity=".45"/><rect x="320" y="20" width="30" height="44" rx="8" fill="currentColor" opacity=".2"/>
+<text x="22" y="47" font-size="16" fill="var(--paper)">Pictures and scans</text>
+<g font-size="15" fill="currentColor" text-anchor="middle"><text x="290" y="86">Fonts</text><text x="335" y="106">Text</text></g>
 </svg><figcaption>In a typical scanned or photo-heavy PDF, nearly all the size is pictures.</figcaption></figure>
 
 Text is tiny. Fonts are small. **Pictures** are what make a PDF heavy: scans at high resolution, phone photos, slides
