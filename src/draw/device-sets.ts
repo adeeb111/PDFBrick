@@ -4,6 +4,7 @@
 // in the menu lists everything, and a drawing always shows the icons it already has, whatever the view.
 import { GLYPH } from './glyphs';
 import type { Prefs } from '../ui/settings';
+import { t } from '../i18n/i18n';
 
 // software pieces for the Developer pack: line icons on the same 24 x 24 grid
 Object.assign(GLYPH, {
@@ -21,36 +22,38 @@ Object.assign(GLYPH, {
 });
 
 type Group = [string, [string, string][]];
-const EVERYDAY: Group[] = [
-  ['Everyday', [['pc', 'PC'], ['laptop', 'Laptop'], ['printer', 'Printer'], ['scanner', 'Scanner'], ['phone', 'Mobile'], ['server', 'Server'], ['database', 'Database'], ['cloud', 'Cloud'], ['internet', 'Internet'], ['wifi', 'Wi-Fi'], ['users', 'People'], ['camera', 'Camera']]],
-  ['Places', [['building', 'Office'], ['house', 'House'], ['factory', 'Factory']]],
-  ['People and transport', [['person', 'Person'], ['car', 'Car'], ['truck', 'Truck'], ['bus', 'Bus'], ['train', 'Train'], ['ship', 'Ship'], ['plane', 'Plane'], ['drone', 'Drone'], ['ambulance', 'Ambulance']]],
-  ['Markers', [['warn', 'Warning'], ['ok', 'OK / done'], ['lock', 'Lock'], ['shield', 'Security'], ['key', 'Key']]],
-  ['Weather', [['storm', 'Storm'], ['rain', 'Rain'], ['snow', 'Snow / ice'], ['sun', 'Heat / sun'], ['temp', 'Temperature'], ['humidity', 'Humidity']]],
-  ['Flow', [['arrow', 'Arrow'], ['arrow2', 'Two-way arrow'], ['loop', 'Loop / return'], ['split', 'Split'], ['merge', 'Merge'], ['contra', 'Opposite directions'], ['stop', 'Stop / blocked']]],
+// the sets are made when the menu is shown, so their names are in the chosen language
+const EVERYDAY = (): Group[] => [
+  [t('Everyday'), [['pc', t('PC')], ['laptop', t('Laptop')], ['printer', t('Printer')], ['scanner', t('Scanner')], ['phone', t('Mobile')], ['server', t('Server')], ['database', t('Database')], ['cloud', t('Cloud')], ['internet', t('Internet')], ['wifi', t('Wi-Fi')], ['users', t('People')], ['camera', t('Camera')]]],
+  [t('Places'), [['building', t('Office')], ['house', t('House')], ['factory', t('Factory')]]],
+  [t('People and transport'), [['person', t('Person')], ['car', t('Car')], ['truck', t('Truck')], ['bus', t('Bus')], ['train', t('Train')], ['ship', t('Ship')], ['plane', t('Plane')], ['drone', t('Drone')], ['ambulance', t('Ambulance')]]],
+  [t('Markers'), [['warn', t('Warning')], ['ok', t('OK / done')], ['lock', t('Lock')], ['shield', t('Security')], ['key', t('Key')]]],
+  [t('Weather'), [['storm', t('Storm')], ['rain', t('Rain')], ['snow', t('Snow / ice')], ['sun', t('Heat / sun')], ['temp', t('Temperature')], ['humidity', t('Humidity')]]],
+  [t('Flow'), [['arrow', t('Arrow')], ['arrow2', t('Two-way arrow')], ['loop', t('Loop / return')], ['split', t('Split')], ['merge', t('Merge')], ['contra', t('Opposite directions')], ['stop', t('Stop / blocked')]]],
 ];
-const NETWORK: Group[] = [
-  ['Network and transport', [['switch', 'Switch'], ['firewall', 'Firewall'], ['rack', 'Rack / DC'], ['loadbal', 'Load balancer'], ['olt', 'OLT'], ['ont', 'ONT'], ['splitter', 'PON splitter'], ['patch', 'Patch panel'], ['dwdm', 'DWDM / mux'], ['sfp', 'SFP / optic'], ['cpe', 'CPE / home router']]],
-  ['TDM and utility', [['pbx', 'PBX'], ['chanbank', 'Channel bank'], ['rtu', 'RTU / IED'], ['relay', 'Protection relay'], ['adm', 'SDH / SONET ADM'], ['dacs', 'DACS / cross-connect']]],
-  ['Radio and timing', [['tower', 'Tower / eNB / gNB'], ['receiver', 'Receiver'], ['gnss', 'GNSS / satellite dish'], ['gnssant', 'GNSS antenna'], ['ptpclock', 'PTP clock / GM'], ['sat', 'Satellite'], ['iot', 'Sensor / IoT']]],
-  ['Sites, power and cabinets', [['cabinet', 'Cabinet'], ['roadside', 'Roadside cabinet'], ['pole', 'Pole'], ['power', 'Substation / power'], ['turbine', 'Wind turbine'], ['ups', 'UPS / battery']]],
-  ['Operations', [['nms', 'NMS / monitoring'], ['nsp', 'SDN controller'], ['cut', 'Fibre cut'], ['sniff', 'Capture / sniffer'], ['bug', 'Bug / defect'], ['packet', 'Packet']]],
+const NETWORK = (): Group[] => [
+  [t('Network and transport'), [['switch', t('Switch')], ['firewall', t('Firewall')], ['rack', t('Rack / DC')], ['loadbal', t('Load balancer')], ['olt', t('OLT')], ['ont', t('ONT')], ['splitter', t('PON splitter')], ['patch', t('Patch panel')], ['dwdm', t('DWDM / mux')], ['sfp', t('SFP / optic')], ['cpe', t('CPE / home router')]]],
+  [t('TDM and utility'), [['pbx', t('PBX')], ['chanbank', t('Channel bank')], ['rtu', t('RTU / IED')], ['relay', t('Protection relay')], ['adm', t('SDH / SONET ADM')], ['dacs', t('DACS / cross-connect')]]],
+  [t('Radio and timing'), [['tower', t('Tower / eNB / gNB')], ['receiver', t('Receiver')], ['gnss', t('GNSS / satellite dish')], ['gnssant', t('GNSS antenna')], ['ptpclock', t('PTP clock / GM')], ['sat', t('Satellite')], ['iot', t('Sensor / IoT')]]],
+  [t('Sites, power and cabinets'), [['cabinet', t('Cabinet')], ['roadside', t('Roadside cabinet')], ['pole', t('Pole')], ['power', t('Substation / power')], ['turbine', t('Wind turbine')], ['ups', t('UPS / battery')]]],
+  [t('Operations'), [['nms', t('NMS / monitoring')], ['nsp', t('SDN controller')], ['cut', t('Fibre cut')], ['sniff', t('Capture / sniffer')], ['bug', t('Bug / defect')], ['packet', t('Packet')]]],
 ];
-const DEVELOPER: Group[] = [
-  ['Software', [['api', 'API'], ['container', 'Container'], ['queue', 'Queue / topic'], ['database', 'Database'], ['webapp', 'Web app'], ['lambda', 'Function'], ['cache', 'Cache'], ['repo', 'Git repo'], ['codefile', 'Code file'], ['cli', 'Terminal / CLI'], ['rack', 'Rack / DC'], ['bug', 'Bug'], ['nms', 'Monitoring']]],
+const DEVELOPER = (): Group[] => [
+  [t('Software'), [['api', t('API')], ['container', t('Container')], ['queue', t('Queue / topic')], ['database', t('Database')], ['webapp', t('Web app')], ['lambda', t('Function')], ['cache', t('Cache')], ['repo', t('Git repo')], ['codefile', t('Code file')], ['cli', t('Terminal / CLI')], ['rack', t('Rack / DC')], ['bug', t('Bug')], ['nms', t('Monitoring')]]],
 ];
 // what the network view calls the everyday icons
-const NET_NAMES: Record<string, string> = { wifi: 'Wireless', users: 'Users', person: 'Field engineer', lock: 'VPN / lock', key: 'Auth / key', ok: 'OK / verified' };
+const NET_NAMES = (): Record<string, string> => ({ wifi: t('Wireless'), users: t('Users'), person: t('Field engineer'), lock: t('VPN / lock'), key: t('Auth / key'), ok: t('OK / verified') });
 
 /** The groups the Device menu shows: the packs' own first (that is the work this view is for), then the everyday set. */
 export function deviceGroups(p: Pick<Prefs, 'packNetwork' | 'packDev'>, all = false): Group[] {
   const net = all || p.packNetwork === 'on', dev = all || p.packDev === 'on';
   const seen = new Set<string>(), out: Group[] = [];
   const add = (g: Group[]) => { for (const [name, list] of g) { const l = list.filter(([id]) => !seen.has(id)); l.forEach(([id]) => seen.add(id)); if (l.length) out.push([name, l]); } };
-  if (net) add(NETWORK);
-  if (dev) add(DEVELOPER);
+  if (net) add(NETWORK());
+  if (dev) add(DEVELOPER());
   // names follow the view's own packs, also when every icon is shown
-  add(p.packNetwork === 'on' ? EVERYDAY.map(([g, l]) => [g, l.map(([id, n]) => [id, NET_NAMES[id] ?? n])] as Group) : EVERYDAY);
+  const names = NET_NAMES();
+  add(p.packNetwork === 'on' ? EVERYDAY().map(([g, l]) => [g, l.map(([id, n]) => [id, names[id] ?? n])] as Group) : EVERYDAY());
   return out;
 }
 /** A device's name as the picker shows it in this view (Wireless and Field engineer in the network view, Wi-Fi and

@@ -5,17 +5,18 @@
 import { toPrims, type Prim } from './display';
 import type { DPage } from './model';
 import type { Pt } from './geometry';
+import { t } from '../i18n/i18n';
 
 type RGB = [number, number, number];
 export interface Look { id: string; name: string; paper: RGB; lead: RGB; w: number; tex?: 'grid' | 'lines' | 'grain' | 'frame'; colour?: 'keep' | 'pastel' | 'fill'; caps?: boolean; wobble: number }
 export const LOOKS: Look[] = [
-  { id: 'pencil', name: 'Pencil', paper: [246, 242, 232], lead: [40, 40, 44], w: 1, wobble: 1.1 },
-  { id: 'whiteboard', name: 'Whiteboard', paper: [252, 252, 250], lead: [30, 41, 59], w: 1.5, colour: 'keep', wobble: 0.8 },
-  { id: 'blueprint', name: 'Blueprint', paper: [30, 79, 143], lead: [235, 244, 255], w: 0.9, tex: 'grid', wobble: 0.35 },
-  { id: 'chalkboard', name: 'Chalkboard', paper: [38, 53, 45], lead: [238, 242, 236], w: 1.6, tex: 'grain', colour: 'pastel', wobble: 1 },
-  { id: 'notebook', name: 'Notebook', paper: [253, 253, 247], lead: [29, 63, 163], w: 0.85, tex: 'lines', wobble: 0.7 },
-  { id: 'marker', name: 'Marker', paper: [251, 250, 246], lead: [28, 28, 30], w: 1.5, colour: 'fill', wobble: 0.6 },
-  { id: 'ink', name: 'Ink', paper: [247, 248, 249], lead: [18, 18, 20], w: 1.4, tex: 'frame', caps: true, wobble: 0.5 },
+  { id: 'pencil', get name() { return t('Pencil'); }, paper: [246, 242, 232], lead: [40, 40, 44], w: 1, wobble: 1.1 },
+  { id: 'whiteboard', get name() { return t('Whiteboard'); }, paper: [252, 252, 250], lead: [30, 41, 59], w: 1.5, colour: 'keep', wobble: 0.8 },
+  { id: 'blueprint', get name() { return t('Blueprint'); }, paper: [30, 79, 143], lead: [235, 244, 255], w: 0.9, tex: 'grid', wobble: 0.35 },
+  { id: 'chalkboard', get name() { return t('Chalkboard'); }, paper: [38, 53, 45], lead: [238, 242, 236], w: 1.6, tex: 'grain', colour: 'pastel', wobble: 1 },
+  { id: 'notebook', get name() { return t('Notebook'); }, paper: [253, 253, 247], lead: [29, 63, 163], w: 0.85, tex: 'lines', wobble: 0.7 },
+  { id: 'marker', get name() { return t('Marker'); }, paper: [251, 250, 246], lead: [28, 28, 30], w: 1.5, colour: 'fill', wobble: 0.6 },
+  { id: 'ink', get name() { return t('Ink'); }, paper: [247, 248, 249], lead: [18, 18, 20], w: 1.4, tex: 'frame', caps: true, wobble: 0.5 },
 ];
 
 const HAND = "'PDFBrick Hand', 'Ink Free', 'Segoe Print', 'Comic Sans MS', cursive";
