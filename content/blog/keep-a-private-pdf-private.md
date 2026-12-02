@@ -16,9 +16,9 @@ A PDF often holds more than the page shows:
 
 ## Where the work happens
 
-<figure class="visual"><svg viewBox="0 0 600 90" role="img" aria-label="In PDFBrick the file is opened, cleaned and saved on your own device">
-<rect x="20" y="20" width="160" height="50" rx="10" fill="none" stroke="var(--brick)" stroke-width="2.5"/><text x="100" y="51" font-size="20" text-anchor="middle" fill="currentColor">Your device</text>
-<text x="200" y="51" font-size="20" fill="currentColor">open, clean, save: nothing is sent</text>
+<figure class="visual"><svg viewBox="0 0 360 66" role="img" aria-label="In PDFBrick the file is opened, cleaned and saved on your own device">
+<rect x="10" y="10" width="140" height="46" rx="10" fill="none" stroke="var(--brick)" stroke-width="2.5"/><text x="80" y="39" font-size="16" text-anchor="middle" fill="currentColor">Your device</text>
+<g font-size="15" fill="currentColor"><text x="166" y="29">Open, clean, save:</text><text x="166" y="51">nothing is sent</text></g>
 </svg><figcaption>PDFBrick does all of it on your computer, phone or in your browser.</figcaption></figure>
 
 You can check this yourself: in the browser, open the developer tools, then the Network tab, and run a tool.

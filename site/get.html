@@ -46,13 +46,18 @@ a { color: var(--brick-text); text-underline-offset: 3px; }
 .sendlist b { display: block; font-weight: 650; }
 .sendlist small { display: block; color: var(--ink-2); font-size: 0.9rem; }
 .senddone { text-align: center; min-height: 1.6em; }
-.onpc, .onphone { display: grid; gap: 16px; }
+#content, .onpc, .onphone { display: grid; gap: 16px; }
 [hidden] { display: none !important; }
+/* keyboard: the first stop jumps to the page; hidden until it has focus */
+.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 10px 16px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 600; text-decoration: none; box-shadow: 0 0 0 2px var(--brick); }
+.skip:focus { top: 10px; }
 </style>
 </head>
 <body>
+<a class="skip" href="#content">Skip to content</a>
 <main id="p-sendpc">
-<div class="head"><a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a><button class="themeflip" type="button" data-theme-flip aria-label="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div>
+<div class="head"><a class="mark" href="./"><img src="assets/icon.svg" alt="" width="32" height="32">PDFBrick</a><button class="themeflip" type="button" data-theme-flip aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button></div>
+<div id="content">
 <div class="onpc">
 <h1>Your download is starting</h1>
 <p>PDFBrick for Windows 10 and 11. Free, and it installs without admin rights.</p>
@@ -71,6 +76,7 @@ a { color: var(--brick-text); text-underline-offset: 3px; }
 </ul>
 <p class="senddone" aria-live="polite"></p>
 <p>Or use PDFBrick on this phone: <a href="app/">open the app</a>.</p>
+</div>
 </div>
 </main>
 <script src="assets/send.js"></script>
