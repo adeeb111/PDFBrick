@@ -26,6 +26,42 @@ fn allow_save(p: &Path) {
         SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(c, st);
     }
 }
+/// A stamp as text the page keeps for each tab: the file as that tab last read or wrote it. The page hands it back with
+/// Save, so a tab whose file was saved since (by another tab, a second read of the path or another program) is
+/// noticed, even though the path's own stamp above moved on with that later read or write (R1 stale save).
+fn token(st: Option<Stamp>) -> String {
+    match st {
+        Some(Stamp { len, modified }) => {
+            let nanos = modified.and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+            format!("{len}-{nanos}")
+        }
+        None => "none".into(),
+    }
+}
+/// Tokens waiting for the page, by the ticket it sent with read_file or Save as. Taken once by read_stamp.
+static TICKETS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+fn keep_ticket(ticket: Option<String>, st: Option<Stamp>) {
+    if let Some(t) = ticket.filter(|t| !t.is_empty() && t.len() <= 64) {
+        let mut g = TICKETS.lock().unwrap_or_else(|e| e.into_inner());
+        let m = g.get_or_insert_with(HashMap::new);
+        /* tickets nobody collected (a read that failed in the page) never pile up */
+        if m.len() > 256 { m.clear(); }
+        m.insert(t, token(st));
+    }
+}
+/// The token kept for a ticket sent with read_file or Save as; each is handed out once.
+#[tauri::command]
+pub fn read_stamp(ticket: String) -> Option<String> {
+    TICKETS.lock().unwrap_or_else(|e| e.into_inner()).as_mut()?.remove(&ticket)
+}
+/// Whether Save must stop because the file is not as this tab knows it: `seen` is the tab's token (from the page), or
+/// without one the path's stamp from its last read or write here.
+fn stale(target: &Path, seen: Option<&str>, was: Option<Stamp>) -> bool {
+    match seen {
+        Some(t) => token(stamp(target)) != t,
+        None => was.is_some() && stamp(target) != was,
+    }
+}
 fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
     let c = std::fs::canonicalize(p).ok()?;
     let st = *SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&c)?;
@@ -228,13 +264,17 @@ fn test_file(p: &Path) -> bool {
 /// PDFBrick opens, only regular files, and at most 512 MB.
 /// async: a command without it runs on the window's thread, and reading a large file there froze the window.
 #[tauri::command]
-pub async fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, String> {
-    off_thread(move || read_chosen(&app, &path)).await
+pub async fn read_file(app: tauri::AppHandle, path: String, ticket: Option<String>) -> Result<Response, String> {
+    off_thread(move || read_chosen(&app, &path, ticket)).await
 }
 
-fn read_chosen(app: &tauri::AppHandle, path: &str) -> Result<Response, String> {
+fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Result<Response, String> {
     const GONE: &str = "The file was not found. It may have been moved or deleted.";
     if !opens(&ext_of(path)) {
+        // a web page is a common thing to try: say what does take it (PB-R1-011)
+        if matches!(ext_of(path).as_str(), "html" | "htm" | "mhtml") {
+            return Err("PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.".into());
+        }
         return Err("PDFBrick does not open this type of file.".into());
     }
     let p = Path::new(path);
@@ -257,6 +297,8 @@ fn read_chosen(app: &tauri::AppHandle, path: &str) -> Result<Response, String> {
         return Err("The file is larger than 512 MB.".into());
     }
     if ext_of(path) == "pdf" {
+        /* stamped before the read: a change made while it is read makes the next Save ask, never pass */
+        keep_ticket(ticket, stamp(p));
         allow_save(p);
     }
     std::fs::read(p).map(Response::new).map_err(|e| format!("The file could not be read: {e}"))
@@ -650,7 +692,7 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
 
 /// Save: back to a PDF the person opened in this session, safely. async: off the window's thread (see read_file).
 #[tauri::command]
-pub async fn save_to(request: Request<'_>) -> Result<(), String> {
+pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     let path = header_path(&request)?;
     // moved, renamed or deleted since it was opened: the page offers Save as ("MISSING:" marks this)
     if !path.exists() {
@@ -662,15 +704,17 @@ pub async fn save_to(request: Request<'_>) -> Result<(), String> {
     }
     let bytes = pdf_body(&request)?;
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
+    let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
     off_thread(move || {
         let _lock = SaveLock::take(&target)?;
-        // changed by another program since PDFBrick read it: the page asks before overwriting ("CHANGED:" marks this)
-        if !force && was.is_some() && stamp(&target) != was {
-            return Err("CHANGED: The file was changed by another program after PDFBrick opened it.".into());
+        // changed since this tab read or saved it (another program, or this file saved from another tab): the page asks
+        // before overwriting ("CHANGED:" marks this)
+        if !force && stale(&target, seen.as_deref(), was) {
+            return Err("CHANGED: The file was changed after you opened it here.".into());
         }
         write_atomic(&target, &bytes)?;
         allow_save(&target);
-        Ok(())
+        Ok(token(stamp(&target)))
     }).await
 }
 
@@ -680,9 +724,22 @@ pub async fn save_to(request: Request<'_>) -> Result<(), String> {
 #[tauri::command]
 pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let brick = request.headers().get("x-kind").is_some_and(|v| v == "brick");
-    let (ext, label) = if brick { ("brick", "PDFBrick project") } else { ("pdf", "PDF") };
-    let bytes = if brick { zip_body(&request)? } else { pdf_body(&request)? };
+    // what is saved: a PDF (the default), a project, or an Office file or CSV exported from Write, Slides or Sheets
+    // (those once went quietly to Downloads: PB-R1-004). Each is checked to be what its name says before it is written
+    let kind = request.headers().get("x-kind").and_then(|v| v.to_str().ok()).unwrap_or("pdf").to_string();
+    let (ext, label) = match kind.as_str() {
+        "brick" => ("brick", "PDFBrick project"),
+        "docx" => ("docx", "Word document"),
+        "pptx" => ("pptx", "PowerPoint presentation"),
+        "xlsx" => ("xlsx", "Excel workbook"),
+        "csv" => ("csv", "CSV"),
+        _ => ("pdf", "PDF"),
+    };
+    let bytes = match ext {
+        "pdf" => pdf_body(&request)?,
+        "csv" => body_bytes(&request)?,
+        _ => zip_body(&request)?,
+    };
     let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{ext}"));
     let dir = request.headers().get("x-dir").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
     let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext]);
@@ -700,10 +757,11 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
             return Err(format!("{shown} already exists, so nothing was saved. Use Save as again and choose another name."));
         }
     }
+    let ticket = request.headers().get("x-ticket").and_then(|v| v.to_str().ok()).map(str::to_string);
     let path = off_thread(move || {
         let _lock = SaveLock::take(&path)?;
         write_atomic(&path, &bytes)?;
-        if !brick { allow_save(&path); }
+        if ext == "pdf" { allow_save(&path); keep_ticket(ticket, stamp(&path)); }
         Ok(path)
     }).await?;
     grant(&app, [path.clone()]);
@@ -714,7 +772,7 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
 fn zip_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     let bytes = body_bytes(request)?;
     if !bytes.starts_with(b"PK\x03\x04") {
-        return Err("What would be written is not a project file, so nothing was saved.".into());
+        return Err("What would be written is not a complete file, so nothing was saved.".into());
     }
     Ok(bytes)
 }
@@ -771,6 +829,41 @@ mod save_tests {
         std::fs::remove_file(&stale).unwrap();
         // a folder that cannot be written keeps the original untouched
         assert!(write_atomic(&dir.join("missing").join("b.pdf"), b"%PDF-").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_tab_cannot_save_over_a_newer_save_of_its_file() {
+        /* R1 stale save: two readers of one path (two tabs, or a second Open of a file already open after another
+           program changed it) each refreshed the path's stamp, so the older tab's Save went through */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-stale-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("report.pdf");
+        std::fs::write(&a, b"%PDF original").unwrap();
+        keep_ticket(Some("tab-a".into()), stamp(&a));
+        allow_save(&a);
+        let tab_a = read_stamp("tab-a".into()).unwrap();
+        assert!(read_stamp("tab-a".into()).is_none(), "a ticket is handed out once");
+        keep_ticket(Some("tab-b".into()), stamp(&a));
+        allow_save(&a);
+        let tab_b = read_stamp("tab-b".into()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        /* tab B saves: its token matches the file */
+        let (t, was) = may_save(&a).unwrap();
+        assert!(!stale(&t, Some(&tab_b), was));
+        write_atomic(&t, b"%PDF original + tab B").unwrap();
+        allow_save(&t);
+        let tab_b = token(stamp(&t));
+        /* tab A saves its older edit: refused, B's work stays */
+        let (t, was) = may_save(&a).unwrap();
+        assert!(stale(&t, Some(&tab_a), was));
+        assert_eq!(std::fs::read(&a).unwrap(), b"%PDF original + tab B");
+        /* B saves again, fine; with no token the path stamp still guards another program's change */
+        assert!(!stale(&t, Some(&tab_b), was));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&a, b"%PDF changed elsewhere, longer").unwrap();
+        assert!(stale(&t, None, was));
+        assert!(stale(&t, Some(&tab_b), was));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

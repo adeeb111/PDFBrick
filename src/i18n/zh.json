@@ -1859,6 +1859,7 @@
   "No invisible or white text, hidden layers or off-page pictures.": "没有不可见或白色文字、隐藏图层或页面外的图片。",
   "No later changes were appended to the file.": "文件中没有追加后续更改。",
   "No lines contain “{word}”.": "没有包含“{word}”的行。",
+  "No matches in this file.": "此文件中没有匹配项。",
   "No matches in {n} open file.|No matches in {n} open files.": {
     "other": "在 {n} 个打开的文件中没有匹配项。"
   },
@@ -2223,6 +2224,7 @@
   "PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.": "PDFBrick 已像任何接收者一样重新读取了新文件。请保存文件以保留它。如需分享，还请运行“安全导出”以删除元数据和旧版本。",
   "PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.": "PDFBrick 在此处无权读取剪贴板。请按 Ctrl+V 粘贴。",
   "PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}（{build}）。免费开源，采用 Apache 2.0 许可证。报告问题时请注明版本号。",
+  "PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}，测试版（{build}），不是正式发布版。免费开源，采用 Apache 2.0 许可证。报告问题时请注明版本。",
   "PDFBrick's file reader stopped before it could read the file ({why}). Try again; if it keeps happening, restart PDFBrick": "PDFBrick 的文件读取器在读取文件前停止了（{why}）。请重试；如果问题持续，请重新启动 PDFBrick",
   "PDFBrick's file reader stopped before it could read the file. Try again; if it keeps happening, restart PDFBrick": "PDFBrick 的文件读取器在读取文件前停止了。请重试；如果问题持续，请重新启动 PDFBrick",
   "PDFs, Word, Excel and PowerPoint, and files from other programs: bank statements, mail, CAD drawings, notebooks. Each opens as something you can edit.": "PDF、Word、Excel 和 PowerPoint，以及其他程序的文件：银行对账单、邮件、CAD 图纸、笔记本。每个都会打开为可编辑的内容。",
@@ -4338,6 +4340,7 @@
   "{name} contacts": "{name} 联系人",
   "{name} could not be converted: {reason}": "无法转换 {name}：{reason}",
   "{name} could not be made into a PDF: {why}": "无法将 {name} 转为 PDF：{why}",
+  "{name} could not be opened: the PDF is damaged or cut short, and PDFBrick could not repair it. The file is unchanged.": "无法打开 {name}：PDF 已损坏或不完整，PDFBrick 无法修复。文件未被更改。",
   "{name} could not be opened: the file is empty.": "无法打开 {name}：文件是空的。",
   "{name} could not be opened: {reason}": "无法打开 {name}：{reason}",
   "{name} could not be opened: {reason}.": "无法打开 {name}：{reason}。",
@@ -4369,6 +4372,8 @@
   "{name} is cut short: only {shown} of {total} cases are in it.": "{name} 被截断：其中只有 {total} 个个案中的 {shown} 个。",
   "{name} is cut short: {why}.": "{name} 被截断：{why}。",
   "{name} is damaged. These parts cannot be read:\n\n{parts}\n\nOpen the rest of the project? Cancel leaves everything as it is now.": "{name} 已损坏。以下部分无法读取：\n\n{parts}\n\n打开项目的其余部分吗？“取消”将保持一切不变。",
+  "{name} is damaged: PDFBrick repaired what it could ({n} pages), and some content may be missing. The file itself is unchanged. Save asks where to keep the copy.": "{name} 已损坏：PDFBrick 尽可能修复了 {n} 页，部分内容可能缺失。文件本身未被更改。保存时会询问副本存放位置。",
+  "{name} is damaged: {n} of its {m} pages could be read, and some may be incomplete. A repaired copy is open; the file itself is unchanged. Save asks where to keep the copy.": "{name} 已损坏：其 {m} 页中有 {n} 页可以读取，部分页面可能不完整。已打开修复后的副本；文件本身未被更改。保存时会询问副本存放位置。",
   "{name} is larger than 512 MB, so it was not opened.": "{name} 大于 512 MB，因此未打开。",
   "{name} is larger than {mb} MB, more than PDFBrick can open.": "{name} 大于 {mb} MB，超出 PDFBrick 可打开的大小。",
   "{name} is locked against some changes by its author. PDFBrick opened a working copy; saving makes a new file and leaves the original as it is.": "{name} 已被其作者锁定，禁止某些更改。PDFBrick 打开了一个工作副本；保存时会生成新文件，原始文件保持不变。",

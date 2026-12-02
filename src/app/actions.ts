@@ -6,7 +6,7 @@ import { unlockForOpen, passwordOpened } from './unlock';
 import { PAGE_SHAPE_TOOLS } from './pageshape';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
-import type { Operation, AtomicWriter } from '../core/controller';
+import { OperationError, type Operation, type AtomicWriter } from '../core/controller';
 import { recovery, type RecoveryMeta } from '../core/recovery';
 import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
@@ -28,14 +28,16 @@ const PICTURE = /\.(png|jpe?g)$/i;
 
 /** `inProject`: the documents of a project being opened, which open as plain PDFs (one carrying a project of its own
  *  never replaces the project mid-open). */
-export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string }[], inProject = false) {
+export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string; stamp?: string }[], inProject = false) {
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
   let readingOpened = false;
   // only the files that opened go into Recent (in the order given), not one refused or broken
   const failed = new Set<object>();
   for (const given of list) {
-    const f = await trueName(given);
-    if (!f) { failed.add(given); continue; }
+    const found = await trueName(given);
+    if (!found) { failed.add(given); continue; }
+    let f = found;
+    let repairedCopy = false;
     // a file already open is shown, not opened a second time: two tabs on one file would each save over the other's work.
     // The file is known by its full real path, so C:\Docs\a.pdf and C:\Docs\sub\..\a.pdf (or a mapped drive and
     // its network path) are one file
@@ -77,6 +79,22 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         else if (brick && await ask(t('{name} carries a PDFBrick project ({project}).\n\nOK opens the whole project: every file, workbook and the story.\nCancel opens just this PDF.', { name: f.name, project: brick.name }))) { await pr.openProject(brick, { inPdf: f.name }); continue; }
       }
     }
+    // a damaged PDF is never shown as if it were whole: the best reading of it opens as a new unsaved copy, and what was
+    // found is said (R1, PB-R1-002). The file on disk is never written to
+    if (/\.pdf$/i.test(f.name)) {
+      const D = await import('../core/damage');
+      if (!(await D.readsCleanly(f.bytes))) {
+        const bytes = f.bytes;
+        const best = await D.bestReading(bytes, () => renderer.withDoc(bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise())).catch(() => null));
+        if (!best) { failed.add(given); toast(t('{name} could not be opened: the PDF is damaged or cut short, and PDFBrick could not repair it. The file is unchanged.', { name: f.name }), 'bad'); continue; }
+        const vars = { name: f.name, n: best.pages, m: best.declared ?? best.pages };
+        toast(best.declared && best.declared > best.pages
+          ? t('{name} is damaged: {n} of its {m} pages could be read, and some may be incomplete. A repaired copy is open; the file itself is unchanged. Save asks where to keep the copy.', vars)
+          : t('{name} is damaged: PDFBrick repaired what it could ({n} pages), and some content may be missing. The file itself is unchanged. Save asks where to keep the copy.', vars), 'bad');
+        f = { name: f.name.replace(/(\.pdf)?$/i, ' (repaired).pdf'), bytes: best.bytes };
+        repairedCopy = true;
+      }
+    }
     try {
       // a locked PDF (tax forms often are: anyone may open them, but printing or changing is limited by an owner
       // password) is opened as an unlocked working copy, as other readers open it; one that needs a password to open
@@ -84,9 +102,10 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       const unlocked = await unlockForOpen(f);
       if (unlocked === null) { failed.add(given); continue; }
       const id = await controller.open(f.name, unlocked ?? f.bytes);
+      if (repairedCopy) controller.get(id).savedRevisionId = null;
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
-      if (!unlocked && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); }
+      if (!unlocked && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
       // a file that needs a password to open is never copied in plain form to the crash copies
       if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
       drawings.load(id, await readDrawings(unlocked ?? f.bytes));
@@ -96,7 +115,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (/\.pdf$/i.test(given.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
     } catch (e) {
       failed.add(given);
-      toast(t('{name} could not be opened: {reason}', { name: f.name, reason: (e as Error).message }), 'bad');
+      // the reader's own words (a library's "Expected instance of …") are never shown: PB-R1-006
+      const reason = e instanceof OperationError ? (e as Error).message : (await import('../formats/open')).friendly(e);
+      toast(t('{name} could not be opened: {reason}', { name: f.name, reason }), 'bad');
     }
   }
   rememberRecent(list.filter(f => !failed.has(f)));
@@ -145,13 +166,13 @@ export function switchDoc(id: string) {
 
 /** force: no question (a copy the Terminal made for a moment, closed again). */
 export async function closeDoc(id: string, force = false) {
-  if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(t('{name} has unsaved changes. Close it anyway?', { name: controller.get(id).name }))) return;
+  if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(t('{name} has unsaved changes. Close it anyway?', { name: controller.get(id).name }), 'OK', { cancelFirst: true })) return;
   controller.close(id);
   // the app moves off the closed file at once: a refresh during the awaits below (status bar, suggestions, reading view)
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); fileKeys.delete(id); recoveredFrom.delete(id); locked.delete(id);
+  savedAt.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   await removeCopy(id);
@@ -164,6 +185,9 @@ export async function closeDoc(id: string, force = false) {
 
 /** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
 const savedAt = new Map<string, string>();
+/** Each document's file as it last read or wrote it (from the app): Save hands it back, so a file saved since by another
+ *  tab, or changed by another program, is never written over without asking. */
+const stamps = new Map<string, string>();
 /** The same documents by their file's key (keyOf), to find the tab a file is open in. */
 const fileKeys = new Map<string, string>();
 /** Restored crash copies: where the document was before the crash. Save then offers that folder (the file there may
@@ -194,6 +218,8 @@ function openAt(key?: string) {
 export const pathOf = (id: string) => savedAt.get(id);
 
 class SaveCancelled extends Error {}
+/** After a write: the tab now knows its file as written (an app without stamps keeps the path's own check). */
+function keepStamp(id: string, stamp: string | undefined) { if (stamp) stamps.set(id, stamp); else stamps.delete(id); }
 
 /** Browser preview writer: validates, then hands the file to the browser's download. */
 const downloadWriter: AtomicWriter = {
@@ -209,7 +235,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
       await check(copy);
       const path = as ? undefined : savedAt.get(docId);
       if (path) {
-        try { await saveToPath(path, copy); wrote.path = path; return; }
+        try { keepStamp(docId, await saveToPath(path, copy, false, stamps.get(docId))); wrote.path = path; return; }
         catch (e) {
           if (missingFile(e)) {
             // moved, renamed or deleted since it was opened: nothing is written there, the person picks a place
@@ -221,12 +247,13 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
               { k: 'select', id: 'how', label: t('What to do'), value: 'copy', options: [['copy', t('Save my version as a new file (recommended)')], ['over', t('Overwrite: the other changes are lost')]] },
             ], t('Save'), t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
             if (!v) throw new SaveCancelled();
-            if (v.how === 'over') { await saveToPath(path, copy, true); wrote.path = path; return; }
+            if (v.how === 'over') { keepStamp(docId, await saveToPath(path, copy, true)); wrote.path = path; return; }
           }
         }
       }
       const from = path ?? recoveredFrom.get(docId);
-      const chosen = await saveAsPath(name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined);
+      const got: { stamp?: string } = {};
+      const chosen = await saveAsPath(name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
       if (!chosen) throw new SaveCancelled();
       wrote.path = chosen;
       // the file is written; the tab may have been closed while the dialog was open
@@ -234,12 +261,12 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
       if (other && other !== docId) {
         // another tab was saved to that file: it no longer saves there, and its work is no longer on disk anywhere, so
         // it counts as unsaved (closing it asks, and it gets a crash copy)
-        savedAt.delete(other); fileKeys.delete(other);
+        savedAt.delete(other); fileKeys.delete(other); stamps.delete(other);
         controller.get(other).savedRevisionId = null;
         copySoon(other);
         refresh('chrome', 'status');
       }
-      if (controller.list().some(d => d.id === docId)) { savedAt.set(docId, chosen); fileKeys.set(docId, key); recoveredFrom.delete(docId); controller.get(docId).name = baseName(chosen); }
+      if (controller.list().some(d => d.id === docId)) { savedAt.set(docId, chosen); fileKeys.set(docId, key); keepStamp(docId, got.stamp); recoveredFrom.delete(docId); controller.get(docId).name = baseName(chosen); }
       rememberRecent([{ name: baseName(chosen), bytes: new Uint8Array(), path: chosen }]);
     },
   };

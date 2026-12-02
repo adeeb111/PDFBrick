@@ -182,12 +182,12 @@ export function mountShell(app: HTMLElement) {
   const q = $<HTMLInputElement>('#q', app)!;
   // the box also finds tools, open and recent files and lessons as you type (omni.ts); Enter with nothing picked
   // searches the text of the open files, as before
-  void import('../search/omni').then(m => m.attachOmni(q, () => { state.search.query = q.value; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }));
+  void import('../search/omni').then(m => m.attachOmni(q, () => { state.search.query = q.value; state.search.scope = null; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }));
   q.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (q.value === state.search.query && state.search.hits.length) stepHit(e.shiftKey ? -1 : 1);
-      else { state.search.query = q.value; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }
+      else { state.search.query = q.value; state.search.scope = null; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }
     }
     if (e.key === 'Escape') { state.search.open = false; state.search.hits = []; q.blur(); refresh('search', 'pages'); }
   });
@@ -253,7 +253,8 @@ export function mountShell(app: HTMLElement) {
     if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); void import('../search/folders').then(m => m.openFolderSearch()); }
     else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); const rq = document.documentElement.hasAttribute('data-reading') ? document.querySelector<HTMLInputElement>('.readbar .rsearch input') : null; (rq ?? q).focus(); (rq ?? q).select(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); void openFiles(); }
-    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(); }
+    // Ctrl+Shift+S is Save as, as everywhere on Windows: it once saved over the original (PB-R1-003)
+    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveActive(e.shiftKey); }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
     else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
@@ -287,7 +288,7 @@ export function mountShell(app: HTMLElement) {
         const list = unsaved(), names = [...list.map(d => d.name), ...elsewhere()]; if (!names.length) return;
         e.preventDefault();
         const q = names.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?');
-        if (!await ask(q, 'Close without saving')) return;
+        if (!await ask(q, 'Close without saving', { cancelFirst: true })) return;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
         await dropCopies(list.map(d => d.id));
         await w.destroy();

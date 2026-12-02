@@ -120,7 +120,7 @@ export async function review(deckWanted?: string) {
 
 function manage(body: HTMLElement, cs: Card[], del: (id: string) => Promise<void>) {
   body.innerHTML = `<ul class="slist">${cs.map(c => `<li><div><b>${esc(c.front)}</b><span>${esc(c.back.slice(0, 120))}</span></div><button class="linkbtn" data-del="${esc(c.id)}">${esc(t('Delete'))}</button></li>`).join('')}</ul>`;
-  body.onclick = async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-del]'); if (b && await ask(t('Delete this card?'))) { await del(b.dataset.del!); b.closest('li')?.remove(); } };
+  body.onclick = async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-del]'); if (b && await ask(t('Delete this card?'), 'OK', { cancelFirst: true })) { await del(b.dataset.del!); b.closest('li')?.remove(); } };
 }
 
 /** The deck as business-card-sized cards: fronts, then backs mirrored so they line up when printed two-sided. */

@@ -21,7 +21,8 @@ export type FormValues = Record<string, string | number | boolean>;
 let formTool = '';
 export function setFormTool(id: string) { formTool = id; }
 
-export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''): Promise<FormValues | null> {
+/** `cancelFirst`: a question whose OK loses work starts on Cancel, so Enter never loses it (PB-R1-009). */
+export function askForm(title: string, fields: Field[], ok = 'Apply', intro = '', opts: { cancelFirst?: boolean } = {}): Promise<FormValues | null> {
   if (onToolPage()) intro = forToolPage(intro);
   return new Promise(resolve => {
     const wrap = document.createElement('div');
@@ -53,7 +54,7 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
     // the focus goes into the form (its first field, or the main button of a question), and back to where it was after
     const opener = document.activeElement as HTMLElement | null;
-    ((form.querySelector('input, select, textarea') ?? form.querySelector('.primary')) as HTMLElement | null)?.focus();
+    ((form.querySelector('input, select, textarea') ?? form.querySelector(opts.cancelFirst ? '[data-x]' : '.primary')) as HTMLElement | null)?.focus();
     const done = (v: FormValues | null) => { wrap.remove(); if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus(); resolve(v); };
     form.addEventListener('submit', e => {
       e.preventDefault();
@@ -110,12 +111,12 @@ export function unattendedAnswers(u: typeof unattended) { unattended = u; }
 /** Who answers questions now (null: the person, in a window). */
 export function currentAnswers() { return unattended; }
 /** Yes or no in the app's own dialog. The first sentence is the title, the rest the text under it. */
-export async function ask(question: string, ok = 'OK'): Promise<boolean> {
+export async function ask(question: string, ok = 'OK', opts: { cancelFirst?: boolean } = {}): Promise<boolean> {
   if (unattended) { unattended.say(question); if (!unattended.yes) unattended.no(); return unattended.yes; }
   /* English shown in Arabic comes back isolated (i18n.ts): the marks go before it is cut in two, and askForm isolates
      the title and the text each on their own */
   const [title, rest] = firstSentence(t(question).replace(/[\u2066-\u2069]/g, ''));
-  return !!(await askForm(title, [], ok, rest));
+  return !!(await askForm(title, [], ok, rest, opts));
 }
 /** One line of text in the app's own dialog; null when cancelled. */
 export async function askText(label: string, value = ''): Promise<string | null> {

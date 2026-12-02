@@ -1,12 +1,21 @@
 // Save as: PDF, Word, PowerPoint or Excel from whatever is open. Documents and presentations
 // made in PDFBrick export natively (fully editable); other PDFs go through Rebuild.
 import { state, controller, renderer } from '../app/state';
-import { toast, download } from '../app/dom';
+import { toast } from '../app/dom';
+import { keepFile } from '../app/native';
 import { drawings } from '../draw/store';
 import { withoutArt } from '../draw/pdf';
 import { flowFrame, flowSize } from './flow';
 import { isEmpty } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
+
+/** Says where a file went: the path picked in the desktop app, or the downloads in a browser (`browser`). False when
+ *  the person cancelled the Save as. */
+function said(where: string | null, browser: string, extra: string[] = []): boolean {
+  if (!where) return false;
+  toast([where === 'download' ? browser : t('Saved to {path}.', { path: where }), ...extra].join(' '), extra.length ? 'bad' : undefined);
+  return true;
+}
 
 const base = () => controller.get(state.activeDoc!).name.replace(/\.[^.]+$/, '');
 
@@ -21,8 +30,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     if (!flow) return void runTool('pdf-to-word');
     const { htmlToDocx, picturesForWord } = await import('./docx-io');
     const [w, h] = flowSize(flow.flow);
-    download(`${base()}.docx`, htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    toast(t('Word file saved to your downloads.'));
+    said(await keepFile(`${base()}.docx`, htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
     return;
   }
   if (kind === 'ppt') {
@@ -48,11 +56,11 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     // copies, so the pictures PowerPoint cannot take (GIF, WebP and others) are made PNG without changing the slides
     const slides = Array.from({ length: n }, (_, i) => structuredClone(drawings.page(id, i)));
     const lost = await picturesToPng(slides, new Map());
-    download(`${base()}.pptx`, slidesToPptx(slides, { w: sz.width, h: sz.height }, base(), out), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    const where = await keepFile(`${base()}.pptx`, slidesToPptx(slides, { w: sz.width, h: sz.height }, base(), out), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
     // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
     const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
     const notes = [odd ? tn(odd, '{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide\'s size.', '{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide\'s size.') : '', lost ? tn(lost, '{n} picture could not be read and was left out.', '{n} pictures could not be read and were left out.') : ''].filter(Boolean);
-    toast([t('PowerPoint file saved to your downloads.'), ...notes].join(' '), notes.length ? 'bad' : undefined);
+    said(where, t('PowerPoint file saved to your downloads.'), notes);
     return;
   }
   if (flow) {
@@ -61,8 +69,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     const { buildXlsx, tableRows } = await import('../rebuild/xlsx');
     const sheets = [...d.querySelectorAll('table')].map((tb, i) => ({ name: `Table ${i + 1}`, rows: tableRows(tb) }));
     if (!sheets.length) { toast(t('This document has no tables to put in Excel.')); return; }
-    download(`${base()}.xlsx`, buildXlsx(sheets, base()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    toast(tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.'));
+    said(await keepFile(`${base()}.xlsx`, buildXlsx(sheets, base()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.'));
     return;
   }
   void runTool('pdf-to-excel');

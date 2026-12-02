@@ -2,19 +2,27 @@
 
 ## Get a tester build (no admin rights needed)
 
-Every push to `main` or to the branch being worked on (`dev-0.6.0`) builds PDFBrick for Windows.
+Every push to `main` or to a `dev-<version>` branch (the one being worked on, for example `dev-0.8.1`) builds PDFBrick
+for Windows. There are two places to get it:
 
-1. On GitHub, open **Actions → Windows build**, pick the newest run on that branch, and under **Artifacts** download
-   `pdfbrick-windows`. The `benchmarks` artifact next to it has that build's speed and memory numbers.
-2. Inside, pick either:
-   - `PDFBrick_<version>_x64-setup.exe`: installs for your user only.
-   - `pdfbrick-portable-win-x64.zip`: unzip and run `pdfbrick.exe`.
-3. Windows 10 and 11 already have WebView2. If it is missing, the installer adds it for your user.
+| | Tester build (any push) | Release (a published version) |
+| --- | --- | --- |
+| Where | GitHub **Actions → Windows build**, newest run on the branch, **Artifacts** | GitHub **Releases**, the version's page |
+| Download | `pdfbrick-windows` (a ZIP; signing in to GitHub is needed) | The files themselves |
+| Inside | `PDFBrick-Setup.exe`, `PDFBrick-Setup.exe.sha256` and the release notes | `PDFBrick-Setup.exe` and `PDFBrick-Setup.exe.sha256` |
 
-Released versions are on the Releases page instead. To try it in a browser: `npm ci`, `npm run dev`, then open
-http://localhost:1420. In a browser, installed fonts, Office to PDF and the phone link are not available.
+1. Download `PDFBrick-Setup.exe` (unzip `pdfbrick-windows` first for a tester build).
+2. Check it: in PowerShell, `Get-FileHash PDFBrick-Setup.exe` must show the same SHA-256 as the first word of
+   `PDFBrick-Setup.exe.sha256`.
+3. Double-click it. It installs for your user only. The installer is not signed yet, so Windows may say the publisher
+   is unknown: choose **More info**, then **Run anyway**.
+4. Windows 10 and 11 already have WebView2. If it is missing, the installer adds it for your user.
 
-## What to try in 0.6.0
+There is no portable ZIP. The `benchmarks` artifact next to `pdfbrick-windows` has that build's speed and memory
+numbers. To try it in a browser: `npm ci`, `npm run dev`, then open http://localhost:1420. In a browser, installed
+fonts, Office to PDF and the phone link are not available.
+
+## Areas to try
 
 | Area | Try this |
 | --- | --- |
@@ -26,7 +34,7 @@ http://localhost:1420. In a browser, installed fonts, Office to PDF and the phon
 | Paper to Data | Photograph a receipt in euros or taka: amounts show € or ৳. A receipt whose items do not add up is marked. |
 | 5G core captures | Open a capture with PFCP (UDP 8805) and SBI (HTTP/2 on 7777, 8000 or 8080): session establishment with SEIDs, rules and causes; SBI requests with their service, the reply status and the key JSON fields. |
 | Projects | Save a project with several documents (the window stays usable while it packs), reopen it. Open a damaged `.brick`: it lists what cannot be read and Cancel changes nothing. |
-| Everything else | New documents, sheets and slides; Edit, Draw, Tools (43), Inspect, Present, the phone link, recovery after closing PDFBrick by force. |
+| Everything else | New documents, sheets and slides; Edit, Draw, Tools, Inspect, Present, the phone link, recovery after closing PDFBrick by force. |
 
 ## Automatic checks
 
