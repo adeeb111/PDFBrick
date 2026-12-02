@@ -341,9 +341,12 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
         if (ln === 'AlternateContent') { const alt = [...el.children].find(c => c.localName === 'Choice') ?? [...el.children].find(c => c.localName === 'Fallback'); if (alt) walk(alt, tx, k); continue; }
         // the shape's own place and size (never an extension inside its name, which has an a:ext of its own)
         const ph = ln === 'sp' ? phOf(el) : null;
-        const own = xfrmOf(el), inherited = !own && ph ? xfrmOf(phIn(layout, ph, true) ?? phIn(master, ph, false) ?? el) : null, xf = own ?? inherited;
+        // (a layout placeholder often has no place of its own either: then the master's; failing both, a usual box:
+        // a title across the top, anything else below it, never a zero-width box that stacks one letter per line)
+        const own = xfrmOf(el), inherited = !own && ph ? [phIn(layout, ph, true), phIn(master, ph, false)].map(e => e && xfrmOf(e)).find(e => e) ?? null : null, xf = own ?? inherited;
+        const box = !xf && ph ? (kind(ph.type) === 'title' ? [0.07, 0.05, 0.86, 0.16] : [0.07, 0.25, 0.86, 0.65]).map((v, i) => v * (i % 2 ? size.h : size.w)) : null;
         const off = xf ? [...xf.children].find(c => c.localName === 'off') ?? null : null, ext = xf ? [...xf.children].find(c => c.localName === 'ext') ?? null : null;
-        const X = Number(off?.getAttribute('x') ?? 0) / 12700, Y = Number(off?.getAttribute('y') ?? 0) / 12700, W = Number(ext?.getAttribute('cx') ?? 0) / 12700 * k[0], H = Number(ext?.getAttribute('cy') ?? 0) / 12700 * k[1];
+        const X = box ? box[0] : Number(off?.getAttribute('x') ?? 0) / 12700, Y = box ? box[1] : Number(off?.getAttribute('y') ?? 0) / 12700, W = (box ? box[2] : Number(ext?.getAttribute('cx') ?? 0) / 12700) * k[0], H = (box ? box[3] : Number(ext?.getAttribute('cy') ?? 0) / 12700) * k[1];
         const [px, py] = tx(X, Y);
         if (ln === 'grpSp') {
           const g = [...el.children].find(c => c.localName === 'grpSpPr');
