@@ -412,6 +412,7 @@ async function run(p: Pane, line: string) {
     p.el.querySelector('.term-ps')!.textContent = promptLine(p.sh);
     p.input.focus();
   }
+  if (p.sh.exited) { p.sh.exited = false; toggleTerminal(false); (document.querySelector('[data-act="terminal"]') as HTMLElement | null)?.focus(); }
 }
 
 async function complete(p: Pane) {

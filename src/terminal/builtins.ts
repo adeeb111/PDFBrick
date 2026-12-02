@@ -275,7 +275,7 @@ builtin('rm', 'rm [-r] [-f] file…', 'Deletes files in ~ (open documents are ne
     const there = (await sh.fs.isDir(p)) || (await sh.fs.read(p)) !== null;
     // -f: a file that is not there is not an error (one that cannot be deleted still is)
     if (!there && f.has('f')) continue;
-    io.err(`${x}: ${!there ? 'no such file' : !p.startsWith('/home') ? 'read-only here: rm deletes only in ~. Pages are removed with  delete 3-5' : 'a folder: use rm -r'}\n`);
+    io.err(`${x}: ${!there ? 'no such file' : !p.startsWith('/home') ? 'read-only here: rm deletes only in ~. pages are removed with the delete command (delete 3-5)' : 'a folder: use rm -r'}\n`);
     r = 1;
   }
   return r;
