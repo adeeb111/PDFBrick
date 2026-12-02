@@ -3,7 +3,7 @@
 
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees } from 'pdf-lib';
 import type { Operation } from './controller';
-import { OperationError } from './controller';
+import { OperationError, stopIfAborted } from './controller';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
 import { t, tn } from '../i18n/i18n';
 
@@ -13,8 +13,11 @@ const pages = (list: number[]) => {
   return xs;
 };
 
-async function load(bytes: Uint8Array) {
-  return PDFDocument.load(bytes, { updateMetadata: false });
+/** Reads the PDF; a change whose time ran out while it was read stops here. */
+async function load(bytes: Uint8Array, signal?: AbortSignal) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  stopIfAborted(signal);
+  return doc;
 }
 
 function checkIndexes(doc: PDFDocument, idx: number[]) {
@@ -27,8 +30,8 @@ export function rotate(indexes: number[], by: 90 | 180 | 270): Operation {
   return {
     kind: 'rotate',
     label: pages(indexes).length === 1 ? t('Rotated page {n}', { n: pages(indexes)[0] + 1 }) : t('Rotated {n} pages', { n: pages(indexes).length }),
-    async run(bytes) {
-      const doc = await load(bytes);
+    async run(bytes, signal) {
+      const doc = await load(bytes, signal);
       checkIndexes(doc, indexes);
       // a page listed twice is still turned once, as the label says
       for (const i of [...new Set(indexes)]) {
@@ -44,8 +47,8 @@ export function deletePages(indexes: number[]): Operation {
   return {
     kind: 'delete-pages',
     label: pages(indexes).length === 1 ? t('Deleted page {n}', { n: pages(indexes)[0] + 1 }) : t('Deleted {n} pages', { n: pages(indexes).length }),
-    async run(bytes) {
-      const doc = await load(bytes);
+    async run(bytes, signal) {
+      const doc = await load(bytes, signal);
       checkIndexes(doc, indexes);
       if (new Set(indexes).size >= doc.getPageCount()) throw new OperationError(t('A PDF needs at least one page; keep one or close the file instead.'));
       dropFieldsOn(doc, new Set(indexes));
@@ -89,8 +92,8 @@ export function reorder(order: number[], label = t('Reordered pages')): Operatio
   return {
     kind: 'reorder',
     label,
-    async run(bytes) {
-      const doc = await load(bytes);
+    async run(bytes, signal) {
+      const doc = await load(bytes, signal);
       const n = doc.getPageCount();
       if (order.length !== n || new Set(order).size !== n) throw new OperationError(t('The new page order must use every page once.'));
       checkIndexes(doc, order);
@@ -158,15 +161,17 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
   return {
     kind: 'merge',
     label: tn(others.length, 'Merged {n} file', 'Merged {n} files'),
-    async run(bytes) {
+    async run(bytes, signal) {
       if (!others.length) throw new OperationError(t('Pick at least one file to merge.'));
-      const out = await load(bytes);
+      const out = await load(bytes, signal);
       for (const o of others) {
         const src = await readToMerge(o);
+        stopIfAborted(signal);
         const at = out.getPageCount(), copied = await out.copyPages(src, src.getPageIndices());
         copied.forEach(p => out.addPage(p));
         // the added file's bookmarks, form fields and page labels come too
         carryAlong(src, out, src.getPageIndices(), copied, at);
+        stopIfAborted(signal);
       }
       return out.save();
     },

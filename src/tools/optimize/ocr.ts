@@ -4,6 +4,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
+import { stopIfAborted } from '../../core/controller';
 import type { Renderer } from '../../engine/pdfium';
 import { t, tn, currentLang } from '../../i18n/i18n';
 
@@ -30,17 +31,18 @@ export async function run(ctx: ToolContext) {
   if (!n) { ctx.toast(t('No text was found on those pages.')); return; }
   // pages are counted where words were found; the rest are said apart
   const withWords = [...found.values()].filter(w => w.length).length, none = found.size - withWords;
-  await ctx.controller.apply(id, { kind: 'ocr', label: tn(withWords, 'OCR on {n} page', 'OCR on {n} pages'), run: bytes => addTextLayer(bytes, found) });
+  await ctx.controller.apply(id, { kind: 'ocr', label: tn(withWords, 'OCR on {n} page', 'OCR on {n} pages'), run: (bytes, signal) => addTextLayer(bytes, found, signal) });
   const { showResult } = await import('../../ui/result');
   showResult(tn(n, '{count} word found', '{count} words found', { count: n.toLocaleString(currentLang()) }), [{ label: t('With text'), value: withWords, text: tn(withWords, '{n} page', '{n} pages') }, ...(none ? [{ label: t('No text'), value: none, text: tn(none, '{n} page', '{n} pages'), tone: 'ghost' as const }] : [])], t('You can now search and copy them.'));
 }
 
 type Words = Map<number, { s: string; x: number; y: number; w: number; h: number; c?: number }[]>;
 
-export async function addTextLayer(bytes: Uint8Array, found: Words) {
+export async function addTextLayer(bytes: Uint8Array, found: Words, signal?: AbortSignal) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const st = new Stamper(doc);
-  for (const [i, words] of found) await st.invisible(doc.getPage(i), words);
+  for (const [i, words] of found) { stopIfAborted(signal); await st.invisible(doc.getPage(i), words); }
+  stopIfAborted(signal);
   await st.finish();
   return doc.save();
 }

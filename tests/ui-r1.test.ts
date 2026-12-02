@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ask } from '../src/app/form';
+import { saveShortcut } from '../src/app/save-keys';
 
 const css = readFileSync('src/ui/workspaces.css', 'utf8');
 
@@ -27,10 +28,32 @@ describe('R1 UI', () => {
     expect(css).toMatch(/\.fs-row \.chk \{[^}]*white-space: nowrap/);
   });
 
-  it('Ctrl+Shift+S saves as', () => {
+  it('Ctrl+Shift+S saves as (behaviour of the key decision)', () => {
+    const k = (key: string, o: { ctrl?: boolean; meta?: boolean; shift?: boolean } = {}) => ({ key, ctrlKey: !!o.ctrl, metaKey: !!o.meta, shiftKey: !!o.shift });
+    const web = { desktop: false, menuShown: true }, webNoMenu = { desktop: false, menuShown: false }, desk = { desktop: true, menuShown: true };
+    /* Ctrl/Cmd+S saves, wherever it is pressed */
+    for (const ctx of [web, webNoMenu, desk]) {
+      expect(saveShortcut(k('s', { ctrl: true }), ctx)).toBe('save');
+      expect(saveShortcut(k('s', { meta: true }), ctx)).toBe('save');
+    }
+    /* desktop: Save as asks where, even when a Save as menu is on screen (PB-R1-003) */
+    expect(saveShortcut(k('S', { ctrl: true, shift: true }), desk)).toBe('saveas-dialog');
+    expect(saveShortcut(k('s', { meta: true, shift: true }), { desktop: true, menuShown: false })).toBe('saveas-dialog');
+    /* browser: Save as opens the Save as menu (round 1, WEBSPACES-6); with none on screen it is still Save as, never a
+       plain save over the original */
+    expect(saveShortcut(k('S', { ctrl: true, shift: true }), web)).toBe('saveas-menu');
+    expect(saveShortcut(k('s', { meta: true, shift: true }), web)).toBe('saveas-menu');
+    expect(saveShortcut(k('S', { ctrl: true, shift: true }), webNoMenu)).toBe('saveas-dialog');
+    /* not a save key: S without Ctrl/Cmd, or another letter */
+    expect(saveShortcut(k('s'), web)).toBeNull();
+    expect(saveShortcut(k('S', { shift: true }), web)).toBeNull();
+    expect(saveShortcut(k('p', { ctrl: true }), web)).toBeNull();
+    expect(saveShortcut(k('a', { ctrl: true, shift: true }), desk)).toBeNull();
+  });
+
+  it('the shell acts on that decision', () => {
     const shell = readFileSync('src/app/shell.ts', 'utf8');
-    /* desktop: Save as asks where; browser: Save as opens the Save as menu (round 1, WEBSPACES-6) */
-    expect(shell).toContain("else void saveActive(e.shiftKey); }");
-    expect(shell).toContain("e.shiftKey && !('__TAURI_INTERNALS__' in window) ? [...document.querySelectorAll<HTMLElement>('[data-act=\"saveas\"], [data-pop=\"saveas\"]')]");
+    expect(shell).toContain("const act = saveShortcut(e, { desktop, menuShown: !!menu?.offsetParent });");
+    expect(shell).toContain("if (act === 'saveas-menu') menu!.click(); else void saveActive(act === 'saveas-dialog');");
   });
 });

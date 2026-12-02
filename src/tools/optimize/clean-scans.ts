@@ -3,6 +3,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { collectGarbage } from '../../core/gc';
+import { stopIfAborted } from '../../core/controller';
 import { t, tn } from '../../i18n/i18n';
 
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
@@ -60,9 +61,10 @@ export async function run(ctx: ToolContext) {
   });
   await ctx.controller.apply(id, {
     kind: 'clean-scans', label: tn(out.size, 'Cleaned {n} page', 'Cleaned {n} pages'),
-    async run(bytes) {
+    async run(bytes, signal) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       for (const [i, data] of out) {
+        stopIfAborted(signal);
         // the picture is of the page as shown (its crop box), so the new page takes that size, not the media box's
         const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
         const [W, H] = rot ? [height, width] : [width, height];
