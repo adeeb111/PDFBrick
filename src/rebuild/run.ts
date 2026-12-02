@@ -53,6 +53,11 @@ export async function tablesToExcel(ctx: ToolContext) {
   ], 'Save');
   if (!v) return;
   const d = await extract(ctx.renderer, ctx.controller.current(id).bytes, { pictures: false, pageImages: false });
+  // a scan has no text at all: an empty workbook would help no one
+  if (!d.pages.some(p => p.blocks.some(b => (b.kind === 'para' && (b as { spans: { text: string }[] }).spans.some(s => s.text.trim())) || b.kind === 'table'))) {
+    ctx.toast('No text was found in this PDF (it may be a scan), so no file was saved. Run Make searchable (OCR) first.', 'bad');
+    return;
+  }
   const tables = d.pages.flatMap((p, pi) => p.blocks.filter(b => b.kind === 'table').map((t, ti) => ({ name: `Page ${pi + 1}${ti ? ` (${ti + 1})` : ''}`, rows: (t as { rows: string[][] }).rows })));
   let sheets = v.layout === 'one' ? [{ name: 'Tables', rows: tables.flatMap(t => [[t.name], ...t.rows, []]) }] : tables;
   if (v.layout === 'text' || !tables.length) {

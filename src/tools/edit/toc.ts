@@ -4,7 +4,7 @@ import { requireDoc } from '../organize/_shared';
 /** A contents page from the headings (text clearly larger than the body), each linked to its page. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
-  const { findHeadings, addToc } = await import('../../core/pages-tools');
+  const { findHeadings, addToc, tocPages } = await import('../../core/pages-tools');
   const { pages, body } = await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
     const pages: { size: number; text: string; y: number }[][] = [], sizes: number[] = [];
     for (const pg of doc.pages) {
@@ -20,7 +20,9 @@ export async function run(ctx: ToolContext) {
     const f = new Map<number, number>(); sizes.forEach(s => f.set(s, (f.get(s) ?? 0) + 1));
     return { pages, body: [...f].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11 };
   });
-  const found = findHeadings(pages, body);
+  // the contents pages added before are replaced, so their lines are not headings
+  const old = new Set(await tocPages(rev.bytes));
+  const found = findHeadings(pages, body).filter(e => !old.has(e.page));
   if (!found.length) { ctx.toast('No headings found (lines in larger text than the rest). A scan needs Make searchable (OCR) first.', 'bad'); return; }
   const v = await ctx.form('Table of contents', [
     { k: 'text', id: 'title', label: 'Title', value: 'Contents' },

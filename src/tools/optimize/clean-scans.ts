@@ -2,6 +2,9 @@ import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
+import { collectGarbage } from '../../core/gc';
+
+const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
 /** Straightens slightly crooked scans, whitens the paper and deepens the ink. Pages become clean pictures. */
 export async function run(ctx: ToolContext) {
@@ -55,10 +58,14 @@ export async function run(ctx: ToolContext) {
         page.drawImage(img, { x: 0, y: 0, width: W, height: H });
         doc.removePage(i + 1);
       }
+      // the replaced pages' pictures and text must not stay in the file unseen (they doubled its size)
+      collectGarbage(doc);
       return doc.save();
     },
   });
-  ctx.toast(`Cleaned ${out.size} page${out.size === 1 ? '' : 's'}. Undo brings the originals back.`);
+  // clean pictures at the chosen resolution can take more room than the scan did: said, with what to do about it
+  const before = rev.bytes.length, after = ctx.controller.current(id).bytes.length;
+  ctx.toast(`Cleaned ${out.size} page${out.size === 1 ? '' : 's'}. Undo brings the originals back.${after > before * 1.05 ? ` The file grew from ${kb(before)} to ${kb(after)}: Compress PDF, black and white or a lower resolution makes it smaller.` : ''}`);
 }
 
 /** Divides by a blurred copy of the page (the paper's own shading), then stretches the contrast. */
