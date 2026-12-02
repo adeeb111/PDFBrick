@@ -24,11 +24,12 @@ const PICTURE = /\.(png|jpe?g)$/i;
  *  never replaces the project mid-open). */
 export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string }[], inProject = false) {
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
-  rememberRecent(list);
   let readingOpened = false;
+  // only the files that opened go into Recent (in the order given), not one refused or broken
+  const failed = new Set<object>();
   for (const given of list) {
     const f = await trueName(given);
-    if (!f) continue;
+    if (!f) { failed.add(given); continue; }
     // a file already open is shown, not opened a second time: two tabs on one file would each save over the other's work.
     // The file is known by its full real path, so C:\Docs\a.pdf and C:\Docs\sub\..\a.pdf (or a mapped drive and
     // its network path) are one file
@@ -48,12 +49,12 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         rep.left.push(...visioNotes);
         if (visioNotes.length) toast(`${f.name}: not everything came in (${visioNotes.join('; ')}).`, 'bad');
         P.keepPassport(rep);
-      } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
+      } catch (e) { failed.add(given); toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
       continue;
     }
     const { SPECIAL, openSpecial } = await import('../formats/open');
     if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
-    if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad')); continue; }
+    if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => { failed.add(given); toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }); continue; }
     if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
     if (PICTURE.test(f.name)) { await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: await picturesToPdf([f]) }]); markUnsaved(); continue; }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project
@@ -70,7 +71,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       // password) is opened as an unlocked working copy, as other readers open it; one that needs a password to open
       // asks for it. The copy never overwrites the locked original: Save asks where to save it.
       const unlocked = await unlockForOpen(f);
-      if (unlocked === null) continue;
+      if (unlocked === null) { failed.add(given); continue; }
       const id = await controller.open(f.name, unlocked ?? f.bytes);
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
@@ -83,9 +84,11 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
       if (/\.pdf$/i.test(given.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
     } catch (e) {
+      failed.add(given);
       toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad');
     }
   }
+  rememberRecent(list.filter(f => !failed.has(f)));
   if (list.length && list.every(f => { const r = routeOf(f.name); return r === 'special' || r === 'capture' || r === 'visio'; })) return;
   if (list.length) { state.workspace = readingOpened || state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
 }
@@ -519,8 +522,9 @@ async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Prom
 export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: string[]) {
   const files = await readPaths(paths);
   if (!files.length) return;
-  rememberRecent(files);
+  // Open puts into Recent the files that opened; Combine and Convert remember their sources
   if (mode === 'open') { await openFiles(files); return; }
+  rememberRecent(files);
   if (mode === 'combine') {
     const { PDFDocument } = await import('pdf-lib');
     const out = await PDFDocument.create();
@@ -537,14 +541,17 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: 
     return;
   }
   // convert: each file becomes its own PDF tab, ready to save
+  let converted = 0;
   for (const f of files) {
-    const pdfName = f.name.replace(/\.[^.]+$/, '.pdf');
+    const pdfName = f.name.replace(/\.[^.]+$/, '.pdf'), before = controller.list().length;
     try {
       if (/\.(docx|pptx)$/i.test(f.name)) { const { openOffice } = await import('../office/newfile'); await openOffice(f); }
       else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); await openFiles([{ name: pdfName, bytes: await spreadsheetToPdf(f) }]); markUnsaved(); }
       else if (PICTURE.test(f.name)) { await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }]); markUnsaved(); }
       else await openFiles([f]);
+      if (controller.list().length > before) converted++;
     } catch (e) { toast(`${f.name} could not be converted: ${(e as Error).message}`, 'bad'); }
   }
-  toast(`Converted ${files.length} file${files.length === 1 ? '' : 's'}. Each opened as a PDF; save with Ctrl+S.`);
+  /* the files that opened, not the ones that failed (each of those has its own message) */
+  if (converted) toast(`Converted ${converted} file${converted === 1 ? '' : 's'}. Each opened as a PDF; save with Ctrl+S.`);
 }
