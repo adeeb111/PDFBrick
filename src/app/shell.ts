@@ -1,6 +1,7 @@
 import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, type Workspace } from './state';
 import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
+import { saveShortcut } from './save-keys';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
 import { mountHome, unmountHome, updateHome } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
@@ -258,7 +259,14 @@ export function mountShell(app: HTMLElement) {
     // Ctrl+Shift+S is Save as, as everywhere on Windows: it once saved over the original (PB-R1-003)
     /* in the browser a save is a download, so Save as is its menu (PDF, Word, PowerPoint, Excel), as the button gives
        (round 1, WEBSPACES-6) */
-    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); const menu = e.shiftKey && !('__TAURI_INTERNALS__' in window) ? [...document.querySelectorAll<HTMLElement>('[data-act="saveas"], [data-pop="saveas"]')].find(b => b.offsetParent) ?? null : null; /* Write's ribbon has its own Save as menu (WEBSPACES-4) */ if (menu?.offsetParent) menu.click(); else void saveActive(e.shiftKey); }
+    else if (saveShortcut(e, { desktop: true, menuShown: false })) {
+      e.preventDefault();
+      /* Write's ribbon has its own Save as menu (WEBSPACES-4) */
+      const desktop = '__TAURI_INTERNALS__' in window;
+      const menu = e.shiftKey && !desktop ? [...document.querySelectorAll<HTMLElement>('[data-act="saveas"], [data-pop="saveas"]')].find(b => b.offsetParent) ?? null : null;
+      const act = saveShortcut(e, { desktop, menuShown: !!menu?.offsetParent });
+      if (act === 'saveas-menu') menu!.click(); else void saveActive(act === 'saveas-dialog');
+    }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
     else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }

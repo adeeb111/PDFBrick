@@ -11,8 +11,9 @@ export interface Operation {
   kind: string;
   /** Human label shown in history, e.g. "Rotated pages 2–3". */
   label: string;
-  /** Pure transform: old bytes in, new bytes out. Must not mutate its input. */
-  run(bytes: Uint8Array): Promise<Uint8Array>;
+  /** Pure transform: old bytes in, new bytes out. Must not mutate its input. `signal` is aborted when the change
+   *  runs past its time limit: a long change checks it (stopIfAborted) between pages or pictures and stops. */
+  run(bytes: Uint8Array, signal?: AbortSignal): Promise<Uint8Array>;
 }
 
 export interface Revision {
@@ -98,9 +99,26 @@ function sameBytes(a: Uint8Array, b: Uint8Array) {
   return true;
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+/** Thrown inside an operation whose time ran out; the person sees the time-limit message, not this. */
+export class Abandoned extends OperationError {}
+
+/** Called by a long operation between steps: stops it once its time limit has passed. */
+export function stopIfAborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw new Abandoned('abandoned');
+}
+
+/** Runs `run` with a time limit. When the time runs out the promise rejects at once and `signal` is aborted, so
+ *  the work itself stops at its next check instead of computing on unseen. `onSettled` is told when the work has
+ *  really ended (at once, or later for abandoned work). */
+function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, what: string, onSettled?: (p: Promise<unknown>) => void): Promise<T> {
+  const ac = new AbortController();
+  const p = run(ac.signal);
+  onSettled?.(p);
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new OperationError(t('{what} took longer than {n} s and was abandoned; the file is unchanged.', { what, n: Math.round(ms / 1000) }))), ms);
+    const timer = setTimeout(() => {
+      ac.abort();
+      reject(new OperationError(t('{what} took longer than {n} s and was abandoned; the file is unchanged.', { what, n: Math.round(ms / 1000) })));
+    }, ms);
     p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
   });
 }
@@ -109,6 +127,8 @@ export class DocumentController {
   private docs = new Map<string, OpenDocument>();
   private listeners = new Set<(e: ControllerEvent) => void>();
   private busy = new Set<string>();
+  /** Operations still running, abandoned ones included (they stop at their next check). */
+  private running = new Set<Promise<unknown>>();
   private nextRev = 1;
   private nextDoc = 1;
 
@@ -180,7 +200,12 @@ export class DocumentController {
       // the change and the check of its result share one time limit. One that runs past it is abandoned: the document
       // is free again at once (undo, redo and other changes work), and whatever the runaway change ends with later is
       // thrown away, since it works on its own copy of the bytes
-      const { out, pageCount } = await withTimeout(op.run(base.bytes.slice()).then(async out => ({ out, pageCount: await validatePdf(out) })), this.limits.operationTimeoutMs, op.label);
+      // the abandoned change is also told to stop (its signal is aborted), so it does not compute on unseen
+      const { out, pageCount } = await withTimeout(async signal => {
+        const out = await op.run(base.bytes.slice(), signal);
+        stopIfAborted(signal);
+        return { out, pageCount: await validatePdf(out) };
+      }, this.limits.operationTimeoutMs, op.label, p => this.track(p));
       // The document may have been closed while the operation ran.
       if (!this.docs.has(docId)) throw new OperationError(t('The document was closed before the change finished.'));
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the
@@ -204,6 +229,14 @@ export class DocumentController {
       this.busy.delete(docId);
     }
   }
+
+  private track(p: Promise<unknown>) {
+    const q = p.then(() => undefined, () => undefined).finally(() => this.running.delete(q));
+    this.running.add(q);
+  }
+
+  /** Resolves when every operation has really ended, abandoned ones included (used by tests). */
+  async settled() { while (this.running.size) await Promise.all([...this.running]); }
 
   /** True while a change is running on the document: undo, redo and restore wait for it. */
   isBusy(docId: string) { return this.busy.has(docId); }

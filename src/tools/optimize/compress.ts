@@ -2,6 +2,7 @@ import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFRef, decode
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { collectGarbage } from '../../core/gc';
+import { stopIfAborted } from '../../core/controller';
 import { t, tn, locale } from '../../i18n/i18n';
 
 /* each label is read when shown, so it is in the chosen language */
@@ -14,12 +15,15 @@ const LEVELS: Record<string, { max: number; q: number; label: string }> = {
 const kb = (n: number) => { const mb = n > 1048576; return new Intl.NumberFormat(locale(), { style: 'unit', unit: mb ? 'megabyte' : 'kilobyte', unitDisplay: 'short', maximumFractionDigits: mb ? 1 : 0 }).format(mb ? n / 1048576 : n / 1024); };
 
 /** Re-encodes large pictures as JPEG at a sensible size, removes unused objects, and packs the rest. */
-export async function compress(bytes: Uint8Array, level: string, onImage?: (n: number) => void): Promise<{ out: Uint8Array; images: number }> {
+export async function compress(bytes: Uint8Array, level: string, onImage?: (n: number) => void, signal?: AbortSignal): Promise<{ out: Uint8Array; images: number }> {
   const L = LEVELS[level] ?? LEVELS.medium;
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const ctx = doc.context;
   let images = 0;
+  stopIfAborted(signal);
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    /* each picture is awaited, so a change past its time limit stops here, between pictures */
+    stopIfAborted(signal);
     if (!(obj instanceof PDFRawStream)) continue;
     const d = obj.dict;
     if (d.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
@@ -56,6 +60,7 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     ctx.assign(ref as PDFRef, PDFRawStream.of(nd, jpg));
     images++; onImage?.(images);
   }
+  stopIfAborted(signal);
   collectGarbage(doc);
   return { out: await doc.save({ useObjectStreams: true }), images };
 }
@@ -78,7 +83,7 @@ export async function run(ctx: ToolContext) {
   const v = await ctx.form('Compress PDF', [{ k: 'select', id: 'level', label: 'How much', value: 'medium', options: Object.entries(LEVELS).map(([k, l]) => [k, l.label]) }], 'Compress');
   if (!v) return;
   let images = 0;
-  await ctx.controller.apply(id, { kind: 'compress', label: t('Compressed'), async run(bytes) { const r = await compress(bytes, String(v.level)); images = r.images; return r.out.length < bytes.length ? r.out : bytes; } });
+  await ctx.controller.apply(id, { kind: 'compress', label: t('Compressed'), async run(bytes, signal) { const r = await compress(bytes, String(v.level), undefined, signal); images = r.images; return r.out.length < bytes.length ? r.out : bytes; } });
   const after = ctx.controller.current(id).bytes.length;
   if (after >= before) { ctx.toast(t('This file is already compact; nothing more could be saved.')); return; }
   const { showResult } = await import('../../ui/result');
