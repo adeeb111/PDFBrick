@@ -10,7 +10,7 @@ import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { isTauri } from './native';
-import { chosenPages, layoutSheets, paperUse, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
+import { chosenPages, layoutSheets, paperUse, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
 import type { Finding } from '../print/doctor';
@@ -22,7 +22,9 @@ const MM = 72 / 25.4;
 const mm = (pt: number) => Math.round((pt / MM) * 10) / 10;
 
 function remembered(): Partial<PrintOpts> { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } }
-function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
+// Copies, labels already used, and the header, footer and watermark text belong to one job: kept, they would print
+// five copies of the next file, or another file's name at its top. Saved settings (presets) keep them.
+function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, copies: _c, labelSkip: _l, header: _h, footer: _f, watermark: _m, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
 
 let busy = false;
 
@@ -73,6 +75,30 @@ export async function printBytes(name: string, bytes: Uint8Array, start?: Partia
 
 interface Job { id: string; name: string; bytes: Uint8Array; sizes: { w: number; h: number }[]; colored: boolean; current: number }
 
+type Opened = Parameters<Parameters<typeof renderer.withDoc>[1]>;
+interface HeldDoc { render(page: number, scale: number): Promise<string>; close(): void }
+/** A PDF kept open in PDFium until close(), so each of its pages can be drawn without opening it again. It is closed
+ *  once the drawings already asked for have finished. */
+function holdDoc(bytes: Uint8Array): HeldDoc {
+  let release!: () => void, closed = false;
+  const gate = new Promise<void>(r => { release = r; });
+  const busy = new Set<Promise<unknown>>();
+  const ready = new Promise<Opened>((ok, fail) => {
+    renderer.withDoc(bytes, async (e, d) => { ok([e, d]); await gate; while (busy.size) await Promise.allSettled([...busy]); }).catch(fail);
+  });
+  ready.catch(() => { /* reported by render */ });
+  return {
+    async render(page, scale) {
+      const [e, d] = await ready;
+      if (closed) throw new Error('The preview was replaced.');
+      const p = e.renderPage(d, d.pages[page], { scaleFactor: scale, withAnnotations: false }).toPromise();
+      busy.add(p);
+      try { return URL.createObjectURL(await p as Blob); } finally { busy.delete(p); }
+    },
+    close() { closed = true; release(); },
+  };
+}
+
 const MODES: [Handling, string][] = [['scale', 'Standard'], ['multi', 'Several a sheet'], ['booklet', 'Booklet'], ['tile', 'Poster'], ['handout', 'Handouts'], ['photo', 'Photos'], ['labels', 'Labels and cards'], ['engineering', 'Engineering']];
 const opt = (v: string, l: string, on: boolean) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
 const SEL = (name: string, value: string, opts: [string, string][], label?: string) => `<select name="${name}"${label ? ` aria-label="${esc(label)}"` : ''}>${opts.map(([v, l]) => opt(v, l, v === value)).join('')}</select>`;
@@ -96,6 +122,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const list = await printers();
   const native = !!list?.length;
   if (native && !list!.some(p => p.name === o.printer)) o.printer = list![0].name;
+  /* the remembered two-sided setting is not shown, nor sent, for a printer that prints one side only */
+  if (native) Object.assign(o, fitToPrinter(o, list!.find(p => p.name === o.printer)));
   const { presets } = await import('../print/presets');
 
   const wrap = document.createElement('div');
@@ -107,10 +135,10 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       <div class="popts">
         ${native ? `<details class="pfold" data-fold="printer"><summary><b>Printer</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="pline"><span>Printer</span><select name="printer" aria-label="Printer">${list!.map(p => opt(p.name, `${p.name}${p.isDefault ? ' (default)' : ''}`, p.name === o.printer)).join('')}</select></div>
-          <div class="ptwo"><div class="pline"><span>Copies</span>${NUM('copies', 1, 1, 999, 1, '', 'Copies')}</div>${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Flip on long edge'], ['short', 'Flip on short edge']], 'Two-sided'))}</div>
+          <div class="ptwo"><div class="pline"><span>Copies</span>${NUM('copies', o.copies ?? 1, 1, 999, 1, '', 'Copies')}</div>${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Flip on long edge'], ['short', 'Flip on short edge']], 'Two-sided'))}</div>
           <div class="pflags">${CHK('collate', o.collate, 'Collate')}${CHK('gray', o.gray, 'Grayscale')}<span class="pcaps hint"></span></div>
         </div></details>` : `<details class="pfold" data-fold="printer"><summary><b>Printing</b><span class="psumm"></span></summary><div class="pfbody">
-          <div class="ptwo">${LINE('Copies', NUM('copies', 1, 1, 999, 1, '', 'Copies'))}${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Long edge'], ['short', 'Short edge']], 'Two-sided'))}</div>
+          <div class="ptwo">${LINE('Copies', NUM('copies', o.copies ?? 1, 1, 999, 1, '', 'Copies'))}${LINE('Two-sided', SEL('duplex', o.duplex!, [['off', 'Off'], ['long', 'Long edge'], ['short', 'Short edge']], 'Two-sided'))}</div>
           <div class="pflags">${CHK('gray', o.gray, 'Grayscale')}</div>
           <p class="hint">Copies and two-sided count toward the estimate; set them again in the system print window.</p>
         </div></details>`}
@@ -121,7 +149,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
             <div class="prow"><label class="chk"><input type="radio" name="which" value="custom"> Pages</label><div class="prange"><input name="range" placeholder="1-3, 5, 8-" autocomplete="off" spellcheck="false" aria-label="Pages to print"><span>/ ${total}</span></div></div>
           </div>
           <div class="ptwo">${LINE('Subset', SEL('subset', 'all', [['all', 'All in range'], ['odd', 'Odd only'], ['even', 'Even only']]))}<div class="pflags">${CHK('reverse', false, 'Reverse')}</div></div>
-          <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, 'Only part of the page')}<span class="hint parthint" hidden>Drag on the preview to choose it.</span><span class="ppartall" hidden>${CHK('partAll', !!o.areaAll, 'Same part of every page')}</span><button type="button" class="linkbtn" data-area hidden>Choose again</button></div></div>
+          <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, 'Only part of the page')}<span class="hint parthint" hidden>Drag on the preview to choose it.</span><span class="ppartall" hidden>${CHK('partAll', !!o.areaAll, 'Same part of every page')}</span><button type="button" class="linkbtn" data-area hidden>Choose again</button></div><p class="hint partkept" hidden>Only this part prints; a saved PDF still holds the whole page under it.</p></div>
           <p class="pskipped hint" hidden></p>
         </div></details>
         <details class="pfold pmode" data-fold="layout"><summary><b>Layout</b><span class="psumm"></span></summary><div class="pfbody">
@@ -134,6 +162,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
             <div class="ptwo">${LINE('Binding gutter', NUM('gutter', mm(o.gutter ?? 0), 0, 40, 1, 'mm', 'Binding gutter'))}${LINE('Signatures', SEL('signature', String(o.signature ?? 0), [['0', 'One folded stack'], ['4', '4 sheets each'], ['5', '5 sheets each'], ['8', '8 sheets each']]))}</div>
             <div class="pflags">${CHK('rightBind', o.rightBind, 'Bound on the right (right-to-left reading)')}</div>
             <p class="hint">Print on both sides, flipping on the short edge. Stack each signature, fold it, then stitch or glue.</p>
+            <p class="hint pbookone" hidden>This printer prints on one side only, so the sheets will not fold into a booklet. Choose a two-sided printer.</p>
           </div>
           <div class="ph" data-h="tile">
             <div class="ptwo">${LINE('Size', NUM('tileScale', o.scale, 25, 1000, 25, '%', 'Poster size'))}${LINE('Overlap', NUM('overlap', mm(o.overlap ?? 18), 0, 30, 1, 'mm', 'Overlap'))}</div>
@@ -150,7 +179,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
           </div>
           <div class="ph" data-h="labels">
             ${LINE('Label sheet', SEL('label', o.label!, Object.entries(LABELS).map(([k, v]) => [k, v.name])))}
-            <div class="ptwo">${LINE('Fill', SEL('labelRun', o.labelRun!, [['repeat', 'Each page fills a sheet'], ['sequence', 'One page a label']]))}${LINE('Skip', NUM('labelSkip', 0, 0, 79, 1, 'used', 'Labels already used'))}</div>
+            <div class="ptwo">${LINE('Fill', SEL('labelRun', o.labelRun!, [['repeat', 'Each page fills a sheet'], ['sequence', 'One page a label']]))}${LINE('Skip', NUM('labelSkip', o.labelSkip ?? 0, 0, 79, 1, 'used', 'Labels already used'))}</div>
             <p class="hint">Print one sheet on plain paper first and hold it against a label sheet to check it lines up. For one label per spreadsheet row, make them with Document Factory, then print here.</p>
           </div>
           <div class="ph" data-h="engineering">
@@ -199,7 +228,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       ${native ? '<button type="button" class="secondary press" data-queue>Queue</button>' : ''}
       <span class="grow"></span>
       <button type="button" class="secondary press" data-save>Save as PDF</button>
-      <button type="button" class="secondary press" data-x>Cancel</button><button class="primary press" data-go>Print</button>
+      <button type="button" class="secondary press" data-x>Cancel</button><button type="button" class="primary press" data-go>Print</button>
     </div>
   </form>`;
   document.body.append(wrap);
@@ -213,6 +242,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
 
   let sheets: Sheet[] = [], pages: number[] = [], at = 0, bad = '';
   let printerInfo: NativePrinter | undefined = list?.find(p => p.name === o.printer);
+  const oneSided = () => !!printerInfo && !printerInfo.duplex;
 
   const read = () => {
     o.handling = radio('handling') as Handling;
@@ -232,7 +262,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.header = val('header'); o.footer = val('footer'); o.watermark = val('watermark');
     o.quality = val('quality') as PrintOpts['quality'];
     o.copies = num('copies', 1, 1, 999); o.duplex = val('duplex') as PrintOpts['duplex']; o.collate = on('collate'); o.gray = on('gray');
-    if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); }
+    if (native) { o.printer = val('printer'); printerInfo = list!.find(p => p.name === o.printer); Object.assign(o, fitToPrinter(o, printerInfo)); }
     if (!on('part') || !['scale', 'engineering'].includes(o.handling)) o.area = null;
     o.areaAll = on('partAll');
   };
@@ -258,6 +288,10 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     set('noteLines', x.noteLines); set('slideNumbers', x.slideNumbers); set('photo', x.photo); set('photoFill', x.photoFill);
     set('label', x.label); set('labelRun', x.labelRun); set('scaleFrom', x.scaleFrom); set('scaleTo', x.scaleTo); set('ruler', x.ruler);
     set('paper', x.paper); set('orient', x.orient);
+    if (x.paperW !== undefined) set('paperW', mm(x.paperW));
+    if (x.paperH !== undefined) set('paperH', mm(x.paperH));
+    set('labelSkip', x.labelSkip); set('copies', x.copies);
+    set('header', x.header); set('footer', x.footer); set('watermark', x.watermark);
     if (x.margin !== undefined) set('margin', mm(x.margin));
     if (x.marks !== undefined) set('marks', x.marks ? 'yes' : 'no');
     set('white', x.white); set('cutGuides', x.cutGuides); set('borders', x.borders);
@@ -290,6 +324,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   // ---------------------------------------------------------------- preview
   const stage = $('.pstage'), sheetEl = $('.psheet'), img = $<HTMLImageElement>('.psheet img'), areaEl = $('.parea');
   const urls = new Map<string, string>();
+  const BLOCK = 8;
+  let held: { key: string; doc: HeldDoc } | null = null;
   let drawn = 0;
   const inches = (pt: { w: number; h: number }) => `${mm(pt.w)} × ${mm(pt.h)} mm`;
   const showArea = () => {
@@ -297,6 +333,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     $('.parthint').hidden = !pick || !!o.area;
     $('[data-area]').hidden = !pick || !o.area;
     $('.ppartall').hidden = !pick || !o.area;
+    $('.partkept').hidden = !pick || !o.area;
     sheetEl.classList.toggle('picking', pick && !o.area);
   };
   const draw = async () => {
@@ -315,11 +352,17 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (!url) {
       $('.pwait').hidden = false;
       try {
-        const src = await sourceFor();
-        if (me !== drawn) return;
-        const one = await buildPrintPdf(src, sheets, o, { name: job.name }, [at]);
-        if (me !== drawn) return;
-        url = await renderer.withDoc(one, async (e, d) => URL.createObjectURL(await e.renderPage(d, d.pages[0], { scaleFactor: Math.min(2, k * devicePixelRatio), withAnnotations: false }).toPromise() as Blob));
+        // the sheets are built a few at a time and kept open, so moving to the next sheet only draws it
+        const block = Math.floor(at / BLOCK), bkey = `${optsKey()}#${block}`;
+        if (held?.key !== bkey) {
+          const src = await sourceFor();
+          if (me !== drawn) return;
+          const ks = [...Array(Math.min(BLOCK, sheets.length - block * BLOCK)).keys()].map(j => block * BLOCK + j);
+          const bytes = await buildPrintPdf(src, sheets, o, { name: job.name }, ks);
+          if (me !== drawn) return;
+          if (held?.key !== bkey) { held?.doc.close(); held = { key: bkey, doc: holdDoc(bytes) }; }
+        }
+        url = await held!.doc.render(at - block * BLOCK, Math.min(2, k * devicePixelRatio));
         urls.set(key, url);
         while (urls.size > 24) { const [k0, u0] = urls.entries().next().value as [string, string]; urls.delete(k0); URL.revokeObjectURL(u0); }
       } catch (e) { if (me === drawn) $('.pcount').textContent = `The preview could not be drawn: ${(e as Error).message}`; return; }
@@ -330,33 +373,52 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   };
 
   // ---------------------------------------------------------------- estimate (paper counted, ink measured)
-  const { loadPrices, savePrices, coverageOf, estimate } = await import('../print/ink');
+  const { loadPrices, savePrices, coverageOf, estimate, inkKey } = await import('../print/ink');
   let prices: InkPrices = loadPrices();
-  let cover: { key: string; list: Coverage[] } | null = null, coverRun = 0;
+  let cover: { list: Coverage[] } | null = null, coverRun = 0;
+  /** Each sheet's measured ink, by what it depends on (inkKey). */
+  const inked = new Map<string, Coverage>();
   const money = (n: number) => `${n < 10 ? n.toFixed(2) : n.toFixed(0)} ${prices.currency}`;
   /** Paper, ink and cost drawn as bars: what the job uses, which colours, how much of a cartridge, and which sheets
    *  take the most ink (a sheet's bar opens it in the preview). */
   const showEstimate = async () => {
-    const use = paperUse(sheets.length, o), box = $('.pnums');
+    const use = paperUse(sheets.length, o, oneSided()), box = $('.pnums');
     const single = use.sides, most = Math.max(single, use.paper, 1);
     const bar = (label: string, n: number, cls: string, note = '') => `<div class="gbar"><span class="glabel">${esc(label)}</span><span class="gtrack"><i class="${cls}" style="width:${(n / most) * 100}%"></i></span><span class="gval">${n}${note}</span></div>`;
     const paper = `<div class="gpart"><h4>Paper</h4>${bar('This job', use.paper, 'gpaper', use.paper === 1 ? ' sheet' : ' sheets')}${use.saved ? bar('One-sided', single, 'gghost', ' sheets') : ''}${use.saved ? `<p class="gsave">Two-sided saves ${use.saved} sheet${use.saved === 1 ? '' : 's'}.</p>` : ''}</div>`;
-    const key = `${optsKey()}|${o.gray}`;
     if (!sheets.length) { box.innerHTML = ''; return; }
-    if (cover?.key !== key) {
-      box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">${sheets.length > 400 ? 'Too many sheets to measure.' : 'Measuring the sheets…'}</p></div>`;
-      if (sheets.length > 400) return;
-      const me = ++coverRun;
+    if (sheets.length > 400) { box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">Too many sheets to measure.</p></div>`; return; }
+    const me = ++coverRun, S = sheets, O = { ...o }, keys = S.map(sh => inkKey(sh, O));
+    if (inked.size > 4000) inked.clear();
+    // only sheets not measured before are built and measured: other pages, copies or a printer measure nothing again
+    const todo = [...new Map(keys.map((k, i) => [k, i] as const).filter(([k]) => !inked.has(k))).values()];
+    if (todo.length) {
+      box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">Measuring the sheets…</p></div>`;
       try {
-        const pdf = await fullPdf();
+        const src = await sourceFor();
+        for (let j = 0; j < todo.length; j += 40) {
+          if (me !== coverRun) return;
+          const part = todo.slice(j, j + 40), pdf = await buildPrintPdf(src, S, O, { name: job.name }, part);
+          if (me !== coverRun) return;
+          // each sheet drawn about 18 dpi: enough to measure how much of it is ink
+          await renderer.withDoc(pdf, async (e, d) => {
+            for (let n = 0; n < part.length; n++) {
+              if (me !== coverRun) return;
+              const px = await renderer.pixels(e, d, n, 0.25);
+              inked.set(keys[part[n]], coverageOf(px.data, O.gray));
+              await new Promise(r => setTimeout(r, 0));
+            }
+          });
+        }
         if (me !== coverRun) return;
-        // each sheet drawn about 18 dpi: enough to measure how much of it is ink
-        const list2 = await renderer.withDoc(pdf, async (e, d) => { const out: Coverage[] = []; for (let i = 0; i < d.pages.length; i++) { const px = await renderer.pixels(e, d, i, 0.25); out.push(coverageOf(px.data, o.gray)); if (me !== coverRun) break; } return out; });
-        if (me !== coverRun) return;
-        cover = { key, list: list2 };
-      } catch { box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">Could not be measured.</p></div>`; return; }
+      } catch { if (me === coverRun) box.innerHTML = `${paper}<div class="gpart"><h4>Ink</h4><p class="hint">Could not be measured.</p></div>`; return; }
+      /* the settings changed while measuring: a newer estimate is on its way */
+      if (S !== sheets) return;
     }
-    const est = estimate(cover!.list, o.copies ?? 1, use.paper, prices);
+    const list3 = keys.map(k => inked.get(k));
+    if (list3.some(c => !c)) return;
+    cover = { list: list3 as Coverage[] };
+    const est = estimate(cover.list, o.copies ?? 1, use.paper, prices);
     const pct = (v: number) => `${v * 100 < 10 ? (v * 100).toFixed(1) : Math.round(v * 100)}%`;
     // ink bars are drawn against the busiest colour (at least 20%), so light jobs still show their shape
     const chans: [string, string, number][] = o.gray ? [['Black', 'gk', est.avg.k]] : [['Black', 'gk', est.avg.k], ['Cyan', 'gc', est.avg.c], ['Magenta', 'gm', est.avg.m], ['Yellow', 'gy', est.avg.y]];
@@ -390,14 +452,17 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   // ---------------------------------------------------------------- Print Doctor
   let checkRun = 0;
   const fixes = new Map<string, Finding['fix']>();
-  const check = async () => {
+  const { examine, doctorCache } = await import('../print/doctor');
+  /* what each page holds and looks like is read once while the window is open; a change of settings only re-judges it */
+  const doctorSeen = doctorCache();
+  /** asked: Check again was pressed (a long job is only checked when asked) */
+  const check = async (asked = false) => {
     const me = ++checkRun, ul = $('.pfind');
     if (!sheets.length) { ul.innerHTML = `<li class="hint">${esc(bad || 'Nothing to check.')}</li>`; return; }
-    if (pages.length > 300) { ul.innerHTML = '<li class="hint">Long jobs are checked on request: press Check again.</li>'; return; }
+    if (pages.length > 300 && !asked && pages.some(i => !doctorSeen.looks.has(i))) { ul.innerHTML = '<li class="hint">Long jobs are checked on request: press Check again.</li>'; return; }
     ul.innerHTML = '<li class="hint">Checking the pages…</li>';
     try {
-      const { examine } = await import('../print/doctor');
-      const found = await examine({ bytes: job.bytes, sizes: job.sizes, pages, sheets, o, colored: job.colored, renderer }, (d, n) => { if (me === checkRun && n > 10) ul.innerHTML = `<li class="hint">Checking page ${d} of ${n}…</li>`; });
+      const found = await examine({ bytes: job.bytes, sizes: job.sizes, pages, sheets, o: { ...o }, colored: job.colored, renderer, cache: doctorSeen, stale: () => me !== checkRun }, (d, n) => { if (me === checkRun && n > 10) ul.innerHTML = `<li class="hint">Checking page ${d} of ${n}…</li>`; });
       if (me !== checkRun) return;
       fixes.clear();
       ul.innerHTML = found.map(f => { if (f.fix) fixes.set(f.id, f.fix); return `<li class="pf ${f.level}"><span class="pdot" aria-hidden="true"></span><div><b>${esc(f.title)}</b>${f.detail ? `<span>${esc(f.detail)}</span>` : ''}</div>${f.fix ? `<button type="button" class="secondary press sm" data-fix="${esc(f.id)}">${esc(f.fix.label)}</button>` : ''}${f.pages?.length ? `<button type="button" class="linkbtn" data-see="${f.pages[0]}">See</button>` : ''}</li>`; }).join('');
@@ -414,9 +479,12 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     const fix = t.closest<HTMLElement>('[data-fix]');
     if (fix) { const f = fixes.get(fix.dataset.fix!); if (f) { const next = f.apply({ ...o }); write(next); o.skip = next.skip ?? o.skip; update(); void check(); } return; }
     const see = t.closest<HTMLElement>('[data-see]');
-    if (see) { const i = Number(see.dataset.see); const k = sheets.findIndex(s => s.cells.some(c => c.i === i)); if (k >= 0) { at = k; void draw(); } }
+    if (see) {
+      const i = Number(see.dataset.see), k = sheets.findIndex(s => s.cells.some(c => c.i === i));
+      if (k >= 0) { at = k; void draw(); } else toast(`Page ${i + 1} is not in this printout.`);
+    }
   });
-  $('[data-check]').addEventListener('click', () => { void check(); });
+  $('[data-check]').addEventListener('click', () => { void check(true); });
 
   // ---------------------------------------------------------------- picking part of a page
   let dragFrom: { x: number; y: number } | null = null;
@@ -456,13 +524,11 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     dragFrom = null; areaEl.hidden = true;
     const k = Number(sheetEl.dataset.k) || 1, c = sheets[at]?.cells[0];
     if (!c) return;
-    // from the preview's pixels to the page's points
-    const s = c.w / job.sizes[c.i].w;
-    const x = (parseFloat(areaEl.style.left) / k - c.x) / s, y = (parseFloat(areaEl.style.top) / k - c.y) / s, w = parseFloat(areaEl.style.width) / k / s, h = parseFloat(areaEl.style.height) / k / s;
-    if (w < 9 || h < 9) return;
-    const P = job.sizes[c.i];
-    const x0 = Math.max(0, x), y0 = Math.max(0, y);
-    o.area = { x: x0, y: y0, w: Math.min(P.w - x0, w), h: Math.min(P.h - y0, h) };
+    // from the preview's pixels to the page's points; the area keeps the page it was chosen on
+    const box = { x: parseFloat(areaEl.style.left) / k, y: parseFloat(areaEl.style.top) / k, w: parseFloat(areaEl.style.width) / k, h: parseFloat(areaEl.style.height) / k };
+    const a = areaFromDrag(box, c, job.sizes[c.i]);
+    if (!a) { if (box.w > 2 && box.h > 2) toast('Drag over the page itself, not the margin around it.'); return; }
+    o.area = a;
     update();
   });
   $('[data-area]').addEventListener('click', () => { o.area = null; update(); });
@@ -470,12 +536,12 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const addMark = () => {
     const k = Number(sheetEl.dataset.k) || 1, sh = sheets[at]; if (!sh || !tool) return;
     const X = parseFloat(areaEl.style.left) / k, Y = parseFloat(areaEl.style.top) / k, W = parseFloat(areaEl.style.width) / k, H = parseFloat(areaEl.style.height) / k;
-    if (W < 3 || H < 3) return;
+    if (W < 3 || H < 3) { toast('Drag a box over what to mark.'); return; }
     const seen = (c: Cell) => c.clip ?? { x: c.x, y: c.y, w: c.w, h: c.h };
     const c = sh.cells.find(c => { const v = seen(c); return X + W / 2 >= v.x && X + W / 2 <= v.x + v.w && Y + H / 2 >= v.y && Y + H / 2 <= v.y + v.h; });
-    if (!c) return;
+    if (!c) { toast('Drag over a page to mark it, not the margin around it.'); return; }
     const v = seen(c), x0 = Math.max(X, v.x), y0 = Math.max(Y, v.y), x1 = Math.min(X + W, v.x + v.w), y1 = Math.min(Y + H, v.y + v.h);
-    if (x1 - x0 < 2 || y1 - y0 < 2) return;
+    if (x1 - x0 < 2 || y1 - y0 < 2) { toast('Drag over a page to mark it, not the margin around it.'); return; }
     o.paint = [...(o.paint ?? []), { i: c.i, x: (x0 - c.x) / c.w, y: (y0 - c.y) / c.h, w: (x1 - x0) / c.w, h: (y1 - y0) / c.h, kind: tool }];
     update();
   };
@@ -511,7 +577,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     const copies = `${o.copies} ${o.copies === 1 ? 'copy' : 'copies'}`, two = o.duplex === 'off' ? 'one-sided' : 'two-sided';
     say('printer', [native ? optText('printer') : '', copies, two, o.gray ? 'grayscale' : ''].filter(Boolean).join(' · '));
     const which = o.which === 'current' ? `Page ${job.current + 1}` : o.which === 'custom' && o.range.trim() ? `Pages ${o.range.trim()}` : `All ${total}`;
-    say('pages', [o.area ? (o.areaAll ? 'Part of every page' : `Part of page ${job.current + 1}`) : which, o.subset !== 'all' && !o.area ? `${o.subset} only` : '', o.reverse ? 'reversed' : ''].filter(Boolean).join(' · '));
+    say('pages', [o.area ? (o.areaAll ? 'Part of every page' : `Part of page ${(o.area.i ?? job.current) + 1}`) : which, o.subset !== 'all' && !o.area ? `${o.subset} only` : '', o.reverse ? 'reversed' : ''].filter(Boolean).join(' · '));
     const lay: Record<string, string> = {
       scale: optText('sizing') || ({ fit: 'Fit to the paper', shrink: 'Shrink large pages only', actual: 'Actual size', custom: `${o.scale}%` }[o.sizing] ?? ''),
       multi: `${o.perSheet} a sheet`, booklet: o.signature ? `Signatures of ${o.signature} sheets` : 'One folded stack',
@@ -536,6 +602,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     wrap.querySelectorAll<HTMLElement>('.ph').forEach(p => { p.hidden = !p.dataset.h!.split(' ').includes(o.handling); });
     // labels bring their own paper; photos and posters choose theirs
     field<HTMLSelectElement>('paper')!.disabled = o.handling === 'labels';
+    // a booklet's sheet lies sideways to fold, labels and photos come upright: the Turn control does nothing there
+    field<HTMLSelectElement>('orient')!.disabled = ['booklet', 'labels', 'photo'].includes(o.handling);
+    $('.pbookone').hidden = !(o.handling === 'booklet' && oneSided());
     const range = field<HTMLInputElement>('range')!;
     range.setCustomValidity('');
     try { bad = ''; pages = chosenPages(o, total, job.current); sheets = layoutSheets(job.sizes, pages, o); }
@@ -546,7 +615,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (o.skip?.length) skipped.innerHTML = `Leaving out page ${o.skip.map(i => i + 1).join(', ')} (Print Doctor). <button type="button" class="linkbtn" data-unskip>Put them back</button>`;
     const first = sheets[0]?.cells[0] ? job.sizes[sheets[0].cells[0].i] : job.sizes[job.current];
     $('.pdoc').textContent = first ? inches(first) : '';
-    const use = paperUse(sheets.length, o);
+    const use = paperUse(sheets.length, o, oneSided());
     ($('[data-go]') as HTMLButtonElement).textContent = sheets.length ? `Print ${use.paper} sheet${use.paper === 1 ? '' : 's'}` : 'Print';
     showCaps(); qualityHint(); summarise(); toolSync();
     void draw();
@@ -596,7 +665,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
 
   // ---------------------------------------------------------------- finishing
   const rid = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); };
-  const done = () => { checkRun++; coverRun++; drawn++; wrap.remove(); removeEventListener('keydown', keys, true); rid(); };
+  // the settings are kept however the window closes (Cancel, Escape, Save as PDF), not only when it prints
+  const done = () => { remember(o); clearTimeout(checkTimer); clearTimeout(estTimer); checkRun++; coverRun++; drawn++; held?.doc.close(); held = null; wrap.remove(); removeEventListener('keydown', keys, true); rid(); };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.pqueue')) { e.preventDefault(); done(); } };
   addEventListener('keydown', keys, true);
   $('[data-x]').addEventListener('click', done);
@@ -610,12 +680,14 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       const pdf = await fullPdf(), name = `${stem} (print layout).pdf`;
       if (isTauri()) { const { saveAsPath } = await import('./native'); const p = await saveAsPath(name, pdf); if (p) toast('Print layout saved.'); }
       else { download(name, pdf); toast('Print layout saved.'); }
-      if (o.gray) toast('The saved layout keeps its colours: grayscale is applied when printing.');
+      if (o.area) toast('Only the chosen part shows, but the saved PDF still holds the whole page under it.');
     } catch (e) { toast(`Not saved: ${(e as Error).message}`, 'bad'); }
     finally { b.disabled = false; }
   });
-  form.addEventListener('submit', async e => {
-    e.preventDefault(); update();
+  // Enter in a field does not print: only the Print button does
+  form.addEventListener('submit', e => e.preventDefault());
+  $('[data-go]').addEventListener('click', async () => {
+    update();
     if (bad || !sheets.length) { field<HTMLInputElement>('range')!.reportValidity(); return; }
     remember(o);
     const go = $('[data-go]') as HTMLButtonElement; go.disabled = true; go.textContent = 'Preparing…';
@@ -636,7 +708,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       toast(`Could not print: ${String((err as Error).message ?? err)}`, 'bad');
     }
   });
-  const use = () => { const u = paperUse(sheets.length, o); return `${u.paper} sheet${u.paper === 1 ? '' : 's'} of paper.`; };
+  const use = () => { const u = paperUse(sheets.length, o, oneSided()); return `${u.paper} sheet${u.paper === 1 ? '' : 's'} of paper.`; };
 
   update();
   void check();

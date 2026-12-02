@@ -11,6 +11,8 @@ const INK = rgb(0, 0, 0), SOFT = rgb(0.55, 0.55, 0.55), LIGHT = rgb(0.78, 0.78, 
 
 /** Characters the built-in print font can write; anything else shows as a question mark rather than breaking. */
 const plain = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+/** Text the built-in font cannot write (Arabic, Chinese, Bengali…) is drawn with the app's own fonts instead. */
+const latin = (s: string) => !/[^\x20-\x7E\xA0-\xFF]/.test(s);
 
 /** The document, ready to be placed: form fields always, markups when asked, drawn into the pages. Kept between
  *  previews so turning a setting does not read the whole file again. */
@@ -46,7 +48,9 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
   const rot = new Map(used.map(i => [i, ((srcPages[i].getRotation().angle % 360) + 360) % 360]));
   const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
   const date = (info.date ?? new Date()).toLocaleDateString();
-  list.forEach((sh, k) => {
+  const words = [o.header ?? '', o.footer ?? '', o.watermark ?? '', info.name].join('');
+  const uni = latin(words) ? null : await unicodeWriter(out);
+  for (const [k, sh] of list.entries()) {
     const n = only ? only[k] : k;
     const page = out.addPage([sh.w, sh.h]);
     for (const c of sh.cells) {
@@ -61,8 +65,9 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
       if (c.clip) page.pushOperators(popGraphicsState());
     }
     marks(page, sh, o, font, bold);
-    texts(page, sh, o, font, bold, { sheet: n + 1, sheets: sheets.length, page: (sh.cells[0]?.i ?? 0) + 1, date, file: info.name });
-  });
+    await texts(page, sh, o, font, bold, { sheet: n + 1, sheets: sheets.length, page: (sh.cells[0]?.i ?? 0) + 1, date, file: info.name }, uni);
+  }
+  await uni?.stamper.finish();
   // Grayscale shows in the preview and in Save as PDF too, not only in the printer's own setting
   if (o.gray) (await import('../core/gray')).grayPages(out);
   return out.save({ useObjectStreams: true });
@@ -132,21 +137,41 @@ function ruler(page: PDFPage, sh: Sheet, font: PDFFont) {
 interface Vars { sheet: number; sheets: number; page: number; date: string; file: string }
 const fill = (t: string, v: Vars) => t.replace(/\{(sheet|sheets|page|date|file)\}/g, (_, k: keyof Vars) => String(v[k]));
 
-function texts(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFFont, v: Vars) {
-  const size = 8;
-  const put = (t: string, y: number) => {
-    const s = plain(fill(t, v)).slice(0, 200);
+/** The app's own fonts, for text the built-in font cannot write. can: a font with these letters could be loaded (if
+ *  not, the line is written with question marks rather than lost). */
+interface Unicode { stamper: import('../tools/_text').Stamper; can: (s: string, bold: boolean) => Promise<boolean> }
+async function unicodeWriter(out: PDFDocument): Promise<Unicode> {
+  const [{ Stamper }, { faceFor }] = await Promise.all([import('../tools/_text'), import('../text/fonts')]);
+  return { stamper: new Stamper(out), can: async (s, bold) => !!await faceFor(s, 'Noto Sans', bold, false).catch(() => null) };
+}
+const hex = (c: readonly number[]) => `#${c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+
+async function texts(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFFont, v: Vars, uni: Unicode | null) {
+  const put = async (t: string, top: number) => {
+    const s = fill(t, v).slice(0, 200);
     if (!s.trim()) return;
-    const w = font.widthOfTextAtSize(s, size);
-    page.drawText(s, { x: Math.max(6, (sh.w - w) / 2), y, size, font, color: SOFT });
+    if (uni && !latin(s) && await uni.can(s, false)) {
+      // top: the line's middle, from the sheet's top
+      await uni.stamper.draw(page, [{ s, x: sh.w / 2, y: top, size: 8, color: hex([0.55, 0.55, 0.55]), anchor: 'middle' }]);
+      return;
+    }
+    // a line longer than the sheet is written smaller, so it is never cut at the paper's edge
+    const p = plain(s), size = Math.max(4, Math.min(8, (8 * (sh.w - 12)) / Math.max(1, font.widthOfTextAtSize(p, 8)))), w = font.widthOfTextAtSize(p, size);
+    page.drawText(p, { x: Math.max(6, (sh.w - w) / 2), y: sh.h - top - size * 0.35, size, font, color: SOFT });
   };
-  if (o.header) put(o.header, sh.h - 12);
-  if (o.footer) put(o.footer, 6);
-  if (o.watermark?.trim()) {
-    const s = plain(o.watermark.trim()).slice(0, 60), d = Math.hypot(sh.w, sh.h), size2 = Math.min(120, (d * 0.7) / Math.max(1, s.length) * 1.6);
-    const w = bold.widthOfTextAtSize(s, size2), a = Math.atan2(sh.h, sh.w);
+  if (o.header) await put(o.header, 9.2);
+  if (o.footer) await put(o.footer, sh.h - 8.8);
+  const wm = o.watermark?.trim();
+  if (wm) {
+    const s = wm.slice(0, 60), d = Math.hypot(sh.w, sh.h), size2 = Math.min(120, (d * 0.7) / Math.max(1, [...s].length) * 1.6), a = Math.atan2(sh.h, sh.w);
+    if (uni && !latin(s) && await uni.can(s, true)) {
+      // centred on the sheet, along its diagonal (turned up to the right: the stamper measures down from the top)
+      await uni.stamper.draw(page, [{ s, x: sh.w / 2, y: sh.h / 2, size: size2, color: hex(markColour(wm)), anchor: 'middle', rotate: -(a * 180) / Math.PI, opacity: 0.18, bold: true }]);
+      return;
+    }
+    const p = plain(s), w = bold.widthOfTextAtSize(p, size2);
     // centred along the sheet's diagonal
     const cx = sh.w / 2 - (Math.cos(a) * w) / 2 + (Math.sin(a) * size2) / 3, cy = sh.h / 2 - (Math.sin(a) * w) / 2 - (Math.cos(a) * size2) / 3;
-    page.drawText(s, { x: cx, y: cy, size: size2, font: bold, color: rgb(...markColour(o.watermark)), opacity: 0.18, rotate: degrees((a * 180) / Math.PI) });
+    page.drawText(p, { x: cx, y: cy, size: size2, font: bold, color: rgb(...markColour(o.watermark!)), opacity: 0.18, rotate: degrees((a * 180) / Math.PI) });
   }
 }
