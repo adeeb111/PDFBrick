@@ -2,7 +2,8 @@
 // A few ready-made ones come with PDFBrick; the person's own are kept on this computer.
 import type { PrintOpts } from '../app/print-layout';
 
-export type Settings = Omit<PrintOpts, 'which' | 'range' | 'subset' | 'reverse' | 'area' | 'skip'>;
+/** What a preset keeps: how to print, not what (the pages, a chosen part, marks on this document's pages). */
+export type Settings = Omit<PrintOpts, 'which' | 'range' | 'subset' | 'reverse' | 'area' | 'areaAll' | 'paint' | 'skip'>;
 export interface Preset { name: string; opts: Partial<Settings>; printer?: string; builtIn?: boolean }
 
 const KEY = 'pdfbrick.print.presets';
@@ -21,7 +22,7 @@ export function presets(): Preset[] {
 
 /** Keeps the settings under a name (replacing one of the same name). Built-in names are not overwritten. */
 export function savePreset(name: string, o: PrintOpts, printer?: string) {
-  const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, skip: _k, ...opts } = o;
+  const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, ...opts } = o;
   const clean = name.trim().slice(0, 60);
   if (!clean || BUILT_IN.some(b => b.name === clean)) throw new Error('Choose another name.');
   const mine = presets().filter(p => !p.builtIn && p.name !== clean);
