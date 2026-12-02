@@ -4,6 +4,7 @@
 // extract, merge…). It never runs Windows programs and never reaches the PC's folders: /files holds the open documents
 // as text, read-only, and ~ is the Terminal's own folder, kept on this computer.
 import { esc } from '../app/dom';
+import { t } from '../i18n/i18n';
 import { parsePages } from '../app/form';
 import { state, controller, renderer, refresh } from '../app/state';
 import { rotate, deletePages, reverse, extract } from '../core/ops';
@@ -71,7 +72,7 @@ const MOUNT_PAGES = 500;
 const pdfText = (b: Uint8Array, shown: string) => renderer.withDoc(b, async (e, doc) => {
   const out: string[] = [];
   for (const p of doc.pages.slice(0, MOUNT_PAGES)) out.push((await e.getPageTextRuns(doc, p).toPromise()).runs.map(r => r.text).join(' ').replace(/\s+$/, '') + '\n');
-  if (doc.pages.length > MOUNT_PAGES) note(`${shown}: only its first ${MOUNT_PAGES} of ${doc.pages.length} pages were read`);
+  if (doc.pages.length > MOUNT_PAGES) note(t('{name}: only its first {n} of {total} pages were read', { name: shown, n: MOUNT_PAGES, total: doc.pages.length }));
   return out.join('\f');
 });
 const mounted: Mounted = {
@@ -84,7 +85,7 @@ const mounted: Mounted = {
     const m = mountNamed(name); if (!m) return null;
     // a name already there is never replaced: the file gets " (2)", and that is said, or it would look updated
     const used = await writeMount(m, file, new TextEncoder().encode(text));
-    if (used !== file) note(`/mnt/${name}/${file} was there already, so this was written as /mnt/${name}/${used}`);
+    if (used !== file) note(t('{was} was there already, so this was written as {now}', { was: `/mnt/${name}/${file}`, now: `/mnt/${name}/${used}` }));
     return used;
   },
   writable: name => !!mountNamed(name)?.write,
@@ -284,7 +285,7 @@ export function note(text: string) { const p = panes[0]; if (p) write(p, `# ${te
 let recording: { name: string; lines: string[] } | null = null;
 /** A window action's command: shown, and kept while recording. */
 export function did(command: string) {
-  note(`same as: ${command}`);
+  note(t('same as: {command}', { command }));
   if (recording) recording.lines.push(command);
 }
 
@@ -301,12 +302,12 @@ export function toggleTerminal(force?: boolean) {
   if (!open) { panel?.remove(); panel = null; panes.length = 0; document.querySelector('.app')?.classList.remove('term-right'); document.querySelector('[data-act="terminal"]')?.setAttribute('aria-pressed', 'false'); return; }
   if (!panel) {
     panel = document.createElement('section');
-    panel.className = 'terminal'; panel.setAttribute('aria-label', 'Terminal');
-    panel.innerHTML = `<div class="term-grip" role="separator" aria-label="Resize the Terminal" tabindex="0"></div>
-      <div class="term-head"><span>Terminal</span><span class="dim">sh with text tools and PDF commands · help lists them</span><div class="spacer"></div>
-        <button class="iconbtn press" data-term="split" aria-pressed="false" title="Two panes side by side">${ICON.split}</button>
+    panel.className = 'terminal'; panel.setAttribute('aria-label', t('Terminal'));
+    panel.innerHTML = `<div class="term-grip" role="separator" aria-label="${esc(t('Resize the Terminal'))}" tabindex="0"></div>
+      <div class="term-head"><span>${esc(t('Terminal'))}</span><span class="dim">${esc(t('sh with text tools and PDF commands · help lists them'))}</span><div class="spacer"></div>
+        <button class="iconbtn press" data-term="split" aria-pressed="false" title="${esc(t('Two panes side by side'))}">${ICON.split}</button>
         <button class="iconbtn press" data-term="dock" title="">${ICON.right}</button>
-        <button class="iconbtn press" data-term="close" aria-label="Close Terminal" title="Close (Ctrl+\`)">${ICON.close}</button></div>
+        <button class="iconbtn press" data-term="close" aria-label="${esc(t('Close Terminal'))}" title="${esc(t('Close (Ctrl+`)'))}">${ICON.close}</button></div>
       <div class="term-panes"></div>`;
     wirePanel(panel);
     place();
@@ -336,8 +337,8 @@ function size() {
 function paintHead() {
   if (!panel) return;
   const s = panel.querySelector<HTMLElement>('[data-term="split"]')!, d = panel.querySelector<HTMLElement>('[data-term="dock"]')!;
-  s.setAttribute('aria-pressed', String(panes.length > 1)); s.title = panes.length > 1 ? 'Back to one pane' : 'Two panes side by side'; s.setAttribute('aria-label', s.title);
-  d.innerHTML = layout.dock === 'right' ? ICON.bottom : ICON.right; d.title = layout.dock === 'right' ? 'Dock at the bottom' : 'Dock on the right'; d.setAttribute('aria-label', d.title);
+  s.setAttribute('aria-pressed', String(panes.length > 1)); s.title = panes.length > 1 ? t('Back to one pane') : t('Two panes side by side'); s.setAttribute('aria-label', s.title);
+  d.innerHTML = layout.dock === 'right' ? ICON.bottom : ICON.right; d.title = layout.dock === 'right' ? t('Dock at the bottom') : t('Dock on the right'); d.setAttribute('aria-label', d.title);
 }
 
 function wirePanel(p: HTMLElement) {
@@ -367,7 +368,7 @@ function wirePanel(p: HTMLElement) {
 function addPane() {
   const el = document.createElement('div'); el.className = 'term-pane';
   el.innerHTML = `<div class="term-out" role="log" aria-live="polite" tabindex="-1"></div>
-    <label class="term-in"><span class="term-ps"></span><input aria-label="Command" autocomplete="off" spellcheck="false"></label>`;
+    <label class="term-in"><span class="term-ps"></span><input aria-label="${esc(t('Command'))}" autocomplete="off" spellcheck="false"></label>`;
   panel!.querySelector('.term-panes')!.append(el);
   const sh = new Shell(fs, app);
   sh.cwd = '/files'; sh.vars.set('PWD', '/files'); sh.history = history;
@@ -399,7 +400,7 @@ async function run(p: Pane, line: string) {
   if (!line.trim()) return;
   history.splice(0, history.length, ...[...history.filter(h => h !== line), line].slice(-300)); panes.forEach(q => { q.hpos = history.length; });
   try { localStorage.setItem(HKEY, JSON.stringify(history)); } catch { /* not fatal */ }
-  p.busy = true; p.el.classList.add('busy'); p.input.placeholder = 'running… Ctrl+C stops it';
+  p.busy = true; p.el.classList.add('busy'); p.input.placeholder = t('running… Ctrl+C stops it');
   // output arrives in bits: let the page breathe between them
   let pending = '', perr = '', timer = 0;
   const flush = () => { timer = 0; if (pending) write(p, pending); if (perr) write(p, perr, 'err'); pending = perr = ''; };
@@ -462,18 +463,18 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
   const writable = !viewOnly && (path.startsWith('/home/'));
   const ed = document.createElement('div'); ed.className = 'term-editor';
   const shown = path.startsWith('/home/') ? '~' + path.slice(5) : path;
-  ed.innerHTML = `<div class="ed-head"><b>${viewOnly ? 'less' : 'nano'}</b> <span>${esc(shown)}</span><span class="dim ed-state">${viewOnly ? '' : writable ? '' : 'read-only (save a copy to ~ with Ctrl+S)'}</span></div>
-    <textarea spellcheck="false" ${viewOnly ? 'readonly' : ''} aria-label="${viewOnly ? 'Text' : `Editing ${esc(shown)}`}"></textarea>
-    <div class="ed-keys dim">${viewOnly ? '<b>q</b> close · <b>/</b> find · <b>n</b> next · arrows, Page Up/Down, Home, End scroll' : '<b>Ctrl+S</b> save · <b>Ctrl+X</b> close · <b>Ctrl+F</b> find · Tab indents'}</div>`;
+  ed.innerHTML = `<div class="ed-head"><b>${viewOnly ? 'less' : 'nano'}</b> <span>${esc(shown)}</span><span class="dim ed-state">${viewOnly ? '' : writable ? '' : esc(t('read-only (save a copy to ~ with Ctrl+S)'))}</span></div>
+    <textarea spellcheck="false" ${viewOnly ? 'readonly' : ''} aria-label="${esc(viewOnly ? t('Text') : t('Editing {name}', { name: shown }))}"></textarea>
+    <div class="ed-keys dim">${viewOnly ? `<b>q</b> ${esc(t('close'))} · <b>/</b> ${esc(t('find'))} · <b>n</b> ${esc(t('next'))} · ${esc(t('arrows, Page Up/Down, Home, End scroll'))}` : `<b>Ctrl+S</b> ${esc(t('save'))} · <b>Ctrl+X</b> ${esc(t('close'))} · <b>Ctrl+F</b> ${esc(t('find'))} · ${esc(t('Tab indents'))}`}</div>`;
   const ta = ed.querySelector('textarea')!; ta.value = text; ta.readOnly = true;
   p.el.append(ed); p.el.classList.add('editing');
   const state_ = ed.querySelector<HTMLElement>('.ed-state')!;
   let dirty = false, target = path, lastFind = '';
-  ta.addEventListener('input', () => { dirty = true; state_.textContent = 'changed'; });
+  ta.addEventListener('input', () => { dirty = true; state_.textContent = t('changed'); });
   const find = async (again: boolean) => {
-    const q = again && lastFind ? lastFind : await ask('Find', lastFind); if (!q) return; lastFind = q;
+    const q = again && lastFind ? lastFind : await ask(t('Find'), lastFind); if (!q) return; lastFind = q;
     const from = ta.selectionEnd, i = ta.value.toLowerCase().indexOf(q.toLowerCase(), from), at = i >= 0 ? i : ta.value.toLowerCase().indexOf(q.toLowerCase());
-    if (at < 0) { state_.textContent = `${q}: not found`; return; }
+    if (at < 0) { state_.textContent = t('{text}: not found', { text: q }); return; }
     ta.focus(); ta.setSelectionRange(at, at + q.length);
     const line = ta.value.slice(0, at).split('\n').length; ta.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(ta).lineHeight || '18'));
   };
@@ -500,13 +501,13 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
       }
       if (e.ctrlKey && k === 's') {
         e.preventDefault();
-        if (!writable) { const n = await ask('Save a copy in ~ as', (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return; target = sh.path(n.startsWith('/') || n.startsWith('~') ? n : `~/${n}`); }
-        if (await sh.fs.write(target, ta.value)) { dirty = false; state_.textContent = `saved ${target.replace(/^\/home/, '~')}`; }
-        else state_.textContent = `not saved: ${fs.whyNot(target)}`;
-      } else if (e.ctrlKey && k === 'x') { e.preventDefault(); if (dirty && !(await ask('Close without saving the changes?', '', true))) return; close(); }
+        if (!writable) { const n = await ask(t('Save a copy in ~ as'), (path.split('/').pop() ?? 'copy').replace(/\.pdf$/i, '.txt')); if (!n) return; target = sh.path(n.startsWith('/') || n.startsWith('~') ? n : `~/${n}`); }
+        if (await sh.fs.write(target, ta.value)) { dirty = false; state_.textContent = t('saved {path}', { path: target.replace(/^\/home/, '~') }); }
+        else state_.textContent = t('not saved: {why}', { why: fs.whyNot(target) });
+      } else if (e.ctrlKey && k === 'x') { e.preventDefault(); if (dirty && !(await ask(t('Close without saving the changes?'), '', true))) return; close(); }
       else if (e.ctrlKey && k === 'f') { e.preventDefault(); void find(false); }
       else if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); dirty = true; }
-      else if (e.key === 'Escape') { e.preventDefault(); if (!dirty || (await ask('Close without saving the changes?', '', true))) close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (!dirty || (await ask(t('Close without saving the changes?'), '', true))) close(); }
     });
     // after the Enter that ran nano has finished, so it does not land in the text
     setTimeout(() => { ta.readOnly = viewOnly; ta.value = text; dirty = false; state_.textContent = viewOnly || writable ? '' : state_.textContent; ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 60);
