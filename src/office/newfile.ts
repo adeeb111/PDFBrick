@@ -110,8 +110,10 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
     } else if (/\.pptx$/i.test(f.name)) {
       const { pptxToSlides, picturesToPng } = await import('./pptx-io');
       const p = pptxToSlides(f.bytes);
-      const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns);
+      const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
       if (lostPics) rep.left.push(`${lostPics} picture${lostPics === 1 ? '' : 's'} in a format PDFBrick cannot show (such as EMF or WMF drawings)`);
+      if (p.hidden) rep.left.push(`${p.hidden} hidden slide${p.hidden === 1 ? '' : 's'} (shown here as ordinary slides)`);
+      if (p.turned) rep.left.push(`${p.turned} turned text box${p.turned === 1 ? '' : 'es'} (shown upright)`);
       if (p.missing) { rep.left.push(`${p.missing} slide${p.missing === 1 ? '' : 's'} listed in the file but missing from it`); toast(`${f.name}: ${p.missing} slide${p.missing === 1 ? ' is' : 's are'} missing from the file (it may be damaged); the rest opened.`, 'bad'); }
       await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
     } else { (await import('./losses')).rememberSheetLosses(f.bytes, lost); if (!await newSpreadsheet(f)) rep.failed = 'it could not be read'; }
