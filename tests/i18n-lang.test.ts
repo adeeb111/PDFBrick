@@ -1,0 +1,38 @@
+// The language picked for 'auto' (PT-518, UI-025) and English shown inside Arabic (PT-437, UI-024).
+import { describe, it, expect, afterEach } from 'vitest';
+import { pickLang, t, tn, useTable } from '../src/i18n/i18n';
+
+const pcSetTo = (langs: string[]) => Object.defineProperty(navigator, 'languages', { value: langs, configurable: true });
+
+describe('pickLang', () => {
+  it('gives Simplified Chinese only to a PC set to Simplified Chinese', () => {
+    for (const l of ['zh-CN', 'zh-SG', 'zh-Hans', 'zh-Hans-HK', 'zh']) { pcSetTo([l]); expect(pickLang('auto'), l).toBe('zh'); }
+  });
+  it('gives a PC set to Traditional Chinese its next language, else English', () => {
+    for (const l of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant', 'zh-Hant-TW']) { pcSetTo([l]); expect(pickLang('auto'), l).toBe('en'); }
+    pcSetTo(['zh-HK', 'fr-CA']); expect(pickLang('auto')).toBe('fr');
+  });
+  it('keeps the person\'s own choice of Chinese', () => {
+    pcSetTo(['zh-TW']); expect(pickLang('zh')).toBe('zh');
+  });
+  it('still follows other languages by their first part', () => {
+    pcSetTo(['ar-SA']); expect(pickLang('auto')).toBe('ar');
+    pcSetTo(['de-DE', 'es-MX']); expect(pickLang('auto')).toBe('es');
+    pcSetTo(['de-DE']); expect(pickLang('auto')).toBe('en');
+  });
+});
+
+describe('English shown in a right-to-left language', () => {
+  afterEach(() => useTable('en', {}));
+  it('is isolated left to right so its full stop stays at its end', () => {
+    useTable('ar', {});
+    expect(t('Welcome. What do you mostly do?')).toBe('⁦Welcome. What do you mostly do?⁩');
+    expect(tn(2, '{n} page', '{n} pages')).toBe('⁦2 pages⁩');
+  });
+  it('leaves translations and left-to-right languages alone', () => {
+    useTable('ar', { 'Open a file': 'افتح ملفا' });
+    expect(t('Open a file')).toBe('افتح ملفا');
+    useTable('fr', {});
+    expect(t('Open a file')).toBe('Open a file');
+  });
+});
