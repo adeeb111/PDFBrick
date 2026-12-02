@@ -457,7 +457,8 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
 function windowTitle() {
   if (document.body.classList.contains('solo') || document.querySelector('.toolstart')) return;
   /* Sheets and Story open over the file shown: while one is open, the title names what is being worked on */
-  const studio = document.querySelector<HTMLInputElement>('body > .sheetapp .sname, body > .storyapp .sname');
+  /* (the one in front: the last in the page, when several sheets are open) */
+  const studio = [...document.querySelectorAll<HTMLInputElement>('body > .sheetapp .sname, body > .storyapp .sname')].at(-1);
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
   /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
   const studioDirty = !!studio?.closest('.sheetapp') && studioUnsaved.of(studio);
@@ -488,7 +489,10 @@ function mountWorkspace(app: HTMLElement) {
   const old = $('.ws', app)!;
   const el = document.createElement('div');
   el.className = 'ws';
-  old.replaceWith(el);
+  /* Edit drawn again for the same file (a save or Undo changed the PDF): the last view stays on top until the new one
+   *  has its page, so the document never flashes blank */
+  if (mounted === 'edit' && state.workspace === 'edit' && old.isConnected && old.querySelector('.editpage')) keepOver(old, el);
+  else old.replaceWith(el);
   if (mounted === 'draw') unmountDraw();
   if (mounted === 'edit') unmountEdit();
   const startNow = state.workspace === 'home' && (state.atStart || !controller.list().length);
@@ -507,6 +511,25 @@ function mountWorkspace(app: HTMLElement) {
   else if (state.workspace === 'edit') mountEdit(el);
   else if (state.workspace === 'inspect') mountInspect(el);
   else mountPlaceholder(el, state.workspace);
+}
+
+/** The old workspace is laid over the new one (fixed where it is, not clickable) until the new one says it is drawn. */
+function keepOver(old: HTMLElement, el: HTMLElement) {
+  document.querySelectorAll('.ws-leaving').forEach(x => x.remove());
+  const r = old.getBoundingClientRect(), scrolls = [...old.querySelectorAll<HTMLElement>('.viewer')].map(v => v.scrollTop);
+  old.after(el);
+  old.classList.remove('ws'); old.classList.add('ws-leaving');
+  old.inert = true; old.setAttribute('aria-hidden', 'true');
+  Object.assign(old.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, zIndex: '5', pointerEvents: 'none' });
+  old.querySelectorAll<HTMLElement>('.viewer').forEach((v, i) => { v.scrollTop = scrolls[i]; });
+  let done = false;
+  const go = () => {
+    if (done) return; done = true;
+    el.querySelectorAll<HTMLElement>('.viewer').forEach((v, i) => { if (scrolls[i]) v.scrollTop = scrolls[i]; });
+    old.remove();
+  };
+  el.addEventListener('ws-ready', () => requestAnimationFrame(go), { once: true });
+  setTimeout(go, 4000);
 }
 
 function renderStatus(app: HTMLElement) {

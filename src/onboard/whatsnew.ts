@@ -37,6 +37,8 @@ const KEY = 'pdfbrick.seenVersion';
 export function maybeShowNews() {
   // the list is about the PC app's parts; the phone screens do not interrupt with it
   if (document.body.classList.contains('mobile')) return;
+  /* nor the full layout chosen on a phone: it is not an update, and the notes are kept for a big screen */
+  try { if (sessionStorage.getItem('pdfbrick.pcview') === '1') return; } catch { /* no storage: shown as usual */ }
   let seen: string | null = null;
   try { seen = localStorage.getItem(KEY); localStorage.setItem(KEY, __APP_VERSION__); } catch { return; }
   const { welcomed } = { welcomed: () => { try { return localStorage.getItem('pdfbrick.welcomed') === '1'; } catch { return false; } } };

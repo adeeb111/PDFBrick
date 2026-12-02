@@ -5102,6 +5102,9 @@
   "{n} sheet of paper.|{n} sheets of paper.": {
     "other": "{n} 张纸。"
   },
+  "{n} sheet open|{n} sheets open": {
+    "other": "已打开 {n} 个工作表"
+  },
   "{n} sheet|{n} sheets": {
     "other": "{n} 个工作表"
   },

@@ -31,6 +31,48 @@ studioUnsaved.of = (inside: Element) => [...openWindows].some(w => w.el.contains
 export const unsavedSheets = () => [...openWindows].filter(w => w.el.isConnected && w.dirty()).map(w => w.name());
 unsavedElsewhere.add(unsavedSheets);
 
+/* several sheets open at once (Open with many files): each header shows how many are open, and a list to bring any of
+ * them to the front. The one shown is the last in the page. */
+const shownSheets = () => [...document.querySelectorAll<HTMLElement>('body > .sheetapp')];
+function syncSwitchers() {
+  const all = shownSheets();
+  for (const w of all) {
+    const b = w.querySelector<HTMLElement>('[data-c="switch"]'); if (!b) continue;
+    b.hidden = all.length < 2;
+    const n = b.querySelector('.scount'); if (n) n.textContent = String(all.length);
+    b.setAttribute('aria-label', tn(all.length, '{n} sheet open', '{n} sheets open'));
+    b.title = b.getAttribute('aria-label')!;
+  }
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') new MutationObserver(ms => {
+  if (ms.some(m => [...m.addedNodes, ...m.removedNodes].some(n => (n as Element).classList?.contains('sheetapp')))) syncSwitchers();
+}).observe(document.body, { childList: true });
+
+function switchMenu(from: HTMLElement) {
+  document.querySelector('.newmenu')?.remove();
+  const m = document.createElement('div'); m.className = 'menu newmenu';
+  const a = from.getBoundingClientRect();
+  Object.assign(m.style, pageRtl() ? { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
+  const all = shownSheets(), top = all[all.length - 1];
+  const nameOf = (w: HTMLElement) => w.querySelector<HTMLInputElement>('.sname')?.value || t('Spreadsheet');
+  m.setAttribute('role', 'menu');
+  m.innerHTML = all.map((w, i) => `<button role="menuitemradio" aria-checked="${w === top}" data-i="${i}"><b dir="auto">${w === top ? '✓ ' : ''}${esc(nameOf(w))}</b></button>`).reverse().join('');
+  document.body.append(m);
+  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
+  const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); from.focus(); } };
+  addEventListener('pointerdown', out, true); addEventListener('keydown', key, true);
+  m.querySelector<HTMLElement>('button')?.focus();
+  m.addEventListener('click', e => {
+    const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i; if (i === undefined) return;
+    close();
+    const w = all[Number(i)];
+    /* brought to the front: moved to the end of the page (the window title follows the last one) */
+    if (w !== top) { document.body.append(w); dispatchEvent(new Event('resize')); }
+    w.querySelector<HTMLElement>('[data-c="switch"]')?.focus();
+  });
+}
+
 /** False when the file could not be read (said so already). */
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
@@ -89,6 +131,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <button class="rb press sback" data-c="close" aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button>
       ${backCrumb(t('Sheets'))}
       <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}">
+      <button class="rb press sswitch" data-c="switch" aria-haspopup="menu" hidden>${ic('<rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>')}<span class="scount"></span></button>
       <div class="sgroup">
         <button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
         <button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
@@ -122,6 +165,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
+  syncSwitchers();
   const grid = el.querySelector<HTMLElement>('.grid')!, cellsEl = el.querySelector<HTMLElement>('.gcells')!, colsEl = el.querySelector<HTMLElement>('.gcols')!, rowsEl = el.querySelector<HTMLElement>('.grows')!, selEl = el.querySelector<HTMLElement>('.gsel')!;
   const finput = el.querySelector<HTMLInputElement>('.finput')!, fref = el.querySelector<HTMLElement>('.fref')!;
 
@@ -450,6 +494,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       return;
     }
     else if (c === 'saveas') return void saveMenu();
+    else if (c === 'switch') { switchMenu(el.querySelector<HTMLElement>('[data-c="switch"]')!); return; }
     else if (c === 'close') { if (dirty && !await ask(t('Close {name} without saving? Use Save as to keep it.', { name }), 'OK', { cancelFirst: true })) return; el.remove(); removeEventListener('resize', draw); return; }
     draw();
   }

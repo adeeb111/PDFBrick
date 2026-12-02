@@ -46,6 +46,14 @@ async function startApp() {
   else if (chosePc()) {
     const b = document.querySelector<HTMLElement>('[data-act="phoneview"]');
     if (b) { const l = t('Phone layout'); b.hidden = false; b.setAttribute('aria-label', l); b.title = l; }
+    /* the phone's Back: closes an open dialog first, otherwise goes back to the phone layout (asking about unsaved work) */
+    history.pushState({ pcview: 1 }, '');
+    addEventListener('popstate', () => {
+      history.pushState({ pcview: 1 }, '');
+      const top = [...document.querySelectorAll<HTMLElement>('.dialog-wrap')].at(-1);
+      if (top) { (top.querySelector<HTMLElement>('.dialog') ?? top).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return; }
+      void import('./mobile/shell').then(m => m.phoneLayout());
+    });
   }
   wireKeys();
   wireContextMenu();
