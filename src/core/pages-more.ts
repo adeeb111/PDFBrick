@@ -4,7 +4,7 @@ import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, degrees
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { extractFrom } from './ops';
-import { readyToPlace, embedShown, drawShown, placeLinks } from './place';
+import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
 import { displayMatrix } from '../draw/pdf';
 import { t } from '../i18n/i18n';
@@ -38,40 +38,53 @@ export function bookletOrder(n: number): [number | null, number | null][] {
   return out;
 }
 
-/** A booklet: print on both sides (flip on the short edge), fold the stack in the middle. */
+/** A booklet: print on both sides (flip on the short edge), fold the stack in the middle. Bookmarks and links open
+ *  the sheet side a page went to; form fields are printed in as their answers, and page labels (which number the
+ *  pages, not the sheets) are left out. */
 export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Array> {
   // each page as it shows (turned, cropped), with its form answers and printed comments
   const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }));
   const out = await PDFDocument.create(), pages = await embedShown(out, src.getPages());
   const [pw, ph] = paperSize(paper), W = ph, H = pw; /* landscape sheet, two portrait halves */
-  for (const side of bookletOrder(pages.length)) {
+  const sideOf = new Map<number, number>(), placed: (() => void)[] = [];
+  bookletOrder(pages.length).forEach((side, s) => {
     const sheet = out.addPage([W, H]);
     side.forEach((i, k) => {
       if (i == null) return;
-      const ep = pages[i], sc = Math.min(W / 2 / ep.w, H / ep.h), w = ep.w * sc, h = ep.h * sc;
-      drawShown(sheet, ep, k * W / 2 + (W / 2 - w) / 2, (H - h) / 2, sc);
+      const ep = pages[i], sc = Math.min(W / 2 / ep.w, H / ep.h), w = ep.w * sc, h = ep.h * sc, x = k * W / 2 + (W / 2 - w) / 2, y = (H - h) / 2;
+      drawShown(sheet, ep, x, y, sc);
+      sideOf.set(i, s);
+      // links are placed once every sheet exists, so a link can open a later sheet
+      placed.push(() => placeLinks(out, sheet, ep, x, y, sc, j => (sideOf.has(j) ? out.getPage(sideOf.get(j)!).ref : undefined), src.getPages()));
     });
-  }
+  });
+  placed.forEach(f => f());
+  writeOutline(out, moveOutline(readOutline(src), k => sideOf.get(k), false));
+  const title = src.getTitle(); if (title) out.setTitle(title);
   return out.save();
 }
 
 /** Every page fitted to one paper size (kept in proportion, centred), turned to match each page's orientation. */
 export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Promise<Uint8Array> {
-  // this replaces the open file, so each page keeps how it shows (turned, cropped), its form answers and printed
-  // comments (drawn in), its links, and the file its bookmarks and page labels
-  const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }));
+  // this replaces the open file, so each page keeps how it shows (turned, cropped), its printed comments (drawn in),
+  // its links and its form fields (still to be filled in), and the file its bookmarks and page labels
+  const src = readyToPlace(await PDFDocument.load(bytes, { updateMetadata: false }), true);
   const out = await PDFDocument.create(), pages = await embedShown(out, src.getPages());
   const [a, b] = paperSize(paper);
   if (!Number.isFinite(margin) || margin < 0 || margin * 2 >= Math.min(a, b) - 36) throw new OperationError(t('That margin leaves no room for the page.'));
-  const placed: [PDFPage, number, number, number][] = [];
+  const placed: { p: Shown; sheet: PDFPage; x: number; y: number; s: number }[] = [];
   for (const ep of pages) {
-    const land = ep.w > ep.h, W = land ? b : a, H = land ? a : b;
-    const sc = Math.min((W - 2 * margin) / ep.w, (H - 2 * margin) / ep.h);
-    const p = out.addPage([W, H]), x = (W - ep.w * sc) / 2, y = (H - ep.h * sc) / 2;
-    drawShown(p, ep, x, y, sc);
-    placed.push([p, x, y, sc]);
+    // the page is drawn as stored and the sheet turned as the page was, so the form's boxes keep their look
+    const land = ep.w > ep.h, W = land ? b : a, H = land ? a : b, [SW, SH] = ep.turn % 180 ? [H, W] : [W, H];
+    const flat: Shown = { ...ep, turn: 0, w: ep.e.width, h: ep.e.height };
+    const sc = Math.min((SW - 2 * margin) / flat.w, (SH - 2 * margin) / flat.h);
+    const p = out.addPage([SW, SH]), x = (SW - flat.w * sc) / 2, y = (SH - flat.h * sc) / 2;
+    if (ep.turn) p.setRotation(degrees(ep.turn));
+    drawShown(p, flat, x, y, sc);
+    placed.push({ p: flat, sheet: p, x, y, s: sc });
   }
-  placed.forEach(([p, x, y, sc], i) => placeLinks(out, p, pages[i], x, y, sc, k => out.getPage(k).ref, src.getPages()));
+  placed.forEach(({ p, sheet, x, y, s }) => placeLinks(out, sheet, p, x, y, s, k => out.getPage(k).ref, src.getPages()));
+  placeFields(src, out, placed);
   writeOutline(out, moveOutline(readOutline(src), k => k, false));
   const labels = readLabels(src);
   if (labels) writeLabels(out, labels);
