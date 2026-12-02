@@ -86,6 +86,8 @@ export function reorder(order: number[], label = 'Reordered pages'): Operation {
       const n = doc.getPageCount();
       if (order.length !== n || new Set(order).size !== n) throw new OperationError('The new page order must use every page once.');
       checkIndexes(doc, order);
+      // the same order: the file as it is, so the change is no undo step and leaves the file saved
+      if (order.every((p, i) => p === i)) return bytes;
       const pages = doc.getPages();
       for (let i = n - 1; i >= 0; i--) doc.removePage(i);
       for (const i of order) doc.addPage(pages[i]);

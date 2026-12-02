@@ -20,6 +20,8 @@ export interface Revision {
   at: number;
   bytes: Uint8Array;
   pageCount: number;
+  /** Kept in the undo history whatever the budgets (the version a flatten keeps editable drawings against). */
+  keep?: boolean;
 }
 
 export interface OpenDocument {
@@ -172,6 +174,8 @@ export class DocumentController {
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the
       // one it started from
       if (d.revisions[d.cursor] !== base) throw new OperationError('The document changed while this was running, so it was not applied.');
+      // a change that changes nothing (a page moved up when it is already first) is no undo step and leaves the file saved
+      if (sameBytes(out, base.bytes)) return base;
       const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount };
       d.revisions = d.revisions.slice(0, d.cursor + 1); /* drop the redo branch */
       d.revisions.push(rev);
@@ -239,15 +243,25 @@ export class DocumentController {
     const total = () => d.revisions.reduce((s, r) => s + r.bytes.byteLength, 0);
     const all = () => [...this.docs.values()].reduce((s, o) => s + o.revisions.reduce((t, r) => t + r.bytes.byteLength, 0), 0);
     const over = () => total() > this.limits.maxRevisionBytes || (this.limits.maxTotalBytes !== undefined && all() > this.limits.maxTotalBytes);
-    // Keep the original (index 0), the current one and the one that matches the file on disk (undo can always go back
-    // to what was saved). The oldest before the current one go first, then the far end of the redo branch, so a
-    // document undone to its start still has a limit.
-    const keep = (r: Revision, i: number) => i === 0 || i === d.cursor || r.id === d.savedRevisionId;
+    const drop = (k: number) => { d.revisions.splice(k, 1); if (k < d.cursor) d.cursor--; };
+    // Keep the original (index 0), the current one, the one that matches the file on disk (undo can go back to what
+    // was saved) and any marked to keep. The oldest before the current one go first, then the far end of the redo
+    // branch, so a document undone to its start still has a limit.
+    const keep = (r: Revision, i: number) => i === 0 || i === d.cursor || r.id === d.savedRevisionId || !!r.keep;
     while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || over())) {
       let k = d.revisions.findIndex((r, i) => i < d.cursor && !keep(r, i));
       if (k < 0) { k = d.revisions.length - 1; while (k > d.cursor && keep(d.revisions[k], k)) k--; if (k <= d.cursor) break; }
-      d.revisions.splice(k, 1);
-      if (k < d.cursor) d.cursor--;
+      drop(k);
+    }
+    // Each revision is a whole copy of the file, so with a large file the original and the saved copy alone can pass
+    // the budget. Then the original goes, and then the saved copy (it is on disk; undo just cannot reach back to it):
+    // the budget holds, and only the current revision (and any marked to keep) is always there.
+    while (over() && d.revisions.length > 1) {
+      const free = (r: Revision, i: number) => i !== d.cursor && !r.keep;
+      let k = d.revisions.findIndex((r, i) => free(r, i) && r.id !== d.savedRevisionId);
+      if (k < 0) k = d.revisions.findIndex(free);
+      if (k < 0) break;
+      drop(k);
     }
   }
 }
