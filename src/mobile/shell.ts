@@ -13,7 +13,7 @@ import { THEME_ICON } from '../app/solo';
 import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { refresh } from '../app/state';
-import { t, tn, locale, LANGS, currentLang } from '../i18n/i18n';
+import { t, tn, LANGS, currentLang, dateTime } from '../i18n/i18n';
 
 /** A phone held either way: narrow, or short with a finger for a pointer (a phone on its side). */
 export const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)';
@@ -199,7 +199,7 @@ function showHome() {
     <main class="mb-home">
       <h1 class="mb-title">${icons.logo}PDFBrick</h1>
       <button class="mb-open press" data-m="open">${I.open}<span><b>${esc(t('Open a PDF'))}</b><small>${esc(t('Stays on this phone'))}</small></span>${I.next}</button>
-      ${rec.length ? `<div class="mb-rec" role="alert"><p><b>${esc(t('Not saved last time'))}</b>${rec.map(r => `<small>${esc(t('{name} ({time})', { name: r.name, time: new Date(r.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">${esc(t('Discard'))}</button><button class="primary press" data-m="restore">${esc(t('Restore'))}</button></div></div>` : ''}
+      ${rec.length ? `<div class="mb-rec" role="alert"><p><b>${esc(t('Not saved last time'))}</b>${rec.map(r => `<small>${esc(t('{name} ({time})', { name: r.name, time: dateTime(r.at) }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">${esc(t('Discard'))}</button><button class="primary press" data-m="restore">${esc(t('Restore'))}</button></div></div>` : ''}
       ${docs.length ? `<h2>${esc(t('Open now'))}</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? make[1][2] : isWritten(d.id) || madeIn.has(d.id) ? make[2][2] : I.doc}<span><b dir="auto">${esc(d.name)}</b><small>${esc(tn(d.revisions[d.cursor].pageCount, '{n} page', '{n} pages'))}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${I.close}</button></div>`).join('')}</div>` : ''}
       <h2>${esc(t('Make'))}</h2><div class="mb-make">${make.map(([id, l, ic]) => `<button class="mb-mk press" data-make="${id}">${ic}<span>${esc(l)}</span></button>`).join('')}</div>
       <h2>${esc(t('Tools'))}</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>

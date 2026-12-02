@@ -57,6 +57,23 @@ export function locale(): string {
   return pc && pc.toLowerCase().split('-')[0] === lang ? pc : lang;
 }
 
+/** A date and/or time in the chosen language. Bengali's locale data writes the 12-hour clock with a Latin "PM"
+ *  ("৫:৩৪ PM"), so in Bengali the part of the day is named in Bengali instead ("৫:৩৪ বিকাল"). Styles are spelled out
+ *  as fields there, because the part of the day cannot be combined with dateStyle/timeStyle. */
+export function dateTime(at: number | Date, o: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }): string {
+  const d = typeof at === 'number' ? new Date(at) : at;
+  if (lang !== 'bn') return d.toLocaleString(locale(), o);
+  const { dateStyle, timeStyle, ...rest } = o;
+  const f: Intl.DateTimeFormatOptions = { ...rest };
+  if (dateStyle) Object.assign(f, dateStyle === 'short' ? { day: 'numeric', month: 'numeric', year: '2-digit' } : { day: 'numeric', month: dateStyle === 'medium' ? 'short' : 'long', year: 'numeric' });
+  if (timeStyle) Object.assign(f, { hour: 'numeric', minute: '2-digit' }, timeStyle === 'short' ? {} : { second: '2-digit' });
+  if (f.hour && !f.hourCycle && f.hour12 !== false) { f.hour = 'numeric'; f.dayPeriod = 'short'; }
+  return new Intl.DateTimeFormat(locale(), f).format(d);
+}
+
+/** A time of day in the chosen language (hours, minutes and seconds unless other fields are given). */
+export const timeOfDay = (at: number | Date, o: Intl.DateTimeFormatOptions = { timeStyle: 'medium' }) => dateTime(at, o);
+
 /** For tests: a language with a table given inline, without loading its file. */
 export function useTable(l: Lang, t: Record<string, Entry>) { lang = l; table = t; plural = new Intl.PluralRules(l); }
 

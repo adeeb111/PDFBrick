@@ -27,7 +27,7 @@ import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geom
 import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
-import { t, tn, currentLang } from '../i18n/i18n';
+import { t, tn, dateTime } from '../i18n/i18n';
 
 const PT = 96 / 72;
 /** Draw ▸ Templates follows the packs as File ▸ New from template does (office/templates-views.ts DIAGRAMS): the network
@@ -1187,7 +1187,7 @@ function navLists() {
   // the first 200 sheets are listed; more are said, and reached with the page arrows
   sh.innerHTML = Array.from({ length: Math.min(n, 200) }, (_, i) => `<li><button data-sheet="${i}" aria-current="${i === pageIndex()}" title="${esc(t('Click to open; double-click to rename'))}">${esc(sheetName(i))}</button></li>`).join('') + (n > 200 ? `<li class="hint">${esc(tn(n - 200, '{n} more page: use the page arrows', '{n} more pages: use the page arrows'))}</li>` : '');
   const list = drawings.states(docId());
-  st.innerHTML = list.length ? [...list].reverse().map(x => `<li><div class="st-thumb">${stateThumb(x.pages)}</div><div class="st-meta"><b title="${esc(x.label)}">${esc(x.label)}</b><small>${new Date(x.at).toLocaleString(currentLang(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
+  st.innerHTML = list.length ? [...list].reverse().map(x => `<li><div class="st-thumb">${stateThumb(x.pages)}</div><div class="st-meta"><b title="${esc(x.label)}">${esc(x.label)}</b><small>${dateTime(x.at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
       <span><button class="lnk" data-use="${x.id}" title="${esc(t('Make the drawing as it was in this state (Ctrl+Z undoes it)'))}">${esc(t('Use'))}</button><button class="lnk dn-del" data-sdel="${x.id}" aria-label="${esc(t('Delete this state'))}">${esc(t('Delete'))}</button></span></div></li>`).join('')
     : `<li class="hint">${esc(t('None yet. A captured state travels inside the file.'))}</li>`;
 }

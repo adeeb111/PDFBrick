@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { collect, OUT } from '../scripts/i18n-strings.mjs';
-import { t, tn, useTable } from '../src/i18n/i18n';
+import { t, tn, useTable, dateTime, timeOfDay } from '../src/i18n/i18n';
 
 const ROOT = join(__dirname, '..');
 const strings: string[] = JSON.parse(readFileSync(join(ROOT, OUT), 'utf8'));
@@ -78,5 +78,21 @@ describe('t() and tn()', () => {
     expect(tn(1, '{n} page', '{n} pages')).toBe('1 页');
     useTable('es', { '{n} page|{n} pages': { other: '{n} páginas' } });
     expect(tn(1, '{n} page', '{n} pages')).toBe('1 páginas');
+  });
+});
+
+describe('dateTime', () => {
+  afterEach(() => useTable('en', {}));
+  const at = new Date(2026, 11, 2, 17, 34);
+  it('names the part of the day in Bengali instead of a Latin PM', () => {
+    useTable('bn', {});
+    for (const s of [dateTime(at), timeOfDay(at), dateTime(at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })]) {
+      expect(s).not.toMatch(/[AP]M/);
+      expect(s).toContain('৫:৩৪');
+    }
+  });
+  it('keeps each other language\'s own clock', () => {
+    useTable('fr', {});
+    expect(dateTime(at)).toContain('17:34');
   });
 });

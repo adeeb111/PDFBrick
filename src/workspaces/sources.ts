@@ -6,7 +6,7 @@ import { controller, state, refresh } from '../app/state';
 import { drawings } from '../draw/store';
 import type { LiveRef, Origin } from '../draw/model';
 import { currentProject, liveState, liveWhere, projectStatus, refreshLive, type LiveState } from '../project/project';
-import { t, tn, currentLang } from '../i18n/i18n';
+import { t, tn, dateTime } from '../i18n/i18n';
 
 interface Row { docId: string; doc: string; id: string; page: number; what: string; preview: string; live?: LiveRef; origin?: Origin; state: LiveState | 'copied' }
 let host: HTMLElement | null = null, drawn = 0, everywhere = false;
@@ -78,7 +78,7 @@ async function draw() {
     ${all.map(r => {
       const [label, cls] = states[r.state];
       const from = r.live ? liveWhere(r.live) : `${r.origin!.file}${r.origin!.where ? ` › ${r.origin!.where}` : ''}`;
-      const when = r.origin ? `<span class="src-when">${esc(t('brought in {when}', { when: new Date(r.origin.at).toLocaleString(currentLang(), { dateStyle: 'medium', timeStyle: 'short' }) }))}</span>` : '';
+      const when = r.origin ? `<span class="src-when">${esc(t('brought in {when}', { when: dateTime(r.origin.at) }))}</span>` : '';
       return `<tr data-doc="${r.docId}" data-page="${r.page}" data-book="${esc(r.live?.book ?? '')}">${scope.length > 1 ? `<td>${esc(r.doc)}</td>` : ''}<td class="num">${r.page + 1}</td>
         <td><strong>${esc(r.what)}</strong>${r.preview ? `<span class="src-prev">${esc(r.preview)}</span>` : ''}</td>
         <td>${esc(from)}${when}</td><td><span class="pp-state ${cls}">${esc(label)}</span></td>
@@ -100,7 +100,7 @@ async function statusCard(): Promise<string> {
   const count = (k: LiveState) => live.filter(r => r.state === k).length;
   const fresh = count('fresh'), waiting = count('changed'), broken = count('broken'), loose = count('no-project');
   const pill = (n: number, text: string, cls: string) => (n ? `<span class="pp-state ${cls}">${esc(text)}</span>` : '');
-  const saved = st.saved ? t('saved {when}', { when: new Date(st.saved).toLocaleString(currentLang(), { dateStyle: 'medium', timeStyle: 'short' }) }) : t('not saved yet');
+  const saved = st.saved ? t('saved {when}', { when: dateTime(st.saved) }) : t('not saved yet');
   const story = { none: t('No story'), own: t('The story is this project\u2019s and is saved with it'), 'not-yet': t('The story open now is not this project\u2019s: it joins the project once you work on it') }[st.story];
   return `<section class="pj-card" aria-label="${esc(t('Project status'))}">
     <div class="pj-head"><h2>${esc(st.name)}</h2><span class="pp-state ${st.unsaved ? 'part' : 'ok'}">${st.unsaved ? esc(t('Unsaved changes')) : esc(t('Saved'))}</span><span class="hint">${esc(saved)}</span>
