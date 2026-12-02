@@ -37,6 +37,15 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
   host.append(box); document.body.append(host);
   try {
     await document.fonts.ready;
+    box.style.overflowWrap = 'break-word';
+    // a word longer than the line (a long web address) is broken where it reaches the edge rather than run off the
+    // page; a table wider than the text column (12 columns from Markdown) would run off the page: its columns share the
+    // column's width and long words in its cells wrap
+    for (const tb of box.querySelectorAll<HTMLElement>('table')) {
+      if (tb.getBoundingClientRect().width <= f.w + 0.5) continue;
+      tb.style.tableLayout = 'fixed'; tb.style.width = '100%';
+      tb.querySelectorAll<HTMLElement>('td, th').forEach(c => { c.style.overflowWrap = 'anywhere'; c.style.wordBreak = 'break-word'; });
+    }
     const o = box.getBoundingClientRect();
     const X = (x: number) => f.x + (x - o.left), Y = (y: number) => f.y + (y - o.top);
     const prims: Prim[] = [];
@@ -79,6 +88,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
     }
     // 3. the words
     const seg = new Intl.Segmenter(undefined, { granularity: 'word' });
+    // links keep their address (a link annotation goes over their words) and headings make the bookmarks
+    const headed = new Set<Element>();
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
       const el = n.parentElement!;
@@ -92,6 +103,14 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       // small capitals: the PDF gets capitals a size smaller, as the page shows them
       const small = cs.fontVariantCaps === 'small-caps' || cs.fontVariant === 'small-caps';
       const text = n.data;
+      const a = el.closest('a[href]'), href = a && /^(https?:|mailto:)/i.test(a.getAttribute('href') ?? '') ? a.getAttribute('href')! : undefined;
+      const hd = el.closest('h1, h2, h3');
+      // the first word of a heading carries it (once), with its whole text as the bookmark's title
+      const mark = (w: number) => {
+        const o: { href?: string; w?: number; outline?: { level: number; title: string } } = href ? { href, w } : {};
+        if (hd && !headed.has(hd)) { headed.add(hd); const title = (hd.textContent ?? '').replace(/\s+/g, ' ').trim(); if (title) o.outline = { level: Number(hd.tagName[1]), title: title.slice(0, 200) }; }
+        return o;
+      };
       for (const s of seg.segment(text)) {
         if (!s.segment.trim()) continue;
         const range = document.createRange();
@@ -110,7 +129,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
               for (const ru of runs) {
                 const rr = document.createRange(); rr.setStart(n, s.index + ru.at); rr.setEnd(n, s.index + ru.at + ru.s.length);
                 const box = rr.getBoundingClientRect();
-                prims.push({ t: 'run', id: f.id, x: X(box.left), y: Y(baseline(pc.r, ru.face, size)), s: ru.s, size, color, font: addFont(ru.face), spacing });
+                prims.push({ t: 'run', id: f.id, x: X(box.left), y: Y(baseline(pc.r, ru.face, size)), s: ru.s, size, color, font: addFont(ru.face), spacing, ...mark(box.width) });
               }
               const y = baseline(pc.r, runs[0].face, size);
               if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
@@ -121,7 +140,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
           const face = await faceFor(word, family, bold, italic);
           if (!face) continue;
           const y = baseline(pc.r, face, size);
-          prims.push({ t: 'run', id: f.id, x: X(pc.r.left), y: Y(y), s: word, size, color, font: addFont(face), spacing });
+          prims.push({ t: 'run', id: f.id, x: X(pc.r.left), y: Y(y), s: word, size, color, font: addFont(face), spacing, ...mark(pc.r.width) });
           if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
           if (deco.includes('line-through')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y - size * 0.3), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
         }

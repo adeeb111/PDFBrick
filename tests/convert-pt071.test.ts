@@ -170,6 +170,36 @@ describe('text in PDFs PDFBrick writes (PT-094 to PT-097, PT-105, PT-106, PT-355
   });
 });
 
+describe('Write documents made from Markdown, books and mail (PT-098 to PT-101, PT-107, PT-455, PT-456)', () => {
+  it('table alignment, task boxes and footnotes survive', async () => {
+    const { markdownToHtml } = await import('../src/office/markdown');
+    const html = await markdownToHtml('| L | C | R |\n|:--|:-:|--:|\n| a | b | 1.50 |\n\n- [x] done task\n- [ ] open task\n\nFootnote here[^1].\n\n[^1]: The note text.\n');
+    expect(html).toMatch(/text-align:\s*center/);
+    expect(html).toMatch(/text-align:\s*right/);
+    expect(html).toContain('■ done task');
+    expect(html).toContain('□ open task');
+    expect(html).toMatch(/Footnote here<sup>1<\/sup>/);
+    expect(html).toContain('The note text.');
+    expect(html).not.toContain('[^1]');
+  });
+  it('links, bookmarks and the title are written into the PDF', async () => {
+    const { linksAndBookmarks } = await import('../src/office/flow');
+    const { PDFDocument, PDFName, PDFArray, PDFDict } = await import('pdf-lib');
+    const d = await PDFDocument.create(); d.addPage([595, 842]); d.addPage([595, 842]); d.setTitle('Document');
+    const run = (y: number, s: string, extra: object) => ({ t: 'run' as const, id: 'f', x: 72, y, s, size: 12, color: '#000', font: 'k', ...extra });
+    const out = await PDFDocument.load(await linksAndBookmarks(await d.save(), [
+      [run(100, 'Example', { outline: { level: 1, title: 'Example Book' } }), run(130, 'site', { href: 'https://example.com/', w: 30 }), run(160, 'Part', { outline: { level: 2, title: 'Part A' } })],
+      [run(100, 'Part', { outline: { level: 2, title: 'Part B' } })],
+    ], 842, ''));
+    expect(out.getTitle()).toBe('Example Book');
+    const annots = out.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray).asArray().map(r => out.context.lookup(r) as import("pdf-lib").PDFDict);
+    expect(String((annots[0].lookup(PDFName.of('A')) as import("pdf-lib").PDFDict).get(PDFName.of('URI')))).toBe('(https://example.com/)');
+    const root = out.catalog.lookup(PDFName.of('Outlines'), PDFDict), first = root.lookup(PDFName.of('First'), PDFDict);
+    expect(first.lookup(PDFName.of('Title'))!.toString()).toContain('FEFF');
+    expect(String(first.lookup(PDFName.of('Count')))).toBe('2');
+  });
+});
+
 describe('pictures (PT-092, PT-093)', () => {
   /** A JPEG header only (enough for its size to be read), 40 x 20, with an EXIF Orientation. */
   const jpeg = (orient: number) => {
