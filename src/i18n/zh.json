@@ -1,6 +1,9 @@
 {
+  "Full layout opens without {names}. Save first to keep your changes.": "完整布局打开时不含 {names}。请先保存以保留更改。",
+  "Go to page": "转到页面",
   "PDFBrick does not open this type of file.": "PDFBrick 无法打开此类文件。",
   "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick 不能直接打开网页。请使用“工具”中的“HTML 转 PDF”将其制成 PDF。",
+  "Save to keep it.": "保存以保留它。",
   "The file was not found. It may have been moved or deleted.": "找不到该文件。它可能已被移动或删除。",
   "What would be written is not a complete file, so nothing was saved.": "要写入的内容不是完整的文件，因此未保存任何内容。",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "无法打开 {name}：它不是 PDF，尽管文件名以 .pdf 结尾。",

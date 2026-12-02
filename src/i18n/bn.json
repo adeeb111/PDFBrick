@@ -1,6 +1,9 @@
 {
+  "Full layout opens without {names}. Save first to keep your changes.": "পূর্ণ লেআউট {names} ছাড়াই খোলে। আপনার পরিবর্তন রাখতে আগে সংরক্ষণ করুন।",
+  "Go to page": "পৃষ্ঠায় যান",
   "PDFBrick does not open this type of file.": "PDFBrick এই ধরনের ফাইল খোলে না।",
   "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick সরাসরি ওয়েব পেজ খোলে না। একটি PDF বানাতে টুল, HTML থেকে PDF ব্যবহার করুন।",
+  "Save to keep it.": "রাখতে সংরক্ষণ করুন।",
   "The file was not found. It may have been moved or deleted.": "ফাইলটি পাওয়া যায়নি। এটি সরানো বা মুছে ফেলা হয়ে থাকতে পারে।",
   "What would be written is not a complete file, so nothing was saved.": "যা লেখা হতো তা একটি সম্পূর্ণ ফাইল নয়, তাই কিছুই সংরক্ষণ করা হয়নি।",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "{name} খোলা যায়নি: এর নাম .pdf দিয়ে শেষ হলেও এটি PDF নয়।",

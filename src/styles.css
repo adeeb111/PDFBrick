@@ -161,6 +161,8 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 .toast-x { position: absolute; top: 6px; inset-inline-end: 6px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 16px; line-height: 1; }
 @media (hover: hover) { .toast-x:hover { background: color-mix(in srgb, currentColor 14%, transparent); } }
 .toast-x:focus-visible { outline: 2px solid currentColor; outline-offset: 0; }
+/* a finger: the close button is a 40 px target */
+@media (pointer: coarse) { .toast { min-height: 44px; padding-inline-end: 46px; } .toast-x { top: 2px; inset-inline-end: 2px; width: 40px; height: 40px; border-radius: 8px; } }
 .toast-act { display: block; margin-block: 6px 0; margin-inline: auto 0; padding: 3px 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; transition: transform 160ms cubic-bezier(.23,1,.32,1); }
 @media (hover: hover) { .toast-act:hover { background: color-mix(in srgb, currentColor 12%, transparent); } }
 .toast-act:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
