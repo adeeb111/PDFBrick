@@ -8,8 +8,15 @@ export const HOME_CAP = 2 * 1024 * 1024;
 type Entry = { text: string; time: number } | { dir: true; time: number };
 
 /** The open documents, as the app sees them. */
-/** Folders granted with mount pick, as /mnt/NAME: plain files only, read as text (a PDF as its pages' text). */
-export interface Mounted { names(): string[]; files(name: string): Promise<string[] | null>; text(name: string, file: string): Promise<string | null>; write(name: string, file: string, text: string): Promise<string | null>; writable(name: string): boolean }
+/** Folders granted with mount pick, as /mnt/NAME: plain files only, read as text (a PDF as its pages' text), and as
+ *  their own bytes for the byte tools (sha256sum, xxd, file…). */
+export interface Mounted {
+  names(): string[]; files(name: string): Promise<string[] | null>; text(name: string, file: string): Promise<string | null>;
+  bytes(name: string, file: string): Promise<Uint8Array | null>;
+  /** size in bytes and when it changed (ms), for ls -l and stat */
+  stat?(name: string, file: string): Promise<{ size: number; time: number } | null>;
+  write(name: string, file: string, text: string): Promise<string | null>; writable(name: string): boolean;
+}
 
 export interface OpenFiles { names(): string[]; text(name: string): Promise<string | null>; size(name: string): number; time(name: string): number; bytes?(name: string): Uint8Array | null; dirty?(name: string): boolean }
 
@@ -82,11 +89,19 @@ export class Folders implements Vfs {
   async write(p: string, text: string, append = false) {
     if (p === '/dev/null') return true;
     this.lastError = '';
-    { const m = this.mp(p); if (m && m[1]) { if (append || !this.mnt!.writable(m[0])) { if (append) this.lastError = 'adding to a file in a mounted folder is not possible (a new file is written instead)'; return false; } try { const used = await this.mnt!.write(m[0], m[1], text); if (used && used !== m[1]) this.lastError = ''; return !!used; } catch (e) { this.lastError = (e as Error).message; return false; } } }
+    { const m = this.mp(p); if (m && m[1]) { if (append || !this.mnt!.writable(m[0])) { if (append) this.lastError = 'adding to a file in a mounted folder is not possible (a new file is written instead)'; return false; } try { return !!(await this.mnt!.write(m[0], m[1], text)); } catch (e) { this.lastError = (e as Error).message; return false; } } }
     if (!p.startsWith('/home/') || !this.parentOk(p)) return false;
     const old = this.home.get(p); if (old && 'dir' in old) { this.lastError = 'it is a folder'; return false; }
     const next = append && old && 'text' in old ? old.text + text : text;
     return this.commit(() => this.home.set(p, { text: next, time: Date.now() }));
+  }
+  /** mv inside ~: the file moves in one change, so it is never left in both places (or in neither). */
+  async rename(from: string, to: string) {
+    this.lastError = '';
+    const e = this.home.get(from), old = this.home.get(to);
+    if (!e || !('text' in e) || !to.startsWith('/home/') || !this.parentOk(to)) return false;
+    if (old && 'dir' in old) { this.lastError = 'it is a folder'; return false; }
+    return this.commit(() => { this.home.delete(from); this.home.set(to, { text: e.text, time: Date.now() }); });
   }
   async remove(p: string, recursive = false) {
     if (!p.startsWith('/home/') || !this.home.has(p)) return false;
@@ -101,15 +116,19 @@ export class Folders implements Vfs {
     for (let k = 1, cur = ''; k <= parts.length; k++) { cur = '/' + parts.slice(0, k).join('/'); const e = this.home.get(cur); if (e && 'text' in e) { this.lastError = `${cur.replace(/^\/home/, '~')} is a file`; return false; } }
     return this.commit(() => { let cur = ''; for (const s of parts) { cur += '/' + s; if (!this.home.has(cur)) this.home.set(cur, { dir: true, time: Date.now() }); } });
   }
-  /** An open document's own bytes (for sha256sum and friends). */
-  bytes(p: string): Uint8Array | null { return p.startsWith('/files/') ? this.open.bytes?.(p.slice(7)) ?? null : null; }
+  /** A file's own bytes (for sha256sum and friends): an open document's, or a file's in a mounted folder. Null for
+   *  the other places, whose files are text. */
+  async bytes(p: string): Promise<Uint8Array | null> {
+    if (p.startsWith('/files/')) return this.open.bytes?.(p.slice(7)) ?? null;
+    const m = this.mp(p); return m && m[1] ? this.mnt!.bytes(m[0], m[1]) : null;
+  }
   /** An open document with changes not saved to its file yet. */
   dirty(p: string): boolean { return p.startsWith('/files/') ? !!this.open.dirty?.(p.slice(7)) : false; }
   async isDir(p: string) { if (p === '/' || p === '/files' || (p === '/mnt' && !!this.mnt)) return true; { const m = this.mp(p); if (m) return !m[1]; } const e = this.home.get(p); return !!e && 'dir' in e; }
   async info(p: string) {
     if (p.startsWith('/files/')) { const n = p.slice(7); return this.open.names().includes(n) ? { size: this.open.size(n), time: this.open.time(n) } : null; }
     if (p === '/' || p === '/files' || p === '/mnt') return { size: 0, time: 0 };
-    { const m = this.mp(p); if (m) { if (!m[1]) return { size: 0, time: 0 }; const f = await this.mnt!.files(m[0]); return f?.includes(m[1]) ? { size: 0, time: 0 } : null; } }
+    { const m = this.mp(p); if (m) { if (!m[1]) return { size: 0, time: 0 }; if (this.mnt!.stat) return this.mnt!.stat(m[0], m[1]); const f = await this.mnt!.files(m[0]); return f?.includes(m[1]) ? { size: 0, time: 0 } : null; } }
     const e = this.home.get(p); if (!e) return null;
     return { size: 'text' in e ? new TextEncoder().encode(e.text).length : 0, time: e.time };
   }

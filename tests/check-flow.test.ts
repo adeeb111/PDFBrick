@@ -12,7 +12,7 @@ import type { Workflow } from '../src/workflow/steps';
 const textOf = (pages: string[]) => ({ withDoc: async (_b: Uint8Array, fn: (e: unknown, d: unknown) => unknown) => fn({ getPageTextRuns: (_d: unknown, p: { t: string }) => ({ toPromise: async () => ({ runs: [{ text: p.t }] }) }) }, { pages: pages.map(t => ({ t })) }) }) as unknown as Renderer;
 
 async function pdf(o: { pages?: number; author?: string; script?: boolean; field?: string } = {}) {
-  const d = await PDFDocument.create();
+  const d = await PDFDocument.create(); d.setProducer(''); d.setCreator('');
   for (let i = 0; i < (o.pages ?? 1); i++) d.addPage([612, 792]);
   if (o.author) d.setAuthor(o.author);
   if (o.script) d.catalog.set(PDFName.of('OpenAction'), d.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }));
@@ -66,5 +66,42 @@ describe('workflow files', () => {
     expect(ps).toContain("Join-Path $PSScriptRoot 'Monthly  report.flow.json'");
     expect(ps).toContain('Get-ChildItem -Path $In -Filter *.pdf -File');
     expect(ps).toContain("@('flow',");
+  });
+});
+
+describe('check: 0.7.1 fixes', () => {
+  const blank = async () => { const d = await PDFDocument.create(); d.setProducer(''); d.setCreator(''); return d; };
+  it('a flag is never taken as a value, a check is given once, and --contains needs text', () => {
+    expect(() => readConditions(['--contains', '--fonts-embedded'])).toThrow(/--contains needs a value/);
+    expect(readConditions(['--contains=--x']).want.get('contains')).toEqual(['--x']);
+    expect(() => readConditions(['--pages', '2', '--pages', '3'])).toThrow(/given twice/);
+    expect(() => readConditions(['--contains', ' '])).toThrow(/some text/);
+  });
+  it('--no-metadata looks at the title, the programs and XMP too', async () => {
+    const d = await blank(); d.addPage(); d.setTitle('Salary review'); d.setCreator('Word (ann)');
+    const [r] = await checkPdf(await d.save(), readConditions(['--no-metadata']).want, textOf(['']));
+    expect(r.ok).toBe(false); expect(r.detail).toMatch(/^Title, Creator filled in/);
+  });
+  it('--fields-filled: a required box not ticked is empty, an optional one is not, a broken form fails', async () => {
+    const want = readConditions(['--fields-filled']).want;
+    const d = await blank(), pg = d.addPage();
+    d.getForm().createCheckBox('news').addToPage(pg, { x: 50, y: 600 });
+    expect((await checkPdf(await d.save(), want, textOf([''])))[0].ok).toBe(true);
+    const c = d.getForm().createCheckBox('agree'); c.addToPage(pg, { x: 50, y: 700 }); c.enableRequired();
+    const [r] = await checkPdf(await d.save(), want, textOf(['']));
+    expect(r.ok).toBe(false); expect(r.detail).toBe('empty: agree');
+    const b = await blank(); b.addPage(); b.catalog.set(PDFName.of('AcroForm'), b.context.obj({ Fields: [5] }));
+    const [x] = await checkPdf(await b.save(), want, textOf(['']));
+    expect(x.ok).toBe(false); expect(x.detail).toMatch(/the form could not be read/);
+  });
+  it('--fonts-embedded looks only at fonts the pages use', async () => {
+    const want = readConditions(['--fonts-embedded']).want;
+    const d = await blank(), pg = d.addPage(), ctx = d.context;
+    ctx.register(ctx.obj({ Type: 'FontDescriptor', FontName: 'Dead' }));
+    expect((await checkPdf(await d.save(), want, textOf([''])))[0].ok).toBe(true);
+    const fd = ctx.register(ctx.obj({ Type: 'FontDescriptor', FontName: 'ABCDEF+Arial' }));
+    pg.node.set(PDFName.of('Resources'), ctx.obj({ Font: { F1: ctx.register(ctx.obj({ Type: 'Font', Subtype: 'TrueType', BaseFont: 'Arial', FontDescriptor: fd })) } }));
+    const [r] = await checkPdf(await d.save(), want, textOf(['']));
+    expect(r.ok).toBe(false); expect(r.detail).toBe('not in the file: Arial');
   });
 });

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
 import { Shell } from '../src/terminal/sh';
 import '../src/terminal/builtins';
 import { Folders } from '../src/terminal/vfs';
@@ -130,7 +131,7 @@ describe('terminal: strings, bc, numfmt, xxd, od, jq, file', () => {
     await run('echo hello > a.txt; printf "{\\"a\\": 1}" > d.json; printf "x\\r\\ny\\r\\n" > w.txt; printf "#!/bin/sh\\necho\\n" > s.sh; mkdir sub; printf "" > e.txt; echo café > u.txt');
     expect((await run('file /files/report.pdf a.txt d.json w.txt s.sh sub e.txt u.txt')).out).toBe(
       '/files/report.pdf: PDF document, version 1.7\na.txt: ASCII text\nd.json: JSON data, ASCII text\nw.txt: ASCII text, with CRLF line terminators\n' +
-      's.sh: script, #!/bin/sh,, ASCII text\nsub: directory\ne.txt: empty\nu.txt: UTF-8 Unicode text\n');
+      's.sh: script, #!/bin/sh, ASCII text\nsub: directory\ne.txt: empty\nu.txt: UTF-8 Unicode text\n');
     const r = await run('file nothere.txt a.txt');
     expect(r.code).toBe(1); expect(r.out).toBe('nothere.txt: cannot open (No such file or directory)\na.txt: ASCII text\n');
     expect((await run('file')).err).toMatch(/usage: file/);
@@ -139,5 +140,53 @@ describe('terminal: strings, bc, numfmt, xxd, od, jq, file', () => {
   it('help lists them', async () => {
     const { run } = make();
     for (const c of ['strings', 'bc', 'numfmt', 'xxd', 'hexdump', 'od', 'jq', 'file']) expect((await run(`help ${c}`)).code).toBe(0);
+  });
+});
+
+describe('terminal: 0.7.1 fixes', () => {
+  // a folder mounted with mount pick: a binary file there is hashed and dumped from its own bytes, never from its text
+  const bin = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe, 0x00, 0x80, 0xc3]);
+  const mnt = {
+    names: () => ['Docs'], files: async (n: string) => (n === 'Docs' ? ['x.zip'] : null), writable: () => false, write: async () => null,
+    text: async (_n: string, f: string) => (f === 'x.zip' ? new TextDecoder().decode(bin) : null),
+    bytes: async (_n: string, f: string) => (f === 'x.zip' ? bin : null),
+    stat: async (_n: string, f: string) => (f === 'x.zip' ? { size: bin.length, time: Date.UTC(2026, 0, 2) } : null),
+  };
+  function withMount() {
+    const fs = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 }, undefined, mnt);
+    const sh = new Shell(fs); sh.cwd = '/home';
+    return async (src: string) => { let out = '', err = ''; const code = await sh.run(src, { stdin: null, out: s => { out += s; }, err: s => { err += s; } }); return { out, err, code }; };
+  }
+  it('a binary in /mnt: sha256sum, xxd, file, ls -l and stat use the file itself', async () => {
+    const run = withMount();
+    expect((await run('sha256sum /mnt/Docs/x.zip')).out).toBe(`${createHash('sha256').update(bin).digest('hex')}  /mnt/Docs/x.zip\n`);
+    expect((await run('xxd -p /mnt/Docs/x.zip')).out).toBe('504b0304fffe0080c3\n');
+    expect((await run('file /mnt/Docs/x.zip')).out).toBe('/mnt/Docs/x.zip: Zip archive data\n');
+    expect((await run('stat /mnt/Docs/x.zip')).out).toContain('Size: 9');
+    expect((await run('ls -l /mnt/Docs')).out).toContain('2026-01-02');
+  });
+  it('numfmt: auto reads the suffix, the unit follows the rounding, negative numbers', async () => {
+    const { run } = make();
+    expect((await run('numfmt --from=auto 1K 1Ki')).out).toBe('1000\n1024\n');
+    expect((await run('numfmt --to=si 999999 999.95 -1001 -5')).out).toBe('1.0M\n1.0K\n-1.1K\n-5\n');
+    expect((await run('numfmt --to=iec 1048575 1100')).out).toBe('1.0M\n1.1K\n');
+    expect((await run('strings -n')).err).toMatch(/-n needs a value/);
+  });
+  it('jq: JSON that reads back, -rc, quoted keys, ? after [ ], no length for a boolean', async () => {
+    const { run } = make();
+    expect((await run('jq -c .', '"a\\u0001b\\fc"')).out).toBe('"a\\u0001b\\fc"\n');
+    expect((await run('jq .', '1e999')).out).toBe('1.7976931348623157e+308\n');
+    expect((await run("jq -rc '.a'", '{"a":"x"}')).out).toBe('x\n');
+    expect((await run(`jq 'has("\\"a\\"")'`, '{"a":2}')).out).toBe('false\n');
+    expect((await run(`jq '.["a b"]'`, '{"a b":3}')).out).toBe('3\n');
+    const q = await run(`jq '.a["b"]?'`, '{"a":5}'); expect([q.out, q.code]).toEqual(['', 0]);
+    expect((await run(`jq '.a["b"]'`, '{"a":5}')).code).toBe(3);
+    expect((await run('jq length', 'true')).err).toMatch(/boolean has no length/);
+  });
+  it('file: a long JSON file is JSON data; bc says when scale is cut', async () => {
+    const { run } = make();
+    await run('echo "[$(seq -s, 1 400)]" > big.json');
+    expect((await run('file big.json')).out).toBe('big.json: JSON data, ASCII text\n');
+    const r = await run('echo "scale=100; 1/3" | bc'); expect(r.err).toMatch(/scale goes up to 28/); expect(r.out).toBe('.' + '3'.repeat(28) + '\n');
   });
 });

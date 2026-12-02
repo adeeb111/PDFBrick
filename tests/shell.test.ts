@@ -196,3 +196,86 @@ describe('shell review fixes (2)', () => {
     expect((await run('awk \'BEGIN { CONVFMT = "%.2f"; x = 1.234; print "" x }\'')).out).toBe('1.23\n');
   });
 });
+
+describe('shell: 0.7.1 fixes', () => {
+  it('mv inside ~ is one change: when ~ cannot keep it, nothing moves (issue #3)', async () => {
+    let full = false;
+    const fs = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 }, () => { if (full) throw new Error('QuotaExceededError'); });
+    const sh = new Shell(fs); sh.cwd = '/home';
+    const run = async (src: string) => { let out = '', err = ''; const code = await sh.run(src, { stdin: null, out: s => { out += s; }, err: s => { err += s; } }); return { out, err, code }; };
+    await run('echo a > a.txt');
+    full = true;
+    const r = await run('mv a.txt b.txt'); expect(r.code).toBe(1); expect(r.err).toMatch(/not written/);
+    full = false;
+    expect((await run('cat a.txt')).out).toBe('a\n'); expect((await run('cat b.txt')).code).not.toBe(0);
+    expect((await run('mv a.txt b.txt && cat b.txt')).out).toBe('a\n'); expect((await run('cat a.txt')).code).not.toBe(0);
+  });
+  it('a variable, a $( ) or a pipe stops at 4 MB instead of filling memory', async () => {
+    const { run } = make();
+    expect((await run('x=0123456789; while true; do x="$x$x"; done')).err).toMatch(/more than 4 MB/);
+    expect((await run('y=$(for i in 1 2 3 4 5; do printf "%0900000d" 0; done)')).err).toMatch(/more than 4 MB/);
+    expect((await run('for i in 1 2 3 4 5; do printf "%0900000d" 0; done | wc -c')).err).toMatch(/more than 4 MB/);
+  });
+  it('an alias with a pipe keeps it, and one that names itself runs the command', async () => {
+    const { run } = make();
+    await run(`alias srt='tr " " "\\n" | sort'`);
+    expect((await run('echo b a | srt')).out).toBe('a\nb\n');
+    await run(`alias echo='echo x | tr x y'`);
+    expect((await run('echo')).out).toBe('y\n');
+  });
+  it('find, tree and du say when a folder is not there', async () => {
+    const { run } = make();
+    for (const c of ['find nope', 'tree nope', 'du nope']) { const r = await run(c); expect(r.code).toBe(1); expect(r.out).toBe(''); expect(r.err).toMatch(/nope: no such/); }
+  });
+  it('sed n and l, and sed -i that cannot write fails', async () => {
+    const { run } = make();
+    expect((await run('printf "1\\n2\\n3\\n4\\n" | sed -n "n;p"')).out).toBe('2\n4\n');
+    expect((await run('printf "1\\n2\\n3\\n" | sed n')).out).toBe('1\n2\n3\n');
+    expect((await run(`printf 'a\\tb\\n' | sed -n l`)).out).toBe('a\\tb$\n');
+    expect((await run('sed -i s/a/b/ /files/report.pdf')).code).toBe(1);
+  });
+  it('read joins a\\ b and a line ending in \\, and -r keeps backslashes', async () => {
+    const { run } = make();
+    expect((await run('printf "a\\\\ b c\\n" | { read x y; echo "[$x][$y]"; }')).out).toBe('[a b][c]\n');
+    expect((await run('printf "a\\\\ b c\\n" | { read -r x y; echo "[$x][$y]"; }')).out).toBe('[a\\][b c]\n');
+    expect((await run(`printf 'a\\\\\\nb\\n' | { read x; echo "$x"; }`)).out).toBe('ab\n');
+  });
+  it('history 0, sleep, time and touch', async () => {
+    const { sh, fs, run } = make();
+    sh.history = ['a', 'b'];
+    expect((await run('history 0')).out).toBe('');
+    const s = await run('sleep abc'); expect(s.code).toBe(1); expect(s.err).toMatch(/sleep takes a time/);
+    expect((await run('time')).err).toMatch(/say which command/);
+    await run('echo x > t.txt'); const t0 = (await fs.info('/home/t.txt'))!.time;
+    await new Promise(r => setTimeout(r, 5));
+    await run('touch t.txt');
+    expect((await fs.info('/home/t.txt'))!.time).toBeGreaterThan(t0);
+    expect((await run('cat t.txt')).out).toBe('x\n');
+  });
+  it('grep with no file hands the open documents the same pattern and options', async () => {
+    const fs = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 });
+    let got: string[] = [];
+    const sh = new Shell(fs, { grepdocs: { cmd: async a => { got = a; return 0; }, help: '', usage: '' } });
+    await sh.run('grep -nc "(total)"', { stdin: null, out: () => undefined, err: () => undefined });
+    expect(got).toEqual(['\\(total\\)', '', 'nc']);
+    await sh.run('grep -iF "a|b"', { stdin: null, out: () => undefined, err: () => undefined });
+    expect(got).toEqual(['a\\|b', 'i', '']);
+  });
+  it('grep -r stops 30 folders deep and says so', async () => {
+    const { run } = make();
+    await run(`d=$(printf 'd/%.0s' $(seq 1 32)); mkdir -p $d; echo x > \${d}f.txt`);
+    const r = await run('grep -r x .'); expect(r.code).toBe(2); expect(r.err).toMatch(/more than 30 deep/);
+  });
+  it('awk: %u, /dev/stderr, misplaced next, break and return, RS as a pattern, print | refused; printf %b %q', async () => {
+    const { run } = make();
+    expect((await run(`awk 'BEGIN { printf "%u\\n", -1 }'`)).out).toBe('18446744073709551615\n');
+    const e = await run(`awk 'BEGIN { print "oops" > "/dev/stderr"; print "ok" }'`); expect([e.out, e.err, e.code]).toEqual(['ok\n', 'oops\n', 0]);
+    expect((await run(`awk 'BEGIN { return 1 }'`)).err).toMatch(/return is only for inside a function/);
+    expect((await run(`awk 'BEGIN { next } END { print "done" }'`)).err).toMatch(/next cannot be used in BEGIN or END/);
+    expect((await run(`awk 'BEGIN { break }'`)).err).toMatch(/break is only for inside a loop/);
+    expect((await run(`awk 'function f() { while (1) { break } return 2 } BEGIN { print f() }'`)).out).toBe('2\n');
+    expect((await run(`awk 'BEGIN { RS = "[,;]" } { print }'`, 'a,b;c')).out).toBe('a\nb\nc\n');
+    expect((await run(`awk '{ print | "sort" }'`, 'x')).err).toMatch(/print \| "command" is not possible/);
+    expect((await run(`printf '%b|%q\\n' 'a\\tb' "it's"`)).out).toBe("a\tb|'it'\\''s'\n");
+  });
+});
