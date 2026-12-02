@@ -102,6 +102,9 @@ Var PdfbrickCardWnd
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
+  ; an install over a copy from before 0.8.1 drops the key kept under the old publisher name ("github")
+  DeleteRegKey HKCU "Software\github\PDFBrick"
+  DeleteRegKey /ifempty HKCU "Software\github"
   !insertmacro PDFBRICK_WAIT_FOR_APP "carry on installing"
 !macroend
 
@@ -215,6 +218,9 @@ Var PdfbrickCardWnd
 ; The lists of files and folders PDFBrick keeps (the full path of every file opened, the folders added to search and
 ; to watch) go with it even when "Delete app data" is not ticked: they say what is on the PC. Kept on an update.
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; the key older installers kept under their old publisher name ("github", before 0.8.1) goes too
+  DeleteRegKey HKCU "Software\github\PDFBrick"
+  DeleteRegKey /ifempty HKCU "Software\github"
   ${If} $UpdateMode <> 1
     SetShellVarContext current
     Delete "$APPDATA\${BUNDLEID}\granted-files.json"
