@@ -214,6 +214,10 @@ section.donate { padding: 8px 0 72px; }
 .tsearch input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; width: 22px; height: 22px; cursor: pointer; border-radius: 50%;
   background: var(--mortar) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23555A62' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M8 8l8 8M16 8l-8 8'/%3E%3C/svg%3E") center / 14px no-repeat; }
 .toolbar-row .open-app { height: 52px; padding: 0 28px; align-self: stretch; font-size: 1.1rem; justify-content: center; }
+.getit { display: flex; flex-direction: column; gap: 6px; }
+.getit .saveapp { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: .9rem; color: var(--ink-2); text-decoration: none; }
+.getit .saveapp:hover { color: inherit; text-decoration: underline; }
+.getit .saveapp svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .hero-tools .groups { margin: 18px 0 20px; }
 .hero-tools .none { margin-top: 8px; font-size: 1.05rem; }
 .hero-tools .aside { margin-top: 28px; }
@@ -235,7 +239,7 @@ section.donate { padding: 8px 0 72px; }
 .wall ul.plain .brick .go { color: #fff; }
 @media (max-width: 640px) {
   .hero-tools { padding-top: 32px; }
-  .toolbar-row .open-app { flex: 1 1 100%; }
+  .toolbar-row .open-app, .toolbar-row .getit { flex: 1 1 100%; }
   /* the groups in one row that scrolls sideways, so the tools start sooner */
   .hero-tools .groups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -24px; padding-inline: 24px; scroll-padding-inline: 24px; }
   .hero-tools .groups::-webkit-scrollbar { display: none; }
@@ -347,7 +351,7 @@ footer nav button.linkish:hover { text-decoration: underline; }
     <button type="button" class="safe" data-open="p-how"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Your files never leave your device.</b> See how it works</span></button>
     <div class="toolbar-row">
       <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="tq" placeholder="Search 79 tools: merge, compress, sign…" aria-label="Search the tools" autocomplete="off"><button type="button" class="tclear" aria-label="Clear the search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg></button></label>
-      <a class="btn primary open-app" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>Download for PC</a>
+      <div class="getit"><a class="btn primary open-app" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download>Download for PC</a><a class="saveapp" href="app/#install"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Save as an app: phone, Mac</a></div>
     </div>
     <div class="chips" role="group" aria-label="Show tools for">
       <button type="button" data-chip="" aria-pressed="true">All</button><button type="button" data-chip="create" aria-pressed="false">Create</button><button type="button" data-chip="organize" aria-pressed="false">Organize</button><button type="button" data-chip="optimize" aria-pressed="false">Optimize</button><button type="button" data-chip="convert" aria-pressed="false">Convert</button><button type="button" data-chip="edit" aria-pressed="false">Edit</button><button type="button" data-chip="protect" aria-pressed="false">Security</button><button type="button" data-chip="automate" aria-pressed="false">Many files</button>
@@ -449,6 +453,7 @@ footer nav button.linkish:hover { text-decoration: underline; }
     <div class="btns">
       <a class="btn primary" href="https://github.com/adeeb111/PDFBrick/releases/download/v__PDFBRICK_VERSION__/PDFBrick-Setup.exe" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download for PC</a>
       <button class="btn plain" type="button" data-open="p-install">How to install</button>
+      <a class="btn plain" href="app/#install">Save as an app: phone, Mac</a>
     </div>
   </div>
 </section>

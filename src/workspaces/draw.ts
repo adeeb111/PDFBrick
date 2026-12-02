@@ -146,7 +146,8 @@ export function mountDraw(el: HTMLElement) {
       document.body.classList.remove('ph-format', 'ph-chrome');
       /* came from the website's Draw card: back is the website; otherwise PDFBrick's own start screen */
       let site = false; try { site = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
-      if (site) location.href = new URL('../', location.href).href;
+      /* the phone screens have their own home, which the back arrow returns to */
+      if (site && !document.body.classList.contains('mobile')) location.href = new URL('../', location.href).href;
       else document.querySelector<HTMLElement>('.hometab')?.click();
     }
   }, true);
