@@ -71,12 +71,14 @@ describe('pages placed as they show (PT-032, PT-321, PT-448)', () => {
     src.getPage(0).setRotation(degrees(90));
     const d = await load(await scaleTo(await src.save(), 'a4'));
     const p0 = d.getPage(0);
-    /* the 600 x 800 page turned shows landscape, so it is fitted to landscape A4 */
-    expect(p0.getWidth()).toBeGreaterThan(p0.getHeight());
+    /* the 600 x 800 page turned shows landscape, so it is fitted to landscape A4: a portrait sheet turned the same way */
+    expect(p0.getRotation().angle).toBe(90);
+    expect(p0.getHeight()).toBeGreaterThan(p0.getWidth());
     expect(titles(d)).toEqual(['Start->0', 'Inner->1']);
     const annots = p0.node.lookup(PDFName.of('Annots'));
     expect(annots instanceof PDFArray && annots.size()).toBe(1);
-    expect(d.getForm().getFields()).toHaveLength(0);
+    /* the form stays live, its answer kept */
+    expect(d.getForm().getTextField('Name').getText()).toBe('Alice Example');
   });
   it('a cropped page is placed by its crop box', async () => {
     const src = await load(await rich(1));
