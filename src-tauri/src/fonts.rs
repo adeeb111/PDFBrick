@@ -10,6 +10,20 @@ pub struct FontFace {
     bold: bool,
     italic: bool,
     index: u32,
+    /// The scripts PDFBrick carries no font for that this face can write, one bit each in SCRIPTS' order, so text in
+    /// Chinese or Thai can be given an installed font that has its letters without reading every font file.
+    scripts: u32,
+}
+
+/// One letter of each script, in the order of src/text/fonts.ts SCRIPT_RANGES: Han, kana, Hangul, Thai, Hebrew, Tamil,
+/// Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Sinhala, Khmer, Lao, Myanmar, Ethiopic, Armenian, Georgian.
+const SCRIPTS: [char; 18] = [
+    '\u{4E00}', '\u{3042}', '\u{AC00}', '\u{0E01}', '\u{05D0}', '\u{0B85}', '\u{0C05}', '\u{0C85}', '\u{0D05}',
+    '\u{0A85}', '\u{0A05}', '\u{0D85}', '\u{1780}', '\u{0E81}', '\u{1000}', '\u{1200}', '\u{0531}', '\u{10D0}',
+];
+
+fn scripts_of(face: &ttf_parser::Face) -> u32 {
+    SCRIPTS.iter().enumerate().filter(|(_, c)| face.glyph_index(**c).is_some()).fold(0, |m, (i, _)| m | (1 << i))
 }
 
 fn font_dirs() -> Vec<PathBuf> {
@@ -59,7 +73,7 @@ pub fn list_system_fonts() -> Vec<FontFace> {
             let Ok(face) = ttf_parser::Face::parse(&data, i) else { continue };
             let Some(family) = family_of(&face) else { continue };
             if family.starts_with('.') { continue; }
-            out.push(FontFace { family, path: p.to_string_lossy().into(), bold: face.is_bold(), italic: face.is_italic(), index: i });
+            out.push(FontFace { family, path: p.to_string_lossy().into(), bold: face.is_bold(), italic: face.is_italic(), index: i, scripts: scripts_of(&face) });
         }
     }
     out.sort_by_key(|f| f.family.to_lowercase());

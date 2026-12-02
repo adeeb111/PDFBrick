@@ -27,6 +27,19 @@ export interface StepDef {
 }
 export type Params = Record<string, string | number | boolean>;
 
+/** Why a step stopped, as the person reads it: a file that needs a password says so and what to do, not the PDF
+ *  library's own words for programmers. */
+export function stepWhy(e: unknown, label: string): string {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/is encrypted|needs a password|password is (wrong|incorrect)/i.test(m) && !/Add password step/.test(m)) return 'needs a password to open: open it in PDFBrick, remove the password, then run the workflow again';
+  return `stopped at "${label}": ${m}`;
+}
+/** A file's name with why it stopped: "two.pdf needs a password…", "two.pdf: stopped at…". */
+export const said = (name: string, why: string) => (why.startsWith('needs ') ? `${name} ${why}` : `${name}: ${why}`);
+/** The merged file's name as a file can have it (as the command line tidies names): "Q3/Q4 report" gives
+ *  "Q3 - Q4 report", so a watched folder does not refuse every result. */
+export const mergeName = (p: Params) => String(p.name || 'Combined').replace(/[\x00-\x1f]+/g, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').replace(/[\s.]+$/, '').trim().slice(0, 120) || 'Combined';
+
 export const STEPS: StepDef[] = [
   { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => `Read text (${langName(langOf(p))})`,
     fields: p => langFields([p.lang, p.lang2].filter(Boolean).join('+') || 'eng'),
@@ -54,6 +67,7 @@ export const STEPS: StepDef[] = [
   { id: 'protect', label: 'Add password', defaults: { print: true, copy: true }, summary: () => 'Password protect',
     fields: p => [{ k: 'text', id: 'pw', label: 'Password to open', value: '', password: true }, { k: 'check', id: 'print', label: 'Allow printing', value: !!p.print }, { k: 'check', id: 'copy', label: 'Allow copying', value: !!p.copy }, { k: 'note', text: 'The password is kept only until PDFBrick closes, never saved with the workflow. After a restart you are asked for it again.' }],
     run: async (b, p, c) => {
+      if (c.flowId === 'file') throw new Error('the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio');
       const pw = (c.flowId && sessionPasswords.get(c.flowId)) || '';
       if (!pw) throw new Error('the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it');
       p = { ...p, pw };

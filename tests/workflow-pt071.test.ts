@@ -1,0 +1,95 @@
+// @vitest-environment happy-dom
+// Workflow fixes from the 0.7.1 production test: a file that needs a password (in a merge, in plain words), what each
+// file made, files of one name, empty workflows, merge names, settings in a flow file, the exported script, the
+// command line's exit code, and Add password outside Workflow Studio.
+import { describe, it, expect, vi } from 'vitest';
+import { PDFDocument, PDFName } from 'pdf-lib';
+vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+
+const io: { inputs: Uint8Array[]; withs: Uint8Array[]; wrote: string[]; done: { code: number; out: string; err: string } | null } = { inputs: [], withs: [], wrote: [], done: null };
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: async (cmd: string, args: Record<string, unknown>, opts?: { headers: Record<string, string> }) => {
+    if (cmd === 'cli_input') return (args.kind === 'with' ? io.withs : io.inputs)[args.index as number].slice().buffer;
+    if (cmd === 'cli_output') { const n = decodeURIComponent(opts!.headers['x-name']); io.wrote.push(n); return `C:\\Out\\${n}`; }
+    if (cmd === 'cli_done') { io.done = args as never; return null; }
+    throw new Error(`not in this test: ${cmd}`);
+  },
+}));
+
+import { runSteps } from '../src/workflow/studio';
+import { flowFromFile, flowScript } from '../src/workflow/flowfile';
+import { runCli } from '../src/app/cli';
+import type { Workflow } from '../src/workflow/steps';
+
+async function pdf(n = 2) { const d = await PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage([300 + i * 10, 400]); return d.save(); }
+/** A PDF that says it is encrypted (as one that needs a password does): the PDF library refuses to read it. */
+async function locked() { const d = await PDFDocument.create(); d.addPage([300, 400]); d.context.trailerInfo.Encrypt = d.context.obj({ Filter: PDFName.of('Standard') }); return d.save(); }
+const flow = (...steps: [string, Record<string, string | number | boolean>?][]): Workflow => ({ id: 'w', name: 'W', steps: steps.map(([step, params = {}]) => ({ step, params })) });
+
+describe('running the steps', () => {
+  it('a merge with a file that needs a password is not made, and says so plainly', async () => {
+    const failed = new Map<number, string>(), log: string[] = [];
+    const out = await runSteps(flow(['merge', { name: 'All', marks: false }], ['reverse']), [{ name: 'one.pdf', bytes: await pdf() }, { name: 'two.pdf', bytes: await locked() }], s => log.push(s), failed);
+    expect(out).toEqual([]);
+    expect([...failed.keys()]).toEqual([1]);
+    expect(failed.get(1)).toMatch(/^needs a password to open: open it in PDFBrick, remove the password/);
+    expect(log.join('\n')).toContain('two.pdf needs a password to open');
+    expect(log.join('\n')).not.toMatch(/PDFDocument\.load|ignoreEncryption/);
+  });
+  it('each result says which input it came from; a failed file of the same name is told apart', async () => {
+    const failed = new Map<number, string>();
+    const out = await runSteps(flow(['reverse']), [{ name: 'scan.pdf', bytes: await pdf() }, { name: 'scan.pdf', bytes: await locked() }], () => {}, failed);
+    expect(out.map(o => o.from)).toEqual([[0]]);
+    expect([...failed.keys()]).toEqual([1]);
+  });
+  it('a merge of one file lists the merged file for it, with a name a file can have', async () => {
+    const out = await runSteps(flow(['merge', { name: 'Q3/Q4: report', marks: false }]), [{ name: 'one.pdf', bytes: await pdf() }], () => {});
+    expect(out.map(o => [o.name, o.from])).toEqual([['Q3 - Q4 - report.pdf', [0]]]);
+  });
+  it('a workflow with no steps is refused, each file told why', async () => {
+    const failed = new Map<number, string>();
+    expect(await runSteps(flow(), [{ name: 'a.pdf', bytes: await pdf() }], () => {}, failed)).toEqual([]);
+    expect(failed.get(0)).toMatch(/no steps/);
+  });
+});
+
+describe('workflow files', () => {
+  const file = (steps: unknown[]) => JSON.stringify({ pdfbrick: 'workflow', v: 1, name: 'F', steps });
+  it('refuses settings the step does not offer, naming the step and the setting', () => {
+    const bad: [string, Record<string, unknown>, RegExp][] = [
+      ['rotate', { which: 'diagonal' }, /Rotate pages.*Pages cannot be "diagonal"/],
+      ['blank', { where: 'middle' }, /Where cannot be "middle"/],
+      ['compress', { level: 'ultra' }, /How much cannot be "ultra"/],
+      ['watermark', { size: 0 }, /Size cannot be 0/],
+      ['watermark', { size: 100000 }, /Size cannot be 100000/],
+      ['watermark', { opacity: 1000 }, /Opacity/],
+      ['watermark', { opacity: -5 }, /Opacity/],
+      ['watermark', { color: 'red' }, /Colour cannot be "red"/],
+      ['watermark', { layout: 'nowhere' }, /Placement/],
+      ['stamp', { spot: 'zz' }, /Where cannot be "zz"/],
+    ];
+    for (const [step, params, why] of bad) expect(() => flowFromFile(file([{ step, params }])), `${step} ${JSON.stringify(params)}`).toThrow(why);
+    expect(flowFromFile(file([{ step: 'rotate', params: { by: '180', which: 'landscape' } }, { step: 'watermark', params: { size: 40, color: '#112233' } }])).steps.length).toBe(2);
+  });
+  it('refuses an empty workflow and an Add password step', () => {
+    expect(() => flowFromFile(file([]))).toThrow(/no steps/);
+    expect(() => flowFromFile(file([{ step: 'protect', params: {} }]))).toThrow(/password is never saved/);
+  });
+  it('the exported script hands -o the folder, not a path ending in a quote', () => {
+    const s = flowScript(flow(['reverse']));
+    expect(s).toContain("'-o', \"`\"$Out\\\\`\"\"");
+    expect(s).toContain("$Out = $Out.TrimEnd('\\')");
+  });
+});
+
+describe('pdfbrick flow', () => {
+  it('ends with 1 and ok:false, naming the file that was not done, and still writes the others', async () => {
+    io.inputs = [await pdf(), await locked()]; io.withs = [new TextEncoder().encode(JSON.stringify({ pdfbrick: 'workflow', v: 1, name: 'R', steps: [{ step: 'reverse', params: {} }] }))]; io.wrote = [];
+    await runCli({ mode: 'flow', tool: '', flags: ['--json'], inputs: ['a.pdf', 'b.pdf'], withs: ['x.flow.json'] });
+    expect(io.done!.code).toBe(1);
+    const r = JSON.parse(io.done!.out.trim().split('\n').pop()!);
+    expect(r.ok).toBe(false);
+    expect(r.failed).toEqual([{ file: 'b.pdf', why: expect.stringMatching(/needs a password/) }]);
+    expect(io.wrote).toEqual(['a.pdf']);
+  });
+});
