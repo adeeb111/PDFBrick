@@ -1,6 +1,6 @@
 import { state, controller, renderer, refresh, saveUi } from './state';
 import { routeOf } from '../formats/registry';
-import { toast, askNumber, pickPdfs, download, readFiles, esc } from './dom';
+import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
 import { askForm, ask, setFormTool } from './form';
 import { unlockForOpen } from './unlock';
 import { PAGE_SHAPE_TOOLS } from './pageshape';
@@ -206,14 +206,9 @@ export async function saveActive(as = false) {
   }
 }
 
+/** A tool's file picker (dom.ts pickWith: it also works when a phone's tap was used up by loading the tool). */
 export function pickFiles(accept: string, multiple: boolean): Promise<{ name: string; bytes: Uint8Array }[]> {
-  return new Promise(resolve => {
-    const input = document.createElement('input');
-    input.type = 'file'; input.accept = accept; input.multiple = multiple;
-    input.onchange = async () => resolve(await readFiles([...(input.files ?? [])]));
-    input.oncancel = () => resolve([]);
-    input.click();
-  });
+  return pickWith(accept, multiple);
 }
 
 async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string }[], zipName: string) {
