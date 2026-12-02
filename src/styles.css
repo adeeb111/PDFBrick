@@ -70,7 +70,7 @@ button:disabled { cursor: default; opacity: .45; }
   .primary:hover { background: var(--accent-hover); }
 }
 
-.app { height: 100vh; display: flex; flex-direction: column; }
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
 .titlebar { height: 40px; display: flex; align-items: flex-end; gap: 12px; padding-inline-start: 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
 .brand { align-self: center; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 .brand svg { stroke: var(--accent); }

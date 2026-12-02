@@ -95,14 +95,20 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
         : `<g data-sig="${k}"><image href="${m.src}" x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}"/><rect x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}" fill="transparent" stroke="var(--accent)" stroke-dasharray="4 3" stroke-width="1"/><circle data-grip cx="${m.u + m.w}" cy="${m.v + m.h}" r="${Math.max(9, dispW / 40)}" fill="var(--accent)"/></g>`).join('');
   };
 
+  /* each call counts: a page asked for later (quick taps on next, a turn of the phone) wins over one still drawing */
+  let shown = 0;
   const show = async () => {
+    const mine = ++shown;
     wrap.querySelector('.mb-edpg b')!.textContent = `${page + 1} / ${n}`;
     const l = await renderer.sync(id, rev.id, rev.bytes), sz = l.doc.pages[page].size;
+    if (mine !== shown) return;
     dispW = sz.width; dispH = sz.height;
     art.setAttribute('viewBox', `0 0 ${dispW} ${dispH}`);
     const stage = wrap.querySelector<HTMLElement>('.mb-edstage')!, k = Math.min((stage.clientWidth - 16) / dispW, (stage.clientHeight - 16) / dispH);
     Object.assign(box.style, { width: `${dispW * k}px`, height: `${dispH * k}px` });
-    img.src = await renderer.page(id, page, k * Math.min(2, devicePixelRatio || 1));
+    const src = await renderer.page(id, page, k * Math.min(2, devicePixelRatio || 1));
+    if (mine !== shown) return;
+    img.src = src;
     // a signature arrives on the page in view: lower middle, about a quarter of the page wide
     if (sig && mode === 'sign' && !list().some(m => m.kind === 'sig')) {
       const w = Math.min(160, dispW * 0.35), h = w * sig.h / sig.w;
@@ -148,18 +154,23 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     if (a === 'undo') { list().pop(); paint(); }
     if (a === 'prev' && page > 0) { page--; void show(); }
     if (a === 'next' && page < n - 1) { page++; void show(); }
-    if (a === 'cancel') wrap.remove();
+    if (a === 'cancel') end();
     if (a === 'done') {
       const any = [...marks.values()].some(l => l.length);
-      if (!any) { wrap.remove(); return; }
+      if (!any) { end(); return; }
       const b = el.closest<HTMLButtonElement>('button')!; b.disabled = true;
       try {
         await controller.apply(id, { kind: mode, label: mode === 'sign' ? t('Signed') : t('Marked pages'), run: bytes => write(bytes, marks) });
-        state.currentPage = page; wrap.remove();
+        state.currentPage = page; end();
         toast(mode === 'sign' ? t('Signed. Save to keep it.') : t('Marks added. Save to keep them.'));
       } catch (err) { b.disabled = false; toast(t('Not done: {reason}', { reason: String((err as Error).message ?? err) }), 'bad'); }
     }
   });
+  /* the page is fitted to the screen again when the phone is turned; the listener goes with the editor */
+  let fit = 0;
+  const onResize = () => { clearTimeout(fit); fit = window.setTimeout(() => { if (!drag && !ink) void show(); }, 150); };
+  addEventListener('resize', onResize);
+  const end = () => { clearTimeout(fit); removeEventListener('resize', onResize); wrap.remove(); };
   swatches();
   void show();
 }

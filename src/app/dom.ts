@@ -113,6 +113,8 @@ export async function pickWith(accept: string, multiple: boolean): Promise<{ nam
   return readFiles(await chooseFiles(accept, multiple));
 }
 
+let pendingChooser: (() => void) | null = null;
+
 /** The chosen files themselves. `capture`: a phone opens its camera ('environment', the back one). */
 export function chooseFiles(accept: string, multiple: boolean, capture?: string): Promise<File[]> {
   return new Promise(resolve => {
@@ -130,11 +132,15 @@ export function chooseFiles(accept: string, multiple: boolean, capture?: string)
     input.addEventListener('cancel', () => finish([]));
     if (tapStillLive()) { input.click(); return; }
     // the tap was used up: a fresh one on this button opens the picker at once
+    // one at a time: an earlier ask still on screen (its studio was left) is answered "none" and replaced
+    pendingChooser?.();
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
     wrap.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(t('Choose a file'))}"><h2>${esc(multiple ? t('Choose files') : t('Choose a file'))}</h2><div class="row"><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button type="button" class="primary press" data-go>${esc(multiple ? t('Choose files') : t('Choose a file'))}</button></div></div>`;
     document.body.append(wrap);
-    const close = () => wrap.remove();
+    const close = () => { wrap.remove(); if (pendingChooser === drop) pendingChooser = null; };
+    const drop = () => { close(); finish([]); };
+    pendingChooser = drop;
     wrap.querySelector('[data-go]')!.addEventListener('click', () => { close(); input.click(); });
     wrap.querySelector('[data-x]')!.addEventListener('click', () => { close(); finish([]); });
     wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); finish([]); } });

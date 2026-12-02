@@ -13,12 +13,12 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-icon:active { background: var(--press-tint); }
 
 /* home: a large title, the one main action in brick, then grouped lists in the phone's own manner */
-.mb-top { display: flex; align-items: center; justify-content: space-between; padding: max(6px, env(safe-area-inset-top)) 8px 0 16px; flex: none; }
+.mb-top { display: flex; align-items: center; justify-content: space-between; padding-block: max(6px, env(safe-area-inset-top)) 0; padding-inline: 16px 8px; flex: none; }
 .mb-home { flex: 1; overflow-y: auto; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
 .mb-title { display: flex; align-items: center; gap: 10px; margin: 2px 0 18px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -0.02em; }
 .mb-title .logo { width: 36px; height: 36px; border-radius: 9px; flex: none; }
 .mb-home h2 { margin: 30px 4px 10px; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
-.mb-open { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 14px 12px 18px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); text-align: left; }
+.mb-open { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding-block: 12px; padding-inline: 18px 14px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); text-align: start; }
 .mb-open > span { flex: 1; }
 .mb-open .ico { width: 26px; height: 26px; }
 .mb-open .mb-chev { width: 20px; height: 20px; opacity: .8; }
@@ -28,8 +28,8 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 /* grouped lists: one rounded surface, rows split by hairlines that start after the icon */
 .mb-list, .mb-tools { display: flex; flex-direction: column; border-radius: 14px; background: var(--surface); overflow: hidden; }
 .mb-docrow { position: relative; }
-.mb-docrow + .mb-docrow::before, .mb-tool + .mb-tool::before { content: ""; position: absolute; top: 0; left: 58px; right: 0; height: 1px; background: var(--line); }
-.mb-doc, .mb-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: left; text-decoration: none; }
+.mb-docrow + .mb-docrow::before, .mb-tool + .mb-tool::before { content: ""; position: absolute; top: 0; inset-inline-start: 58px; inset-inline-end: 0; height: 1px; background: var(--line); }
+.mb-doc, .mb-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: start; text-decoration: none; }
 .mb-doc:active, .mb-tool:active, .mb-row:active { background: var(--press-tint); }
 .mb-doc span, .mb-row span:last-child { min-width: 0; }
 .mb-doc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -37,7 +37,7 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-make { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .mb-mk { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--text); font-size: 12px; line-height: 16px; font-weight: 500; }
 .mb-mk .ico { width: 24px; height: 24px; }
-.mb-tool { position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 12px 8px 14px; color: var(--text); text-decoration: none; }
+.mb-tool { position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding-block: 8px; padding-inline: 14px 12px; color: var(--text); text-decoration: none; }
 .mb-ti { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--track); color: var(--text); }
 .mb-ti .ico { width: 18px; height: 18px; }
 .mb-tn { flex: 1; min-width: 0; font-size: 17px; line-height: 22px; }
@@ -52,17 +52,18 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-page { width: 100%; margin: 0 auto 14px; border-radius: 4px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px -12px rgba(0,0,0,.25); }
 .mb-page img { display: block; width: 100%; height: 100%; }
 .mb-page img:not([src]) { visibility: hidden; }
-.mb-count { position: absolute; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 75%, transparent); color: var(--surface); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.mb-count { position: absolute; inset-inline-end: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 75%, transparent); color: var(--surface); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .mb-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
 .mb-act { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; padding: 6px 0; border: 0; border-radius: 12px; background: none; color: var(--text); font-size: 11px; line-height: 13px; font-weight: 500; }
 .mb-act:active { background: var(--press-tint); }
 
 /* bottom sheets */
 .mb-sheetwrap { position: fixed; inset: 0; z-index: 88; display: flex; align-items: flex-end; background: rgba(16,18,22,.4); }
-.mb-sheet { width: 100%; max-height: 80vh; display: flex; flex-direction: column; gap: 8px; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--bg); color: var(--text); animation: mb-up 240ms var(--ease-drawer); }
+.mb-sheet { width: 100%; max-height: 80vh; max-height: 80dvh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--bg); color: var(--text); animation: mb-up 240ms var(--ease-drawer); }
 @keyframes mb-up { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .mb-sheet { animation: none; } }
 .mb-grip { width: 36px; height: 4px; margin: 4px auto 6px; border-radius: 2px; background: var(--line-strong); }
+.mb-sheet:focus { outline: none; }
 .mb-sheet h2 { margin: 0 0 6px; font-size: 20px; line-height: 25px; font-weight: 700; }
 .mb-sheet .mb-row { background: var(--surface); border-radius: 14px; }
 .mb-sheet .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -72,7 +73,7 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-thumb img { width: 100%; min-height: 60px; background: #fff; box-shadow: var(--page-shadow); }
 @media (min-width: 721px) { .mb-sheetwrap { justify-content: center; align-items: center; } .mb-sheet { max-width: 480px; border-radius: 18px; } .mb-grip { display: none; } }
 /* Save as an app */
-.mb-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.45; }
+.mb-steps { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.45; }
 .mb-sub { margin: 12px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .mb-line { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: 14px; line-height: 1.4; }
 .mb-line .ico { width: 20px; height: 20px; margin-top: 1px; }
@@ -98,10 +99,10 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 /* Mark and Sign on a page */
 .mb-ed { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--canvas); color: var(--text); }
 .mb-ed .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.mb-edtop { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: max(4px, env(safe-area-inset-top)) 8px 4px 4px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.mb-edtop { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-block: max(4px, env(safe-area-inset-top)) 4px; padding-inline: 4px 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .mb-edpg { display: flex; align-items: center; font-variant-numeric: tabular-nums; }
 .mb-edpg b { min-width: 56px; text-align: center; font-size: 15px; }
-.mb-done { min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; }
+.mb-done { min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; }
 .mb-edstage { flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; }
 .mb-edpage { position: relative; background: #fff; box-shadow: var(--page-shadow); }
 .mb-edpage img, .mb-edsvg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -111,8 +112,10 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-seg button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 11px; }
 .mb-seg button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
 .mb-swatches { display: flex; gap: 6px; }
-.mb-sw { width: 36px; height: 36px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line-strong); }
+.mb-sw { position: relative; width: 36px; height: 36px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px var(--line-strong); }
 .mb-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+/* a 44 px touch target round the 36 px swatch */
+.mb-sw::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
 .mb-signhint { justify-content: center; min-height: 56px; font-size: 14px; color: var(--muted); }
 /* messages sit above the bottom bar, across the phone */
 body.mobile .toasts { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); align-items: stretch; }
@@ -148,3 +151,6 @@ button.sp-mark { border: 0; background: none; padding: 0; font: inherit; font-we
 
 /* reduced transparency: the bars are solid */
 @media (prefers-reduced-transparency: reduce) { .mb-vtop, .mb-bar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* right to left: the arrows that point back, forward or to the next item turn round with the layout */
+[dir="rtl"] :is(.mb-chev, .mb-vtop [data-m="home"] .ico, .mb-edpg .ico) { transform: scaleX(-1); }
