@@ -18,7 +18,13 @@ const hex = (c: string) => {
   if (m) return m[4] !== undefined && Number(m[4]) === 0 ? '' : [m[1], m[2], m[3]].map(v => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase();
   const h = /^#([0-9a-f]{6})$/i.exec(c.trim()); return h ? h[1].toUpperCase() : '';
 };
-const firstFont = (f: string) => f.split(',')[0].trim().replace(/^["']|["']$/g, '');
+// the first real font of a CSS font list: Word has no font named "monospace" or "serif", so a list of only those
+// gives Word the font PDFBrick uses for them
+const GENERIC: Record<string, string> = { monospace: 'Noto Sans Mono', 'ui-monospace': 'Noto Sans Mono', serif: 'Noto Serif', 'sans-serif': 'Noto Sans', 'system-ui': 'Noto Sans', 'ui-sans-serif': 'Noto Sans', 'ui-serif': 'Noto Serif', cursive: '', fantasy: '' };
+const firstFont = (f: string) => {
+  const names = f.split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+  return names.find(n => !(n.toLowerCase() in GENERIC)) ?? GENERIC[names[0]?.toLowerCase() ?? ''] ?? '';
+};
 const HEAD: Record<string, string> = { title: 'Title', subtitle: 'Subtitle', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', quote: 'Quote', intense: 'IntenseQuote', code: 'Code', nospacing: 'NoSpacing' };
 
 // ---------------------------------------------------------------- HTML → .docx
@@ -41,11 +47,11 @@ export async function picturesForWord(html: string): Promise<string> {
 export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; numbers?: boolean }, title: string): Uint8Array {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const links: { rid: string; url: string }[] = [];
-  const restarts: { id: number; abs: number; start: number }[] = [];
+  const restarts: { id: number; abs: number; lvl: number; start: number }[] = [];
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
   let pid = 1;
   type R = { b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
-  const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}</w:rPr>`;
+  const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
     if (t === 'B' || t === 'STRONG' || parseInt(st.fontWeight) >= 600 || st.fontWeight === 'bold') r.b = true;
@@ -58,7 +64,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     if (st.color) r.color = hex(st.color) || r.color;
     if (st.backgroundColor && el.tagName === 'SPAN') r.hl = hex(st.backgroundColor) || r.hl;
     if (st.fontSize && !Number.isNaN(px(st.fontSize))) r.size = px(st.fontSize);
-    if (st.fontFamily) r.font = firstFont(st.fontFamily);
+    if (st.fontFamily) r.font = firstFont(st.fontFamily) || r.font;
     if (st.textTransform === 'uppercase') r.caps = true;
     if (st.fontVariantCaps === 'small-caps' || st.fontVariant === 'small-caps') r.small = true;
     return r;
@@ -95,36 +101,68 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     media.push({ name, bytes, rid });
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/><wp:docPr id="${id}" name="Picture ${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   };
-  const ppr = (el: HTMLElement, extra = '') => {
-    const st = el.style, s = el.dataset.style ? HEAD[el.dataset.style] : el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '';
-    const jc = { center: 'center', right: 'right', justify: 'both' }[st.textAlign as string];
+  // paragraph properties in the order Word's file format sets: style, page break, numbering, direction, spacing,
+  // indents, alignment. num: the list numbering; fallback: the style when the element names none; indent: a left
+  // indent (points) when the element has none of its own
+  const ppr = (el: HTMLElement, num = '', fallback = '', indent = 0) => {
+    const st = el.style, s = (el.dataset.style ? HEAD[el.dataset.style] : '') || (el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '') || fallback;
+    // a right-to-left paragraph: Word's right and left are its end and start, so text set right needs no alignment
+    const rtl = (el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl';
+    const jc = rtl ? ({ center: 'center', justify: 'both', left: 'right' } as Record<string, string>)[st.textAlign] : ({ center: 'center', right: 'right', justify: 'both' } as Record<string, string>)[st.textAlign];
     const sp = [st.marginTop && `w:before="${TW(px(st.marginTop) || 0)}"`, st.marginBottom && `w:after="${TW(px(st.marginBottom) || 0)}"`, st.lineHeight && !Number.isNaN(Number(st.lineHeight)) && `w:line="${Math.round(Number(st.lineHeight) * 240)}" w:lineRule="auto"`].filter(Boolean).join(' ');
     // a left indent and a first-line indent (or a hanging one, written as a negative text-indent)
-    const left = st.marginLeft ? px(st.marginLeft) || 0 : 0, first = st.textIndent ? px(st.textIndent) || 0 : 0;
+    const left = st.marginLeft ? px(st.marginLeft) || 0 : indent, first = st.textIndent ? px(st.textIndent) || 0 : 0;
     const ind = left || first ? `<w:ind${left ? ` w:left="${TW(left)}"` : ''}${first > 0 ? ` w:firstLine="${TW(first)}"` : first < 0 ? ` w:hanging="${TW(-first)}"` : ''}/>` : '';
-    return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break ? '<w:pageBreakBefore/>' : ''}${extra}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}</w:pPr>`;
+    return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break ? '<w:pageBreakBefore/>' : ''}${num}${rtl ? '<w:bidi/>' : ''}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}</w:pPr>`;
   };
-  const blocks = (parent: Element, level = 0, list?: { num: number }): string => {
+  const BLOCK = /^(P|H1|H2|H3|H4|H5|H6|DIV|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|FIGURE|NAV)$/;
+  const hasBlock = (el: Element) => [...el.children].some(c => BLOCK.test(c.tagName));
+  const some = (nodes: Node[]) => nodes.some(n => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim()));
+  const listOf = (el: HTMLElement, level: number, list?: { num: number }): string => {
+    const type = el.style.listStyleType; let num = el.tagName === 'UL' ? 1 : type === 'lower-alpha' ? 3 : type === 'upper-alpha' ? 4 : type === 'lower-roman' ? 5 : type === 'upper-roman' ? 6 : 2;
+    const lvl = list ? level + 1 : level;
+    // each numbered list counts from 1 (or its own start), as it does on the page: its own numbering. One inside
+    // another list keeps its own kind of number at its level (1. 2., not i. ii.) and starts again in each item
+    if (el.tagName === 'OL') { const id = 7 + restarts.length; restarts.push({ id, abs: list ? 5 + num : num - 1, lvl: Math.min(lvl, 8), start: Math.max(1, Number(el.getAttribute('start')) || 1) }); num = id; }
     let out = '';
-    for (const n of parent.childNodes) {
-      if (n.nodeType === 3) { if ((n as Text).data.trim()) out += `<w:p>${runs({ childNodes: [n] } as unknown as Node, {})}</w:p>`; continue; }
-      if (n.nodeType !== 1) continue;
-      const el = n as HTMLElement, t = el.tagName;
-      if (t === 'UL' || t === 'OL') {
-        const type = el.style.listStyleType; let num = t === 'UL' ? 1 : type === 'lower-alpha' ? 3 : type === 'upper-alpha' ? 4 : type === 'lower-roman' ? 5 : type === 'upper-roman' ? 6 : 2;
-        // each numbered list starts again from 1 (or its own start), as it does on the page: its own numbering
-        if (t === 'OL' && !list) { const id = 7 + restarts.length; restarts.push({ id, abs: num - 1, start: Math.max(1, Number(el.getAttribute('start')) || 1) }); num = id; }
-        out += blocks(el, list ? level + 1 : level, { num }); continue;
-      }
-      if (t === 'LI') {
-        out += `<w:p>${ppr(el, `<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list?.num ?? 1}"/></w:numPr>`)}${runs(el, styleOf(el, {}))}</w:p>`;
-        for (const sub of el.querySelectorAll(':scope > ul, :scope > ol')) out += blocks({ childNodes: [sub] } as unknown as Element, level, list);
-        continue;
-      }
-      if (t === 'TABLE') { out += table(el as HTMLTableElement) + '<w:p/>'; continue; }
-      if (t === 'DIV' && el.querySelector('p,h1,h2,h3,ul,ol,table')) { out += blocks(el, level, list); continue; }
-      out += `<w:p>${ppr(el)}${runs(el, styleOf(el, {}))}</w:p>`;
+    for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, { num }) : blocks({ childNodes: [li] } as unknown as Element, lvl, { num });
+    return out;
+  };
+  // a list item: its first paragraph carries the number; paragraphs, tables and lists after it in the same item stay
+  // in the item (indented under it, no number of their own)
+  const item = (li: HTMLElement, level: number, list: { num: number }): string => {
+    let out = '', first = true, pend: Node[] = [];
+    const numPr = `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list.num}"/></w:numPr>`;
+    const para = (el: HTMLElement, content: string) => { out += `<w:p>${ppr(el, first ? numPr : '', 'ListParagraph', first ? 0 : 18 + Math.min(level, 8) * 18)}${content}</w:p>`; first = false; };
+    const flush = (force = false) => { if (some(pend) || (force && first)) para(li, runs({ childNodes: pend } as unknown as Node, styleOf(li, {}))); pend = []; };
+    for (const n of li.childNodes) {
+      const el = n as HTMLElement;
+      if (n.nodeType !== 1 || !BLOCK.test(el.tagName)) { pend.push(n); continue; }
+      flush(el.tagName === 'TABLE');
+      if (el.tagName === 'UL' || el.tagName === 'OL') { if (first) para(li, ''); out += listOf(el, level, list); }
+      else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + '<w:p/>';
+      else if (hasBlock(el)) { if (first) para(li, ''); out += blocks(el); }
+      else para(el, runs(el, styleOf(el, styleOf(li, {}))));
     }
+    flush(true);
+    return out;
+  };
+  // block content as paragraphs and tables; text and inline elements side by side make one paragraph. dflt: the
+  // style of paragraphs that name none (a quote's paragraphs are quotes)
+  const blocks = (parent: Element, level = 0, list?: { num: number }, dflt = ''): string => {
+    let out = '', pend: Node[] = [];
+    const flush = () => { if (some(pend)) out += `<w:p>${dflt ? `<w:pPr><w:pStyle w:val="${dflt}"/></w:pPr>` : ''}${runs({ childNodes: pend } as unknown as Node, {})}</w:p>`; pend = []; };
+    for (const n of parent.childNodes) {
+      const el = n as HTMLElement, t = el.tagName;
+      if (n.nodeType !== 1 || !BLOCK.test(t)) { if (n.nodeType === 1 || n.nodeType === 3) pend.push(n); continue; }
+      flush();
+      if (t === 'UL' || t === 'OL') out += listOf(el, level, list);
+      else if (t === 'LI') out += item(el, level, list ?? { num: 1 });
+      else if (t === 'TABLE') out += table(el as HTMLTableElement) + '<w:p/>';
+      else if (hasBlock(el)) out += blocks(el, level, list, t === 'BLOCKQUOTE' ? 'Quote' : dflt);
+      else out += `<w:p>${ppr(el, '', t === 'BLOCKQUOTE' ? 'Quote' : dflt)}${runs(el, styleOf(el, {}))}</w:p>`;
+    }
+    flush();
     return out;
   };
   const table = (t: HTMLTableElement) => {
@@ -140,7 +178,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const border = (c: HTMLElement) => { const b = c.style.borderTop || c.style.border; const col = hex(b.replace(/^.*?(rgb|#)/, '$1')); return b && !/none/.test(b) ? `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="${col || '000000'}"/>`).join('')}</w:tcBorders>` : ''; };
     // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
     const below: { left: number; span: number }[] = []; /* per grid column: rows still covered from above */
-    const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
+    const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3,table,blockquote,div,pre') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
     const cont = (span: number, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, span))}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
     const rows = [...t.rows].map(tr => {
       let out = '', col = 0;
@@ -167,9 +205,10 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${STYLES.filter(s => HEAD[s.id]).map(s => sty(HEAD[s.id], s.label.replace(/^Heading (\d)$/, 'heading $1'), s.css, /^h\d$/.test(s.id) ? `<w:keepNext/><w:outlineLvl w:val="${Number(s.id[1]) - 1}"/>` : '')).join('')}<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/><w:contextualSpacing/></w:pPr></w:style></w:styles>`;
   const lvl = (i: number, fmt: string, text: string) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${360 + i * 360}" w:hanging="360"/></w:pPr>${fmt === 'bullet' ? '<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr>' : ''}</w:lvl>`;
-  const abs = (id: number, fmt: string) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => fmt === 'bullet' ? lvl(i, 'bullet', ['•', '◦', '▪'][i % 3]) : lvl(i, i === 0 ? fmt : ['lowerLetter', 'lowerRoman'][i % 2], `%${i + 1}.`)).join('')}</w:abstractNum>`;
+  // flat: the same kind of number at every level (for a numbered list inside another list)
+  const abs = (id: number, fmt: string, flat = false) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => fmt === 'bullet' ? lvl(i, 'bullet', ['•', '◦', '▪'][i % 3]) : lvl(i, i === 0 || flat ? fmt : ['lowerLetter', 'lowerRoman'][i % 2], `%${i + 1}.`)).join('')}</w:abstractNum>`;
   const fmts = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
-  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
+  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   const files: Record<string, string | Uint8Array> = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${page.numbers ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
@@ -192,33 +231,69 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   if (!z['word/document.xml']) throw new Error('it has no document body (word/document.xml): it is damaged or not a Word file');
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
   const xml = (p: string) => parseSafeXml(read(p) || '<x/>');
-  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const doc = xml('word/document.xml'), rels = xml('word/_rels/document.xml.rels'), num = xml('word/numbering.xml'), stylesX = xml('word/styles.xml');
   const attr = (el: Element | null | undefined, name: string) => (el?.getAttributeNS(W, name) || el?.getAttribute(`w:${name}`)) ?? null;
+  const rAttr = (el: Element | null | undefined, name: string) => (el?.getAttributeNS(RNS, name) || el?.getAttribute(`r:${name}`)) ?? null;
   const kid = (el: Element | null | undefined, name: string) => (el ? [...el.children].find(c => c.localName === name) ?? null : null);
   const kids = (el: Element, name: string) => [...el.children].filter(c => c.localName === name);
   const rel = new Map([...rels.getElementsByTagName('Relationship')].map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
   // the theme's colours, for text coloured by theme (accent1, text 1…) with no colour of its own written
   const theme = new Map<string, string>();
   if (z['word/theme/theme1.xml']) for (const e of new DOMParser().parseFromString(new TextDecoder().decode(z['word/theme/theme1.xml']), 'application/xml').getElementsByTagName('*')) {
-    const c = e.getElementsByTagNameNS('*', 'srgbClr')[0]?.getAttribute('val') ?? e.getElementsByTagNameNS('*', 'sysClr')[0]?.getAttribute('lastClr');
+    const c = byLocal(e, 'srgbClr')[0]?.getAttribute('val') ?? byLocal(e, 'sysClr')[0]?.getAttribute('lastClr');
     if (c && /^(dk1|lt1|dk2|lt2|accent[1-6]|hlink|folHlink)$/.test(e.localName)) theme.set(e.localName, c);
   }
   const themeName = (n: string) => ({ text1: 'dk1', dark1: 'dk1', background1: 'lt1', light1: 'lt1', text2: 'dk2', dark2: 'dk2', background2: 'lt2', light2: 'lt2', hyperlink: 'hlink', followedHyperlink: 'folHlink' } as Record<string, string>)[n] ?? n;
-  // numbering: numId → level → format
-  const absFmt = new Map<string, string[]>();
-  for (const a of byLocal(num, 'abstractNum')) absFmt.set(attr(a, 'abstractNumId')!, kids(a, 'lvl').map(l => attr(kid(l, 'numFmt'), 'val') ?? 'decimal'));
-  const numFmt = new Map<string, string[]>();
-  for (const n of byLocal(num, 'num')) numFmt.set(attr(n, 'numId')!, absFmt.get(attr(kid(n, 'abstractNumId'), 'val') ?? '') ?? []);
-  // which named styles are headings
-  const styleName = new Map<string, string>();
-  for (const s of byLocal(stylesX, 'style')) styleName.set(attr(s, 'styleId')!, (attr(kid(s, 'name'), 'val') ?? '').toLowerCase());
-  const styleId = (sid: string | null) => { const n = sid ? styleName.get(sid) ?? sid.toLowerCase() : ''; return /^heading 1|^heading1/.test(n) ? 'h1' : /^heading 2|^heading2/.test(n) ? 'h2' : /^heading [3-9]|^heading[3-9]/.test(n) ? 'h3' : n === 'title' ? 'title' : n === 'subtitle' ? 'subtitle' : /quote/.test(n) ? (/intense/.test(n) ? 'intense' : 'quote') : n === 'no spacing' ? 'nospacing' : 'normal'; };
+  // numbering: numId → level → format, first number and number text; a list's own start (startOverride) wins
+  type Lvl = { fmt: string; start: number; text: string };
+  const lvlOf = (l: Element): Lvl => ({ fmt: attr(kid(l, 'numFmt'), 'val') ?? 'decimal', start: Number(attr(kid(l, 'start'), 'val') ?? 1) || 0, text: attr(kid(l, 'lvlText'), 'val') ?? '' });
+  const absLvls = new Map<string, Lvl[]>();
+  for (const a of byLocal(num, 'abstractNum')) { const ls: Lvl[] = []; for (const l of kids(a, 'lvl')) ls[Number(attr(l, 'ilvl') ?? ls.length)] = lvlOf(l); absLvls.set(attr(a, 'abstractNumId')!, ls); }
+  const numLvls = new Map<string, Lvl[]>();
+  for (const n of byLocal(num, 'num')) {
+    const ls = [...(absLvls.get(attr(kid(n, 'abstractNumId'), 'val') ?? '') ?? [])];
+    for (const o of kids(n, 'lvlOverride')) {
+      const i = Number(attr(o, 'ilvl') ?? 0), full = kid(o, 'lvl'), so = attr(kid(o, 'startOverride'), 'val');
+      if (full) ls[i] = lvlOf(full);
+      if (so !== null) ls[i] = { ...(ls[i] ?? { fmt: 'decimal', text: `%${i + 1}.` }), start: Number(so) || 0 };
+    }
+    numLvls.set(attr(n, 'numId')!, ls);
+  }
+  // styles: which are headings, and what a style gives its text (through the styles it is based on)
+  const styleName = new Map<string, string>(), styleEl = new Map<string, Element>();
+  for (const s of byLocal(stylesX, 'style')) { const id = attr(s, 'styleId'); if (id) { styleEl.set(id, s); styleName.set(id, (attr(kid(s, 'name'), 'val') ?? '').toLowerCase()); } }
+  const ownStyle = (sid: string) => { const n = styleName.get(sid) ?? sid.toLowerCase(); return /^heading 1|^heading1/.test(n) ? 'h1' : /^heading 2|^heading2/.test(n) ? 'h2' : /^heading [3-9]|^heading[3-9]/.test(n) ? 'h3' : n === 'title' ? 'title' : n === 'subtitle' ? 'subtitle' : /quote/.test(n) ? (/intense/.test(n) ? 'intense' : 'quote') : n === 'no spacing' ? 'nospacing' : n === 'code' ? 'code' : 'normal'; };
+  // a style and the ones it is based on, nearest first
+  const chain = (sid: string | null) => { const out: string[] = []; for (let id = sid; id && !out.includes(id) && out.length < 20; id = attr(kid(styleEl.get(id), 'basedOn'), 'val')) out.push(id); return out; };
+  // a custom style based on a heading is that heading (Chapter Head based on Heading 1 is a heading)
+  const styleId = (sid: string | null) => chain(sid).map(ownStyle).find(s => s !== 'normal') ?? 'normal';
+  const isDefault = (id: string) => attr(styleEl.get(id), 'default') === '1' || id === 'Normal' || id === 'DefaultParagraphFont';
+  // the run formatting a paragraph style gives, from the style itself up to the built-in style PDFBrick shows in its own way
+  const styleRpr = (sid: string | null) => { const out: Element[] = []; for (const id of chain(sid)) { if (isDefault(id) || ownStyle(id) !== 'normal') break; const r = kid(styleEl.get(id), 'rPr'); if (r) out.push(r); } return out; };
+  const charRpr = (sid: string | null) => chain(sid).filter(id => !isDefault(id)).map(id => kid(styleEl.get(id), 'rPr')).filter((r): r is Element => !!r);
+  // numbering linked to a paragraph style (Word's way of numbering a style)
+  const styleNumPr = (sid: string | null) => { for (const id of chain(sid)) { const n = kid(kid(styleEl.get(id), 'pPr'), 'numPr'); if (n) return n; } return null; };
   const css = (id: string) => STYLES.find(s => s.id === id)?.css ?? STYLES[0].css;
   const esc = (s: string) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
   const HL: Record<string, string> = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000', darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000', darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000' };
-  const runHtml = (r: Element): string => {
-    const pr = kid(r, 'rPr');
+  // a picture by its relationship id; width in points when the file gives one
+  const picture = (rid: string | null, w: number) => {
+    const target = rid ? rel.get(rid) : null, data = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : null;
+    // pictures a browser shows (PNG, JPEG, GIF, WebP, BMP); EMF and WMF drawings cannot be shown and are left out
+    const kind = target ? (/\.png$/i.test(target) ? 'png' : /\.jpe?g$/i.test(target) ? 'jpeg' : /\.gif$/i.test(target) ? 'gif' : /\.webp$/i.test(target) ? 'webp' : /\.bmp$/i.test(target) ? 'bmp' : '') : '';
+    if (!data || !target || !kind) return '';
+    let b = ''; for (let i = 0; i < data.length; i += 32768) b += String.fromCharCode(...data.subarray(i, i + 32768));
+    return `<img src="data:image/${kind};base64,${btoa(b)}"${w ? ` style="width:${Math.round(w)}px"` : ''}>`;
+  };
+  const runHtml = (r: Element, inherited: Element[]): string => {
+    const own = kid(r, 'rPr');
+    // the run's own formatting first, then its character style's, then its paragraph style's
+    const prs = [...(own ? [own] : []), ...charRpr(attr(kid(own, 'rStyle'), 'val')), ...inherited];
+    const get = (n: string) => { for (const p of prs) { const e = kid(p, n); if (e) return e; } return null; };
+    const on = (n: string) => { const e = get(n); return !!e && attr(e, 'val') !== '0' && attr(e, 'val') !== 'false'; };
+    // hidden text (Word's "hidden" font setting) stays hidden; the opening note says the file has it
+    if (on('vanish')) return '';
     let s = '';
     for (const c of r.children) {
       if (c.localName === 't') s += esc(c.textContent ?? '');
@@ -226,55 +301,66 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       else if (c.localName === 'tab') s += '<span style="white-space:pre">\t</span>';
       else if (c.localName === 'br') s += attr(c, 'type') === 'page' ? '' : '<br>';
       else if (c.localName === 'drawing') {
-        const blip = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip')[0];
-        const rid = blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') || blip?.getAttribute('r:embed');
-        const target = rid ? rel.get(rid) : null, data = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : null;
-        const ext = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', 'extent')[0];
-        // pictures a browser shows (PNG, JPEG, GIF, WebP, BMP); EMF and WMF drawings cannot be shown and are left out
-        const kind = target ? (/\.png$/i.test(target) ? 'png' : /\.jpe?g$/i.test(target) ? 'jpeg' : /\.gif$/i.test(target) ? 'gif' : /\.webp$/i.test(target) ? 'webp' : /\.bmp$/i.test(target) ? 'bmp' : '') : '';
-        if (data && target && kind) {
-          let b = ''; for (let i = 0; i < data.length; i += 32768) b += String.fromCharCode(...data.subarray(i, i + 32768));
-          const w = ext ? Number(ext.getAttribute('cx')) / 12700 : 0;
-          s += `<img src="data:image/${kind};base64,${btoa(b)}"${w ? ` style="width:${Math.round(w)}px"` : ''}>`;
-        }
+        const blip = byLocal(c, 'blip')[0], ext = byLocal(c, 'extent')[0];
+        s += picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0);
+      } else if (c.localName === 'pict' || c.localName === 'object') {
+        // a picture as older Word versions and converters write it (VML): its size is in the shape's style
+        const im = byLocal(c, 'imagedata')[0], shape = im?.parentElement;
+        const m = /(?:^|;)\s*width:\s*([\d.]+)(pt|px|in)?/i.exec(shape?.getAttribute('style') ?? '');
+        const w = m ? Number(m[1]) * (m[2] === 'in' ? 72 : m[2] === 'px' ? 0.75 : 1) : 0;
+        s += picture(rAttr(im, 'id'), w);
       }
     }
-    if (!s || !pr) return s;
+    if (!s || !prs.length) return s;
     const st: string[] = [];
-    const font = attr(kid(pr, 'rFonts'), 'ascii') ?? attr(kid(pr, 'rFonts'), 'hAnsi');
-    if (font) st.push(`font-family:"${font}", "Noto Sans", "Noto Sans Bengali", "Noto Sans Arabic", "Noto Sans Devanagari"`);
-    const sz = attr(kid(pr, 'sz'), 'val'); if (sz) st.push(`font-size:${Number(sz) / 2}px`);
-    const cEl = kid(pr, 'color'), tc = attr(cEl, 'themeColor'), col0 = attr(cEl, 'val');
+    const fonts = get('rFonts'), font = attr(fonts, 'ascii') ?? attr(fonts, 'hAnsi');
+    // single quotes: the style attribute itself is in double quotes
+    if (font) st.push(`font-family:'${font.replace(/['"\\<>;]/g, '')}', 'Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari'`);
+    const sz = attr(get('sz'), 'val'); if (sz) st.push(`font-size:${Number(sz) / 2}px`);
+    const cEl = get('color'), tc = attr(cEl, 'themeColor'), col0 = attr(cEl, 'val');
     const col = col0 && col0 !== 'auto' ? col0 : tc ? theme.get(themeName(tc)) : null; if (col) st.push(`color:#${col}`);
-    const hl = attr(kid(pr, 'highlight'), 'val'), shd = attr(kid(pr, 'shd'), 'fill');
+    const hl = attr(get('highlight'), 'val'), shd = attr(get('shd'), 'fill');
     if (hl && HL[hl]) st.push(`background-color:${HL[hl]}`); else if (shd && shd !== 'auto') st.push(`background-color:#${shd}`);
-    const on = (n: string) => { const e = kid(pr, n); return !!e && attr(e, 'val') !== '0' && attr(e, 'val') !== 'false'; };
     if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase'); else if (on('smallCaps')) st.push('font-variant-caps:small-caps');
-    const deco = [on('u') && attr(kid(pr, 'u'), 'val') !== 'none' ? 'underline' : '', on('strike') || on('dstrike') ? 'line-through' : ''].filter(Boolean).join(' ');
+    const deco = [on('u') && attr(get('u'), 'val') !== 'none' ? 'underline' : '', on('strike') || on('dstrike') ? 'line-through' : ''].filter(Boolean).join(' ');
     if (deco) st.push(`text-decoration-line:${deco}`);
-    const va = attr(kid(pr, 'vertAlign'), 'val');
+    const va = attr(get('vertAlign'), 'val');
     if (va === 'superscript') s = `<sup>${s}</sup>`; else if (va === 'subscript') s = `<sub>${s}</sub>`;
     return st.length ? `<span style="${st.join(';')}">${s}</span>` : s;
   };
-  const paraHtml = (p: Element): { html: string; list?: { id: string; lvl: number } } => {
-    const pr = kid(p, 'pPr'), sid = styleId(attr(kid(pr, 'pStyle'), 'val'));
-    const jc = attr(kid(pr, 'jc'), 'val');
-    const align = jc === 'center' ? 'center' : jc === 'right' || jc === 'end' ? 'right' : jc === 'both' ? 'justify' : '';
-    let inner = '';
-    for (const c of p.children) {
-      if (c.localName === 'r') inner += runHtml(c);
-      else if (c.localName === 'hyperlink') {
+  // a paragraph's text: its runs, and the runs inside links, content controls, fields, right-to-left groups and
+  // tracked insertions or moves (deleted and moved-away text is left out)
+  const inlineHtml = (parent: Element, inherited: Element[]): string => {
+    let out = '';
+    for (const c of parent.children) {
+      const n = c.localName;
+      if (n === 'r') out += runHtml(c, inherited);
+      else if (n === 'hyperlink') {
         // a link to a web page or mail address comes in as a link; others (inside the document) as their text
-        const url = rel.get(c.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", 'id') || c.getAttribute('r:id') || [...c.attributes].find(a => a.localName === 'id' || a.name.endsWith(':id'))?.value || '') ?? '', text = [...c.children].filter(r => r.localName === 'r').map(runHtml).join('');
-        inner += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, "&quot;")}">${text}</a>` : text;
+        const url = rel.get(rAttr(c, 'id') || [...c.attributes].find(a => a.localName === 'id' || a.name.endsWith(':id'))?.value || '') ?? '', text = inlineHtml(c, inherited);
+        out += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${text}</a>` : text;
       }
-      else if (c.localName === 'ins' || c.localName === 'smartTag') for (const r of c.children) if (r.localName === 'r') inner += runHtml(r);
+      else if (n === 'sdt') { const content = kid(c, 'sdtContent'); if (content) out += inlineHtml(content, inherited); }
+      else if (/^(ins|smartTag|fldSimple|dir|bdo|moveTo|customXml)$/.test(n)) out += inlineHtml(c, inherited);
     }
-    const brk = !!kid(pr, 'pageBreakBefore') || [...byLocal(p, 'br')].some(b => attr(b, 'type') === 'page');
-    const numPr: Element | null = kid(pr, 'numPr');
+    return out;
+  };
+  type Para = { html: string; list?: { id: string; lvl: number; heading?: string } };
+  const paraHtml = (p: Element, breakBefore: boolean): Para => {
+    const pr = kid(p, 'pPr'), psid = attr(kid(pr, 'pStyle'), 'val'), sid = styleId(psid);
+    const jc = attr(kid(pr, 'jc'), 'val'), bidi = !!kid(pr, 'bidi') && attr(kid(pr, 'bidi'), 'val') !== '0';
+    // Word's left and right are a paragraph's start and end: in a right-to-left paragraph the start is on the right
+    const end = jc === 'right' || jc === 'end';
+    const align = jc === 'center' ? 'center' : jc === 'both' ? 'justify' : bidi ? (end ? 'left' : 'right') : end ? 'right' : '';
+    const inner = inlineHtml(p, styleRpr(psid));
+    const brk = breakBefore || !!kid(pr, 'pageBreakBefore') || [...byLocal(p, 'br')].some(b => attr(b, 'type') === 'page');
+    // numbering of its own, or from its style; numId 0 is Word's way of switching numbering off for one paragraph
+    const numPr: Element | null = kid(pr, 'numPr') ?? styleNumPr(psid);
+    const numId = numPr ? attr(kid(numPr, 'numId'), 'val') ?? attr(kid(styleNumPr(psid), 'numId'), 'val') : null;
+    const lvl = Number(attr(kid(numPr, 'ilvl'), 'val') ?? attr(kid(styleNumPr(psid), 'ilvl'), 'val') ?? 0) || 0;
     // lists made with Word's "List Bullet" / "List Number" styles carry their numbering in the style
-    const sname = styleName.get(attr(kid(pr, 'pStyle'), 'val') ?? '') ?? '';
-    if (!numPr && /^list (bullet|number)/.test(sname)) { numFmt.set('__' + sname, [/bullet/.test(sname) ? 'bullet' : 'decimal']); return { html: inner || '<br>', list: { id: '__' + sname, lvl: Number(/(\d)$/.exec(sname)?.[1] ?? 1) - 1 } }; }
+    const sname = styleName.get(psid ?? '') ?? '';
+    if (!numPr && /^list (bullet|number)/.test(sname)) { numLvls.set('__' + sname, [{ fmt: /bullet/.test(sname) ? 'bullet' : 'decimal', start: 1, text: '%1.' }]); return { html: inner || '<br>', list: { id: '__' + sname, lvl: Number(/(\d)$/.exec(sname)?.[1] ?? 1) - 1 } }; }
     const tag = /^h\d$/.test(sid) ? sid : sid === 'title' ? 'h1' : 'p';
     // the paragraph's own spacing and indents, over its style's (twentieths of a point)
     const sp = kid(pr, 'spacing'), ind = kid(pr, 'ind'), tw = (v: string | null) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) / 20 : null);
@@ -283,46 +369,77 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (bf !== null) own.push(`margin-top:${bf}px`); if (af !== null) own.push(`margin-bottom:${af}px`);
     if (ln && (!rule || rule === 'auto') && Number(ln) > 0) own.push(`line-height:${+(Number(ln) / 240).toFixed(2)}`);
     const left = tw(attr(ind, 'left') ?? attr(ind, 'start')), first = tw(attr(ind, 'firstLine')), hang = tw(attr(ind, 'hanging'));
-    if (left) own.push(`margin-left:${left}px`); if (first) own.push(`text-indent:${first}px`); else if (hang) own.push(`text-indent:-${hang}px`);
+    if (!numPr || numId === '0') { if (left) own.push(`margin-left:${left}px`); if (first) own.push(`text-indent:${first}px`); else if (hang) own.push(`text-indent:-${hang}px`); }
     const style = css(sid) + (align ? `;text-align:${align}` : '') + (own.length ? `;${own.join(';')}` : '');
-    const html = `<${tag} data-style="${sid}"${brk ? ' data-break="1"' : ''} style="${style}">${inner || '<br>'}</${tag}>`;
-    return numPr ? { html: inner || '<br>', list: { id: attr(kid(numPr, 'numId'), 'val') ?? '1', lvl: Number(attr(kid(numPr, 'ilvl'), 'val') ?? 0) } } : { html };
+    const html = `<${tag} data-style="${sid}"${bidi ? ' dir="rtl"' : ''}${brk ? ' data-break="1"' : ''} style="${style}">${inner || '<br>'}</${tag}>`;
+    if (!numPr || !numId || numId === '0') return { html };
+    // a numbered heading stays a heading (in the outline), its number written before its text
+    return { html: tag !== 'p' ? html : inner || '<br>', list: { id: numId, lvl: Math.min(8, lvl), heading: tag !== 'p' ? tag : undefined } };
   };
+  // table rows and cells, also those inside content controls (a repeating section holds its rows in one)
+  const flat = (el: Element, name: string): Element[] => [...el.children].flatMap(c => c.localName === name ? [c] : c.localName === 'sdt' ? (kid(c, 'sdtContent') ? flat(kid(c, 'sdtContent')!, name) : []) : c.localName === 'customXml' ? flat(c, name) : []);
   const tableHtml = (t: Element): string => {
-    // cells merged down (vMerge): the first carries a rowspan, so the rows below keep their columns
-    const trs = kids(t, 'tr'), at = trs.map(tr => { let col = 0; return kids(tr, 'tc').map(tc => { const pr = kid(tc, 'tcPr'), span = Number(attr(kid(pr, 'gridSpan'), 'val') ?? 1), vm = kid(pr, 'vMerge'); const o = { tc, pr, col, span, cont: !!vm && attr(vm, 'val') !== 'restart' }; col += span; return o; }); });
+    // cells merged down (vMerge): the first carries a rowspan, so the rows below keep their columns; a row that starts
+    // or ends short of the grid (gridBefore, gridAfter) keeps its cells under their own columns
+    type Cell = { tc: Element | null; pr: Element | null; col: number; span: number; cont: boolean };
+    const trs = flat(t, 'tr'), at = trs.map(tr => {
+      const trPr = kid(tr, 'trPr'), before = Number(attr(kid(trPr, 'gridBefore'), 'val') ?? 0) || 0, after = Number(attr(kid(trPr, 'gridAfter'), 'val') ?? 0) || 0;
+      let col = 0; const cells: Cell[] = [];
+      if (before > 0) { cells.push({ tc: null, pr: null, col, span: before, cont: false }); col += before; }
+      for (const tc of flat(tr, 'tc')) { const pr = kid(tc, 'tcPr'), span = Number(attr(kid(pr, 'gridSpan'), 'val') ?? 1) || 1, vm = kid(pr, 'vMerge'); cells.push({ tc, pr, col, span, cont: !!vm && attr(vm, 'val') !== 'restart' }); col += span; }
+      if (after > 0) cells.push({ tc: null, pr: null, col, span: after, cont: false });
+      return cells;
+    });
     const down = (ri: number, col: number) => { let n = 1; while (at[ri + n]?.some(c => c.col === col && c.cont)) n++; return n; };
     // the column widths Word set (tblGrid), as shares of the table on its first row, so narrow columns stay narrow
     const tg = kid(t, 'tblGrid'), grid = (tg ? kids(tg, 'gridCol') : []).map(g => Number(attr(g, 'w')) || 0), gsum = grid.reduce((a, b) => a + b, 0);
     const widthOf = (col: number, span: number) => (gsum ? `;width:${+((grid.slice(col, col + span).reduce((a, b) => a + b, 0) / gsum) * 100).toFixed(2)}%` : '');
     return `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
+      // the empty space before or after a short row: an empty cell with no border
+      if (!tc) return `<td${span > 1 ? ` colspan="${span}"` : ''} style="padding:2px 5px${ri === 0 ? widthOf(col, span) : ''}"><br></td>`;
       const fill = attr(kid(pr, 'shd'), 'fill'), rs = kid(pr, 'vMerge') ? down(ri, col) : 1;
       return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
+  // sections: a section break inside the body is a paragraph's sectPr; the page that follows starts on a new page
+  // unless the next section says it runs on (continuous)
+  const body = byLocal(doc, 'body')[0];
+  const sects = body ? byLocal(body, 'sectPr') : [];
+  const breaksAfter = new Set<Element>(sects.filter((s, i) => s.parentElement?.localName === 'pPr' && attr(kid(sects[i + 1], 'type'), 'val') !== 'continuous').map(s => s.parentElement!.parentElement!));
+  // list numbers go on across the document for one list (numId), as Word counts them, also after a paragraph between
+  const counters = new Map<string, number>();
   const bodyHtml = (parent: Element): string => {
-    let out = '', open: { id: string; lvl: number; tag: string }[] = [];
+    let out = '', open: { id: string; lvl: number; tag: string }[] = [], brk = false;
     const close = (to: number) => { while (open.length > to) out += `</li></${open.pop()!.tag}>`; };
+    const pageBreak = () => { if (brk) { out += `<p data-style="normal" data-break="1" style="${css('normal')}"><br></p>`; brk = false; } };
     for (const c of parent.children) {
       if (c.localName === 'p') {
-        const r = paraHtml(c);
+        const r = paraHtml(c, brk && !open.length);
         if (r.list) {
-          const fmt = numFmt.get(r.list.id)?.[r.list.lvl] ?? 'decimal', tag = fmt === 'bullet' ? 'ul' : 'ol';
+          const { id, lvl } = r.list, lv = numLvls.get(id)?.[lvl], fmt = lv?.fmt ?? 'decimal', tag = fmt === 'bullet' ? 'ul' : 'ol';
+          const n = counters.get(`${id}:${lvl}`) ?? lv?.start ?? 1;
+          counters.set(`${id}:${lvl}`, n + 1);
+          // a deeper level starts again after an item above it
+          for (let k = lvl + 1; k < 9; k++) counters.delete(`${id}:${k}`);
           const lt = { lowerLetter: 'lower-alpha', upperLetter: 'upper-alpha', lowerRoman: 'lower-roman', upperRoman: 'upper-roman' }[fmt];
-          if (open.length > r.list.lvl + 1) close(r.list.lvl + 1);
-          if (open.length === r.list.lvl + 1) out += '</li>';
-          while (open.length < r.list.lvl + 1) { open.push({ ...r.list, tag }); out += `<${tag}${lt ? ` style="list-style-type:${lt}"` : ''}>`; }
+          if (open.length > lvl + 1) close(lvl + 1);
+          // another list at the same level is a list of its own
+          if (open.length === lvl + 1 && open[lvl].id !== id) close(lvl);
+          if (open.length === lvl + 1) out += '</li>';
+          else if (!open.length) pageBreak();
+          while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}>`; if (!first) out += '<li>'; }
           out += `<li>${r.html}`;
-        } else { close(0); out += r.html; }
-      } else if (c.localName === 'tbl') { close(0); out += tableHtml(c); }
-      else if (c.localName === 'sdt') { close(0); const content = kid(c, 'sdtContent'); if (content) out += bodyHtml(content); }
+        } else { close(0); brk = false; out += r.html; }
+        if (breaksAfter.has(c)) brk = true;
+      } else if (c.localName === 'tbl') { close(0); pageBreak(); out += tableHtml(c); }
+      else if (c.localName === 'sdt' || c.localName === 'customXml') { close(0); pageBreak(); const content = c.localName === 'sdt' ? kid(c, 'sdtContent') : c; if (content) out += bodyHtml(content); }
     }
     close(0);
     return out;
   };
-  const body = byLocal(doc, 'body')[0];
-  const sect = body ? kid(body, 'sectPr') : null;
+  // the page as the first section has it (later sections of another size are named when the file opens)
+  const sect = sects[0] ?? null;
   const pg = kid(sect, 'pgSz'), mar = kid(sect, 'pgMar');
   const w = pg ? Number(attr(pg, 'w')) / 20 : 595.28, h = pg ? Number(attr(pg, 'h')) / 20 : 841.89, margin = mar ? Math.round(Number(attr(mar, 'left') ?? 1440) / 20) : 72;
   // wide margins are kept as they are, up to a third of the page on each side (2.5 inches stays 2.5 inches)
