@@ -97,6 +97,8 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | What | Where | Licence |
 | --- | --- | --- |
 | Noto Sans, Serif, Sans Mono, Sans Bengali, Sans Arabic, Sans Devanagari (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
+| Noto Sans Symbols 2 (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
+| Noto Sans SC, Noto Sans KR (TTF, via @expo-google-fonts; Noto Sans KR cut down to Hangul, Latin, Greek, Cyrillic and punctuation) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-NotoSansCJK.txt`) |
 | Tesseract OCR engine (tesseract.js-core) and the trained data for the 21 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
 
 ## Rust crates in the desktop shell

@@ -150,8 +150,10 @@ describe('text in PDFs PDFBrick writes (PT-094 to PT-097, PT-105, PT-106, PT-355
     expect(mixed.missing).toEqual([]);
     expect(mixed.pieces.flatMap(p => p.sh.gids)).not.toContain(0);
     expect(new Set(mixed.pieces.map(p => p.ef)).size).toBeGreaterThan(1);
-    const cjk = await shapeLine('東京 ☕', 'Noto Sans Mono', false, false, embed);
-    expect(cjk.missing).toEqual(['東', '京', '☕']);
+    const cjk = await shapeLine('東京 서울 ✓', 'Noto Sans Mono', false, false, embed);
+    expect(cjk.missing).toEqual([]);
+    const none = await shapeLine('ᚠᚢ 𓀀', 'Noto Sans Mono', false, false, embed);
+    expect(none.missing).toEqual(['ᚠ', 'ᚢ', '𓀀']);
   });
   it('a Text to PDF line in Arabic carries its words as ActualText, and tabs go to tab stops', async () => {
     await fonts();
