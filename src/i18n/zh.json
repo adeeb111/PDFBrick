@@ -5234,5 +5234,10 @@
   "They are also in {places}: Redact takes them out of there too.": "它们还出现在{places}中：涂黑也会从那里去除。",
   "{n} sound, movie or other media|{n} sounds, movies or other media": {
     "other": "{n} 个声音、影片或其他媒体"
-  }
+  },
+  "No scripts, but other actions are listed below.": "没有脚本，但下面列出了其他操作。",
+  "{n} sound, movie or other media that can play|{n} sounds, movies or other media that can play": {
+    "other": "{n} 个可播放的声音、影片或其他媒体"
+  },
+  "A click, or turning to a page, can start a media player. PDFBrick never plays media. Secure Export removes it with attached files.": "点击或翻到某一页时，可能会启动媒体播放器。PDFBrick 从不播放媒体。安全导出会将其与附加的文件一起移除。"
 }
