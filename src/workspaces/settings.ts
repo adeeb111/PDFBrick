@@ -129,8 +129,10 @@ async function chooseLang(v: string) {
   renderSettings();
 }
 
-let drawKeys: [string, string][] = [];
-void import('../workspaces/draw').then(m => { drawKeys = m.TOOLS.filter(t => t.key).map(t => [t.key.toUpperCase(), t.label]); });
+// Draw's tools, read when the table is drawn, so their names follow a language chosen since
+let drawTools: { key: string; label: string }[] = [];
+void import('../workspaces/draw').then(m => { drawTools = m.TOOLS.filter(x => x.key); });
+const drawKeys = (): [string, string][] => drawTools.map(x => [x.key.toUpperCase(), x.label]);
 
 function draw() {
   const p = state.prefs as unknown as Record<string, unknown>;
@@ -187,7 +189,7 @@ function draw() {
       <p class="langs">${OCR_LANGS.map(([c, n]) => `<span class="chip">${esc(ocrName(c, n))}</span>`).join('')}</p>
 
       <h1 class="packs-h" id="set-keys">${esc(t('Keyboard shortcuts'))}</h1>
-      ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys }].filter(g => g.keys.length).map(g => `<p class="lbl">${esc(t(g.group))}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
+      ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys() }].filter(g => g.keys.length).map(g => `<p class="lbl">${esc(t(g.group))}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
 
       <h1 class="packs-h" id="set-about">${esc(t('About and licences'))}</h1>
       <p class="hint">${esc(t('PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
