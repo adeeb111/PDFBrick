@@ -20,7 +20,38 @@ describe('Rebuild reading order', () => {
   });
 });
 
+describe('sparse table columns and lettered lists', () => {
+  const run = (text: string, x: number, y: number) => ({ text, rect: { origin: { x, y }, size: { width: text.length * 6, height: 10 } }, fontSize: 10, font: { name: 'Helvetica', weight: 400, italic: false }, color: { red: 0, green: 0, blue: 0 } });
+  it('keeps a column filled in one row of ten, between its neighbours', async () => {
+    const { toLines, findTables } = await import('../src/rebuild/extract');
+    const runs = [];
+    for (let r = 0; r < 10; r++) runs.push(run(`Item${r}`, 10, 10 + r * 20), run(`${r}`, 300, 10 + r * 20));
+    runs.push(run('late', 150, 70));
+    const { tables } = findTables(toLines(runs as never));
+    const rows = (tables[0] as { rows: string[][] }).rows;
+    expect(rows[3]).toEqual(['Item3', 'late', '3']);
+    expect(rows[0]).toEqual(['Item0', '', '0']);
+  });
+  it('does not make a column of a right-aligned number that starts a little to the left', async () => {
+    const { toLines, findTables } = await import('../src/rebuild/extract');
+    const runs = [];
+    for (let r = 0; r < 10; r++) runs.push(run(`Item${r}`, 10, 10 + r * 20), run(r === 4 ? '1,200' : '120', r === 4 ? 288 : 300, 10 + r * 20));
+    const { tables } = findTables(toLines(runs as never));
+    const rows = (tables[0] as { rows: string[][] }).rows;
+    expect(rows[4]).toEqual(['Item4', '1,200']);
+  });
+  it('takes "a. " as a list letter only next to "b. "', async () => {
+    const { toLines, toParas } = await import('../src/rebuild/extract');
+    const lists = (texts: string[]) => toParas(toLines(texts.map((t, i) => run(t, 10, 10 + i * 40)) as never), 600, 10).map(p => p.list);
+    expect(lists(['a. new approach to the problem was tried', 'It worked.'])).toEqual([false, false]);
+    expect(lists(['a. First option', 'b. Second option', 'Then more text.'])).toEqual([true, true, false]);
+    expect(lists(['e. g. this is an example', 'f. is not next'])).toEqual([false, false]);
+    expect(lists(['a) First option'])).toEqual([true]);
+  });
+});
+
 describe('table columns in order', () => {
+
   it('a column that only later rows fill in still sits between its neighbours', async () => {
     const { toLines, findTables } = await import('../src/rebuild/extract');
     const run = (text: string, x: number, y: number) => ({ text, rect: { origin: { x, y }, size: { width: text.length * 6, height: 10 } }, fontSize: 10, font: { name: 'Helvetica', weight: 400, italic: false }, color: { red: 0, green: 0, blue: 0 } });
