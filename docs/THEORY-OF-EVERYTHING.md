@@ -53,7 +53,9 @@ Everything below is detail behind those two lines.
 ### 4.1 The Document Controller (`src/core/controller.ts`)
 
 Every change to a PDF is an **Operation**: a short name, a label for the history ("Rotated pages 2–3") and a pure
-function, old bytes in, new bytes out. The controller runs it on a copy, makes sure the result still opens as a PDF,
+function, old bytes in, new bytes out.
+
+The controller runs it on a copy, makes sure the result still opens as a PDF,
 and only then keeps it as a new **revision**. Undo moves back one revision; nothing is thrown away until you close the
 file.
 
@@ -63,7 +65,9 @@ Why it matters: a tool that fails or hits a broken file can never leave your doc
 
 Merging, splitting, rotating, booklets, pages per sheet, stamps, forms, cropping to the ink: these are built on
 **pdf-lib**, a library that reads and writes PDF structure. Pages are copied as they are, not drawn again, so text stays
-text and pictures keep their quality. `carry.ts` makes sure a new file made from some pages takes their bookmarks,
+text and pictures keep their quality.
+
+`carry.ts` makes sure a new file made from some pages takes their bookmarks,
 form and page labels along.
 
 ### 4.3 Drawing the pages (`src/engine/pdfium.ts`)
@@ -74,9 +78,13 @@ it mirrors the controller's current revision and never writes. Its font fallback
 ### 4.4 Opening files from other programs (`src/formats/`)
 
 `registry.ts` declares every kind of file PDFBrick opens once: its name, extensions, what it becomes and how to
-recognise it **by its contents**, not only its name. Each reader takes untrusted bytes and gives back plain data
+recognise it **by its contents**, not only its name.
+
+Each reader takes untrusted bytes and gives back plain data
 (rows, a document, a drawing). Readers run in a **worker**, away from the window, with a time limit, so a hostile or
-broken file cannot freeze the app. Archives are measured before they are unpacked (`zip.ts`), so a small file that
+broken file cannot freeze the app.
+
+Archives are measured before they are unpacked (`zip.ts`), so a small file that
 would expand to gigabytes is refused. `passport.ts` keeps a record of what each file was and what was left out.
 
 Kinds include Word, Excel, PowerPoint, EPUB and Kindle books, mail, CSV and JSON, Markdown, notebooks, photos (with
@@ -95,7 +103,9 @@ their details), camera RAW, Photoshop, 3D models, DICOM, CAD drawings, maps, ban
 ### 4.6 PDF to Word, PowerPoint and Excel (`src/rebuild/`)
 
 Rebuild reads a PDF into a simple model (paragraphs with their formatting, tables found from aligned text, pictures
-with their positions) and writes it as Word, PowerPoint or Excel. It runs offline. Word and web pages **to** PDF use
+with their positions) and writes it as Word, PowerPoint or Excel. It runs offline.
+
+Word and web pages **to** PDF use
 Microsoft Office or LibreOffice on the PC (`src-tauri/src/office.rs`), which is why that one needs the Windows app.
 
 ### 4.7 Draw (`src/draw/`)
@@ -119,7 +129,9 @@ looks. A drawing stays editable inside the PDF, or can be flattened into the pag
 
 Each page is drawn at 300 dpi and read by **Tesseract** (an open-source reader that uses a neural network) running as
 WebAssembly. The words are laid on the page as invisible text exactly over the picture, so the page looks the same
-but can be searched and copied. The Windows app carries the language data; PDFBrick Web fetches a language from
+but can be searched and copied.
+
+The Windows app carries the language data; PDFBrick Web fetches a language from
 pdfbrick.com the first time it is used, then keeps it.
 
 ### 4.10 Inspect (`src/inspect/`)
