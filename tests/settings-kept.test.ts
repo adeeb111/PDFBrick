@@ -1,0 +1,35 @@
+// @vitest-environment happy-dom
+// Settings, Privacy and data: every Clear clicked (answering yes); nothing with names, paths or content is left.
+import { test, expect } from 'vitest';
+
+test('every store of names, paths or content can be cleared (PT-495, PT-496)', async () => {
+  const seed: Record<string, string> = {
+    'pdfbrick.recent.v1': JSON.stringify([{ name: 'Tax 2026.pdf', path: 'C:/Users/x/Tax 2026.pdf', at: 1 }]),
+    'pdfbrick.pinned.v1': JSON.stringify([{ name: 'Medical.pdf', path: 'C:/Users/x/Medical.pdf' }]),
+    'pdfbrick.lastpage': JSON.stringify({ 'Medical.pdf|3': [2, 1] }),
+    'pdfbrick.logo': 'data:image/png;base64,AAAA',
+    'pdfbrick.signature': 'sig', 'pdfbrick.workflows': '[]', 'pdfbrick.runlog': '[]', 'pdfbrick.terminal.history': '["cat secret"]', 'pdfbrick.terminal.home': '{}',
+    'pdfbrick.terminal.mounts': JSON.stringify([{ name: 'work', path: 'C:/Users/x/Work' }]),
+    'pdfbrick.recentFonts': '["Example Sans"]',
+  };
+  for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
+  (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  /* no browser database here: every request ends at once (deleted, or not opened) */
+  const request = (end: 'onsuccess' | 'onerror') => { const r: Record<string, unknown> = {}; setTimeout(() => (r[end] as (() => void) | undefined)?.()); return r; };
+  (globalThis as Record<string, unknown>).indexedDB ??= { deleteDatabase: () => request('onsuccess'), open: () => request('onerror') };
+  (globalThis as Record<string, unknown>).Worker =class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; };
+  const el = document.createElement('div'); document.body.append(el);
+  const S = await import('../src/workspaces/settings');
+  S.mountSettings(el);
+  const ids = [...el.querySelectorAll<HTMLElement>('[data-clear]')].map(b => b.dataset.clear!);
+  expect(ids).toEqual(expect.arrayContaining(['recent', 'pinned', 'reader', 'bricks', 'logo', 'terminal']));
+  for (const id of ids) {
+    el.querySelector<HTMLElement>(`[data-clear="${id}"]`)!.click();
+    await new Promise(r => setTimeout(r, 50));
+    [...document.querySelectorAll<HTMLButtonElement>('.dialog .primary')].pop()?.click();
+    await new Promise(r => setTimeout(r, 100));
+  }
+  const left = Object.keys(seed).filter(k => localStorage.getItem(k) !== null && localStorage.getItem(k) !== '[]');
+  expect(left).toEqual([]);
+  delete (globalThis as Record<string, unknown>).__TAURI_INTERNALS__;
+});
