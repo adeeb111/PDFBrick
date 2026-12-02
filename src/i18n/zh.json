@@ -3405,6 +3405,7 @@
   },
   "The form could not be saved: {why}": "无法保存表单：{why}",
   "The form field \"{name}\" on those pages could not be removed, so no pages were deleted.": "无法删除这些页面上的表单字段“{name}”，因此未删除任何页面。",
+  "The form was not filled in: {list} still needed an answer or a correction. Run Fill in a form again to finish it.": "表单未填写：{list} 仍需回答或更正。请再次运行“填写表单”完成。",
   "The formula ends too soon.": "公式过早结束。",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra page goes at the end; check that no sheet was missed.": "正面有 {nf} 页，背面有 {nb} 页。页面按顺序配对，多出的一页放在末尾；请检查是否漏扫了某张纸。",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra pages go at the end; check that no sheet was missed.": "正面有 {nf} 页，背面有 {nb} 页。页面按顺序配对，多出的页面放在末尾；请检查是否漏扫了某张纸。",

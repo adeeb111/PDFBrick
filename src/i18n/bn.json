@@ -3506,6 +3506,7 @@
   },
   "The form could not be saved: {why}": "ফর্মটি সংরক্ষণ করা যায়নি: {why}",
   "The form field \"{name}\" on those pages could not be removed, so no pages were deleted.": "ওই পৃষ্ঠাগুলোর ফর্মের ঘর \"{name}\" সরানো যায়নি, তাই কোনো পৃষ্ঠা মোছা হয়নি।",
+  "The form was not filled in: {list} still needed an answer or a correction. Run Fill in a form again to finish it.": "ফর্মটি পূরণ হয়নি: {list} এখনো উত্তর বা সংশোধন চাইছিল। শেষ করতে আবার ফর্ম পূরণ চালান।",
   "The formula ends too soon.": "সূত্রটি খুব তাড়াতাড়ি শেষ হয়ে গেছে।",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra page goes at the end; check that no sheet was missed.": "সামনের পাতায় {nf}টি পৃষ্ঠা আর পেছনের পাতায় {nb}টি। পৃষ্ঠাগুলো ক্রম অনুযায়ী জোড়া হয় এবং বাড়তি পৃষ্ঠাটি শেষে যায়; কোনো কাগজ বাদ পড়েছে কি না যাচাই করুন।",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra pages go at the end; check that no sheet was missed.": "সামনের পাতায় {nf}টি পৃষ্ঠা আর পেছনের পাতায় {nb}টি। পৃষ্ঠাগুলো ক্রম অনুযায়ী জোড়া হয় এবং বাড়তি পৃষ্ঠাগুলো শেষে যায়; কোনো কাগজ বাদ পড়েছে কি না যাচাই করুন।",

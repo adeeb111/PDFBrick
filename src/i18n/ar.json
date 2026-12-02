@@ -3910,6 +3910,7 @@
   },
   "The form could not be saved: {why}": "تعذّر حفظ النموذج: {why}",
   "The form field \"{name}\" on those pages could not be removed, so no pages were deleted.": "تعذّرت إزالة حقل النموذج «{name}» في تلك الصفحات، لذا لم تُحذف أي صفحات.",
+  "The form was not filled in: {list} still needed an answer or a correction. Run Fill in a form again to finish it.": "لم يُملأ النموذج: {list} ما زالت تحتاج إلى إجابة أو تصحيح. شغّل «ملء نموذج» مرة أخرى لإكماله.",
   "The formula ends too soon.": "تنتهي الصيغة قبل الأوان.",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra page goes at the end; check that no sheet was missed.": "تحتوي الوجوه الأمامية على {nf} صفحة والخلفية على {nb}. تُقرن الصفحات بالترتيب وتوضع الصفحة الزائدة في النهاية؛ تحقق من عدم تفويت أي ورقة.",
   "The fronts have {nf} pages and the backs {nb}. Pages are paired in order and the extra pages go at the end; check that no sheet was missed.": "تحتوي الوجوه الأمامية على {nf} صفحة والخلفية على {nb}. تُقرن الصفحات بالترتيب وتوضع الصفحات الزائدة في النهاية؛ تحقق من عدم تفويت أي ورقة.",

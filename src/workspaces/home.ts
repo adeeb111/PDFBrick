@@ -540,7 +540,7 @@ function wireReadbar() {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const s = state.search;
-    if (find.value === s.query && s.hits.length) gotoHit((s.active + (e.shiftKey ? s.hits.length - 1 : 1)) % s.hits.length);
+    if (find.value === s.query && s.hits.length && s.scope === state.activeDoc) gotoHit((s.active + (e.shiftKey ? s.hits.length - 1 : 1)) % s.hits.length);
     // Find in this file searches this file only; the box at the top searches every open file (PB-R1-005)
     else { s.query = find.value; s.scope = state.activeDoc; void runSearch().then(() => { if (state.search.hits.length) gotoHit(0); }); }
   });

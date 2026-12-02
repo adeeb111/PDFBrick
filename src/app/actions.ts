@@ -83,7 +83,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     // found is said (R1, PB-R1-002). The file on disk is never written to
     if (/\.pdf$/i.test(f.name)) {
       const D = await import('../core/damage');
-      if (!(await D.readsCleanly(f.bytes))) {
+      if (await D.checkPdf(f.bytes) === 'damaged') {
         const bytes = f.bytes;
         const best = await D.bestReading(bytes, () => renderer.withDoc(bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise())).catch(() => null));
         if (!best) { failed.add(given); toast(t('{name} could not be opened: the PDF is damaged or cut short, and PDFBrick could not repair it. The file is unchanged.', { name: f.name }), 'bad'); continue; }
@@ -235,7 +235,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
       await check(copy);
       const path = as ? undefined : savedAt.get(docId);
       if (path) {
-        try { keepStamp(docId, await saveToPath(path, copy, false, stamps.get(docId))); wrote.path = path; return; }
+        try { const st = await saveToPath(path, copy, false, stamps.get(docId)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
         catch (e) {
           if (missingFile(e)) {
             // moved, renamed or deleted since it was opened: nothing is written there, the person picks a place
@@ -247,7 +247,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
               { k: 'select', id: 'how', label: t('What to do'), value: 'copy', options: [['copy', t('Save my version as a new file (recommended)')], ['over', t('Overwrite: the other changes are lost')]] },
             ], t('Save'), t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
             if (!v) throw new SaveCancelled();
-            if (v.how === 'over') { keepStamp(docId, await saveToPath(path, copy, true)); wrote.path = path; return; }
+            if (v.how === 'over') { const st = await saveToPath(path, copy, true); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
           }
         }
       }

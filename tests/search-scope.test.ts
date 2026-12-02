@@ -2,6 +2,7 @@
 // R1 PB-R1-005: "Find in this file" searched every open file and jumped to another document. The reading bar now
 // searches the file shown (state.search.scope); the box at the top still searches them all.
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
 import { PDFDocument } from 'pdf-lib';
 import { state, controller, renderer } from '../src/app/state';
@@ -25,5 +26,13 @@ describe('search scope', () => {
     state.search.scope = null;
     await runSearch();
     expect(state.search.hits.map(h => h.docId)).toEqual([a, b]);
+  });
+});
+
+describe('Enter with the same words', () => {
+  it('steps through hits only when they were found with the same scope', () => {
+    const home = readFileSync('src/workspaces/home.ts', 'utf8'), shell = readFileSync('src/app/shell.ts', 'utf8');
+    expect(home).toContain('s.hits.length && s.scope === state.activeDoc) gotoHit(');
+    expect(shell).toContain('state.search.hits.length && state.search.scope === null) stepHit(');
   });
 });

@@ -1724,7 +1724,8 @@ body.solo .resultcard { display: none; }
 @media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
   .sheetapp { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
   .sheetapp .sbar { flex-wrap: nowrap; overflow: visible; gap: 2px; padding: 4px 6px; }
-  .sheetapp .sbar .crumbs, .sheetapp .sbar .sgroup [data-c="close"], .sheetapp .snext { display: none; }
+  /* one way back on a phone: the back arrow below, not also the PC's Back button */
+  .sheetapp .sbar .crumbs, .sheetapp .sbar .navback, .sheetapp .sbar .sgroup [data-c="close"], .sheetapp .snext { display: none; }
   /* the way out on a phone: a back arrow at the start of the bar, in place of the path and Close */
   .sheetapp .sbar .sback { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; }
   .sheetapp .sname { flex: 1; min-width: 0; width: auto; }

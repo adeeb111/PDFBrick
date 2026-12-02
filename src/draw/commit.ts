@@ -61,8 +61,10 @@ function notFlattened(was: Map<number, DPage>, now: Map<number, DPage>): Map<num
     for (const k of Object.keys(left) as (keyof DPage)[]) {
       const items = page[k], old = before?.[k];
       if (!Array.isArray(items)) continue;
-      const seen = new Set(Array.isArray(old) ? old.map(x => JSON.stringify(x)) : []);
-      (left[k] as unknown[]) = items.filter(x => !seen.has(JSON.stringify(x)));
+      // counted, not a set: the same stamp placed twice, once during the flatten, keeps its second copy
+      const seen = new Map<string, number>();
+      for (const x of Array.isArray(old) ? old : []) { const j = JSON.stringify(x); seen.set(j, (seen.get(j) ?? 0) + 1); }
+      (left[k] as unknown[]) = items.filter(x => { const j = JSON.stringify(x), n = seen.get(j) ?? 0; if (n) { seen.set(j, n - 1); return false; } return true; });
     }
     if (!isEmpty(left)) out.set(i, left);
   }

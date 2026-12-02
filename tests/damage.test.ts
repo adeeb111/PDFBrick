@@ -4,16 +4,23 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
-import { readsCleanly, bestReading } from '../src/core/damage';
+import { checkPdf, bestReading } from '../src/core/damage';
 import { friendly } from '../src/formats/open';
 
 const fx = (n: string) => new Uint8Array(readFileSync(`tests/fixtures/damaged/${n}`));
 
 describe('damaged PDFs', () => {
-  it('a clean file reads cleanly; a damaged one does not', async () => {
-    expect(await readsCleanly(fx('01-multipage-bookmarks-links.pdf'))).toBe(true);
-    expect(await readsCleanly(fx('13-bitflipped.pdf'))).toBe(false);
-    expect(await readsCleanly(fx('10-truncated.pdf'))).toBe(false);
+  it('damaged means pages lost; whole, sloppy and encrypted files are not damaged', async () => {
+    expect(await checkPdf(fx('01-multipage-bookmarks-links.pdf'))).toBe('ok');
+    expect(await checkPdf(fx('13-bitflipped.pdf'))).toBe('damaged');
+    expect(await checkPdf(fx('10-truncated.pdf'))).toBe('damaged');
+    /* an unreadable object nothing uses: readable, Save still writes back to it */
+    expect(await checkPdf(fx('stray-object.pdf'))).toBe('ok');
+    /* encrypted (open password, and owner-only): the password step decides, never "damaged" */
+    expect(await checkPdf(fx('08-password-open-qa1234.pdf'))).toBe('ok');
+    expect(await checkPdf(fx('09-owner-locked-noprint.pdf'))).toBe('ok');
+    expect(await checkPdf(fx('encrypted-objstm.pdf'))).toBe('ok');
+    expect(await checkPdf(fx('owner-only-objstm.pdf'))).toBe('ok');
   });
 
   it('says how many pages the file claims, so missing pages are told', async () => {

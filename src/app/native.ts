@@ -82,9 +82,9 @@ export const missingFile = (e: unknown) => String((e as Error)?.message ?? e).st
 export type SaveKind = 'pdf' | 'brick' | 'docx' | 'pptx' | 'xlsx' | 'csv';
 export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, kind: SaveKind = 'pdf', got?: { stamp?: string }): Promise<string | null> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const t = ticket();
-  const chosen = await invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name), 'x-ticket': t, ...(dir ? { 'x-dir': enc(dir) } : {}), ...(kind !== 'pdf' ? { 'x-kind': kind } : {}) } });
-  if (chosen && got) got.stamp = await takeStamp(t);
+  const tk = got ? ticket() : '';
+  const chosen = await invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name), ...(tk ? { 'x-ticket': tk } : {}), ...(dir ? { 'x-dir': enc(dir) } : {}), ...(kind !== 'pdf' ? { 'x-kind': kind } : {}) } });
+  if (chosen && got) got.stamp = await takeStamp(tk);
   return chosen;
 }
 
@@ -95,7 +95,9 @@ export async function keepFile(name: string, bytes: Uint8Array, mime: string): P
   if (!isTauri()) { (await import('./dom')).download(name, bytes, mime); return 'download'; }
   const ext = (name.split('.').pop() ?? '').toLowerCase();
   const kind: SaveKind = (['pdf', 'docx', 'pptx', 'xlsx', 'csv'] as const).find(k => k === ext) ?? 'pdf';
-  return saveAsPath(name, bytes, undefined, kind);
+  // a failure (no right to that folder, the name taken) is said here, never left silent
+  try { return await saveAsPath(name, bytes, undefined, kind); }
+  catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '') }), 'bad'); return null; }
 }
 
 /** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are

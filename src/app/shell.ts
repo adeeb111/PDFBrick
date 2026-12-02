@@ -186,7 +186,7 @@ export function mountShell(app: HTMLElement) {
   q.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (q.value === state.search.query && state.search.hits.length) stepHit(e.shiftKey ? -1 : 1);
+      if (q.value === state.search.query && state.search.hits.length && state.search.scope === null) stepHit(e.shiftKey ? -1 : 1);
       else { state.search.query = q.value; state.search.scope = null; if (state.workspace !== 'home' || state.atStart) { state.workspace = 'home'; state.atStart = false; refresh('chrome', 'workspace', 'doc'); } void runSearch(); }
     }
     if (e.key === 'Escape') { state.search.open = false; state.search.hits = []; q.blur(); refresh('search', 'pages'); }

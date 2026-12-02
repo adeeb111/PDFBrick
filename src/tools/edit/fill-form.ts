@@ -28,6 +28,7 @@ export async function run(ctx: ToolContext) {
     /* a ticked box ("yes") counts as true here, as in formulas */
     try { return E.truthy(E.evaluate(E.parse(s), n => vals[n] ?? '')); } catch { return true; }
   };
+  let unanswered: string[] = [];
   for (let round = 0; round < 6; round++) {
     const worked = E.calculate(formulas, answers).values;
     const shown = fields.filter(f => !formulas[f.name] && shows(f.name, worked)).slice(0, 150);
@@ -49,6 +50,7 @@ export async function run(ctx: ToolContext) {
     const nowShown = fields.filter(f => !formulas[f.name] && shows(f.name, after.values));
     const problems = nowShown.map(f => [f.name, M.check(rules[f.name], answers[f.name] ?? '')] as const).filter(([, p]) => p);
     const newly = nowShown.filter(f => !shown.includes(f));
+    unanswered = problems.map(([n]) => n);
     if (problems.length || newly.length) {
       ctx.toast(problems.length ? t('Check these answers: {list}', { list: problems.slice(0, 4).map(([n, p]) => `${n}: ${p}`).join(' · ') }) : tn(newly.length, '{n} more field now apply.', '{n} more fields now apply.'), problems.length ? 'bad' : 'ok');
       continue;
@@ -66,5 +68,6 @@ export async function run(ctx: ToolContext) {
     ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + left, skipped.length ? 'bad' : undefined);
     return;
   }
-  ctx.toast(t('Stopped asking: the answers keep changing which fields apply.'), 'bad');
+  // after six tries: say why, in the words that fit (answers still missing, or fields that keep changing)
+  ctx.toast(unanswered.length ? t('The form was not filled in: {list} still needed an answer or a correction. Run Fill in a form again to finish it.', { list: unanswered.slice(0, 4).join(', ') }) : t('Stopped asking: the answers keep changing which fields apply.'), 'bad');
 }
