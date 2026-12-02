@@ -1,10 +1,10 @@
 # PDFBrick: The Theory of Everything
 
-*How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.*
+*How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.1.*
 
 ## 1. The idea in one breath
 
-Most PDF tools ask you to send your file somewhere. PDFBrick does the work where the file already is: on your own
+PDFBrick does the work where the file already is: on your own
 computer or phone. It is one program that reads, edits, makes and checks documents, and it never needs a server.
 
 It comes two ways, built from the same code:
@@ -68,7 +68,7 @@ form and page labels along.
 
 ### 4.3 Drawing the pages (`src/engine/pdfium.ts`)
 
-What you see on screen is drawn by **PDFium**, the PDF engine used in Chrome, compiled to WebAssembly. It only reads:
+What you see on screen is drawn by **PDFium**, an open-source PDF engine, compiled to WebAssembly. It only reads:
 it mirrors the controller's current revision and never writes. Its font fallback is off, so it makes no network calls.
 
 ### 4.4 Opening files from other programs (`src/formats/`)

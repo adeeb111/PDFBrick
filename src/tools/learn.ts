@@ -116,7 +116,7 @@ export const LEARN: Record<string, Learn> = {
       ['zip', 'One zip', 'The pictures come back together in one zip file.'],
     ],
     method: [
-      'PDFium is the PDF engine used in Chrome, built for the browser (WebAssembly).',
+      'PDFium is an open-source PDF engine, built here for the browser (WebAssembly).',
       'PNG is lossless, so text stays sharp. JPEG and WebP are smaller and suit photos.',
     ],
     expect: '150 dpi suits screens, 300 dpi suits printing. A very large page at 600 dpi may be too big for the browser.',

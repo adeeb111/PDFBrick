@@ -97,6 +97,14 @@ export function markdown(md: string): { html: string; toc: { id: string; text: s
 }
 
 // ---------------------------------------------------------------- the page around every reading page
+/** A search-result description: at most 160 characters, cut at a sentence end, else at a word. */
+function short(d: string): string {
+  if (d.length <= 160) return d;
+  const cut = d.slice(0, 160);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\u0020'));
+  if (end > 80) return cut.slice(0, end + 1);
+  return cut.slice(0, cut.lastIndexOf(' ', 157)).replace(/[,;:]$/, '') + '…';
+}
 type Page = { path: string; title: string; description: string; body: string; jsonld?: object[]; nav?: string; ogType?: string; lastmod: string };
 function page(p: Page): string {
   const url = SITE + p.path.replace(/index\.html$/, '');
@@ -108,7 +116,7 @@ function page(p: Page): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(p.title)}</title>
-<meta name="description" content="${esc(p.description)}">
+<meta name="description" content="${esc(short(p.description))}">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="${p.ogType ?? 'website'}">

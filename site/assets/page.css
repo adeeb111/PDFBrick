@@ -114,7 +114,7 @@ figure.visual { margin: 24px 0; padding: 18px; border-radius: 18px; background: 
 figure.visual svg { display: block; width: 100%; height: auto; color: var(--ink); }
 figure.visual figcaption { margin-top: 10px; font-size: .9rem; color: var(--ink-2); }
 .sources { font-size: .92rem; color: var(--ink-2); }
-.sources a { color: var(--ink-2); }
+.sources a { color: var(--ink-2); overflow-wrap: anywhere; }
 .end { margin-top: 48px; padding: 28px; border-radius: 20px; background: var(--mortar); }
 .end h2 { margin-top: 0; }
 
