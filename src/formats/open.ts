@@ -111,11 +111,19 @@ export async function turnOn(pack: keyof Prefs) {
   setTimeout(() => toast(`Turned on the ${name} pack for this kind of file. Settings ▸ Packs for your work turns it off.`), 600);
 }
 
-async function sheet(name: string, rows: P.Rows, what: string, count = rows.length - 1) {
+/** Rows read from a file, opened in Sheets. Text from the file stays text: a payee or memo that starts with = is never
+ *  run as a formula. Rows from `ours` on are PDFBrick's own (the totals under a statement) and keep their formulas. */
+export async function openRows(name: string, rows: string[][], ours = rows.length) {
+  const { jsonSheet } = await import('../office/json-table');
+  const { key } = await import('../office/sheet-io');
+  const s = jsonSheet(rows, name);
+  for (let r = ours; r < rows.length; r++) rows[r].forEach((_, c) => { if (s.styles.get(key(r, c))?.fmt === 'text') s.styles.delete(key(r, c)); });
+  (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name, book: [s] });
+}
+
+async function sheet(name: string, rows: P.Rows, what: string, count = rows.length - 1, ours = rows.length) {
   if (rows.length < 2) throw new Error(`no ${what} in it`);
-  const { toDelimited } = await import('../office/sheet-io');
-  const { newSpreadsheet } = await import('../office/newfile');
-  await newSpreadsheet({ name: `${name}.csv`, bytes: new TextEncoder().encode(toDelimited(rows)) });
+  await openRows(name, rows, ours);
   into('Sheets'); came(`${count} ${what}`, `${rows[0].length} columns: ${rows[0].slice(0, 12).join(', ')}`);
   toast(`${count} ${what} opened in Sheets.`);
 }
@@ -127,7 +135,7 @@ async function money(base: string, rows: P.Rows, currency: string) {
   rows.push([], ['Money in', '', `=SUMIF(${col}2:${col}${n},">0")`], ['Money out', '', `=SUMIF(${col}2:${col}${n},"<0")`], ['Net', '', `=SUM(${col}2:${col}${n})`]);
   if (currency) rows.push(['Currency', '', currency]);
   fact('Currency', currency); note('Money in, money out and net are formulas, so they stay right when rows change.');
-  await sheet(`${base} transactions`, rows, 'transactions', count);
+  await sheet(`${base} transactions`, rows, 'transactions', count, n);
 }
 
 async function doc(name: string, html: string, message: string) {
@@ -184,6 +192,7 @@ async function open3d(f: { name: string; bytes: Uint8Array }, base: string) {
   const { view3d } = await import('./viewer');
   const m = await runReader('mesh', f.bytes, f.name);
   into('The 3D viewer (a picture can go into a drawing)'); came(`${(m.tri.length / 3).toLocaleString()} triangles`); left('materials, textures and colours of the model');
+  if (m.notDrawn) { left(`${m.notDrawn} part${m.notDrawn === 1 ? '' : 's'} made of lines or points (only surfaces are drawn)`); toast(`${f.name}: ${m.notDrawn} part${m.notDrawn === 1 ? ' is' : 's are'} made of lines or points, which the 3D viewer does not draw.`, 'bad'); }
   await view3d(m, base);
 }
 
@@ -225,9 +234,7 @@ async function openParquet(f: { name: string; bytes: Uint8Array }, base: string)
   const { MAX_ROWS } = await import('./parquet');
   const p = await runReader('parquet', f.bytes, f.name);
   if (p.rows.length < 2) throw new Error('no rows in it');
-  const { toDelimited } = await import('../office/sheet-io');
-  const { newSpreadsheet } = await import('../office/newfile');
-  await newSpreadsheet({ name: `${base}.csv`, bytes: new TextEncoder().encode(toDelimited(p.rows)) });
+  await openRows(base, p.rows);
   into('Sheets'); came(`${Math.min(p.total, MAX_ROWS).toLocaleString()} rows`, `${p.columns} columns: ${p.rows[0].slice(0, 12).join(', ')}`);
   if (p.total > MAX_ROWS) left(`${(p.total - MAX_ROWS).toLocaleString()} rows after the first ${MAX_ROWS.toLocaleString()}`);
   toast(p.total > MAX_ROWS ? `The first ${MAX_ROWS.toLocaleString()} of ${p.total.toLocaleString()} rows opened in Sheets (${p.columns} columns).` : `${p.total.toLocaleString()} rows and ${p.columns} columns opened in Sheets.`);
@@ -282,7 +289,8 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
   if (d.rows.length < 2) throw new Error('no cases in it');
   const io = await import('../office/sheet-io');
   const data = io.newSheet('Data'), vars = io.newSheet('Variables');
-  d.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v !== '') data.cells.set(io.key(ri, ci), v); }));
+  // (text that starts with = is marked Text, so it is shown, never run as a formula)
+  d.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v !== '') data.cells.set(io.key(ri, ci), v); if (v.startsWith('=')) data.styles.set(io.key(ri, ci), { fmt: 'text' }); }));
   d.rows[0].forEach((_, ci) => data.styles.set(io.key(0, ci), { b: true }));
   data.freeze = true;
   const vrows = [['Variable', 'Label', 'Type', 'Value labels'], ...d.vars.map(v => [v.name, v.label, v.type, v.values])];
@@ -367,19 +375,21 @@ async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) 
   const { people, families } = C.gedcomRows(g);
   const mk = (name: string, rows: string[][], widths: number[]) => {
     const s = io.newSheet(name);
-    rows.forEach((r, ri) => r.forEach((v, ci) => { if (v) s.cells.set(io.key(ri, ci), v); }));
-    rows[0].forEach((_, ci) => s.styles.set(io.key(0, ci), { b: true })); widths.forEach((w, c) => s.colW.set(c, w)); s.freeze = true;
+    rows.forEach((r, ri) => r.forEach((v, ci) => { if (v) s.cells.set(io.key(ri, ci), v); if (v.startsWith('=')) s.styles.set(io.key(ri, ci), { fmt: 'text' }); }));
+    rows[0].forEach((_, ci) => s.styles.set(io.key(0, ci), { ...s.styles.get(io.key(0, ci)), b: true })); widths.forEach((w, c) => s.colW.set(c, w)); s.freeze = true;
     return s;
   };
   const { clip, drawn } = D.treeClip(`${base} family tree`, g);
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [mk('People', people, [70, 200, 50, 110, 180, 110, 160, 160, 220]), mk('Families', families, [70, 180, 180, 110, 360])] });
-  await drawClip(clip, '');
+  // the sheets are open by now: a tree that cannot be drawn is said, and the file still counts as opened
+  let tree = true;
+  try { await drawClip(clip, ''); } catch (e) { tree = false; left(`the tree drawing (it could not be made: ${friendly(e)})`); }
   fact('Made with', g.source); fact('People', g.people.length); fact('Families', g.families.length);
   if (drawn < g.people.length) left(`${g.people.length - drawn} people from the tree drawing (all of them are in the sheet)`);
   left('sources, notes, pictures and events other than birth, death and marriage');
   note('Family trees name living people: share the file and the sheet with care.');
   into('Sheets (People and Families) and a drawing (the tree)'); came(`${g.people.length} people`, `${g.families.length} families`);
-  toast(`${g.people.length} people in ${g.families.length} famil${g.families.length === 1 ? 'y' : 'ies'} opened in Sheets, with the tree drawn behind it.`);
+  toast(`${g.people.length} people in ${g.families.length} famil${g.families.length === 1 ? 'y' : 'ies'} opened in Sheets${tree ? ', with the tree drawn behind it' : '; the tree could not be drawn'}.`, tree ? 'ok' : 'bad');
 }
 
 async function openCbz(f: { name: string; bytes: Uint8Array }, base: string) {

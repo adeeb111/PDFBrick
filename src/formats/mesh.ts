@@ -1,6 +1,6 @@
 // 3D models (STL, OBJ, glTF binary) read into one triangle mesh, and drawn into pixels with a small z-buffer
 // renderer: no WebGL and no library, so a picture of the model can go into a page, a drawing or a PNG anywhere.
-export interface Mesh { pos: Float32Array; tri: Uint32Array; name: string }
+export interface Mesh { pos: Float32Array; tri: Uint32Array; name: string; /** parts made of lines or points (a GLB can hold them), not drawn */ notDrawn?: number }
 export const MAX_TRIS = 2_000_000;
 
 const tooBig = () => new Error(`more than ${(MAX_TRIS / 1e6).toFixed(0)} million triangles`);
@@ -46,7 +46,7 @@ function obj(t: string, name: string): Mesh {
   return { pos: Float32Array.from(v), tri: Uint32Array.from(f), name };
 }
 
-type GL = { meshes?: { primitives: { attributes: { POSITION?: number }; indices?: number; mode?: number }[] }[]; accessors: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string }[];
+type GL = { meshes?: { primitives: { attributes: { POSITION?: number }; indices?: number; mode?: number }[] }[]; accessors: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; sparse?: { count: number; indices: { bufferView: number; byteOffset?: number; componentType: number }; values: { bufferView: number; byteOffset?: number } } }[];
   bufferViews: { buffer: number; byteOffset?: number; byteLength: number; byteStride?: number }[]; nodes?: { mesh?: number; matrix?: number[]; translation?: number[]; scale?: number[]; rotation?: number[]; children?: number[] }[];
   scenes?: { nodes: number[] }[]; scene?: number };
 
@@ -62,27 +62,42 @@ function glb(b: Uint8Array, name: string): Mesh {
   }
   if (!json || !bin) throw new Error('the model data is missing');
   const G = json, B = bin;
-  const acc = (i: number) => {
-    const a = G.accessors[i], bv = G.bufferViews[a.bufferView ?? -1];
-    if (!bv) throw new Error('the model uses data this does not read (sparse or compressed)');
+  /** count items of comps numbers each, from a buffer view (into `out` from item 0) */
+  const read = (view: number | undefined, offset: number, type: number, count: number, comps: number, out = new Float64Array(count * comps)) => {
+    const bv = G.bufferViews[view ?? -1];
+    if (!bv) throw new Error('the model uses data this does not read (compressed)');
     // a GLB carries one data block; a view of another buffer (an outside file) cannot be read from it
     if ((bv.buffer ?? 0) !== 0) throw new Error('the model keeps part of its data in another file, which a GLB alone does not hold');
-    const comps = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 } as Record<string, number>)[a.type] ?? 1;
-    const size = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[a.componentType];
+    const size = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[type];
     if (!size) throw new Error('the model uses a number type this does not read');
-    const stride = bv.byteStride || comps * size, base = (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
-    const d = new DataView(B.buffer, B.byteOffset, B.byteLength), out = new Float64Array(a.count * comps);
-    for (let i = 0; i < a.count; i++) for (let c = 0; c < comps; c++) {
+    const stride = bv.byteStride || comps * size, base = (bv.byteOffset ?? 0) + offset;
+    const d = new DataView(B.buffer, B.byteOffset, B.byteLength);
+    for (let i = 0; i < count; i++) for (let c = 0; c < comps; c++) {
       const o = base + i * stride + c * size;
-      out[i * comps + c] = a.componentType === 5126 ? d.getFloat32(o, true) : a.componentType === 5125 ? d.getUint32(o, true) : a.componentType === 5123 ? d.getUint16(o, true)
-        : a.componentType === 5122 ? d.getInt16(o, true) : a.componentType === 5121 ? d.getUint8(o) : d.getInt8(o);
+      out[i * comps + c] = type === 5126 ? d.getFloat32(o, true) : type === 5125 ? d.getUint32(o, true) : type === 5123 ? d.getUint16(o, true)
+        : type === 5122 ? d.getInt16(o, true) : type === 5121 ? d.getUint8(o) : d.getInt8(o);
     }
     return out;
   };
+  const acc = (i: number) => {
+    const a = G.accessors[i], comps = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 } as Record<string, number>)[a.type] ?? 1;
+    // with no view of its own, an accessor starts as zeros (a sparse one then sets some of them)
+    const out = a.bufferView == null && a.sparse ? new Float64Array(a.count * comps) : read(a.bufferView, a.byteOffset ?? 0, a.componentType, a.count, comps);
+    // a sparse accessor changes some items of its base: which ones, then their new values
+    if (a.sparse) {
+      const n = a.sparse.count, at = read(a.sparse.indices.bufferView, a.sparse.indices.byteOffset ?? 0, a.sparse.indices.componentType, n, 1);
+      const vals = read(a.sparse.values.bufferView, a.sparse.values.byteOffset ?? 0, a.componentType, n, comps);
+      for (let k = 0; k < n; k++) { const j = at[k]; if (!(j >= 0 && j < a.count)) throw new Error('the model is damaged (a change points past its data)'); out.set(vals.subarray(k * comps, k * comps + comps), j * comps); }
+    }
+    return out;
+  };
+  let notDrawn = 0;
   const pos: number[] = [], tri: number[] = [];
   const add = (mi: number, m: number[]) => {
     for (const p of G.meshes?.[mi]?.primitives ?? []) {
-      if (p.attributes.POSITION == null || (p.mode ?? 4) !== 4) continue;
+      // triangles are drawn; lines and points (modes 0 to 3) are counted, so the viewer can say they are not shown
+      if (p.attributes.POSITION == null) continue;
+      if ((p.mode ?? 4) !== 4) { if ((p.mode ?? 4) < 4) notDrawn++; continue; }
       const P = acc(p.attributes.POSITION), base = pos.length / 3;
       for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; pos.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]); }
       const I = p.indices != null ? acc(p.indices) : Float64Array.from({ length: P.length / 3 }, (_, i) => i);
@@ -98,8 +113,8 @@ function glb(b: Uint8Array, name: string): Mesh {
   };
   const roots = G.scenes?.[G.scene ?? 0]?.nodes;
   if (roots?.length) roots.forEach(r => walk(r, I4, 0)); else G.meshes?.forEach((_, i) => add(i, I4));
-  if (!tri.length) throw new Error('no triangles in it');
-  return { pos: Float32Array.from(pos), tri: Uint32Array.from(tri), name };
+  if (!tri.length) throw new Error(notDrawn ? 'it holds only lines or points, and only surfaces (triangles) are drawn' : 'no triangles in it');
+  return { pos: Float32Array.from(pos), tri: Uint32Array.from(tri), name, ...(notDrawn ? { notDrawn } : {}) };
 }
 const I4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function local(n: { matrix?: number[]; translation?: number[]; scale?: number[]; rotation?: number[] }) {
@@ -114,7 +129,9 @@ const seq = (n: number) => { const t = new Uint32Array(n); for (let i = 0; i < n
 /** Size and centre of a mesh, for the info panel and for framing it. */
 export function bounds(m: Mesh) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < m.pos.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], m.pos[i + k]); hi[k] = Math.max(hi[k], m.pos[i + k]); }
+  // a vertex that is not a number (a damaged file) is left out of the size, so it cannot hide the whole model
+  for (let i = 0; i < m.pos.length; i += 3) { if (!(Number.isFinite(m.pos[i]) && Number.isFinite(m.pos[i + 1]) && Number.isFinite(m.pos[i + 2]))) continue; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], m.pos[i + k]); hi[k] = Math.max(hi[k], m.pos[i + k]); } }
+  for (let k = 0; k < 3; k++) if (lo[k] > hi[k]) { lo[k] = 0; hi[k] = 0; }
   return { lo, hi, size: hi.map((h, k) => h - lo[k]), centre: hi.map((h, k) => (h + lo[k]) / 2) };
 }
 

@@ -174,7 +174,8 @@ export function bibtex(text: string): Ref[] {
       for (;;) {
         while (/\s/.test(body[j] ?? '')) j++;
         if (body[j] === '{') { let d = 0; const s = j; for (; j < body.length; j++) { if (body[j] === '{') d++; else if (body[j] === '}' && --d === 0) break; } raw += body.slice(s + 1, j); j++; }
-        else if (body[j] === '"') { let d = 0, e = j + 1; for (; e < body.length; e++) { if (body[e] === '{') d++; else if (body[e] === '}') d--; else if (body[e] === '"' && d === 0) break; } raw += body.slice(j + 1, e); j = e + 1; }
+        // (an escaped quote, \", is part of the text, not its end)
+        else if (body[j] === '"') { let d = 0, e = j + 1; for (; e < body.length; e++) { if (body[e] === '\\') { e++; continue; } if (body[e] === '{') d++; else if (body[e] === '}') d--; else if (body[e] === '"' && d === 0) break; } raw += body.slice(j + 1, e).replace(/\\"/g, '"'); j = e + 1; }
         else { const w = /^[^\s,#}]+/.exec(body.slice(j))?.[0] ?? ''; j += w.length; const k = w.toLowerCase(); raw += strings[k] ?? MONTHS[k] ?? w; }
         while (/\s/.test(body[j] ?? '')) j++;
         if (body[j] === '#') { j++; continue; }
@@ -196,11 +197,15 @@ export function bibtex(text: string): Ref[] {
 
 export function ris(text: string): Ref[] {
   const out: Ref[] = [];
-  let r: Ref | null = null;
+  let r: Ref | null = null, last = '';
+  // a line with no tag carries on the line before it (a long title wrapped by the program that wrote the file)
+  const lines: [string, string][] = [];
   for (const line of text.replace(/\r/g, '').split('\n')) {
     const m = /^([A-Z][A-Z0-9])  - ?(.*)$/.exec(line);
-    if (!m) continue;
-    const [, k, v] = m;
+    if (m) { lines.push([m[1], m[2]]); last = m[1]; }
+    else if (line.trim() && lines.length && last !== 'ER') lines[lines.length - 1][1] += ` ${line.trim()}`;
+  }
+  for (const [k, v] of lines) {
     if (k === 'TY') { r = { type: v.trim().toLowerCase(), key: '', authors: [], year: '', title: '', venue: '', volume: '', pages: '', doi: '', url: '' }; continue; }
     if (!r) continue;
     if (k === 'ER') { out.push(r); r = null; continue; }
@@ -294,7 +299,8 @@ export function gpx(text: string): Shape[] {
 
 export function kml(text: string): Shape[] {
   const doc = parseSafeXml(text); badPoints = 0;
-  const coords = (s: string) => s.trim().split(/\s+/).map(c => { const [lo, la, el] = c.split(',').map(Number); return [lo, la, el] as [number, number, number?]; }).filter(p => isFinite(p[0]) && isFinite(p[1]));
+  // a point that is not a real place is left out and counted, as for GPX and GeoJSON
+  const coords = (s: string) => keepGood(s.trim().split(/\s+/).filter(Boolean).map(c => { const [lo, la, el] = c.split(',').map(Number); return [lo, la, Number.isFinite(el) ? el : undefined] as [number, number, number?]; }));
   const out: Shape[] = [];
   for (const pm of Array.from(doc.getElementsByTagName('Placemark'))) {
     const name = pm.getElementsByTagName('name')[0]?.textContent?.trim() ?? '';

@@ -184,7 +184,14 @@ export function readCamt(src: string): Camt {
   // the amount exactly as the bank wrote it (1.234 dinars keeps three decimals), signed; missing is not zero
   // an entry without its credit/debit mark is not guessed to be money in: it is left out and counted like a missing amount
   // the standard writes 1234.56; 1234,56 (a comma written by some banks) is read too. The sign is CdtDbtInd's job
-  const amount = (e: El | undefined) => { const t = text(e, 'Amt').trim().replace(/^(\d+),(\d+)$/, '$1.$2'), d = text(e, 'CdtDbtInd'); if (!/^\d+(\.\d+)?$/.test(t) || (d !== 'DBIT' && d !== 'CRDT')) return null; return d === 'DBIT' ? `-${t}` : t; };
+  // and so are thousands marks some banks add: 1.234,56, 1,234.56 and 1 234,56 are all 1234.56
+  const plainAmount = (s: string) => {
+    const t = s.trim().replace(/[\s  ']/g, '');
+    if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
+    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
+    return t.replace(/^(\d+),(\d+)$/, '$1.$2');
+  };
+  const amount = (e: El | undefined) => { const t = plainAmount(text(e, 'Amt')), d = text(e, 'CdtDbtInd'); if (!/^\d+(\.\d+)?$/.test(t) || (d !== 'DBIT' && d !== 'CRDT')) return null; return d === 'DBIT' ? `-${t}` : t; };
   const signed = (e: El | undefined) => { const a = amount(e); return a === null ? NaN : Number(a); };
   const entries: { row: string[]; acct: string; ccy: string }[] = [];
   for (const s of stmts) {

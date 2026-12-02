@@ -49,8 +49,11 @@ export async function notebookToHtml(text: string, name: string): Promise<Notebo
         else if (o.output_type === 'error') parts.push(`<p style="${ERR}">${esc(plain((o.traceback ?? []).join('\n')) || `${o.ename}: ${o.evalue}`)}</p>`);
         else if (o.data) {
           const d = o.data, img = ['image/png', 'image/jpeg'].find(m => d[m]);
+          // rich output (a pandas table, formatted text) keeps its formatting, cleaned like any pasted HTML; markup that
+          // shows nothing once cleaned (a widget that needs its script) falls back to the plain text
+          const rich = d['text/html'] ? await styleHtml(join(d['text/html'])) : '';
           if (img) parts.push(pic(img, join(d[img])));
-          else if (d['text/html'] && /<table/i.test(join(d['text/html']))) parts.push(await styleHtml(join(d['text/html'])));   /* a pandas table */
+          else if (rich.replace(/<[^>]+>/g, '').trim()) parts.push(rich);
           else if (d['text/markdown']) parts.push(await markdownToHtml(join(d['text/markdown'])));
           else if (d['text/plain']) parts.push(`<p style="${OUT}">${esc(join(d['text/plain']).replace(/\n$/, ''))}</p>`);
         }
