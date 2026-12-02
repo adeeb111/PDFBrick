@@ -1,6 +1,7 @@
 // Learn PDFBrick: short lessons, one or two lines each with a button that does the thing, so people learn by doing
 // rather than reading. Shown from the start screen ("Learn PDFBrick") and offered once on the first run.
 import { esc } from '../app/dom';
+import { TOOLS } from '../tools/registry';
 
 export interface Lesson { id: string; title: string; text: string; try: string; run: () => Promise<unknown> }
 
@@ -13,7 +14,7 @@ export const LESSONS: Lesson[] = [
   { id: 'make', title: 'Make a document, sheet or slides', text: 'Start blank or from a template, then save as PDF or as a Word, Excel or PowerPoint file.', try: 'New document', run: tile('write') },
   { id: 'edit', title: 'Change a PDF', text: 'Open a PDF, then Edit: click any text to change it, add text, pictures and signatures.', try: 'Open a PDF', run: tile('pdf') },
   { id: 'read', title: 'Just read', text: 'A PDF opens in the reading view: contents, links, highlight and note, read aloud, and it remembers your page. Edit and Tools are one click away when you need them.', try: 'Open a PDF', run: tile('pdf') },
-  { id: 'tools', title: 'Merge, split, compress, convert', text: 'Tools holds 79 of them. Type what you want in its search box, or ask it a question.', try: 'See the tools', run: go('tools') },
+  { id: 'tools', title: 'Merge, split, compress, convert', text: `Tools holds ${TOOLS.length} of them. Type what you want in its search box, or ask it a question.`, try: 'See the tools', run: go('tools') },
   { id: 'redact', title: 'Share without the hidden parts', text: 'Redact removes text for real, and checks it is gone. Secure Export strips hidden data before you send.', try: 'Redact a PDF', run: tool('redact') },
   { id: 'draw', title: 'Draw a diagram', text: 'Boxes, routers and links that stay connected when you move them. Any page can be saved as a picture in a hand-drawn look.', try: 'New drawing', run: tile('draw') },
   { id: 'paper', title: 'Turn paper into a sheet', text: 'Scan or photograph a receipt or a printed table, then Tools ▸ Paper to Data. Unsure values are marked for you to check.', try: 'Paper to Data', run: tool('paper-to-data') },

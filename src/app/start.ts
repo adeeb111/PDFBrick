@@ -65,7 +65,7 @@ async function showTemplates(el: HTMLElement) {
   const back = () => { mountStart(el); el.querySelector<HTMLElement>('[data-tile="templates"]')?.focus(); };
   page.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-back]')) back(); });
   page.addEventListener('keydown', e => { if (e.key === 'Escape') back(); });
-  await (await import('../office/templates')).templateGallery(page, { title: 'Templates', lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>Home</span></button>` });
+  await (await import('../office/templates')).templateGallery(page, { title: 'Templates', lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>Back</span></button>` });
 }
 
 export function mountStart(el: HTMLElement) {
