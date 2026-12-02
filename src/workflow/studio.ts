@@ -19,7 +19,7 @@ export function openStudio() {
   const get = () => flows.find(f => f.id === cur);
   const draw = () => {
     const f = get();
-    el.innerHTML = `<header>${backCrumb(t('Workflow Studio'))}<span class="hint">${esc(t('Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.'))}</span><div class="spacer"></div><button class="secondary press" data-runlog>${esc(t('Run log'))}</button><button class="secondary press" data-close>${esc(t('Close'))}</button></header>
+    el.innerHTML = `<header>${backCrumb(t('Workflow Studio'))}<span class="hint" title="${esc(t('Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.'))}">${esc(t('Chain tools once, run them on many files: PDFs, pictures, workbooks, Office and text files (each becomes a PDF first). Everything runs on this computer.'))}</span><div class="spacer"></div><button class="secondary press" data-runlog>${esc(t('Run log'))}</button><button class="secondary press" data-close>${esc(t('Close'))}</button></header>
       <div class="sbody">
         <nav class="flows" aria-label="${esc(t('Workflows'))}">${flows.map(w => `<button data-flow="${w.id}" aria-current="${w.id === cur}">${esc(w.name)}<small>${esc(tn(w.steps.length, '{n} step', '{n} steps'))}</small></button>`).join('')}
           <button class="secondary press" data-new>${esc(t('New workflow'))}</button></nav>
@@ -36,6 +36,16 @@ export function openStudio() {
           <pre class="log" aria-live="polite"></pre>` : `<p class="hint">${esc(t('Make a workflow to start.'))}</p>`}</main></div>`;
   };
   draw();
+  /* Escape closes the studio, as it does Story; a dialog opened from it (step settings, Run log) closes first */
+  const onKey = (e: KeyboardEvent) => {
+    if (!el.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap')) return;
+    e.stopPropagation(); e.preventDefault();
+    /* a name being typed is kept (its change is saved as it loses focus) */
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    el.remove(); document.removeEventListener('keydown', onKey, true);
+  };
+  document.addEventListener('keydown', onKey, true);
   const log = (s: string) => { const l = el.querySelector('.log'); if (l) { l.textContent += s + '\n'; l.scrollTop = l.scrollHeight; } };
   el.addEventListener('change', e => {
     const tg = e.target as HTMLInputElement | HTMLSelectElement, f = get();

@@ -5784,6 +5784,11 @@
     "many": "{n} feuilles de papier.",
     "other": "{n} feuilles de papier."
   },
+  "{n} sheet open|{n} sheets open": {
+    "one": "{n} feuille ouverte",
+    "many": "{n} feuilles ouvertes",
+    "other": "{n} feuilles ouvertes"
+  },
   "{n} sheet|{n} sheets": {
     "one": "{n} feuille",
     "many": "{n} feuilles",

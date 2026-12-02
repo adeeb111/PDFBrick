@@ -178,7 +178,8 @@ export function mountEdit(el: HTMLElement) {
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
   document.addEventListener('keydown', onKey, true);
-  void loadPage();
+  /* the shell keeps the last page on screen until this one is drawn (a save lays the document out again) */
+  void loadPage().finally(() => el.dispatchEvent(new Event('ws-ready')));
 }
 
 export function unmountEdit() {
