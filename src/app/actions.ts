@@ -91,11 +91,14 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         const best = await D.bestReading(bytes, () => renderer.withDoc(bytes, async (e, doc) => new Uint8Array(await e.saveAsCopy(doc).toPromise())).catch(() => null));
         if (!best) { failed.add(given); toast(t('{name} could not be opened: the PDF is damaged or cut short, and PDFBrick could not repair it. The file is unchanged.', { name: f.name }), 'bad'); continue; }
         const vars = { name: f.name, n: best.pages, m: best.declared ?? best.pages };
-        toast(best.declared && best.declared > best.pages
-          ? t('{name} is damaged: {n} of its {m} pages could be read, and some may be incomplete. A repaired copy is open; the file itself is unchanged. Save asks where to keep the copy.', vars)
-          : t('{name} is damaged: PDFBrick repaired what it could ({n} pages), and some content may be missing. The file itself is unchanged. Save asks where to keep the copy.', vars), 'bad');
-        f = { name: f.name.replace(/(\.pdf)?$/i, ' (repaired).pdf'), bytes: best.bytes };
-        repairedCopy = true;
+        if (best.countOnly) { toast(t('{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.', vars)); repairedCopy = true; }
+        else {
+          toast(best.declared && best.declared > best.pages
+            ? t('{name} is damaged: {n} of its {m} pages could be read, and some may be incomplete. A repaired copy is open; the file itself is unchanged. Save asks where to keep the copy.', vars)
+            : t('{name} is damaged: PDFBrick repaired what it could ({n} pages), and some content may be missing. The file itself is unchanged. Save asks where to keep the copy.', vars), 'bad');
+          f = { name: f.name.replace(/(\.pdf)?$/i, ' (repaired).pdf'), bytes: best.bytes };
+          repairedCopy = true;
+        }
       }
     }
     try {
@@ -284,7 +287,7 @@ function saveFailed(e: unknown, original: boolean) {
   let m = String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim();
   const noRight = /^The folder could not be written to\b.*(access is denied|permission denied)/i.test(m);
   if (noRight) m = t("You can't save in this folder (no permission). Use Save as to put it somewhere else.");
-  else if (!/[.?!]$/.test(m)) m += '.';
+  else { m = t(m); if (!/[.?!。]$/.test(m)) m += '.'; }
   /* the reason and the note on the original are each whole sentences */
   return t('Not saved: {reason}', { reason: m }) + (original && !/original/i.test(m) ? ` ${t('The original file is unchanged.')}` : '');
 }

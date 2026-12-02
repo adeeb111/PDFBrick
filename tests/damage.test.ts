@@ -50,3 +50,19 @@ describe('opening a file cut short (PB-R1-006)', () => {
     await expect(new DocumentController().open('cut.pdf', fx('10-truncated.pdf'))).rejects.toThrow('the PDF is damaged or cut short.');
   });
 });
+
+describe('a stated page count that is wrong (round 1, CODE-2)', () => {
+  it('both readers find the same pages: not called damaged, opened under its own name', async () => {
+    const { PDFName, PDFNumber, PDFDict } = await import('pdf-lib');
+    const d = await PDFDocument.create(); d.addPage(); d.addPage();
+    d.catalog.lookup(PDFName.of('Pages'), PDFDict).set(PDFName.of('Count'), PDFNumber.of(3));
+    const bytes = await d.save({ useObjectStreams: false });
+    const same = await PDFDocument.create(); same.addPage(); same.addPage();
+    const best = await bestReading(bytes, async () => same.save());
+    expect(best).toMatchObject({ pages: 2, declared: 3, repaired: false, countOnly: true });
+  });
+  it('when the repair cannot run, the safe path stays (a repaired copy, never the original)', async () => {
+    const best = await bestReading(fx('13-bitflipped.pdf'), async () => null);
+    expect(best!.countOnly).toBe(false);
+  });
+});

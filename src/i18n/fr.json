@@ -1,7 +1,12 @@
 {
+  "PDFBrick does not open this type of file.": "PDFBrick n'ouvre pas ce type de fichier.",
+  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick n'ouvre pas directement les pages web. Utilisez Outils, HTML en PDF pour en faire un PDF.",
+  "The file was not found. It may have been moved or deleted.": "Le fichier est introuvable. Il a peut-être été déplacé ou supprimé.",
+  "What would be written is not a complete file, so nothing was saved.": "Ce qui serait écrit n'est pas un fichier complet : rien n'a donc été enregistré.",
   "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "{name} n'a pas pu être ouvert : ce n'est pas un PDF, même si son nom se termine par .pdf.",
   "{name} could not be opened: the file is empty (0 bytes).": "{name} n'a pas pu être ouvert : le fichier est vide (0 octet).",
   "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name} est protégé par un mot de passe : rien n'a donc été fusionné. Retirez d'abord son mot de passe (Outils ▸ Retirer le mot de passe), puis fusionnez.",
+  "{name} says it has {m} pages, but {n} could be read. Save asks where to keep it; the file itself is unchanged.": "{name} indique {m} pages, mais {n} ont pu être lues. Enregistrer demande où le garder ; le fichier lui-même n'est pas modifié.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "one": "{name} : {n} valeur longue est comparée sur ses 300 premiers caractères seulement",
     "many": "{name} : {n} valeurs longues sont comparées sur leurs 300 premiers caractères seulement",

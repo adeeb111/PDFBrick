@@ -499,7 +499,7 @@ mod tests {
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, &sb, "-o", "one.pdf"])), Parsed::Usage(_, 2)));
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", "missing.pdf"])), Parsed::Usage(_, 2)));
         /* -o naming a device is refused: what is written there is lost */
-        for dev in ["CON.pdf", "nul", "out\\conout$.pdf"] {
+        for dev in ["CON.pdf", "nul", if cfg!(windows) { "out\\conout$.pdf" } else { "out/conout$.pdf" }] {
             assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", dev])), Parsed::Usage(_, 2)), "{dev}");
         }
         assert_eq!(own_data(), own_data());

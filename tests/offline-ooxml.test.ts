@@ -40,15 +40,16 @@ describe('OpenDocument files are converted without fetching anything', () => {
 <draw:image xlink:href="http&#58;//example.com/c.png"/>
 <draw:image xlink:href="&#104;ttp://example.com/d.png"/><draw:image xlink:href="&#x66;ile:///C:/zz.png"/>
 <text:p><text:a xlink:href="https://example.com/keep">web</text:a></text:p>
+<draw:image draw:name="a>b" xlink:href="http://tracker.example/x.png"/><draw:image draw:name='say xlink:href="Pictures/z.png"' xlink:href="http://tracker2.example/y.png"/>
 </office:document-content>`;
     const odt = zipSync({ mimetype: [strToU8('application/vnd.oasis.opendocument.text'), { level: 0 }], 'content.xml': strToU8(content) });
     const back = await offlineOdf(odt);
     const out = strFromU8(unzipSync(back)['content.xml']);
-    for (const gone of ['example.com/a.png', '\\host', 'secret.odt', 'beside.ods', 'vnd.sun.star.script', 'c.png', 'd.png', 'zz.png']) expect(out).not.toContain(gone);
+    for (const gone of ['tracker.example', 'tracker2.example', 'example.com/a.png', '\\host', 'secret.odt', 'beside.ods', 'vnd.sun.star.script', 'c.png', 'd.png', 'zz.png']) expect(out).not.toContain(gone);
     expect(out).toContain('Pictures/inside.png');
     expect(out).toContain('./Object 1');
     expect(out).toContain('https://example.com/keep');
-    expect(out.match(/removed-link/g)).toHaveLength(8);
+    expect(out.match(/removed-link/g)).toHaveLength(10);
     // the mimetype is the first entry, stored as it is
     expect(strFromU8(back.subarray(30, 38))).toBe('mimetype');
     expect(strFromU8(back.subarray(38, 38 + 39))).toBe('application/vnd.oasis.opendocument.text');

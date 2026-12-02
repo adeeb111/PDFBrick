@@ -177,7 +177,11 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
     if (s === was) return;
     write(slot, PDFHexString.fromText(s));
     n++;
-    if (slot.kind === 'comments' || slot.kind === 'form') redraw.add(slot.owner);
+    /* only text a comment or field draws makes its drawing go: an author, subject, field name or tooltip is not drawn,
+       so a stamp whose author matched keeps its picture (round 1, CODE-6) */
+    const drawn = slot.kind === 'comments' ? slot.key === 'Contents' || slot.key === 'RC'
+      : slot.kind === 'form' && !(typeof slot.key === 'string' && ['T', 'TU', 'TM'].includes(slot.key));
+    if (drawn) redraw.add(slot.owner);
   });
   // what a changed comment or field draws is its old text: the drawing goes, for it and each of its boxes, and a
   // form asks the reader to draw its fields again
