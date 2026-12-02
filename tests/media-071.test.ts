@@ -14,6 +14,7 @@ import { embedPicture, addPicturePage, animatedPng } from '../src/tools/convert/
 import { secureClean, CLEAN_DEFAULTS } from '../src/secure/clean';
 import { jsonSheet } from '../src/office/json-table';
 import { qrFor, drawQrModules } from '../src/tools/edit/qr-code';
+import { within } from '../src/capture/studio';
 
 /** A white RGBA picture with helpers to paint on it. */
 function canvas(w: number, h: number, bg = 255) {
@@ -195,6 +196,14 @@ describe('Add QR code', () => {
     const ops = (doc.context.lookup((page.node.Contents() as PDFArray).get(0)) as unknown as { getContentsString(): string }).getContentsString();
     expect(ops.length).toBeLessThan(400_000);
     expect(ops.match(/\bf\b/g)?.length).toBe(1);
+  });
+});
+
+describe('Screenshot Studio: the part to keep', () => {
+  it('a drag that starts in the band beside the picture keeps only what is inside the drag', () => {
+    expect(within(-100, 50, 500, 500, 1600, 1200)).toEqual({ x: 0, y: 50, w: 400, h: 500 });
+    expect(within(1400, 1000, 500, 500, 1600, 1200)).toEqual({ x: 1400, y: 1000, w: 200, h: 200 });
+    expect(within(-600, 0, 500, 500, 1600, 1200)).toBeNull();
   });
 });
 
