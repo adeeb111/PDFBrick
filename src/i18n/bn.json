@@ -1,4 +1,7 @@
 {
+  "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "{name} খোলা যায়নি: এর নাম .pdf দিয়ে শেষ হলেও এটি PDF নয়।",
+  "{name} could not be opened: the file is empty (0 bytes).": "{name} খোলা যায়নি: ফাইলটি খালি (0 বাইট)।",
+  "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name}-এ পাসওয়ার্ড আছে, তাই কিছুই একত্র করা হয়নি। আগে এর পাসওয়ার্ড সরান (টুলস ▸ পাসওয়ার্ড সরান), তারপর একত্র করুন।",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "one": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়",
     "other": "{name}: {n}টি দীর্ঘ মান শুধু প্রথম 300টি অক্ষর দিয়ে তুলনা করা হয়"

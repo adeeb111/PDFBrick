@@ -1,4 +1,7 @@
 {
+  "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "No se pudo abrir {name}: no es un PDF, aunque su nombre termine en .pdf.",
+  "{name} could not be opened: the file is empty (0 bytes).": "No se pudo abrir {name}: el archivo está vacío (0 bytes).",
+  "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name} tiene contraseña, así que no se combinó nada. Quita primero su contraseña (Herramientas ▸ Quitar contraseña) y luego combina.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "one": "{name}: {n} valor largo se compara solo por sus primeros 300 caracteres",
     "many": "{name}: {n} de valores largos se comparan solo por sus primeros 300 caracteres",
