@@ -165,6 +165,18 @@ describe('terminal: 0.7.1 fixes', () => {
     expect((await run('stat /mnt/Docs/x.zip')).out).toContain('Size: 9');
     expect((await run('ls -l /mnt/Docs')).out).toContain('2026-01-02');
   });
+  it('a file in /mnt whose bytes cannot be read is never hashed or dumped from its text instead', async () => {
+    const fs = new Folders({ names: () => [], text: async () => null, size: () => 0, time: () => 0 }, undefined, { ...mnt, bytes: async () => null });
+    const sh = new Shell(fs); sh.cwd = '/home';
+    const run = async (src: string) => { let out = '', err = ''; const code = await sh.run(src, { stdin: null, out: s => { out += s; }, err: s => { err += s; } }); return { out, err, code }; };
+    const h = await run('sha256sum /mnt/Docs/x.zip');
+    expect(h.out).toBe('');
+    expect(h.err).toMatch(/x\.zip: its bytes could not be read/);
+    const x = await run('xxd -p /mnt/Docs/x.zip');
+    expect(x.out).toBe(''); expect(x.code).toBe(1); expect(x.err).toMatch(/its bytes could not be read/);
+    expect((await run('file /mnt/Docs/x.zip')).out).toBe('/mnt/Docs/x.zip: cannot open (its bytes could not be read)\n');
+    expect((await run('sha256sum /mnt/Docs/gone.zip')).err).toMatch(/gone\.zip: no such file/);
+  });
   it('numfmt: auto reads the suffix, the unit follows the rounding, negative numbers', async () => {
     const { run } = make();
     expect((await run('numfmt --from=auto 1K 1Ki')).out).toBe('1000\n1024\n');

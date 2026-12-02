@@ -144,6 +144,8 @@ export function schemaOf(fields: Field[]) {
 class Described extends Error { constructor(public fields: Field[][]) { super('described'); } }
 /** What a tool meets once the settings lookup is over: whatever it still tries to do fails. */
 class Over extends Error { constructor() { super('stopped: only its settings were asked for'); } }
+/** A setting the tool does not have: the command line was wrong (pdfbrick.exe ends with 2, not 1). */
+export class UnknownSetting extends Error {}
 /** How long the settings lookup waits for a tool to reach its first form, in ms (tests make it short). */
 export const SETTINGS = { wait: 8000 };
 
@@ -210,7 +212,7 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
       }
       // a flag no field takes is a typing mistake: said, not ignored
       const unknown = [...o.flags.keys()].filter(k => !used.has(k) && !RESERVED.includes(k));
-      if (unknown.length) throw new Error(`${unknown.map(k => `--${k}`).join(', ')}: not a setting of this tool (--help lists them)`);
+      if (unknown.length) throw new UnknownSetting(`${unknown.map(k => `--${k}`).join(', ')}: not a setting of this tool (--help lists them)`);
       return out;
     },
     async askNumber(_q, initial, min, max) {

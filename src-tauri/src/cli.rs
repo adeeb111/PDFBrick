@@ -197,6 +197,10 @@ pub fn parse(args: &[String]) -> Parsed {
                 return Parsed::Usage("with several files, -o must be a folder (end it with \\)".into(), 2);
             }
             if let Some(o) = out.as_deref() { if o.to_string_lossy().ends_with(['\\', '/']) && !o.is_dir() { return Parsed::Usage(format!("the folder {} is not there", o.display()), 2); } }
+            // a Windows device name (CON.pdf, nul.pdf) is not a file: what is written to it is lost
+            if let Some(n) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.file_name()) {
+                if crate::files::device_name(&n.to_string_lossy()) { return Parsed::Usage(format!("{} is a Windows device name, not a file: give -o another name", n.to_string_lossy()), 2); }
+            }
             Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, timeout })
         }
         _ => Parsed::App,
@@ -273,7 +277,16 @@ const MAX_TIMEOUT: u64 = 24 * 3600;
 const STALE_SECONDS: u64 = MAX_TIMEOUT + 3600;
 
 fn data_base() -> PathBuf { std::env::temp_dir().join("PDFBrick-command-line") }
-fn own_data() -> PathBuf { data_base().join(format!("run-{}", std::process::id())) }
+/// This run's browser data folder: the process number and the start time, so a later run that happens to get the
+/// same process number never takes over the folder a stopped run left behind.
+fn own_data() -> PathBuf {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let name = NAME.get_or_init(|| {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        format!("run-{}-{nanos:x}", std::process::id())
+    });
+    data_base().join(name)
+}
 
 /// At the end of a run: its browser data goes. WebView2's own programs close a moment after the window, and the
 /// files they hold cannot be removed until then, so it is tried for up to a second (a script waits for that); anything
@@ -485,6 +498,12 @@ mod tests {
         // several files need a folder for -o
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, &sb, "-o", "one.pdf"])), Parsed::Usage(_, 2)));
         assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", "missing.pdf"])), Parsed::Usage(_, 2)));
+        /* -o naming a device is refused: what is written there is lost */
+        for dev in ["CON.pdf", "nul", "out\\conout$.pdf"] {
+            assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", dev])), Parsed::Usage(_, 2)), "{dev}");
+        }
+        assert_eq!(own_data(), own_data());
+        assert!(own_data().file_name().unwrap().to_string_lossy().starts_with(&format!("run-{}-", std::process::id())));
         // --name=value for -o, --with and --timeout
         let Parsed::Run(j) = parse(&args(&["pdfbrick", "run", "overlay", &sa, &format!("--with={sb}"), "--out=x.pdf", "--timeout=90s"])) else { panic!("not a run") };
         assert_eq!((j.withs.clone(), j.out.clone(), j.timeout, j.flags.len()), (vec![b.clone()], Some(PathBuf::from("x.pdf")), 90, 0));

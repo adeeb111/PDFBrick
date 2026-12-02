@@ -90,6 +90,15 @@ export function placeFrom(b: Book | null, known: boolean): { page: number; sente
   return b && (known || b.page > 0) ? { page: b.page, sentence: b.sentence } : null;
 }
 
+/** The book with the page count the file has now. A file that got shorter since (pages removed, a repaired copy, a
+ *  different file with the same PDF ID) keeps a place on its last page, never past its end ("Page 5 of 1"). */
+export function fitPages(b: Book, pages: number): Book {
+  const last = Math.max(0, pages - 1), x = { ...b, pages };
+  if (x.page > last) { x.page = last; delete x.sentence; }
+  if (x.furthest > last) x.furthest = last;
+  return x;
+}
+
 /** Empties one store (the person's own "remove all"). */
 export async function clear(store: Store): Promise<void> {
   const d = await db(); if (!d) return;

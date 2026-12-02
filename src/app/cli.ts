@@ -155,7 +155,7 @@ export async function runCli(job: CliJob) {
             for (const f of made) { const at = await write(f, t?.index ?? 0); wrote.push(at); if (!json) say(`wrote ${at}`); }
             if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
             ok = !r.failed;
-          } catch (e) { if (json) warned.push(text(e)); else warn(text(e)); fail(); }
+          } catch (e) { if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
           // each file is let go once its results are written, so a long batch does not keep them all in memory
           finally { if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
           // ok only when the tool did it and every result was written

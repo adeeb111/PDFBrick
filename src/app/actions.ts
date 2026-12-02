@@ -112,7 +112,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
       state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
       // a PDF from disk opens in the reading view (Settings › Opening a PDF), with Edit for the tools
-      if (/\.pdf$/i.test(given.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
+      if (/\.pdf$/i.test(f.name) && state.prefs.openPdf !== 'edit') { (await import('./reader')).startReading(id); readingOpened = true; }
     } catch (e) {
       failed.add(given);
       // the reader's own words (a library's "Expected instance of …") are never shown: PB-R1-006
@@ -234,6 +234,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
       const copy = bytes.slice();
       await check(copy);
       const path = as ? undefined : savedAt.get(docId);
+      let mine: string | undefined;
       if (path) {
         try { const st = await saveToPath(path, copy, false, stamps.get(docId)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
         catch (e) {
@@ -248,12 +249,14 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
             ], t('Save'), t('Another program saved this file after you opened it here. Saving now would replace those changes with yours.'));
             if (!v) throw new SaveCancelled();
             if (v.how === 'over') { const st = await saveToPath(path, copy, true); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
+            /* a new file: the suggested name is not the one the other program saved, so one Enter never replaces it */
+            mine = t('{name} (my version)', { name: name.replace(/\.pdf$/i, '') }) + '.pdf';
           }
         }
       }
       const from = path ?? recoveredFrom.get(docId);
       const got: { stamp?: string } = {};
-      const chosen = await saveAsPath(name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
+      const chosen = await saveAsPath(mine ?? name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
       if (!chosen) throw new SaveCancelled();
       wrote.path = chosen;
       // the file is written; the tab may have been closed while the dialog was open
@@ -425,6 +428,9 @@ const BIG_COPY = 25 * 1024 * 1024;
 /** Schedules a crash copy of a document (set up by wireController). */
 let copySoon: (docId: string) => void = () => {};
 
+/** Writes the crash copies still waiting for their timer now (set up by wireController). */
+export let flushCopies: () => void = () => {};
+
 /** Set when the window closes without saving: no more crash copies are made on the way out. */
 let leaving = false;
 
@@ -471,14 +477,18 @@ export function wireController(copies = true) {
     });
   };
   // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too; a
-  // big file (each copy writes all of it) waits longer: 10 s after the last change, at most 60 s after the first
+  // big file (each copy writes all of it) waits longer once it has a copy: 10 s after the last change, at most 60 s
+  // after the first. Its first change is copied as soon as a small file's, so the work is never left with no copy.
   copySoon = (docId: string) => {
     const now = Date.now(), first = firstChange.get(docId) ?? now;
-    const big = controller.list().some(x => x.id === docId) && controller.current(docId).bytes.byteLength > BIG_COPY;
+    const big = copied.has(docId) && controller.list().some(x => x.id === docId) && controller.current(docId).bytes.byteLength > BIG_COPY;
     firstChange.set(docId, first);
     clearTimeout(timers.get(docId));
     timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(big ? 10000 : 3000, first + (big ? 60000 : 20000) - now))));
   };
+  // on the way out (a reload, or the window going without the close question) the copies still waiting are written now
+  flushCopies = () => { for (const id of [...timers.keys()]) { clearTimeout(timers.get(id)); snapshot(id); } };
+  if (copies && typeof addEventListener === 'function') addEventListener('pagehide', () => flushCopies());
   const searchTimers = new Map<string, number>();
   controller.on(e => {
     if (e.type === 'changed') {

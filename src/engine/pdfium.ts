@@ -167,7 +167,7 @@ export class Renderer {
 
   /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). */
   async pixels(e: Engine, doc: PdfDocumentObject, index: number, scale: number) {
-    const img = await e.renderPageRaw(doc, this.pageAt(doc, index), { scaleFactor: scale, withAnnotations: true }).toPromise();
+    const img = await e.renderPageRaw(doc, this.pageAt(doc, index), { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise();
     return img as unknown as { data: Uint8ClampedArray; width: number; height: number };
   }
 
@@ -185,7 +185,9 @@ export class Renderer {
     const going = this.drawing.get(key);
     if (going) return going;
     const p = (async () => {
-      const blob = await this.use(l.doc, this.engine.renderPage(l.doc, pg, { scaleFactor: scale, withAnnotations: true }).toPromise());
+      // withForms: PDFium's page drawing leaves out form fields (their boxes and the answers typed in them); they are
+      // drawn by the form layer, as other readers show them
+      const blob = await this.use(l.doc, this.engine.renderPage(l.doc, pg, { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise());
       const url = URL.createObjectURL(blob);
       // a newer revision may have replaced this one while it drew; only the current one is cached
       if (this.loaded.get(docId) === l) {

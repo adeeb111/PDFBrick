@@ -93,3 +93,13 @@ describe('pdfbrick flow', () => {
     expect(io.wrote).toEqual(['a.pdf']);
   });
 });
+
+describe('pdfbrick run: a setting the tool does not have', () => {
+  it('is the command line being wrong: exit 2, nothing written', async () => {
+    io.inputs = [await pdf()]; io.withs = []; io.wrote = []; io.done = null;
+    await runCli({ mode: 'run', tool: 'rotate', flags: ['--foo', '3'], inputs: ['a.pdf'], withs: [] });
+    expect(io.done!.err).toMatch(/--foo: not a setting of this tool/);
+    expect(io.done!.code).toBe(2);
+    expect(io.wrote).toEqual([]);
+  });
+});

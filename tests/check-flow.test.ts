@@ -38,6 +38,12 @@ describe('check', () => {
     expect(bad.find(r => r.check.startsWith('no personal'))!.detail).toMatch(/Author/);
     expect(bad.find(r => r.check === 'every field filled')!.detail).toMatch(/name/);
   });
+  it('one page is "1 page", never "1 pages"', async () => {
+    const [r] = await checkPdf(await pdf({ pages: 1 }), readConditions(['--pages', '1']).want, textOf(['']));
+    expect(r).toMatchObject({ check: 'exactly 1 page', ok: true, detail: '1 page' });
+    const [m] = await checkPdf(await pdf({ pages: 2 }), readConditions(['--max-pages', '1']).want, textOf(['', '']));
+    expect(m).toMatchObject({ check: 'at most 1 page', ok: false, detail: '2 pages' });
+  });
   it('a file with no signature fails --signed', async () => {
     const [r] = await checkPdf(await pdf(), readConditions(['--signed']).want, textOf(['']));
     expect(r).toMatchObject({ ok: false, detail: 'no signature' });

@@ -42,9 +42,11 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
   const add = (check: string, ok: boolean, detail: string) => out.push({ check, ok, detail });
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   const pages = doc.getPageCount();
-  if (want.has('pages')) { const n = num('pages', want.get('pages')![0]); add(`exactly ${n} pages`, pages === n, `${pages} pages`); }
-  if (want.has('min-pages')) { const n = num('min-pages', want.get('min-pages')![0]); add(`at least ${n} pages`, pages >= n, `${pages} pages`); }
-  if (want.has('max-pages')) { const n = num('max-pages', want.get('max-pages')![0]); add(`at most ${n} pages`, pages <= n, `${pages} pages`); }
+  /* "1 page", never "1 pages" */
+  const pg = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
+  if (want.has('pages')) { const n = num('pages', want.get('pages')![0]); add(`exactly ${pg(n)}`, pages === n, pg(pages)); }
+  if (want.has('min-pages')) { const n = num('min-pages', want.get('min-pages')![0]); add(`at least ${pg(n)}`, pages >= n, pg(pages)); }
+  if (want.has('max-pages')) { const n = num('max-pages', want.get('max-pages')![0]); add(`at most ${pg(n)}`, pages <= n, pg(pages)); }
   if (want.has('max-size')) { const n = bytesOf(want.get('max-size')![0]); add(`no larger than ${size(n)}`, bytes.length <= n, size(bytes.length)); }
   if (want.has('contains')) {
     const text = await renderer.withDoc(bytes, async (e, d) => { const t: string[] = []; for (const p of d.pages) t.push((await e.getPageTextRuns(d, p).toPromise()).runs.map(r => r.text).join(' ')); return t; });

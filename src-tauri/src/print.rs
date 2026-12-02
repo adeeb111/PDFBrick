@@ -349,8 +349,15 @@ mod win {
         let (flag, broke) = (loaded.clone(), failed.clone());
         win.with_webview(move |pw| unsafe {
             let mut token = 0i64;
-            let f = flag.clone();
-            let hooked = pw.controller().CoreWebView2().and_then(|core| core.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, _| { f.store(true, Ordering::SeqCst); Ok(()) })), &mut token));
+            let (f, b) = (flag.clone(), broke.clone());
+            // a navigation that failed (the file could not be loaded) is never printed: an empty or error page would go
+            // to the printer
+            let hooked = pw.controller().CoreWebView2().and_then(|core| core.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+                let mut ok = windows::core::BOOL::default();
+                let went = args.is_some_and(|a| a.IsSuccess(&mut ok).is_ok() && ok.as_bool());
+                if went { f.store(true, Ordering::SeqCst); } else { b.store(true, Ordering::SeqCst); }
+                Ok(())
+            })), &mut token));
             if hooked.is_err() { broke.store(true, Ordering::SeqCst); }
         }).map_err(|e| { close(&win); e.to_string() })?;
         let start = Instant::now();
