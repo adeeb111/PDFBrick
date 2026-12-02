@@ -257,10 +257,12 @@ export async function updateHome(parts: Set<string>) {
   }
   if (state.activeDoc !== docId) return; /* user switched while loading */
   if (controller.current(docId).id !== rev.id) return; /* edited while loading: the refresh for that edit draws it */
-  // On a phone, pages start at the screen's width instead of their printed size.
-  if (innerWidth < 760 && !fitDone.has(docId) && loaded.doc.pages[0]) {
+  // A page wider than the view (a phone, a tablet held upright, a narrow window) starts at the view's width instead of
+  // its printed size.
+  if (!fitDone.has(docId) && loaded.doc.pages[0] && loaded.doc.pages[0].size.width * PT * state.zoom > viewer.clientWidth - 16) {
     fitDone.add(docId);
     state.zoom = Math.min(1, Math.max(0.25, Math.floor(((viewer.clientWidth - 16) / (loaded.doc.pages[0].size.width * PT)) * 100) / 100));
+    queueMicrotask(() => refresh('status'));
   }
   const key = `${docId}@${rev.id}x${state.zoom}`;
   // only the zoom changed: the pages are resized where they are (no new markup for every page, the page list stays),

@@ -194,11 +194,9 @@ async function loadPage() {
   if (docMode()) state.currentPage = 0;
   const pg = l.doc.pages[state.currentPage];
   pageW = pg.size.width; pageH = pg.size.height;
-  // a phone opens each document at the width of the screen, as phone office apps do; zooming afterwards is kept
-  if (fitted !== id && matchMedia('(max-width: 720px)').matches) {
-    fitted = id; const w = $('.editstage', root)!.clientWidth - 16;
-    if (w > 0) state.zoom = Math.min(1, w / (pageW * PT));
-  }
+  // a page wider than the screen (a phone, a tablet held upright) opens at the screen's width; zooming afterwards is kept
+  const room = $('.editstage', root)!.clientWidth - 16;
+  if (fitted !== id) { fitted = id; if (room > 0 && pageW * PT * state.zoom > room) state.zoom = Math.max(0.25, room / (pageW * PT)); }
   const k = PT * state.zoom;
   const box = $('.editpage', root)!;
   box.classList.toggle('docpage', docMode());
