@@ -25,7 +25,7 @@ export async function runSearch(only?: string) {
     if (s.regex) {
       // whole word: no letter or digit right before or after (works for C++, end. and AT&T, where \b does not)
       // ^ and $ are the start and end of a line, as in Notepad++ (each page's text is searched with its lines)
-      try { re = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${s.query})(?![\\p{L}\\p{N}_])` : s.query, (s.matchCase ? 'gm' : 'gim') +(s.wholeWord ? 'u' : '')); }
+      try { re = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${s.query})(?![\\p{L}\\p{N}_])` : s.query, (s.matchCase ? 'gm' : 'gim') + (s.wholeWord ? 'u' : '')); }
       catch { throw new Error('That regular expression is not valid.'); }
     }
     const started = Date.now();

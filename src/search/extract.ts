@@ -46,8 +46,10 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
     const byId = rels(z, 'ppt/_rels/presentation.xml.rels', 'ppt/');
     const listed = [...str(z, 'ppt/presentation.xml').matchAll(/<p:sldId\b[^>]*>/g)].map(m => byId.get(attr(m[0], 'r:id') ?? '')).filter((k): k is string => !!k && !!z[k]);
     const parts = Object.keys(z).filter(k => k.startsWith('ppt/slides/'));
-    const order = listed.length ? [...new Set(listed)] : parts.sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
-    return order.map((k, i) => ({ where: `Slide ${i + 1}`, page: i + 1, text: xmlText(str(z, k)).replace(/\n+/g, ' ') })).filter(keep);
+    const partNo = (k: string) => Number(k.match(/slide(\d+)/)![1]);
+    // with no slide list to go by, the part names are all there is
+    const order: [string, number][] = listed.length ? [...new Set(listed)].map((k, i) => [k, i + 1]) : parts.sort((a, b) => partNo(a) - partNo(b)).map(k => [k, partNo(k)]);
+    return order.map(([k, n]) => ({ where: `Slide ${n}`, page: n, text: xmlText(str(z, k)).replace(/\n+/g, ' ') })).filter(keep);
   }
   if (ext === 'xlsx' || ext === 'xlsm') {
     const z = unzipParts(bytes, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
@@ -55,7 +57,11 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
     // each sheet's name from the workbook, found through the relationship that points to its part
     const byId = rels(z, 'xl/_rels/workbook.xml.rels', 'xl/');
     const names = new Map<string, string>();
-    for (const m of str(z, 'xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)) { const part = byId.get(attr(m[0], 'r:id') ?? ''); if (part) names.set(part, entities(attr(m[0], 'name') ?? '')); }
+    // (a workbook with no relationships part names its sheets in the order of their parts)
+    [...str(z, 'xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)].forEach((m, i) => {
+      const part = byId.size ? byId.get(attr(m[0], 'r:id') ?? '') : `xl/worksheets/sheet${i + 1}.xml`;
+      if (part) names.set(part, entities(attr(m[0], 'name') ?? ''));
+    });
     const sheets = [...names.keys()].filter(k => z[k]);
     for (const k of Object.keys(z).filter(k => k.startsWith('xl/worksheets/')).sort()) if (!sheets.includes(k)) sheets.push(k);
     const out: Unit[] = [];
