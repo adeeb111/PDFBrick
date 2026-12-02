@@ -4,6 +4,7 @@ import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
 import { displayMatrix } from '../../draw/pdf';
+import { t, tn } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount;
@@ -17,12 +18,12 @@ export async function run(ctx: ToolContext) {
     { k: 'pages', id: 'pages', label: 'Pages', value: '', total },
   ], 'Add watermark');
   if (!v) return;
-  if (v.kind === 'text' && !String(v.text ?? '').trim()) { ctx.toast('Type the watermark text first.', 'bad'); return; }
+  if (v.kind === 'text' && !String(v.text ?? '').trim()) { ctx.toast(t('Type the watermark text first.'), 'bad'); return; }
   let pic: Uint8Array | null = null, picName = '';
   if (v.kind === 'image') { const f = (await ctx.pickFiles('image/png,image/jpeg', false))[0]; if (!f) return; pic = f.bytes; picName = f.name; }
   const pages = parsePages(String(v.pages), total);
-  await ctx.controller.apply(id, { kind: 'watermark', label: `Watermark on ${pages.length} page${pages.length === 1 ? '' : 's'}`, run: bytes => applyWatermark(bytes, v, pages, pic, picName) });
-  ctx.toast('Watermark added. Undo takes it away.');
+  await ctx.controller.apply(id, { kind: 'watermark', label: tn(pages.length, 'Watermark on {n} page', 'Watermark on {n} pages'), run: bytes => applyWatermark(bytes, v, pages, pic, picName) });
+  ctx.toast(t('Watermark added. Undo takes it away.'));
 }
 
 /** A PNG by its first bytes; the name decides only when the bytes say neither PNG nor JPEG. */

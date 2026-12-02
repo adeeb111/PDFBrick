@@ -1,6 +1,7 @@
 // Form answers in and out: JSON (name to answer), CSV (field names as the header row, one row of answers; Excel opens
 // it), and XFDF (the XML form-data file other PDF programs read and write).
 import { parseSafeXml } from '../formats/zip';
+import { t } from '../i18n/i18n';
 
 export type Answers = Record<string, string>;
 
@@ -41,15 +42,15 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
   const text = new TextDecoder().decode(bytes).replace(/^﻿/, '');
   if (/\.json$/i.test(name)) {
     const v = JSON.parse(text);
-    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('The JSON file should hold field names and answers, like {"Name": "Adeeb"}.');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(t('The JSON file should hold field names and answers, like {example}.', { example: '{"Name": "Adeeb"}' }));
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x == null ? '' : String(x)]));
   }
   if (/\.(xfdf|xml)$/i.test(name)) {
     // read like every other XML from elsewhere: a file that declares its own entities is refused
     let doc: Document;
     try { doc = parseSafeXml(text); }
-    catch (e) { throw new Error(`The XFDF file could not be read: ${(e as Error).message}.`); }
-    if (doc.querySelector('parsererror')) throw new Error('The XFDF file could not be read.');
+    catch (e) { throw new Error(t('The XFDF file could not be read: {why}.', { why: (e as Error).message })); }
+    if (doc.querySelector('parsererror')) throw new Error(t('The XFDF file could not be read.'));
     const out: Answers = {};
     // nested fields make dotted names (person.name), as in the PDF itself
     const walk = (el: Element, prefix: string) => {
@@ -66,7 +67,7 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
     return out;
   }
   const rows = csvRows(text);
-  if (rows.length < 2) throw new Error('The CSV file needs a header row of field names and a row of answers.');
+  if (rows.length < 2) throw new Error(t('The CSV file needs a header row of field names and a row of answers.'));
   const unguard = (s: string) => s.startsWith("'") && risky(s.slice(1)) ? s.slice(1) : s;
   return Object.fromEntries(rows[0].map((h, i) => [unguard(h.trim()), unguard(rows[1][i] ?? '')]).filter(([h]) => h));
 }

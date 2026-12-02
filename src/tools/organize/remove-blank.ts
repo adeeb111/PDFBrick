@@ -2,6 +2,7 @@ import { ask } from '../../app/form';
 import { deletePages } from '../../core/ops';
 import type { ToolContext } from '../types';
 import { requireDoc } from './_shared';
+import { t, tn } from '../../i18n/i18n';
 
 /** Pages with almost no ink and no text. A title page ("Chapter 3") or a signature page has little ink but is not
  *  blank: any text on the page keeps it. `limit` is the share of dark pixels below which a page is blank. */
@@ -26,10 +27,10 @@ export async function run(ctx: ToolContext) {
   ], 'Find blank pages');
   if (!v) return;
   const blank = await blankPages(ctx, rev.bytes, Number(v.ink) / 100, v.scans ? 200 : 245);
-  if (!blank.length) { ctx.toast('No blank pages found.'); return; }
-  if (blank.length === rev.pageCount) { ctx.toast('Every page looks blank, so nothing was removed. Try a lower setting.', 'bad'); return; }
-  if (!await ask(`Remove ${blank.length} blank page${blank.length === 1 ? '' : 's'}: ${blank.map(i => i + 1).join(', ')}?`)) return;
+  if (!blank.length) { ctx.toast(t('No blank pages found.')); return; }
+  if (blank.length === rev.pageCount) { ctx.toast(t('Every page looks blank, so nothing was removed. Try a lower setting.'), 'bad'); return; }
+  if (!await ask(tn(blank.length, 'Remove {n} blank page: {pages}?', 'Remove {n} blank pages: {pages}?', { pages: blank.map(i => i + 1).join(', ') }))) return;
   await ctx.controller.apply(id, deletePages(blank));
   const { showResult } = await import('../../ui/result'), all = rev.pageCount, left = all - blank.length;
-  showResult(`${blank.length} blank page${blank.length === 1 ? '' : 's'} removed`, [{ label: 'Before', value: all, text: `${all} pages`, tone: 'ghost' }, { label: 'After', value: left, text: `${left} page${left === 1 ? '' : 's'}` }], 'Undo brings them back.');
+  showResult(tn(blank.length, '{n} blank page removed', '{n} blank pages removed'), [{ label: t('Before'), value: all, text: tn(all, '{n} page', '{n} pages'), tone: 'ghost' }, { label: t('After'), value: left, text: tn(left, '{n} page', '{n} pages') }], t('Undo brings them back.'));
 }

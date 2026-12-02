@@ -8,15 +8,21 @@ import { toast, esc, download } from '../app/dom';
 import { fieldsOf, readRules, load, applyEdits, formulaProblem, simpleTotal, type FieldGeo, type Kind, type Rules, type Rule } from './model';
 import type { Answers } from './data';
 import { row } from '../ui/rows';
+import { t, tn } from '../i18n/i18n';
 
 interface Working extends FieldGeo { orig?: string; isNew?: boolean; dirty?: boolean }
 type Tool = 'select' | Exclude<Kind, 'radio' | 'sign'>;
 const TOOLS: [Tool, string][] = [['select', 'Select'], ['text', 'Text'], ['multiline', 'Several lines'], ['number', 'Number'], ['date', 'Date'], ['check', 'Tick box'], ['choice', 'Dropdown']];
 const KIND_WORD: Record<Kind, string> = { text: 'Text', multiline: 'Several lines', number: 'Number', date: 'Date', check: 'Tick box', choice: 'Dropdown', radio: 'Choice buttons', sign: 'Signature' };
+// KIND_WORD stays English where new fields are named from it (the name is stored in the PDF); kindWord is what is shown
+const kindWord = (k: Kind) => t(KIND_WORD[k]);
+/** The heading over a field's properties, one whole phrase per kind so each language can word it its own way. */
+const kindField = (k: Kind) => ({ text: t('Text field'), multiline: t('Several lines field'), number: t('Number field'), date: t('Date field'), check: t('Tick box field'), choice: t('Dropdown field'), radio: t('Choice buttons field'), sign: t('Signature field') })[k];
+const placeHint = (k: Kind) => ({ text: t('Drag on the page to place a text field.'), multiline: t('Drag on the page to place a several lines field.'), number: t('Drag on the page to place a number field.'), date: t('Drag on the page to place a date field.'), check: t('Drag on the page to place a tick box field.'), choice: t('Drag on the page to place a dropdown field.'), radio: t('Drag on the page to place a choice buttons field.'), sign: t('Drag on the page to place a signature field.') })[k];
 
 export async function openFormStudio() {
   const id = state.activeDoc;
-  if (!id) { toast('Open a PDF to make or change its form.'); return; }
+  if (!id) { toast(t('Open a PDF to make or change its form.')); return; }
   if (document.querySelector('.formdlg')) return;
   const bytes = controller.current(id).bytes, doc = await load(bytes);
   let rules: Rules = readRules(doc);
@@ -29,28 +35,28 @@ export async function openFormStudio() {
 
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog formdlg" role="dialog" aria-modal="true" aria-label="Form Studio">
-    <div class="fhead"><h2>Form Studio <span class="pname">${esc(controller.get(id).name)}</span></h2><span class="grow"></span>
-      <button class="secondary press" data-suggest title="Turn blank lines (____) and boxes (☐) into fields">Suggest fields</button>
-      <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu">Answers</button><div class="menu fdmenu" role="menu" hidden>
-        <button role="menuitem" data-imp>${row('import', 'Bring in answers', 'From JSON, CSV or XFDF')}</button>
-        <button role="menuitem" data-exp="json">${row('code', 'Save answers as JSON', 'Field names and answers')}</button>
-        <button role="menuitem" data-exp="csv">${row('sheet', 'Save answers as CSV', 'Opens in Excel')}</button>
-        <button role="menuitem" data-exp="xfdf">${row('export', 'Save answers as XFDF', 'For other PDF programs')}</button></div></div>
+  wrap.innerHTML = `<div class="dialog formdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Form Studio'))}">
+    <div class="fhead"><h2>${esc(t('Form Studio'))} <span class="pname">${esc(controller.get(id).name)}</span></h2><span class="grow"></span>
+      <button class="secondary press" data-suggest title="${esc(t('Turn blank lines (____) and boxes (☐) into fields'))}">${esc(t('Suggest fields'))}</button>
+      <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu">${esc(t('Answers'))}</button><div class="menu fdmenu" role="menu" hidden>
+        <button role="menuitem" data-imp>${row('import', t('Bring in answers'), t('From JSON, CSV or XFDF'))}</button>
+        <button role="menuitem" data-exp="json">${row('code', t('Save answers as JSON'), t('Field names and answers'))}</button>
+        <button role="menuitem" data-exp="csv">${row('sheet', t('Save answers as CSV'), t('Opens in Excel'))}</button>
+        <button role="menuitem" data-exp="xfdf">${row('export', t('Save answers as XFDF'), t('For other PDF programs'))}</button></div></div>
     </div>
-    <div class="ftools" role="radiogroup" aria-label="Place a field">${TOOLS.map(([v, l]) => `<label><input type="radio" name="ftool" value="${v}"${v === tool ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div class="ftools" role="radiogroup" aria-label="${esc(t('Place a field'))}">${TOOLS.map(([v, l]) => `<label><input type="radio" name="ftool" value="${v}"${v === tool ? ' checked' : ''}><span>${esc(t(l))}</span></label>`).join('')}</div>
     <div class="fbody">
       <div class="fleft"><div class="fstage"><div class="fpage"><img alt=""><div class="fover"></div></div></div>
-        <div class="pnav"><button type="button" class="iconbtn press" data-p="prev" aria-label="Previous page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="pcount"></span><button type="button" class="iconbtn press" data-p="next" aria-label="Next page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></div>
+        <div class="pnav"><button type="button" class="iconbtn press" data-p="prev" aria-label="${esc(t('Previous page'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="pcount"></span><button type="button" class="iconbtn press" data-p="next" aria-label="${esc(t('Next page'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></div>
       <div class="fside"><section class="fprops"></section><section class="flist"></section></div>
     </div>
-    <div class="row ffoot"><label class="chk" title="Adds the standard calculation other readers (like Acrobat) understand, for totals made with SUM, AVG, MIN, MAX or PRODUCT. Other formulas are worked out when the form is filled in PDFBrick."><input type="checkbox" data-totals${readerTotalsWas ? ' checked' : ''}> Totals also work in other PDF readers</label><span class="grow"></span><span class="fcount hint"></span><button class="secondary press" data-x>Cancel</button><button class="primary press" data-save>Save form</button></div>
+    <div class="row ffoot"><label class="chk" title="${esc(t('Adds the standard calculation other readers (like Acrobat) understand, for totals made with SUM, AVG, MIN, MAX or PRODUCT. Other formulas are worked out when the form is filled in PDFBrick.'))}"><input type="checkbox" data-totals${readerTotalsWas ? ' checked' : ''}> ${esc(t('Totals also work in other PDF readers'))}</label><span class="grow"></span><span class="fcount hint"></span><button class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press" data-save>${esc(t('Save form'))}</button></div>
   </div>`;
   document.body.append(wrap);
   const $ = <T extends Element = HTMLElement>(s: string) => wrap.querySelector<T>(s)!;
   const stage = $('.fstage'), pageEl = $('.fpage'), img = $<HTMLImageElement>('.fpage img'), over = $('.fover');
   let k = 1;
-  if (turned) toast('Some pages are turned: fields on them are placed as the page is stored, which may look turned here.', 'bad');
+  if (turned) toast(t('Some pages are turned: fields on them are placed as the page is stored, which may look turned here.'), 'bad');
 
   const names = () => fields.map(f => f.name);
   const ruleOf = (n: string): Rule => (rules[n] ??= {});
@@ -61,7 +67,7 @@ export async function openFormStudio() {
     const s = sizes[page];
     k = Math.min((stage.clientWidth - 24) / s.w, (stage.clientHeight - 24) / s.h);
     pageEl.style.width = `${s.w * k}px`; pageEl.style.height = `${s.h * k}px`;
-    $('.pcount').textContent = `Page ${page + 1} of ${sizes.length}`;
+    $('.pcount').textContent = t('Page {n} of {total}', { n: page + 1, total: sizes.length });
     ($('[data-p="prev"]') as HTMLButtonElement).disabled = page <= 0;
     ($('[data-p="next"]') as HTMLButtonElement).disabled = page >= sizes.length - 1;
     drawFields();
@@ -74,36 +80,36 @@ export async function openFormStudio() {
     over.innerHTML = fields.filter(f => f.page === page).map(f => {
       const r = rules[f.name];
       const tag = r?.calc ? '=' : r?.showIf ? '?' : r?.required ? '*' : '';
-      return `<div class="ffield${f === sel ? ' on' : ''}${f.isNew ? ' new' : ''}" data-n="${esc(f.name)}" style="left:${f.x * k}px;top:${f.y * k}px;width:${f.w * k}px;height:${f.h * k}px" title="${esc(f.name)} · ${KIND_WORD[f.kind]}"><span>${esc(f.name)}${tag ? ` <b>${tag}</b>` : ''}</span>${f === sel ? '<i class="fgrip" data-grip></i>' : ''}</div>`;
+      return `<div class="ffield${f === sel ? ' on' : ''}${f.isNew ? ' new' : ''}" data-n="${esc(f.name)}" style="left:${f.x * k}px;top:${f.y * k}px;width:${f.w * k}px;height:${f.h * k}px" title="${esc(f.name)} · ${esc(kindWord(f.kind))}"><span>${esc(f.name)}${tag ? ` <b>${tag}</b>` : ''}</span>${f === sel ? '<i class="fgrip" data-grip></i>' : ''}</div>`;
     }).join('');
     over.classList.toggle('placing', tool !== 'select');
     drawList(); drawProps();
     const n = fields.length, made = fields.filter(f => f.isNew).length;
-    $('.fcount').textContent = `${n} field${n === 1 ? '' : 's'}${made ? `, ${made} new` : ''}${removed.size ? `, ${removed.size} removed` : ''}`;
+    $('.fcount').textContent = [tn(n, '{n} field', '{n} fields'), made ? t('{n} new', { n: made }) : '', removed.size ? t('{n} removed', { n: removed.size }) : ''].filter(Boolean).join(', ');
   };
   const drawList = () => {
     // fields by page, with a small bar of how many each page holds (the busiest page sets the scale)
     const per = sizes.map((_, i) => fields.filter(f => f.page === i).length), most = Math.max(1, ...per);
-    $('.flist').innerHTML = `<h3>All fields</h3>${fields.length ? `<div class="fpages">${per.map((c, i) => c ? `<button class="fpg${i === page ? ' on' : ''}" data-pg="${i}" title="Page ${i + 1}: ${c} field${c === 1 ? '' : 's'}"><span>p${i + 1}</span><i style="width:${(c / most) * 100}%"></i><em>${c}</em></button>` : '').join('')}</div>
-      <ul>${fields.filter(f => f.page === page).map(f => `<li><button class="${f === sel ? 'on' : ''}" data-pick="${esc(f.name)}"><span>${esc(f.name)}</span><small>${KIND_WORD[f.kind]}${rules[f.name]?.calc ? ' · worked out' : ''}${rules[f.name]?.required ? ' · needed' : ''}</small></button></li>`).join('')}</ul>` : '<p class="hint">No fields yet. Choose a kind above and drag on the page, or press Suggest fields.</p>'}`;
+    $('.flist').innerHTML = `<h3>${esc(t('All fields'))}</h3>${fields.length ? `<div class="fpages">${per.map((c, i) => c ? `<button class="fpg${i === page ? ' on' : ''}" data-pg="${i}" title="${esc(tn(c, 'Page {page}: {n} field', 'Page {page}: {n} fields', { page: i + 1 }))}"><span>p${i + 1}</span><i style="width:${(c / most) * 100}%"></i><em>${c}</em></button>` : '').join('')}</div>
+      <ul>${fields.filter(f => f.page === page).map(f => `<li><button class="${f === sel ? 'on' : ''}" data-pick="${esc(f.name)}"><span>${esc(f.name)}</span><small>${esc([kindWord(f.kind), rules[f.name]?.calc ? t('worked out') : '', rules[f.name]?.required ? t('needed') : ''].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul>` : `<p class="hint">${esc(t('No fields yet. Choose a kind above and drag on the page, or press Suggest fields.'))}</p>`}`;
   };
   const drawProps = () => {
     const box = $('.fprops');
-    if (!sel) { box.innerHTML = `<h3>Field</h3><p class="hint">${tool === 'select' ? 'Click a field to change it. Drag it to move; drag its corner to resize; Delete removes it.' : `Drag on the page to place a ${KIND_WORD[tool as Kind].toLowerCase()} field.`}</p>`; return; }
+    if (!sel) { box.innerHTML = `<h3>${esc(t('Field'))}</h3><p class="hint">${esc(tool === 'select' ? t('Click a field to change it. Drag it to move; drag its corner to resize; Delete removes it.') : placeHint(tool as Kind))}</p>`; return; }
     const f = sel, r = ruleOf(f.name), textish = ['text', 'multiline', 'number', 'date'].includes(f.kind);
     const problem = formulaProblem(r, names());
-    box.innerHTML = `<h3>${KIND_WORD[f.kind]} field</h3>
-      <label class="fl">Name<input data-k="name" value="${esc(f.name)}" spellcheck="false"></label>
-      ${textish ? `<label class="fl">Kind<select data-k="kind">${(['text', 'multiline', 'number', 'date'] as Kind[]).map(x => `<option value="${x}"${x === f.kind ? ' selected' : ''}>${KIND_WORD[x]}</option>`).join('')}</select></label>` : ''}
-      ${f.kind === 'choice' ? `<label class="fl">Choices, one a line<textarea data-k="options" rows="4">${esc(f.options.join('\n'))}</textarea></label>` : ''}
-      <div class="fflags"><label class="chk"><input type="checkbox" data-k="required"${r.required ? ' checked' : ''}> Needs an answer</label>${!r.calc ? `<label class="chk"><input type="checkbox" data-k="readOnly"${f.readOnly ? ' checked' : ''}> Locked</label>` : ''}</div>
-      ${f.kind === 'text' ? `<label class="fl">Accepts<select data-k="accept">${[['any', 'Anything'], ['email', 'Email address'], ['phone', 'Phone number'], ['pattern', 'A pattern (advanced)']].map(([v, l]) => `<option value="${v}"${(r.accept ?? 'any') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>${r.accept === 'pattern' ? `<label class="fl">Pattern<input data-k="pattern" value="${esc(r.pattern ?? '')}" placeholder="Example: [A-Z]\\d[A-Z] \\d[A-Z]\\d" spellcheck="false"></label>` : ''}` : ''}
-      ${f.kind === 'number' ? `<div class="ftwo"><label class="fl">Lowest<input type="number" data-k="min" value="${r.min ?? ''}"></label><label class="fl">Highest<input type="number" data-k="max" value="${r.max ?? ''}"></label></div><label class="fl">Decimal places<input type="number" min="0" max="6" data-k="decimals" value="${r.decimals ?? ''}" placeholder="As typed"></label>` : ''}
-      ${textish ? `<label class="fl">Worked out as<input data-k="calc" value="${esc(r.calc ?? '')}" placeholder="Example: Qty * Price, or SUM(Line1, Line2)" spellcheck="false"></label>` : ''}
-      <label class="fl">Shows only when<input data-k="showIf" value="${esc(r.showIf ?? '')}" placeholder='Example: Country = "Canada"' spellcheck="false"></label>
+    box.innerHTML = `<h3>${esc(kindField(f.kind))}</h3>
+      <label class="fl">${esc(t('Name'))}<input data-k="name" value="${esc(f.name)}" spellcheck="false"></label>
+      ${textish ? `<label class="fl">${esc(t('Kind'))}<select data-k="kind">${(['text', 'multiline', 'number', 'date'] as Kind[]).map(x => `<option value="${x}"${x === f.kind ? ' selected' : ''}>${esc(kindWord(x))}</option>`).join('')}</select></label>` : ''}
+      ${f.kind === 'choice' ? `<label class="fl">${esc(t('Choices, one a line'))}<textarea data-k="options" rows="4">${esc(f.options.join('\n'))}</textarea></label>` : ''}
+      <div class="fflags"><label class="chk"><input type="checkbox" data-k="required"${r.required ? ' checked' : ''}> ${esc(t('Needs an answer'))}</label>${!r.calc ? `<label class="chk"><input type="checkbox" data-k="readOnly"${f.readOnly ? ' checked' : ''}> ${esc(t('Locked'))}</label>` : ''}</div>
+      ${f.kind === 'text' ? `<label class="fl">${esc(t('Accepts'))}<select data-k="accept">${[['any', t('Anything')], ['email', t('Email address')], ['phone', t('Phone number')], ['pattern', t('A pattern (advanced)')]].map(([v, l]) => `<option value="${v}"${(r.accept ?? 'any') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${r.accept === 'pattern' ? `<label class="fl">${esc(t('Pattern'))}<input data-k="pattern" value="${esc(r.pattern ?? '')}" placeholder="${esc(t('Example: {pattern}', { pattern: '[A-Z]\\d[A-Z] \\d[A-Z]\\d' }))}" spellcheck="false"></label>` : ''}` : ''}
+      ${f.kind === 'number' ? `<div class="ftwo"><label class="fl">${esc(t('Lowest'))}<input type="number" data-k="min" value="${r.min ?? ''}"></label><label class="fl">${esc(t('Highest'))}<input type="number" data-k="max" value="${r.max ?? ''}"></label></div><label class="fl">${esc(t('Decimal places'))}<input type="number" min="0" max="6" data-k="decimals" value="${r.decimals ?? ''}" placeholder="${esc(t('As typed'))}"></label>` : ''}
+      ${textish ? `<label class="fl">${esc(t('Worked out as'))}<input data-k="calc" value="${esc(r.calc ?? '')}" placeholder="${esc(t('Example: Qty * Price, or SUM(Line1, Line2)'))}" spellcheck="false"></label>` : ''}
+      <label class="fl">${esc(t('Shows only when'))}<input data-k="showIf" value="${esc(r.showIf ?? '')}" placeholder="${esc(t('Example: Country = "Canada"'))}" spellcheck="false"></label>
       <p class="fproblem" ${problem ? '' : 'hidden'}>${esc(problem ?? '')}</p>
-      ${r.calc && !simpleTotal(r.calc) ? '<p class="hint">Other readers show this field empty; PDFBrick works it out when the form is filled in.</p>' : ''}
-      <div class="row"><button class="secondary press" data-del>Remove field</button></div>`;
+      ${r.calc && !simpleTotal(r.calc) ? `<p class="hint">${esc(t('Other readers show this field empty; PDFBrick works it out when the form is filled in.'))}</p>` : ''}
+      <div class="row"><button class="secondary press" data-del>${esc(t('Remove field'))}</button></div>`;
   };
 
   // ---------------------------------------------------------------- editing a field's properties
@@ -113,7 +119,7 @@ export async function openFormStudio() {
     if (!key) return;
     if (key === 'name') {
       const v = el.value.trim();
-      if (!v || (v !== f.name && names().includes(v))) { toast(v ? `There is already a field called ${v}.` : 'A field needs a name.', 'bad'); el.value = f.name; return; }
+      if (!v || (v !== f.name && names().includes(v))) { toast(v ? t('There is already a field called {name}.', { name: v }) : t('A field needs a name.'), 'bad'); el.value = f.name; return; }
       if (rules[f.name]) { rules[v] = rules[f.name]; delete rules[f.name]; }
       f.name = v; f.dirty = true;
     }
@@ -204,9 +210,9 @@ export async function openFormStudio() {
     });
     // a blank already covered by a field is not suggested again
     const fresh = found.filter(b => !fields.some(f => f.page === b.page && Math.abs(f.x - b.x) < 6 && Math.abs(f.y - b.y) < 6));
-    if (!fresh.length) { toast(found.length ? 'Every blank line and box already has a field.' : 'No blank lines (____) or boxes (☐) found. A scanned form needs Make searchable (OCR) first.'); return; }
+    if (!fresh.length) { toast(found.length ? t('Every blank line and box already has a field.') : t('No blank lines (____) or boxes (☐) found. A scanned form needs Make searchable (OCR) first.')); return; }
     for (const b of fresh) fields.push({ name: unique(b.kind === 'check' ? 'Tick box' : 'Field'), kind: b.kind === 'check' ? 'check' : 'text', page: b.page, x: b.x, y: b.y, w: b.w, h: b.h, options: [], value: '', readOnly: false, required: false, isNew: true });
-    toast(`${fresh.length} field${fresh.length === 1 ? '' : 's'} suggested (shown dashed). Rename them so answers are easy to find.`);
+    toast(tn(fresh.length, '{n} field suggested (shown dashed). Rename them so answers are easy to find.', '{n} fields suggested (shown dashed). Rename them so answers are easy to find.'));
     drawFields();
   });
   const menu = $('.fdmenu');
@@ -221,7 +227,7 @@ export async function openFormStudio() {
         const { readAnswers } = await import('./data');
         imported = readAnswers(file.name, file.bytes);
         const known = Object.keys(imported).filter(n => names().includes(n)).length;
-        toast(`${known} of ${Object.keys(imported).length} answers match fields here. They go in when you save.`, known ? 'ok' : 'bad');
+        toast(tn(Object.keys(imported).length, '{known} of {n} answer match fields here. They go in when you save.', '{known} of {n} answers match fields here. They go in when you save.', { known }), known ? 'ok' : 'bad');
       } catch (err) { toast((err as Error).message, 'bad'); }
       return;
     }
@@ -255,14 +261,14 @@ export async function openFormStudio() {
     };
     try {
       const answers = imported;
-      await controller.apply(id, { kind: 'form-studio', label: 'Changed the form', run: async b => {
+      await controller.apply(id, { kind: 'form-studio', label: t('Changed the form'), run: async b => {
         let out = await applyEdits(b, edits);
         if (answers) { const { fillForm } = await import('../core/pages-tools'); out = (await fillForm(out, answers)).bytes; }
         return out;
       } });
       close();
-      toast('Form saved into the PDF. Fill in the form uses its rules; Undo takes the changes back.');
-    } catch (e) { toast(`The form could not be saved: ${(e as Error).message}`, 'bad'); }
+      toast(t('Form saved into the PDF. Fill in the form uses its rules; Undo takes the changes back.'));
+    } catch (e) { toast(t('The form could not be saved: {why}', { why: (e as Error).message }), 'bad'); }
   });
   await drawPage();
 }

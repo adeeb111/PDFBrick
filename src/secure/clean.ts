@@ -4,6 +4,7 @@ import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, type PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
 import { stripJpegMeta } from '../formats/photo-meta';
+import { t, tn } from '../i18n/i18n';
 
 export interface CleanOptions {
   metadata: boolean; scripts: boolean; attachments: boolean; comments: boolean; layers: boolean;
@@ -167,15 +168,15 @@ function isHidden(o: unknown, off: Set<string>, ctx: PDFContext, depth = 0): boo
 export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenForms?: (b: Uint8Array) => Promise<Uint8Array>): Promise<{ out: Uint8Array; removed: string[] }> {
   let input = bytes;
   const removed: string[] = [];
-  if (o.forms && flattenForms) { input = await flattenForms(bytes); removed.push('Form fields flattened into the pages'); }
+  if (o.forms && flattenForms) { input = await flattenForms(bytes); removed.push(t('Form fields flattened into the pages')); }
   const doc = await PDFDocument.load(input, { updateMetadata: false });
   const ctx = doc.context, cat = doc.catalog;
   const drop = (d: PDFDict, key: string, what: string) => { if (d.get(PDFName.of(key))) { d.delete(PDFName.of(key)); removed.push(what); } };
 
   if (o.metadata) {
-    if (ctx.trailerInfo.Info) { ctx.trailerInfo.Info = ctx.register(ctx.obj({})); removed.push('Document properties (title, author, programs, dates)'); }
-    drop(cat, 'Metadata', 'XMP metadata (including edit history)');
-    drop(cat, 'PieceInfo', 'Private application data');
+    if (ctx.trailerInfo.Info) { ctx.trailerInfo.Info = ctx.register(ctx.obj({})); removed.push(t('Document properties (title, author, programs, dates)')); }
+    drop(cat, 'Metadata', t('XMP metadata (including edit history)'));
+    drop(cat, 'PieceInfo', t('Private application data'));
     // and from every other object: pictures and reused parts carry their own XMP (camera owner, author) and private
     // application data too
     let parts = 0;
@@ -186,7 +187,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       for (const k of ['Metadata', 'PieceInfo']) if (d.get(PDFName.of(k))) { d.delete(PDFName.of(k)); hit = true; }
       if (hit && !(d.get(PDFName.of('Type'))?.toString() === '/Page')) parts++;
     }
-    if (parts) removed.push(`Metadata or private data in ${parts} picture${parts === 1 ? '' : 's'} or other part${parts === 1 ? '' : 's'}`);
+    if (parts) removed.push(tn(parts, 'Metadata or private data in {n} picture or other part', 'Metadata or private data in {n} pictures or other parts'));
     // a JPEG photo keeps its own camera details inside the picture data (place, camera serial number, date, a small
     // copy of the photo): taken out without decoding the picture, which stays exactly as it was
     let photos = 0;
@@ -197,15 +198,15 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const clean = stripJpegMeta(obj.contents);
       if (clean !== obj.contents) { ctx.assign(ref, PDFRawStream.of(obj.dict, clean)); photos++; }
     }
-    if (photos) removed.push(`Camera details in ${photos} photo${photos === 1 ? '' : 's'} (place, camera, serial number, date)`);
+    if (photos) removed.push(tn(photos, 'Camera details in {n} photo (place, camera, serial number, date)', 'Camera details in {n} photos (place, camera, serial number, date)'));
   }
   // page thumbnails are pictures of the pages as they were when the thumbnail was made, before any redaction
   let thumbs = 0;
   for (const p of doc.getPages()) if (p.node.get(PDFName.of('Thumb'))) { p.node.delete(PDFName.of('Thumb')); thumbs++; }
-  if (thumbs) removed.push(`${thumbs} page thumbnail${thumbs === 1 ? '' : 's'} (small pictures of the pages as they once were)`);
+  if (thumbs) removed.push(tn(thumbs, '{n} page thumbnail (small pictures of the pages as they once were)', '{n} page thumbnails (small pictures of the pages as they once were)'));
   if (o.scripts) {
     let n = 0;
-    drop(cat, 'OpenAction', 'Action that runs on opening'); drop(cat, 'AA', 'Document event actions');
+    drop(cat, 'OpenAction', t('Action that runs on opening')); drop(cat, 'AA', t('Document event actions'));
     const names = cat.lookup(PDFName.of('Names'));
     if (names instanceof PDFDict && names.get(PDFName.of('JavaScript'))) { names.delete(PDFName.of('JavaScript')); n++; }
     for (const [, obj] of ctx.enumerateIndirectObjects()) {
@@ -220,19 +221,19 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     // XFA forms carry their own scripts
     const af = cat.lookup(PDFName.of('AcroForm'));
     if (af instanceof PDFDict && af.get(PDFName.of('XFA'))) { af.delete(PDFName.of('XFA')); n++; }
-    if (n) removed.push(`${n} script, launch or media action${n === 1 ? '' : 's'}`);
+    if (n) removed.push(tn(n, '{n} script, launch or media action', '{n} script, launch or media actions'));
   }
   if (o.attachments) {
     const names = cat.lookup(PDFName.of('Names'));
-    if (names instanceof PDFDict) drop(names, 'EmbeddedFiles', 'Attached files');
-    drop(cat, 'AF', 'Associated files');
+    if (names instanceof PDFDict) drop(names, 'EmbeddedFiles', t('Attached files'));
+    drop(cat, 'AF', t('Associated files'));
     // files can also be associated with a page, a comment, a picture or a part of the document's structure
     let af = 0;
     for (const [, obj] of ctx.enumerateIndirectObjects()) {
       const d = obj instanceof PDFDict ? obj : obj instanceof PDFRawStream ? obj.dict : undefined;
       if (d?.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
     }
-    if (af) removed.push(`${af} file${af === 1 ? '' : 's'} associated with pages or parts of them`);
+    if (af) removed.push(tn(af, '{n} file associated with pages or parts of them', '{n} files associated with pages or parts of them'));
   }
   // flattened forms keep no form: fields the flattening did not draw (hidden ones) and every field's value would
   // otherwise stay in the copy
@@ -246,7 +247,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
         if (a instanceof PDFDict && a.get(PDFName.of('Subtype'))?.toString() === '/Widget') { annots.remove(i); widgets++; }
       }
     }
-    if (cat.get(PDFName.of('AcroForm'))) { cat.delete(PDFName.of('AcroForm')); removed.push(`The form and its answers${widgets ? ` (${widgets} field${widgets === 1 ? '' : 's'} not drawn on the pages)` : ''}`); }
+    if (cat.get(PDFName.of('AcroForm'))) { cat.delete(PDFName.of('AcroForm')); removed.push(widgets ? tn(widgets, 'The form and its answers ({n} field not drawn on the pages)', 'The form and its answers ({n} fields not drawn on the pages)') : t('The form and its answers')); }
   }
   // annotations: comments go when asked; file attachments always go with attachments
   let annRemoved = 0;
@@ -260,7 +261,7 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if ((o.comments && isComment) || (o.attachments && st === '/FileAttachment')) { annots.remove(i); annRemoved++; }
     }
   }
-  if (annRemoved) removed.push(`${annRemoved} comment${annRemoved === 1 ? '' : 's'} or attachment icon${annRemoved === 1 ? '' : 's'}`);
+  if (annRemoved) removed.push(tn(annRemoved, '{n} comment or attachment icon', '{n} comments or attachment icons'));
   // hidden layers and hidden text inside the page content
   let offRefs = new Set<string>();
   const oc = cat.lookup(PDFName.of('OCProperties'));
@@ -342,18 +343,18 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (cleaned.text) changed++;
     }
     changed += hiddenCopies.size;
-    if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(`${offRefs.size} hidden layer${offRefs.size === 1 ? '' : 's'}`); }
-    if (changed && o.hiddenText) removed.push(`Invisible text in ${changed} page${changed === 1 ? '' : 's'} or reused part${changed === 1 ? '' : 's'} (note: this also removes OCR text layers)`);
+    if (offRefs.size) { cat.delete(PDFName.of('OCProperties')); removed.push(tn(offRefs.size, '{n} hidden layer', '{n} hidden layers')); }
+    if (changed && o.hiddenText) removed.push(tn(changed, 'Invisible text in {n} page or reused part (note: this also removes OCR text layers)', 'Invisible text in {n} pages or reused parts (note: this also removes OCR text layers)'));
   }
   if (o.pdfbrick) { for (const k of DATA_KEYS) drop(cat, k, 'PDFBrick editable drawing data (the drawings stay on the pages)'); for (const k of ART_KEYS) cat.delete(PDFName.of(k)); }
   const gone = collectGarbage(doc);
-  if (gone) removed.push(`${gone} unused object${gone === 1 ? '' : 's'}, including earlier versions of changed content`);
+  if (gone) removed.push(tn(gone, '{n} unused object, including earlier versions of changed content', '{n} unused objects, including earlier versions of changed content'));
   // the file is written fresh with a new document ID, so it cannot be matched to the original by its ID
   const r = crypto.getRandomValues(new Uint8Array(16)), h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join(''));
   ctx.trailerInfo.ID = ctx.obj([h, h]);
   // earlier versions are named only when the file had them (changes saved on top of the original)
   const saves = [...latin(bytes).matchAll(/startxref\s+\d+\s+%%EOF/g)].length;
-  removed.push(saves > 1 ? `${saves - 1} earlier saved version${saves - 1 === 1 ? '' : 's'} and the document ID (the file is written fresh, in one piece, with a new ID)` : 'The document ID (the file is written fresh with a new ID)');
+  removed.push(saves > 1 ? tn(saves - 1, '{n} earlier saved version and the document ID (the file is written fresh, in one piece, with a new ID)', '{n} earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)') : t('The document ID (the file is written fresh with a new ID)'));
   // the programs named in the properties are left as they were unless properties are removed
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
   return { out: await doc.save({ useObjectStreams: true, updateFieldAppearances: false }), removed };

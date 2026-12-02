@@ -2,6 +2,7 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString } from
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { OperationError } from '../../core/controller';
+import { t } from '../../i18n/i18n';
 
 /** A small sRGB ICC v2 profile (gamma 2.2 curves, D50 white, sRGB primaries), built in code. */
 export function srgbIcc(): Uint8Array {
@@ -29,7 +30,7 @@ export function srgbIcc(): Uint8Array {
 /** Things that stop a file from being valid PDF/A. Returned as plain sentences. */
 export function pdfaProblems(doc: PDFDocument): string[] {
   const out: string[] = [], ctx = doc.context;
-  if (ctx.trailerInfo.Encrypt) out.push('The file is encrypted. Remove the password first.');
+  if (ctx.trailerInfo.Encrypt) out.push(t('The file is encrypted. Remove the password first.'));
   const fonts = new Set<string>();
   for (const [, o] of ctx.enumerateIndirectObjects()) {
     if (!(o instanceof PDFDict)) continue;
@@ -49,9 +50,9 @@ export function pdfaProblems(doc: PDFDocument): string[] {
         if (!(fd instanceof PDFDict && (fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))))) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
       }
     }
-    if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) out.push('The file contains JavaScript. Secure Export can remove it.');
+    if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) out.push(t('The file contains JavaScript. Secure Export can remove it.'));
   }
-  if (fonts.size) out.push(`Fonts not embedded: ${[...fonts].join(', ')}. Flatten drawings made with older versions, or print to PDF from the original app with fonts embedded.`);
+  if (fonts.size) out.push(t('Fonts not embedded: {fonts}. Flatten drawings made with older versions, or print to PDF from the original app with fonts embedded.', { fonts: [...fonts].join(', ') }));
   return [...new Set(out)];
 }
 
@@ -60,17 +61,17 @@ export async function run(ctx: ToolContext) {
   const { out, problems } = await makePdfa(ctx.controller.current(id).bytes, baseName(ctx.docName()));
   // a copy that fails its own checks is not named as a PDF/A file
   ctx.download(`${baseName(ctx.docName())}-${problems.length ? 'archive-draft' : 'PDFA'}.pdf`, out);
-  await ctx.report('PDF/A-2b copy', ['Check', 'Result'], [
-    ['Colour profile (sRGB output intent)', 'Added'], ['PDF/A identification metadata', 'Added'], ['File ID', 'Present'],
-    ...problems.map(p => ['Needs attention', p]),
-  ], problems.length ? 'The copy is saved, but these points stop it passing a strict PDF/A validator.' : 'The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.');
+  await ctx.report(t('PDF/A-2b copy'), [t('Check'), t('Result')], [
+    [t('Colour profile (sRGB output intent)'), t('Added')], [t('PDF/A identification metadata'), t('Added')], [t('File ID'), t('Present')],
+    ...problems.map(p => [t('Needs attention'), p]),
+  ], problems.length ? t('The copy is saved, but these points stop it passing a strict PDF/A validator.') : t('The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.'));
 }
 
 /** Used by the tool and by Workflow Studio. */
 export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promise<{ out: Uint8Array; problems: string[] }> {
   // read even when encrypted, so the answer is the plain one below and not the PDF library's own error
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
-  if (doc.isEncrypted) throw new OperationError('This file is encrypted, so it cannot become PDF/A. Remove the password first (Unlock), then try again.');
+  if (doc.isEncrypted) throw new OperationError(t('This file is encrypted, so it cannot become PDF/A. Remove the password first (Unlock), then try again.'));
   const title = doc.getTitle() || fallbackTitle;
   const ctxp = doc.context;
   const icc = ctxp.flateStream(srgbIcc(), { N: 3 });

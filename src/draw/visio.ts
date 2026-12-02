@@ -5,6 +5,7 @@ import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { uid, type DBox, type DPage } from './model';
 import { textWidth } from './display';
+import { t, tn } from '../i18n/i18n';
 
 const xml = (s: string) => parseSafeXml(s);
 // by local name, whatever the namespace prefix (some XML parsers do not match '*' namespaces)
@@ -58,9 +59,9 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   let z: Record<string, Uint8Array>;
   try { z = safeUnzip(bytes); } catch (e) {
     // the .vsd advice is for an old binary drawing only; a .vsdx (a zip) that cannot be unpacked is damaged
-    if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error('it is an older .vsd drawing; save it as .vsdx in Visio and open that');
-    if (bytes[0] === 0x50 && bytes[1] === 0x4b) throw new Error(/limit|more than/.test((e as Error).message) ? (e as Error).message : 'the drawing is damaged or cut short');
-    throw new Error('not a .vsdx file');
+    if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error(t('it is an older .vsd drawing; save it as .vsdx in Visio and open that'));
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) throw new Error(/limit|more than/.test((e as Error).message) ? (e as Error).message : t('the drawing is damaged or cut short'));
+    throw new Error(t('not a .vsdx file'));
   }
   const text = (p: string | null) => (p && z[p] ? strFromU8(z[p]) : '');
   const rels = (p: string) => { const out: Record<string, string> = {}; const d = text(p); if (d) for (const r of (all(xml(d), 'Relationship'))) out[r.getAttribute('Id') ?? ''] = r.getAttribute('Target') ?? ''; return out; };
@@ -70,7 +71,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   const docXml = text('visio/document.xml');
   if (docXml) for (const e of all(xml(docXml), 'ColorEntry')) { const i = Number(e.getAttribute('IX')), v = e.getAttribute('RGB') ?? ''; if (Number.isInteger(i) && i >= 0 && i < 256 && /^#[0-9a-f]{6}$/i.test(v)) palette[i] = v.toUpperCase(); }
   const pagesXml = text('visio/pages/pages.xml');
-  if (!pagesXml) throw new Error('no pages in this drawing');
+  if (!pagesXml) throw new Error(t('no pages in this drawing'));
   const prel = rels('visio/pages/_rels/pages.xml.rels');
   // background pages (title blocks, borders, logos) are not pages of their own: they are drawn behind the pages that
   // use them (BackPage)
@@ -87,9 +88,9 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
   }
   // what did not come in is said: pages missing from the file, and pages past the first 50
   visioNotes.length = 0;
-  if (listed.length > list.length) visioNotes.push(`${listed.length - list.length} page${listed.length - list.length === 1 ? '' : 's'} listed in the file but missing from it`);
-  if (list.length > 50) visioNotes.push(`${list.length - 50} pages after the first 50`);
-  if (backs.length > 10) visioNotes.push(`${backs.length - 10} background page${backs.length - 10 === 1 ? '' : 's'} after the first 10 (title blocks or borders on the pages that use them)`);
+  if (listed.length > list.length) visioNotes.push(tn(listed.length - list.length, '{n} page listed in the file but missing from it', '{n} pages listed in the file but missing from it'));
+  if (list.length > 50) visioNotes.push(tn(list.length - 50, '{n} page after the first 50', '{n} pages after the first 50'));
+  if (backs.length > 10) visioNotes.push(tn(backs.length - 10, '{n} background page after the first 10 (title blocks or borders on the pages that use them)', '{n} background pages after the first 10 (title blocks or borders on the pages that use them)'));
   const out: VisioPage[] = [], bgDone = new Map<string, { page: DPage; h: number }>();
   let turned = 0, hidden = 0, outlined = 0;
   for (const pg of [...backs.slice(0, 10), ...list.slice(0, 50)]) {
@@ -110,7 +111,7 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     // found there by MasterShape), T: from the group's coordinates to the page's
     const walk = (shapes: Element | null, T: Mx, mParent: { name: string; sh: Element | null } | null, mGroup: Element | null, depth = 0) => {
       // groups inside groups past any real drawing's depth: a crafted file, refused before the stack overflows
-      if (depth > 40) throw new Error('its groups are nested too deeply');
+      if (depth > 40) throw new Error(t('its groups are nested too deeply'));
       for (const sh of kids(shapes, 'Shape')) {
         const own = masters[sh.getAttribute('Master') ?? ''], M = own ?? mParent;
         const subId = sh.getAttribute('MasterShape');
@@ -245,10 +246,10 @@ export function readVsdx(bytes: Uint8Array): VisioPage[] {
     }
     page.title = pg.name.slice(0, 60); out.push({ name: pg.name, w: W * k, h: H * k, page, skipped });
   }
-  if (turned) visioNotes.push(`${turned} shape${turned === 1 ? '' : 's'} turned at an angle Draw cannot show (they stand upright)`);
-  if (hidden) visioNotes.push(`${hidden} shape${hidden === 1 ? '' : 's'} on hidden layers`);
-  if (outlined) visioNotes.push(`${outlined} shape${outlined === 1 ? '' : 's'} with an outline of their own, kept as lines (they cannot be resized as boxes)`);
-  if (!out.length) throw new Error('no page in this drawing');
+  if (turned) visioNotes.push(tn(turned, '{n} shape turned at an angle Draw cannot show (they stand upright)', '{n} shapes turned at an angle Draw cannot show (they stand upright)'));
+  if (hidden) visioNotes.push(tn(hidden, '{n} shape on hidden layers', '{n} shapes on hidden layers'));
+  if (outlined) visioNotes.push(tn(outlined, '{n} shape with an outline of their own, kept as lines (they cannot be resized as boxes)', '{n} shapes with an outline of their own, kept as lines (they cannot be resized as boxes)'));
+  if (!out.length) throw new Error(t('no page in this drawing'));
   return out;
 }
 

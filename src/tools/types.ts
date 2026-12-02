@@ -1,16 +1,18 @@
 import type { DocumentController } from '../core/controller';
 import type { Renderer } from '../engine/pdfium';
 import type { Field, FormValues } from '../app/form';
+import { t } from '../i18n/i18n';
 
 export type ToolGroup = 'automate' | 'organize' | 'edit' | 'convert' | 'optimize' | 'protect';
 
+/** The toolbox's groups; each heading is read when shown, so it is in the chosen language. */
 export const GROUPS: { id: ToolGroup; label: string }[] = [
-  { id: 'automate', label: 'Automate' },
-  { id: 'organize', label: 'Organize' },
-  { id: 'edit', label: 'Edit' },
-  { id: 'convert', label: 'Convert' },
-  { id: 'optimize', label: 'Optimize and extract' },
-  { id: 'protect', label: 'Protect and share' },
+  { id: 'automate', get label() { return t('Automate'); } },
+  { id: 'organize', get label() { return t('Organize'); } },
+  { id: 'edit', get label() { return t('Edit'); } },
+  { id: 'convert', get label() { return t('Convert'); } },
+  { id: 'optimize', get label() { return t('Optimize and extract'); } },
+  { id: 'protect', get label() { return t('Protect and share'); } },
 ];
 
 /** What a tool may use. Tools never touch app state directly. */

@@ -2,6 +2,7 @@
 // can then move and edit. Only flowcharts; other Mermaid diagram kinds are reported, not guessed.
 import { uid, type DBox, type DLink, type DPage, type Shape } from './model';
 import type { Clip } from './features';
+import { t } from '../i18n/i18n';
 
 export interface MNode { id: string; label: string; shape: Shape }
 /** hidden: Mermaid's unseen link (~~~): it places the boxes but is not drawn */
@@ -40,7 +41,7 @@ export function parseMermaid(src: string): MGraph {
   const head = /^(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.exec(lines[0] ?? '');
   if (!head) {
     const kind = /^(\w+)/.exec(lines[0] ?? '')?.[1];
-    throw new Error(kind ? `This is a Mermaid "${kind}" diagram. PDFBrick turns flowcharts (graph TD or flowchart LR) into drawings.` : 'Start with "graph TD" or "flowchart LR".');
+    throw new Error(kind ? t('This is a Mermaid "{kind}" diagram. PDFBrick turns flowcharts (graph TD or flowchart LR) into drawings.', { kind }) : t('Start with "graph TD" or "flowchart LR".'));
   }
   const dirRaw = head[2].toUpperCase();
   const g: MGraph = { dir: dirRaw === 'TB' ? 'TD' : dirRaw as MGraph['dir'], nodes: [], edges: [] };
@@ -80,20 +81,20 @@ export function parseMermaid(src: string): MGraph {
       }
     };
     let left = group();
-    if (!left) throw new Error(`This line could not be read: ${raw}`);
+    if (!left) throw new Error(t('This line could not be read: {line}', { line: raw }));
     for (;;) {
       EDGE.lastIndex = pos; const e = EDGE.exec(line);
       if (!e) break;
       pos = EDGE.lastIndex;
       const right = group();
-      if (!right) throw new Error(`A link has nothing at its end: ${raw}`);
+      if (!right) throw new Error(t('A link has nothing at its end: {line}', { line: raw }));
       const op = e[2], both = e[1] === '<';
       for (const a of left) for (const b of right) g.edges.push({ a: a.id, b: b.id, label: e[3] ? unquote(e[3]) : undefined, dash: op.startsWith('-.') ? 'dot' : '', arrow: />$|-[xo]$/.test(op) ? (both ? 'both' : 'to') : '', thick: op.startsWith('=='), ...(op.startsWith('~') ? { hidden: true } : {}) });
       left = right;
     }
-    if (pos < line.replace(/\s+$/, '').length) throw new Error(`This line could not be read: ${raw}`);
+    if (pos < line.replace(/\s+$/, '').length) throw new Error(t('This line could not be read: {line}', { line: raw }));
   }
-  if (!g.nodes.length) throw new Error('The flowchart has no boxes.');
+  if (!g.nodes.length) throw new Error(t('The flowchart has no boxes.'));
   return g;
 }
 

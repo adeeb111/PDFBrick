@@ -3,6 +3,7 @@
 // word in places that are not page text at all (bookmarks, comments, form answers, alternate text, properties), which
 // redacting the page does not touch.
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFRawStream } from 'pdf-lib';
+import { t } from '../i18n/i18n';
 
 /** Text reduced to what a reader sees as the word: no line breaks or spaces, no hyphen at a line end, no accents
  *  or marks a ligature leaves behind, joined letters (fi) written out, lower case. */
@@ -26,18 +27,18 @@ export async function foundElsewhere(bytes: Uint8Array, words: string): Promise<
   if (!want) return [];
   const has = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString) && skeleton(o.decodeText()).includes(want);
   const info = doc.context.lookup(doc.context.trailerInfo.Info);
-  if (info instanceof PDFDict && info.entries().some(([, v]) => has(v))) found.add('document properties');
+  if (info instanceof PDFDict && info.entries().some(([, v]) => has(v))) found.add(t('document properties'));
   const xmp = doc.catalog.lookup(PDFName.of('Metadata'));
-  if (xmp instanceof PDFRawStream && skeleton(new TextDecoder().decode(xmp.contents)).includes(want)) found.add('document properties');
+  if (xmp instanceof PDFRawStream && skeleton(new TextDecoder().decode(xmp.contents)).includes(want)) found.add(t('document properties'));
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     if (!(o instanceof PDFDict)) continue;
     const st = o.get(PDFName.of('Subtype'))?.toString(), type = o.get(PDFName.of('Type'))?.toString();
-    if (has(o.lookup(PDFName.of('Title'))) && (o.get(PDFName.of('Parent')) || o.get(PDFName.of('Dest')) || o.get(PDFName.of('A'))) && !st) found.add('bookmarks');
-    if (has(o.lookup(PDFName.of('Alt'))) || has(o.lookup(PDFName.of('ActualText')))) found.add('alternate text of pictures or parts');
-    if (st && st !== '/Widget' && (has(o.lookup(PDFName.of('Contents'))) || has(o.lookup(PDFName.of('RC'))))) found.add('comments');
-    if ((o.get(PDFName.of('FT')) || (o.get(PDFName.of('T')) && type !== '/Annot')) &&(has(o.lookup(PDFName.of('V'))) || has(o.lookup(PDFName.of('TU'))))) found.add('form answers');
+    if (has(o.lookup(PDFName.of('Title'))) && (o.get(PDFName.of('Parent')) || o.get(PDFName.of('Dest')) || o.get(PDFName.of('A'))) && !st) found.add(t('bookmarks'));
+    if (has(o.lookup(PDFName.of('Alt'))) || has(o.lookup(PDFName.of('ActualText')))) found.add(t('alternate text of pictures or parts'));
+    if (st && st !== '/Widget' && (has(o.lookup(PDFName.of('Contents'))) || has(o.lookup(PDFName.of('RC'))))) found.add(t('comments'));
+    if ((o.get(PDFName.of('FT')) || (o.get(PDFName.of('T')) && type !== '/Annot')) &&(has(o.lookup(PDFName.of('V'))) || has(o.lookup(PDFName.of('TU'))))) found.add(t('form answers'));
     const v = o.lookup(PDFName.of('V'));
-    if (v instanceof PDFArray && v.asArray().some(has)) found.add('form answers');
+    if (v instanceof PDFArray && v.asArray().some(has)) found.add(t('form answers'));
   }
   return [...found];
 }

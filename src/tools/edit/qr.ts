@@ -5,6 +5,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { Stamper } from '../_text';
+import { t } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), total = ctx.controller.current(id).pageCount;
@@ -17,13 +18,13 @@ export async function run(ctx: ToolContext) {
   ], 'Add QR code');
   if (!v) return;
   let qr: ReturnType<typeof qrFor>;
-  try { qr = qrFor(String(v.text)); } catch { ctx.toast(`That text is too long for a QR code (${new TextEncoder().encode(String(v.text)).length} bytes; about 2,300 fit). Use a shorter link.`, 'bad'); return; }
+  try { qr = qrFor(String(v.text)); } catch { ctx.toast(t('That text is too long for a QR code ({n} bytes; about 2,300 fit). Use a shorter link.', { n: new TextEncoder().encode(String(v.text)).length }), 'bad'); return; }
   const n = qr.getModuleCount(), pages = parsePages(String(v.pages), total);
   // the white square leaves the 4-module quiet zone readers need; modules under about 0.3 mm are too small for a
   // phone camera, so a long text makes the code bigger than asked (and says so)
   const least = Math.ceil((n + 2 * QUIET) * MIN_MODULE), S = Math.min(400, Math.max(Number(v.size), least)), m = S / (n + 2 * QUIET);
   await ctx.controller.apply(id, {
-    kind: 'qr', label: 'Added QR code',
+    kind: 'qr', label: t('Added QR code'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       const st = new Stamper(doc);
@@ -43,5 +44,5 @@ export async function run(ctx: ToolContext) {
       return doc.save();
     },
   });
-  ctx.toast(S > Number(v.size) ? `QR code added, ${S} pt wide: smaller, its dots would be too fine for phone cameras to read.` : 'QR code added.');
+  ctx.toast(S > Number(v.size) ? t('QR code added, {n} pt wide: smaller, its dots would be too fine for phone cameras to read.', { n: S }) : t('QR code added.'));
 }

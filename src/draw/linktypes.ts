@@ -4,20 +4,22 @@
 // from the straight path so it reads as riding on top of the links under it. Ported with Adeeb's permission; 'tun'
 // stands in for TopoDraw's flow line. A wireless link is not a type: it is DLink.radio, drawn as waves.
 import type { DLink, DPage } from './model';
+import { t } from '../i18n/i18n';
 
 export type LinkGroup = 'Packet' | 'Mobile' | 'TDM';
 export interface LinkType { id: string; name: string; color: string; dash: '' | 'dash' | 'dot'; width: number; group: LinkGroup; double?: boolean; curved?: boolean }
 
-const T = (id: string, name: string, color: string, dash: LinkType['dash'], width: number, group: LinkGroup, double = false, curved = false): LinkType =>
-  ({ id, name, color, dash, width, group, ...(double ? { double } : {}), ...(curved ? { curved } : {}) });
+// a name in words is read each time it is shown, in the chosen language; protocol names stay as they are
+const T = (id: string, name: string | (() => string), color: string, dash: LinkType['dash'], width: number, group: LinkGroup, double = false, curved = false): LinkType =>
+  ({ id, get name() { return typeof name === 'function' ? name() : name; }, color, dash, width, group, ...(double ? { double } : {}), ...(curved ? { curved } : {}) });
 
 export const LINK_TYPES: LinkType[] = [
-  T('phys', 'Physical', '#5F5E5A', '', 2, 'Packet'), T('lag', 'LAG', '#378ADD', '', 2, 'Packet', true), T('igp', 'IS-IS / OSPF', '#1D9E75', 'dot', 2, 'Packet'),
-  T('lsp', 'LSP', '#D4537E', 'dash', 2.5, 'Packet', false, true), T('svc', 'Service tunnel', '#534AB7', 'dash', 2, 'Packet'), T('tun', 'Tunnel over the path', '#534AB7', 'dash', 2, 'Packet', false, true),
+  T('phys', () => t('Physical'), '#5F5E5A', '', 2, 'Packet'), T('lag', 'LAG', '#378ADD', '', 2, 'Packet', true), T('igp', 'IS-IS / OSPF', '#1D9E75', 'dot', 2, 'Packet'),
+  T('lsp', 'LSP', '#D4537E', 'dash', 2.5, 'Packet', false, true), T('svc', () => t('Service tunnel'), '#534AB7', 'dash', 2, 'Packet'), T('tun', () => t('Tunnel over the path'), '#534AB7', 'dash', 2, 'Packet', false, true),
   T('s1c', 'S1-MME / N2', '#D4537E', 'dash', 2, 'Mobile'), T('mob', 'S1-U / N3', '#BA7517', '', 3, 'Mobile'), T('x2', 'X2 / Xn', '#378ADD', 'dot', 2.5, 'Mobile'),
-  T('s5', 'S5 / S8', '#BA7517', '', 2, 'Mobile'), T('sgi', 'SGi / N6', '#5F5E5A', '', 2.5, 'Mobile'), T('sat', 'Satellite', '#7F77DD', '', 2.5, 'Mobile', false, true),
-  T('e1', 'E1 / T1', '#BA7517', '', 3.5, 'TDM'), T('ds0', 'DS0 / timeslots', '#BA7517', 'dot', 2.5, 'TDM'), T('ser', 'Serial RS-232 / V.35', '#888780', '', 2, 'TDM'),
-  T('c37', 'C37.94 optical', '#D85A30', '', 2, 'TDM', true), T('pw', 'Pseudowire (Cpipe)', '#534AB7', 'dash', 2.5, 'TDM', false, true), T('clk', 'Clock / timing', '#1D9E75', 'dash', 2, 'TDM'),
+  T('s5', 'S5 / S8', '#BA7517', '', 2, 'Mobile'), T('sgi', 'SGi / N6', '#5F5E5A', '', 2.5, 'Mobile'), T('sat', () => t('Satellite'), '#7F77DD', '', 2.5, 'Mobile', false, true),
+  T('e1', 'E1 / T1', '#BA7517', '', 3.5, 'TDM'), T('ds0', () => t('DS0 / timeslots'), '#BA7517', 'dot', 2.5, 'TDM'), T('ser', () => t('Serial RS-232 / V.35'), '#888780', '', 2, 'TDM'),
+  T('c37', () => t('C37.94 optical'), '#D85A30', '', 2, 'TDM', true), T('pw', () => t('Pseudowire (Cpipe)'), '#534AB7', 'dash', 2.5, 'TDM', false, true), T('clk', () => t('Clock / timing'), '#1D9E75', 'dash', 2, 'TDM'),
 ];
 export const LINK_GROUPS: LinkGroup[] = ['Packet', 'Mobile', 'TDM'];
 const BY = new Map(LINK_TYPES.map(t => [t.id, t]));

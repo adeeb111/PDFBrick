@@ -8,6 +8,7 @@ import { layoutPages } from '../../text/layout';
 import { flowFrame, documentOp, flowSize } from '../../office/flow';
 import { replaceInPage } from '../../text/replace';
 import { emptyPage, type DPage } from '../../draw/model';
+import { t, tn } from '../../i18n/i18n';
 
 const SLOT = /\{\{\s*([^{}]+?)\s*\}\}/g;
 const MAX_ROWS = 2000;
@@ -90,19 +91,19 @@ export async function run(ctx: ToolContext) {
   let pages = drawings.allPages(id), slots = placeholders(pages);
   if (!slots.length) { pages = await fromPdfText(ctx, id); slots = placeholders(pages); }
   if (!slots.length) {
-    ctx.toast('No placeholders found. Type them like {{Name}} or {{Amount}} into the document, a text box, or the PDF itself; each must match a column name in your spreadsheet.', 'bad');
+    ctx.toast(t('No placeholders found. Type them like {{Name}} or {{Amount}} into the document, a text box, or the PDF itself; each must match a column name in your spreadsheet.'), 'bad');
     return;
   }
   const [file] = await ctx.pickFiles('.xlsx,.xlsm,.csv,.tsv', false);
   if (!file) return;
   const { head, rows } = await readRows(file);
-  if (!rows.length) { ctx.toast(`${file.name} has no rows under its column names.`, 'bad'); return; }
+  if (!rows.length) { ctx.toast(t('{name} has no rows under its column names.', { name: file.name }), 'bad'); return; }
   const lower = head.map(h => h.toLowerCase()), missing = slots.filter(s => !lower.includes(s.toLowerCase()));
   // checked before anything is made: rows with an empty cell a placeholder uses, and names used twice
   const check = checkRows(head, rows.slice(0, MAX_ROWS), slots);
-  const v = await ctx.form(`Document Factory (${Math.min(rows.length, MAX_ROWS)} rows)`, [
-    { k: 'note', text: `Fills ${slots.map(s => `{{${s}}}`).join(', ')} from ${file.name}.${missing.length ? ` No column for ${missing.join(', ')}: left as they are.` : ''}${rows.length > MAX_ROWS ? ` Only the first ${MAX_ROWS} rows are used.` : ''}` },
-    ...(check.blank.length ? [{ k: 'note' as const, text: `${check.blank.length} row${check.blank.length === 1 ? ' has' : 's have'} an empty cell a placeholder needs: ${check.blank.slice(0, 6).map(b => `row ${b.row + 2} (${b.cols.join(', ')})`).join('; ')}${check.blank.length > 6 ? ` and ${check.blank.length - 6} more` : ''}. Row numbers are as in the spreadsheet.` }] : []),
+  const v = await ctx.form(t('Document Factory ({n} rows)', { n: Math.min(rows.length, MAX_ROWS) }), [
+    { k: 'note', text: `${t('Fills {slots} from {name}.', { slots: slots.map(s => `{{${s}}}`).join(', '), name: file.name })}${missing.length ? ` ${t('No column for {names}: left as they are.', { names: missing.join(', ') })}` : ''}${rows.length > MAX_ROWS ? ` ${t('Only the first {n} rows are used.', { n: MAX_ROWS })}` : ''}` },
+    ...(check.blank.length ? [{ k: 'note' as const, text: tn(check.blank.length, '{n} row has an empty cell a placeholder needs: {rows}. Row numbers are as in the spreadsheet.', '{n} rows have an empty cell a placeholder needs: {rows}. Row numbers are as in the spreadsheet.', { rows: `${check.blank.slice(0, 6).map(b => t('row {n} ({cols})', { n: b.row + 2, cols: b.cols.join(', ') })).join('; ')}${check.blank.length > 6 ? t(' and {n} more', { n: check.blank.length - 6 }) : ''}` }) }] : []),
     ...(check.blank.length ? [{ k: 'select' as const, id: 'blanks', label: 'Rows with empty cells', value: 'make', options: [['make', 'Make them anyway'], ['skip', 'Leave them out']] as [string, string][] }] : []),
     { k: 'select', id: 'out', label: 'Make', value: 'each', options: [['each', 'One PDF per row (in a zip)'], ['one', 'One PDF with every row'], ['print', 'One PDF with every row, then print it (labels, cards, certificates)']] },
     { k: 'select', id: 'name', label: 'Name each file by', value: head.find(Boolean) ?? '', options: [['', 'Row number'], ...head.filter(Boolean).map(h => [h, h] as [string, string])] },
@@ -113,7 +114,7 @@ export async function run(ctx: ToolContext) {
   const paper = flow ? (() => { const [w, h] = flowSize(flow.flow); return { w, h }; })() : null;
   const files: { name: string; bytes: Uint8Array }[] = [];
   const nameCol = v.name ? head.indexOf(String(v.name)) : -1, used = new Map<string, number>();
-  ctx.toast(`Making ${Math.min(rows.length, MAX_ROWS)} files…`);
+  ctx.toast(t('Making {n} files…', { n: Math.min(rows.length, MAX_ROWS) }));
   for (const [i, row] of rows.slice(0, MAX_ROWS).entries()) {
     if (skip.has(i)) continue;
     const filled = fill(pages, head, row);
@@ -124,7 +125,7 @@ export async function run(ctx: ToolContext) {
     files.push({ name: `${name}.pdf`, bytes });
     if (i % 10 === 9) await new Promise(r => setTimeout(r, 0)); /* keep the window responsive */
   }
-  if (!files.length) { ctx.toast('Every row was left out, so nothing was made.', 'bad'); return; }
+  if (!files.length) { ctx.toast(t('Every row was left out, so nothing was made.'), 'bad'); return; }
   if (v.out === 'one' || v.out === 'print') {
     const doc = await PDFDocument.create();
     for (const f of files) { const src = await PDFDocument.load(f.bytes); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
@@ -132,16 +133,16 @@ export async function run(ctx: ToolContext) {
       // opened as a tab first, so closing Print Studio without printing does not lose what was made
       const all = await doc.save(), stem = ctx.controller.get(id).name.replace(/\.pdf$/i, '');
       await ctx.openAsNew(`${stem} (all rows).pdf`, all);
-      if (document.querySelector('.printdlg')) { ctx.toast(`Made one PDF with ${files.length} filled copies; it opened as a new tab. Print Studio is already open: close it, then print the new tab.`, 'bad'); return; }
+      if (document.querySelector('.printdlg')) { ctx.toast(t('Made one PDF with {n} filled copies; it opened as a new tab. Print Studio is already open: close it, then print the new tab.', { n: files.length }), 'bad'); return; }
       const { printBytes } = await import('../../app/print');
-      ctx.toast(`Made ${files.length} filled copies (also open as a new tab). Choose how to print them; for labels, pick Labels and cards, then One page a label.`);
+      ctx.toast(t('Made {n} filled copies (also open as a new tab). Choose how to print them; for labels, pick Labels and cards, then One page a label.', { n: files.length }));
       await printBytes(`${stem} (${files.length} rows)`, all);
       return;
     }
     await ctx.openAsNew(`${ctx.controller.get(id).name.replace(/\.pdf$/i, '')} (all rows).pdf`, await doc.save());
-    ctx.toast(`Made one PDF with ${files.length} filled copies. It opened as a new tab.`);
+    ctx.toast(t('Made one PDF with {n} filled copies. It opened as a new tab.', { n: files.length }));
   } else {
     await ctx.saveFiles(files, `${ctx.controller.get(id).name.replace(/\.pdf$/i, '')} (filled).zip`);
-    ctx.toast(`Made ${files.length} PDFs.`);
+    ctx.toast(tn(files.length, 'Made {n} PDF.', 'Made {n} PDFs.'));
   }
 }

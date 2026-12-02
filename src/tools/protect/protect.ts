@@ -1,6 +1,7 @@
 import { PdfPermissionFlag as P } from '@embedpdf/models';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
+import { t } from '../../i18n/i18n';
 
 /** Saves an encrypted copy (AES, by PDFium). The open file stays unlocked so you can keep working. */
 export async function run(ctx: ToolContext) {
@@ -15,14 +16,14 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: 'Write the password down. Nobody, including PDFBrick, can open the file without it.' },
   ], 'Save protected copy');
   if (!v) return;
-  if (v.user !== v.again) { ctx.toast('The two passwords are different. Nothing was saved.', 'bad'); return; }
-  if (String(v.user).length < 6) { ctx.toast('Use a password of at least 6 characters; a shorter one can be guessed in moments. Nothing was saved.', 'bad'); return; }
+  if (v.user !== v.again) { ctx.toast(t('The two passwords are different. Nothing was saved.'), 'bad'); return; }
+  if (String(v.user).length < 6) { ctx.toast(t('Use a password of at least 6 characters; a shorter one can be guessed in moments. Nothing was saved.'), 'bad'); return; }
   // the permissions password guards the same file: as short a one would let anyone lift the limits
-  if (String(v.owner) && String(v.owner).length < 6) { ctx.toast('Use a permissions password of at least 6 characters too, or leave it empty. Nothing was saved.', 'bad'); return; }
+  if (String(v.owner) && String(v.owner).length < 6) { ctx.toast(t('Use a permissions password of at least 6 characters too, or leave it empty. Nothing was saved.'), 'bad'); return; }
   // the standard uses only the first 127 bytes of a password (UTF-8): a longer one would open here but not in readers
   // that follow it. 127 bytes is about 42 letters in Chinese or Bengali.
   const bytes = (s: string) => new TextEncoder().encode(s).length;
-  if (bytes(String(v.user)) > 127 || bytes(String(v.owner)) > 127) { ctx.toast('That password is too long for PDF files: at most 127 Latin letters, or about 42 in Chinese or Bengali. Nothing was saved.', 'bad'); return; }
+  if (bytes(String(v.user)) > 127 || bytes(String(v.owner)) > 127) { ctx.toast(t('That password is too long for PDF files: at most 127 Latin letters, or about 42 in Chinese or Bengali. Nothing was saved.'), 'bad'); return; }
   let flags = P.ExtractForAccessibility;
   if (v.print) flags |= P.Print | P.PrintHighQuality;
   if (v.copy) flags |= P.CopyContents;
@@ -34,9 +35,9 @@ export async function run(ctx: ToolContext) {
   const owner = String(v.owner) || (limited ? random() : String(v.user));
   const out = await ctx.renderer.withDoc(ctx.controller.current(id).bytes, async (e, doc) => {
     const ok = await e.setDocumentEncryption(doc, String(v.user), owner, flags).toPromise();
-    if (!ok) throw new Error('Encryption failed.');
+    if (!ok) throw new Error(t('Encryption failed.'));
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
   });
   ctx.download(`${baseName(ctx.docName())}-protected.pdf`, out);
-  ctx.toast('Protected copy saved to your downloads. The file open here is unchanged.');
+  ctx.toast(t('Protected copy saved to your downloads. The file open here is unchanged.'));
 }

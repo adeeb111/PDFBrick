@@ -1,6 +1,7 @@
 // Certificates and CMS for PDF signatures, read with node-forge's ASN.1 parser and checked with the browser's own
 // cryptography (WebCrypto), so RSA and elliptic-curve signatures can both be checked. Everything runs offline.
 import forge from 'node-forge';
+import { t } from '../i18n/i18n';
 
 const { asn1 } = forge;
 type Asn1 = forge.asn1.Asn1;
@@ -121,8 +122,8 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
     signer = chain.find(c => c.serial === want && c.issuerDer === issDer) ?? signer;
   }
   const out: CmsCheck = { hash, signer, chain, digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false };
-  if (hashOid === '1.2.840.113549.2.5') { out.problem = 'It uses MD5, a broken hash anyone can forge, so it cannot be trusted'; out.weak = 'MD5'; return out; }
-  if (!hash) { out.problem = 'It uses a digest PDFBrick does not know'; return out; }
+  if (hashOid === '1.2.840.113549.2.5') { out.problem = t('It uses MD5, a broken hash anyone can forge, so it cannot be trusted'); out.weak = 'MD5'; return out; }
+  if (!hash) { out.problem = t('It uses a digest PDFBrick does not know'); return out; }
   const md = await digest(hash, signed);
   let toVerify: Uint8Array;
   if (attrs) {
@@ -139,13 +140,13 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
     toVerify = new Uint8Array(signed.reduce((n, p) => n + p.length, 0));
     let o = 0; for (const p of signed) { toVerify.set(p, o); o += p.length; }
   }
-  if (!signer) { out.problem = 'The signer’s certificate is not in the file'; return out; }
+  if (!signer) { out.problem = t('The signer’s certificate is not in the file'); return out; }
   out.signatureOk = await verifyWith(signer, SIG_HASH[sigAlg] ?? hash, sig, toVerify, sigAlg);
   if (!attrs && out.signatureOk === false) out.digestOk = false;
   out.selfSigned = signer.subjectDer === signer.issuerDer;
   // SHA-1 can be forged: a signature (or signer certificate) made with it is checked, but never shown as trusted
-  const weak = [hash === 'SHA-1' && 'the document hash', SIG_HASH[sigAlg] === 'SHA-1' && 'the signature', SIG_HASH[signer.sigAlg] === 'SHA-1' && 'the signer\u2019s certificate'].filter(Boolean);
-  if (weak.length) out.weak = `SHA-1 in ${weak.join(', ')}`;
+  const weak = [hash === 'SHA-1' && t('the document hash'), SIG_HASH[sigAlg] === 'SHA-1' && t('the signature'), SIG_HASH[signer.sigAlg] === 'SHA-1' && t('the signer\u2019s certificate')].filter(Boolean);
+  if (weak.length) out.weak = t('SHA-1 in {parts}', { parts: weak.join(', ') });
   const parent = chain.find(c => c !== signer && c.subjectDer === signer!.issuerDer);
   if (parent) out.issuedByIncluded = await verifyWith(parent, SIG_HASH[signer.sigAlg] ?? 'SHA-256', signer.sig, signer.tbs, signer.sigAlg);
   return out;
@@ -159,21 +160,21 @@ export function readIdentity(p12: Uint8Array, password: string): Identity {
   try { parsed = forge.pkcs12.pkcs12FromAsn1(asn1.fromDer(bin(p12)), false, password); }
   catch (e) {
     const m = String((e as Error).message);
-    if (/mac|password|decrypt|Invalid/i.test(m)) throw new Error('The password is wrong, or this is not a certificate file');
-    throw new Error(`The certificate file could not be read (${m})`);
+    if (/mac|password|decrypt|Invalid/i.test(m)) throw new Error(t('The password is wrong, or this is not a certificate file'));
+    throw new Error(t('The certificate file could not be read ({why})', { why: m }));
   }
   const keyBags = [...(parsed.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag] ?? []), ...(parsed.getBags({ bagType: forge.pki.oids.keyBag })[forge.pki.oids.keyBag] ?? [])];
   const certBags = parsed.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] ?? [];
   const key = keyBags.find(b => b.key)?.key as forge.pki.rsa.PrivateKey | undefined;
   if (!key) {
     // forge reads RSA keys only: an elliptic-curve key comes back without one
-    if (keyBags.length || certBags.some(b => !b.cert)) throw new Error('This certificate uses an elliptic-curve key. PDFBrick can sign with RSA certificates for now (it can check both kinds)');
-    throw new Error('There is no private key in this file, so it cannot sign');
+    if (keyBags.length || certBags.some(b => !b.cert)) throw new Error(t('This certificate uses an elliptic-curve key. PDFBrick can sign with RSA certificates for now (it can check both kinds)'));
+    throw new Error(t('There is no private key in this file, so it cannot sign'));
   }
   const certs = certBags.map(b => b.cert).filter((c): c is forge.pki.Certificate => !!c);
   const pub = forge.pki.setRsaPublicKey(key.n, key.e);
   const cert = certs.find(c => (c.publicKey as forge.pki.rsa.PublicKey).n?.equals(pub.n)) ?? certs[0];
-  if (!cert) throw new Error('There is no certificate in this file');
+  if (!cert) throw new Error(t('There is no certificate in this file'));
   return { key, cert, chain: certs.filter(c => c !== cert), info: readCert(bytes(asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes())) };
 }
 
