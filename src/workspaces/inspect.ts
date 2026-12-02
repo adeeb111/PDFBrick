@@ -85,10 +85,13 @@ function compare(body: HTMLElement) {
   const docs = controller.list();
   const opt = (sel?: string) => docs.map(d => `<option value="${d.id}" ${d.id === sel ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
   const other = docs.find(d => d.id !== state.activeDoc)?.id;
+  /* the file opened first is taken as the original and the later one as changed (round 2, WEBTOOLS-5) */
+  const at = (id?: string | null) => docs.findIndex(d => d.id === id);
+  const [first, second] = at(other) >= 0 && at(other) < at(state.activeDoc) ? [other, state.activeDoc ?? undefined] : [state.activeDoc ?? undefined, other];
   body.innerHTML = `<div class="cmpbar">
       ${compareSrc.a && compareSrc.b ? `${t('{a} compared with {b}', { a: `<span class="pill">${esc(compareSrc.a.name)}</span>`, b: `<span class="pill">${esc(compareSrc.b.name)}</span>` })} <button class="secondary press" data-reset>${esc(t('Choose other files'))}</button>`
       : docs.length < 2 ? `<p class="hint">${esc(t('Open two PDFs (or use Time Machine to compare with an earlier version of this one).'))}</p>`
-      : `<label>${esc(t('Original'))} <select data-a>${opt(state.activeDoc ?? undefined)}</select></label><label>${esc(t('Changed'))} <select data-b>${opt(other)}</select></label><button class="primary press" data-go>${esc(t('Compare'))}</button>`}
+      : `<label>${esc(t('Original'))} <select data-a>${opt(first)}</select></label><label>${esc(t('Changed'))} <select data-b>${opt(second)}</select></label><button class="primary press" data-go>${esc(t('Compare'))}</button>`}
     </div><div class="cmpout"></div>`;
   body.querySelector('[data-reset]')?.addEventListener('click', () => { compareSrc = { a: null, b: null }; compare(body); });
   body.querySelector('[data-go]')?.addEventListener('click', () => {

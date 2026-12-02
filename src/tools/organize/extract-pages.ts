@@ -11,7 +11,7 @@ export async function run(ctx: ToolContext) {
   ], 'Extract', 'The pages are copied into a new file; this one is not changed.');
   if (!v) return;
   const { parsePages } = await import('../../app/form');
-  const pages = parsePages(String(v.pages), total);
+  const pages = parsePages(String(v.pages), total, true);
   const bytes = await extract(ctx.controller.current(docId).bytes, pages);
   const name = `${baseName(ctx.controller.get(docId).name)}-pages.pdf`;
   await ctx.openAsNew(name, bytes);
