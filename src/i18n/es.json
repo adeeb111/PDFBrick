@@ -105,7 +105,7 @@
   "A PDF": "Un PDF",
   "A PDF needs at least one page; keep one or close the file instead.": "Un PDF necesita al menos una página; deja una o cierra el archivo.",
   "A PDF opens in the reading view: contents, links, highlight and note, read aloud, and it remembers your page. Edit and Tools are one click away when you need them.": "Un PDF se abre en la vista de lectura: índice, enlaces, resaltado y notas, lectura en voz alta, y recuerda tu página. Editar y Herramientas están a un clic cuando los necesites.",
-  "A Write document": "Un documento de Write",
+  "A Write document": "Un documento de Escritura",
   "A [field name] is not closed.": "Un [nombre de campo] no está cerrado.",
   "A big offer, a product photo and the dates": "Una gran oferta, una foto del producto y las fechas",
   "A big photo, the name, when and where": "Una foto grande, el nombre, cuándo y dónde",
@@ -151,7 +151,7 @@
   "A photo and tear-off strips with your number": "Una foto y tiras recortables con tu número",
   "A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.": "Una imagen de un diagrama puede convertirse en cuadros, líneas y texto editables: Construir desde imagen. Arrastra una esquina para cambiar el tamaño; mantiene su forma salvo que mantengas pulsado Shift.",
   "A picture of this page in the look. Your drawing is not changed: edit it, then make the picture again.": "Una imagen de esta página con ese aspecto. Tu dibujo no cambia: edítalo y vuelve a crear la imagen.",
-  "A project holds your documents, workbooks and story in one file, or inside one PDF that still reads anywhere. Inspect ▸ Sources shows how it stands: saved or not, and which live items wait for an update.": "Un proyecto reúne tus documentos, libros e historia en un archivo, o dentro de un PDF que se sigue pudiendo leer en cualquier sitio. Inspect ▸ Orígenes muestra cómo está: guardado o no, y qué elementos vivos esperan una actualización.",
+  "A project holds your documents, workbooks and story in one file, or inside one PDF that still reads anywhere. Inspect ▸ Sources shows how it stands: saved or not, and which live items wait for an update.": "Un proyecto reúne tus documentos, libros e historia en un archivo, o dentro de un PDF que se sigue pudiendo leer en cualquier sitio. Inspección ▸ Orígenes muestra cómo está: guardado o no, y qué elementos vivos esperan una actualización.",
   "A radio hop: drawn as waves with broadcast arcs at each end. Double-click it to give it words (LTE-Uu, Wi-Fi, microwave).": "Un salto de radio: se dibuja como ondas con arcos de emisión en cada extremo. Haz doble clic para ponerle texto (LTE-Uu, Wi-Fi, microondas).",
   "A reading library": "Una biblioteca de lectura",
   "A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check.": "Un recibo escaneado, un extracto o una tabla impresa se convierte en una hoja de cálculo. Los valores dudosos se marcan para revisarlos.",
@@ -411,7 +411,7 @@
   "Back to the reading view: just the pages. Edits are put into the PDF first.": "Volver a la vista de lectura: solo las páginas. Antes, los cambios se aplican al PDF.",
   "Back to {place} ({key})": "Volver a {place} ({key})",
   "Banded rows": "Filas con bandas",
-  "Bank exports (.ofx, .qfx, .qif) and ISO 20022 CAMT.053 statements open in Sheets with money in, out and the total.": "Las exportaciones bancarias (.ofx, .qfx, .qif) y los extractos ISO 20022 CAMT.053 se abren en Sheets con ingresos, gastos y el total.",
+  "Bank exports (.ofx, .qfx, .qif) and ISO 20022 CAMT.053 statements open in Sheets with money in, out and the total.": "Las exportaciones bancarias (.ofx, .qfx, .qif) y los extractos ISO 20022 CAMT.053 se abren en Hojas con ingresos, gastos y el total.",
   "Bank statement (CAMT.053)": "Extracto bancario (CAMT.053)",
   "Bank statement (OFX)": "Extracto bancario (OFX)",
   "Bank statement (QIF)": "Extracto bancario (QIF)",
@@ -478,7 +478,7 @@
   "Boxes": "Cuadros",
   "Boxes, routers and links that stay connected when you move them. Any page can be saved as a picture in a hand-drawn look.": "Cuadros, routers y enlaces que siguen conectados al moverlos. Cualquier página se puede guardar como imagen con aspecto dibujado a mano.",
   "Break": "Salto",
-  "Brick": "Brick",
+  "Brick": "Bloque",
   "Bricks": "Bloques",
   "Bricks cleared.": "Bloques borrados.",
   "Brightness": "Brillo",
@@ -513,7 +513,7 @@
   "Calculation: {why}": "Cálculo: {why}",
   "Calendar (iCalendar)": "Calendario (iCalendar)",
   "Calendar for this month. Click any line to change it.": "Calendario de este mes. Haz clic en cualquier línea para cambiarla.",
-  "Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB and MOBI books and mail (.eml, .mbox) open as documents, OPML outlines as nested lists. GEDCOM family trees open in Sheets with the tree drawn.": "Los calendarios (.ics) y contactos (.vcf) se abren en Sheets; los libros EPUB y MOBI y el correo (.eml, .mbox) se abren como documentos, y los esquemas OPML como listas anidadas. Los árboles genealógicos GEDCOM se abren en Sheets con el árbol dibujado.",
+  "Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB and MOBI books and mail (.eml, .mbox) open as documents, OPML outlines as nested lists. GEDCOM family trees open in Sheets with the tree drawn.": "Los calendarios (.ics) y contactos (.vcf) se abren en Hojas; los libros EPUB y MOBI y el correo (.eml, .mbox) se abren como documentos, y los esquemas OPML como listas anidadas. Los árboles genealógicos GEDCOM se abren en Hojas con el árbol dibujado.",
   "Calibration ruler": "Regla de calibración",
   "Call flow": "Flujo de llamada",
   "Call flow drawn, all selected. Move it, edit any label, or save it as a brick.": "Flujo de llamada dibujado y todo seleccionado. Muévelo, edita cualquier etiqueta o guárdalo como bloque.",
@@ -588,7 +588,7 @@
   "Character spacing (pt)": "Espaciado entre caracteres (pt)",
   "Characters (without spaces)": "Caracteres (sin espacios)",
   "Chart": "Gráfico",
-  "Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.": "Gráfico añadido. Para mantenerlo al día con la hoja de cálculo, pon el libro en un proyecto y añade el gráfico como bloque vivo desde Sheets.",
+  "Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.": "Gráfico añadido. Para mantenerlo al día con la hoja de cálculo, pon el libro en un proyecto y añade el gráfico como bloque vivo desde Hojas.",
   "Chart from Excel": "Gráfico desde Excel",
   "Chart from Excel: pick a spreadsheet, the cells and the kind of chart": "Gráfico desde Excel: elige una hoja de cálculo, las celdas y el tipo de gráfico",
   "Chart from {name}": "Gráfico desde {name}",
@@ -690,7 +690,7 @@
   "Close (Ctrl+`)": "Cerrar (Ctrl+`)",
   "Close (Esc)": "Cerrar (Esc)",
   "Close ({key})": "Cerrar ({key})",
-  "Close Story": "Cerrar Story",
+  "Close Story": "Cerrar Historia",
   "Close Terminal": "Cerrar la Terminal",
   "Close a menu, dialog or search": "Cerrar un menú, diálogo o búsqueda",
   "Close project": "Cerrar proyecto",
@@ -708,7 +708,7 @@
   "Code": "Código",
   "Code and command output": "Código y salida de comandos",
   "Code block added. Paste code into it; colours appear when you click away. Format tidies it.": "Bloque de código añadido. Pega código en él; los colores aparecen al hacer clic fuera. Formato lo ordena.",
-  "Code blocks with colours and Format in Write, and Mermaid flowcharts in Draw. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets. GraphML and GEXF graphs open in Draw, laid out as boxes and links.": "Bloques de código con colores y Formato en Write, y diagramas de flujo Mermaid en Draw. Los cuadernos Jupyter (.ipynb) se abren como documentos y los archivos Parquet en Sheets. Los grafos GraphML y GEXF se abren en Draw, organizados como cuadros y enlaces.",
+  "Code blocks with colours and Format in Write, and Mermaid flowcharts in Draw. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets. GraphML and GEXF graphs open in Draw, laid out as boxes and links.": "Bloques de código con colores y Formato en Escritura, y diagramas de flujo Mermaid en Dibujo. Los cuadernos Jupyter (.ipynb) se abren como documentos y los archivos Parquet en Hojas. Los grafos GraphML y GEXF se abren en Dibujo, organizados como cuadros y enlaces.",
   "Code file": "Archivo de código",
   "Code tidied. Ctrl+Z undoes it.": "Código ordenado. Ctrl+Z lo deshace.",
   "Code, Markdown and notebooks": "Código, Markdown y cuadernos",
@@ -868,7 +868,7 @@
   "Dashboard": "Panel",
   "Dashboard from your data": "Panel a partir de tus datos",
   "Dashboard made from {name}.": "Panel creado a partir de {name}.",
-  "Dashboard made. It is open behind Sheets.": "Panel creado. Está abierto detrás de Sheets.",
+  "Dashboard made. It is open behind Sheets.": "Panel creado. Está abierto detrás de Hojas.",
   "Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.": "Plantilla de panel: cambia los números y los gráficos se actualizan. Guardar como › PDF crea el informe.",
   "Dashed": "Discontinua",
   "Data": "Datos",
@@ -944,7 +944,7 @@
   "Document info says \"{info}\", the XMP metadata says \"{xmp}\". The file was probably changed by another program after it was made.": "La información del documento dice \"{info}\" y los metadatos XMP dicen \"{xmp}\". Probablemente otro programa cambió el archivo después de crearse.",
   "Document only (form fields still print)": "Solo el documento (los campos de formulario se siguen imprimiendo)",
   "Document properties (title, author, programs, dates)": "Propiedades del documento (título, autor, programas, fechas)",
-  "Documents and workbooks stand alone. Keep a workbook in a project (in Sheets, Save as ▸ Keep in project) and the charts and numbers you insert from it become live: they follow the workbook, and this card shows how they stand.": "Los documentos y libros son independientes. Guarda un libro en un proyecto (en Sheets, Guardar como ▸ Guardar en el proyecto) y los gráficos y números que insertes desde él pasan a ser vivos: siguen al libro, y esta tarjeta muestra cómo están.",
+  "Documents and workbooks stand alone. Keep a workbook in a project (in Sheets, Save as ▸ Keep in project) and the charts and numbers you insert from it become live: they follow the workbook, and this card shows how they stand.": "Los documentos y libros son independientes. Guarda un libro en un proyecto (en Hojas, Guardar como ▸ Guardar en el proyecto) y los gráficos y números que insertes desde él pasan a ser vivos: siguen al libro, y esta tarjeta muestra cómo están.",
   "Does not match the expected form.": "No coincide con la forma esperada.",
   "Does not match. This file is different from the one that fingerprint belongs to.": "No coincide. Este archivo es distinto del archivo al que pertenece esa huella digital.",
   "Does something when opened": "Hace algo al abrirse",
@@ -989,12 +989,12 @@
   "Drag to change the width": "Arrastra para cambiar el ancho",
   "Drag to move. Click to select the box.": "Arrastra para mover. Haz clic para seleccionar el cuadro.",
   "Drag to turn the model, scroll or use the buttons to zoom. The picture is taken from this view.": "Arrastra para girar el modelo; desplázate o usa los botones para hacer zoom. La imagen se toma desde esta vista.",
-  "Draw": "Draw",
+  "Draw": "Dibujo",
   "Draw a diagram": "Dibujar un diagrama",
   "Draw a text box": "Dibujar un cuadro de texto",
   "Draw on a PDF": "Dibujar en un PDF",
-  "Draw tools": "Herramientas de Draw",
-  "Draw, Inspect and packet captures": "Draw, Inspect y capturas de paquetes",
+  "Draw tools": "Herramientas de Dibujo",
+  "Draw, Inspect and packet captures": "Dibujo, Inspección y capturas de paquetes",
   "Drawing": "Dibujo",
   "Drawing canvas": "Lienzo de dibujo",
   "Drawing is in the PDF": "El dibujo está en el PDF",
@@ -1017,7 +1017,7 @@
   "Due dates, paid or overdue, and what you are owed": "Vencimientos, pagado o vencido, y lo que te deben",
   "E-mail addresses": "Direcciones de correo electrónico",
   "EPUB ebook": "Libro electrónico EPUB",
-  "Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.": "Cada cuadro tiene configurado Va a la página (en Draw, selecciona un cuadro). Presenta o guarda el PDF y haz clic en ellos.",
+  "Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.": "Cada cuadro tiene configurado Va a la página (en Dibujo, selecciona un cuadro). Presenta o guarda el PDF y haz clic en ellos.",
   "Each line a row": "Cada línea, una fila",
   "Each page fills a sheet": "Cada página ocupa una hoja",
   "Each part shows only its own piece, but the whole page stays inside it (as with cropping). To remove what is outside a piece for good, use Redact.": "Cada parte muestra solo su trozo, pero la página entera sigue dentro (como al recortar). Para quitar de forma definitiva lo que queda fuera de un trozo, usa Censurar.",
@@ -1140,7 +1140,7 @@
   "Field value": "Valor del campo",
   "Field {n}": "Campo {n}",
   "Fields": "Campos",
-  "Fields to Sheets": "Campos a Sheets",
+  "Fields to Sheets": "Campos a Hojas",
   "File": "Archivo",
   "File ID": "ID del archivo",
   "File fingerprint": "Huella digital del archivo",
@@ -1254,6 +1254,7 @@
   "Folder search works in the desktop app: it reads the folders you choose on your PC.": "La búsqueda en carpetas funciona en la aplicación de escritorio: lee las carpetas que elijas en tu PC.",
   "Folders to search": "Carpetas donde buscar",
   "Follow Windows": "Igual que Windows",
+  "Follow this device": "Igual que este dispositivo",
   "Font": "Fuente",
   "Font colour": "Color de fuente",
   "Font size": "Tamaño de fuente",
@@ -1409,8 +1410,8 @@
   "Highlight yellow": "Resaltado amarillo",
   "Highlight, comment, draw and add text boxes on the pages.": "Resalta, comenta, dibuja y añade cuadros de texto en las páginas.",
   "Highlight, comment, text boxes, signatures, forms and redaction.": "Resaltado, comentarios, cuadros de texto, firmas, formularios y censura.",
-  "Highlighted. Draw moves or removes it; Save keeps it in the file.": "Resaltado. Draw lo mueve o lo quita; Guardar lo conserva en el archivo.",
-  "Highlighter (H), pen (D), notes (N), stamps (S) and text (T) are in Draw. Keep editable or flatten when you are done.": "El resaltador (H), el lápiz (D), las notas (N), los sellos (S) y el texto (T) están en Draw. Mantenlos editables o aplánalos cuando termines.",
+  "Highlighted. Draw moves or removes it; Save keeps it in the file.": "Resaltado. Dibujo lo mueve o lo quita; Guardar lo conserva en el archivo.",
+  "Highlighter (H), pen (D), notes (N), stamps (S) and text (T) are in Draw. Keep editable or flatten when you are done.": "El resaltador (H), el lápiz (D), las notas (N), los sellos (S) y el texto (T) están en Dibujo. Mantenlos editables o aplánalos cuando termines.",
   "Hindi": "Hindi",
   "History is a name Excel keeps for itself. Choose another.": "History es un nombre que Excel reserva para sí. Elige otro.",
   "Hold the pen still at the end of a stroke to turn a rough shape into a clean one.": "Mantén el lápiz quieto al final de un trazo para convertir una forma imprecisa en una limpia.",
@@ -1454,8 +1455,8 @@
   "Impact, timeline, five whys, root cause and actions with owners": "Impacto, cronología, cinco porqués, causa raíz y acciones con responsables",
   "Imports": "Importaciones",
   "In Safari's menu, choose <b>File</b> ▸ <b>Add to Dock</b>.": "En el menú de Safari, elige <b>Archivo</b> ▸ <b>Añadir al Dock</b>.",
-  "In Sheets, Live puts a value or chart on a page. When the sheet changes, PDFBrick asks before updating it. Inspect ▸ Sources shows where everything came from.": "En Sheets, En vivo pone un valor o un gráfico en una página. Cuando la hoja cambia, PDFBrick pregunta antes de actualizarlo. Inspect ▸ Orígenes muestra de dónde viene todo.",
-  "In Sheets, Used in lists every page that shows the workbook; Inspect ▸ Sources follows them back.": "En Sheets, Usado en lista cada página que muestra el libro; Inspect ▸ Orígenes los sigue hasta su origen.",
+  "In Sheets, Live puts a value or chart on a page. When the sheet changes, PDFBrick asks before updating it. Inspect ▸ Sources shows where everything came from.": "En Hojas, En vivo pone un valor o un gráfico en una página. Cuando la hoja cambia, PDFBrick pregunta antes de actualizarlo. Inspección ▸ Orígenes muestra de dónde viene todo.",
+  "In Sheets, Used in lists every page that shows the workbook; Inspect ▸ Sources follows them back.": "En Hojas, Usado en lista cada página que muestra el libro; Inspección ▸ Orígenes los sigue hasta su origen.",
   "In a few words, what went wrong?": "En pocas palabras, ¿qué salió mal?",
   "In it": "Dentro",
   "In nano: save, close, find": "En nano: guardar, cerrar, buscar",
@@ -1492,9 +1493,9 @@
   "Insert row above": "Insertar fila encima",
   "Insert row below": "Insertar fila debajo",
   "Insert table": "Insertar tabla",
-  "Inspect": "Inspect",
-  "Inspect ▸ Compare files shows the difference between two to six files of any kind: PDFs, configs, sheets, drawings.": "Inspect ▸ Comparar archivos muestra la diferencia entre dos y seis archivos de cualquier tipo: PDF, configuraciones, hojas, dibujos.",
-  "Inspect ▸ Packets (header lines only, never payloads)": "Inspect ▸ Paquetes (solo líneas de cabecera, nunca la carga útil)",
+  "Inspect": "Inspección",
+  "Inspect ▸ Compare files shows the difference between two to six files of any kind: PDFs, configs, sheets, drawings.": "Inspección ▸ Comparar archivos muestra la diferencia entre dos y seis archivos de cualquier tipo: PDF, configuraciones, hojas, dibujos.",
+  "Inspect ▸ Packets (header lines only, never payloads)": "Inspección ▸ Paquetes (solo líneas de cabecera, nunca la carga útil)",
   "Install PDFBrick on my PC": "Instalar PDFBrick en mi PC",
   "Installed fonts appear here in the desktop app.": "Las fuentes instaladas aparecen aquí en la aplicación de escritorio.",
   "Intact": "Intacta",
@@ -1673,8 +1674,8 @@
   "Listen": "Escuchar",
   "Live": "En vivo",
   "Live items": "Bloques vivos",
-  "Live value {cell} saved as a brick. Add it in Draw from Bricks.": "Valor vivo {cell} guardado como bloque. Añádelo en Draw desde Bloques.",
-  "Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes": "En vivo: la celda elegida, guardada como bloque para Draw; se actualiza cuando cambia el libro",
+  "Live value {cell} saved as a brick. Add it in Draw from Bricks.": "Valor vivo {cell} guardado como bloque. Añádelo en Dibujo desde Bloques.",
+  "Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes": "En vivo: la celda elegida, guardada como bloque para Dibujo; se actualiza cuando cambia el libro",
   "Load Wireshark colouring rules…": "Cargar reglas de color de Wireshark…",
   "Load balancer": "Balanceador de carga",
   "Loan schedule": "Cuadro de amortización",
@@ -1684,7 +1685,7 @@
   "Lock the answers (flatten the fields)": "Bloquear las respuestas (aplanar los campos)",
   "Lock with a password": "Bloquear con contraseña",
   "Locked": "Bloqueado",
-  "Logo added to the top corner of page 1. Drag it in Draw to move or resize it.": "Logotipo añadido en la esquina superior de la página 1. Arrástralo en Draw para moverlo o cambiar su tamaño.",
+  "Logo added to the top corner of page 1. Drag it in Draw to move or resize it.": "Logotipo añadido en la esquina superior de la página 1. Arrástralo en Dibujo para moverlo o cambiar su tamaño.",
   "Long edge": "Borde largo",
   "Long jobs are checked on request: press Check again.": "Los trabajos largos se comprueban a petición: pulsa Comprobar de nuevo.",
   "Look": "Aspecto",
@@ -1712,7 +1713,7 @@
   "Made a {n}-page PDF. It opened as a new tab.": "Se creó un PDF de {n} páginas. Se abrió en una pestaña nueva.",
   "Made a {n}-up file. It opened as a new tab.": "Se creó un archivo de {n} por hoja. Se abrió en una pestaña nueva.",
   "Made by PDFBrick on {when}": "Creado por PDFBrick el {when}",
-  "Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.": "Creado a partir de tu archivo: mueve, cambia el tamaño o el título de lo que quieras en Draw; Presentar lo muestra a pantalla completa.",
+  "Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.": "Creado a partir de tu archivo: mueve, cambia el tamaño o el título de lo que quieras en Dibujo; Presentar lo muestra a pantalla completa.",
   "Made one PDF with {n} filled copies. It opened as a new tab.": "Se creó un PDF con {n} copias rellenadas. Se abrió en una pestaña nueva.",
   "Made one PDF with {n} filled copies; it opened as a new tab. Print Studio is already open: close it, then print the new tab.": "Se creó un PDF con {n} copias rellenadas; se abrió en una pestaña nueva. El Estudio de impresión ya está abierto: ciérralo y luego imprime la pestaña nueva.",
   "Made one long page, with the pages at {pct}% of their size to fit the 508 cm a PDF page can be. It opened as a new tab.": "Se creó una sola página larga, con las páginas al {pct}% de su tamaño para caber en los 508 cm que puede medir una página PDF. Se abrió en una pestaña nueva.",
@@ -1816,6 +1817,7 @@
   "Marks for the printout": "Marcas para la copia impresa",
   "Match Windows": "Igual que Windows",
   "Match case": "Coincidir mayúsculas y minúsculas",
+  "Match this device": "Igual que este dispositivo",
   "Matches the {kind} fingerprint. This is the same file.": "Coincide con la huella {kind}. Es el mismo archivo.",
   "Matching “{words}”": "Coincidencias con “{words}”",
   "Measuring the sheets…": "Midiendo las hojas…",
@@ -1927,7 +1929,7 @@
   "New lines": "Líneas nuevas",
   "New or open": "Nuevo o abrir",
   "New or open ({key} opens)": "Nuevo o abrir ({key} abre)",
-  "New presentation. Add slides with Blank page in Draw; Present shows it full screen.": "Nueva presentación. Añade diapositivas con Página en blanco en Draw; Presentar la muestra a pantalla completa.",
+  "New presentation. Add slides with Blank page in Draw; Present shows it full screen.": "Nueva presentación. Añade diapositivas con Página en blanco en Dibujo; Presentar la muestra a pantalla completa.",
   "New presentation. ⋯ ▸ New slide adds the next one.": "Nueva presentación. ⋯ ▸ Nueva diapositiva añade la siguiente.",
   "New sheet": "Nueva hoja",
   "New slide": "Nueva diapositiva",
@@ -2008,7 +2010,7 @@
   "No project open": "Ningún proyecto abierto",
   "No redactions waiting": "No hay censuras pendientes",
   "No repeated pages found.": "No se encontraron páginas repetidas.",
-  "No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.": "Aún no hay dibujos guardados. En Draw, dibújalo (o pega una imagen), selecciónalo y luego Bloques › Guardar la selección como bloque. Así estará aquí para todos los archivos.",
+  "No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.": "Aún no hay dibujos guardados. En Dibujo, dibújalo (o pega una imagen), selecciónalo y luego Bloques › Guardar la selección como bloque. Así estará aquí para todos los archivos.",
   "No screenshots yet.": "Aún no hay capturas de pantalla.",
   "No scripts, but other actions are listed below.": "No hay scripts, pero abajo se enumeran otras acciones.",
   "No shading": "Sin sombreado",
@@ -2095,7 +2097,7 @@
   "Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.": "No son enlaces web: un clic abre un archivo o accede a otro equipo, que puede enviarle tu inicio de sesión de Windows.",
   "Not worked out: this form has more than {n} formulas.": "Sin calcular: este formulario tiene más de {n} fórmulas.",
   "Note": "Nota",
-  "Note added. Draw moves or removes it.": "Nota añadida. Draw la mueve o la quita.",
+  "Note added. Draw moves or removes it.": "Nota añadida. Dibujo la mueve o la quita.",
   "Notebook": "Cuaderno",
   "Notes": "Notas",
   "Notes shown": "Notas visibles",
@@ -2197,7 +2199,7 @@
   "One at the start": "Una al principio",
   "One file per chapter: the PDF is cut where its bookmarks start.": "Un archivo por capítulo: el PDF se corta donde empiezan sus marcadores.",
   "One folded stack": "Una pila plegada",
-  "One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead": "Uno de tus dibujos guardados (Draw › Bloques): un diagrama, un bloque de firma, un membrete",
+  "One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead": "Uno de tus dibujos guardados (Dibujo › Bloques): un diagrama, un bloque de firma, un membrete",
   "One page a label": "Una etiqueta por página",
   "One sheet per table": "Una hoja por tabla",
   "One-sided": "A una cara",
@@ -2246,12 +2248,12 @@
   "Open files": "Archivos abiertos",
   "Open files stay open": "Los archivos abiertos siguen abiertos",
   "Open folder search": "Abrir búsqueda en carpetas",
-  "Open in Draw": "Abrir en Draw",
+  "Open in Draw": "Abrir en Dibujo",
   "Open it once online after an update. If the phone runs low on space it may clear the app's copy; opening it online brings it back.": "Ábrela una vez con conexión después de una actualización. Si el teléfono se queda sin espacio, puede borrar la copia de la aplicación; abrirla con conexión la recupera.",
   "Open now": "Abrir ahora",
   "Open or make something first.": "Abre o crea algo primero.",
   "Open or make something first; a project holds your open files, workbooks and story.": "Abre o crea algo primero; un proyecto reúne tus archivos abiertos, libros e historia.",
-  "Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets, with 4G and 5G core signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI). Browser network logs (.har) open in Sheets with the timings of every request, and as a waterfall drawing.": "Abre capturas de paquetes (.pcap, .pcapng) y lee sus cabeceras como líneas o cuadros, en Inspect ▸ Paquetes, con la señalización del núcleo 4G y 5G (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI). Los registros de red del navegador (.har) se abren en Sheets con los tiempos de cada petición, y como un dibujo en cascada.",
+  "Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets, with 4G and 5G core signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI). Browser network logs (.har) open in Sheets with the timings of every request, and as a waterfall drawing.": "Abre capturas de paquetes (.pcap, .pcapng) y lee sus cabeceras como líneas o cuadros, en Inspección ▸ Paquetes, con la señalización del núcleo 4G y 5G (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI). Los registros de red del navegador (.har) se abren en Hojas con los tiempos de cada petición, y como un dibujo en cascada.",
   "Open results here instead of downloading": "Abrir los resultados aquí en lugar de descargarlos",
   "Open source": "Código abierto",
   "Open the PDF to sign first.": "Abre primero el PDF que quieres firmar.",
@@ -2280,7 +2282,7 @@
   "Opened: {when}": "Abierto: {when}",
   "Opening a PDF": "Abrir un PDF",
   "Opening and saving": "Abrir y guardar",
-  "Opening and saving files, the tools, Write, Sheets, Slides, Draw and Scan": "Abrir y guardar archivos, las herramientas, Write, Sheets, Slides, Draw y Scan",
+  "Opening and saving files, the tools, Write, Sheets, Slides, Draw and Scan": "Abrir y guardar archivos, las herramientas, Escritura, Hojas, Diapositivas, Dibujo y Scan",
   "Opening balance": "Saldo inicial",
   "Opening balance plus the booked entries is {sum}, {by} less than the closing balance: entries may be missing from the file.": "El saldo inicial más los movimientos registrados da {sum}, {by} menos que el saldo final: puede que falten movimientos en el archivo.",
   "Opening balance plus the booked entries is {sum}, {by} more than the closing balance: entries may be missing from the file.": "El saldo inicial más los movimientos registrados da {sum}, {by} más que el saldo final: puede que falten movimientos en el archivo.",
@@ -2376,7 +2378,7 @@
   "PDFs, Word, Excel and PowerPoint, and files from other programs: bank statements, mail, CAD drawings, notebooks. Each opens as something you can edit.": "PDF, Word, Excel y PowerPoint, y archivos de otros programas: extractos bancarios, correo, dibujos CAD, cuadernos. Cada uno se abre como algo que puedes editar.",
   "PDFs, documents and scans": "PDF, documentos y escaneos",
   "PE, P, P, PE with CE ends": "PE, P, P, PE con extremos CE",
-  "PFCP and the HTTP/2 service-based interface in Inspect ▸ Packets.": "PFCP y la interfaz basada en servicios HTTP/2 en Inspect ▸ Paquetes.",
+  "PFCP and the HTTP/2 service-based interface in Inspect ▸ Packets.": "PFCP y la interfaz basada en servicios HTTP/2 en Inspección ▸ Paquetes.",
   "PNG (sharp text)": "PNG (texto nítido)",
   "PNG or SVG, or in a hand-drawn look": "PNG o SVG, o con aspecto dibujado a mano",
   "PNG picture": "Imagen PNG",
@@ -2584,7 +2586,7 @@
   "Phone numbers": "Números de teléfono",
   "Phones save one when location is on for the camera.": "Los teléfonos guardan uno cuando la ubicación está activada para la cámara.",
   "Photo book": "Álbum de fotos",
-  "Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.": "Álbum de fotos creado. Se abrió en una pestaña nueva detrás de Story; guárdalo con Ctrl+S.",
+  "Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.": "Álbum de fotos creado. Se abrió en una pestaña nueva detrás de Historia; guárdalo con Ctrl+S.",
   "Photo details": "Detalles de fotos",
   "Photo size": "Tamaño de foto",
   "Photos": "Fotos",
@@ -2654,7 +2656,7 @@
   "Present": "Presentar",
   "Present it": "Presentarlo",
   "Present this page (Tab hides notes, arrows change page, Esc ends)": "Presentar esta página (Tab oculta las notas, las flechas cambian de página, Esc termina)",
-  "Presentation opened. Edit text here, shapes in Draw; Present is in Draw.": "Presentación abierta. Edita el texto aquí y las formas en Draw; Presentar está en Draw.",
+  "Presentation opened. Edit text here, shapes in Draw; Present is in Draw.": "Presentación abierta. Edita el texto aquí y las formas en Dibujo; Presentar está en Dibujo.",
   "Presentation opened. Tap a text box to edit it.": "Presentación abierta. Toca un cuadro de texto para editarlo.",
   "Presenting": "Presentando",
   "Press release": "Nota de prensa",
@@ -2859,7 +2861,7 @@
   "Reduced": "Reducidas",
   "Reduced keeps fades and drops movement.": "Reducidas conserva los fundidos y quita el movimiento.",
   "References": "Referencias",
-  "References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %; SPSS (.sav, .zsav) and Stata (.dta) data open in Sheets with their variable and value labels.": "Las referencias (.bib, .ris) se convierten en una lista APA en Write; las secuencias (.fasta) se abren en Sheets con longitud y % de GC; los datos de SPSS (.sav, .zsav) y Stata (.dta) se abren en Sheets con sus etiquetas de variables y valores.",
+  "References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %; SPSS (.sav, .zsav) and Stata (.dta) data open in Sheets with their variable and value labels.": "Las referencias (.bib, .ris) se convierten en una lista APA en Escritura; las secuencias (.fasta) se abren en Hojas con longitud y % de GC; los datos de SPSS (.sav, .zsav) y Stata (.dta) se abren en Hojas con sus etiquetas de variables y valores.",
   "References (BibTeX or RIS)": "Referencias (BibTeX o RIS)",
   "References, maps and data": "Referencias, mapas y datos",
   "Refresh": "Actualizar",
@@ -2949,9 +2951,9 @@
   "Reports, guides, dashboards": "Informes, guías, paneles",
   "Requests": "Solicitudes",
   "Research Board: {n} passage from {books}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.|Research Board: {n} passages from {books}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.": {
-    "one": "Tablero de investigación: {n} pasaje de {books}. Une tarjetas con líneas y escribe tus conclusiones junto a ellas; Inspect ▸ Orígenes guarda de dónde viene cada uno.",
-    "many": "Tablero de investigación: {n} de pasajes de {books}. Une tarjetas con líneas y escribe tus conclusiones junto a ellas; Inspect ▸ Orígenes guarda de dónde viene cada uno.",
-    "other": "Tablero de investigación: {n} pasajes de {books}. Une tarjetas con líneas y escribe tus conclusiones junto a ellas; Inspect ▸ Orígenes guarda de dónde viene cada uno."
+    "one": "Tablero de investigación: {n} pasaje de {books}. Une tarjetas con líneas y escribe tus conclusiones junto a ellas; Inspección ▸ Orígenes guarda de dónde viene cada uno.",
+    "many": "Tablero de investigación: {n} de pasajes de {books}. Une tarjetas con líneas y escribe tus conclusiones junto a ellas; Inspección ▸ Orígenes guarda de dónde viene cada uno.",
+    "other": "Tablero de investigación: {n} pasajes de {books}. Une tarjetas con líneas y escribe tus conclusiones junto a ellas; Inspección ▸ Orígenes guarda de dónde viene cada uno."
   },
   "Research and science": "Investigación y ciencia",
   "Research paper": "Artículo de investigación",
@@ -3076,8 +3078,8 @@
   "Saved": "Guardado",
   "Saved \"{name}\".": "\"{name}\" guardado.",
   "Saved \"{name}\". Add it to any page from Bricks.": "\"{name}\" guardado. Añádelo a cualquier página desde Bloques.",
-  "Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.": "Guardado como bloque. En Draw, añádelo desde Bloques a cualquier documento o diapositiva. Guarda este libro en un proyecto y el bloque se actualizará con él.",
-  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.": "Guardado como bloque vivo: se actualiza cuando cambia este libro. Añádelo en Draw desde Bloques.",
+  "Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.": "Guardado como bloque. En Dibujo, añádelo desde Bloques a cualquier documento o diapositiva. Guarda este libro en un proyecto y el bloque se actualizará con él.",
+  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.": "Guardado como bloque vivo: se actualiza cuando cambia este libro. Añádelo en Dibujo desde Bloques.",
   "Saved drawing": "Dibujo guardado",
   "Saved logo": "Logotipo guardado",
   "Saved logo cleared.": "Logotipo guardado borrado.",
@@ -3239,7 +3241,7 @@
   "Sheet {n}, {pct} covered": "Hoja {n}, {pct} cubierto",
   "Sheet {n}: {pct} covered": "Hoja {n}: {pct} cubierto",
   "Sheet {sheet} has too many cells to open.": "La hoja {sheet} tiene demasiadas celdas para abrirla.",
-  "Sheets": "Sheets",
+  "Sheets": "Hojas",
   "Sheets (People and Families) and a drawing (the tree)": "Hojas (Personas y Familias) y un dibujo (el árbol)",
   "Sheets (a Data sheet and a Variables sheet)": "Hojas (una hoja de Datos y una hoja de Variables)",
   "Sheets (every request) and a drawing (the waterfall)": "Hojas (cada solicitud) y un dibujo (la cascada)",
@@ -3320,7 +3322,7 @@
   "Skipped, could not be read: {names}.": "Omitidos, no se pudieron leer: {names}.",
   "Slide numbers": "Números de diapositiva",
   "Slide {n}": "Diapositiva {n}",
-  "Slides": "Slides",
+  "Slides": "Diapositivas",
   "Slides a sheet": "Diapositivas por hoja",
   "Slides: audience numbers, who watches, past work, packages": "Diapositivas: cifras de audiencia, quién mira, trabajos anteriores, paquetes",
   "Slides: background, question, method, results, discussion": "Diapositivas: contexto, pregunta, método, resultados, discusión",
@@ -3453,12 +3455,12 @@
   "Stopped: {why}": "Detenido: {why}",
   "Stopping…": "Deteniendo…",
   "Storm": "Tormenta",
-  "Story": "Story",
+  "Story": "Historia",
   "Story background": "Fondo de la historia",
   "Story cleared.": "Historia borrada.",
   "Story name": "Nombre de la historia",
   "Story page saved. It opens in any browser, even offline.": "Página de la historia guardada. Se abre en cualquier navegador, incluso sin conexión.",
-  "Story, Draw, 3D and photos": "Story, Draw, 3D y fotos",
+  "Story, Draw, 3D and photos": "Historia, Dibujo, 3D y fotos",
   "Storyboard": "Guion gráfico",
   "Straight": "Recta",
   "Straighten crooked pages": "Enderezar páginas torcidas",
@@ -3484,7 +3486,7 @@
   "Substation / power": "Subestación / energía",
   "Subtitle": "Subtítulo",
   "Subtitles": "Subtítulos",
-  "Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.": "Los subtítulos (.srt, .vtt) se abren como transcripción; Detalles de fotos muestra la cámara, la exposición, la hora y el lugar de las fotos. Modelos 3D (STL, OBJ, GLB) para girar y capturar, planos CAD (.dxf) en Draw, imágenes médicas DICOM con sus campos, archivos de Photoshop (imagen aplanada y nombres de capas) y la vista previa dentro de los archivos RAW de cámara. Los cómics (.cbz) se abren como PDF.",
+  "Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.": "Los subtítulos (.srt, .vtt) se abren como transcripción; Detalles de fotos muestra la cámara, la exposición, la hora y el lugar de las fotos. Modelos 3D (STL, OBJ, GLB) para girar y capturar, planos CAD (.dxf) en Dibujo, imágenes médicas DICOM con sus campos, archivos de Photoshop (imagen aplanada y nombres de capas) y la vista previa dentro de los archivos RAW de cámara. Los cómics (.cbz) se abren como PDF.",
   "Suffix": "Sufijo",
   "Suggest fields": "Sugerir campos",
   "Suggestions after opening a file": "Sugerencias al abrir un archivo",
@@ -3617,9 +3619,9 @@
   "The files that open again each time PDFBrick starts (their names and places).": "Los archivos que se vuelven a abrir cada vez que se inicia PDFBrick (sus nombres y ubicaciones).",
   "The first row and column are used as names when they hold text.": "La primera fila y la primera columna se usan como nombres cuando contienen texto.",
   "The first {first} of {total} rows opened in Sheets ({n} column).|The first {first} of {total} rows opened in Sheets ({n} columns).": {
-    "one": "Las primeras {first} de {total} filas se abrieron en Sheets ({n} columna).",
-    "many": "Las primeras {first} de {total} filas se abrieron en Sheets ({n} de columnas).",
-    "other": "Las primeras {first} de {total} filas se abrieron en Sheets ({n} columnas)."
+    "one": "Las primeras {first} de {total} filas se abrieron en Hojas ({n} columna).",
+    "many": "Las primeras {first} de {total} filas se abrieron en Hojas ({n} de columnas).",
+    "other": "Las primeras {first} de {total} filas se abrieron en Hojas ({n} columnas)."
   },
   "The first {n} packet is drawn as boxes. Save them as a brick to reuse them.|The first {n} packets are drawn as boxes. Save them as a brick to reuse them.": {
     "one": "El primer paquete se dibuja como cuadros. Guárdalos como bloque para reutilizarlos.",
@@ -3664,7 +3666,7 @@
   "The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.": "La línea original queda tapada y encima hay una copia editable. El texto original sigue en el archivo debajo; usa Censurar para eliminar texto definitivamente.",
   "The overlap must be less than half the paper.": "El solapamiento debe ser menor que la mitad del papel.",
   "The overlay PDF has no pages, so there is nothing to put on the pages.": "El PDF superpuesto no tiene páginas, así que no hay nada que poner en las páginas.",
-  "The packet as boxes in Draw, ready to move, rename and save as a brick": "El paquete como cuadros en Draw, listo para mover, renombrar y guardar como bloque",
+  "The packet as boxes in Draw, ready to move, rename and save as a brick": "El paquete como cuadros en Dibujo, listo para mover, renombrar y guardar como bloque",
   "The packet is drawn as boxes, all selected. Move them, rename any box, or save them as a brick from Bricks.": "El paquete se dibuja como cuadros, todos seleccionados. Muévelos, renombra cualquier cuadro o guárdalos como bloque desde Bloques.",
   "The packets showing (after the filter) as a network: each address a box, each pair that talked a link with what they spoke": "Los paquetes visibles (tras el filtro) como una red: cada dirección un cuadro, cada par que se comunicó un enlace con lo que hablaron",
   "The page in {look} is on the drawing as a picture ({w} × {h} pixels). Move it to its own sheet with Cut, + Add sheet, Paste.": "La página en {look} está en el dibujo como imagen ({w} × {h} píxeles). Pásala a su propia hoja con Cortar, + Añadir hoja, Pegar.",
@@ -3712,7 +3714,7 @@
   "The scan could not be read as a picture.": "No se pudo leer el escaneo como imagen.",
   "The scan of page {n} could not be drawn here; check the value against the paper.": "El escaneo de la página {n} no se pudo dibujar aquí; comprueba el valor con el papel.",
   "The scanner on this PC": "El escáner de este PC",
-  "The selected packets as a call flow (ladder) in Draw: one line per address, one arrow per message": "Los paquetes seleccionados como flujo de llamadas (escalera) en Draw: una línea por dirección, una flecha por mensaje",
+  "The selected packets as a call flow (ladder) in Draw: one line per address, one arrow per message": "Los paquetes seleccionados como flujo de llamadas (escalera) en Dibujo: una línea por dirección, una flecha por mensaje",
   "The settings could not be kept on this computer.": "No se pudo guardar la configuración en este equipo.",
   "The signature is larger than expected (a very long certificate chain)": "La firma es más grande de lo esperado (una cadena de certificados muy larga)",
   "The signature you drew or typed, for signing again.": "La firma que dibujaste o escribiste, para volver a firmar.",
@@ -4062,7 +4064,7 @@
   "What leaves, only when you choose": "Lo que sale, solo cuando tú lo decides",
   "What this line carries. Its colour, dash and weight follow.": "Lo que transporta esta línea. Su color, trazo y grosor se ajustan solos.",
   "What this step shows, for the how-to document": "Lo que muestra este paso, para el documento de instrucciones",
-  "What this version does not do yet. A file's passport (Inspect ▸ Imports) shows the ones for that kind of file.": "Lo que esta versión aún no hace. El pasaporte de un archivo (Inspect ▸ Importaciones) muestra lo que falta para ese tipo de archivo.",
+  "What this version does not do yet. A file's passport (Inspect ▸ Imports) shows the ones for that kind of file.": "Lo que esta versión aún no hace. El pasaporte de un archivo (Inspección ▸ Importaciones) muestra lo que falta para ese tipo de archivo.",
   "What to do": "Qué hacer",
   "What to expect": "Qué esperar",
   "What to find": "Qué buscar",
@@ -4133,12 +4135,12 @@
   "Works offline as an app:": "Funciona sin conexión como aplicación:",
   "Workshop flyer": "Folleto de taller",
   "Workspaces": "Espacios de trabajo",
-  "Write": "Write",
+  "Write": "Escritura",
   "Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.": "Escribe una carta, factura o diploma con huecos del estilo {{Name}}, elige una hoja de cálculo y obtén un PDF rellenado por cada fila.",
   "Write the cells like A1:D12 or Sheet2!A1:D12.": "Escribe las celdas como A1:D12 o Hoja2!A1:D12.",
   "Write the password down. Nobody, including PDFBrick, can open the file without it.": "Apunta la contraseña. Nadie, ni siquiera PDFBrick, puede abrir el archivo sin ella.",
   "Write the words for your stamp first.": "Escribe primero las palabras del sello.",
-  "Write, Sheets and Slides first": "Write, Sheets y Slides primero",
+  "Write, Sheets and Slides first": "Escritura, Hojas y Diapositivas primero",
   "XFA forms are an older dynamic form format; most PDF readers show only part of them.": "Los formularios XFA son un formato antiguo de formulario dinámico; la mayoría de los lectores de PDF solo muestran una parte.",
   "XMP creator tool": "Herramienta de creación XMP",
   "XMP metadata (including edit history)": "Metadatos XMP (incluido el historial de cambios)",
@@ -4556,16 +4558,16 @@
   "{from} to {to}": "De {from} a {to}",
   "{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.": "{key} busca palabras en los PDF y en los archivos de Word, Excel y texto de las carpetas que elijas. Sus palabras se guardan solo en este PC. Añade o quita carpetas y actualiza el índice allí.",
   "{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
-    "one": "Datos de {kind}: los primeros {shown} de {total} casos y {n} variable abiertos en Sheets. Sus etiquetas están en la hoja Variables.",
-    "many": "Datos de {kind}: los primeros {shown} de {total} casos y {n} de variables abiertos en Sheets. Sus etiquetas están en la hoja Variables.",
-    "other": "Datos de {kind}: los primeros {shown} de {total} casos y {n} variables abiertos en Sheets. Sus etiquetas están en la hoja Variables."
+    "one": "Datos de {kind}: los primeros {shown} de {total} casos y {n} variable abiertos en Hojas. Sus etiquetas están en la hoja Variables.",
+    "many": "Datos de {kind}: los primeros {shown} de {total} casos y {n} de variables abiertos en Hojas. Sus etiquetas están en la hoja Variables.",
+    "other": "Datos de {kind}: los primeros {shown} de {total} casos y {n} variables abiertos en Hojas. Sus etiquetas están en la hoja Variables."
   },
   "{kind} data: {cases} and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: {cases} and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
-    "one": "Datos de {kind}: {cases} y {n} variable abiertos en Sheets. Sus etiquetas están en la hoja Variables.",
-    "many": "Datos de {kind}: {cases} y {n} de variables abiertos en Sheets. Sus etiquetas están en la hoja Variables.",
-    "other": "Datos de {kind}: {cases} y {n} variables abiertos en Sheets. Sus etiquetas están en la hoja Variables."
+    "one": "Datos de {kind}: {cases} y {n} variable abiertos en Hojas. Sus etiquetas están en la hoja Variables.",
+    "many": "Datos de {kind}: {cases} y {n} de variables abiertos en Hojas. Sus etiquetas están en la hoja Variables.",
+    "other": "Datos de {kind}: {cases} y {n} variables abiertos en Hojas. Sus etiquetas están en la hoja Variables."
   },
-  "{kind} graph: {nodes} and {edges} opened in Draw as boxes and links you can move.": "Grafo {kind}: {nodes} y {edges} abiertos en Draw como cuadros y enlaces que puedes mover.",
+  "{kind} graph: {nodes} and {edges} opened in Draw as boxes and links you can move.": "Grafo {kind}: {nodes} y {edges} abiertos en Dibujo como cuadros y enlaces que puedes mover.",
   "{kind} · {n} s": "{kind} · {n} s",
   "{kind} · {n} s, slow zoom": "{kind} · {n} s, zoom lento",
   "{km} km from first to last": "{km} km del primero al último",
@@ -4616,7 +4618,7 @@
   "{name} (shown in the message)": "{name} (se muestra en el mensaje)",
   "{name} ({time})": "{name} ({time})",
   "{name} ({why})": "{name} ({why})",
-  "{name} added to page {page}. Move it in Draw.": "{name} añadido a la página {page}. Muévelo en Draw.",
+  "{name} added to page {page}. Move it in Draw.": "{name} añadido a la página {page}. Muévelo en Dibujo.",
   "{name} added, with a legend of its link types. Double-click a name or a line to change it; one Undo takes it all back.": "{name} añadido, con una leyenda de sus tipos de enlace. Haz doble clic en un nombre o una línea para cambiarlo; un solo Deshacer lo quita todo.",
   "{name} added. Double-click a name or a line to change it; one Undo takes it all back.": "{name} añadido. Haz doble clic en un nombre o una línea para cambiarlo; un solo Deshacer lo quita todo.",
   "{name} added. Double-click any box to rename it.": "{name} añadido. Haz doble clic en cualquier cuadro para cambiarle el nombre.",
@@ -4727,8 +4729,8 @@
     "many": "{name}: {count} de triángulos. Arrastra para girarlo.",
     "other": "{name}: {count} triángulos. Arrastra para girarlo."
   },
-  "{name}: {items} on {layers} opened in Draw, fitted to the page (drawn in {units}).": "{name}: {items} en {layers} abiertos en Draw, ajustados a la página (dibujado en {units}).",
-  "{name}: {items} on {layers} opened in Draw, fitted to the page.": "{name}: {items} en {layers} abiertos en Draw, ajustados a la página.",
+  "{name}: {items} on {layers} opened in Draw, fitted to the page (drawn in {units}).": "{name}: {items} en {layers} abiertos en Dibujo, ajustados a la página (dibujado en {units}).",
+  "{name}: {items} on {layers} opened in Draw, fitted to the page.": "{name}: {items} en {layers} abiertos en Dibujo, ajustados a la página.",
   "{name}: {km} km": "{name}: {km} km",
   "{name}: {km} km, climb {up} m, descent {down} m": "{name}: {km} km, subida {up} m, bajada {down} m",
   "{name}: {n} damaged triangle was left out.|{name}: {n} damaged triangles were left out.": {
@@ -4955,9 +4957,9 @@
     "other": "{n} contactos después de los primeros {first}"
   },
   "{n} contact opened in Sheets.|{n} contacts opened in Sheets.": {
-    "one": "{n} contacto abierto en Sheets.",
-    "many": "{n} de contactos abiertos en Sheets.",
-    "other": "{n} contactos abiertos en Sheets."
+    "one": "{n} contacto abierto en Hojas.",
+    "many": "{n} de contactos abiertos en Hojas.",
+    "other": "{n} contactos abiertos en Hojas."
   },
   "{n} contact|{n} contacts": {
     "one": "{n} contacto",
@@ -5029,9 +5031,9 @@
     "other": "{n} eventos después de los primeros {first}"
   },
   "{n} event opened in Sheets.|{n} events opened in Sheets.": {
-    "one": "{n} evento abierto en Sheets.",
-    "many": "{n} de eventos abiertos en Sheets.",
-    "other": "{n} eventos abiertos en Sheets."
+    "one": "{n} evento abierto en Hojas.",
+    "many": "{n} de eventos abiertos en Hojas.",
+    "other": "{n} eventos abiertos en Hojas."
   },
   "{n} event|{n} events": {
     "one": "{n} evento",
@@ -5044,14 +5046,14 @@
     "other": "{n} familias"
   },
   "{n} field opened in Sheets, patient details included.|{n} fields opened in Sheets, patient details included.": {
-    "one": "{n} campo abierto en Sheets, con los datos del paciente.",
-    "many": "{n} de campos abiertos en Sheets, con los datos del paciente.",
-    "other": "{n} campos abiertos en Sheets, con los datos del paciente."
+    "one": "{n} campo abierto en Hojas, con los datos del paciente.",
+    "many": "{n} de campos abiertos en Hojas, con los datos del paciente.",
+    "other": "{n} campos abiertos en Hojas, con los datos del paciente."
   },
   "{n} field opened in Sheets; patient details left out.|{n} fields opened in Sheets; patient details left out.": {
-    "one": "{n} campo abierto en Sheets; se omitieron los datos del paciente.",
-    "many": "{n} de campos abiertos en Sheets; se omitieron los datos del paciente.",
-    "other": "{n} campos abiertos en Sheets; se omitieron los datos del paciente."
+    "one": "{n} campo abierto en Hojas; se omitieron los datos del paciente.",
+    "many": "{n} de campos abiertos en Hojas; se omitieron los datos del paciente.",
+    "other": "{n} campos abiertos en Hojas; se omitieron los datos del paciente."
   },
   "{n} field suggested (shown dashed). Rename them so answers are easy to find.|{n} fields suggested (shown dashed). Rename them so answers are easy to find.": {
     "one": "{n} campo sugerido (con línea discontinua). Cámbiale el nombre para que las respuestas sean fáciles de encontrar.",
@@ -5279,9 +5281,9 @@
     "other": "{n} mensajes (los primeros {n} de {total}) abiertos como documento, del más antiguo al más nuevo, con una lista arriba."
   },
   "{n} message (the first {n} of {total}) opened in Sheets.|{n} messages (the first {n} of {total}) opened in Sheets.": {
-    "one": "{n} mensaje (el primero de {total}) abierto en Sheets.",
-    "many": "{n} de mensajes (los primeros {n} de {total}) abiertos en Sheets.",
-    "other": "{n} mensajes (los primeros {n} de {total}) abiertos en Sheets."
+    "one": "{n} mensaje (el primero de {total}) abierto en Hojas.",
+    "many": "{n} de mensajes (los primeros {n} de {total}) abiertos en Hojas.",
+    "other": "{n} mensajes (los primeros {n} de {total}) abiertos en Hojas."
   },
   "{n} message (the first {n} of {total})|{n} messages (the first {n} of {total})": {
     "one": "{n} mensaje (el primero de {total})",
@@ -5299,9 +5301,9 @@
     "other": "{n} mensajes abiertos como documento, del más antiguo al más nuevo, con una lista arriba."
   },
   "{n} message opened in Sheets.|{n} messages opened in Sheets.": {
-    "one": "{n} mensaje abierto en Sheets.",
-    "many": "{n} de mensajes abiertos en Sheets.",
-    "other": "{n} mensajes abiertos en Sheets."
+    "one": "{n} mensaje abierto en Hojas.",
+    "many": "{n} de mensajes abiertos en Hojas.",
+    "other": "{n} mensajes abiertos en Hojas."
   },
   "{n} messages are cut short, so text or attachments after the cut are missing": "{n} mensajes están cortados, así que falta el texto o los adjuntos posteriores al corte",
   "{n} message|{n} messages": {
@@ -5637,19 +5639,19 @@
     "other": "{n} solicitudes después de las primeras {first}"
   },
   "{n} request opened in Sheets, with a waterfall drawing behind it.|{n} requests opened in Sheets, with a waterfall drawing behind it.": {
-    "one": "{n} solicitud abierta en Sheets, con un dibujo de cascada detrás.",
-    "many": "{n} de solicitudes abiertas en Sheets, con un dibujo de cascada detrás.",
-    "other": "{n} solicitudes abiertas en Sheets, con un dibujo de cascada detrás."
+    "one": "{n} solicitud abierta en Hojas, con un dibujo de cascada detrás.",
+    "many": "{n} de solicitudes abiertas en Hojas, con un dibujo de cascada detrás.",
+    "other": "{n} solicitudes abiertas en Hojas, con un dibujo de cascada detrás."
   },
   "{n} request opened in Sheets, {failed} failed, with a waterfall drawing behind it.|{n} requests opened in Sheets, {failed} failed, with a waterfall drawing behind it.": {
-    "one": "{n} solicitud abierta en Sheets, {failed} fallidas, con un dibujo de cascada detrás.",
-    "many": "{n} de solicitudes abiertas en Sheets, {failed} fallidas, con un dibujo de cascada detrás.",
-    "other": "{n} solicitudes abiertas en Sheets, {failed} fallidas, con un dibujo de cascada detrás."
+    "one": "{n} solicitud abierta en Hojas, {failed} fallidas, con un dibujo de cascada detrás.",
+    "many": "{n} de solicitudes abiertas en Hojas, {failed} fallidas, con un dibujo de cascada detrás.",
+    "other": "{n} solicitudes abiertas en Hojas, {failed} fallidas, con un dibujo de cascada detrás."
   },
   "{n} request opened in Sheets.|{n} requests opened in Sheets.": {
-    "one": "{n} solicitud abierta en Sheets.",
-    "many": "{n} de solicitudes abiertas en Sheets.",
-    "other": "{n} solicitudes abiertas en Sheets."
+    "one": "{n} solicitud abierta en Hojas.",
+    "many": "{n} de solicitudes abiertas en Hojas.",
+    "other": "{n} solicitudes abiertas en Hojas."
   },
   "{n} request · {ms} ms from first to last|{n} requests · {ms} ms from first to last": {
     "one": "{n} solicitud · {ms} ms de la primera a la última",
@@ -5707,9 +5709,9 @@
     "other": "{n} escenas"
   },
   "{n} screenshot on a new drawing. Draw's tools mark them up further.|{n} screenshots on a new drawing. Draw's tools mark them up further.": {
-    "one": "{n} captura de pantalla en un dibujo nuevo. Las herramientas de Draw permiten seguir marcándola.",
-    "many": "{n} de capturas de pantalla en un dibujo nuevo. Las herramientas de Draw permiten seguir marcándolas.",
-    "other": "{n} capturas de pantalla en un dibujo nuevo. Las herramientas de Draw permiten seguir marcándolas."
+    "one": "{n} captura de pantalla en un dibujo nuevo. Las herramientas de Dibujo permiten seguir marcándola.",
+    "many": "{n} de capturas de pantalla en un dibujo nuevo. Las herramientas de Dibujo permiten seguir marcándolas.",
+    "other": "{n} capturas de pantalla en un dibujo nuevo. Las herramientas de Dibujo permiten seguir marcándolas."
   },
   "{n} script, launch or media action|{n} script, launch or media actions": {
     "one": "{n} acción de script, inicio o multimedia",
@@ -5723,9 +5725,9 @@
     "other": "{n} secuencias después de las primeras {first}"
   },
   "{n} sequence opened in Sheets.|{n} sequences opened in Sheets.": {
-    "one": "{n} secuencia abierta en Sheets.",
-    "many": "{n} de secuencias abiertas en Sheets.",
-    "other": "{n} secuencias abiertas en Sheets."
+    "one": "{n} secuencia abierta en Hojas.",
+    "many": "{n} de secuencias abiertas en Hojas.",
+    "other": "{n} secuencias abiertas en Hojas."
   },
   "{n} sequence|{n} sequences": {
     "one": "{n} secuencia",
@@ -5738,9 +5740,9 @@
     "other": "{n} formas en capas ocultas"
   },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
-    "one": "{n} forma girada en un ángulo que Draw no puede mostrar (se muestra derecha)",
-    "many": "{n} de formas giradas en un ángulo que Draw no puede mostrar (se muestran derechas)",
-    "other": "{n} formas giradas en un ángulo que Draw no puede mostrar (se muestran derechas)"
+    "one": "{n} forma girada en un ángulo que Dibujo no puede mostrar (se muestra derecha)",
+    "many": "{n} de formas giradas en un ángulo que Dibujo no puede mostrar (se muestran derechas)",
+    "other": "{n} formas giradas en un ángulo que Dibujo no puede mostrar (se muestran derechas)"
   },
   "{n} shape whose coordinates could not be read; the rest of the map is drawn|{n} shapes whose coordinates could not be read; the rest of the map is drawn": {
     "one": "{n} forma cuyas coordenadas no se pudieron leer; se dibuja el resto del mapa",
@@ -5835,9 +5837,9 @@
     "other": "{n} transacciones después de las primeras {first}"
   },
   "{n} transaction opened in Sheets.|{n} transactions opened in Sheets.": {
-    "one": "{n} transacción abierta en Sheets.",
-    "many": "{n} de transacciones abiertas en Sheets.",
-    "other": "{n} transacciones abiertas en Sheets."
+    "one": "{n} transacción abierta en Hojas.",
+    "many": "{n} de transacciones abiertas en Hojas.",
+    "other": "{n} transacciones abiertas en Hojas."
   },
   "{n} transaction|{n} transactions": {
     "one": "{n} transacción",
@@ -5924,17 +5926,17 @@
   "{pct} of one": "{pct} de uno",
   "{pct}% smaller": "{pct} % más pequeño",
   "{pct}% · page {n} of {total} · {when}": "{pct} % · página {n} de {total} · {when}",
-  "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{people} en {families} abiertas en Sheets, con el árbol dibujado detrás.",
-  "{people} in {families} opened in Sheets; the tree could not be drawn.": "{people} en {families} abiertas en Sheets; no se pudo dibujar el árbol.",
+  "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{people} en {families} abiertas en Hojas, con el árbol dibujado detrás.",
+  "{people} in {families} opened in Sheets; the tree could not be drawn.": "{people} en {families} abiertas en Hojas; no se pudo dibujar el árbol.",
   "{printed} of {pages} pages": "{printed} de {pages} páginas",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} tiene cambios en libros que aún no se guardaron en un archivo de proyecto.\n\nAceptar lo cierra de todos modos; esos cambios se pierden del proyecto (los archivos abiertos siguen abiertos).\nCancelar vuelve atrás, para que puedas guardar primero el proyecto.",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project} tiene cambios en libros que aún no se guardaron en un archivo de proyecto.\n\nAceptar abre {name} de todos modos; esos cambios se pierden del proyecto (los archivos abiertos siguen abiertos).\nCancelar vuelve atrás, para que puedas guardar primero el proyecto.",
   "{raw} is not a pattern this reads": "{raw} no es un patrón que esto lea",
   "{raw} is not a subnet": "{raw} no es una subred",
   "{rows} and {n} column opened in Sheets.|{rows} and {n} columns opened in Sheets.": {
-    "one": "{rows} y {n} columna abiertas en Sheets.",
-    "many": "{rows} y {n} de columnas abiertas en Sheets.",
-    "other": "{rows} y {n} columnas abiertas en Sheets."
+    "one": "{rows} y {n} columna abiertas en Hojas.",
+    "many": "{rows} y {n} de columnas abiertas en Hojas.",
+    "other": "{rows} y {n} columnas abiertas en Hojas."
   },
   "{rows} rows from {name} · {date}": "{rows} filas de {name} · {date}",
   "{shapes} shapes and {links} connectors": "{shapes} formas y {links} conectores",

@@ -5,7 +5,7 @@ import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
-import { t, tn, currentLang } from '../i18n/i18n';
+import { t, tn, currentLang, timeOfDay } from '../i18n/i18n';
 
 type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
 let tab: Tab = 'detective';
@@ -168,13 +168,13 @@ function history(body: HTMLElement) {
   const d = controller.get(state.activeDoc), cur = controller.current(d.id);
   const revs = [...d.revisions].reverse();
   body.innerHTML = `<div class="timeline"><p class="hint">${esc(t('Versions are kept while the file is open (up to 30). Going back keeps the newer versions, so you can change your mind.'))}</p>
-    <ol>${revs.map(r => `<li class="${r.id === cur.id ? 'now' : ''}"><img data-thumb="${r.id}" alt=""><div><b>${esc(r.label)}</b><small>${new Date(r.at).toLocaleTimeString(currentLang())} · ${esc(tn(r.pageCount, '{n} page', '{n} pages'))} · ${Math.max(1, Math.round(r.bytes.length / 1024))} KB${r.id === d.savedRevisionId ? ` · ${esc(t('saved'))}` : ''}</small></div>
+    <ol>${revs.map(r => `<li class="${r.id === cur.id ? 'now' : ''}"><img data-thumb="${r.id}" alt=""><div><b>${esc(r.label)}</b><small>${timeOfDay(r.at)} · ${esc(tn(r.pageCount, '{n} page', '{n} pages'))} · ${Math.max(1, Math.round(r.bytes.length / 1024))} KB${r.id === d.savedRevisionId ? ` · ${esc(t('saved'))}` : ''}</small></div>
       ${r.id === cur.id ? `<span class="pill">${esc(t('Now'))}</span>` : `<button class="secondary press" data-cmp="${r.id}">${esc(t('Compare with now'))}</button><button class="primary press" data-restore="${r.id}">${esc(t('Go back to this'))}</button>`}</li>`).join('')}</ol></div>`;
   body.onclick = e => {
     const el = e.target as HTMLElement;
     const restore = el.closest<HTMLElement>('[data-restore]')?.dataset.restore, cmp = el.closest<HTMLElement>('[data-cmp]')?.dataset.cmp;
     if (restore) { if (!controller.restore(d.id, Number(restore))) { toast(t('A change is still running on this file; try again when it finishes.')); return; } toast(t('Went back to that version. Newer versions are still in the list.')); history(body); }
-    if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${new Date(r.at).toLocaleTimeString(currentLang())})`, bytes: r.bytes }, { name: t('Now'), bytes: controller.current(d.id).bytes }); }
+    if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${timeOfDay(r.at)})`, bytes: r.bytes }, { name: t('Now'), bytes: controller.current(d.id).bytes }); }
   };
   // small first-page pictures for each version
   void (async () => {
