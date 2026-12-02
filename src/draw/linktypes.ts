@@ -19,7 +19,7 @@ export const LINK_TYPES: LinkType[] = [
   T('s1c', 'S1-MME / N2', '#D4537E', 'dash', 2, 'Mobile'), T('mob', 'S1-U / N3', '#BA7517', '', 3, 'Mobile'), T('x2', 'X2 / Xn', '#378ADD', 'dot', 2.5, 'Mobile'),
   T('s5', 'S5 / S8', '#BA7517', '', 2, 'Mobile'), T('sgi', 'SGi / N6', '#5F5E5A', '', 2.5, 'Mobile'), T('sat', () => t('Satellite'), '#7F77DD', '', 2.5, 'Mobile', false, true),
   T('e1', 'E1 / T1', '#BA7517', '', 3.5, 'TDM'), T('ds0', () => t('DS0 / timeslots'), '#BA7517', 'dot', 2.5, 'TDM'), T('ser', () => t('Serial RS-232 / V.35'), '#888780', '', 2, 'TDM'),
-  T('c37', () => t('C37.94 optical'), '#D85A30', '', 2, 'TDM', true), T('pw', () => t('Pseudowire (Cpipe)'), '#534AB7', 'dash', 2.5, 'TDM', false, true), T('clk', () => t('Clock / timing'), '#1D9E75', 'dash', 2, 'TDM'),
+  T('c37', () => t('C37.94 optical'), '#D85A30', '', 2, 'TDM', true), T('pw', () => t('Pseudowire (circuit emulation)'), '#534AB7', 'dash', 2.5, 'TDM', false, true), T('clk', () => t('Clock / timing'), '#1D9E75', 'dash', 2, 'TDM'),
 ];
 export const LINK_GROUPS: LinkGroup[] = ['Packet', 'Mobile', 'TDM'];
 const BY = new Map(LINK_TYPES.map(t => [t.id, t]));
