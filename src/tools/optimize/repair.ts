@@ -25,6 +25,6 @@ export async function run(ctx: ToolContext) {
       }
       await ctx.openAsNew(name, await check.save());
       ctx.toast(`${f.name}: repaired copy opened as a new tab (${check.getPageCount()} pages).`);
-    } catch (e) { ctx.toast(`${f.name} could not be repaired: ${whyNotOpened(e).text}.`, 'bad'); }
+    } catch (e) { ctx.toast(`${f.name} could not be repaired: ${whyNotOpened(e).why}.`, 'bad'); }
   }
 }

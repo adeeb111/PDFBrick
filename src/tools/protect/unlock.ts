@@ -17,7 +17,7 @@ export async function run(ctx: ToolContext) {
     } catch (e) {
       // only a password problem is blamed on the password, and an empty box is told it needs one
       const why = whyNotOpened(e);
-      ctx.toast(why.password ? (String(v.pw) ? `${f.name}: that password did not open the file.` : `${f.name} needs its password to open. Type it in the Password box.`) : `${f.name} could not be read as a PDF: ${why.text}.`, 'bad');
+      ctx.toast(why.password ? (String(v.pw) ? `${f.name}: that password did not open the file.` : `${f.name} needs its password to open. Type it in the Password box.`) : `${f.name} could not be read as a PDF: ${why.why}.`, 'bad');
     }
   }
 }
