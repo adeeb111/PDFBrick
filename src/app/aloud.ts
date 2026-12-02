@@ -8,7 +8,7 @@ import { toast, esc } from './dom';
 import { pieces, repeatedLines, withoutFurniture } from './aloud-text';
 
 const RATE = 'pdfbrick.aloud.rate', VOICE = 'pdfbrick.aloud.voice';
-let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean; repeated: Set<string>; resume?: number; chapters: number[] } | null = null;
+let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean; repeated: Set<string>; resume?: number; chapters: number[]; read: Map<number, string>; rev?: number } | null = null;
 /** Sleep: stop at this time, at the end of this page, or at the end of the chapter. */
 let sleep: { kind: 'off' } | { kind: 'time'; at: number; label: string } | { kind: 'page'; page: number } | { kind: 'chapter'; before: number } = { kind: 'off' };
 let token = 0;
@@ -40,12 +40,14 @@ export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   slot = host; turn = goto;
   if (!slot.dataset.button) slot.dataset.button = slot.innerHTML;
   const id = state.activeDoc; if (!id) return;
-  const r = { doc: id, page: state.currentPage, parts: [] as string[], at: 0, paused: false, repeated: new Set<string>(), chapters: [] as number[], resume: undefined as number | undefined };
+  const r = { doc: id, page: state.currentPage, parts: [] as string[], at: 0, paused: false, repeated: new Set<string>(), chapters: [] as number[], resume: undefined as number | undefined, read: new Map<number, string>(), rev: controller.current(id).id };
   run = r; sleep = { kind: 'off' };
   controls();
   // headers and footers from a sample of pages; chapters from the bookmarks; where it last stopped on this page
+  // the pages read for the sample are kept until they are spoken (while the file is not changed), so the first of them
+  // is not read from the file again
   const n = controller.current(id).pageCount, sample: string[] = [];
-  for (let i = r.page; i < Math.min(n, r.page + 12); i++) sample.push(await renderer.pageText(id, i).catch(() => ''));
+  for (let i = r.page; i < Math.min(n, r.page + 12); i++) { const t = await renderer.pageText(id, i).catch(() => ''); sample.push(t); r.read.set(i, t); }
   if (n > 3 && sample.length < 6) for (let i = Math.max(0, r.page - 6); i < r.page; i++) sample.push(await renderer.pageText(id, i).catch(() => ''));
   r.repeated = repeatedLines(sample);
   const { readMarks } = await import('../tools/_bookmarks');
@@ -62,8 +64,12 @@ async function readPage() {
   const r = run, n = controller.current(r.doc).pageCount;
   // skip pages with no text (pictures, blank pages) until one has some
   while (r.page < n) {
-    const t = await renderer.pageText(r.doc, r.page).catch(() => '');
+    if (r.rev !== controller.current(r.doc).id) r.read.clear();
+    const kept = r.read.get(r.page);
+    r.read.delete(r.page);
+    const t = kept ?? await renderer.pageText(r.doc, r.page).catch(() => '');
     if (run !== r) return;
+
     r.parts = pieces(withoutFurniture(t, r.repeated)); r.at = 0;
     if (r.resume !== undefined) { r.at = Math.min(r.resume, Math.max(0, r.parts.length - 1)); r.resume = undefined; if (r.at > 0) toast('Going on from where you stopped.'); }
     if (r.parts.length) break;

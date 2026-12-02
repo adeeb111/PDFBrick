@@ -189,7 +189,11 @@ export function readPaper(words: OcrWord[]): PaperTable {
 // A total line says only that it is the total ("Total", "TOTAL DUE:", "Total (incl. tax) EUR"): an item called
 // "Total cereal" is an item.
 const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|balance\s*due|to\s*pay)\b[\s:.-]*(\(.*\)|incl\.?\b.*|including\b.*|[A-Z]{3}|[$€£¥৳₹])?[\s:]*$/i;
-const PAID = /\b(total|cash|change|tender(ed)?|paid|payment|card|visa|master\s*card|amex|debit|credit|gift|balance)\b/i;
+// How a receipt was paid, printed between the subtotal and the total. A line that starts "Gift" there is not: a gift card
+// bought after the subtotal is a purchase the total includes (a gift card paid with is printed after the total, where
+// nothing is added up).
+const PAID = /\b(total|cash|change|tender(ed)?|paid|payment|card|visa|master\s*card|amex|debit|credit|balance)\b/i;
+const BOUGHT = /^gift\b/i;
 const SUB = /^sub\s*-?\s*total\b/i;
 // a tax or tip line starts with the word ("HST 13%", "Sales tax", "Tip"); "Tax-free tea" is an item
 const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax|hst|gst|pst|qst|vat|tip|gratuity)\b(?![\s-]*(free|exempt))/i;
@@ -221,7 +225,8 @@ function receipt(t: PaperTable) {
   if (subRow >= 0) {
     let s = t.nums[subRow][amountCol]!;
     // what is added after the subtotal: tax, tip, fees and discounts, not a running total or how it was paid
-    for (let r = subRow + 1; r < totalRow; r++) if (t.nums[r][amountCol] !== null && !TOTAL.test(label(r)) && !PAID.test(label(r))) s += t.nums[r][amountCol]!;
+    for (let r = subRow + 1; r < totalRow; r++) if (t.nums[r][amountCol] !== null && !TOTAL.test(label(r)) && (!PAID.test(label(r)) || BOUGHT.test(label(r)))) s +=
+ t.nums[r][amountCol]!;
     const tot = t.nums[totalRow][amountCol]!;
     if (Math.abs(round(s) - tot) > 0.005) t.flags.push({ r: totalRow, c: amountCol, why: `subtotal and the lines after it make ${round(s).toFixed(2)}, not ${tot.toFixed(2)}` });
   }

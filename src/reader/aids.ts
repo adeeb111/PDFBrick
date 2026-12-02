@@ -91,7 +91,12 @@ export function paragraph(span: HTMLElement, page: HTMLElement) {
   // the lines on the page, each with its horizontal extent
   const lines: { y: number; h: number; x0: number; x1: number }[] = [];
   for (const r of rects.sort((a, b) => a.y - b.y)) {
-    const l = lines.find(q => Math.abs(q.y - r.y) < r.h * 0.5 && r.x < q.x1 + r.h * 4 && r.x + r.w > q.x0 - r.h * 4);
+    // lines are made in order of height, so only the last few can be near this one: look back to the first that is
+    // too high, then take the earliest match from there (as a search of every line would), not every line on the page
+    let from = lines.length;
+    while (from > 0 && lines[from - 1].y > r.y - r.h * 0.5) from--;
+    let l: typeof lines[0] | undefined;
+    for (let j = from; j < lines.length && !l; j++) { const q = lines[j]; if (Math.abs(q.y - r.y) < r.h * 0.5 && r.x < q.x1 + r.h * 4 && r.x + r.w > q.x0 - r.h * 4) l = q; }
     if (l) { l.x0 = Math.min(l.x0, r.x); l.x1 = Math.max(l.x1, r.x + r.w); l.h = Math.max(l.h, r.h); }
     else lines.push({ y: r.y, h: r.h, x0: r.x, x1: r.x + r.w });
   }
@@ -110,29 +115,56 @@ export function paragraph(span: HTMLElement, page: HTMLElement) {
 
 // ---------------------------------------------------------------- magnifier
 let lensEl: HTMLElement | null = null, lensMove: ((e: PointerEvent) => void) | null = null, lensLeave: (() => void) | null = null;
+let lensForget: (() => void) | null = null;
+// The pages drawn at the lens's zoom, newest last; a few are kept (the pages the pointer goes back and forth over), and
+// the oldest is forgotten when another is drawn, so a long read does not hold on to every page it passed. The pictures
+// belong to the renderer's own bounded cache, which lets them go: they are not revoked here, since the renderer may
+// hand the same address out again.
 const sharp = new Map<string, string>();
+const SHARP_KEEP = 6;
+function keepSharp(key: string, url: string) {
+  sharp.delete(key); sharp.set(key, url);
+  for (const [k, u] of sharp) {
+    if (sharp.size <= SHARP_KEEP) break;
+    if (u) sharp.delete(k); /* one still being drawn stays */
+  }
+}
 function lens(show: boolean) {
   lensEl?.remove(); lensEl = null;
   if (lensMove) viewer?.removeEventListener('pointermove', lensMove);
   if (lensLeave) viewer?.removeEventListener('pointerleave', lensLeave);
-  lensMove = lensLeave = null;
-  if (!show || !viewer) { sharp.forEach(u => URL.revokeObjectURL(u)); sharp.clear(); return; }
+  if (lensForget) { viewer?.removeEventListener('scroll', lensForget); removeEventListener('resize', lensForget); }
+  lensMove = lensLeave = lensForget = null;
+  if (!show || !viewer) { sharp.clear(); return; }
   lensEl = document.createElement('div');
   lensEl.className = 'aid-lens'; lensEl.setAttribute('aria-hidden', 'true'); lensEl.hidden = true;
   document.body.append(lensEl);
   const ZOOM = 2.5, R = 110;
+  // The page under the lens and its place on screen, read once when the pointer comes onto a page and again only when
+  // the pages scroll or the window changes size, not on every move; the picture and its size are written only when
+  // they change.
+  let at: { page: HTMLElement; b: DOMRect } | null = null, shown = '', size = '';
+  const forget = () => { at = null; };
   lensMove = e => {
     const page = (e.target as HTMLElement).closest<HTMLElement>('.page');
     if (!page || !state.activeDoc) { lensEl!.hidden = true; return; }
-    const img = page.querySelector<HTMLImageElement>('img'), b = page.getBoundingClientRect();
+    if (at?.page !== page) at = { page, b: page.getBoundingClientRect() };
+    const b = at.b;
     const i = Number(page.dataset.i), key = `${state.activeDoc}#${i}#${state.zoom.toFixed(3)}`;
     // the page drawn at the lens's zoom once, then reused; until it arrives the screen picture is enlarged
-    const src = sharp.get(key) ?? img?.src ?? '';
-    if (!sharp.has(key)) { sharp.set(key, ''); const dims = renderer.get(state.activeDoc)?.doc.pages[i]?.size; if (dims) void renderer.page(state.activeDoc, i, Math.min(6, (b.width * ZOOM * devicePixelRatio) / dims.width)).then(u => sharp.set(key, u)).catch(() => sharp.delete(key)); }
+    const src = sharp.get(key) || page.querySelector<HTMLImageElement>('img')?.src || '';
+    if (!sharp.has(key)) { sharp.set(key, ''); const dims = renderer.get(state.activeDoc)?.doc.pages[i]?.size; if (dims) void renderer.page(state.activeDoc, i, Math.min(6, (b.width * ZOOM * devicePixelRatio) / dims.width)).then(u => { if (sharp.has(key)) keepSharp(key, u); }).catch(() => sharp.delete(key)); }
     lensEl!.hidden = false;
-    Object.assign(lensEl!.style, { left: `${e.clientX - R}px`, top: `${e.clientY - R}px`, backgroundImage: src ? `url("${src}")` : '', backgroundSize: `${b.width * ZOOM}px ${b.height * ZOOM}px`, backgroundPosition: `${-(e.clientX - b.left) * ZOOM + R}px ${-(e.clientY - b.top) * ZOOM + R}px` });
+    const s = lensEl!.style, bg = src ? `url("${src}")` : '', sz = `${b.width * ZOOM}px ${b.height * ZOOM}px`;
+    if (bg !== shown) { s.backgroundImage = bg; shown = bg; }
+    if (sz !== size) { s.backgroundSize = sz; size = sz; }
+    s.left = `${e.clientX - R}px`; s.top = `${e.clientY - R}px`;
+    s.backgroundPosition = `${-(e.clientX - b.left) * ZOOM + R}px ${-(e.clientY - b.top) * ZOOM + R}px`;
   };
-  lensLeave = () => { if (lensEl) lensEl.hidden = true; };
+  lensLeave = () => { if (lensEl) lensEl.hidden = true; forget(); };
+  lensForget = forget;
+  viewer.addEventListener('scroll', forget, { passive: true });
+  addEventListener('resize', forget);
   viewer.addEventListener('pointermove', lensMove);
   viewer.addEventListener('pointerleave', lensLeave);
 }
@@ -140,7 +172,7 @@ function lens(show: boolean) {
 // ---------------------------------------------------------------- auto-scroll
 let scrollEl: HTMLElement | null = null, raf = 0, speed = Number(localStorage.getItem('pdfbrick.autoscroll') ?? 40) || 40, paused = false;
 function scroller(show: boolean) {
-  cancelAnimationFrame(raf); scrollEl?.remove(); scrollEl = null;
+  cancelAnimationFrame(raf); raf = 0; scrollEl?.remove(); scrollEl = null;
   if (!show || !viewer) return;
   paused = false;
   scrollEl = document.createElement('div');
@@ -158,23 +190,25 @@ function scroller(show: boolean) {
   Object.assign(scrollEl.style, { left: `${b.left + b.width / 2}px`, top: `${b.bottom - 64}px` });
   scrollEl.addEventListener('click', e => {
     const s = (e.target as HTMLElement).closest<HTMLElement>('[data-s]')?.dataset.s;
-    if (s === 'pause') paused = !paused;
+    if (s === 'pause') { paused = !paused; if (!paused) go(); }
     if (s === 'slower') speed = Math.max(5, Math.round(speed / 1.25));
     if (s === 'faster') speed = Math.min(600, Math.round(speed * 1.25));
     if (s === 'stop') { off('scroll'); return; }
     try { localStorage.setItem('pdfbrick.autoscroll', String(speed)); } catch { /* not kept */ }
     paint();
   });
+  // While paused no frame is asked for; Go on starts the frames again, counting time from then.
   let last = performance.now(), carry = 0;
   const step = (t: number) => {
+    raf = 0;
+    if (paused || !viewer) return;
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
-    if (!paused && viewer) {
-      carry += speed * dt;
-      const whole = Math.floor(carry); carry -= whole;
-      if (whole) viewer.scrollTop += whole;
-      if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 1) { paused = true; paint(); }
-    }
+    carry += speed * dt;
+    const whole = Math.floor(carry); carry -= whole;
+    if (whole) viewer.scrollTop += whole;
+    if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 1) { paused = true; paint(); return; }
     raf = requestAnimationFrame(step);
   };
-  raf = requestAnimationFrame(step);
+  const go = () => { if (raf) return; last = performance.now(); raf = requestAnimationFrame(step); };
+  go();
 }

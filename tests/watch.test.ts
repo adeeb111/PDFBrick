@@ -65,6 +65,24 @@ describe('Watched folders', () => {
     expect(JSON.parse(localStorage.getItem('pdfbrick.watch.journal') || '[]')).toEqual([]);
   });
 
+  it('writes the journal once when results are written and once at the end of the pass, not three times a file', async () => {
+    vi.useFakeTimers();
+    const W = await import('../src/workflow/watch');
+    W.addWatch({ flowId: 'F1', inDir: 'C:/In', outDir: 'C:/Out' });
+    await vi.advanceTimersByTimeAsync(100);
+    disk.set('one.jpg', { bytes: new Uint8Array(10), modified: 1 });
+    disk.set('two.jpg', { bytes: new Uint8Array(10), modified: 1 });
+    await vi.advanceTimersByTimeAsync(4100);
+    const seen: string[] = [], real = localStorage.setItem.bind(localStorage);
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation((k: string, v: string) => { if (k === 'pdfbrick.watch.journal') seen.push(v); real(k, v); });
+    await vi.advanceTimersByTimeAsync(4100);
+    set.mockRestore();
+    expect([...out.keys()].sort()).toEqual(['one.pdf', 'two.pdf']);
+    /* each file's "written" entry at once, then the emptied journal at the end of the pass */
+    expect(seen.map(v => JSON.parse(v).map((s: { name: string; stage: string }) => `${s.name}:${s.stage}`))).toEqual([['one.jpg:written'], ['two.jpg:written'], []]);
+    vi.useRealTimers();
+  });
+
   it('refuses folders that would make files run in circles', async () => {
     const { loopProblem } = await import('../src/workflow/watch');
     expect(loopProblem({ flowId: 'A', inDir: 'C:/In', outDir: 'c:/in/' }, [])).toMatch(/is the folder being watched/);
