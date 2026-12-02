@@ -1,0 +1,132 @@
+# QA only: installs the Windows build of run 46975381472 and drives it over WebView2's DevTools port.
+name: qa-desktop
+on:
+  push:
+    branches: [qa-desktop]
+permissions:
+  contents: read
+  actions: read
+  checks: write
+jobs:
+  qa:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pdfbrick-windows
+          path: dl
+          run-id: 46975381472
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install silently
+        timeout-minutes: 5
+        run: |
+          . qa/h.ps1
+          Copy-Item -Recurse qa/files $T
+          $s = Get-ChildItem dl -Recurse -Filter PDFBrick-Setup.exe | Select-Object -First 1
+          Check 'artifact' ($(if ($s) { 'PASS' } else { 'FAIL' })) "$($s.Length) bytes; $(Get-ChildItem dl -Recurse | ForEach-Object Name)"
+          $p = Start-Process $s.FullName -ArgumentList '/S' -PassThru; $null = $p.Handle
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Check 'install' 'FAIL' 'installer hung' } else { Check 'install' ($(if ($p.ExitCode -eq 0) { 'PASS' } else { 'FAIL' })) "exit $($p.ExitCode)" }
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Filter *.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'PDFBrick' -and $_.Name -notmatch 'uninst' } | Select-Object -First 1
+          if (-not $exe) { $exe = Get-ChildItem "$env:ProgramFiles","$env:LOCALAPPDATA\Programs" -Recurse -Depth 3 -Filter *.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'PDFBrick' -and $_.Name -notmatch 'uninst' } | Select-Object -First 1 }
+          Set-Content "$Q\exe.txt" $exe.FullName
+          Check 'installed-exe' ($(if ($exe) { 'PASS' } else { 'FAIL' })) "$($exe.FullName) v$($exe.VersionInfo.ProductVersion) $([int]($exe.Length/1MB))MB; dir: $((Get-ChildItem $exe.DirectoryName | ForEach-Object Name) -join ',')"
+          $u = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -match 'PDFBrick'
+          Check 'uninstall-entry' ($(if ($u) { 'PASS' } else { 'FAIL' })) "$($u.DisplayName) $($u.DisplayVersion) $($u.Publisher)"
+          $lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter *PDFBrick*.lnk -ErrorAction SilentlyContinue
+          Check 'start-menu' ($(if ($lnk) { 'PASS' } else { 'FAIL' })) "$($lnk.FullName)"
+          $assoc = Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object PSChildName -match 'pdf|PDFBrick' | ForEach-Object PSChildName
+          Check 'registry-classes' 'INFO' "$($assoc -join ',')"
+      - name: Command line
+        timeout-minutes: 12
+        run: |
+          . qa/h.ps1
+          New-Item -ItemType Directory -Force C:\cliout | Out-Null
+          $h0 = (Get-FileHash "$T\bill.pdf").Hash
+          Cli 'tools' 'tools' 0 60
+          Cli 'help' 'help' 0 60
+          Cli 'compress' 'run compress bill.pdf -o C:\cliout\bill-small.pdf' 0
+          if (Test-Path C:\cliout\bill-small.pdf) { $b = [IO.File]::ReadAllBytes('C:\cliout\bill-small.pdf'); Check 'cli-compress-file' ($(if ([Text.Encoding]::ASCII.GetString($b, 0, 5) -eq '%PDF-') { 'PASS' } else { 'FAIL' })) "$($b.Length) bytes" } else { Check 'cli-compress-file' 'FAIL' 'no output file' }
+          Cli 'grayscale-json' 'run grayscale bill.pdf -o C:\cliout\ --json' 0
+          Cli 'beside1' 'run compress bill.pdf' 0
+          Cli 'beside2' 'run compress bill.pdf' 0
+          Check 'cli-no-overwrite' ($(if ((Get-FileHash "$T\bill.pdf").Hash -eq $h0) { 'PASS' } else { 'FAIL' })) "bill.pdf unchanged; files now: $((Get-ChildItem $T -Filter bill* | ForEach-Object Name) -join ',')"
+          Cli 'check-ok' 'check bill.pdf --min-pages 1 --json' 0 90
+          Cli 'check-fail' 'check bill.pdf --pages 999' 1 90
+          Cli 'zero-bytes' 'run compress 12-zero-bytes.pdf -o C:\cliout\z.pdf' 1 90
+          Cli 'not-pdf' 'run compress 11-not-really-a-pdf.pdf -o C:\cliout\n.pdf' 1 90
+          Cli 'truncated' 'run compress 10-truncated.pdf -o C:\cliout\t.pdf' 0 90
+          Cli 'locked' 'run compress locked.pdf -o C:\cliout\l.pdf' 1 90
+          Cli 'missing' 'run compress nosuch.pdf -o C:\cliout\m.pdf' 2 60
+          Cli 'badtool' 'run nosuchtool bill.pdf' 2 60
+          Cli 'timeout' 'run ocr book.pdf -o C:\cliout\ocr.pdf --timeout 20s' 3 120
+          Cli 'ocr-scan' 'run ocr scan.pdf -o C:\cliout\scan-ocr.pdf' 0 240
+          Check 'cliout-files' 'INFO' "$((Get-ChildItem C:\cliout | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', ')"
+      - name: App - open files, crawl screens
+        timeout-minutes: 14
+        run: |
+          . qa/h.ps1
+          $ok = Launch @("$T\bill.pdf", "$T\form.pdf", "$T\scan.pdf", "$T\book.pdf")
+          Check 'launch-devtools' ($(if ($ok) { 'PASS' } else { 'FAIL' })) 'WebView2 DevTools port 9222'
+          if (-not $ok) { exit 0 }
+          Start-Sleep 6
+          Cdp 'a1-state-open4' qa/state.js | Out-Null; Shot 'open4'
+          Cdp 'h0-e2e-crawl-start-devonly' tools/e2e/crawl.js 'start' 60000 | Out-Null
+          foreach ($w in 'home', 'edit', 'draw', 'tools', 'inspect') {
+            Cdp "c-$w" qa/rcrawl.js ".wstabs [data-ws=$w]|.ribbon|70" 120000 | Out-Null
+            Shot "ws-$w"
+          }
+          Cdp 'c-settings' qa/rcrawl.js '[data-act=settings]|.ws|50' 120000 | Out-Null; Shot 'settings'
+          Cdp 'b-scroll-book' qa/rscroll.js $null 120000 | Out-Null; Shot 'book-scrolled'
+          Second @("$T\locked.pdf"); Cdp 'd-locked' qa/state.js | Out-Null; Shot 'locked'
+          Cdp 'x-closedlg' '-e' "(()=>{for(const d of [...document.querySelectorAll('.dialog-wrap [data-x]')]) d.click(); return 1})()" | Out-Null
+          Second @("$T\10-truncated.pdf", "$T\11-not-really-a-pdf.pdf", "$T\12-zero-bytes.pdf", "$T\13-bitflipped.pdf"); Cdp 'e-broken' qa/state.js | Out-Null; Shot 'broken'
+          Second @("$T\20-word-basic.docx", "$T\21-sheet-formulas.xlsx"); Start-Sleep 5; Cdp 'f-office' qa/state.js | Out-Null; Shot 'office'
+      - name: App - unsaved change, kill, crash-copy restore
+        timeout-minutes: 6
+        run: |
+          . qa/h.ps1
+          $r = Cdp 'g-dirty' qa/dirty.js | Out-String
+          Start-Sleep 25
+          Cdp 'g-state-before-kill' qa/state.js | Out-Null; Shot 'before-kill'
+          KillApp
+          $ok = Launch @()
+          Check 'relaunch' ($(if ($ok) { 'PASS' } else { 'FAIL' })) 'after kill'
+          Start-Sleep 6
+          $s = Cdp 'h-state-after-restart' qa/state.js
+          Shot 'after-restart'
+          Check 'crash-restore-offer' ($(if ($s -match 'closed before') { 'PASS' } else { 'FAIL' })) 'banner "PDFBrick closed before ... was saved" expected after kill with unsaved bill.pdf'
+          Cdp 'i-restore-click' qa/click.js '[data-act=restore]' | Out-Null
+          Start-Sleep 3
+          Cdp 'i-state-restored' qa/state.js | Out-Null; Shot 'restored'
+          KillApp
+      - name: Report
+        if: always()
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          . qa/h.ps1
+          node qa/report.mjs
+          $repo = $env:GITHUB_REPOSITORY; $sha = $env:GITHUB_SHA
+          function Post($nm, $title, $summary, $text) {
+            $b = @{ name = $nm; head_sha = $sha; status = 'completed'; conclusion = 'neutral'; output = @{ title = $title; summary = $summary; text = $text } } | ConvertTo-Json -Depth 5 -Compress
+            Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP\cr.json" $b
+            gh api "repos/$repo/check-runs" --input "$env:RUNNER_TEMP\cr.json" --jq .id
+          }
+          $sum = Get-Content -Raw "$Q\summary.md"; if ($sum.Length -gt 65000) { $sum = $sum.Substring(0, 65000) }
+          $full = Get-Content -Raw "$Q\full.txt"
+          $n = [Math]::Ceiling($full.Length / 60000); if ($n -gt 8) { $n = 8 }
+          for ($i = 0; $i -lt $n; $i++) { $part = $full.Substring($i * 60000, [Math]::Min(60000, $full.Length - $i * 60000)); Post "qa-full-$i" "full $i/$n" "part $i" $part }
+          Post 'qa-summary' 'summary' $sum 'see qa-full-*'
+          foreach ($f in Get-ChildItem "$Q\thumbs\*.b64") { $t = Get-Content -Raw $f.FullName; if ($t -and $t.Length -lt 65000) { Post "qa-shot-$($f.BaseName)" $f.BaseName 'jpeg base64' $t } else { Write-Host "thumb $($f.Name) too big $($t.Length)" } }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-desktop-out, path: qa-out }
