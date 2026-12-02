@@ -40,7 +40,7 @@ export async function openRedact() {
       <button class="secondary press" data-find>${esc(t('Mark all'))}</button>
       <label class="chk"><input type="checkbox" data-strong> ${esc(t('Strongest (marked pages become pictures)'))}</label>
       <button class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press" data-apply disabled>${esc(t('Redact'))}</button></header>
-    <main><button class="iconbtn" data-nav="-1" aria-label="${esc(t('Previous page'))}">‹</button><div class="rpage"><img alt=""><div class="rmarks"></div></div><button class="iconbtn" data-nav="1" aria-label="${esc(t('Next page'))}">›</button></main>
+    <main><button class="iconbtn" data-nav="-1" aria-label="${esc(t('Previous page'))}"><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="rpage"><img alt=""><div class="rmarks"></div></div><button class="iconbtn" data-nav="1" aria-label="${esc(t('Next page'))}"><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></main>
     <footer class="hint" data-count></footer>`;
   document.body.append(el);
   const img = el.querySelector('img')!, layer = el.querySelector<HTMLElement>('.rmarks')!, rp = el.querySelector<HTMLElement>('.rpage')!;

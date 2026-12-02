@@ -1,4 +1,10 @@
 {
+  "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
+    "one": "{name}: {n} valor largo se compara solo por sus primeros 300 caracteres",
+    "many": "{name}: {n} de valores largos se comparan solo por sus primeros 300 caracteres",
+    "other": "{name}: {n} valores largos se comparan solo por sus primeros 300 caracteres"
+  },
+  "{name}: only the first {max} of {all} lines are compared": "{name}: solo se comparan las primeras {max} de {all} líneas",
   " and {n} more": " y {n} más",
   " and {n} tick box| and {n} tick boxes": {
     "one": " y {n} casilla",
@@ -4192,6 +4198,9 @@
   "footer": "pie de página",
   "footnotes": "notas al pie",
   "form answers": "respuestas del formulario",
+  "attached files": "archivos adjuntos",
+  "names of attached files": "nombres de los archivos adjuntos",
+  "Outside the page text (bookmarks, comments, form fields, properties)": "Fuera del texto de las páginas (marcadores, comentarios, campos de formulario, propiedades)",
   "from {time}": "desde {time}",
   "full page": "página completa",
   "grayscale": "escala de grises",
@@ -6006,5 +6015,13 @@
   "•  bullets": "•  viñetas",
   "…and {n} more": "…y {n} más",
   "▪  square bullets": "▪  viñetas cuadradas",
-  "◦  hollow bullets": "◦  viñetas huecas"
+  "◦  hollow bullets": "◦  viñetas huecas",
+  "Your language": "Tu idioma",
+  "PDFBrick in French, Spanish, Arabic, Bengali and Simplified Chinese. Choose it from the language menu at the top of the window; Arabic reads right to left everywhere.": "PDFBrick en francés, español, árabe, bengalí y chino simplificado. Elígelo en el menú de idiomas de la parte superior de la ventana; el árabe se lee de derecha a izquierda en todas partes.",
+  "Safer by default": "Más seguro de serie",
+  "Big files open fast": "Los archivos grandes se abren rápido",
+  "A file of 100 MB opens in seconds, and the Font menu opens at once.": "Un archivo de 100 MB se abre en segundos, y el menú Fuente se abre al instante.",
+  "Nothing to fold on this page": "No hay nada que plegar en esta página",
+  "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "PDFBrick solo lee los archivos que eliges. Censurar también limpia los marcadores, los comentarios, los campos de formulario, las propiedades del documento y el texto alternativo, y la Exportación segura quita las capas ocultas y los medios.",
+  "{name} (my version)": "{name} (mi versión)"
 }

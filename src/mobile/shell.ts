@@ -13,7 +13,7 @@ import { THEME_ICON } from '../app/solo';
 import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { refresh } from '../app/state';
-import { t, tn, locale } from '../i18n/i18n';
+import { t, tn, locale, LANGS, currentLang } from '../i18n/i18n';
 
 /** A phone held either way: narrow, or short with a finger for a pointer (a phone on its side). */
 export const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)';
@@ -93,7 +93,10 @@ function refitOnTurn() {
       const id = root.dataset.viewing, list = root.querySelector<HTMLElement>('.mb-pages');
       if (root.hidden || root.dataset.screen !== 'viewer' || !id || !list || Math.abs(list.clientWidth - drawnWidth) < 2) return;
       if (!controller.list().some(d => d.id === id)) return;
-      shownRev = ''; showViewer(id, state.currentPage);
+      /* the same place on the page in view, not its top: how far down it the view's top line was */
+      const box = list.querySelector<HTMLElement>(`.mb-page[data-i="${state.currentPage}"]`);
+      const r = box?.getBoundingClientRect(), within = r && r.height ? Math.max(0, Math.min(1, (list.getBoundingClientRect().top - r.top) / r.height)) : 0;
+      shownRev = ''; showViewer(id, state.currentPage, within);
     }, 200);
   };
   addEventListener('resize', refit);
@@ -139,9 +142,11 @@ function backButton() {
 function closeLayer(el: HTMLElement) {
   if (el.matches('.mb-sheetwrap')) { el.click(); return; }
   /* the part's own Cancel or Close, so it asks about unsaved work as it would on a tap */
-  const own = el.querySelector<HTMLElement>('[data-x], [data-e="cancel"], [data-c="close"]');
+  /* the same close buttons the PC's Back presses (nav.ts: Workflow Studio's is data-close), and the editor's Cancel */
+  const own = el.querySelector<HTMLElement>('[data-x], [data-e="cancel"], [data-c="close"], [data-a="close"], [data-close]');
   if (own) { own.click(); return; }
-  (el.querySelector<HTMLElement>('[role="dialog"]') ?? el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  /* cancelable, so the part that takes it (Scan) marks it taken and the newest toast is not closed as well */
+  (el.querySelector<HTMLElement>('[role="dialog"]') ?? el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 }
 
 /** While a part is starting (Write making its blank page) or closing, this layer stays in front, so the PC window
@@ -200,7 +205,7 @@ function showHome() {
 const isWritten = (id: string) => { try { return !!flowFrame(drawings.page(id, 0)); } catch { return false; } };
 
 
-function showViewer(id: string, atPage?: number) {
+function showViewer(id: string, atPage?: number, within = 0) {
   const d = controller.get(id), rev = d.revisions[d.cursor], key = `${id}@${rev.id}`;
   if (root.dataset.screen === 'viewer' && shownRev === key) return;
   const keepTop = atPage != null ? -1 - atPage : root.dataset.screen === 'viewer' && root.dataset.viewing === id ? root.querySelector('.mb-pages')?.scrollTop ?? 0 : 0;
@@ -210,11 +215,12 @@ function showViewer(id: string, atPage?: number) {
     <main class="mb-pages" aria-label="${esc(t('Pages'))}">${Array.from({ length: rev.pageCount }, (_, i) => `<div class="mb-page" data-i="${i}"><img alt="${esc(t('Page {n}', { n: i + 1 }))}"></div>`).join('')}</main>
     <span class="mb-count" aria-live="polite">1 / ${rev.pageCount}</span>
     <nav class="mb-bar">${bar('sign', I.sign, t('Sign'))}${bar('mark', I.mark, t('Mark'))}${bar('pages', I.pages, t('Pages'))}${bar('tools', I.tools, t('Tools'))}${bar('save', I.save, t('Save'))}</nav>`;
-  void renderPages(id, rev.id, rev.bytes, keepTop);
+  void renderPages(id, rev.id, rev.bytes, keepTop, within);
 }
 
-/** keepTop: where the list was scrolled to, or (below zero, -1 - page) the page to show at the top. */
-async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop: number) {
+/** keepTop: where the list was scrolled to, or (below zero, -1 - page) the page to show at the top, `within` (0 to 1)
+ *  of the way down it. */
+async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop: number, within = 0) {
   const l = await renderer.sync(id, revId, bytes);
   const list = root.querySelector<HTMLElement>('.mb-pages'); if (!list || shownRev !== `${id}@${revId}`) return;
   drawnWidth = list.clientWidth;
@@ -224,7 +230,11 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
     const p = l.doc.pages[+box.dataset.i!].size; box.style.aspectRatio = `${p.width} / ${p.height}`;
   }
   if (keepTop >= 0) list.scrollTop = keepTop;
-  else list.querySelector<HTMLElement>(`.mb-page[data-i="${Math.min(-1 - keepTop, l.doc.pages.length - 1)}"]`)?.scrollIntoView({ block: 'start' });
+  else {
+    const box = list.querySelector<HTMLElement>(`.mb-page[data-i="${Math.min(-1 - keepTop, l.doc.pages.length - 1)}"]`);
+    box?.scrollIntoView({ block: 'start' });
+    if (box && within > 0) list.scrollTop += within * box.offsetHeight;
+  }
   const scale = (i: number) => width * Math.min(2, devicePixelRatio || 1) / l.doc.pages[i].size.width;
   pageSeen?.disconnect();
   const seen = pageSeen = new IntersectionObserver(es => {
@@ -244,13 +254,18 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
   }, { passive: true });
 }
 
+/** The button last tapped: a tap on iPhone and iPad does not focus a button, so the focus is still on the page when a
+ *  sheet opens from it. */
+let tapped: HTMLElement | null = null;
+if (typeof addEventListener === 'function') addEventListener('pointerdown', e => { tapped = (e.target as Element | null)?.closest?.<HTMLElement>('button, [role="button"], a[href]') ?? null; }, true);
+
 /** A sheet that slides up from the bottom, closed by a tap outside it or the back of a choice. */
 export function sheet(title: string, body: string, wire: (s: HTMLElement, close: () => void) => void) {
   const wrap = document.createElement('div');
   wrap.className = 'mb-sheetwrap';
   wrap.innerHTML = `<div class="mb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mb-grip" aria-hidden="true"></div><h2>${esc(title)}</h2>${body}</div>`;
   /* what opened it gets the focus back when it closes, unless something else took the focus meanwhile */
-  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : tapped?.isConnected ? tapped : null;
   document.body.append(wrap);
   const close = () => {
     if (!wrap.isConnected) return;
@@ -410,12 +425,26 @@ async function signSheet() {
 
 function menuSheet() {
   const viewing = root.dataset.screen === 'viewer';
-  sheet(t('More'), (viewing ? choice('close', I.close, t('Close this PDF')) : '') + choice('install', I.save, t('Save as an app'), t('On your home screen, works offline')) + choice('getpc', I.pc, t('PDFBrick for PC'), t('Send the Windows app to your computer')) + choice('pc', I.pc, t('Full layout'), t('Every tool and studio, as on a big screen')) + `<a class="mb-row press" href="../privacy.html">${lead('shield')}<span><b>${esc(t('Your files stay on this phone'))}</b><small>${esc(t('How PDFBrick handles them'))}</small></span></a>`, (s, close) => s.addEventListener('click', async e => {
+  const globe = svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3"/>');
+  sheet(t('More'), (viewing ? choice('close', I.close, t('Close this PDF')) : '') + choice('lang', globe, t('Language'), LANGS.find(([c]) => c === currentLang())?.[1] ?? '') + choice('install', I.save, t('Save as an app'), t('On your home screen, works offline')) + choice('getpc', I.pc, t('PDFBrick for PC'), t('Send the Windows app to your computer')) + choice('pc', I.pc, t('Full layout'), t('Every tool and studio, as on a big screen')) + `<a class="mb-row press" href="../privacy.html">${lead('shield')}<span><b>${esc(t('Your files stay on this phone'))}</b><small>${esc(t('How PDFBrick handles them'))}</small></span></a>`, (s, close) => s.addEventListener('click', async e => {
     const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
     if (k === 'close' && state.activeDoc) await (await import('../app/actions')).closeDoc(state.activeDoc);
+    if (k === 'lang') langSheet();
     if (k === 'install') (await import('./install')).showInstall();
     if (k === 'getpc') sendToPc();
     if (k === 'pc') { try { sessionStorage.setItem('pdfbrick.pcview', '1'); } catch { /* not fatal */ } location.reload(); }
+  }));
+}
+
+/** The language, as the language menu at the top of the big layout sets it (the same setting as Settings ▸ Language):
+ *  Automatic, then each language in its own name. The phone screen is drawn again in it; open files stay. */
+function langSheet() {
+  const pref = state.prefs.lang ?? 'auto';
+  const row = (v: string, label: string, lang?: string) => `<button class="mb-row press" data-k="${v}" aria-pressed="${v === pref}"><span><b${lang ? ` lang="${lang}" dir="auto"` : ''}>${esc(label)}</b></span>${v === pref ? icons.check.replace('class="ico"', 'class="ico" style="margin-inline-start:auto"') : ''}</button>`;
+  sheet(t('Language'), row('auto', t('Automatic')) + LANGS.map(([c, n]) => row(c, n, c)).join(''), (s, close) => s.addEventListener('click', async e => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
+    await (await import('../app/langmenu')).chooseLangFromMenu(document.body, k);
+    shownRev = ''; lastHome = ''; sync();
   }));
 }
 

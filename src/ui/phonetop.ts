@@ -69,7 +69,8 @@ export function closePopupsOnOutside() {
   }, true);
   document.addEventListener('keydown', e => {
     /* a sheet or dialog on top takes its own Escape first */
-    if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('.mb-sheetwrap, .dialog-wrap')) return;
+    /* also when the focus is not inside it (this listener runs first, while the key travels down to the sheet) */
+    if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('.mb-sheetwrap, .dialog-wrap') || document.querySelector('.mb-sheetwrap, .dialog-wrap')) return;
     const open = [...document.querySelectorAll<HTMLElement>('.phsave:not([hidden])')];
     if (open.length) {
       open.forEach(s => { s.hidden = true; });

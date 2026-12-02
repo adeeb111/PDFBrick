@@ -70,10 +70,18 @@ describe('signing on a phone', () => {
     expect(sigsOn()).toBe(1);
     await go('prev');
     expect(sigsOn()).toBe(1);
+    /* a plain tap on it does not place it: it still follows the page in view */
+    const art = document.querySelector<SVGSVGElement>('.mb-edsvg')!;
+    art.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 800 }) as DOMRect;
+    const tap = (x: number, y: number) => document.querySelector('.mb-edsvg [data-sig] image')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }));
+    tap(10, 10); art.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    await go('next');
+    expect(sigsOn()).toBe(1);
+    await go('prev');
+    expect(sigsOn()).toBe(1);
     /* moved on the first page: it stays there, and the pages looked at after get none */
-    const g = document.querySelector('.mb-edsvg [data-sig] image')!;
-    g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
-    document.querySelector('.mb-edsvg')!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    tap(10, 10); art.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 60, clientY: 40 }));
+    art.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
     await go('next');
     expect(sigsOn()).toBe(0);
     await go('next');

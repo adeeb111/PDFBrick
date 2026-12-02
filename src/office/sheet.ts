@@ -173,18 +173,20 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     rowsEl.style.cssText = `inset-inline-start:${left}px`;
     rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}" style="top:${ROW_H + r * ROW_H}px" data-row="${r}">${r + 1}</div>`; }).join('');
     let html = '';
+    /* a cell (and the box typed into) is placed by the page's side, not inset-inline-start: its own dir="auto" makes a
+       number or a Latin word left-to-right, which would put it at the mirrored column in Arabic */
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k);
       if (!raw && !st) continue;
       const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      html += `<div class="cell${v instanceof Err ? ' err' : ''}" dir="auto" style="inset-inline-start:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
+      html += `<div class="cell${v instanceof Err ? ' err' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
     }
     cellsEl.innerHTML = html;
     if (frozenRow(s)) {
       // frozen first row follows the scroll
       let fr = '';
-      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" dir="auto" style="inset-inline-start:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? defaultAlign(v, v instanceof Err, rtl)}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
+      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? defaultAlign(v, v instanceof Err, rtl)}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
       cellsEl.insertAdjacentHTML('beforeend', fr);
     }
     Object.assign(selEl.style, { insetInlineStart: `${HEAD_W + colX(g.c1)}px`, top: `${ROW_H + g.r1 * ROW_H}px`, width: `${colX(g.c2 + 1) - colX(g.c1)}px`, height: `${(g.r2 - g.r1 + 1) * ROW_H}px` });
@@ -238,7 +240,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function startEdit(initial?: string) {
     const inp = document.createElement('input');
     inp.className = 'cedit'; inp.spellcheck = false;
-    Object.assign(inp.style, { insetInlineStart: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px`, width: `${Math.max(width(sel.c), 120)}px` });
+    Object.assign(inp.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px`, width: `${Math.max(width(sel.c), 120)}px` });
     inp.value = initial ?? sheet().cells.get(key(sel.r, sel.c)) ?? '';
     // a formula reads left to right; other text follows its own letters
     inp.dir = entryDir(inp.value);

@@ -444,6 +444,8 @@ function renderChrome(app: HTMLElement) {
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   new MutationObserver(() => windowTitle()).observe(document.body, { childList: true });
   document.addEventListener('input', e => { if ((e.target as Element | null)?.matches?.('.sheetapp .sname, .storyapp .sname')) windowTitle(); });
+  /* a change in a sheet (typed, pasted, a button) or its saving: the dot follows once the sheet has done it */
+  for (const ev of ['keyup', 'pointerup', 'change']) document.addEventListener(ev, e => { if ((e.target as Element | null)?.closest?.('.sheetapp')) setTimeout(windowTitle, 0); }, true);
 }
 
 /** The window's title names the file shown, with a dot while it has unsaved changes, so the taskbar, Alt+Tab and the
@@ -453,7 +455,9 @@ function windowTitle() {
   /* Sheets and Story open over the file shown: while one is open, the title names what is being worked on */
   const studio = document.querySelector<HTMLInputElement>('body > .sheetapp .sname, body > .storyapp .sname');
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
-  const title = studio ? `${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
+  /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
+  const studioDirty = !!studio?.closest('.sheetapp') && [...unsavedElsewhere].some(f => f().includes(studio.value.trim()));
+  const title = studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${d.name} - PDFBrick` : 'PDFBrick';
   if (document.title === title) return;
   document.title = title;
   if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });

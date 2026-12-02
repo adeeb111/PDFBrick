@@ -103,8 +103,9 @@ export function parsePages(s: string, total: number): number[] {
 // that answer later, so code reading the answer at once always saw "yes" (an unsaved file closed without asking).
 // tests/no-window-dialogs.test.ts keeps them out.
 // the title is the first sentence whatever its length (a long file name in it must not turn the whole question into the
-// heading); the rest goes under it with its line breaks
-const firstSentence = (s: string) => { const m = /^([\s\S]{8,}?[.?!])\s+([\s\S]+)$/.exec(s.trim()); return m ? [m[1], m[2]] : [s.trim(), '']; };
+// heading); the rest goes under it with its line breaks. A sentence ends at . ? ! and a space, at the Arabic question mark
+// and full stop or the Bengali danda and a space, or at a Chinese full-width mark (written with no space after it).
+const firstSentence = (s: string) => { const m = /^([\s\S]{8,}?(?:[.?!؟۔।](?=\s)|[。？！]))\s*([\s\S]+)$/.exec(s.trim()); return m ? [m[1], m[2]] : [s.trim(), '']; };
 /** A tool run without its window (terminal/unattended.ts): questions are answered here instead of shown. */
 let unattended: { yes: boolean; say(q: string): void; no(): void } | null = null;
 export function unattendedAnswers(u: typeof unattended) { unattended = u; }
@@ -113,9 +114,11 @@ export function currentAnswers() { return unattended; }
 /** Yes or no in the app's own dialog. The first sentence is the title, the rest the text under it. */
 export async function ask(question: string, ok = 'OK', opts: { cancelFirst?: boolean } = {}): Promise<boolean> {
   if (unattended) { unattended.say(question); if (!unattended.yes) unattended.no(); return unattended.yes; }
-  /* English shown in Arabic comes back isolated (i18n.ts): the marks go before it is cut in two, and askForm isolates
-     the title and the text each on their own */
-  const [title, rest] = firstSentence(t(question).replace(/[\u2066-\u2069]/g, ''));
+  /* English shown in Arabic comes back wrapped in one left-to-right isolate (i18n.ts): that wrapper goes before it is
+     cut in two, and askForm isolates the title and the text each on their own. The isolates around values (a Latin
+     file name inside an Arabic sentence) stay, so the name keeps its own order. */
+  const q = t(question), bare = q.startsWith('\u2066') && q.endsWith('\u2069') ? q.slice(1, -1) : q;
+  const [title, rest] = firstSentence(bare);
   return !!(await askForm(title, [], ok, rest, opts));
 }
 /** One line of text in the app's own dialog; null when cancelled. */

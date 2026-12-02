@@ -33,3 +33,21 @@ describe('Save as an app on a phone', () => {
     expect(document.querySelector('.mb-sheetwrap')).toBeNull();
   });
 });
+
+describe('Save as an app: the steps by hand for each browser', () => {
+  const ua = (agent: string, touch = 0) => { vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent); vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(touch); };
+  const shown = () => { document.body.innerHTML = ''; (window as unknown as W).__install = undefined; showInstall(); return document.querySelector('.mb-steps')?.textContent ?? ''; };
+  const SAFARI = 'Version/17.0 Mobile/15E148 Safari/604.1';
+  it('iPhone Safari: Share at the bottom', () => { ua(`Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${SAFARI}`, 5); expect(shown()).toMatch(/Share at the bottom of Safari/); });
+  it('iPad Safari (it says Macintosh, with touch): Share at the top', () => { ua(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ${SAFARI}`, 5); expect(shown()).toMatch(/Share at the top of Safari/); });
+  it('another browser on an iPhone (Chrome, Firefox, Edge): the browser’s own Share', () => {
+    for (const b of ['CriOS/120.0 Mobile/15E148 Safari/604.1', 'FxiOS/120.0 Mobile/15E148 Safari/605.1.15', 'EdgiOS/120.0 Mobile/15E148 Safari/605.1.15']) {
+      ua(`Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${b}`, 5);
+      expect(shown()).toMatch(/browser's Share button/);
+    }
+  });
+  it('every iPhone and iPad way ends with Add to Home Screen; a Mac with Safari uses Add to Dock', () => {
+    ua(`Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${SAFARI}`, 5); expect(shown()).toMatch(/Add to Home Screen/);
+    ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', 0); expect(shown()).toMatch(/Add to Dock/);
+  });
+});

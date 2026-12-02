@@ -42,7 +42,8 @@ describe('dashboard from data', () => {
       const loc = locale();
       expect(compact(5550, true)).toBe(`$${(5550).toLocaleString(loc)}`);
       expect(compact(5550, true)).not.toBe('$5,550');
-      expect(compact(2_345_678, true)).toBe(`$${(2.35).toLocaleString(loc, { minimumFractionDigits: 2 })}M`);
+      expect(compact(2_345_678, true)).toBe(`$${new Intl.NumberFormat(loc, { notation: 'compact', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(2_345_678)}`);
+      expect(compact(2_345_678, true)).not.toMatch(/\dM$/);
     } finally { useTable('en', {}); }
   });
 });

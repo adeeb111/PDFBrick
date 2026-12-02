@@ -165,3 +165,19 @@ describe('Visio: what is changed or left out is said', () => {
     expect(visioNotes.join(' ')).not.toMatch(/48 pt|tiny/);
   });
 });
+
+describe('Visio: sizes measured as they print (review)', () => {
+  const size = (pt: number) => `<Section N="Character"><Row IX="0">${C('Size', pt / 72)}</Row></Section>`;
+  const line = (id: number, extra = '') => `<Shape ID="${id}" Type="Shape">${C('BeginX', 1)}${C('BeginY', 1)}${C('EndX', 5)}${C('EndY', 1)}${C('PinX', 3)}${C('PinY', 1)}${C('Width', 4)}${C('Height', 0)}${extra}</Shape>`;
+  it('on a scaled drawing a shape is tiny by its size on the paper, not in drawing units', () => {
+    /* 1 in = 10 ft: 0.1 ft square is 0.01 in on paper (tiny); 1 ft square is 0.1 in (still tiny); 24 ft is 2.4 in */
+    const pg = one(shape(1, 50, 50, 1, 1) + withText(shape(2, 200, 200, 24, 12, fill('#00FF00')), 'Kept'), { w: 1320, h: 1020, sheet: C('PageScale', 1) + C('DrawingScale', 120) });
+    expect(pg.page.boxes.map(b => b.text)).toEqual(['Kept']);
+    expect(visioNotes.join(' ')).toMatch(/1 tiny shape/);
+  });
+  it('a free line keeps the size of its words, and words over 48 pt on it are said', () => {
+    const pg = one(withText(line(1, size(20)), 'Uplink') + withText(line(2, size(96)), 'Huge'));
+    expect(pg.page.texts.map(x => [x.text, x.size])).toEqual([['Uplink', 20], ['Huge', 48]]);
+    expect(visioNotes.join(' ')).toMatch(/1 text larger than 48 pt, shown at 48 pt/);
+  });
+});
