@@ -13,6 +13,7 @@ import { readExif } from '../src/formats/exif';
 import { embedPicture, addPicturePage, animatedPng } from '../src/tools/convert/images-to-pdf';
 import { secureClean, CLEAN_DEFAULTS } from '../src/secure/clean';
 import { jsonSheet } from '../src/office/json-table';
+import { qrFor, drawQrModules } from '../src/tools/edit/qr-code';
 
 /** A white RGBA picture with helpers to paint on it. */
 function canvas(w: number, h: number, bg = 255) {
@@ -179,6 +180,21 @@ describe('Photos in PDFs: camera details, orientation, colour profile', () => {
     const sig = [137, 80, 78, 71, 13, 10, 26, 10], chunk = (t: string, n: number) => [0, 0, 0, n, ...[...t].map(c => c.charCodeAt(0)), ...new Array(n + 4).fill(0)];
     expect(animatedPng(Uint8Array.from([...sig, ...chunk('IHDR', 13), ...chunk('acTL', 8), ...chunk('IDAT', 2)]))).toBe(true);
     expect(animatedPng(Uint8Array.from([...sig, ...chunk('IHDR', 13), ...chunk('IDAT', 2)]))).toBe(false);
+  });
+});
+
+describe('Add QR code', () => {
+  const grid = (q: ReturnType<typeof qrFor>) => { const n = q.getModuleCount(); let s = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) s += q.isDark(r, c) ? 1 : 0; return s; };
+  it('non-Latin text goes in as UTF-8, not one byte a character', () => {
+    expect(grid(qrFor('日本'))).not.toBe(grid(qrFor('å,')));
+    expect(qrcode.stringToBytes('café')).toEqual([0x63, 0x61, 0x66, 0xc3, 0xa9]);
+  });
+  it('a long text is one path of a few kilobytes, not megabytes', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage(), qr = qrFor('x'.repeat(2273));
+    drawQrModules(page, qr, 10, 10, 0.9);
+    const ops = (doc.context.lookup((page.node.Contents() as PDFArray).get(0)) as unknown as { getContentsString(): string }).getContentsString();
+    expect(ops.length).toBeLessThan(400_000);
+    expect(ops.match(/\bf\b/g)?.length).toBe(1);
   });
 });
 
