@@ -5517,6 +5517,14 @@
   },
   "{n} different sizes. Fit pages to paper makes them one size.": "{n} أحجام مختلفة. «ملاءمة الصفحات للورق» يجعلها بحجم واحد.",
   "{n} do not and are ignored.": "{n} لا تطابق وتُتجاهل.",
+  "{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.|{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.": {
+    "zero": "استُعيد {n} من المستندات جزئيًا فقط: رسوماتها ونصها مفتوحة للتحرير، لكن تعذّر وضعها في الصفحات.",
+    "one": "استُعيد {n} من المستندات جزئيًا فقط: رسوماتها ونصها مفتوحة للتحرير، لكن تعذّر وضعها في الصفحات.",
+    "two": "استُعيد {n} من المستندات جزئيًا فقط: رسوماتها ونصها مفتوحة للتحرير، لكن تعذّر وضعها في الصفحات.",
+    "few": "استُعيد {n} من المستندات جزئيًا فقط: رسوماتها ونصها مفتوحة للتحرير، لكن تعذّر وضعها في الصفحات.",
+    "many": "استُعيد {n} من المستندات جزئيًا فقط: رسوماتها ونصها مفتوحة للتحرير، لكن تعذّر وضعها في الصفحات.",
+    "other": "استُعيد {n} من المستندات جزئيًا فقط: رسوماتها ونصها مفتوحة للتحرير، لكن تعذّر وضعها في الصفحات."
+  },
   "{n} document|{n} documents": {
     "zero": "{n} مستند",
     "one": "مستند واحد",

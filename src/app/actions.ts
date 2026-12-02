@@ -28,7 +28,10 @@ const PICTURE = /\.(png|jpe?g)$/i;
 
 /** `inProject`: the documents of a project being opened, which open as plain PDFs (one carrying a project of its own
  *  never replaces the project mid-open). */
-export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string; stamp?: string }[], inProject = false) {
+/** Opens files; gives the ids of the documents it opened, in order, so a caller works on exactly those (never "the last
+ *  one in the list", which another opening at the same time could change: review PB-01). */
+export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string; stamp?: string }[], inProject = false): Promise<string[]> {
+  const opened: string[] = [];
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
   let readingOpened = false;
   // only the files that opened go into Recent (in the order given), not one refused or broken
@@ -68,7 +71,8 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       // a damaged picture is named here like every other kind of file; nothing outside catches it
       let pdf: Uint8Array;
       try { pdf = await picturesToPdf([f]); } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
-      await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }]); markUnsaved(); continue;
+      for (const id of await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }])) { controller.get(id).savedRevisionId = null; opened.push(id); }
+      continue;
     }
     /* a file no reader here takes (a web page, an SVG, a text file) that is not a PDF inside is said to be so, never called
        a damaged PDF (round 1, WEBSPACES-2) */
@@ -115,6 +119,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       const unlocked = await unlockForOpen(f);
       if (unlocked === null) { failed.add(given); continue; }
       const id = await controller.open(f.name, unlocked ?? f.bytes);
+      opened.push(id);
       if (repairedCopy) controller.get(id).savedRevisionId = null;
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
@@ -135,8 +140,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     }
   }
   rememberRecent(list.filter(f => !failed.has(f)));
-  if (list.length && list.every(f => { const r = routeOf(f.name); return r === 'special' || r === 'capture' || r === 'visio'; })) return;
+  if (list.length && list.every(f => { const r = routeOf(f.name); return r === 'special' || r === 'capture' || r === 'visio'; })) return opened;
   if (list.length) { state.workspace = readingOpened || state.workspace === 'settings' ? 'home' : state.workspace; refresh('chrome', 'doc', 'workspace', 'status'); }
+  return opened;
 }
 
 /** A file opens as what its contents are. A general extension (.xml) is opened only when the contents name a format
@@ -399,7 +405,7 @@ function context(toolId?: string): ToolContext {
     },
     goto: ws => { state.workspace = ws; refresh('chrome', 'workspace', 'status'); },
     docName: () => (state.activeDoc ? controller.get(state.activeDoc).name : 'document.pdf'),
-    openAsNew: async (name, bytes) => openFiles([{ name, bytes }]).then(() => { const d = controller.list().at(-1); if (d) controller.get(d.id).savedRevisionId = null; }),
+    openAsNew: async (name, bytes) => { for (const id of await openFiles([{ name, bytes }])) controller.get(id).savedRevisionId = null; },
   };
 }
 
@@ -565,23 +571,28 @@ export async function restoreRecovered(keys?: string[]) {
   const offer = state.recoveryOffer, pick = keys ? offer.filter(o => keys.includes(o.key)) : offer;
   state.recoveryOffer = offer.filter(o => !pick.includes(o));
   refresh('chrome');
-  let kept = 0;
+  let kept = 0, partly = 0;
   // one copy read and opened at a time
   for (const m of pick) {
     const e = await recovery.get(m.key);
     if (!e) continue;
     // a copy is forgotten only once it is open again, so one that fails is still offered next time
-    const before = controller.list().length;
-    try { await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }
-    if (controller.list().length > before) {
-      const d = controller.list().at(-1);
+    let ids: string[] = [];
+    try { ids = await openFiles([{ name: e.name, bytes: e.bytes }]); } catch { /* reported by openFiles */ }
+    if (ids.length) {
+      const d = controller.get(ids[0]);
       if (d) {
         d.savedRevisionId = null;
         if (e.drawings) { try { drawings.load(d.id, new Map(JSON.parse(e.drawings))); drawings.markUnsaved(d.id); } catch { /* the PDF itself is still restored */ } }
         if (e.states) { try { drawings.loadStates(d.id, JSON.parse(e.states)); drawings.markUnsaved(d.id); } catch { /* the drawing itself is still restored */ } }
         // the copy's PDF may be older than its drawings (a Write or Slides file is laid out when saved): they are put
         // in now, so the reading view shows the restored work rather than an empty page (WEBSPACES-1)
-        if (e.drawings && drawings.allPages(d.id).size) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(d.id, 'editable', true).catch(() => false); }
+        /* a reconstruction that fails is said (review PB-02): the drawings are still open for editing, only the page may
+           not show them yet, and the copy is kept below as for every restored document */
+        if (e.drawings && drawings.allPages(d.id).size) {
+          const { commitDrawings } = await import('../draw/commit');
+          if (!(await commitDrawings(d.id, 'editable', true).catch(() => false))) partly++;
+        }
         if (e.path) recoveredFrom.set(d.id, e.path);
         // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
         // it moves to the restored document's own key
@@ -589,6 +600,7 @@ export async function restoreRecovered(keys?: string[]) {
       }
     } else kept++;
   }
+  if (partly) toast(tn(partly, '{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.', '{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.'), 'bad');
   if (kept) toast(tn(kept, '{n} recovered copy could not be opened and is kept for next time.', '{n} recovered copies could not be opened and are kept for next time.'), 'bad');
   refresh('chrome', 'status');
 }
@@ -612,7 +624,8 @@ export async function clearCrashCopies() {
 }
 
 
-const markUnsaved = () => { const d = controller.list().at(-1); if (d) controller.get(d.id).savedRevisionId = null; };
+/** The documents just opened from something else (made, combined, converted) have not been saved yet. */
+const markUnsaved = (ids: string[]) => { for (const id of ids) controller.get(id).savedRevisionId = null; };
 
 /** Pictures as one PDF, one picture per page at its own size. */
 async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
@@ -651,7 +664,7 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: 
       } catch { skipped++; }
     }
     if (!out.getPageCount()) { toast(t('None of the files could be combined. Password-protected PDFs need their password removed first.'), 'bad'); return; }
-    await openFiles([{ name: 'Combined.pdf', bytes: await out.save() }]); markUnsaved();
+    markUnsaved(await openFiles([{ name: 'Combined.pdf', bytes: await out.save() }]));
     toast(tn(files.length - skipped, 'Combined {n} file into one PDF. Save it with Ctrl+S.', 'Combined {n} files into one PDF. Save it with Ctrl+S.') + (skipped ? ` ${tn(skipped, '{n} could not be read.', '{n} could not be read.')}` : ''));
     return;
   }
@@ -661,8 +674,8 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: 
     const pdfName = f.name.replace(/\.[^.]+$/, '.pdf'), before = controller.list().length;
     try {
       if (/\.(docx|pptx)$/i.test(f.name)) { const { openOffice } = await import('../office/newfile'); await openOffice(f); }
-      else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); await openFiles([{ name: pdfName, bytes: await spreadsheetToPdf(f) }]); markUnsaved(); }
-      else if (PICTURE.test(f.name)) { await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }]); markUnsaved(); }
+      else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); markUnsaved(await openFiles([{ name: pdfName, bytes: await spreadsheetToPdf(f) }])); }
+      else if (PICTURE.test(f.name)) { markUnsaved(await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }])); }
       else await openFiles([f]);
       if (controller.list().length > before) converted++;
     } catch (e) { toast(t('{name} could not be converted: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }

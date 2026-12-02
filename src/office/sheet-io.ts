@@ -363,7 +363,8 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       // text that starts with = in a cell formatted as Text stays text (an imported payee "=Acme" is never a formula)
       if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(fileFormula(raw.slice(1)))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
       else if (typeof lv === 'number') cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
-      else if (/^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
+      /* TRUE and FALSE in a cell formatted as Text stay text (review PB-03) */
+      else if (st?.fmt !== 'text' && /^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
       // a cell holds at most 32,767 characters in Excel (the cut is counted, so it can be said); a written _xHHHH_ is
       // escaped so Excel does not read it as a character code
       else { const tx = raw.startsWith("'") ? raw.slice(1) : raw; /* '007 is saved as the text 007, as Excel keeps it (WEBSPACES-11) */

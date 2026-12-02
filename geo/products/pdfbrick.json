@@ -23,7 +23,8 @@
     "Word and web page to PDF (Office to PDF, HTML to PDF) need the Windows app; the browser version cannot run them.",
     "In PDFBrick Web, reading text from scans (OCR) needs the internet once per language, to fetch that language's data; the Windows app has it built in.",
     "The desktop app is for Windows only. On a Mac, Linux or a phone, use PDFBrick Web.",
-    "No independent security audit or measured performance comparison is claimed here."
+    "No independent security audit or measured performance comparison is claimed here.",
+    "Word, PowerPoint and web page to PDF use the Microsoft Office or LibreOffice on your PC. PDFBrick removes links to outside files first and asks Office not to update links, but what those programs do is outside its control."
   ],
   "privacy": "Files are opened and changed on your own device. The Windows app makes no network calls of its own: no account, upload, telemetry or update check. PDFBrick Web loads once from pdfbrick.com and then works offline; files you open in it are not uploaded. The website has no ads, cookies or analytics.",
   "sources": [

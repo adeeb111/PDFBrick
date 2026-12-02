@@ -14,20 +14,22 @@ import { t, tn } from '../i18n/i18n';
 
 export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
-async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw') {
+async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw'): Promise<string | undefined> {
   const { openFiles } = await import('../app/actions');
   // the pages are laid out before the file opens, so the reading view (another file opened with it, a tab clicked)
   // shows the document rather than an empty page, and an untouched file closes without asking (WEBSPACES-1, -3)
   let bytes = pdf, built = false;
   try { bytes = await layOut(pages, pdf); built = true; } catch (e) { console.warn('[PDFBrick] layout on open', e); }
-  await openFiles([{ name, bytes }]);
-  const d = controller.list().at(-1);
-  if (!d) return;
+  /* exactly the document this opened, never "the last one" (review PB-01) */
+  const [id] = await openFiles([{ name, bytes }]);
+  const d = id ? controller.get(id) : undefined;
+  if (!d) return undefined;
   drawings.load(d.id, pages);
   if (built) drawings.markSaved(d.id);
   else { d.savedRevisionId = null; for (const i of pages.keys()) drawings.change(d.id, i, () => {}); /* marks them unsaved, so Save writes them */ }
   state.activeDoc = d.id; state.currentPage = 0; state.workspace = ws;
   refresh('chrome', 'doc', 'workspace', 'status');
+  return d.id;
 }
 
 /** The PDF with the drawings and text put in, editable, as Save would write it (a flowing document over all its pages). */
@@ -69,16 +71,17 @@ export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?:
   const b = blankDocument(paper, html, landscape);
   if (numbers) b.page.frames[0].flow!.numbers = true;
   if (margin) { const f = b.page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
-  await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit');
+  return openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit');
 }
 
 export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 }, name = 'Presentation.pdf') {
   const doc = await PDFDocument.create();
   const list = slides?.length ? slides : [titleSlide(size)];
   list.forEach(() => doc.addPage([size.w, size.h]));
-  await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), slides ? 'edit' : 'edit');
+  const id = await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), slides ? 'edit' : 'edit');
   if (document.body.classList.contains('mobile')) toast(slides ? t('Presentation opened. Tap a text box to edit it.') : t('New presentation. ⋯ ▸ New slide adds the next one.'));
   else toast(slides ? t('Presentation opened. Edit text here, shapes in Draw; Present is in Draw.') : t('New presentation. Add slides with Blank page in Draw; Present shows it full screen.'));
+  return id;
 }
 
 function titleSlide(size: { w: number; h: number }): DPage {
@@ -118,7 +121,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
   if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? t('parts PDFBrick could not check') : t('{what} (kept in the original file only)', { what: x }))));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
-  const keep = () => { const d = controller.list().at(-1); if (d) rememberLosses(d.id, lost); };
+  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) rememberLosses(id, lost); };
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');
@@ -126,7 +129,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers); keep();
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers).then(keep);
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`);
@@ -146,7 +149,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array }) {
       if (p.hidden) rep.left.push(tn(p.hidden, '{n} hidden slide (shown here as ordinary slides)', '{n} hidden slides (shown here as ordinary slides)'));
       if (p.turned) rep.left.push(tn(p.turned, '{n} turned text box (shown upright)', '{n} turned text boxes (shown upright)'));
       if (p.missing) { rep.left.push(tn(p.missing, '{n} slide listed in the file but missing from it', '{n} slides listed in the file but missing from it')); toast(tn(p.missing, '{name}: {n} slide is missing from the file (it may be damaged); the rest opened.', '{name}: {n} slides are missing from the file (it may be damaged); the rest opened.', { name: f.name }), 'bad'); }
-      await newPresentation(p.slides, p.size, `${base}.pdf`); keep();
+      await newPresentation(p.slides, p.size, `${base}.pdf`).then(keep);
     } else {
       (await import('./losses')).rememberSheetLosses(f.bytes, lost);
       // a CSV or TSV is read in the reader worker: a big one shows its progress and can be stopped

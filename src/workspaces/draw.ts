@@ -1253,9 +1253,7 @@ export async function newBlankDrawing(name = 'Drawing') {
   const doc = await PDFDocument.create();
   doc.addPage([842, 595]); /* A4 landscape suits diagrams */
   const { openFiles } = await import('../app/actions');
-  await openFiles([{ name: `${name}.pdf`, bytes: await doc.save() }]);
-  const d = controller.list().at(-1);
-  if (d) d.savedRevisionId = null;
+  for (const id of await openFiles([{ name: `${name}.pdf`, bytes: await doc.save() }])) controller.get(id).savedRevisionId = null;
   /* a phone draws with a finger first; Select is one tap away */
   if (document.body.classList.contains('mobile')) ui.tool = 'pen';
   state.workspace = 'draw';
