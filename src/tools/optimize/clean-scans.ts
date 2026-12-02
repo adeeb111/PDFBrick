@@ -9,7 +9,14 @@ const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} M
 /** Straightens slightly crooked scans, whitens the paper and deepens the ink. Pages become clean pictures. */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
+  // pages with real text (a typed document, or a scan already made searchable) would lose it: found first, and left
+  // alone unless the person says otherwise
+  const texted = new Set<number>();
+  await ctx.renderer.withDoc(rev.bytes, async (e, doc) => {
+    for (let i = 0; i < rev.pageCount; i++) if (String(await e.extractText(doc, [i]).toPromise()).trim()) texted.add(i);
+  });
   const v = await ctx.form('Clean up scans', [
+    ...(texted.size ? [{ k: 'check' as const, id: 'skipText', label: texted.size === rev.pageCount ? 'Leave pages that have text as they are (every page here has text, so it may not be a scan)' : `Leave the ${texted.size} page${texted.size === 1 ? '' : 's'} that have text as they are`, value: true }] : []),
     { k: 'check', id: 'deskew', label: 'Straighten crooked pages', value: true },
     { k: 'check', id: 'whiten', label: 'Whiten the paper and remove shadows', value: true },
     { k: 'check', id: 'gray', label: 'Make black and white (smaller, sharper text)', value: false },
@@ -18,7 +25,8 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: 'Cleaned pages become pictures: links, comments and form fields on them are removed, and their text can no longer be searched. Run Make searchable (OCR) afterwards to search it again.' },
   ], 'Clean pages');
   if (!v) return;
-  const pages = parsePages(String(v.pages), rev.pageCount), scale = Number(v.dpi) / 72;
+  const pages = parsePages(String(v.pages), rev.pageCount).filter(i => !(v.skipText && texted.has(i))), scale = Number(v.dpi) / 72;
+  if (!pages.length) { ctx.toast('Every chosen page has text, so none was changed. Untick the box about pages with text to clean them anyway.'); return; }
   const out = new Map<number, Uint8Array>();
   // only the finished, compressed pages are kept; the working buffers and the two canvases are reused page to page
   let tmp: OffscreenCanvas | null = null, c: OffscreenCanvas | null = null, gray = new Float32Array(0);

@@ -383,6 +383,13 @@ footer nav button.linkish { color: inherit; text-decoration: none; }
   --tint: #3B2621; --tint-line: #5A3A30; --brick-text: #FF9F87; --link-hover: #FFC2B3;
   --lift: 0 0 0 1px rgba(255,255,255,.04); --lift-hover: 0 0 0 1px rgba(255,255,255,.10);
 }
+/* the picture in "Your files stay with you" follows the theme (its fixed dark lines were invisible on the dark pop-up) */
+.flow .br, .flow .brs { stroke: var(--brick-text); }
+.flow .pad { fill: var(--tint); }
+.flow .ink { stroke: var(--ink); }
+.flow .dot, .flow .tx { fill: var(--ink); }
+.flow .tx2 { fill: var(--ink-2); }
+.flow .tx .on { fill: #fff; }
 body { font-family: var(--font); font-size: 1.0625rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 h1, h2, h3, .mark, .feat b, .tcard b { font-family: var(--display); font-stretch: 100%; }
 h1 { font-weight: 700; letter-spacing: -0.035em; }
@@ -681,24 +688,24 @@ dialog.pop .pclose { background: var(--chip); }
 <dialog class="pop" id="p-report" aria-labelledby="p-report-t"><div class="phead"><h2 id="p-report-t">Report a problem</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>PDFBrick is in early testing, so every report helps. Say what you did and what you expected.</p><p>In the app: Settings, Report a problem. Or open a report on the project’s page (a free account there is needed).</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick/issues/new" target="_blank" rel="noopener">Open a report</a></div></div></dialog>
 <dialog class="pop" id="p-how" aria-labelledby="p-how-t"><div class="phead"><h2 id="p-how-t">Your files stay with you</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody">
 <svg class="flow" viewBox="0 0 560 190" role="img" aria-label="Your file goes into PDFBrick running in your own browser, and the result comes straight back to you. Nothing goes to a server.">
-  <g fill="none" stroke="#A6321F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="10" y="40" width="130" height="96" rx="14" fill="#F6E9E4" stroke="none"/>
+  <g class="br" fill="none" stroke="#A6321F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect class="pad" x="10" y="40" width="130" height="96" rx="14" fill="#F6E9E4" stroke="none"/>
     <path d="M62 62h22l12 12v36H62z"/><path d="M84 62v12h12"/>
-    <rect x="215" y="24" width="130" height="128" rx="14" stroke="#23262B"/>
-    <path d="M215 48h130" stroke="#23262B"/><circle cx="229" cy="36" r="2.5" fill="#23262B" stroke="none"/><circle cx="240" cy="36" r="2.5" fill="#23262B" stroke="none"/>
+    <rect class="ink" x="215" y="24" width="130" height="128" rx="14" stroke="#23262B"/>
+    <path class="ink" d="M215 48h130" stroke="#23262B"/><circle class="dot" cx="229" cy="36" r="2.5" fill="#23262B" stroke="none"/><circle class="dot" cx="240" cy="36" r="2.5" fill="#23262B" stroke="none"/>
     <rect x="250" y="72" width="60" height="44" rx="8" fill="#A6321F" stroke="none"/>
-    <rect x="420" y="40" width="130" height="96" rx="14" fill="#F6E9E4" stroke="none"/>
+    <rect class="pad" x="420" y="40" width="130" height="96" rx="14" fill="#F6E9E4" stroke="none"/>
     <path d="M472 62h22l12 12v36h-34z"/><path d="M494 62v12h12"/><path d="m478 94 6 6 12-12"/>
     <path d="M146 88h60" marker-end="url(#ah)"/><path d="M352 88h60" marker-end="url(#ah)"/>
     <path d="M280 152v14" stroke="#9AA1AD" stroke-dasharray="3 4"/>
   </g>
-  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1 8 5 2 9" fill="none" stroke="#A6321F" stroke-width="1.6"/></marker></defs>
-  <g font-family="Archivo, system-ui, sans-serif" font-size="14" fill="#23262B" text-anchor="middle">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="brs" d="M2 1 8 5 2 9" fill="none" stroke="#A6321F" stroke-width="1.6"/></marker></defs>
+  <g class="tx" font-family="Archivo, system-ui, sans-serif" font-size="14" fill="#23262B" text-anchor="middle">
     <text x="75" y="160" font-weight="700">Your file</text>
-    <text x="280" y="99" fill="#fff" font-weight="700" font-size="13">PDFBrick</text>
-    <text x="280" y="140" font-size="12" fill="#555A62">in your browser</text>
+    <text class="on" x="280" y="99" fill="#fff" font-weight="700" font-size="13">PDFBrick</text>
+    <text class="tx2" x="280" y="140" font-size="12" fill="#555A62">in your browser</text>
     <text x="485" y="160" font-weight="700">Your result</text>
-    <text x="280" y="184" font-size="12" fill="#555A62">No server. No upload. No copy kept.</text>
+    <text class="tx2" x="280" y="184" font-size="12" fill="#555A62">No server. No upload. No copy kept.</text>
   </g>
 </svg>
 <ul class="howlist">
