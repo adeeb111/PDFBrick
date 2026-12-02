@@ -66,7 +66,7 @@ Path(P('latency.ipynb')).write_text(json.dumps(nb, indent=1))
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-t = pa.table({"router": ["PE1", "PE2", "P1", "SAR-A"], "cpu": [12.5, 40.0, 7.25, 55.5], "up": [True, True, False, True],
+t = pa.table({"router": ["PE1", "PE2", "P1", "CE-A"], "cpu": [12.5, 40.0, 7.25, 55.5], "up": [True, True, False, True],
               "seen": [datetime.date(2026, 11, d) for d in (1, 2, 3, 4)]})
 pq.write_table(t, P('routers.parquet'), compression='snappy')
 pq.write_table(t, P('routers-gzip.parquet'), compression='gzip')

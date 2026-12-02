@@ -28,7 +28,7 @@ describe('Cheap formats', () => {
   });
   it('reads GraphML and GEXF and lays them out', () => {
     const g = readGraph(T('ring.graphml'));
-    expect(g.nodes.map(n => n.label)).toEqual(['PE-1 Kanata', 'PE-2 Nepean', 'P-1', 'CE & lab']);
+    expect(g.nodes.map(n => n.label)).toEqual(['PE-1 Ottawa', 'PE-2 Nepean', 'P-1', 'CE & lab']);
     expect(g.edges).toHaveLength(4); expect(g.directed).toBe(false); expect(g.nodes[0].group).toBe('core');
     const d = graphClip('ring', g);
     expect(d.laid).toBe('spring'); expect(d.clip.page.links).toHaveLength(4);

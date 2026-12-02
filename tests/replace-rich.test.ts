@@ -4,9 +4,9 @@ import { replaceInHtml, literal } from '../src/text/replace';
 
 describe('find and replace in rich text', () => {
   it('finds a word that is part bold and part plain, once, and keeps the tags', () => {
-    const r = replaceInHtml('<p>The <b>Kan</b>ata office and Kanata lab</p>', literal('kanata', false), 'Ottawa');
+    const r = replaceInHtml('<p>The <b>Ott</b>awa office and Ottawa lab</p>', literal('ottawa', false), 'Toronto');
     expect(r.n).toBe(2);
-    expect(r.html).toBe('<p>The <b>Ottawa</b> office and Ottawa lab</p>');
+    expect(r.html).toBe('<p>The <b>Toronto</b> office and Toronto lab</p>');
   });
   it('does not join words across paragraphs or cells', () => {
     const r = replaceInHtml('<p>ab</p><p>cd</p><table><tbody><tr><td>ab</td><td>cd</td></tr></tbody></table>', literal('bc', true), 'X');
