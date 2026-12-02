@@ -3,6 +3,7 @@
 import { cpPlan, type CpWord } from './compute-plan.js';
 import { uid, type DPage, type DPic } from './model';
 import type { Clip } from './features';
+import { t } from '../i18n/i18n';
 
 type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
 type Rect = { x: number; y: number; w: number; h: number };
@@ -40,7 +41,7 @@ const hex = (c: string | undefined, dflt: string) => (c && /^#[0-9a-f]{6}$/i.tes
 /** The picture read into drawing items placed exactly over it, and a sentence saying what was found. */
 export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: string } | { error: string }> {
   const im = new Image(); im.src = pic.src;
-  try { await im.decode(); } catch { return { error: 'This picture cannot be read here.' }; }
+  try { await im.decode(); } catch { return { error: t('This picture cannot be read here.') }; }
   // read at 1000 to 1600 px: a small picture is made bigger first so thin lines survive
   const big = Math.max(im.naturalWidth, im.naturalHeight), k = big < 1000 ? 1400 / big : big > 1600 ? 1600 / big : 1;
   const cv = document.createElement('canvas');
@@ -70,10 +71,10 @@ export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: str
       if (more.length) { words = words.filter(w => !replaced.has(w)).concat(more); plan = cpPlan(px, cv.width, cv.height, words); }
     }
   } catch (e) {
-    if (/cp-timeout|cp-busy/.test((e as Error).message)) return { error: 'There is too much in this picture to build it (a photo or a busy screenshot?). Crop it to the diagram and try again.' };
-    return { error: 'The picture could not be read.' };
+    if (/cp-timeout|cp-busy/.test((e as Error).message)) return { error: t('There is too much in this picture to build it (a photo or a busy screenshot?). Crop it to the diagram and try again.') };
+    return { error: t('The picture could not be read.') };
   } finally { await ocr?.done().catch(() => undefined); }
-  if (!plan.boxes.length && !plan.lines.length && !plan.texts.length && !plan.zones.length) return { error: 'Nothing to build was found. Boxes and lines on a plain background read best.' };
+  if (!plan.boxes.length && !plan.lines.length && !plan.texts.length && !plan.zones.length) return { error: t('Nothing to build was found. Boxes and lines on a plain background read best.') };
   // the picture may be stretched more one way than the other: each direction has its own scale
   const sx = pic.w / cv.width, sy = pic.h / cv.height, s = Math.min(sx, sy), X = (v: number) => pic.x + v * sx, Y = (v: number) => pic.y + v * sy;
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };

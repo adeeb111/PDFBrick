@@ -38,12 +38,13 @@ export async function run(ctx: ToolContext) {
   const name = ctx.controller.list().find(d => d.id === id)?.name.replace(/\.[^.]+$/, '') ?? 'Paper';
   const pp = newPassport({ name: `${name} (pages ${read.map(x => x.page + 1).join(', ')})`, bytes: rev.bytes }, 'Scanned paper, read by OCR');
   pp.into = 'A workbook (Paper to Data)';
-  pp.facts.push(['Pages read', String(read.length)], ['Rows', String(read.reduce((a, x) => a + x.t.rows.length, 0))], ['To check', String(flags)]);
+  pp.facts.push([t('Pages read'), String(read.length)], [t('Rows'), String(read.reduce((a, x) => a + x.t.rows.length, 0))], [t('To check'), String(flags)]);
   for (const x of read) {
-    pp.imported.push(`Page ${x.page + 1}: ${x.t.rows.length} rows × ${x.t.rows[0]?.length ?? 0} columns${x.t.kind === 'receipt' ? `, a receipt (${x.t.receipt!.items.length} items adding up to ${x.t.receipt!.sum.toFixed(2)})` : ''}`);
-    for (const f of x.t.flags) pp.left.push(`Page ${x.page + 1}, row ${f.r + 1}: ${f.why}`);
+    const size = { page: x.page + 1, rows: x.t.rows.length, cols: x.t.rows[0]?.length ?? 0 };
+    pp.imported.push(x.t.kind === 'receipt' ? t('Page {page}: {rows} rows × {cols} columns, a receipt ({items} items adding up to {sum})', { ...size, items: x.t.receipt!.items.length, sum: x.t.receipt!.sum.toFixed(2) }) : t('Page {page}: {rows} rows × {cols} columns', size));
+    for (const f of x.t.flags) pp.left.push(t('Page {page}, row {row}: {why}', { page: x.page + 1, row: f.r + 1, why: f.why }));
   }
-  pp.notes.push('OCR is a reading, not the record: compare amber cells with the paper before using the numbers.');
+  pp.notes.push(t('OCR is a reading, not the record: compare amber cells with the paper before using the numbers.'));
   delete pp.bytes; keepPassport(pp);
   const { openSheet } = await import('../../office/sheet');
   openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: `${name} data`, book });
