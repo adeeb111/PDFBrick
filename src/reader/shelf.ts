@@ -32,7 +32,7 @@ export async function continueRow(host: HTMLElement) {
   if (!list.length) { host.hidden = true; return; }
   host.hidden = false;
   host.innerHTML = `<div class="rhead"><span>${esc(t('Continue reading'))}</span><button class="lnk" data-lib>${esc(t('Library'))}</button></div>
-    <div class="crow">${list.map(b => `<button class="cbook" data-fid="${esc(b.fid)}" title="${esc(b.name)}">${coverHtml(b, 'ccover')}<span class="cinfo"><span class="cname">${esc(b.name.replace(/\.pdf$/i, ''))}</span>${bar(b)}<span class="cmeta">${esc(t('Page {n} of {total} · {pct}%', { n: b.page + 1, total: b.pages, pct: pct(b) }))}</span></span></button>`).join('')}</div>`;
+    <div class="crow">${list.map(b => `<button class="cbook" data-fid="${esc(b.fid)}" title="${esc(b.name)}">${coverHtml(b, 'ccover')}<span class="cinfo"><span class="cname">${esc(b.name.replace(/\.pdf$/i, ''))}</span>${bar(b)}<span class="cmeta">${esc(t('Page {n} of {total} · {pct}%', { n: Math.min(b.page + 1, Math.max(1, b.pages)), total: b.pages, pct: pct(b) }))}</span></span></button>`).join('')}</div>`;
   host.onclick = e => {
     const tg = e.target as HTMLElement;
     if (tg.closest('[data-lib]')) { void showLibrary(); return; }
@@ -69,7 +69,7 @@ export async function showLibrary() {
     $('.lgrid').innerHTML = shown.length ? shown.map(b => `<div class="lbook" data-fid="${esc(b.fid)}">
         <button class="lopen" data-open title="${esc(t('Open {name}', { name: b.name }))}">${coverHtml(b)}</button>
         <div class="linfo"><button class="lname" data-open>${esc(b.name.replace(/\.pdf$/i, ''))}</button>${bar(b)}
-          <span class="lmeta">${esc(t('{pct}% · page {n} of {total} · {when}', { pct: pct(b), n: b.page + 1, total: b.pages, when: ago(b.updated) }))}</span>
+          <span class="lmeta">${esc(t('{pct}% · page {n} of {total} · {when}', { pct: pct(b), n: Math.min(b.page + 1, Math.max(1, b.pages)), total: b.pages, when: ago(b.updated) }))}</span>
           ${b.collections.length ? `<span class="lcols">${b.collections.map(c => `<span>${esc(c)}</span>`).join('')}</span>` : ''}
           <span class="lacts"><button class="linkbtn" data-fav aria-pressed="${!!b.fav}">${esc(b.fav ? t('Favourite') : t('Add to favourites'))}</button><button class="linkbtn" data-col>${esc(t('Collections'))}</button><button class="linkbtn" data-del>${esc(t('Remove'))}</button></span></div>
       </div>`).join('') : `<p class="hint lempty">${esc(list.length ? t('No books match.') : t('Books you read in the reading view appear here, with how far you got.'))}</p>`;

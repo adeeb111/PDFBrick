@@ -13,7 +13,7 @@ if (!window.__guard) {
   window.__guard = true; window.__native = window.__native || [];
   const BLOCK = /^(plugin:dialog\||plugin:opener\||plugin:shell\||open_link|open_pdf_link|print_pdf|cancel_job|scan_page|save_as|save_to|write_watch_file|file_away|context_menu|pdf_reader|pick_watch_folder|add_search_folder|remove_search_folder|forget_watch_folder|office_to_pdf)/;
   const of = window.fetch.bind(window);
-  window.fetch = (u, o) => { const s = String(u && u.url || u); const m = /^(?:https?:\/\/)?ipc\.localhost\/([^?#]+)/.exec(s) || /^ipc:\/\/localhost\/([^?#]+)/.exec(s); if (m) { const cmd = decodeURIComponent(m[1]); if (BLOCK.test(cmd)) { __native.push(cmd); return Promise.resolve(new Response('null', { status: 200, headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' } })); } } return of(u, o); };
+  window.fetch = (u, o) => { const s = String(u && u.url || u); const m = /^(?:https?:\/\/)?ipc\.localhost\/([^?#]+)/.exec(s) || /^ipc:\/\/localhost\/([^?#]+)/.exec(s); if (m) { const cmd = decodeURIComponent(m[1]); if (BLOCK.test(cmd) && !(window.__allowNative || []).includes(cmd)) { __native.push(cmd); return Promise.resolve(new Response('null', { status: 200, headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' } })); } } return of(u, o); };
   const wv = window.chrome && window.chrome.webview;
   if (wv) { const op = wv.postMessage.bind(wv); wv.postMessage = m => { try { const j = typeof m === 'string' ? JSON.parse(m) : m; if (j && BLOCK.test(j.cmd || '') && !(window.__allowNative || []).includes(j.cmd)) { __native.push(j.cmd); setTimeout(() => window.__TAURI_INTERNALS__.runCallback(j.callback, null), 0); return; } } catch { } return op(m); }; }
 }

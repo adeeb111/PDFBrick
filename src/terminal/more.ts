@@ -35,6 +35,18 @@ async function readText(sh: Shell, f: string | undefined, io: Io): Promise<strin
   if (t === null) io.err(`${f}: no such file\n`);
   return t;
 }
+/** The places whose files have their own bytes: the open documents (/files) and mounted folders (/mnt). */
+const ownBytes = (p: string) => /^\/(files|mnt)\//.test(p);
+/** A file's bytes: its own bytes in /files and /mnt, only those (a file there whose bytes cannot be read is never read
+ *  as text instead: a binary file decoded as text and encoded again is not the file); the Terminal's own files (~),
+ *  which are text, as UTF-8. Null, with the reason said, when there are none. */
+export async function fileBytes(sh: Shell, f: string, io: Io): Promise<Uint8Array | null> {
+  const p = sh.path(f);
+  const b = await rawBytes(sh, p); if (b) return b;
+  if (ownBytes(p)) { io.err(await sh.fs.info(p) ? `${f}: its bytes could not be read\n` : `${f}: no such file\n`); return null; }
+  const t = await sh.fs.read(p); if (t === null) { io.err(`${f}: no such file\n`); return null; }
+  return utf8(t);
+}
 /** Past this a dump is no use on a screen, and the whole file would sit in memory twice. */
 const MAX_BYTES = 20 * 1024 * 1024;
 /** A file's bytes: its own bytes when /files or /mnt has them (never its text read and written back, which changes a
@@ -43,8 +55,7 @@ async function readBytes(sh: Shell, f: string | undefined, io: Io): Promise<Uint
   if (f === undefined || f === '-') { if (io.stdin === null) throw new ShError(noInput); return utf8(io.stdin); }
   const p = sh.path(f);
   if (await sh.fs.isDir(p)) { io.err(`${f}: is a folder\n`); return null; }
-  let b = await rawBytes(sh, p);
-  if (!b) { const t = await sh.fs.read(p); if (t === null) { io.err(`${f}: no such file\n`); return null; } b = utf8(t); }
+  const b = await fileBytes(sh, f, io); if (!b) return null;
   if (b.length > MAX_BYTES) { io.err(`${f}: over 20 MB\n`); return null; }
   return b;
 }
@@ -517,8 +528,8 @@ builtin('file', 'file name…', 'What a file is, from its first bytes: PDF docum
     const p = sh.path(f);
     if (await sh.fs.isDir(p)) { io.out(`${f}: directory\n`); continue; }
     let b = await rawBytes(sh, p);
-    if (!b) { const t = await sh.fs.read(p); b = t === null ? null : utf8(t); }
-    if (!b) { io.out(`${f}: cannot open (No such file or directory)\n`); ex = 1; continue; }
+    if (!b && !ownBytes(p)) { const t = await sh.fs.read(p); b = t === null ? null : utf8(t); }
+    if (!b) { io.out(`${f}: cannot open (${ownBytes(p) && await sh.fs.info(p) ? 'its bytes could not be read' : 'No such file or directory'})\n`); ex = 1; continue; }
     io.out(`${f}: ${magic(b.subarray(0, 600), b.length)}\n`);
   }
   return ex;

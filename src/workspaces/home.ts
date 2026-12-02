@@ -327,7 +327,7 @@ export async function updateHome(parts: Set<string>) {
       resumed.add(docId);
       const { lastPage } = await import('../app/reader');
       const at = await lastPage(docId);
-      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
+      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; refresh('status'); toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
     }
     if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     void showSide();

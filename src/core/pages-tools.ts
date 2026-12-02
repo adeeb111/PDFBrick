@@ -76,7 +76,7 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
   let font: ReturnType<typeof form.getDefaultFont> | undefined;
   for (const f of form.getFields()) {
     if (!f.needsAppearancesUpdate()) continue;
-    try { font ??= form.getDefaultFont(); f.defaultUpdateAppearances(font); }
+    try { font ??= form.getDefaultFont(); if (!autoMultiline(f, font)) f.defaultUpdateAppearances(font); }
     catch {
       form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
       // the old drawing would show the old answer: it goes, so a viewer draws the new one
@@ -84,6 +84,37 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
     }
   }
   return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown };
+}
+
+/** A box of several lines set to "auto size" is drawn at the size that fits, but at most 12 pt, as other PDF programs
+ *  draw it; pdf-lib's own auto size grows the words until they fill the box (a two-line note drawn 47 pt high). The
+ *  field keeps its auto size for the next program that draws it. Returns false for every other field. */
+function autoMultiline(f: unknown, font: Parameters<PDFTextField['defaultUpdateAppearances']>[0]): boolean {
+  if (!(f instanceof PDFTextField) || !f.isMultiline()) return false;
+  /* the size is the widget's own when it has one, else the field's */
+  const ws = f.acroField.getWidgets(), das = [f.acroField.getDefaultAppearance() ?? '', ...ws.map(w => w.getDefaultAppearance() ?? '')];
+  const used = das.slice(1).find(d => /Tf/.test(d)) ?? das[0], m = /(-?[\d.]+)\s+Tf/.exec(used);
+  if (!m || Number(m[1]) !== 0 || !ws.length) return false;
+  const r = ws[0].getRectangle(), text = f.getText() ?? '', W = Math.max(1, r.width - 4), H = Math.max(1, r.height - 4);
+  /* the largest size from 12 pt down whose wrapped lines fit the box's height (4 pt when nothing fits) */
+  /* lines counted by words (pdf-lib's own layout takes seconds over a long note, so it is run once, to draw) */
+  const fits = (size: number) => {
+    const space = font.widthOfTextAtSize(' ', size);
+    let lines = 0;
+    for (const para of text.split(/\r\n|\r|\n/)) {
+      lines++; let left = W;
+      for (const w of para.split(' ')) { const ww = font.widthOfTextAtSize(w, size); if (ww > left && left < W) { lines++; left = W; } left -= ww + space; }
+    }
+    return lines * font.heightAtSize(size) * 1.2 <= H;
+  };
+  let size = 12; while (size > 4 && !fits(size)) size -= 1;
+  const sized = (d: string) => d.replace(/(-?[\d.]+)(\s+Tf)/,`${size}$2`);
+  /* a DA set only where it was: an empty one added to the field would hide the form's own */
+  if (das[0]) f.acroField.setDefaultAppearance(sized(das[0]));
+  ws.forEach((w, i) => { if (das[i + 1]) w.setDefaultAppearance(sized(das[i + 1])); });
+  try { f.defaultUpdateAppearances(font); }
+  finally { if (das[0]) f.acroField.setDefaultAppearance(das[0]); else f.acroField.dict.delete(PDFName.of('DA')); ws.forEach((w, i) => { if (das[i + 1]) w.setDefaultAppearance(das[i + 1]); }); }
+  return true;
 }
 
 export type NewField = { page: number; x: number; y: number; w: number; h: number; kind: 'text' | 'check'; name?: string };

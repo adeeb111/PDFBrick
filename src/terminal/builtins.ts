@@ -5,7 +5,7 @@
 // Each reads its files, or what is piped in, and writes to its output; nothing touches a page or the app.
 import { builtin, HELP, BUILTINS, Exit, Flow, ShError, arith, globRe, type Io, type Shell } from './sh';
 import { runAwk, sprintf } from './awk';
-import './more';
+import { fileBytes } from './more';
 
 // Windows line ends (\r\n) are line ends: no tool sees a stray \r at the end of a line
 const lines = (t: string) => { const a = t.split(/\r?\n/); if (a[a.length - 1] === '') a.pop(); return a; };
@@ -689,7 +689,7 @@ for (const [name, alg] of [['sha256sum', 'SHA-256'], ['sha1sum', 'SHA-1'], ['sha
     for (const x of files) {
       let bytes: Uint8Array;
       if (x === '-') bytes = new TextEncoder().encode(io.stdin ?? '');
-      else { const raw = (await (sh.fs as { bytes?(p: string): Promise<Uint8Array | null> }).bytes?.(sh.path(x))) ?? null; const t = raw ?? (await sh.fs.read(sh.path(x))); if (t === null) { io.err(`${x}: no such file\n`); continue; } bytes = typeof t === 'string' ? new TextEncoder().encode(t) : t; }
+      else { const b = await fileBytes(sh, x, io); if (!b) continue; bytes = b; }
       const fp = await fingerprints(bytes) as Record<string, string>;
       io.out(`${fp[alg] ?? fp[alg.replace('-', '')] ?? Object.values(fp)[0]}  ${x}\n`);
       // an open file with changes not saved: the fingerprint is of the file as it is now, and changes when it is saved

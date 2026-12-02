@@ -20,7 +20,7 @@ import { PDFDocument } from 'pdf-lib';
 import { drawings } from '../src/draw/store';
 import { rotate } from '../src/core/ops';
 import { controller, state } from '../src/app/state';
-import { checkRecovery, restoreRecovered, wireController, saveActive, openFiles } from '../src/app/actions';
+import { checkRecovery, restoreRecovered, wireController, saveActive, openFiles, flushCopies } from '../src/app/actions';
 
 async function pdf(pages = 1) { const d = await PDFDocument.create(); for (let i = 0; i < pages; i++) d.addPage([200, 200]); return d.save(); }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -76,6 +76,36 @@ describe('crash copies', () => {
       await vi.advanceTimersByTimeAsync(3500);
       const copy = [...store.values()].find(e => e.key.endsWith(`:${id}`));
       expect(copy?.drawings).toContain('only drawn');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a big file: its first change is copied as soon as a small file is, later ones wait longer', async () => {
+    vi.useFakeTimers();
+    const real = controller.current.bind(controller);
+    const spy = vi.spyOn(controller, 'current').mockImplementation(d => { const r = real(d); return { ...r, bytes: Object.defineProperty(r.bytes.slice(), 'byteLength', { value: 30 * 1024 * 1024 }) } as ReturnType<typeof real>; });
+    try {
+      const id = await controller.open('big.pdf', await pdf());
+      await controller.apply(id, rotate([0], 90));
+      await vi.advanceTimersByTimeAsync(3500);
+      const at = store.get([...store.keys()].find(k => k.endsWith(`:${id}`))!)?.at;
+      expect(at).toBeDefined();
+      await controller.apply(id, rotate([0], 90));
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(store.get([...store.keys()].find(k => k.endsWith(`:${id}`))!)?.at).toBe(at);
+      await vi.advanceTimersByTimeAsync(7000);
+      expect(store.get([...store.keys()].find(k => k.endsWith(`:${id}`))!)?.at).not.toBe(at);
+    } finally { spy.mockRestore(); vi.useRealTimers(); }
+  });
+
+  it('a copy still waiting is written when the window goes', async () => {
+    vi.useFakeTimers();
+    try {
+      const id = await controller.open('leaving.pdf', await pdf());
+      await controller.apply(id, rotate([0], 90));
+      expect([...store.keys()].some(k => k.endsWith(`:${id}`))).toBe(false);
+      flushCopies();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([...store.keys()].some(k => k.endsWith(`:${id}`))).toBe(true);
     } finally { vi.useRealTimers(); }
   });
 

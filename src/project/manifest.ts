@@ -341,7 +341,15 @@ function writeOutline(doc: import('pdf-lib').PDFDocument, marks: Mark[]) {
 /** Whether a PDF carries a PDFBrick project (the marker, searched in the raw bytes from the end, where it is). */
 export function carriesProject(bytes: Uint8Array): boolean {
   const m = new TextEncoder().encode(`/${PROJECT_MARK}`);
-  outer: for (let i = bytes.length - m.length; i >= 0; i--) { for (let k = 0; k < m.length; k++) if (bytes[i + k] !== m[k]) continue outer; return true; }
+  // the browser's own search finds each candidate (a byte-by-byte loop in script held a 100 MB file's opening for
+  // seconds, with the window frozen)
+  for (let i = bytes.length - m.length; i >= 0; i--) {
+    i = bytes.lastIndexOf(m[0], i);
+    if (i < 0) return false;
+    let k = 1;
+    while (k < m.length && bytes[i + k] === m[k]) k++;
+    if (k === m.length) return true;
+  }
   return false;
 }
 

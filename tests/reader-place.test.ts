@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeFrom, type Book } from '../src/reader/store';
+import { placeFrom, fitPages, type Book } from '../src/reader/store';
 
 const book = (page: number): Book => ({ fid: 'id:1', keys: ['id:1'], name: 'A.pdf', pages: 10, page, furthest: page, opened: 0, updated: 0, minutes: 0, collections: [] });
 
@@ -15,4 +15,15 @@ describe('where a book opens', () => {
     expect(placeFrom(book(4), true)?.page).toBe(4);
   });
   it('no book, no place', () => expect(placeFrom(null, true)).toBeNull());
+});
+
+describe('a book whose file got shorter', () => {
+  it('keeps its place on the last page, never past the end (was "Page 5 of 1")', () => {
+    const b = fitPages({ ...book(4), sentence: 3 }, 1);
+    expect(b).toMatchObject({ pages: 1, page: 0, furthest: 0 });
+    expect(b.sentence).toBeUndefined();
+  });
+  it('a place still inside the file is kept as it was', () => {
+    expect(fitPages({ ...book(4), sentence: 3 }, 8)).toMatchObject({ pages: 8, page: 4, furthest: 4, sentence: 3 });
+  });
 });

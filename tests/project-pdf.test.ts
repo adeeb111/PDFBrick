@@ -145,3 +145,22 @@ describe('project inside a PDF: links and missing files (issue #1)', () => {
     expect(r && 'note' in r ? r.note : '').toMatch(/1 of its files missing/);
   });
 });
+
+describe('carriesProject: finding the marker', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  it('finds it at the start, in the middle and at the end, and not a cut-short one', () => {
+    expect(carriesProject(enc('/PDFBrickProject rest'))).toBe(true);
+    expect(carriesProject(enc('//x /PDFBrickProject/ y'))).toBe(true);
+    expect(carriesProject(enc('%PDF ... /PDFBrickProject'))).toBe(true);
+    expect(carriesProject(enc('/PDFBrickProjec'))).toBe(false);
+    expect(carriesProject(enc('PDFBrickProject /PDFBrick'))).toBe(false);
+    expect(carriesProject(new Uint8Array(0))).toBe(false);
+  });
+  it('searches a large file quickly', () => {
+    const big = new Uint8Array(64 * 1024 * 1024);
+    for (let i = 0; i < big.length; i += 97) big[i] = 47;
+    const t = performance.now();
+    expect(carriesProject(big)).toBe(false);
+    expect(performance.now() - t).toBeLessThan(1500);
+  });
+});

@@ -354,12 +354,12 @@ pub fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
     real.or_else(|| spelled(p)).map(|c| c.to_string_lossy().into_owned())
 }
 
-/// Windows' device names (CON, PRN, AUX, NUL, COM0-9, LPT0-9, also with ¹ ² ³): a file by one of these names, with any
+/// Windows' device names (CON, PRN, AUX, NUL, CONIN$, CONOUT$, CLOCK$, COM0-9, LPT0-9, also with ¹ ² ³): a file by one of these names, with any
 /// ending and in any case ("nul.pdf", "Com1.tar.gz", "AUX .pdf"), is not a file but the device, so what is written to
 /// it is lost.
 pub(crate) fn device_name(name: &str) -> bool {
     let base = name.split('.').next().unwrap_or("").trim_end_matches(' ').to_ascii_uppercase();
-    if matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL") { return true; }
+    if matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$") { return true; }
     let Some(n) = base.strip_prefix("COM").or_else(|| base.strip_prefix("LPT")) else { return false };
     let mut c = n.chars();
     matches!((c.next(), c.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn device_names_get_a_safe_name() {
-        for d in ["CON", "con.pdf", "Nul.tar.gz", "AUX .pdf", "prn", "COM1.pdf", "lpt9.PDF", "com0", "COM¹.pdf"] {
+        for d in ["CON", "con.pdf", "Nul.tar.gz", "AUX .pdf", "prn", "COM1.pdf", "lpt9.PDF", "com0", "COM¹.pdf", "conin$.pdf", "CONOUT$", "clock$.pdf"] {
             assert!(device_name(d), "{d}");
         }
         for ok in ["CONsole.pdf", "COM10.pdf", "LPT.pdf", "a CON.pdf", "Report.pdf", "COMA.pdf"] {
