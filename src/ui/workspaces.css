@@ -546,6 +546,10 @@ body { touch-action: pan-x pan-y; }
 :root[data-touch="true"] .search, :root[data-touch="true"] .fld input, :root[data-touch="true"] .dialog input, :root[data-touch="true"] .dialog select { height: 44px; }
 :root[data-touch="true"] .st-item .grip { width: 36px; align-self: stretch; }
 :root[data-touch="true"] .thumb { padding: 6px; }
+/* touch: the Write and Slides ribbon grows to fit its bigger buttons, so its group names never sit on them */
+:root[data-touch="true"] .wribbon { height: auto; }
+:root[data-touch="true"] .wribbon .rrow { min-height: 44px; }
+:root[data-touch="true"] .viewchip, :root[data-touch="true"] .rb.combo, :root[data-touch="true"] .wribbon select { min-height: 40px; }
 .repl { display: flex; flex-direction: column; gap: 6px; width: 260px; } .repl input:not([type]) { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); } .repl .primary { height: 32px; }
 .menu.bricks { min-width: 280px; } .brow { display: flex; align-items: center; } .brow > button[role=menuitem] { flex: 1; }
 .gcharts { position: absolute; left: 0; top: 0; width: 0; height: 0; }
@@ -1669,3 +1673,6 @@ body.solo .resultcard { display: none; }
   .sheetapp .stools .sgroup { flex: none; display: flex; gap: 2px; padding: 0 6px; border-right: 1px solid var(--line); }
   .sheetapp .stools .sgroup:last-child { border-right: 0; }
 }
+
+/* a tablet held upright or a narrow window: the search box gives way to the buttons beside it */
+@media (min-width: 721px) and (max-width: 1100px) { .search { width: auto; flex: 1 1 160px; min-width: 140px; } }
