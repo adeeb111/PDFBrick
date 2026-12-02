@@ -283,13 +283,18 @@ export interface Shape { name: string; kind: 'point' | 'line' | 'area'; pts: [nu
 const placeOk = (x: [unknown, unknown, unknown?]) => typeof x[0] === 'number' && typeof x[1] === 'number' && Number.isFinite(x[0]) && Number.isFinite(x[1]) && Math.abs(x[1]) <= 90 && Math.abs(x[0]) <= 180;
 /** Points left out of the last map read because they were not real places; the shapes keep their other points. */
 export let badPoints = 0;
+/** Shapes left out of the last map read because they could not be read at all (a GeoJSON feature with no
+ *  coordinates); the rest of the file is drawn. */
+export let badShapes = 0;
 const keepGood = <T extends [unknown, unknown, unknown?]>(pts: T[]) => { const ok = pts.filter(placeOk); badPoints += pts.length - ok.length; return ok; };
+/** A number written in a file; missing or empty text is no number (Number of null or '' is 0: the equator). */
+const num = (s: string | null | undefined) => (s == null || s.trim() === '' ? NaN : Number(s));
 
 export function gpx(text: string): Shape[] {
   const doc = parseSafeXml(text);
-  const pt = (e: Element): [number, number, number?] => { const el = e.getElementsByTagName('ele')[0]; return [Number(e.getAttribute('lon')), Number(e.getAttribute('lat')), el ? Number(el.textContent) : undefined]; };
+  const pt = (e: Element): [number, number, number?] => { const el = num(e.getElementsByTagName('ele')[0]?.textContent); return [num(e.getAttribute('lon')), num(e.getAttribute('lat')), Number.isFinite(el) ? el : undefined]; };
   const nm = (e: Element) => e.getElementsByTagName('name')[0]?.textContent?.trim() ?? '';
-  const out: Shape[] = []; badPoints = 0;
+  const out: Shape[] = []; badPoints = 0; badShapes = 0;
   for (const t of Array.from(doc.getElementsByTagName('trk'))) for (const s of Array.from(t.getElementsByTagName('trkseg'))) out.push({ name: nm(t), kind: 'line', pts: Array.from(s.getElementsByTagName('trkpt')).map(pt) });
   for (const r of Array.from(doc.getElementsByTagName('rte'))) out.push({ name: nm(r), kind: 'line', pts: Array.from(r.getElementsByTagName('rtept')).map(pt) });
   for (const w of Array.from(doc.getElementsByTagName('wpt'))) out.push({ name: nm(w), kind: 'point', pts: [pt(w)] });
@@ -298,9 +303,10 @@ export function gpx(text: string): Shape[] {
 }
 
 export function kml(text: string): Shape[] {
-  const doc = parseSafeXml(text); badPoints = 0;
-  // a point that is not a real place is left out and counted, as for GPX and GeoJSON
-  const coords = (s: string) => keepGood(s.trim().split(/\s+/).filter(Boolean).map(c => { const [lo, la, el] = c.split(',').map(Number); return [lo, la, Number.isFinite(el) ? el : undefined] as [number, number, number?]; }));
+  const doc = parseSafeXml(text); badPoints = 0; badShapes = 0;
+  // a point that is not a real place is left out and counted, as for GPX and GeoJSON; "lon, lat" with a space after
+  // the comma is one point, not two
+  const coords = (s: string) => keepGood(s.trim().replace(/\s*,\s*/g, ',').split(/\s+/).filter(Boolean).map(c => { const [lo, la, el] = c.split(',').map(num); return [lo, la, Number.isFinite(el) ? el : undefined] as [number, number, number?]; }));
   const out: Shape[] = [];
   for (const pm of Array.from(doc.getElementsByTagName('Placemark'))) {
     const name = pm.getElementsByTagName('name')[0]?.textContent?.trim() ?? '';
@@ -311,40 +317,64 @@ export function kml(text: string): Shape[] {
       const holes = Array.from(g.getElementsByTagName('innerBoundaryIs')).map(h => coords(h.getElementsByTagName('coordinates')[0]?.textContent ?? '')).filter(h => h.length > 2);
       out.push({ name, kind: 'area', pts: coords(g.getElementsByTagName('outerBoundaryIs')[0]?.getElementsByTagName('coordinates')[0]?.textContent ?? ''), ...(holes.length ? { holes } : {}) });
     }
+    // phones and GPS trackers write a track as gx:Track (in a gx:MultiTrack when it has breaks): its gx:coord points
+    // are "lon lat alt", separated by spaces
+    const named = (e: Element, local: string) => Array.from(e.getElementsByTagName('*')).filter(x => x.localName === local || x.tagName.endsWith(`:${local}`));
+    for (const tr of named(pm, 'Track')) {
+      const pts = named(tr, 'coord').map(c => { const [lo, la, el] = (c.textContent ?? '').trim().split(/\s+/).map(num); return [lo, la, Number.isFinite(el) ? el : undefined] as [number, number, number?]; });
+      out.push({ name, kind: 'line', pts: keepGood(pts) });
+    }
   }
   return out.filter(s => s.pts.length);
 }
 
 export function geojson(text: string): Shape[] {
   const out: Shape[] = [];
-  const add = (g: { type: string; coordinates: unknown; geometries?: unknown[] } | null, name: string) => {
-    if (!g) return;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const c = g.coordinates as any;
-    const p = (x: number[]): [number, number, number?] => [x[0], x[1], x[2]];
-    if (g.type === 'Point') out.push({ name, kind: 'point', pts: [p(c)] });
-    else if (g.type === 'MultiPoint') c.forEach((x: number[]) => out.push({ name, kind: 'point', pts: [p(x)] }));
-    else if (g.type === 'LineString') out.push({ name, kind: 'line', pts: c.map(p) });
-    else if (g.type === 'MultiLineString') c.forEach((l: number[][]) => out.push({ name, kind: 'line', pts: l.map(p) }));
-    // an empty polygon (no rings) is skipped, never the end of the whole file
-    else if (g.type === 'Polygon') { if (Array.isArray(c?.[0])) out.push({ name, kind: 'area', pts: c[0].map(p), holes: c.slice(1).map((r: number[][]) => r.map(p)) }); }
-    else if (g.type === 'MultiPolygon') c.forEach((pg: number[][][]) => { if (Array.isArray(pg?.[0])) out.push({ name, kind: 'area', pts: pg[0].map(p), holes: pg.slice(1).map(r => r.map(p)) }); });
-    else if (g.type === 'GeometryCollection') (g.geometries as typeof g[]).forEach(x => add(x, name));
+  // any part that is not the list it should be (null coordinates, no geometries, no features) is treated as empty:
+  // that shape is left out and counted, never the end of the whole file
+  const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+  const p = (x: unknown): [number, number, number?] => (Array.isArray(x) ? [x[0], x[1], x[2]] : [NaN, NaN]);
+  const ring = (r: unknown) => list(r).map(p);
+  const add = (g: { type?: string; coordinates?: unknown; geometries?: unknown } | null | undefined, name: string, depth = 0) => {
+    if (!g || typeof g !== 'object' || depth > 8) { badShapes++; return; }
+    const c = g.coordinates, before = out.length;
+    if (g.type === 'Point') { if (Array.isArray(c)) out.push({ name, kind: 'point', pts: [p(c)] }); }
+    else if (g.type === 'MultiPoint') list(c).forEach(x => out.push({ name, kind: 'point', pts: [p(x)] }));
+    else if (g.type === 'LineString') out.push({ name, kind: 'line', pts: ring(c) });
+    else if (g.type === 'MultiLineString') list(c).forEach(l => out.push({ name, kind: 'line', pts: ring(l) }));
+    else if (g.type === 'Polygon') { const rs = list(c); if (rs.length) out.push({ name, kind: 'area', pts: ring(rs[0]), holes: rs.slice(1).map(ring) }); }
+    else if (g.type === 'MultiPolygon') list(c).forEach(pg => { const rs = list(pg); if (rs.length) out.push({ name, kind: 'area', pts: ring(rs[0]), holes: rs.slice(1).map(ring) }); });
+    else if (g.type === 'GeometryCollection') { const bad = badShapes; list(g.geometries).forEach(x => add(x as typeof g, name, depth + 1)); if (out.length === before && badShapes === bad) badShapes++; return; }
+    if (out.length === before || out.slice(before).every(s => !s.pts.length)) badShapes++;
   };
-  const j = JSON.parse(text); badPoints = 0;
-  const feats = j.type === 'FeatureCollection' ? j.features : j.type === 'Feature' ? [j] : [{ geometry: j, properties: {} }];
-  for (const f of feats) add(f.geometry, String(f.properties?.name ?? f.properties?.title ?? ''));
+  const j = JSON.parse(text); badPoints = 0; badShapes = 0;
+  const feats: unknown[] = j?.type === 'FeatureCollection' ? list(j.features) : j?.type === 'Feature' ? [j] : [{ geometry: j, properties: {} }];
+  for (const f of feats) {
+    const ft = f as { geometry?: Parameters<typeof add>[0]; properties?: { name?: unknown; title?: unknown } } | null;
+    add(ft?.geometry, String(ft?.properties?.name ?? ft?.properties?.title ?? ''));
+  }
   return out.map(s => ({ ...s, pts: keepGood(s.pts), ...(s.holes ? { holes: s.holes.map(h => keepGood(h)).filter(h => h.length > 2) } : {}) })).filter(s => s.pts.length).map(s => (s.holes && !s.holes.length ? { name: s.name, kind: s.kind, pts: s.pts } : s));
+}
+
+/** The size of a drawn map, said for its longer side ("about 13 km across", "about 50 km tall"), or '' under 0.05 km.
+ *  lo1 to lo2 is the span of longitudes as drawn (it may pass 180 degrees): measured along it, not the short way
+ *  round between its two edges. */
+export function extentNote(lo1: number, lo2: number, la1: number, la2: number): string {
+  const across = (lo2 - lo1) * 111.32 * Math.cos((((la1 + la2) / 2) * Math.PI) / 180), tall = (la2 - la1) * 111.2;
+  const [v, word] = across >= tall ? [across, 'across'] : [tall, 'tall'];
+  return v > 0.05 ? `about ${v < 10 ? v.toFixed(1) : Math.round(v)} km ${word}` : '';
 }
 
 /** Great-circle length of a line in km (haversine), and the climb and descent when heights are given. */
 export function measure(pts: [number, number, number?][]) {
   let km = 0, up = 0, down = 0;
+  // heights from one known height to the next, over points that have none
+  let last = pts[0]?.[2] !== undefined && isFinite(pts[0][2]!) ? pts[0][2]! : undefined;
   for (let i = 1; i < pts.length; i++) {
-    const [lo1, la1, e1] = pts[i - 1], [lo2, la2, e2] = pts[i], r = Math.PI / 180;
+    const [lo1, la1] = pts[i - 1], [lo2, la2, e2] = pts[i], r = Math.PI / 180;
     const a = Math.sin((la2 - la1) * r / 2) ** 2 + Math.cos(la1 * r) * Math.cos(la2 * r) * Math.sin((lo2 - lo1) * r / 2) ** 2;
     km += 6371.0088 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
-    if (e1 !== undefined && e2 !== undefined && isFinite(e1) && isFinite(e2)) { if (e2 > e1) up += e2 - e1; else down += e1 - e2; }
+    if (e2 !== undefined && isFinite(e2)) { if (last !== undefined) { if (e2 > last) up += e2 - last; else down += last - e2; } last = e2; }
   }
   return { km, up, down };
 }

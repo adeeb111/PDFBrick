@@ -5,7 +5,7 @@ export interface Exif { [k: string]: string }
 
 const TAGS: Record<number, string> = {
   0x010f: 'Camera make', 0x0110: 'Camera model', 0x0112: 'Orientation', 0x0131: 'Software', 0x0132: 'Changed',
-  0x829a: 'Exposure', 0x829d: 'Aperture', 0x8827: 'ISO', 0x9003: 'Taken', 0x920a: 'Focal length', 0xa405: 'Focal length (35 mm)',
+  0x829a: 'Exposure', 0x829d: 'Aperture', 0x8827: 'ISO', 0x9003: 'Taken', 0x9011: 'Time offset',0x920a: 'Focal length', 0xa405: 'Focal length (35 mm)',
   0xa434: 'Lens', 0xa002: 'Width', 0xa003: 'Height', 0x9209: 'Flash',
 };
 
@@ -20,6 +20,8 @@ export function readExif(b: Uint8Array): Exif {
   if (b[0] !== 0xff || b[1] !== 0xd8) throw new Error('not a JPEG');
   let i = 2;
   while (i + 4 <= b.length && b[i] === 0xff) {
+    // fill bytes (extra 0xFF before a marker) are allowed by the JPEG standard
+    if (b[i + 1] === 0xff) { i++; continue; }
     const mk = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
     if (mk === 0xe1 && String.fromCharCode(...b.subarray(i + 4, i + 10)) === 'Exif\0\0') return tiff(b.subarray(i + 10, i + 2 + len));
     if (mk === 0xda) break;
@@ -67,7 +69,7 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
     const name = TAGS[tag];
     if (!name) return;
     const n = Array.isArray(val) ? val[0] : undefined;
-    out[name] = tag === 0x829a && n ? (n < 1 ? `1/${Math.round(1 / n)} s` : `${n} s`) : tag === 0x829d && n ? `f/${n.toFixed(1)}` : tag === 0x920a && n ? `${Math.round(n)} mm`
+    out[name] = tag === 0x829a && n ? exposure(n) : tag === 0x829d && n ? `f/${n.toFixed(1)}` : tag === 0x920a && n ? `${Math.round(n)} mm`
       : tag === 0x9209 && n !== undefined ? (n & 1 ? 'fired' : 'did not fire') : typeof val === 'string' ? val : String(n ?? '');
   });
   const dms = (x: number[] | string | undefined) => (Array.isArray(x) && x.length >= 3 ? x[0] + x[1] / 60 + x[2] / 3600 : null);
@@ -77,7 +79,29 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
   // the GPS clock (UTC), for photos whose camera clock was never set
   if (Array.isArray(gps[7]) && gps[7].length >= 3 && typeof gps[29] === 'string' && /^\d{4}:\d{2}:\d{2}$/.test(gps[29])) out['GPS time'] = `${gps[29].replace(/:/g, '-')} ${gps[7].map(n => String(Math.floor(n)).padStart(2, '0')).join(':')} UTC`;
   if (out.Taken) out.Taken = out.Taken.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3');
+  // a camera whose clock was never set writes zeros or spaces: no date, so the GPS time is used where there is one
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(out.Taken ?? '');
+  if (out.Taken !== undefined && (!d || +d[1] < 1900 || +d[2] < 1 || +d[2] > 12 || +d[3] < 1)) delete out.Taken;
+  if (out['Time offset'] !== undefined && !/^[+-]\d{2}:\d{2}$/.test(out['Time offset'])) delete out['Time offset'];
   return out;
+}
+
+/** An exposure time: short ones as the fraction cameras show (1/250 s), longer ones and those that are no simple
+ *  fraction as a decimal (0.8 s, not 1/1 s). */
+function exposure(n: number) {
+  if (n >= 1) return `${+n.toFixed(2)} s`;
+  const inv = 1 / n;
+  return n < 0.3 || Math.abs(inv - Math.round(inv)) < inv * 0.01 ? `1/${Math.round(inv)} s` : `${+n.toFixed(2)} s`;
+}
+
+/** When a photo was taken, in milliseconds UTC, for putting photos from different places in order: the camera's time
+ *  less its time zone when it says one, else the GPS time (UTC), else the camera's time as it is. */
+export function takenUtc(e: Exif): number | undefined {
+  const at = (s: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : undefined; };
+  const local = e.Taken ? at(e.Taken) : undefined, off = /^([+-])(\d{2}):(\d{2})$/.exec(e['Time offset'] ?? '');
+  if (local !== undefined && off) return local - (off[1] === '-' ? -1 : 1) * (+off[2] * 60 + +off[3]) * 60000;
+  const gps = e['GPS time'] ? at(e['GPS time']) : undefined;
+  return gps ?? local;
 }
 
 const isTiff = (b: Uint8Array, i: number) => (b[i] === 0x49 && b[i + 1] === 0x49 && b[i + 2] === 0x2a && b[i + 3] === 0) || (b[i] === 0x4d && b[i + 1] === 0x4d && b[i + 2] === 0 && b[i + 3] === 0x2a);

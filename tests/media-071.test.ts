@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // Fixes from the 0.7.1 media test: Scan Studio (page corners, pages scanned twice, QR separator sheets, the Document
 // look), and the photo, map and QR tools.
 import { describe, it, expect } from 'vitest';
@@ -9,7 +10,9 @@ import { paperLevel, stretch } from '../src/tools/optimize/clean-scans';
 import fs from 'node:fs';
 import { PDFDocument, PDFName, PDFRawStream, PDFArray } from 'pdf-lib';
 import { stripJpegMeta, jpegOrientation, orientMatrix, iccProfile } from '../src/formats/photo-meta';
-import { readExif } from '../src/formats/exif';
+import { readExif, takenUtc } from '../src/formats/exif';
+import { photoMapClip } from '../src/formats/photo-map';
+import * as P from '../src/formats/parse';
 import { embedPicture, addPicturePage, animatedPng } from '../src/tools/convert/images-to-pdf';
 import { secureClean, CLEAN_DEFAULTS } from '../src/secure/clean';
 import { jsonSheet } from '../src/office/json-table';
@@ -204,6 +207,99 @@ describe('Screenshot Studio: the part to keep', () => {
     expect(within(-100, 50, 500, 500, 1600, 1200)).toEqual({ x: 0, y: 50, w: 400, h: 500 });
     expect(within(1400, 1000, 500, 500, 1600, 1200)).toEqual({ x: 1400, y: 1000, w: 200, h: 200 });
     expect(within(-600, 0, 500, 500, 1600, 1200)).toBeNull();
+  });
+});
+
+/** A TIFF block (little endian) from IFD0 entries and, when given, GPS entries: [tag, type, values or text]. Types:
+ *  2 text, 3 short, 5 rational ([numerator, denominator] pairs). */
+type Ent = [number, number, string | number[] | [number, number][]];
+function tiffOf(ifd0: Ent[], gps: Ent[] = []) {
+  const t = new Uint8Array(2048), v = new DataView(t.buffer); let heap = 1024;
+  t.set([0x49, 0x49]); v.setUint16(2, 42, true); v.setUint32(4, 8, true);
+  const write = (at: number, ents: Ent[]) => {
+    v.setUint16(at, ents.length, true);
+    ents.sort((a, b) => a[0] - b[0]).forEach(([tag, type, val], k) => {
+      const e = at + 2 + 12 * k; v.setUint16(e, tag, true); v.setUint16(e + 2, type, true);
+      if (type === 2) { const s = new TextEncoder().encode(`${val}\0`); v.setUint32(e + 4, s.length, true); if (s.length <= 4) t.set(s, e + 8); else { v.setUint32(e + 8, heap, true); t.set(s, heap); heap += s.length + 1; } }
+      else if (type === 3 || type === 4) { const a = val as number[]; v.setUint32(e + 4, a.length, true); if (type === 3) v.setUint16(e + 8, a[0], true); else v.setUint32(e + 8, a[0], true); }
+      else { const a = val as [number, number][]; v.setUint32(e + 4, a.length, true); v.setUint32(e + 8, heap, true); for (const [n, d] of a) { v.setUint32(heap, n, true); v.setUint32(heap + 4, d, true); heap += 8; } }
+    });
+  };
+  write(8, gps.length ? [...ifd0, [0x8825, 4, [600]]] : ifd0);
+  if (gps.length) write(600, gps);
+  return t.subarray(0, heap);
+}
+const exifJpeg = (ifd0: Ent[], gps: Ent[] = []) => jpegWith([0xe1, withHeader('Exif\0\0', tiffOf(ifd0, gps))]);
+
+describe('Photo details and Photos on a map: what a photo says', () => {
+  it('exposure times: fractions where cameras show them, decimals otherwise', () => {
+    const exp = (n: number, d: number) => readExif(exifJpeg([[0x829a, 5, [[n, d]]]])).Exposure;
+    expect(exp(8, 10)).toBe('0.8 s');
+    expect(exp(6, 10)).toBe('0.6 s');
+    expect(exp(1, 2)).toBe('1/2 s');
+    expect(exp(1, 3)).toBe('1/3 s');
+    expect(exp(1, 250)).toBe('1/250 s');
+    expect(exp(13, 10)).toBe('1.3 s');
+  });
+  it('a date of zeros or spaces is no date, so the GPS time is used', () => {
+    const gps: Ent[] = [[7, 5, [[14, 1], [5, 1], [9, 1]]], [29, 2, '2026:06:01']];
+    for (const d of ['0000:00:00 00:00:00', '    :  :     :  :  ']) {
+      const e = readExif(exifJpeg([[0x9003, 2, d]], gps));
+      expect(e.Taken).toBeUndefined();
+      expect(takenUtc(e)).toBe(Date.UTC(2026, 5, 1, 14, 5, 9));
+    }
+  });
+  it('photos from two time zones are put in the order they were taken', () => {
+    const a = readExif(exifJpeg([[0x9003, 2, '2026:06:01 10:00:00'], [0x9011, 2, '+09:00']]));
+    const b = readExif(exifJpeg([[0x9003, 2, '2026:06:01 03:00:00'], [0x9011, 2, '-04:00']]));
+    expect(a['Time offset']).toBe('+09:00');
+    expect(takenUtc(a)).toBe(Date.UTC(2026, 5, 1, 1));
+    expect(takenUtc(b)).toBe(Date.UTC(2026, 5, 1, 7));
+    const { clip } = photoMapClip('t', [{ name: 'b', lat: 45, lon: -75, taken: b.Taken, utc: takenUtc(b) }, { name: 'a', lat: 45.1, lon: -75.1, taken: a.Taken, utc: takenUtc(a) }], []);
+    const labels = (clip as unknown as { page: { texts: { text: string }[] } }).page.texts.map(t => t.text);
+    expect(labels).toContain('1 · 10:00');
+    expect(labels).toContain('2 · 03:00');
+  });
+  it('a fill byte before a marker does not hide the details', () => {
+    const b = exifJpeg([[0x010f, 2, 'Example Company']]), at = 2, f = new Uint8Array(b.length + 1);
+    f.set(b.subarray(0, at)); f[at] = 0xff; f.set(b.subarray(at), at + 1);
+    expect(readExif(f)['Camera make']).toBe('Example Company');
+  });
+});
+
+describe('Maps: GPX, KML and GeoJSON', () => {
+  it('a GPX point without lat is not a place, and an empty height is no height', () => {
+    const s = P.gpx('<gpx><trk><trkseg><trkpt lat="45.4" lon="-75.7"><ele>500</ele></trkpt><trkpt lon="-75.71"/><trkpt lat="45.41" lon="-75.72"><ele></ele></trkpt><trkpt lat="45.42" lon="-75.73"><ele>510</ele></trkpt></trkseg></trk></gpx>');
+    expect(s[0].pts.length).toBe(3);
+    expect(s[0].pts.every(p => p[1] > 45)).toBe(true);
+    expect(P.badPoints).toBe(1);
+    expect(s[0].pts[1][2]).toBeUndefined();
+    expect(P.measure(s[0].pts).up).toBe(10);
+  });
+  it('KML "lon, lat" with a space after the comma is one place', () => {
+    const s = P.kml('<kml><Placemark><LineString><coordinates>-75.70, 45.40 -75.71, 45.41</coordinates></LineString></Placemark></kml>');
+    expect(s[0].pts).toEqual([[-75.7, 45.4, undefined], [-75.71, 45.41, undefined]]);
+    expect(P.badPoints).toBe(0);
+  });
+  it('KML gx:Track is read as a route', () => {
+    const s = P.kml('<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><Placemark><name>Walk</name><gx:Track><when>2026-06-01T10:00:00Z</when><gx:coord>-75.70 45.40 70</gx:coord><gx:coord>-75.71 45.41 72</gx:coord><gx:coord>-75.72 45.42 75</gx:coord></gx:Track></Placemark></Document></kml>');
+    expect(s).toHaveLength(1);
+    expect(s[0].kind).toBe('line');
+    expect(s[0].pts).toEqual([[-75.7, 45.4, 70], [-75.71, 45.41, 72], [-75.72, 45.42, 75]]);
+  });
+  it('a GeoJSON feature that cannot be read is skipped and counted; the rest is drawn', () => {
+    const good = { type: 'Feature', properties: { name: 'Good' }, geometry: { type: 'Point', coordinates: [-75.7, 45.4] } };
+    for (const bad of [{ type: 'Point', coordinates: null }, { type: 'LineString', coordinates: null }, { type: 'GeometryCollection' }]) {
+      const s = P.geojson(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: bad }, good] }));
+      expect(s.map(x => x.name)).toEqual(['Good']);
+      expect(P.badShapes, JSON.stringify(bad)).toBe(1);
+    }
+    expect(P.geojson('{"type":"FeatureCollection"}')).toEqual([]);
+  });
+  it('the size line measures the span as drawn, and says the longer side', () => {
+    expect(P.extentNote(-170, 170, 0, 0)).toBe(`about ${Math.round(340 * 111.32)} km across`);
+    expect(P.extentNote(-75.7, -75.7, 45, 45.45)).toBe('about 50 km tall');
+    expect(P.extentNote(0, 0, 0, 0)).toBe('');
   });
 });
 

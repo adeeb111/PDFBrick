@@ -2,7 +2,7 @@
 // that would need the internet), each named, with distance and climb worked out from the coordinates.
 import { uid, type DPage } from '../draw/model';
 import type { Clip } from '../draw/features';
-import { measure, type Shape } from './parse';
+import { measure, extentNote, type Shape } from './parse';
 
 const COLOURS = ['#1F5FD6', '#E5484D', '#1E8E5A', '#B7791F', '#6B47D6', '#0F7B74'];
 
@@ -73,9 +73,9 @@ export function mapClip(title: string, shapes: Shape[]): { clip: Clip; note: str
       lines.push(`${sh.name || `Route ${lines.length + 1}`}: ${m.km < 10 ? m.km.toFixed(2) : m.km.toFixed(1)} km${m.up || m.down ? `, climb ${Math.round(m.up)} m, descent ${Math.round(m.down)} m` : ''}`);
     }
   }
-  const acrossKm = measure([[lo1, (la1 + la2) / 2], [lo2, (la1 + la2) / 2]]).km;
+  const size = extentNote(lo1, lo2, la1, la2);
   p.texts.push({ id: uid('DT:'), text: title, x: -W / 2, y: -H / 2 - 34, size: 13, color: '#16181D', b: true });
-  p.texts.push({ id: uid('DT:'), text: `North is up · about ${acrossKm < 10 ? acrossKm.toFixed(1) : Math.round(acrossKm)} km across`, x: -W / 2, y: -H / 2 - 18, size: 8, color: '#5B6270' });
+  p.texts.push({ id: uid('DT:'), text: `North is up${size ? ` · ${size}` : ''}`, x: -W / 2, y: -H / 2 - 18, size: 8, color: '#5B6270' });
   // up to eight summaries under the map; more are said in a last line
   const shown = lines.length > 8 ? [...lines.slice(0, 7), `…and ${lines.length - 7} more`] : lines;
   shown.forEach((l, i) => p.texts.push({ id: uid('DT:'), text: l, x: -W / 2, y: H / 2 + 22 + i * 13, size: 9, color: '#16181D' }));

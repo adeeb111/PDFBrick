@@ -2,7 +2,7 @@
 import type { ToolContext } from '../types';
 import { readExif } from '../../formats/exif';
 
-const COLS = ['Taken', 'Camera make', 'Camera model', 'Lens', 'Exposure', 'Aperture', 'ISO', 'Focal length', 'Focal length (35 mm)', 'Flash', 'Width', 'Height', 'Place', 'Altitude', 'Software'];
+const COLS = ['Taken', 'Time offset', 'Camera make', 'Camera model', 'Lens', 'Exposure', 'Aperture', 'ISO', 'Focal length', 'Focal length (35 mm)', 'Flash', 'Width', 'Height', 'Place', 'Altitude', 'Software'];
 
 export async function run(ctx: ToolContext) {
   const files = await new Promise<File[]>(resolve => {
