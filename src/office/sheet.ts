@@ -4,8 +4,8 @@ import { ask, askText } from '../app/form';
 import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
-import { Calc, show, addr, colName, Err, type Val } from './formula';
-import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
+import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
+import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, moveRefs, decimalCommas, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { backCrumb } from '../app/nav';
@@ -16,7 +16,7 @@ const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
 let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
-let sheetClip: { text: string; raw: string[][]; r: number; c: number } | null = null;
+let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
 
 /** False when the file could not be read (said so already). */
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean } = {}): boolean {
@@ -34,7 +34,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       // the old binary Excel format is not read: said plainly, rather than shown as garbled text
       if (/\.xls$/i.test(file.name) || (file.bytes[0] === 0xd0 && file.bytes[1] === 0xcf && file.bytes[2] === 0x11 && file.bytes[3] === 0xe0)) throw new Error('it is an old Excel file (.xls). Open it in Excel or LibreOffice and save it as .xlsx, then open that');
       if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
-      else { const text = decodeText(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); parseDelimited(text, guessSeparator(text, file.name), notes).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+      else { const text = decodeText(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); delimitedRows(text, file.name, notes).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
       if (!book.length) book = [newSheet('Sheet1')];
       // what the file had that is not kept goes with the workbook, so saving it as .xlsx asks first, even later
       const lost = sheetLosses(file.bytes); if (lost) for (const s of book) s.lost = lost;
@@ -85,7 +85,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <button class="rb press" data-c="left" title="Align left">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button>
         <button class="rb press" data-c="center" title="Centre">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
         <button class="rb press" data-c="right" title="Align right">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
-      <div class="sgroup"><select data-c="fmt" aria-label="Number format"><option value="general">General</option><option value="number">Number 1,234.56</option><option value="currency">Currency $</option><option value="percent">Percent %</option><option value="date">Date</option><option value="text">Text</option></select>
+      <div class="sgroup"><select data-c="fmt" aria-label="Number format"><option value="general">General</option><option value="number">Number 1,234.56</option><option value="currency">Currency $</option><option value="percent">Percent %</option><option value="date">Date</option><option value="time">Time</option><option value="text">Text</option></select>
         <button class="rb wide press" data-c="sum" title="AutoSum">Σ Sum</button>
         <button class="rb wide press" data-c="live" title="A live value: put this cell on any page; it updates when the workbook changes (projects)">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}Live</button>
         <button class="rb wide press" data-c="chart" title="Chart the selected cells">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}Chart</button>
@@ -116,6 +116,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // a typed date shows as a date (it is stored as a day number, so date sums work)
     const st = sheet().styles.get(key(r, c));
     if (/^\s*\d{4}-\d{2}-\d{2}([ T]\d{1,2}:\d{2}(:\d{2})?)?\s*$/.test(v) && (!st?.fmt || st.fmt === 'general')) sheet().styles.set(key(r, c), { ...st, fmt: 'date' });
+    // money typed in euros, pounds or yen shows in that currency (dollars, percentages and times show as typed by
+    // themselves)
+    const money = /^\s*\(?\s*-?\s*([€£¥])/.exec(v);
+    if (money && typeof literal(v) === 'number' && (!st?.fmt || st.fmt === 'general')) sheet().styles.set(key(r, c), { ...st, fmt: 'currency', cur: money[1] === '€' ? 'EUR' : money[1] === '£' ? 'GBP' : 'JPY' });
   };
 
   let sizedFor = '';
@@ -197,7 +201,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const t = e.target as HTMLElement;
     if (t.dataset.resize) { /* drag a column edge */
       e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c);
-      const mv = (m: PointerEvent) => { sheet().colW.set(c, Math.max(24, w0 + m.clientX - x0)); draw(); };
+      // the first move makes an undo step, so Undo puts this width back on its own
+      let moved = false;
+      const mv = (m: PointerEvent) => { if (!moved) { commit(); moved = true; } sheet().colW.set(c, Math.max(24, w0 + m.clientX - x0)); draw(); };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); dirty = true; };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); return;
     }
@@ -275,11 +281,29 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // inside PDFBrick the cells themselves are kept too, so a pasted formula stays a formula and its references move
     const raw: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(sheet().cells.get(key(r, c)) ?? ''); raw.push(row); }
     sheetClip = { text, raw, r: g.r1, c: g.c1 }; });
-  grid.addEventListener('cut', e => { if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault(); commit(); forRange((r, c) => setCell(r, c, '')); draw(); });
+  grid.addEventListener('cut', e => {
+    if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault();
+    const g = range(); if (sheetClip) sheetClip.cut = { sheet: sheet().name, ...g };
+    commit(); forRange((r, c) => setCell(r, c, '')); draw();
+  });
   grid.addEventListener('paste', e => {
     if (editing) return; e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? ''; if (!text) return;
     commit();
+    if (sheetClip && sheetClip.text === text && sheetClip.cut) {
+      // cut cells are moved, as in Excel: their formulas stay as they were, and formulas that pointed at them (on
+      // any sheet, and in defined names) now point where they went
+      const k = sheetClip, from = k.cut!, mv = { ...from, dr: sel.r - k.r, dc: sel.c - k.c }, same = from.sheet === sheet().name;
+      k.cut = undefined;
+      if (same) {
+        for (const o of book) {
+          for (const [ck, v] of o.cells) if (v.startsWith('=')) { const nv = moveRefs(v, o.name, mv); if (nv !== v) o.cells.set(ck, nv); }
+          if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = moveRefs(`=${v}`, o.name, mv).slice(1);
+        }
+      }
+      k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, same && v.startsWith('=') ? moveRefs(v, from.sheet, mv) : v)));
+      draw(); return;
+    }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v))); draw(); return; }
     parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v))); draw();
   });
@@ -389,7 +413,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function shift(c: string) {
     const s = sheet(), isRow = c.startsWith('row'), at = isRow ? sel.r : sel.c, d = c.endsWith('ins') ? 1 : -1;
     const moveKey = (k: string) => { const [r, col] = unkey(k), n = isRow ? r : col; if (d < 0 && n === at) return null; return n >= at + (d < 0 ? 1 : 0) ? key(isRow ? r + d : r, isRow ? col : col + d) : k; };
-    const fix = (f: string, home: string) => shiftRefs(f, { target: s.name, home, row: isRow, at, d: d as 1 | -1 });
+    const fix = (f: string, home: string) => shiftRefs(f, { target: s.name, home, row: isRow, at, d: d as 1 | -1, sheets: book.map(b => b.name) });
     for (const map of [s.cells, s.styles] as Map<string, unknown>[]) {
       const next = new Map<string, unknown>();
       for (const [k, v] of map) { const nk = moveKey(k); if (nk) next.set(nk, typeof v === 'string' && v.startsWith('=') ? fix(v, s.name) : v); }
@@ -420,7 +444,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
   el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || 'Spreadsheet'; });
   el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); } if (b.dataset.c) act(b.dataset.c); });
-  el.querySelector('footer')!.addEventListener('dblclick', async e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return; const n = (await askText('Sheet name', book[Number(b.dataset.sheet)].name))?.trim(); if (n && !book.some(x => x.name === n)) { commit(); book[Number(b.dataset.sheet)].name = n; draw(); } });
+  el.querySelector('footer')!.addEventListener('dblclick', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return;
+    const i = Number(b.dataset.sheet), n = (await askText('Sheet name', book[i].name))?.trim();
+    if (!n || n === book[i].name) return;
+    // the names Excel accepts, checked as they are typed; formulas that use the sheet are changed to the new name
+    const problem = sheetNameProblem(n, book.filter((_, k) => k !== i).map(x => x.name));
+    if (problem) { toast(problem, 'bad'); return; }
+    commit(); renameSheet(book, i, n); draw();
+  });
 
   // Brick Graph: from the workbook, everything that shows it, and a way to each
   async function usedInMenu() {
@@ -488,6 +520,13 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 /** Whether the first row shows frozen: a freeze of columns only (from Excel) freezes no row. */
 const frozenRow = (s: Sheet) => s.freeze && (!s.split || s.split.rows > 0);
 
+/** The rows of a CSV or TSV file. A file with ; between fields is one saved where the comma is the decimal mark, so
+ *  its 1,25 and 1.234,56 are numbers (1.25 and 1234.56). */
+function delimitedRows(text: string, name: string, notes?: string[]): string[][] {
+  const sep = guessSeparator(text, name), rows = parseDelimited(text, sep, notes);
+  return sep === ';' ? decimalCommas(rows) : rows;
+}
+
 /** A chart's number from a shown value: 1,234 or $1.50, and a shown 12.5% is the value 0.125. */
 export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);
 
@@ -496,7 +535,7 @@ export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.repla
 export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }): Promise<Uint8Array> {
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
-  else { const text = decodeText(file.bytes); const s = newSheet('Sheet1'); parseDelimited(text, guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+  else { const text = decodeText(file.bytes); const s = newSheet('Sheet1'); delimitedRows(text, file.name).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
   const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text', fmt: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt });
   return sheetsToPdf(book, calc);
 }
