@@ -19,6 +19,7 @@ fn main() {
         cli::Parsed::Usage(text, code) => if code == 0 { cli::finish(&text, "", 0) } else { cli::finish("", &format!("{text}\n"), code) },
         cli::Parsed::Run(job) => Some(job),
     };
+    let cli_run = job.is_some();
     let mut builder = tauri::Builder::default();
     if job.is_none() {
         builder = builder
@@ -43,7 +44,7 @@ fn main() {
         }));
     }
     // No tray, no background service, no auto-start: closing the window ends the app.
-    let ran = builder
+    let built = builder
         .plugin(tauri_plugin_dialog::init())
         // The window is made here, not in tauri.conf.json, so a file it was started with is known before the
         // page draws: the app shows "Opening …" instead of flashing the start screen first.
@@ -80,10 +81,14 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done])
-        .run(tauri::generate_context!());
-    // a start that fails (most often WebView2 missing or broken) ends with a message and exit code 2, not a crash
-    if let Err(e) = ran {
-        cli::finish("", &format!("PDFBrick could not start: {e}. If this mentions WebView2, install the Microsoft Edge WebView2 Runtime and try again.
+        .build(tauri::generate_context!());
+    match built {
+        // a command-line run's browser data goes when the run ends (cli::remove_own_data)
+        Ok(app) => app.run(move |_, e| { if cli_run && matches!(e, tauri::RunEvent::Exit) { cli::remove_own_data(); } }),
+        // a start that fails (most often WebView2 missing or broken) ends with a message and exit code 2, not a crash
+        Err(e) => {
+            cli::finish("", &format!("PDFBrick could not start: {e}. If this mentions WebView2, install the Microsoft Edge WebView2 Runtime and try again.
 "), 2);
+        }
     }
 }

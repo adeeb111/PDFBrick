@@ -69,7 +69,7 @@ fn seconds(s: &str) -> Option<u64> {
     let n: u64 = n.parse().ok()?;
     let k = match unit { "" | "s" => 1, "m" => 60, "h" => 3600, _ => return None };
     // checked: a huge number ("99999999999999999h") must be refused, not overflow
-    n.checked_mul(k).filter(|&v| v > 0 && v <= 24 * 3600)
+    n.checked_mul(k).filter(|&v| v > 0 && v <= MAX_TIMEOUT)
 }
 const TIMEOUT_HELP: &str = "--timeout takes a length of time up to 24h, like 90s or 10m";
 /// The checks of pdfbrick check that take a value; the others never do.
@@ -267,6 +267,25 @@ fn attach_console() {
 #[cfg(not(windows))]
 fn attach_console() {}
 
+/// The longest --timeout allowed.
+const MAX_TIMEOUT: u64 = 24 * 3600;
+/// A run's browser data older than this was left by a run that has ended: longer than any run may last.
+const STALE_SECONDS: u64 = MAX_TIMEOUT + 3600;
+
+fn data_base() -> PathBuf { std::env::temp_dir().join("PDFBrick-command-line") }
+fn own_data() -> PathBuf { data_base().join(format!("run-{}", std::process::id())) }
+
+/// At the end of a run: its browser data goes. WebView2's own programs close a moment after the window, and the
+/// files they hold cannot be removed until then, so it is tried for up to a second (a script waits for that); anything
+/// still held is cleared by a later run (see setup).
+pub fn remove_own_data() {
+    let dir = own_data();
+    for _ in 0..5 {
+        if std::fs::remove_dir_all(&dir).is_ok() || !dir.exists() { return; }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
 /// The hidden window that runs the job, with its own browser data, and a limit on how long it may take.
 pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::Error>> {
     let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -277,19 +296,20 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     mute_children_stderr();
     let limit = job.timeout;
     app.manage(Cli { job, written: Mutex::new(vec![]) });
-    // each run its own browser data: two runs at once would otherwise share (and lock) one folder. Folders left by
-    // runs that ended over an hour ago are cleared on the way.
-    let base = std::env::temp_dir().join("PDFBrick-command-line");
+    // each run its own browser data: two runs at once would otherwise share (and lock) one folder. A run removes its
+    // own at the end (remove_own_data); one that was stopped (the time limit, a crash) leaves it, and it is cleared by
+    // a later run once it is older than the longest run allowed, so a run still going is never cleared.
+    let base = data_base();
     if let Ok(list) = std::fs::read_dir(&base) {
         for e in list.flatten() {
-            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3600);
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > STALE_SECONDS);
             if old { let _ = std::fs::remove_dir_all(e.path()); }
         }
     }
     tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
         .title("PDFBrick")
         .visible(false)
-        .data_directory(base.join(format!("run-{}", std::process::id())))
+        .data_directory(own_data())
         .initialization_script(&script)
         .build()?;
     std::thread::spawn(move || {
@@ -354,6 +374,12 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    // the name written is cut to fit Windows' 255 characters, with room for " (9999)", keeping the ending: a tool's
+    // result named after a long input ("… - compressed.pdf") would otherwise fail to be written
+    let fitted = fit_stem(&stem, &ext);
+    let cut_path;
+    let p = if fitted == stem { p } else { cut_path = dir.join(format!("{fitted}{ext}")); cut_path.as_path() };
+    let stem = fitted;
     // at most 40 characters of the name, so a name near the 255-character limit still has room for the ending
     let short: String = stem.chars().take(40).collect();
     let temp = dir.join(format!(".{short}.pdfbrick-{}.part", std::process::id()));
@@ -381,6 +407,26 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     });
     let _ = std::fs::remove_file(&temp);
     result.unwrap_or_else(|| Err(format!("{}: 9,999 files of that name are there already; nothing was written", p.display())))
+}
+
+/// The longest a file name may be, in UTF-16 units as Windows counts them.
+const NAME_MAX: usize = 255;
+
+/// A name's stem, cut (never mid-character) so that stem, " (9999)" and the ending fit in NAME_MAX. A name that fits
+/// is kept whole.
+fn fit_stem(stem: &str, ext: &str) -> String {
+    let units = |s: &str| s.encode_utf16().count();
+    if units(stem) + units(ext) <= NAME_MAX - " (9999)".len() { return stem.to_string(); }
+    let room = NAME_MAX.saturating_sub(units(ext) + " (9999)".len());
+    let mut out = String::new();
+    let mut used = 0;
+    for c in stem.chars() {
+        if used + c.len_utf16() > room { break; }
+        used += c.len_utf16();
+        out.push(c);
+    }
+    let out = out.trim_end().to_string();
+    if out.is_empty() { "Result".into() } else { out }
 }
 
 /// The page is done: what it said is printed and PDFBrick ends with the code.
@@ -495,6 +541,18 @@ mod writing {
         // a name near the 255-character limit: the temporary name must still fit
         let long = dir.join(format!("{}.pdf", "L".repeat(240)));
         assert_eq!(write_new(&long, b"five").unwrap(), long);
+        assert_eq!(write_new(&long, b"six").unwrap(), dir.join(format!("{} (2).pdf", "L".repeat(240))));
+        // a name over the limit is cut to fit, keeping its ending, and its numbered copies fit too
+        let over = dir.join(format!("{}.pdf", "é".repeat(300)));
+        let first = write_new(&over, b"seven").unwrap();
+        let second = write_new(&over, b"eight").unwrap();
+        for w in [&first, &second] {
+            let n = w.file_name().unwrap().to_string_lossy().to_string();
+            assert!(n.encode_utf16().count() <= 255 && n.ends_with(".pdf"), "{n}");
+        }
+        assert!(second.to_string_lossy().ends_with(" (2).pdf"));
+        assert_eq!(fit_stem("short", ".pdf"), "short");
+        assert_eq!(fit_stem(&"x".repeat(300), ".pdf").len(), 255 - 4 - 7);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -507,6 +565,10 @@ mod writing {
         assert_eq!(seconds("0"), None);
         assert_eq!(seconds("ten"), None);
         assert_eq!(seconds("5d"), None);
+        // a run's browser data is cleared only once it is older than the longest run allowed
+        assert_eq!(seconds("24h"), Some(MAX_TIMEOUT));
+        assert_eq!(seconds("25h"), None);
+        const { assert!(STALE_SECONDS > MAX_TIMEOUT) };
         assert_eq!(seconds("18446744073709551615h"), None);
     }
 }
