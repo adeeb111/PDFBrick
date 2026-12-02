@@ -50,5 +50,7 @@ export function showInstall() {
     close();
     if (outcome === 'accepted') toast(t('PDFBrick is on your device. Open it from the home screen or Dock.'));
     else if (outcome === 'failed') showInstall();
+    /* the browser offers its prompt once per visit: a "not now" is answered with the way to do it later */
+    else toast(t('To save it later, open the browser\'s menu and choose Install app or Add to Home screen.'));
   }));
 }

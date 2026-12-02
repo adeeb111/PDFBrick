@@ -81,6 +81,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Spreadsheet'));
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   el.innerHTML = `<header class="sbar">
+      <button class="rb press sback" data-c="close" aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button>
       ${backCrumb(t('Sheets'))}
       <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}">
       <div class="sgroup">
