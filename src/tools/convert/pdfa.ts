@@ -1,6 +1,7 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
+import { OperationError } from '../../core/controller';
 
 /** A small sRGB ICC v2 profile (gamma 2.2 curves, D50 white, sRGB primaries), built in code. */
 export function srgbIcc(): Uint8Array {
@@ -41,7 +42,8 @@ export function pdfaProblems(doc: PDFDocument): string[] {
     // a composite (CJK) font is checked through its CIDFont; one written inline in the array is not visited above
     if (type === '/Font' && o.get(PDFName.of('Subtype'))?.toString() === '/Type0') {
       const desc = o.lookup(PDFName.of('DescendantFonts'));
-      const cid = desc instanceof PDFArray ? desc.get(0) : undefined;
+      // lookup, not get: the CIDFont is nearly always an indirect object, and get would give its reference
+      const cid = desc instanceof PDFArray ? desc.lookup(0) : undefined;
       if (cid instanceof PDFDict) {
         const fd = cid.lookup(PDFName.of('FontDescriptor'));
         if (!(fd instanceof PDFDict && (fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))))) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
@@ -56,7 +58,6 @@ export function pdfaProblems(doc: PDFDocument): string[] {
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const { out, problems } = await makePdfa(ctx.controller.current(id).bytes, baseName(ctx.docName()));
-  if (problems.some(p => /encrypted/i.test(p))) { ctx.toast('This file is encrypted, so it cannot become PDF/A. Remove the password first (Unlock), then try again.', 'bad'); return; }
   // a copy that fails its own checks is not named as a PDF/A file
   ctx.download(`${baseName(ctx.docName())}-${problems.length ? 'archive-draft' : 'PDFA'}.pdf`, out);
   await ctx.report('PDF/A-2b copy', ['Check', 'Result'], [
@@ -67,7 +68,9 @@ export async function run(ctx: ToolContext) {
 
 /** Used by the tool and by Workflow Studio. */
 export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promise<{ out: Uint8Array; problems: string[] }> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  // read even when encrypted, so the answer is the plain one below and not the PDF library's own error
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  if (doc.isEncrypted) throw new OperationError('This file is encrypted, so it cannot become PDF/A. Remove the password first (Unlock), then try again.');
   const title = doc.getTitle() || fallbackTitle;
   const ctxp = doc.context;
   const icc = ctxp.flateStream(srgbIcc(), { N: 3 });

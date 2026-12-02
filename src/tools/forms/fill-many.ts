@@ -45,10 +45,14 @@ export async function run(ctx: ToolContext) {
   const skip = new Set(v.bad === 'skip' ? badRows.map(b => b.i) : []);
   const files: { name: string; bytes: Uint8Array }[] = [], used = new Map<string, number>(), nameAt = v.name ? head.indexOf(String(v.name)) : -1;
   ctx.toast(`Filling ${use.length - skip.size} forms…`);
+  /* files whose answers could not be locked (they stay fillable), and fields an answer did not fit */
+  let unlocked = 0, notFilled = 0;
   for (const [i, p] of prepared.entries()) {
     if (skip.has(i)) continue;
-    let out = (await fillForm(base, p.v, Object.keys(formulas))).bytes;
-    if (v.lock) { const d = await PDFDocument.load(out); try { d.getForm().flatten(); } catch { /* fields pdf-lib cannot flatten stay fillable */ } out = await d.save(); }
+    const filled = await fillForm(base, p.v, Object.keys(formulas));
+    let out = filled.bytes;
+    notFilled += filled.skipped.length;
+    if (v.lock) { const d = await PDFDocument.load(out); try { d.getForm().flatten(); } catch { unlocked++; } out = await d.save(); }
     let name = (nameAt >= 0 ? use[i][nameAt] : '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 100) || `Row ${i + 1}`;
     const n = (used.get(name) ?? 0) + 1; used.set(name, n); if (n > 1) name = `${name} (${n})`;
     files.push({ name: `${name}.pdf`, bytes: out });
@@ -60,5 +64,9 @@ export async function run(ctx: ToolContext) {
     for (const f of files) { const src = await PDFDocument.load(f.bytes); (await doc.copyPages(src, src.getPageIndices())).forEach(pg => doc.addPage(pg)); }
     await ctx.openAsNew(`${stem} (${files.length} filled).pdf`, await doc.save());
   } else await ctx.saveFiles(files, `${stem} (filled).zip`);
-  ctx.toast(`Filled ${files.length} form${files.length === 1 ? '' : 's'}.`);
+  const notes = [
+    unlocked ? `${unlocked} could not be locked and can still be changed.` : '',
+    notFilled ? `${notFilled} answer${notFilled === 1 ? '' : 's'} did not fit ${notFilled === 1 ? 'its field' : 'their fields'} and ${notFilled === 1 ? 'was' : 'were'} left out.` : '',
+  ].filter(Boolean).join(' ');
+  ctx.toast(`Filled ${files.length} form${files.length === 1 ? '' : 's'}.${notes ? ` ${notes}` : ''}`, notes ? 'bad' : undefined);
 }

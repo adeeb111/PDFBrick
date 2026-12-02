@@ -5,6 +5,16 @@ import { parsePages } from '../../app/form';
 
 const MM = 72 / 25.4;
 
+type Sides = { top: number; bottom: number; left: number; right: number };
+/** Margins given for the page as it is shown, as margins on the page's own (unturned) sides: on a page turned 90°
+ *  clockwise its shown top is its own left side. */
+export function sidesInPdf(rot: number, s: Sides): Sides {
+  if (rot === 90) return { left: s.top, top: s.right, right: s.bottom, bottom: s.left };
+  if (rot === 180) return { left: s.right, right: s.left, top: s.bottom, bottom: s.top };
+  if (rot === 270) return { right: s.top, bottom: s.right, left: s.bottom, top: s.left };
+  return s;
+}
+
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const v = await ctx.form('Crop pages', [
@@ -49,7 +59,8 @@ export async function run(ctx: ToolContext) {
           else (l = H - d.b), (r = H - d.t), (b = W - d.r), (t = W - d.l);
           l += mb.x; r += mb.x; b += mb.y; t += mb.y;
         } else {
-          l = mb.x + Number(v.left) * MM; r = mb.x + mb.width - Number(v.right) * MM; b = mb.y + Number(v.bottom) * MM; t = mb.y + mb.height - Number(v.top) * MM;
+          const m = sidesInPdf(rot, { top: Number(v.top) * MM, bottom: Number(v.bottom) * MM, left: Number(v.left) * MM, right: Number(v.right) * MM });
+          l = mb.x + m.left; r = mb.x + mb.width - m.right; b = mb.y + m.bottom; t = mb.y + mb.height - m.top;
         }
         // a page the margins would crop to nothing is left as it is and named; the others are still cropped
         if (r - l < 10 || t - b < 10) { tooSmall.push(i + 1); continue; }
