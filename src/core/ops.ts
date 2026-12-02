@@ -4,7 +4,7 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError } from './controller';
-import { carryAlong, readOutline, moveOutline, writeOutline } from './carry';
+import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
 
 /** A page listed twice is still one page in the label, as it is in the change. */
 const pages = (list: number[]) => {
@@ -50,8 +50,11 @@ export function deletePages(indexes: number[]): Operation {
       dropFieldsOn(doc, new Set(indexes));
       // a bookmark that opened a deleted page would open nothing: it goes, and the others follow their pages
       const gone = new Set(indexes), marks = readOutline(doc), kept = doc.getPages().filter((_, i) => !gone.has(i));
+      // page labels (i, ii, 1, 2 …) stay with their pages, as they do when pages are reordered
+      const labels = readLabels(doc);
       for (const i of [...gone].sort((a, b) => b - a)) doc.removePage(i);
       if (marks.length) writeOutline(doc, moveOutline(marks, p => (gone.has(p) ? undefined : p - [...gone].filter(g => g < p).length)), kept);
+      if (labels) writeLabels(doc, labels.filter((_, i) => !gone.has(i)));
       return doc.save();
     },
   };
