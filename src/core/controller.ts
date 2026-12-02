@@ -65,17 +65,21 @@ export type ControllerEvent =
 
 export class OperationError extends Error {}
 
-/** Checks that bytes are a PDF that loads and has pages. Returns the page count. */
-export async function validatePdf(bytes: Uint8Array): Promise<number> {
-  if (bytes.byteLength < 8) throw new OperationError('The result is empty.');
+/** Checks that bytes are a PDF that loads and has pages. Returns the page count. `opening`: a file the person opened,
+ *  described as their file (the other wording is for a tool's result), with the parser's own detail kept to the
+ *  console. */
+export async function validatePdf(bytes: Uint8Array, opening = false): Promise<number> {
+  if (bytes.byteLength < 8) throw new OperationError(opening ? (bytes.byteLength ? 'the PDF is damaged or cut short.' : 'the file is empty.') : 'The result is empty.');
   let doc: PDFDocument;
   try {
     doc = await PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false });
   } catch (e) {
-    throw new OperationError(`The result is not a readable PDF (${(e as Error).message}).`);
+    if (!opening) throw new OperationError(`The result is not a readable PDF (${(e as Error).message}).`);
+    console.warn('[PDFBrick open]', e);
+    throw new OperationError(/encrypt/i.test((e as Error).message) ? 'it is locked with a password PDFBrick could not use.' : 'the PDF is damaged or cut short.');
   }
   const n = doc.getPageCount();
-  if (n < 1) throw new OperationError('The result has no pages.');
+  if (n < 1) throw new OperationError(opening ? 'the PDF has no pages (it may be damaged).' : 'The result has no pages.');
   return n;
 }
 
@@ -144,7 +148,7 @@ export class DocumentController {
     // one limit wherever a file comes from (picker, recovery, project, terminal): larger ones would not fit in memory
     if (bytes.byteLength > MAX_OPEN_BYTES) throw new OperationError(`${name} is larger than ${Math.round(MAX_OPEN_BYTES / 1048576)} MB, more than PDFBrick can open.`);
     const copy = bytes.slice();
-    const pageCount = await validatePdf(copy);
+    const pageCount = await validatePdf(copy, fromDisk);
     const id = `doc${this.nextDoc++}`;
     const rev: Revision = { id: this.nextRev++, label: 'Opened', at: Date.now(), bytes: copy, pageCount };
     this.docs.set(id, { id, name, revisions: [rev], cursor: 0, savedRevisionId: fromDisk ? rev.id : null });

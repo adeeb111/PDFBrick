@@ -6,17 +6,18 @@ import * as P from './parse';
 import { newPassport, keepPassport, type Passport } from './passport';
 import { routeOf, formatOf, looksLike, sniff, decodeText } from './registry';
 import { runReader } from './run-reader';
+import { unzipError } from './zip';
 
 type Pack = 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia' | 'packDev' | 'packNetwork';
 const KINDS: { re: RegExp; kind: string; pack: Pack; open: (f: { name: string; bytes: Uint8Array }, base: string) => Promise<void> }[] = [
-  { re: /\.ics$/i, kind: 'Calendar (iCalendar)', pack: 'packOffice', open: async (f, b) => { left('repeats beyond the first date (the Repeats column says which events repeat), reminders, attendees and time zones'); await sheet(`${b} calendar`, P.icsRows(txt(f)), 'events'); } },
-  { re: /\.vcf$/i, kind: 'Contacts (vCard)', pack: 'packOffice', open: async (f, b) => { left('photos, and notes past their first 300 characters'); await sheet(`${b} contacts`, P.vcfRows(txt(f)), 'contacts'); } },
+  { re: /\.ics$/i, kind: 'Calendar (iCalendar)', pack: 'packOffice', open: async (f, b) => { left('repeats beyond the first date (the Repeats column says which events repeat), reminders, attendees and time zones'); const c = await runReader('ics', f.bytes, f.name); cutShort(f, c.cut); await sheet(`${b} calendar`, c.rows, 'events'); } },
+  { re: /\.vcf$/i, kind: 'Contacts (vCard)', pack: 'packOffice', open: async (f, b) => { left('photos, and notes past their first 300 characters'); const c = await runReader('vcf', f.bytes, f.name); cutShort(f, c.cut); await sheet(`${b} contacts`, c.rows, 'contacts'); } },
   { re: /\.epub$/i, kind: 'EPUB ebook', pack: 'packOffice', open: openEpub },
-  { re: /\.(ofx|qfx)$/i, kind: 'Bank statement (OFX)', pack: 'packFinance', open: async (f, b) => { const { rows, currency } = P.ofxRows(txt(f)); await money(b, rows, currency); } },
-  { re: /\.qif$/i, kind: 'Bank statement (QIF)', pack: 'packFinance', open: async (f, b) => money(b, P.qifRows(txt(f)), '') },
+  { re: /\.(ofx|qfx)$/i, kind: 'Bank statement (OFX)', pack: 'packFinance', open: async (f, b) => { const { rows, currency } = await runReader('ofx', f.bytes, f.name); await money(b, rows, currency); } },
+  { re: /\.qif$/i, kind: 'Bank statement (QIF)', pack: 'packFinance', open: async (f, b) => money(b, await runReader('qif', f.bytes, f.name), '') },
   { re: /\.(gpx|kml|geojson)$/i, kind: 'Map (GPX, KML or GeoJSON)', pack: 'packMaps', open: openMap },
   { re: /\.(bib|ris)$/i, kind: 'References (BibTeX or RIS)', pack: 'packResearch', open: openRefs },
-  { re: /\.(fasta|fa|fna|faa|ffn)$/i, kind: 'Sequences (FASTA)', pack: 'packResearch', open: async (f, b) => sheet(`${b} sequences`, P.fastaRows(txt(f)), 'sequences') },
+  { re: /\.(fasta|fa|fna|faa|ffn)$/i, kind: 'Sequences (FASTA)', pack: 'packResearch', open: async (f, b) => sheet(`${b} sequences`, await runReader('fasta', f.bytes, f.name), 'sequences') },
   { re: /\.(srt|vtt)$/i, kind: 'Subtitles', pack: 'packMedia', open: openSubtitles },
   { re: /\.(stl|obj|glb)$/i, kind: '3D model', pack: 'packMedia', open: open3d },
   { re: /\.dxf$/i, kind: 'CAD drawing (DXF)', pack: 'packMedia', open: openDxf },
@@ -52,6 +53,10 @@ export const MAX_FILE = 512 * 1024 * 1024;
 /** A reader's own message ("no messages in it") is kept; a slip inside a damaged file becomes a plain sentence. */
 export function friendly(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
+  // valid but nested thousands of levels deep (lists, quotes, tables in tables): not damage, and said so
+  if (/maximum call stack|too much recursion/i.test(m)) { console.warn('[PDFBrick reader]', e); return 'it is nested too deeply to open here'; }
+  // the unzip library's words (invalid distance, unexpected EOF) carry a number code
+  if (typeof (e as { code?: unknown })?.code === 'number' && /^(unexpected EOF|invalid |unknown compression)/.test(m)) return unzipError(e).message;
   if (e instanceof RangeError || e instanceof TypeError || /out of (range|bounds)|offset|undefined|null|is not a function|Invalid array length/i.test(m)) {
     // the person sees a plain sentence; the real error stays in the console, so a bug in a reader can still be found
     console.warn('[PDFBrick reader]', e);
@@ -121,8 +126,28 @@ export async function openRows(name: string, rows: string[][], ours = rows.lengt
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name, book: [s] });
 }
 
+/** The most rows a reader of a text format opens in Sheets (as Parquet, statistics and HAR files stop at theirs). */
+export const SHEET_ROWS = 100_000;
+
+/** A file that ends part-way through: what was read opens, and the person is told the rest is missing. */
+function cutShort(f: { name: string }, why: string) {
+  if (!why) return;
+  left(why.replace(/^the file is cut short: /, 'whatever came after the cut: '));
+  setTimeout(() => toast(`${f.name}: ${why}.`, 'bad'), 400);
+}
+
+/** A huge file opens its first rows, and says so, rather than holding the window for a minute. */
+function capRows(name: string, rows: P.Rows, what: string): P.Rows {
+  const total = rows.length - 1;
+  if (total <= SHEET_ROWS) return rows;
+  left(`${(total - SHEET_ROWS).toLocaleString('en-US')} ${what} after the first ${SHEET_ROWS.toLocaleString('en-US')}`);
+  setTimeout(() => toast(`${name}: the first ${SHEET_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${what} opened.`, 'bad'), 400);
+  return rows.slice(0, SHEET_ROWS + 1);
+}
+
 async function sheet(name: string, rows: P.Rows, what: string, count = rows.length - 1, ours = rows.length) {
   if (rows.length < 2) throw new Error(`no ${what} in it`);
+  if (ours === rows.length && rows.length > SHEET_ROWS + 1) { rows = capRows(name, rows, what); ours = rows.length; count = Math.min(count, SHEET_ROWS); }
   await openRows(name, rows, ours);
   into('Sheets'); came(`${count} ${what}`, `${rows[0].length} columns: ${rows[0].slice(0, 12).join(', ')}`);
   toast(`${count} ${what} opened in Sheets.`);
@@ -130,6 +155,7 @@ async function sheet(name: string, rows: P.Rows, what: string, count = rows.leng
 
 async function money(base: string, rows: P.Rows, currency: string) {
   if (rows.length < 2) throw new Error('no transactions in it');
+  rows = capRows(`${base} transactions`, rows, 'transactions');
   // the money in and out, as formulas so they stay right when rows are changed
   const n = rows.length, col = 'C', count = n - 1;
   rows.push([], ['Money in', '', `=SUMIF(${col}2:${col}${n},">0")`], ['Money out', '', `=SUMIF(${col}2:${col}${n},"<0")`], ['Net', '', `=SUM(${col}2:${col}${n})`]);
@@ -157,8 +183,9 @@ async function openEpub(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
-  const refs = /\.bib$/i.test(f.name) ? P.bibtex(txt(f)) : P.ris(txt(f));
-  if (!refs.length) throw new Error('no references in it');
+  const { refs, cut } = await runReader('refs', f.bytes, f.name);
+  if (!refs.length) throw new Error(cut ? 'the file is cut short inside its first reference' : 'no references in it');
+  if (cut) cutShort(f, 'the file is cut short: it ends part-way through its last reference, which was left out');
   refs.sort((a, b) => P.refLine(a).localeCompare(P.refLine(b)));
   const { styleHtml } = await import('../office/markdown');
   await doc(`${base} references`, await styleHtml(`${h('h1', 'References')}${refs.map(r => `<p style="padding-left:24px;text-indent:-24px">${esc(P.refLine(r))}</p>`).join('')}`),
@@ -166,7 +193,7 @@ async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: string) {
-  const cues = P.subtitles(txt(f));
+  const cues = await runReader('subtitles', f.bytes, f.name);
   left('styling and positions of the subtitles');
   if (!cues.length) throw new Error('no subtitles in it');
   const { styleHtml } = await import('../office/markdown');
@@ -176,14 +203,17 @@ async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: strin
 }
 
 async function openMap(f: { name: string; bytes: Uint8Array }, base: string) {
-  const t = txt(f), shapes = /\.gpx$/i.test(f.name) ? P.gpx(t) : /\.kml$/i.test(f.name) ? P.kml(t) : P.geojson(t);
+  // GeoJSON is read in the reader worker; GPX and KML need the page's XML parser
+  let shapes: P.Shape[], bad = 0;
+  if (/\.geojson$/i.test(f.name)) ({ shapes, bad } = await runReader('geojson', f.bytes, f.name));
+  else { const t = txt(f); shapes = /\.gpx$/i.test(f.name) ? P.gpx(t) : P.kml(t); bad = P.badPoints; }
   if (!shapes.length) throw new Error('no places, routes or areas in it');
   const { mapClip } = await import('./map');
   const { newBlankDrawing, placeClip } = await import('../workspaces/draw');
   await newBlankDrawing();
   const { clip, note: said } = mapClip(base, shapes);
   into('A drawing'); came(said.replace(/\.$/, '')); left('a background map (none offline)');
-  if (P.badPoints) left(`${P.badPoints} point${P.badPoints === 1 ? '' : 's'} that are not real places (missing or impossible coordinates); the rest of each route or area is drawn`);
+  if (bad) left(`${bad} point${bad === 1 ? '' : 's'} that are not real places (missing or impossible coordinates); the rest of each route or area is drawn`);
   await placeClip(clip, said);
 }
 
@@ -192,6 +222,9 @@ async function open3d(f: { name: string; bytes: Uint8Array }, base: string) {
   const { view3d } = await import('./viewer');
   const m = await runReader('mesh', f.bytes, f.name);
   into('The 3D viewer (a picture can go into a drawing)'); came(`${(m.tri.length / 3).toLocaleString()} triangles`); left('materials, textures and colours of the model');
+  if (m.skipped) left(`${m.skipped} triangle${m.skipped === 1 ? '' : 's'} where the file is damaged`);
+  if (m.cut) left('whatever came after the point where the file is cut short (it has no endsolid line)');
+  if (m.skipped || m.cut) toast(`${f.name}: ${m.cut ? 'the file is cut short, so part of the model may be missing' : `${m.skipped} damaged triangle${m.skipped === 1 ? ' was' : 's were'} left out`}.`, 'bad');
   if (m.notDrawn) { left(`${m.notDrawn} part${m.notDrawn === 1 ? '' : 's'} made of lines or points (only surfaces are drawn)`); toast(`${f.name}: ${m.notDrawn} part${m.notDrawn === 1 ? ' is' : 's are'} made of lines or points, which the 3D viewer does not draw.`, 'bad'); }
   await view3d(m, base);
 }
@@ -247,6 +280,7 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
     const m = await runReader('eml', f.bytes, f.name);
     fact('Subject', m.subject); fact('From', m.from); fact('Date', m.date); left('scripts, links and remote pictures');
     if (m.attachments.length) left(`the attachments themselves (listed by name: ${m.attachments.map(a => a.name).join(', ')})`);
+    if (m.cut) cutShort(f, 'the message is cut short (its last part never ends), so text or attachments after the cut are missing');
     await doc(base, await styleHtml(await M.mailHtml([m])), `${m.subject}: opened as a document${m.attachments.length ? `, with its ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'} listed` : ''}. Links and remote pictures are left out.`);
     return;
   }
@@ -255,6 +289,11 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
   list.sort((a, b) => (a.when?.getTime() ?? 0) - (b.when?.getTime() ?? 0));
   const more = total > list.length ? ` (the first ${list.length} of ${total})` : '';
   if (total > list.length) left(`${total - list.length} messages (damaged, or after the first ${M.MAX_MESSAGES})`); left('scripts, links, remote pictures and attachments');
+  const cutMsgs = list.filter(m => m.cut).length;
+  if (cutMsgs) cutShort(f, `${cutMsgs === 1 ? 'a message is' : `${cutMsgs} messages are`} cut short, so text or attachments after the cut are missing`);
+  // a message with no headers (an mbox cut just after a "From " line) is not shown as an empty one: it is left out, and said
+  const damaged = Math.min(total, M.MAX_MESSAGES) - list.length;
+  if (damaged > 0) setTimeout(() => toast(`${f.name}: ${damaged} message${damaged === 1 ? ' is' : 's are'} damaged or cut short and ${damaged === 1 ? 'was' : 'were'} left out.`, 'bad'), 400);
   if (list.length > 60) await sheet(`${base} messages`, M.mailRows(list), `messages${more}`, list.length);
   else await doc(base, await styleHtml(await M.mailHtml(list)), `${list.length} message${list.length === 1 ? '' : 's'}${more} opened as a document, oldest first, with a list at the top.`);
 }
@@ -339,22 +378,21 @@ async function openHar(f: { name: string; bytes: Uint8Array }, base: string) {
 }
 
 async function openGraph(f: { name: string; bytes: Uint8Array }, base: string) {
-  const C = await import('./cheap'), D = await import('./cheap-draw');
+  const D = await import('./cheap-draw');
   const g = await runReader('graph', f.bytes, f.name);
   if (!g.nodes.length) throw new Error('no nodes in it');
   const { clip, laid, drawn, linked } = D.graphClip(base, g);
-  const readCap = C.GRAPH_MAX * 4, cutEdges = g.edges.length > readCap;
-  fact('Format', g.kind); fact('Nodes', g.nodes.length); fact('Edges', g.edges.length); fact('Direction', g.directed ? 'directed (arrows)' : 'undirected');
+  // the counts are the file's own, not those of the first nodes and edges read
+  const nodes = Math.max(g.totalNodes ?? 0, g.nodes.length), edges = Math.max(g.totalEdges ?? 0, g.edges.length);
+  fact('Format', g.kind); fact('Nodes', nodes.toLocaleString('en-US')); fact('Edges', edges.toLocaleString('en-US')); fact('Direction', g.directed ? 'directed (arrows)' : 'undirected');
   fact('Layout', laid === 'file' ? 'the positions saved in the file' : laid === 'spring' ? 'laid out by PDFBrick (spring layout)' : 'a circle (too many nodes for a spring layout)');
-  if (drawn < g.nodes.length) left(`${g.nodes.length - drawn} nodes after the first ${drawn}, and their edges`);
+  if (drawn < nodes) left(`${(nodes - drawn).toLocaleString('en-US')} nodes after the first ${drawn}, and their edges`);
   if (g.more) note(`The file holds ${g.more + 1} graphs; they are drawn together on one page.`);
   left('styles of nodes and edges, and attributes other than name and group');
   await drawClip(clip, '');
-  if (g.nodes.length > C.GRAPH_MAX) left(`nodes after the first ${C.GRAPH_MAX.toLocaleString()} (the file has more)`);
   // edges are counted as drawn, and the ones that were not are listed
-  if (cutEdges) left(`edges after the first ${readCap.toLocaleString()} (the file has more)`);
-  const readEdges = Math.min(g.edges.length, readCap);
-  if (linked < readEdges) left(`${(readEdges - linked).toLocaleString()} edges that join nodes not drawn, or past the first 4,000 links`);
+  if (linked < edges) left(`${(edges - linked).toLocaleString('en-US')} edges that join nodes not drawn, or past the first 4,000 links`);
+  if (g.cut) cutShort(f, `the file is cut short (it ends inside <${g.cut}>), so nodes and edges after the cut are missing`);
   into('A drawing'); came(`${drawn} nodes`, `${linked} edges`);
   toast(`${g.kind} graph: ${drawn} node${drawn === 1 ? '' : 's'} and ${linked} edge${linked === 1 ? '' : 's'} opened in Draw as boxes and links you can move.`);
 }
@@ -366,6 +404,7 @@ async function openOpml(f: { name: string; bytes: Uint8Array }, base: string) {
   const list = (xs: O[]): string => (xs.length ? `<ul>${xs.map(x => `<li>${x.url ? `${esc(x.text || x.url)} <span style="color:#5B6270">(${esc(x.url)}${x.site ? `, website ${esc(x.site)}` : ''})</span>` : esc(x.text)}${x.note ? `<br><span style="color:#5B6270">${esc(x.note)}</span>` : ''}${list(x.kids)}</li>`).join('')}</ul>` : '');
   fact('Title', o.title); fact('Items', o.count);
   if (o.cut) left(`${o.cut} item${o.cut === 1 ? '' : 's'} nested more than ${C.OPML_DEPTH} levels deep`);
+  if (o.unclosed) cutShort(f, `the file is cut short (it ends inside <${o.unclosed}>), so items after the cut are missing`);
   await doc(base, await styleHtml(`<h1>${esc(o.title)}</h1>${list(o.items)}`), `${o.title}: ${o.count} outline item${o.count === 1 ? '' : 's'} opened as a document with nested lists.`);
 }
 
@@ -387,6 +426,7 @@ async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) 
   fact('Made with', g.source); fact('People', g.people.length); fact('Families', g.families.length);
   if (drawn < g.people.length) left(`${g.people.length - drawn} people from the tree drawing (all of them are in the sheet)`);
   left('sources, notes, pictures and events other than birth, death and marriage');
+  if (g.cut) cutShort(f, 'the file is cut short (it has no 0 TRLR end line), so people and families after the cut are missing');
   note('Family trees name living people: share the file and the sheet with care.');
   into('Sheets (People and Families) and a drawing (the tree)'); came(`${g.people.length} people`, `${g.families.length} families`);
   toast(`${g.people.length} people in ${g.families.length} famil${g.families.length === 1 ? 'y' : 'ies'} opened in Sheets${tree ? ', with the tree drawn behind it' : '; the tree could not be drawn'}.`, tree ? 'ok' : 'bad');
