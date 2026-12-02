@@ -8,6 +8,9 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
   // a web page is made self-contained first, so Office fetches nothing while converting it (no web, no local network,
   // no files on this PC named in the page)
   if (/\.html?$/i.test(name)) bytes = offlineHtml(bytes);
+  // the same for Word, PowerPoint and Excel files: a template, picture or linked file on another computer would be
+  // fetched while converting (and Windows sends its sign-in to a network share)
+  if (/\.(docx|docm|pptx|ppsx|pptm|xlsx|xlsm)$/i.test(name)) bytes = await offlineOoxml(bytes);
   const { invoke } = await import('@tauri-apps/api/core');
   try { return new Uint8Array(await invoke<ArrayBuffer>('office_to_pdf', { name, bytes: Array.from(bytes) })); }
   catch (e) { throw new Error(`${name} was not converted: ${String(e)}. Microsoft Office or LibreOffice must be installed.`); }
@@ -23,6 +26,28 @@ export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,
     try { await ctx.openAsNew(f.name.replace(/\.[^.]+$/, '.pdf'), await convertWithOffice(f.name, f.bytes)); }
     catch (e) { ctx.toast((e as Error).message, 'bad'); }
   }
+}
+
+/**
+ * A Word, PowerPoint or Excel file whose links to things outside it (an attached template, linked pictures, linked
+ * files and data) point nowhere, so converting it fetches nothing. Web and mail links in the text stay: they open
+ * nothing by being converted. A file that is not a readable package is returned as it was.
+ */
+export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
+  const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(bytes); } catch { return bytes; }
+  let changed = false;
+  for (const [path, data] of Object.entries(files)) {
+    if (!/\.rels$/i.test(path)) continue;
+    const xml = strFromU8(data);
+    const out = xml.replace(/<Relationship\b[^>]*>/g, rel => {
+      if (!/TargetMode\s*=\s*["']External["']/i.test(rel) || /Type\s*=\s*["'][^"']*\/hyperlink["']/i.test(rel)) return rel;
+      return rel.replace(/Target\s*=\s*("[^"]*"|'[^']*')/, 'Target="removed-link"');
+    });
+    if (out !== xml) { files[path] = strToU8(out); changed = true; }
+  }
+  return changed ? zipSync(files) : bytes;
 }
 
 /**
