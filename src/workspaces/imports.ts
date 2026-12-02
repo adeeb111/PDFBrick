@@ -3,7 +3,7 @@
 import { esc, toast, download } from '../app/dom';
 import { passports, passportText, sizeText, type Passport } from '../formats/passport';
 import { limitsFor } from '../onboard/limits';
-import { t, currentLang } from '../i18n/i18n';
+import { t, timeOfDay } from '../i18n/i18n';
 
 let host: HTMLElement | null = null;
 const shas = new Map<string, string>();
@@ -26,7 +26,7 @@ function card(p: Passport) {
   const list = (h: string, xs: string[], cls = '') => (xs.length ? `<div class="pp-list ${cls}"><h4>${esc(h)}</h4><ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
   const sha = shas.get(p.id);
   return `<article class="pp" data-pid="${p.id}">
-    <header><div><h3>${esc(p.file)}</h3><p>${esc(p.kind)} · ${sizeText(p.size)} · ${new Date(p.at).toLocaleTimeString(currentLang(), { hour: '2-digit', minute: '2-digit' })}</p></div>
+    <header><div><h3>${esc(p.file)}</h3><p>${esc(p.kind)} · ${sizeText(p.size)} · ${timeOfDay(p.at, { hour: '2-digit', minute: '2-digit' })}</p></div>
       <span class="pp-state ${p.failed ? 'bad' : p.left.length ? 'part' : 'ok'}">${p.failed ? t('Not opened') : p.left.length ? t('Opened, some left out') : t('Opened in full')}</span></header>
     <table class="vw-info">
       ${p.failed ? `<tr><th>${t('Why not')}</th><td>${esc(p.failed)}</td></tr>` : `<tr><th>${t('Opened as')}</th><td>${esc(p.into)}</td></tr><tr><th>${t('Original')}</th><td>${t('Not changed: what you save is a new file')}</td></tr>`}

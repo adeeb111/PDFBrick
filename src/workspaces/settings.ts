@@ -136,9 +136,11 @@ const drawKeys = (): [string, string][] => drawTools.map(x => [x.key.toUpperCase
 
 function draw() {
   const p = state.prefs as unknown as Record<string, unknown>;
+  /* In a browser the app does not know the computer runs Windows: the system choice follows this device there. */
+  const optLabel = (l: string) => desktop() ? t(l) : l === 'Match Windows' ? t('Match this device') : l === 'Follow Windows' ? t('Follow this device') : t(l);
   const seg = (o: (typeof OPTIONS)[number]) => `<div><p class="lbl">${esc(t(o.label))}</p><p class="hint">${esc(t(o.hint))}</p>
     <div class="seg" role="radiogroup" aria-label="${esc(t(o.label))}">${o.opts.map(x =>
-      `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${esc(t(x.label))}</button>`).join('')}</div></div>`;
+      `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${esc(optLabel(x.label))}</button>`).join('')}</div></div>`;
   const opt = (k: string) => OPTIONS.find(o => o.key === k)!;
   const mb = (n: number) => { const d = n < 10 * 1048576 ? 1 : 0; return `${(n / 1048576).toLocaleString(currentLang(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })} MB`; };
   const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${esc(keyText(k))}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
