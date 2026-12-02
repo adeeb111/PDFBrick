@@ -32,6 +32,8 @@ const docMode = () => !!flowFrame(drawings.page(state.activeDoc!, 0));
 const page = (): DPage => drawings.page(docId(), state.currentPage);
 const change = (fn: (p: DPage) => void) => drawings.change(docId(), state.currentPage, fn);
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+/** An icon that points along the line: it turns round in a right-to-left window. */
+const icd = (d: string) => `<svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const glyph = (s: string, st = '') => `<span class="glyph" style="${st}">${s}</span>`;
 
 const WORD_COLORS = ['#000000', '#FFFFFF', '#E7E6E6', '#44546A', '#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47',
@@ -149,8 +151,8 @@ export function mountEdit(el: HTMLElement) {
       <div class="spacer"></div>
       <div class="rgroup" data-g="save">
         <div class="rrow">
-          <button class="rb press" data-cmd="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
-          <button class="rb press" data-cmd="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
+          <button class="rb press" data-cmd="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+          <button class="rb press" data-cmd="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
           <button class="rb press" data-pop="replace" title="${esc(t('Find and replace (Ctrl+H)'))}">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/><path d="M7.5 10h5"/>')}</button>
           <div class="seg mini" role="radiogroup" aria-label="${esc(t('When saving'))}"><button role="radio" data-mode="editable" title="${esc(t('Keep editable: PDFBrick can change the text boxes later'))}">${esc(t('Editable'))}</button><button role="radio" data-mode="flatten" title="${esc(t('Flatten: text becomes part of the page for good'))}">${esc(t('Flatten'))}</button></div>
         </div>
@@ -159,7 +161,7 @@ export function mountEdit(el: HTMLElement) {
       </div>
     </div>
     <div class="body">
-      <div class="drawnav"><button class="iconbtn press" data-nav="-1" aria-label="${esc(t('Previous page'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button><span class="pg"></span><button class="iconbtn press" data-nav="1" aria-label="${esc(t('Next page'))}">${ic('<path d="m9 18 6-6-6-6"/>')}</button></div>
+      <div class="drawnav"><button class="iconbtn press" data-nav="-1" aria-label="${esc(t('Previous page'))}">${icd('<path d="m15 18-6-6 6-6"/>')}</button><span class="pg"></span><button class="iconbtn press" data-nav="1" aria-label="${esc(t('Next page'))}">${icd('<path d="m9 18 6-6-6-6"/>')}</button></div>
       <main class="viewer editstage" tabindex="-1" aria-label="${esc(t('Page'))}"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div></main>
     </div>
     <div class="pop" hidden></div>`;

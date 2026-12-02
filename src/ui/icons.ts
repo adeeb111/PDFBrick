@@ -1,5 +1,7 @@
 // One icon family: 24px grid, 1.75 stroke, round caps. No emoji anywhere.
 const p = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+/** An icon that points along the line (back, forward, undo, redo): it turns round in a right-to-left window. */
+const pd = (d: string) => `<svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 
 export const icons = {
   logo: `<svg class="logo" width="18" height="18" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M232 112H640L792 264V912H232Z" fill="#FBF3EA"/><path d="M640 112V264H792Z" fill="#E8A08A"/><path transform="translate(512 300) scale(0.082)" d="m-90 2030 45-863a95 95 0 0 0-111-98l-859 151 116-320a65 65 0 0 0-20-73l-941-762 212-99a65 65 0 0 0 34-79l-186-572 542 115a65 65 0 0 0 73-38l105-247 423 454a65 65 0 0 0 111-57l-204-1052 327 189a65 65 0 0 0 91-27l332-652 332 652a65 65 0 0 0 91 27l327-189-204 1052a65 65 0 0 0 111 57l423-454 105 247a65 65 0 0 0 73 38l542-115-186 572a65 65 0 0 0 34 79l212 99-941 762a65 65 0 0 0-20 73l116 320-859-151a95 95 0 0 0-111 98l45 863z" fill="#A6321F"/><rect x="152" y="560" width="720" height="290" rx="52" fill="#2A1410"/><g fill="none" stroke="#FBF3EA" stroke-width="58" stroke-linejoin="round" stroke-linecap="square"><path d="M268 790V620H338A50 50 0 0 1 338 720H268"/><path d="M458 620V790H500A85 85 0 0 0 500 620Z"/><path d="M670 790V620H776M670 706H758"/></g></svg>`,
@@ -10,8 +12,8 @@ export const icons = {
   rotate: p('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>'),
   trash: p('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   reverse: p('<path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/>'),
-  undo: p('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
-  redo: p('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>'),
+  undo: pd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
+  redo: pd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>'),
   zoomIn: p('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/>'),
   zoomOut: p('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/>'),
   sign: p('<path d="M3 17c3-1 4-9 6-9s1 8 3 8 2-4 4-4 1 3 3 3"/><path d="M3 21h18"/>'),
@@ -26,5 +28,6 @@ export const icons = {
   terminal: p('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/>'),
   settings: p('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'),
   check: p('<path d="m5 12 5 5 9-10"/>'),
-  back: p('<path d="m15 18-6-6 6-6"/>'),
+  back: pd('<path d="m15 18-6-6 6-6"/>'),
+  forward: pd('<path d="m9 18 6-6-6-6"/>'),
 };
