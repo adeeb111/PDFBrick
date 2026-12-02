@@ -30,6 +30,18 @@
     none.hidden = list.length > 0;
     const cnt = document.getElementById('tcount'); if (cnt) cnt.textContent = words.length || chip ? `${list.length} tool${list.length === 1 ? '' : 's'}` : '';
     wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${list.map(card).join('')}</ul>`;
+    if (words.length) showFirst();
+  }
+  /* on a phone the Download button and the chips push the results below the fold (and under the keyboard): bring
+     the first result up into view, keeping the search box itself in sight below the sticky bar */
+  function showFirst() {
+    if (!narrow.matches) return;
+    const first = wall.querySelector('a.tcard') || (none.hidden ? null : none); if (!first) return;
+    const bar = document.querySelector('header.top'), barH = bar ? bar.getBoundingClientRect().bottom : 0;
+    const vh = window.visualViewport ? window.visualViewport.height : innerHeight;
+    const r = first.getBoundingClientRect(), box = search.getBoundingClientRect();
+    const by = Math.min(r.bottom + 12 - vh, box.top - barH - 8);
+    if (by > 1) scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   document.querySelector('.chips').addEventListener('click', e => {
     const b = e.target.closest('[data-chip]'); if (!b) return;

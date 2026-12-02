@@ -26,27 +26,17 @@ Everything below is detail behind those two lines.
 
 ## 3. The big picture
 
-```
-        your file (PDF, Word, Excel, a photo, a capture …)
-                       │
-           ┌───────────▼────────────┐
-           │  Opening (src/formats) │  checked by its contents, read in a worker,
-           └───────────┬────────────┘  turned into a PDF, a document, a sheet or a drawing
-                       │
-           ┌───────────▼────────────┐
-           │  Document Controller   │  the only code that changes a document:
-           │  (src/core)            │  each change = a new revision, Undo = step back
-           └─────┬────────────┬─────┘
-                 │            │ read only
-      ┌──────────▼──┐    ┌────▼─────────────┐
-      │ Tools (79)  │    │ PDFium renderer  │  draws the pages you see
-      │ src/tools   │    │ src/engine       │  (WebAssembly)
-      └─────────────┘    └──────────────────┘
-                 │
-     Workspaces: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal
-                 │
-           Save / Save as (PDF, Word, Excel, PowerPoint, pictures)  →  your device
-```
+A file goes down this path, top to bottom:
+
+1. **Your file**: a PDF, Word, Excel, a photo, a capture …
+2. **Opening** (`src/formats`): checked by its contents, read in a worker, turned into a PDF, a document, a sheet
+   or a drawing.
+3. **Document Controller** (`src/core`): the only code that changes a document. Each change is a new revision;
+   Undo steps back.
+4. **Tools (79)** (`src/tools`) ask the controller for changes. The **PDFium renderer** (`src/engine`, WebAssembly)
+   only reads, to draw the pages you see.
+5. **Workspaces**: Read, Edit, Draw, Tools, Inspect · Write, Sheets, Slides · Story · Terminal.
+6. **Save / Save as** (PDF, Word, Excel, PowerPoint, pictures) → your device.
 
 ## 4. The parts, one by one
 
@@ -218,9 +208,12 @@ right-click menu.
 
 ```
 npm install
-npm run dev          # the app in a browser, for development
-npm test             # the tests
-npm run tauri build  # the Windows app (Tauri 2 on WebView2)
+# the app in a browser, to develop
+npm run dev
+# the tests
+npm test
+# Windows app (Tauri 2, WebView2)
+npm run tauri build
 ```
 
 Work goes to a `dev-<version>` branch; each push makes a tester build. A release sets the version, adds release notes,
