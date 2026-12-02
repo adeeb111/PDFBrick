@@ -691,5 +691,11 @@
     "few": "طريقة العرض {view}: الحزم {packs} مفعّلة.",
     "many": "طريقة العرض {view}: الحزم {packs} مفعّلة.",
     "other": "طريقة العرض {view}: الحزم {packs} مفعّلة."
-  }
+  },
+  "Choose…": "اختر…",
+  "Discard all": "تجاهل الكل",
+  "Restore all": "استعادة الكل",
+  "Tick the files to open again. The others stay offered here until you discard them.": "حدّد الملفات التي تريد فتحها مرة أخرى. تبقى الملفات الأخرى معروضة هنا حتى تتجاهلها.",
+  "Unsaved work from last time": "عمل غير محفوظ من المرة السابقة",
+  "{name} ({time})": "{name} ({time})"
 }

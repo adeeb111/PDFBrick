@@ -664,5 +664,11 @@
     "one": "Vista {view}: el paquete {packs} está activado.",
     "many": "Vista {view}: los paquetes {packs} están activados.",
     "other": "Vista {view}: los paquetes {packs} están activados."
-  }
+  },
+  "Choose…": "Elegir…",
+  "Discard all": "Descartar todo",
+  "Restore all": "Restaurar todo",
+  "Tick the files to open again. The others stay offered here until you discard them.": "Marque los archivos que quiere volver a abrir. Los demás siguen ofrecidos aquí hasta que los descarte.",
+  "Unsaved work from last time": "Trabajo sin guardar de la última vez",
+  "{name} ({time})": "{name} ({time})"
 }

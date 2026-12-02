@@ -664,5 +664,11 @@
     "one": "Vue {view} : module {packs} activé.",
     "many": "Vue {view} : modules {packs} activés.",
     "other": "Vue {view} : modules {packs} activés."
-  }
+  },
+  "Choose…": "Choisir…",
+  "Discard all": "Tout abandonner",
+  "Restore all": "Tout restaurer",
+  "Tick the files to open again. The others stay offered here until you discard them.": "Cochez les fichiers à rouvrir. Les autres restent proposés ici jusqu'à ce que vous les abandonniez.",
+  "Unsaved work from last time": "Travail non enregistré la dernière fois",
+  "{name} ({time})": "{name} ({time})"
 }
