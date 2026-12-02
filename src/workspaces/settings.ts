@@ -1,6 +1,6 @@
 import { ask } from '../app/form';
 import { state, refresh } from '../app/state';
-import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, type Prefs } from '../ui/settings';
+import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, DEFAULT_PREFS, type Prefs } from '../ui/settings';
 import { icons } from '../ui/icons';
 import { VIEWS, viewOf, switchView, resetView, changed, VIEW_ICON } from '../ui/views';
 import { toast, esc } from '../app/dom';
@@ -54,6 +54,7 @@ export function mountSettings(el: HTMLElement) {
       void ask(`${t('Clear {thing}?', { thing: name.toLowerCase() })}\n\n${t(clear.what)}\n\n${t('This cannot be undone.')}`).then(yes => { if (yes) void clear.clear().then(() => { toast(t('{thing} cleared.', { thing: name })); refresh('chrome'); renderSettings(); }); });
       return;
     }
+    if (el.closest('[data-resetall]')) { void resetAll(); return; }
     const vw = el.closest<HTMLElement>('[data-setview]')?.dataset.setview;
     if (vw) { state.prefs = switchView(state.prefs, vw); applyPrefs(state.prefs); savePrefs(state.prefs); renderSettings(); refresh('chrome'); return; }
     if (el.closest('[data-viewreset]')) { state.prefs = resetView(state.prefs); applyPrefs(state.prefs); savePrefs(state.prefs); renderSettings(); refresh('chrome'); return; }
@@ -81,6 +82,19 @@ export function renderSettings() {
   draw();
   if (again) root.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
   const sc = root.querySelector<HTMLElement>('.settings main, .settings'); if (sc) sc.scrollTop = top;
+}
+
+/** Every setting back to how PDFBrick starts (asked first). Files, Recent, pinned files and the other things kept on this
+ *  PC stay; the language and the Explorer menu follow the reset at once. */
+async function resetAll() {
+  if (!await ask(t('Put every setting back as PDFBrick starts? Your files, Recent and pinned files are kept.'), t('Reset'))) return;
+  const was = state.prefs;
+  state.prefs = { ...DEFAULT_PREFS };
+  applyPrefs(state.prefs); savePrefs(state.prefs);
+  if (was.explorerMenu !== state.prefs.explorerMenu) void import('../app/native').then(n => n.setContextMenu(state.prefs.explorerMenu === 'on'));
+  if (was.lang !== state.prefs.lang) { await setLang(pickLang(state.prefs.lang)); document.dispatchEvent(new Event('pdfbrick-lang')); }
+  refresh('chrome', 'workspace');
+  toast(t('Settings are back as PDFBrick starts.'));
 }
 
 /** Settings ▸ Language. The new words are loaded, then the app redraws in place: the shell sets its fixed words again
@@ -140,7 +154,8 @@ function draw() {
 
       <h1 class="packs-h" id="set-privacy">${esc(t('Privacy and data'))}</h1>
       <p class="hint packs-hint">${esc(t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
-      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches', 'pinned'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}</div>
+      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches', 'pinned'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}
+        <div class="pack"><div><p class="lbl">${esc(t('All settings'))}</p><p class="hint">${esc(t('Every choice on this page back to how PDFBrick starts. Files, Recent and pinned files are kept.'))}</p></div><button class="secondary press" data-resetall>${esc(t('Reset'))}</button></div></div>
 
       <h1 class="packs-h" id="set-performance">${esc(t('Performance'))}</h1>
       <div><p class="lbl">${esc(t('Undo history'))}</p><p class="hint">${esc(t('How many earlier versions of each open file are kept for undo. Low memory keeps half, for a PC that slows down with large PDFs. The original and the last saved version are always kept. Open files take {size} now.', { size: mb(controller.memoryUsed()) }))}</p>

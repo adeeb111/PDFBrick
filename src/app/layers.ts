@@ -1,0 +1,64 @@
+// Full-window views (Sheets, Story, Scan, Workflow Studio, Redact, Present) and dialogs sit on top of the window, as
+// children of the page body. While one is open it is the only thing the keyboard, the mouse and a screen reader can
+// reach: the window under it is made inert, and so is every layer under the top one. The app's own shortcuts check
+// topLayer() and leave the keys to the layer.
+// Focus goes into a layer when it opens (unless its own code already put it there), and back to the control that
+// opened it when it closes, so a keyboard user carries on where they were instead of at the top of the window.
+
+/** The layers, newest last in the page. */
+export const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact, .present, .dialog-wrap';
+
+const open = () => [...document.body.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.matches(LAYERS) && !c.hidden);
+
+/** The layer on top, or null when the window itself has the keyboard. */
+export const topLayer = (): HTMLElement | null => { const ls = open(); return ls[ls.length - 1] ?? null; };
+
+const FOCUSABLE = 'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
+
+/** The elements this file made inert, so only those are given back. */
+const ours = new Set<HTMLElement>();
+/** Each open layer and the element that had the focus before it opened. */
+const openers = new Map<HTMLElement, HTMLElement | null>();
+/** The last two elements that took the focus: a layer that focuses its own field as it opens has already moved it. */
+let cur: HTMLElement | null = null, prev: HTMLElement | null = null;
+
+const shown = (el: HTMLElement) => !el.closest('[hidden]') && el.getAttribute('aria-hidden') !== 'true';
+
+/** Where the focus goes in a layer that has not placed it: a field, else the main button, else the first control. */
+function focusInto(layer: HTMLElement) {
+  const fields = [...layer.querySelectorAll<HTMLElement>('[autofocus], input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')].filter(shown);
+  const main = [...layer.querySelectorAll<HTMLElement>('.primary:not(:disabled)')].filter(shown);
+  const any = [...layer.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(shown);
+  const to = fields[0] ?? main[main.length - 1] ?? any[0];
+  if (to) { to.focus(); return; }
+  if (!layer.hasAttribute('tabindex')) layer.tabIndex = -1;
+  layer.focus();
+}
+
+function sync(app: HTMLElement) {
+  const ls = open(), want = new Set<HTMLElement>(ls.length ? [app, ...ls.slice(0, -1)] : []);
+  for (const l of ls) for (const d of [l, ...l.querySelectorAll<HTMLElement>('[role="dialog"]')]) if (d.getAttribute('role') === 'dialog' && !d.hasAttribute('aria-modal')) d.setAttribute('aria-modal', 'true');
+  for (const el of ours) if (!want.has(el)) { el.removeAttribute('inert'); ours.delete(el); }
+  for (const el of want) if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); ours.add(el); }
+  // closed layers: the focus goes back to their opener when it fell to the page
+  for (const [l, opener] of openers) {
+    if (l.isConnected && !l.hidden) continue;
+    openers.delete(l);
+    const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
+    if (lost && opener?.isConnected && !opener.closest('[inert]')) opener.focus();
+  }
+  // new layers: remember the opener, and move the focus in when the layer's own code did not
+  for (const l of ls) {
+    if (openers.has(l)) continue;
+    const before = [cur, prev].find(x => x && x.isConnected && !l.contains(x) && x !== document.body) ?? null;
+    openers.set(l, before);
+    if (l === ls[ls.length - 1] && !l.contains(document.activeElement)) focusInto(l);
+  }
+}
+
+/** Starts watching the page body for layers opening and closing. `app` is the window's own root. */
+export function wireLayers(app: HTMLElement) {
+  document.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t !== cur) { prev = cur; cur = t; } }, true);
+  new MutationObserver(() => sync(app)).observe(document.body, { childList: true });
+  sync(app);
+}

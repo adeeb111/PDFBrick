@@ -31,7 +31,8 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       const id = `fld-${f.id}`;
       if (f.k === 'check') return `<label class="frow chk"><input type="checkbox" id="${id}" name="${f.id}" ${f.value ? 'checked' : ''}> ${esc(t(f.label))}</label>`;
       const input = f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select>`
-        : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? 'any'}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
+        /* a number without a unit is a count (pages, sheets): whole numbers only unless the field says otherwise */
+        : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? (f.unit ? 'any' : 1)}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
         : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`
         : f.k === 'area' ? `<textarea id="${id}" name="${f.id}" rows="${f.rows ?? 8}" placeholder="${esc(t(f.placeholder ?? ''))}" spellcheck="false" class="${f.mono ? 'mono' : ''}">${esc(f.value ?? '')}</textarea>`
         : f.k === 'color' ? `<input type="color" id="${id}" name="${f.id}" value="${f.value}">`
@@ -50,10 +51,14 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     }
     const form = $<HTMLFormElement>('form', wrap)!;
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
-    (form.querySelector('input, select, textarea') as HTMLElement | null)?.focus();
-    const done = (v: FormValues | null) => { wrap.remove(); resolve(v); };
+    // the focus goes into the form (its first field, or the main button of a question), and back to where it was after
+    const opener = document.activeElement as HTMLElement | null;
+    ((form.querySelector('input, select, textarea') ?? form.querySelector('.primary')) as HTMLElement | null)?.focus();
+    const done = (v: FormValues | null) => { wrap.remove(); if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus(); resolve(v); };
     form.addEventListener('submit', e => {
       e.preventDefault();
+      /* a submit that skipped the browser's own check (sent from code) still meets the fields' limits */
+      if (!form.reportValidity()) return;
       const out: FormValues = {};
       for (const f of fields) {
         if (f.k === 'note') continue;
@@ -96,7 +101,9 @@ export function parsePages(s: string, total: number): number[] {
 // window.confirm, prompt and alert are not used: in the desktop app Tauri's dialog plugin replaces them with versions
 // that answer later, so code reading the answer at once always saw "yes" (an unsaved file closed without asking).
 // tests/no-window-dialogs.test.ts keeps them out.
-const firstSentence = (s: string) => { const m = /^(.{8,90}?[.?!])\s+([\s\S]+)$/.exec(s.trim()); return m ? [m[1], m[2]] : [s.trim(), '']; };
+// the title is the first sentence whatever its length (a long file name in it must not turn the whole question into the
+// heading); the rest goes under it with its line breaks
+const firstSentence = (s: string) => { const m = /^([\s\S]{8,}?[.?!])\s+([\s\S]+)$/.exec(s.trim()); return m ? [m[1], m[2]] : [s.trim(), '']; };
 /** A tool run without its window (terminal/unattended.ts): questions are answered here instead of shown. */
 let unattended: { yes: boolean; say(q: string): void; no(): void } | null = null;
 export function unattendedAnswers(u: typeof unattended) { unattended = u; }

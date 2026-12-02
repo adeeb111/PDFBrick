@@ -1,7 +1,7 @@
 // One search box for everything: as you type, it lists the tools, open files, recent files and lessons that match,
 // and its last line searches the text of every open file (what Enter has always done). Arrow keys move through the
 // list, Enter picks; nothing is searched until you type, and the list closes with Escape or a click elsewhere.
-import { esc } from '../app/dom';
+import { esc, toast } from '../app/dom';
 import { state, controller } from '../app/state';
 
 interface Hit { kind: 'Tool' | 'Open file' | 'Recent' | 'Workbook' | 'Lesson'; label: string; sub: string; run: () => unknown }
@@ -58,13 +58,26 @@ export function attachOmni(input: HTMLInputElement, textSearch: () => void) {
   });
   // capture: runs before the old Enter handler, which still does the text search when nothing is chosen
   input.addEventListener('keydown', e => {
+    // Enter settles what was typed: a list still to come (typed and Enter at once) does not open over the page after
+    if (e.key === 'Enter') { clearTimeout(timer); asked++; }
+    // with no file open there is no text to search: Enter runs the best match (merge, Enter: Merge PDF) or says so
+    if (e.key === 'Enter' && (list.hidden || at < 0) && !controller.list().length && input.value.trim()) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const typed = input.value;
+      void (list.hidden ? hits(typed) : Promise.resolve(items)).then(h => {
+        close();
+        if (h[0]) { input.value = ''; void h[0].run(); } else toast('No files are open to search, and no tool matches.');
+      });
+      return;
+    }
     if (list.hidden) return;
     const n = items.length + 1;
     if (e.key === 'ArrowDown') { e.preventDefault(); at = (at + 1) % n; draw(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); at = at <= 0 ? n - 1 : at - 1; draw(); }
     else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pick(at); }
     else if (e.key === 'Enter') close();
-    else if (e.key === 'Escape') { close(); }
+    // the first Escape only closes the list, as in any combo box: the focus and the text stay; a second one leaves the box
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
   }, true);
   list.addEventListener('pointerdown', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i; if (i !== undefined) { e.preventDefault(); pick(Number(i)); } });
   input.addEventListener('blur', () => setTimeout(close, 120));
