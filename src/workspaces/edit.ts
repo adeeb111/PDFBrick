@@ -152,7 +152,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb press" data-pop="replace" title="Find and replace (Ctrl+H)">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/><path d="M7.5 10h5"/>')}</button>
           <div class="seg mini" role="radiogroup" aria-label="When saving"><button role="radio" data-mode="editable" title="Keep editable: PDFBrick can change the text boxes later">Editable</button><button role="radio" data-mode="flatten" title="Flatten: text becomes part of the page for good">Flatten</button></div>
         </div>
-        <div class="rrow"><button class="primary press" data-cmd="commit">Put into PDF</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button><button class="rb press" data-cmd="print" title="Print (Ctrl+P)" aria-label="Print">${ic('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button></div>
+        <div class="rrow"><button class="primary press rsave" data-cmd="save" title="Save (Ctrl+S): puts the text boxes and drawings into the PDF, then saves the file">Save</button><button class="rb press" data-pop="saveas" title="Save as PDF, Word, PowerPoint or Excel">${ic('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}</button><button class="rb press" data-cmd="print" title="Print (Ctrl+P)" aria-label="Print">${ic('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button></div>
         <span class="rlabel">Save</span>
       </div>
     </div>
@@ -203,7 +203,6 @@ async function loadPage() {
   box.style.background = docMode() ? flowFrame(page())?.flow?.bg ?? '' : '';
   $('.drawnav', root)!.toggleAttribute('hidden', docMode());
   root.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden = docMode();
-  root.querySelector<HTMLElement>('[data-cmd="commit"]')!.textContent = docMode() ? 'Update pages' : 'Put into PDF';
   // documents always stay editable; the choice only matters for text boxes on PDFs
   root.querySelector<HTMLElement>('.seg.mini')!.hidden = docMode();
   root.querySelector<HTMLElement>('[data-cmd="textbox"]')!.hidden = docMode();
@@ -463,6 +462,16 @@ function run(cmd: string) {
   if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
   if (cmd === 'delbox' && selBox) { const id = selBox; selBox = null; change(q => { q.frames = q.frames.filter(f => f.id !== id || f.lock); }); return; }
   if (cmd === 'print') { void import('../app/print').then(m => m.printActive()); return; }
+  if (cmd === 'save') {
+    // Save puts what is typed and drawn into the PDF, as Editable or Flatten says, then writes the file (Ctrl+S)
+    for (const id of [...commitTimers.keys()]) flush(id);
+    void (async () => {
+      const id = docId();
+      if (mode === 'flatten' && !docMode() && drawings.isDirty(id) && !(await commitDrawings(id, 'flatten', true))) return;
+      await (await import('../app/actions')).saveActive();
+      void loadPage();
+    })();
+  }
   if (cmd === 'commit') {
     for (const id of [...commitTimers.keys()]) flush(id);
     void commitDrawings(docId(), mode).then(ok => { if (ok) void loadPage(); });
@@ -591,7 +600,7 @@ function popHtml(kind: string): string {
     case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">Letter (8.5 × 11 in)</button>`;
     case 'margins': return `<button class="pitem" data-v="72">Normal (2.5 cm)</button><button class="pitem" data-v="36">Narrow (1.27 cm)</button><button class="pitem" data-v="54">Moderate (1.9 cm)</button><button class="pitem" data-v="108">Wide (3.8 cm)</button>`;
     case 'replace': return `<div class="tglabel">Find and replace</div><div class="repl"><input data-r="find" placeholder="Find" aria-label="Find"><input data-r="with" placeholder="Replace with" aria-label="Replace with"><label class="chk"><input type="checkbox" data-r="case"> Match case</label><button class="primary press" data-v="all">Replace all</button></div>`;
-    case 'saveas': return `<button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>Excel (tables)</b><small>.xlsx</small></button>`;
+    case 'saveas': return `<button class="pitem" data-v="commit"><b>${docMode() ? 'Update pages' : 'Put into PDF'}</b><small>without saving</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>Excel (tables)</b><small>.xlsx</small></button>`;
     case 'tdelete': return `<button class="pitem" data-v="row">Delete row</button><button class="pitem" data-v="col">Delete column</button><button class="pitem" data-v="table">Delete table</button>`;
     case 'table': return `<div class="tglabel">Insert table</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div>`;
   }
@@ -609,6 +618,7 @@ function applyPop(kind: string, v: string) {
     after(); return;
   }
   if (kind === 'replace') { replaceAll(); return; }
+  if (kind === 'saveas' && v === 'commit') { run('commit'); return; }
   if (kind === 'saveas') { for (const id of [...commitTimers.keys()]) flush(id); void import('../office/saveas').then(m => m.saveAs(v as 'pdf' | 'word' | 'ppt' | 'excel')); return; }
   if (kind === 'paper' || kind === 'margins') {
     change(q => {
