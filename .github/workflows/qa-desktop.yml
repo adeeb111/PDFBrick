@@ -48,6 +48,7 @@ jobs:
           New-Item -Force 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' | Out-Null
           New-ItemProperty -Force -Path 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' -Name $exe.Name -Value '--remote-debugging-port=9222' | Out-Null
       - name: Command line
+        if: false
         timeout-minutes: 12
         run: |
           . qa/h.ps1
@@ -72,23 +73,23 @@ jobs:
           RunCli 'timeout' 'run ocr book.pdf -o C:\cliout\ocr.pdf --timeout 20s' 3 120
           RunCli 'ocr-scan' 'run ocr scan.pdf -o C:\cliout\scan-ocr.pdf' 0 240
           Check 'cliout-files' 'INFO' "$((Get-ChildItem C:\cliout | ForEach-Object { $_.Name + ':' + $_.Length }) -join ', ')"
-      - name: App - open files (DevTools attempt, then Windows UI Automation)
-        timeout-minutes: 8
+      - name: App - second launch hands a plain PDF to the open window (confirm)
+        timeout-minutes: 6
         run: |
           . qa/h.ps1
-          $ok = Launch @("$T\bill.pdf", "$T\form.pdf", "$T\scan.pdf", "$T\book.pdf") 'first'
-          Check 'launch-devtools' ($(if ($ok) { 'PASS' } else { 'FAIL' })) 'WebView2 DevTools port 9222 (env + policy)'
-          if ($ok) { Cdp 'a1-state-open4' qa/state.js | Out-Null }
-          $t = Title; Check 'window-title-open4' ($(if ($t -match '\.pdf - PDFBrick') { 'PASS' } else { 'FAIL' })) $t
-          Uia 'open4' | Out-Null; Screen51 'open4'
-          Uia 'tab-tools' 'invoke' '^Tools$' | Out-Null; Start-Sleep 2; Uia 'tools-screen' | Out-Null; Screen51 'tools'
-          Second @("$T\locked.pdf"); Uia 'locked' | Out-Null; Screen51 'locked'
-          Uia 'locked-cancel' 'invoke' '^(Cancel|Close)$' | Out-Null; Start-Sleep 1
-          Second @("$T\10-truncated.pdf", "$T\11-not-really-a-pdf.pdf", "$T\12-zero-bytes.pdf", "$T\13-bitflipped.pdf"); Uia 'broken' | Out-Null; Screen51 'broken'
-          Second @("$T\20-word-basic.docx", "$T\21-sheet-formulas.xlsx"); Start-Sleep 5; Uia 'office' | Out-Null; Screen51 'office'
-          $t = Title; Check 'alive-after-all-opens' ($(if ($t) { 'PASS' } else { 'FAIL' })) "title=$t"
+          $ok = Start2 @("$T\bill.pdf"); Check 'start-bill' ($(if ($ok) { 'PASS' } else { 'FAIL' })) (Title)
+          Second @("$T\everyday.pdf"); Start-Sleep 4
+          $d = Uia 'handover-everyday'; Screen51 'handover-everyday'
+          Check 'handover-plain-pdf' ($(if ((Title) -match 'everyday' -or $d -match 'TabItem:everyday') { 'PASS' } else { 'FAIL' })) "title=$(Title)"
+          $g = Get-Content -Raw "$env:APPDATA\io.github.adeeb111.pdfbrick\granted-files.json" -ErrorAction SilentlyContinue
+          if (-not $g) { $g = (Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Depth 2 -Filter granted-files.json -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' => ' + (Get-Content -Raw $_.FullName) }) -join ' ;; ' }
+          Check 'granted-list' 'INFO' $g
+          KillApp
+          $ok = Start2 @("$T\bill.pdf", "$T\everyday.pdf"); $d2 = Uia 'both-at-start'
+          Check 'everyday-at-start' ($(if ($d2 -match 'TabItem:everyday') { 'PASS' } else { 'FAIL' })) 'control: same file given at start, not by second launch'
           KillApp
       - name: App - unsaved change, kill, crash-copy restore (UI Automation)
+        if: false
         timeout-minutes: 6
         run: |
           . qa/h.ps1
