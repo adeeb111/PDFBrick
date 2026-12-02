@@ -1,6 +1,6 @@
 {
   "name": "pdfbrick",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "PDFBrick: Read. Create. Understand. Automate. Publish. Offline, on your own computer.",
   "scripts": {
     "dev": "vite",
