@@ -1,17 +1,18 @@
 // 3D models (STL, OBJ, glTF binary) read into one triangle mesh, and drawn into pixels with a small z-buffer
 // renderer: no WebGL and no library, so a picture of the model can go into a page, a drawing or a PNG anywhere.
+import { t } from '../i18n/i18n';
 export interface Mesh { pos: Float32Array; tri: Uint32Array; name: string; /** parts made of lines or points (a GLB can hold them), not drawn */ notDrawn?: number;
   /** triangles left out because the file is damaged there (an ASCII STL facet without three good corners) */ skipped?: number;
   /** the file ends early (an ASCII STL with no endsolid line): triangles after the cut are missing */ cut?: boolean }
 export const MAX_TRIS = 2_000_000;
 
-const tooBig = () => new Error(`more than ${(MAX_TRIS / 1e6).toFixed(0)} million triangles`);
+const tooBig = () => new Error(t('more than {n} million triangles', { n: (MAX_TRIS / 1e6).toFixed(0) }));
 
 export function readMesh(name: string, bytes: Uint8Array): Mesh {
   if (/\.stl$/i.test(name)) return stl(bytes, name);
   if (/\.obj$/i.test(name)) return obj(new TextDecoder().decode(bytes), name);
   if (/\.glb$/i.test(name)) return glb(bytes, name);
-  throw new Error('not a 3D model this reads (STL, OBJ or GLB)');
+  throw new Error(t('not a 3D model this reads (STL, OBJ or GLB)'));
 }
 
 function stl(b: Uint8Array, name: string): Mesh {
@@ -28,9 +29,9 @@ function stl(b: Uint8Array, name: string): Mesh {
   }
   // read facet by facet: one damaged vertex line leaves out its own triangle, never shifts every later one onto the
   // wrong corners
-  const t = new TextDecoder().decode(b), v: number[] = [], facets = /facet\b([\s\S]*?)\bendfacet\b/gi, vert = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+  const src = new TextDecoder().decode(b), v: number[] = [], facets = /facet\b([\s\S]*?)\bendfacet\b/gi, vert = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
   let skipped = 0, read = 0;
-  for (let f; (f = facets.exec(t));) {
+  for (let f; (f = facets.exec(src));) {
     read++;
     const p: number[] = [];
     for (let m; (m = vert.exec(f[1]));) p.push(+m[1], +m[2], +m[3]);
@@ -40,15 +41,15 @@ function stl(b: Uint8Array, name: string): Mesh {
     if (v.length > MAX_TRIS * 9) throw tooBig();
   }
   // a facet opened but never closed, or no endsolid line: the file is cut short
-  const opened = (t.match(/\bfacet\s+normal\b/gi) ?? []).length;
-  const cut = opened > read || !/\bendsolid\b/i.test(t.slice(-4096));
-  if (!v.length) throw new Error(cut ? 'no whole triangles in it (the file is cut short)' : 'no triangles in it');
+  const opened = (src.match(/\bfacet\s+normal\b/gi) ?? []).length;
+  const cut = opened > read || !/\bendsolid\b/i.test(src.slice(-4096));
+  if (!v.length) throw new Error(cut ? t('no whole triangles in it (the file is cut short)') : t('no triangles in it'));
   return { pos: Float32Array.from(v), tri: seq(v.length / 3), name, ...(skipped ? { skipped } : {}), ...(cut ? { cut: true } : {}) };
 }
 
-function obj(t: string, name: string): Mesh {
+function obj(src: string, name: string): Mesh {
   const v: number[] = [], f: number[] = [];
-  for (const line of t.split(/\r?\n/)) {
+  for (const line of src.split(/\r?\n/)) {
     // any white space after v and f (a tab, as some exporters write)
     if (/^\s*v\s/.test(line)) { const p = line.trim().split(/\s+/); v.push(+p[1], +p[2], +p[3]); }
     else if (/^\s*f\s/.test(line)) {
@@ -57,9 +58,9 @@ function obj(t: string, name: string): Mesh {
       if (f.length > MAX_TRIS * 3) throw tooBig();
     }
   }
-  if (!f.length) throw new Error('no faces in it');
+  if (!f.length) throw new Error(t('no faces in it'));
   const nv = v.length / 3;
-  if (f.some(i => !(i >= 0 && i < nv))) throw new Error('a face points at a vertex that is not there');
+  if (f.some(i => !(i >= 0 && i < nv))) throw new Error(t('a face points at a vertex that is not there'));
   return { pos: Float32Array.from(v), tri: Uint32Array.from(f), name };
 }
 
@@ -69,25 +70,25 @@ type GL = { meshes?: { primitives: { attributes: { POSITION?: number }; indices?
 
 function glb(b: Uint8Array, name: string): Mesh {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b.length < 20 || dv.getUint32(0, true) !== 0x46546C67) throw new Error('not a glTF binary (.glb) file');
+  if (b.length < 20 || dv.getUint32(0, true) !== 0x46546C67) throw new Error(t('not a glTF binary (.glb) file'));
   let at = 12, json: GL | null = null, bin: Uint8Array | null = null;
   while (at + 8 <= b.length) {
     const len = dv.getUint32(at, true), type = dv.getUint32(at + 4, true), body = b.subarray(at + 8, at + 8 + len);
     // (the parser's own words would quote the damaged bytes)
-    if (type === 0x4E4F534A) { try { json = JSON.parse(new TextDecoder().decode(body)) as GL; } catch { throw new Error("the model's description is damaged (the file may be cut short)"); } }
+    if (type === 0x4E4F534A) { try { json = JSON.parse(new TextDecoder().decode(body)) as GL; } catch { throw new Error(t("the model's description is damaged (the file may be cut short)")); } }
     else if (type === 0x004E4942) bin = body;
     at += 8 + len;
   }
-  if (!json || !bin) throw new Error('the model data is missing');
+  if (!json || !bin) throw new Error(t('the model data is missing'));
   const G = json, B = bin;
   /** count items of comps numbers each, from a buffer view (into `out` from item 0) */
   const read = (view: number | undefined, offset: number, type: number, count: number, comps: number, out = new Float64Array(count * comps)) => {
     const bv = G.bufferViews[view ?? -1];
-    if (!bv) throw new Error('the model uses data this does not read (compressed)');
+    if (!bv) throw new Error(t('the model uses data this does not read (compressed)'));
     // a GLB carries one data block; a view of another buffer (an outside file) cannot be read from it
-    if ((bv.buffer ?? 0) !== 0) throw new Error('the model keeps part of its data in another file, which a GLB alone does not hold');
+    if ((bv.buffer ?? 0) !== 0) throw new Error(t('the model keeps part of its data in another file, which a GLB alone does not hold'));
     const size = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[type];
-    if (!size) throw new Error('the model uses a number type this does not read');
+    if (!size) throw new Error(t('the model uses a number type this does not read'));
     const stride = bv.byteStride || comps * size, base = (bv.byteOffset ?? 0) + offset;
     const d = new DataView(B.buffer, B.byteOffset, B.byteLength);
     for (let i = 0; i < count; i++) for (let c = 0; c < comps; c++) {
@@ -105,7 +106,7 @@ function glb(b: Uint8Array, name: string): Mesh {
     if (a.sparse) {
       const n = a.sparse.count, at = read(a.sparse.indices.bufferView, a.sparse.indices.byteOffset ?? 0, a.sparse.indices.componentType, n, 1);
       const vals = read(a.sparse.values.bufferView, a.sparse.values.byteOffset ?? 0, a.componentType, n, comps);
-      for (let k = 0; k < n; k++) { const j = at[k]; if (!(j >= 0 && j < a.count)) throw new Error('the model is damaged (a change points past its data)'); out.set(vals.subarray(k * comps, k * comps + comps), j * comps); }
+      for (let k = 0; k < n; k++) { const j = at[k]; if (!(j >= 0 && j < a.count)) throw new Error(t('the model is damaged (a change points past its data)')); out.set(vals.subarray(k * comps, k * comps + comps), j * comps); }
     }
     return out;
   };
@@ -136,7 +137,7 @@ function glb(b: Uint8Array, name: string): Mesh {
   };
   const roots = G.scenes?.[G.scene ?? 0]?.nodes;
   if (roots?.length) roots.forEach(r => walk(r, I4, 0)); else G.meshes?.forEach((_, i) => add(i, I4));
-  if (!tri.length) throw new Error(notDrawn ? 'it holds only lines or points, and only surfaces (triangles) are drawn' : 'no triangles in it');
+  if (!tri.length) throw new Error(notDrawn ? t('it holds only lines or points, and only surfaces (triangles) are drawn') : t('no triangles in it'));
   return { pos: Float32Array.from(pos), tri: Uint32Array.from(tri), name, ...(notDrawn ? { notDrawn } : {}) };
 }
 const I4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];

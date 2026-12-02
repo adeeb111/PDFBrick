@@ -2,6 +2,7 @@
 // their points), solids and texts, scaled to fit the page. Blocks (INSERT) are drawn where they are placed, with their
 // scale and turn. Layers become line colours from the file's colour numbers. Binary DXF and DWG are not read.
 import { uid, emptyPage, type DPage } from '../draw/model';
+import { t } from '../i18n/i18n';
 
 type Pair = [number, string];
 const [BS, LB, RB] = [1, 2, 3].map(c => String.fromCharCode(c));
@@ -23,9 +24,9 @@ const ACI: Record<number, string> = { 1: '#D62828', 2: '#C9A100', 3: '#2E9E44', 
 // every unit code AutoCAD defines for $INSUNITS (0 is unitless)
 const UNITS: Record<number, string> = { 1: 'inches', 2: 'feet', 3: 'miles', 4: 'millimetres', 5: 'centimetres', 6: 'metres', 7: 'kilometres', 8: 'microinches', 9: 'mils', 10: 'yards', 11: 'ångströms', 12: 'nanometres', 13: 'microns', 14: 'decimetres', 15: 'decametres', 16: 'hectometres', 17: 'gigametres', 18: 'astronomical units', 19: 'light years', 20: 'parsecs', 21: 'US survey feet', 22: 'US survey inches', 23: 'US survey yards', 24: 'US survey miles' };
 
-function pairs(t: string): Pair[] {
-  const L = t.replace(/^﻿/, '').split(/\r?\n/), out: Pair[] = [];
-  for (let i = 0; i + 1 < L.length; i += 2) { const c = parseInt(L[i].trim(), 10); if (Number.isNaN(c)) throw new Error('this is not an ASCII DXF file (binary DXF and DWG are not read)'); out.push([c, L[i + 1]]); }
+function pairs(src: string): Pair[] {
+  const L = src.replace(/^﻿/, '').split(/\r?\n/), out: Pair[] = [];
+  for (let i = 0; i + 1 < L.length; i += 2) { const c = parseInt(L[i].trim(), 10); if (Number.isNaN(c)) throw new Error(t('this is not an ASCII DXF file (binary DXF and DWG are not read)')); out.push([c, L[i + 1]]); }
   return out;
 }
 
@@ -136,7 +137,7 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
     }
   };
   emit(ents, (x, y) => [x, y], 1, 0);
-  if (!shapes.length) throw new Error('no lines, shapes or text in it');
+  if (!shapes.length) throw new Error(t('no lines, shapes or text in it'));
 
   // fit to the page with a margin, y flipped (DXF y goes up)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

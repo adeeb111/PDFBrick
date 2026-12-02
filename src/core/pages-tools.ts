@@ -7,6 +7,7 @@ import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
 import { opacityOf } from './pages-more';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
+import { t } from '../i18n/i18n';
 
 const load = (b: Uint8Array) => PDFDocument.load(b, { updateMetadata: false });
 const hex = (c: string) => { const n = parseInt(c.replace('#', ''), 16) || 0; return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
@@ -134,11 +135,11 @@ export const STAMPS: Record<string, string> = { Approved: '#1E8E5A', Paid: '#1E8
 /** A rubber stamp: the word in a rounded frame, an optional date and name under it, at a corner or the centre. */
 export async function stamp(bytes: Uint8Array, opt: { word: string; color: string; pages: number[]; spot: 'tr' | 'tl' | 'br' | 'bl' | 'c'; sub?: string; size?: number; opacity?: number }): Promise<Uint8Array> {
   const doc = await load(bytes), st = new Stamper(doc), size = opt.size ?? 22;
-  if (!opt.word.trim()) throw new OperationError('Type the word to stamp.');
-  if (!(Number.isFinite(size) && size >= 4 && size <= 400)) throw new OperationError('The stamp size must be from 4 to 400 points.');
+  if (!opt.word.trim()) throw new OperationError(t('Type the word to stamp.'));
+  if (!(Number.isFinite(size) && size >= 4 && size <= 400)) throw new OperationError(t('The stamp size must be from 4 to 400 points.'));
   opt = { ...opt, opacity: opacityOf(opt.opacity ?? 0.9) };
   const pages = [...new Set(opt.pages)].filter(i => Number.isInteger(i) && i >= 0 && i < doc.getPageCount());
-  if (!pages.length) throw new OperationError('None of those pages are in this file.');
+  if (!pages.length) throw new OperationError(t('None of those pages are in this file.'));
   for (const i of pages) {
     const page = doc.getPage(i), { w, h } = Stamper.size(page);
     // wide letters (Chinese, Japanese, Korean) take a whole em each, Latin ones about two thirds
@@ -232,9 +233,9 @@ export function shownToPdf(cb: { x: number; y: number; width: number; height: nu
  *  without a box keep theirs. */
 export async function cropTo(bytes: Uint8Array, boxes: ({ x: number; y: number; w: number; h: number } | null)[], margin = 12): Promise<{ bytes: Uint8Array; cropped: number }> {
   const doc = await load(bytes);
-  if (boxes.length !== doc.getPageCount()) throw new OperationError('The crop boxes do not match the pages of this file; open it again and retry.');
+  if (boxes.length !== doc.getPageCount()) throw new OperationError(t('The crop boxes do not match the pages of this file; open it again and retry.'));
   // a margin below 0 would cut into the ink it is meant to keep
-  if (!Number.isFinite(margin) || margin < 0) throw new OperationError('The margin must be 0 or more.');
+  if (!Number.isFinite(margin) || margin < 0) throw new OperationError(t('The margin must be 0 or more.'));
   let cropped = 0;
   doc.getPages().forEach((page, i) => {
     // the box is in the page as shown (its crop box, turned pages included), as the renderer drew it
@@ -296,7 +297,7 @@ export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Co
   const first = targets[0], { w, h } = Stamper.size(first);
   // a line must lead somewhere, and a contents page with no lines is not added
   entries = entries.filter(e => Number.isInteger(e.page) && e.page >= 0 && e.page < targets.length && e.title.trim());
-  if (!entries.length) throw new OperationError('There are no headings to list, so no contents page was added.');
+  if (!entries.length) throw new OperationError(t('There are no headings to list, so no contents page was added.'));
   const W = first.getRotation().angle % 180 ? h : w, H = first.getRotation().angle % 180 ? w : h;
   const M = 56, line = 18, per = Math.max(1, Math.floor((H - M * 2 - 48) / line)), n = Math.max(1, Math.ceil(entries.length / per));
   const st = new Stamper(doc);

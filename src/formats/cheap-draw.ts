@@ -3,6 +3,7 @@
 import { uid, type DPage, type DBox } from '../draw/model';
 import type { Clip } from '../draw/features';
 import type { Har, Graph, readGedcom } from './cheap';
+import { tn, currentLang } from '../i18n/i18n';
 
 const empty = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 const INK = '#16181D', MUTED = '#5B6270';
@@ -21,7 +22,7 @@ export function harWaterfall(title: string, h: Har): Clip {
   const LABEL = 190, W = 520, ROW = 11, x0 = -(LABEL + W) / 2 + LABEL, top = -(list.length * ROW) / 2;
   const sx = (ms: number) => (ms / end) * W;
   p.texts.push({ id: uid('DT:'), text: title, x: x0 - LABEL, y: top - 46, size: 13, color: INK, b: true });
-  p.texts.push({ id: uid('DT:'), text: `${h.entries.length} requests${h.total > list.length ? `, the first ${list.length} drawn` : ''} · ${Math.round(end).toLocaleString()} ms from first to last`, x: x0 - LABEL, y: top - 30, size: 8, color: MUTED });
+  p.texts.push({ id: uid('DT:'), text: h.total > list.length ? tn(h.entries.length, '{n} request, the first {drawn} drawn · {ms} ms from first to last', '{n} requests, the first {drawn} drawn · {ms} ms from first to last', { drawn: list.length, ms: Math.round(end).toLocaleString(currentLang()) }) : tn(h.entries.length, '{n} request · {ms} ms from first to last', '{n} requests · {ms} ms from first to last', { ms: Math.round(end).toLocaleString(currentLang()) }), x: x0 - LABEL, y: top - 30, size: 8, color: MUTED });
   PHASES.forEach(([, name, col], i) => {
     p.boxes.push({ id: uid('DB:'), text: '', shape: 'box', x: x0 + i * 70 + 4, y: top - 14, w: 8, h: 6, color: col, fill: col });
     p.texts.push({ id: uid('DT:'), text: name, x: x0 + i * 70 + 11, y: top - 10, size: 7, color: MUTED });
@@ -160,7 +161,7 @@ export function treeClip(title: string, g: ReturnType<typeof readGedcom>): { cli
   }
   const minY = Math.min(...p.boxes.map(b => b.y)), minX = Math.min(...p.boxes.map(b => b.x - b.w / 2));
   p.texts.push({ id: uid('DT:'), text: title, x: minX, y: minY - 44, size: 13, color: INK, b: true });
-  p.texts.push({ id: uid('DT:'), text: `${people.length} people by generation · dashed lines join partners`, x: minX, y: minY - 28, size: 8, color: MUTED });
+  p.texts.push({ id: uid('DT:'), text: tn(people.length, '{n} person by generation · dashed lines join partners', '{n} people by generation · dashed lines join partners'), x: minX, y: minY - 28, size: 8, color: MUTED });
   // centre on 0,0
   const cx = (Math.min(...p.boxes.map(b => b.x)) + Math.max(...p.boxes.map(b => b.x))) / 2, cy = (minY + Math.max(...p.boxes.map(b => b.y))) / 2;
   p.boxes.forEach(b => { b.x -= cx; b.y -= cy; }); p.texts.forEach(t => { t.x -= cx; t.y -= cy; });

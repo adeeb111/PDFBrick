@@ -3,6 +3,7 @@
 // the colour replaces them and "White" removes them; printing can leave them out to save ink.
 import { PDFDocument, PDFName, PDFArray, PDFRef, PDFRawStream } from 'pdf-lib';
 import { OperationError } from './controller';
+import { t } from '../i18n/i18n';
 
 const BG = PDFName.of('PDFBrickPageColor');
 
@@ -30,7 +31,7 @@ export function hasPageColor(doc: PDFDocument) { return doc.catalog.lookup(BG) i
 /** Sets every page's colour (`null`: back to plain white). */
 export function setPageColor(doc: PDFDocument, color: string | null) {
   // checked before anything changes: a colour that is not #RRGGBB would write "NaN" into every page
-  if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new OperationError(`${color} is not a colour (use #RRGGBB).`);
+  if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new OperationError(t('{colour} is not a colour (use #RRGGBB).', { colour: color }));
   strip(doc);
   if (!color) return;
   const n = parseInt(color.slice(1), 16), rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => (v / 255).toFixed(3)).join(' ');

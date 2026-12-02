@@ -4,6 +4,7 @@
 // lines PDFBrick already reads (capread.ts), so a filter works on exactly what the list shows. Also Wireshark's
 // colouring rules (its "colorfilters" file), which colour the rows they match.
 import { PORTS, IPP, LINKS } from './capread';
+import { t } from '../i18n/i18n';
 
 /** One packet, as filters see it. */
 export interface PacketLike { n: number; t: number | null; orig: number; len: number; proto: string; layers: string[] }
@@ -96,12 +97,12 @@ function lex(src: string): Tok[] {
     const c = src[i];
     if (/\s/.test(c) || c === ',') { i++; continue; }   /* commas separate the items of a { set } */
     if ('(){}'.includes(c)) { out.push({ k: c as '(', v: c }); i++; continue; }
-    if (c === '"') { let s = '', k = i + 1; for (; k < src.length && src[k] !== '"'; k++) s += src[k] === '\\' && k + 1 < src.length ? src[++k] : src[k]; if (k >= src.length) throw new Error('a "string" is not closed'); out.push({ k: 's', v: s }); i = k + 1; continue; }
+    if (c === '"') { let s = '', k = i + 1; for (; k < src.length && src[k] !== '"'; k++) s += src[k] === '\\' && k + 1 < src.length ? src[++k] : src[k]; if (k >= src.length) throw new Error(t('a "string" is not closed')); out.push({ k: 's', v: s }); i = k + 1; continue; }
     const two = src.slice(i, i + 2);
     if (['==', '!=', '>=', '<=', '&&', '||'].includes(two)) { out.push({ k: 'op', v: two }); i += 2; continue; }
     if ('<>!~'.includes(c)) { out.push({ k: 'op', v: c }); i++; continue; }
     const m = /^[^\s(){}",=!<>~&|]+/.exec(src.slice(i));
-    if (!m) throw new Error(`"${c}" was not expected`);
+    if (!m) throw new Error(t('"{c}" was not expected', { c }));
     out.push({ k: ['eq', 'ne', 'gt', 'lt', 'ge', 'le', 'contains', 'matches', 'and', 'or', 'not', 'in'].includes(m[0].toLowerCase()) ? 'op' : 'w', v: OPS.includes(m[0].toLowerCase()) ? m[0].toLowerCase() : m[0] });
     i += m[0].length;
   }
@@ -131,26 +132,26 @@ function matcher(field: string, op: string, raw: string, isString: boolean): (v:
   const o = ({ eq: '==', ne: '!=', gt: '>', lt: '<', ge: '>=', le: '<=', matches: '~' } as Record<string, string>)[op] ?? op;
   const cidr4 = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(raw), cidr6 = /^([0-9a-f:]+)\/(\d{1,3})$/i.exec(raw);
   if (o === 'contains') { const want = raw.toLowerCase(); return v => String(v).toLowerCase().includes(want); }
-  if (o === '~') { let re: RegExp; try { re = new RegExp(raw, 'i'); } catch { throw new Error(`${raw} is not a pattern this reads`); } return v => re.test(String(v)); }
+  if (o === '~') { let re: RegExp; try { re = new RegExp(raw, 'i'); } catch { throw new Error(t('{raw} is not a pattern this reads', { raw })); } return v => re.test(String(v)); }
   if (cidr4 && (o === '==' || o === '!=')) {
     const base = ip4(cidr4[1]), bits = Number(cidr4[2]);
-    if (base === null || bits > 32) throw new Error(`${raw} is not a subnet`);
+    if (base === null || bits > 32) throw new Error(t('{raw} is not a subnet', { raw }));
     const size = 2 ** (32 - bits), lo = Math.floor(base / size) * size;
     return v => { const x = ip4(String(v)); return x !== null && x >= lo && x < lo + size; };
   }
   if (cidr6 && cidr6[1].includes(':') && (o === '==' || o === '!=')) {
     const base = v6n(cidr6[1]), bits = Number(cidr6[2]);
-    if (base === null || bits > 128) throw new Error(`${raw} is not a subnet`);
+    if (base === null || bits > 128) throw new Error(t('{raw} is not a subnet', { raw }));
     const shift = BigInt(128 - bits), want = base >> shift;
     return v => { const x = v6n(String(v)); return x !== null && x >> shift === want; };
   }
   if (!isString && num(raw) !== null) {
     const n = num(raw)!;
     const cmp = ({ '==': (a: number) => a === n, '!=': (a: number) => a === n, '>': (a: number) => a > n, '<': (a: number) => a < n, '>=': (a: number) => a >= n, '<=': (a: number) => a <= n } as Record<string, (a: number) => boolean>)[o];
-    if (!cmp) throw new Error(`${op} cannot compare numbers`);
+    if (!cmp) throw new Error(t('{op} cannot compare numbers', { op }));
     return v => (typeof v === 'number' ? cmp(v) : num(String(v)) !== null && cmp(num(String(v))!));
   }
-  if (!['==', '!='].includes(o)) throw new Error(`${op} needs a number`);
+  if (!['==', '!='].includes(o)) throw new Error(t('{op} needs a number', { op }));
   const want = field.startsWith('ipv6') ? v6(raw) : raw.toLowerCase();
   return v => (field.startsWith('ipv6') ? v6(String(v)) : String(v).toLowerCase()) === want;
 }
@@ -170,27 +171,27 @@ function compare(field: string, op: string, raw: string, isString: boolean): Tes
 
 /** A filter, read: a test for packets, or what is wrong with it. */
 export function compileFilter(src: string): Test | { error: string } {
-  let t: Tok[];
-  try { t = lex(src); } catch (e) { return { error: (e as Error).message }; }
+  let toks: Tok[];
+  try { toks = lex(src); } catch (e) { return { error: (e as Error).message }; }
   let i = 0;
-  const isOp = (...v: string[]) => t[i]?.k === 'op' && v.includes(t[i].v);
+  const isOp = (...v: string[]) => toks[i]?.k === 'op' && v.includes(toks[i].v);
   const or = (): Test => { let a = and(); while (isOp('or', '||')) { i++; const b = and(), x = a; a = f => x(f) || b(f); } return a; };
   const and = (): Test => { let a = not(); while (isOp('and', '&&')) { i++; const b = not(), x = a; a = f => x(f) && b(f); } return a; };
   const not = (): Test => { if (isOp('not', '!')) { i++; const a = not(); return f => !a(f); } return prim(); };
-  const value = (): { v: string; s: boolean } => { const x = t[i++]; if (!x || (x.k !== 'w' && x.k !== 's')) throw new Error('a value is missing after the comparison'); return { v: x.v, s: x.k === 's' }; };
+  const value = (): { v: string; s: boolean } => { const x = toks[i++]; if (!x || (x.k !== 'w' && x.k !== 's')) throw new Error(t('a value is missing after the comparison')); return { v: x.v, s: x.k === 's' }; };
   const prim = (): Test => {
-    const x = t[i];
-    if (!x) throw new Error('the filter ends too soon');
-    if (x.k === '(') { i++; const a = or(); if (t[i]?.k !== ')') throw new Error('a ( is not closed'); i++; return a; }
-    if (x.k !== 'w') throw new Error(`"${x.v}" was not expected here`);
+    const x = toks[i];
+    if (!x) throw new Error(t('the filter ends too soon'));
+    if (x.k === '(') { i++; const a = or(); if (toks[i]?.k !== ')') throw new Error(t('a ( is not closed')); i++; return a; }
+    if (x.k !== 'w') throw new Error(t('"{v}" was not expected here', { v: x.v }));
     i++;
     const field = x.v.toLowerCase();
-    if (!/^[a-z][\w.-]*$/.test(field)) throw new Error(`${x.v} is not a field or protocol`);
-    if (!known(field)) throw new Error(field.includes('.') ? `${x.v} is not a field PDFBrick reads` : `${x.v} is not a protocol PDFBrick reads`);
+    if (!/^[a-z][\w.-]*$/.test(field)) throw new Error(t('{v} is not a field or protocol', { v: x.v }));
+    if (!known(field)) throw new Error(field.includes('.') ? t('{v} is not a field PDFBrick reads', { v: x.v }) : t('{v} is not a protocol PDFBrick reads', { v: x.v }));
     if (isOp('in')) {
-      i++; if (t[i]?.k !== '{') throw new Error('in needs a list in { }'); i++;
+      i++; if (toks[i]?.k !== '{') throw new Error(t('in needs a list in { }')); i++;
       const tests: Test[] = [];
-      while (t[i] && t[i].k !== '}') {
+      while (toks[i] && toks[i].k !== '}') {
         const { v, s } = value(), r = /^(.+?)\.\.(.+)$/.exec(v);
         if (r) {
           // a range: one value of the field inside both ends (ports 22 and 443 are not "in 80..90"); addresses (IPv4
@@ -198,31 +199,31 @@ export function compileFilter(src: string): Test | { error: string } {
           const a4 = ip4(r[1]), z4 = ip4(r[2]), a6 = v6n(r[1]), z6 = v6n(r[2]);
           let inside: (x: V) => boolean;
           if (a4 !== null && z4 !== null) {
-            if (a4 > z4) throw new Error(`${v} runs backwards`);
+            if (a4 > z4) throw new Error(t('{v} runs backwards', { v }));
             inside = x => { const n = ip4(String(x)); return n !== null && n >= a4 && n <= z4; };
           } else if (a6 !== null && z6 !== null) {
-            if (a6 > z6) throw new Error(`${v} runs backwards`);
+            if (a6 > z6) throw new Error(t('{v} runs backwards', { v }));
             inside = x => { const n = v6n(String(x)); return n !== null && n >= a6 && n <= z6; };
           } else {
             const lo = num(r[1]), hi = num(r[2]);
-            if (lo === null || hi === null) throw new Error(`${v} is not a range of numbers or addresses`);
-            if (lo > hi) throw new Error(`${v} runs backwards`);
+            if (lo === null || hi === null) throw new Error(t('{v} is not a range of numbers or addresses', { v }));
+            if (lo > hi) throw new Error(t('{v} runs backwards', { v }));
             inside = x => { const n = typeof x === 'number' ? x : num(String(x)); return n !== null && n >= lo && n <= hi; };
           }
           tests.push(f => (f.get(field) ?? []).some(inside));
         } else tests.push(compare(field, '==', v, s));
       }
-      if (t[i]?.k !== '}') throw new Error('a { is not closed'); i++;
+      if (toks[i]?.k !== '}') throw new Error(t('a { is not closed')); i++;
       return f => tests.some(tt => tt(f));
     }
-    if (isOp('==', '!=', '>', '<', '>=', '<=', '~', 'eq', 'ne', 'gt', 'lt', 'ge', 'le', 'contains', 'matches')) { const op = t[i++].v; const { v, s } = value(); return compare(field, op, v, s); }
+    if (isOp('==', '!=', '>', '<', '>=', '<=', '~', 'eq', 'ne', 'gt', 'lt', 'ge', 'le', 'contains', 'matches')) { const op = toks[i++].v; const { v, s } = value(); return compare(field, op, v, s); }
     // a field alone: the packet has it; a protocol alone: the packet carries it
     return f => f.has(field) || (f.get('_protos') ?? []).includes(field);
   };
   try {
-    if (!t.length) return { error: 'empty' };
+    if (!toks.length) return { error: 'empty' };
     const test = or();
-    if (i < t.length) return { error: `"${t[i].v}" was not expected here` };
+    if (i < toks.length) return { error: t('"{v}" was not expected here', { v: toks[i].v }) };
     return test;
   } catch (e) { return { error: (e as Error).message }; }
 }
