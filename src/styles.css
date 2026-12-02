@@ -151,7 +151,7 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 .toast { min-width: 260px; max-width: 380px; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--surface); box-shadow: 0 6px 20px rgba(16,24,40,.18); transition: transform 400ms ease, opacity 400ms ease; }
 .toast.bad { background: var(--bad); color: #FFF; }
 .toast-act { display: block; margin-block: 6px 0; margin-inline: auto 0; padding: 3px 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; transition: transform 160ms cubic-bezier(.23,1,.32,1); }
-.toast-act:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+@media (hover: hover) { .toast-act:hover { background: color-mix(in srgb, currentColor 12%, transparent); } }
 .toast-act:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 @starting-style { .toast { transform: translateY(12px); opacity: 0; } }
 .toast.leaving { transform: translateY(12px); opacity: 0; transition-duration: 250ms; }
@@ -192,7 +192,7 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 .omni-i { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .omni-i span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .omni-i small { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.omni-i.on, .omni-i:hover { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); }
+.omni-i.on { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); } @media (hover: hover) { .omni-i:hover { background: var(--hover, color-mix(in srgb, var(--accent) 8%, transparent)); } }
 @media (prefers-reduced-motion: reduce) { .omni { transition: none; } }
 
 .pp.pp-hit { outline: 2px solid var(--accent); outline-offset: 2px; transition: outline-color 600ms ease; }
@@ -203,4 +203,8 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 /* The ribbon's Read button is the way back to reading from every tab, so it stands out as the reading view's Edit
    button does (issue #1). */
 .ribbon .readmode { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-.ribbon .readmode:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
+@media (hover: hover) { .ribbon .readmode:hover { background: color-mix(in srgb, var(--accent) 88%, black); } }
+
+/* No grey flash over what is tapped (Safari on iPhone, Chrome and Samsung Internet on Android): buttons show their own
+   pressed look (.press shrinks a little) instead */
+html { -webkit-tap-highlight-color: transparent; }
