@@ -82,7 +82,7 @@ export function openSign() {
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 }
 
-/** The phone's own Share (Quick Share, AirDrop, email…) for the file in view, where it exists. */
+/** The phone's own Share (nearby sharing, email…) for the file in view, where it exists. */
 export const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], 'a.pdf', { type: 'application/pdf' })] }); } catch { return false; } };
 
 export async function shareActive() {

@@ -4,6 +4,7 @@
 import { PDFDocument, rgb, degrees, LineCapStyle, BlendMode, StandardFonts } from 'pdf-lib';
 import { state, controller, renderer } from '../app/state';
 import { esc, toast } from '../app/dom';
+import { sheet } from './shell';
 import { t } from '../i18n/i18n';
 
 type Pt = [number, number];
@@ -154,7 +155,15 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     if (a === 'undo') { list().pop(); paint(); }
     if (a === 'prev' && page > 0) { page--; void show(); }
     if (a === 'next' && page < n - 1) { page++; void show(); }
-    if (a === 'cancel') end();
+    if (a === 'cancel') {
+      /* marks are work: they go only when the person says so */
+      if (![...marks.values()].some(l => l.length)) { end(); return; }
+      sheet(t('Discard your marks?'), `<div class="mb-btns"><button class="secondary press" data-k="keep">${esc(t('Keep working on it'))}</button><button class="primary press" data-k="drop">${esc(t('Discard'))}</button></div>`, (s, close) => s.addEventListener('click', e => {
+        const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k;
+        if (k) close();
+        if (k === 'drop') end();
+      }));
+    }
     if (a === 'done') {
       const any = [...marks.values()].some(l => l.length);
       if (!any) { end(); return; }

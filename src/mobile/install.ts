@@ -15,7 +15,14 @@ function steps(): string {
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const mac = /Macintosh/.test(ua) && !ios, safari = /Safari/.test(ua) && !/Chrome|CriOS|Edg|FxiOS|Firefox/.test(ua);
   const list = (a: string[]) => `<ol class="mb-steps">${a.map(s => `<li>${s}</li>`).join('')}</ol>`;
-  if (ios) return list([t('Tap <b>Share</b> at the bottom of Safari (the square with an arrow).'), t('Tap <b>Add to Home Screen</b>, then <b>Add</b>.')]);
+  if (ios) {
+    /* Safari's Share is at the bottom on an iPhone and at the top on an iPad; other browsers put it in the address bar or their menu */
+    const ipad = /iPad/.test(ua) || /Macintosh/.test(ua);
+    const where = !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) && /Safari/.test(ua)
+      ? (ipad ? t('Tap <b>Share</b> at the top of Safari (the square with an arrow).') : t('Tap <b>Share</b> at the bottom of Safari (the square with an arrow).'))
+      : t('Tap the browser\'s <b>Share</b> button (the square with an arrow, in the address bar or in the browser\'s menu).');
+    return list([where, t('Tap <b>Add to Home Screen</b>, then <b>Add</b>.')]);
+  }
   if (mac && safari) return list([t('In Safari\'s menu, choose <b>File</b> ▸ <b>Add to Dock</b>.'), t('Click <b>Add</b>. PDFBrick opens from the Dock in its own window.')]);
   if (/Android/.test(ua)) return list([t('Tap the browser\'s <b>⋮</b> menu.'), t('Tap <b>Install app</b> or <b>Add to Home screen</b>.')]);
   return list([t('Click the <b>Install</b> icon at the right end of the address bar, or open the browser\'s menu and choose <b>Install PDFBrick</b>.'), t('PDFBrick opens in its own window, and from the Start menu or Dock.')]);

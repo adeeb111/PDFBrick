@@ -79,7 +79,7 @@ export function mountHome(el: HTMLElement) {
       ${toolBtn('zoom-in', icons.zoomIn, t('Zoom in'), 'title="Ctrl+="')}
       <div class="sep"></div>
       ${toolBtn('sign', icons.sign, t('Sign'), `title="${t('Sign with your finger, a pen or the mouse')}"`)}
-      ${canShareFiles() ? toolBtn('share', icons.share, t('Share'), `title="${t('Send with Quick Share, AirDrop, email…')}"`) : ''}
+      ${canShareFiles() ? toolBtn('share', icons.share, t('Share'), `title="${t('Send with nearby sharing, email…')}"`) : ''}
     </div>
     ${READBAR()}
     <div class="body">

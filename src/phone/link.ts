@@ -11,7 +11,7 @@ export function showWebLink() {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog wide phone" role="dialog" aria-modal="true" aria-label="${esc(t('PDFBrick on your phone'))}"><h2>${esc(t('PDFBrick on your phone'))}</h2>
-    <p class="hint">${esc(t('Scan this with your phone\'s camera. PDFBrick opens in the phone\'s browser: scan paper, sign and make PDFs there, then send them here with the phone\'s Share button (Quick Share, AirDrop, email).'))}</p>
+    <p class="hint">${esc(t('Scan this with your phone\'s camera. PDFBrick opens in the phone\'s browser: scan paper, sign and make PDFs there, then send them here with the phone\'s Share button (nearby sharing, email).'))}</p>
     <div class="qr">${qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true })}</div>
     <p class="hint">${esc(t('Or type it in the phone\'s browser:'))} <b class="weblink" style="user-select:all">pdfbrick.com/app</b> <button class="lnk" data-copy>${esc(t('Copy link'))}</button></p>
     <p class="hint">${esc(t('Tip: choose Add to Home Screen on the phone, and PDFBrick works there even offline. Files stay on the phone; nothing is uploaded.'))}</p>
