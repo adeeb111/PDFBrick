@@ -33,11 +33,15 @@ export function showInstall() {
     ? `<p class="mb-line">${OK}<span>${esc(t('PDFBrick is already saved as an app on this device.'))}</span></p>${offline}`
     : (prompt ? `<button class="mb-open press" data-k="go">${svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}<span><b>${esc(t('Save PDFBrick as an app'))}</b><small>${esc(t('On your home screen or Dock, in its own window'))}</small></span></button>` : steps()) + offline;
   sheet(t('Save as an app'), body, (s, close) => s.addEventListener('click', async e => {
-    if (!(e.target as Element).closest('[data-k="go"]') || !prompt) return;
-    await prompt.prompt();
-    const { outcome } = await prompt.userChoice;
+    const go = (e.target as Element).closest<HTMLButtonElement>('[data-k="go"]');
+    if (!go || !prompt || go.disabled) return;
+    /* the browser's prompt can be shown once: a second tap, or a prompt the browser has withdrawn, throws */
+    go.disabled = true;
+    let outcome = 'failed';
+    try { await prompt.prompt(); outcome = (await prompt.userChoice).outcome; } catch { /* shown again below, with the steps by hand */ }
     (window as unknown as { __install?: Prompt }).__install = undefined;
     close();
     if (outcome === 'accepted') toast(t('PDFBrick is on your device. Open it from the home screen or Dock.'));
+    else if (outcome === 'failed') showInstall();
   }));
 }

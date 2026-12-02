@@ -58,7 +58,6 @@ export function applyLook(img: ImageData, look: Shot['look']) {
   }
 }
 
-/** Phones open the camera; computers show the file picker (safe when the tap was used up loading Scan Studio). */
 /** "2026-12-02 01.33": a made PDF's name, in the device's own date and time (not UTC, hours off and in the evening a day
  *  ahead). */
 export function scanStamp(d: Date): string {
@@ -66,6 +65,7 @@ export function scanStamp(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
 }
 
+/** Phones open the camera; computers show the file picker (safe when the tap was used up loading Scan Studio). */
 function pickPhotos(): Promise<File[]> {
   return chooseFiles('image/*', true, 'environment');
 }
@@ -174,6 +174,7 @@ export async function openScanner(given?: Blob[]) {
     draw();
   });
   canvas.addEventListener('pointerup', () => { drag = -1; });
+  canvas.addEventListener('pointercancel', () => { drag = -1; });
   const close = () => { el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); };
   el.addEventListener('click', async e => {
     const el2 = e.target as HTMLElement, a = el2.closest<HTMLElement>('[data-a]')?.dataset.a;
@@ -184,8 +185,16 @@ export async function openScanner(given?: Blob[]) {
     if (a === 'close') close();
     if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(t('The page will be turned {deg}°.', { deg: shots[cur].turn * 90 })); }
     if (a === 'del') { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
-    if (a === 'more') { for (const f of await pickPhotos()) try { shots.push(await load(f)); } catch { /* skip */ } cur = shots.length - 1; draw(); }
-    if (a === 'scanner') { const b = await fromScanner(); if (b) { shots.push(await load(b)); cur = shots.length - 1; draw(); } }
+    if (a === 'more') {
+      const had = shots.length;
+      for (const f of await pickPhotos()) try { shots.push(await load(f)); } catch { toast(t('{name} could not be read as a picture.', { name: f.name }), 'bad'); }
+      /* nothing added (the picker closed): the page in view stays */
+      if (shots.length > had) { cur = shots.length - 1; draw(); }
+    }
+    if (a === 'scanner') {
+      const b = await fromScanner();
+      if (b) try { shots.push(await load(b)); cur = shots.length - 1; draw(); } catch { toast(t('The scan could not be read as a picture.'), 'bad'); }
+    }
     if (a === 'edges') { const { findPage } = await import('../scan/detect'); const q = findPage(shots[cur].img); shots[cur].quad = q ?? margins(shots[cur].img); draw(); if (!q) toast(t('No page edges stand out from the background here; drag the corners.')); }
     if (a === 'split') {
       const { findItems } = await import('../scan/detect');

@@ -62,6 +62,8 @@ const ON_THIS = ['compress', 'rotate', 'ocr', 'protect', 'unlock', 'page-numbers
 
 let root: HTMLElement;
 let shownRev = '', lastHome = '';
+/** The viewer's page loader: let go when the viewer is drawn again, so old pages are not kept alive. */
+let pageSeen: IntersectionObserver | null = null;
 
 export function mountMobile() {
   document.body.classList.add('mobile');
@@ -121,7 +123,7 @@ function showHome() {
     <main class="mb-home">
       <h1 class="mb-title">${icons.logo}PDFBrick</h1>
       <button class="mb-open press" data-m="open">${I.open}<span><b>${esc(t('Open a PDF'))}</b><small>${esc(t('Stays on this phone'))}</small></span>${I.next}</button>
-      ${rec.length ? `<div class="mb-rec" role="alert"><p><b>${esc(t('Not saved last time'))}</b>${rec.map(r => `<small>${esc(r.name)}, ${esc(new Date(r.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">${esc(t('Discard'))}</button><button class="primary press" data-m="restore">${esc(t('Restore'))}</button></div></div>` : ''}
+      ${rec.length ? `<div class="mb-rec" role="alert"><p><b>${esc(t('Not saved last time'))}</b>${rec.map(r => `<small>${esc(t('{name} ({time})', { name: r.name, time: new Date(r.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) }))}</small>`).join('')}</p><div class="mb-btns"><button class="secondary press" data-m="discard">${esc(t('Discard'))}</button><button class="primary press" data-m="restore">${esc(t('Restore'))}</button></div></div>` : ''}
       ${docs.length ? `<h2>${esc(t('Open now'))}</h2><div class="mb-list">${docs.map(d => `<div class="mb-docrow"><button class="mb-doc press" data-doc="${d.id}">${madeIn.get(d.id) === 'draw' ? make[1][2] : isWritten(d.id) || madeIn.has(d.id) ? make[2][2] : I.doc}<span><b>${esc(d.name)}</b><small>${esc(tn(d.revisions[d.cursor].pageCount, '{n} page', '{n} pages'))}</small></span></button><button class="mb-docx press" data-close="${d.id}" aria-label="${esc(t('Close {name}', { name: d.name }))}">${I.close}</button></div>`).join('')}</div>` : ''}
       <h2>${esc(t('Make'))}</h2><div class="mb-make">${make.map(([id, l, ic]) => `<button class="mb-mk press" data-make="${id}">${ic}<span>${esc(l)}</span></button>`).join('')}</div>
       <h2>${esc(t('Tools'))}</h2><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>
@@ -158,7 +160,8 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
   }
   list.scrollTop = keepTop;
   const scale = (i: number) => width * Math.min(2, devicePixelRatio || 1) / l.doc.pages[i].size.width;
-  const seen = new IntersectionObserver(es => {
+  pageSeen?.disconnect();
+  const seen = pageSeen = new IntersectionObserver(es => {
     for (const e of es) {
       if (!e.isIntersecting) continue;
       const box = e.target as HTMLElement, i = +box.dataset.i!; seen.unobserve(box);
@@ -183,7 +186,11 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
   document.body.append(wrap);
   const close = () => wrap.remove();
   wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
-  wire(wrap.querySelector('.mb-sheet')!, close);
+  /* a keyboard (or a phone's Escape) closes it too, and focus starts inside it rather than on the screen behind */
+  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  const s = wrap.querySelector<HTMLElement>('.mb-sheet')!;
+  s.tabIndex = -1; s.focus({ preventScroll: true });
+  wire(s, close);
 }
 
 const choice = (k: string, ic: string, label: string, hint = '') => `<button class="mb-row press" data-k="${k}">${ic}<span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`;
@@ -277,16 +284,19 @@ function pagesSheet() {
       const k = el.closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
       const ops = await import('../core/ops'), list = [...picked].sort((a, b) => a - b), n = controller.current(id).pageCount;
       if (k === 'show') { close(); root.querySelector<HTMLElement>(`.mb-page[data-i="${list[0]}"]`)?.scrollIntoView({ block: 'start' }); return; }
-      if (k === 'rotate') await controller.apply(id, ops.rotate(list, 90));
-      if (k === 'delete') { await controller.apply(id, ops.deletePages(list)); picked = new Set(); }
-      if (k === 'up' || k === 'down') {
-        // the picked pages move one place together, keeping their order
-        const order = Array.from({ length: n }, (_, i) => i), step = k === 'up' ? -1 : 1;
-        const seq = k === 'up' ? list : [...list].reverse();
-        for (const i of seq) { const at = order.indexOf(i), to = at + step; if (to < 0 || to >= n || picked.has(order[to])) continue; [order[at], order[to]] = [order[to], order[at]]; }
-        await controller.apply(id, ops.reorder(order, t('Moved pages')));
-        picked = new Set(list.map(i => order.indexOf(i)));
-      }
+      /* a change refused (a second tap while the first still runs, a damaged page) is said, not lost */
+      try {
+        if (k === 'rotate') await controller.apply(id, ops.rotate(list, 90));
+        if (k === 'delete') { await controller.apply(id, ops.deletePages(list)); picked = new Set(); }
+        if (k === 'up' || k === 'down') {
+          // the picked pages move one place together, keeping their order
+          const order = Array.from({ length: n }, (_, i) => i), step = k === 'up' ? -1 : 1;
+          const seq = k === 'up' ? list : [...list].reverse();
+          for (const i of seq) { const at = order.indexOf(i), to = at + step; if (to < 0 || to >= n || picked.has(order[to])) continue; [order[at], order[to]] = [order[to], order[at]]; }
+          await controller.apply(id, ops.reorder(order, t('Moved pages')));
+          picked = new Set(list.map(i => order.indexOf(i)));
+        }
+      } catch (err) { (await import('../app/dom')).toast(t('Not done: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }
       await fill();
     });
     void fill();
@@ -308,6 +318,7 @@ async function signSheet() {
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); last = at(e); });
     c.addEventListener('pointermove', e => { if (!last) return; const p = at(e); g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke(); last = p; });
     c.addEventListener('pointerup', () => { last = null; });
+    c.addEventListener('pointercancel', () => { last = null; });
     s.addEventListener('click', async e => {
       const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
       if (k === 'clear') { g.clearRect(0, 0, c.width, c.height); return; }
