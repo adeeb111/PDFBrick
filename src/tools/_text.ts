@@ -51,7 +51,7 @@ export class Stamper {
 
   /** OCR text: invisible (selectable, searchable) words stretched over where they appear in the scan. */
   /** A font with no shapes for invisible text in scripts PDFBrick carries no font for (Chinese, Japanese, Korean,
-   *  Tamil, Telugu…): the words are never drawn, so only what they say matters, and that is in its ToUnicode map
+   *  Tamil, Telugu…) and in scripts whose glyphs are not their letters (Arabic, Indic): the words are never drawn, so only what they say matters, and that is in its ToUnicode map
    *  (each code is its own UTF-16 character). Search and copy read them; nothing is shown. */
   private unicodeFont: PDFRef | null = null;
   private plainFont(): PDFRef {
@@ -71,10 +71,16 @@ export class Stamper {
     for (const wd of words) {
       const face = await faceFor(wd.s, 'Noto Sans', false, false);
       const cps = [...wd.s].map(c => c.codePointAt(0)!).filter(c => c > 32);
-      if (!face || !cps.every(c => face.fk.hasGlyphForCodePoint(c))) {
-        // no font here has these letters: the shapeless Unicode font carries them, one code per UTF-16 unit
+      // shaped glyphs map back to text one glyph at a time, which cannot say what Arabic joined forms and dots, Indic
+      // conjuncts and vowel signs (several glyphs to one letter, one to several, reordered) stand for: the layer read
+      // back garbled. Only Latin, Greek and Cyrillic words, whose glyphs are their letters, use the real font.
+      const shaped = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}\p{P}\p{S}\s]*$/u.test(wd.s);
+      if (!face || !shaped || !cps.every(c => face.fk.hasGlyphForCodePoint(c))) {
+        // the shapeless Unicode font carries the words, one code per UTF-16 unit; a right-to-left word is written in
+        // the order it is seen (last letter first), as every PDF stores such text, so readers turn it back the right way
         const name = page.node.newFontDictionary('OrkU', this.plainFont()), size = Math.max(2, wd.h * 0.85);
-        const units = [...wd.s].flatMap(ch => { const c = ch.charCodeAt(0); return ch.length > 1 ? [c, ch.charCodeAt(1)] : [c]; });
+        const chars = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u.test(wd.s) ? [...wd.s].reverse() : [...wd.s];
+        const units = chars.flatMap(ch => { const c = ch.charCodeAt(0); return ch.length > 1 ? [c, ch.charCodeAt(1)] : [c]; });
         const natural = units.length * size;
         ops.push(setFontAndSize(name, size), setHorizontalScaling(natural > 0 ? (wd.w / natural) * 100 : 100), setTextMatrix(1, 0, 0, -1, wd.x, wd.y + wd.h * 0.8), showText(PDFHexString.of(units.map(u => u.toString(16).padStart(4, '0')).join(''))));
         continue;
