@@ -66,8 +66,11 @@ async function startApp() {
   void import('./app/deeplink').then(m => m.openFromLink());
   addEventListener('hashchange', () => void import('./app/deeplink').then(m => m.openFromLink()));
 
-  // PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app).
+  // PDFBrick Web: keep the app on the device so it opens offline (not in the desktop app). startApp waits for the
+  // language first, so the load event has usually fired already by now: a listener added then would never run.
   if (!('__TAURI_INTERNALS__' in window) && 'serviceWorker' in navigator && (location.protocol === 'https:' || (import.meta.env.PROD && location.hostname === 'localhost'))) {
-    addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    const register = () => void navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if (document.readyState === 'complete') register();
+    else addEventListener('load', register, { once: true });
   }
 }
