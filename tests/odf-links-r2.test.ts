@@ -33,3 +33,19 @@ describe('ODF links (round 2)', () => {
     const t0 = Date.now(); await clean(s); expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
+
+describe('round 3 (SAFETY-1/2/3)', () => {
+  it('any attribute holding an outside address, and paths that climb out', async () => {
+    const out = await clean(`<office:document-content ${NS}><form:image form:image-data="http://evil.example/i.png"/><office:dde-source office:dde-topic="\\\\host\\share\\x.xls"/><draw:image xlink:href="Pictures/../../../x.png"/><draw:image xlink:href="Pictures\\..\\..\\y.png"/></office:document-content>`);
+    for (const gone of ['evil.example', 'host', 'x.png', 'y.png']) expect(out).not.toContain(gone);
+    expect(out).toContain('xmlns:xlink="http://www.w3.org/1999/xlink"');
+  });
+  it('RTF loses its template and linked fields', async () => {
+    const { offlineRtf } = await import('../src/tools/convert/office-to-pdf');
+    const rtf = '{\\rtf1{\\*\\template \\\\host\\share\\t.dot}{\\field{\\*\\fldinst INCLUDEPICTURE "http://evil.example/p.png"}}hello}';
+    const back = new TextDecoder('latin1').decode(offlineRtf(Uint8Array.from(rtf, c => c.charCodeAt(0))));
+    expect(back).not.toContain('template');
+    expect(back).not.toContain('INCLUDEPICTURE');
+    expect(back).toContain('hello');
+  });
+});
