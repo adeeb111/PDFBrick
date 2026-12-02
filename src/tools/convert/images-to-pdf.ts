@@ -1,9 +1,9 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, type PDFImage, type PDFPage } from 'pdf-lib';
+import { stripJpegMeta, jpegOrientation, turnsSideways, orientMatrix, iccProfile } from '../../formats/photo-meta';
 import type { ToolContext } from '../types';
 
 const PAPER: Record<string, [number, number] | null> = { fit: null, a4: [595.28, 841.89], letter: [612, 792] };
 
-/** PNG and JPEG go in as they are; other formats (HEIC excepted) are converted in the browser first. */
 /** The dots per inch a JPEG (JFIF or EXIF) or PNG (pHYs) says it was made at, or 0. */
 export function dpiOf(b: Uint8Array): number {
   if (b[0] === 0xff && b[1] === 0xd8) {
@@ -51,18 +51,61 @@ function exifDpi(t: Uint8Array): number {
   return unit === 2 ? res : unit === 3 ? res * 2.54 : 0;
 }
 
-export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array }> {
-  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes };
-  if (bytes[0] === 0x89 && bytes[1] === 0x50) return { kind: 'png', bytes };
+/** A picture as PDF-ready bytes. A JPEG goes in as it is, without what it says about where, when and with what it was
+ *  taken (place, camera serial number: nobody sees it in the PDF, and it went along with every copy); turn is its EXIF
+ *  orientation, for drawPicture. A PNG goes in as it is; an animated PNG, which the PDF library cannot take, and other
+ *  formats (HEIC excepted) are drawn by the browser first (as its first frame, already turned the right way up). */
+export async function toEmbeddable(name: string, bytes: Uint8Array): Promise<{ kind: 'png' | 'jpg'; bytes: Uint8Array; turn: number }> {
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8) return { kind: 'jpg', bytes: stripJpegMeta(bytes), turn: jpegOrientation(bytes) };
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && !animatedPng(bytes)) return { kind: 'png', bytes, turn: 1 };
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer]));
   try {
     const img = new Image(); img.src = url; await img.decode();
     const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
     const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
     const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.92));
-    return { kind: 'jpg', bytes: new Uint8Array(await blob!.arrayBuffer()) };
+    return { kind: 'jpg', bytes: new Uint8Array(await blob!.arrayBuffer()), turn: 1 };
   } catch { throw new Error(`${name} could not be read as a picture.`); }
   finally { URL.revokeObjectURL(url); }
+}
+
+/** A PNG with an animation control chunk (APNG) before its picture data. */
+export function animatedPng(b: Uint8Array): boolean {
+  for (let i = 8; i + 8 <= b.length && i < 1 << 20;) {
+    const len = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0, type = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+    if (type === 'acTL') return true;
+    if (type === 'IDAT' || type === 'IEND') return false;
+    i += 12 + len;
+  }
+  return false;
+}
+
+/** A picture embedded in doc: w and h are its size in pixels as shown (turned by its orientation). Its colour profile,
+ *  when it has one, goes with it, so photos in a wide-gamut space (Adobe RGB, Display P3) keep their colours. */
+export interface Picture { img: PDFImage; w: number; h: number; turn: number }
+export async function embedPicture(doc: PDFDocument, name: string, bytes: Uint8Array): Promise<Picture> {
+  const e = await toEmbeddable(name, bytes);
+  const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
+  const icc = iccProfile(e.bytes);
+  if (icc) {
+    await img.embed();
+    const x = doc.context.lookup(img.ref);
+    const cs = x instanceof PDFRawStream ? x.dict.get(PDFName.of('ColorSpace')) : undefined;
+    const n = cs === PDFName.of('DeviceGray') ? 1 : cs === PDFName.of('DeviceRGB') ? 3 : cs === PDFName.of('DeviceCMYK') ? 4 : 0;
+    if (x instanceof PDFRawStream && n === icc.n) {
+      const profile = doc.context.flateStream(icc.data, { N: n, Alternate: cs });
+      x.dict.set(PDFName.of('ColorSpace'), doc.context.obj([PDFName.of('ICCBased'), doc.context.register(profile)]));
+    }
+  }
+  const side = turnsSideways(e.turn);
+  return { img, w: side ? img.height : img.width, h: side ? img.width : img.height, turn: e.turn };
+}
+
+/** Draws a picture into the box at x, y (w by h as shown), turned and mirrored as its orientation says. */
+export function drawPicture(page: PDFPage, p: Picture, x: number, y: number, w: number, h: number) {
+  if (p.turn === 1) { page.drawImage(p.img, { x, y, width: w, height: h }); return; }
+  const name = page.node.newXObject('Image', p.img.ref);
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...orientMatrix(p.turn, x, y, w, h)), drawObject(name), popGraphicsState());
 }
 
 export async function run(ctx: ToolContext) {
@@ -81,23 +124,27 @@ export async function run(ctx: ToolContext) {
   const bad: string[] = [];
   for (const f of files) {
     // one picture that cannot be read is skipped and named, the rest still make the PDF
-    let e: Awaited<ReturnType<typeof toEmbeddable>>;
-    try { e = await toEmbeddable(f.name, f.bytes); } catch { bad.push(f.name); continue; }
-    const img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes);
-    const m = Number(v.margin), paper = PAPER[String(v.paper)];
-    // at its own size: a scan made at 150, 300 or 600 dpi says so, and keeps its real print size; pictures that say
-    // less than 96 (phone photos often say 72) are taken at 96, so a page is not metres wide
-    const dpi = dpiOf(f.bytes), pt = 72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96);
-    let W = img.width * pt + 2 * m, H = img.height * pt + 2 * m;
-    if (paper) {
-      [W, H] = paper;
-      const land = v.orient === 'landscape' || (v.orient === 'auto' && img.width > img.height);
-      if (land) [W, H] = [H, W];
-    }
-    const k = Math.min((W - 2 * m) / img.width, (H - 2 * m) / img.height), w = img.width * k, h = img.height * k;
-    doc.addPage([W, H]).drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+    let pic: Picture;
+    try { pic = await embedPicture(doc, f.name, f.bytes); } catch { bad.push(f.name); continue; }
+    addPicturePage(doc, pic, dpiOf(f.bytes), String(v.paper), String(v.orient), Number(v.margin));
   }
   if (!doc.getPageCount()) { ctx.toast(`None of the pictures could be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}.`, 'bad'); return; }
   await ctx.openAsNew(files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Images.pdf', await doc.save());
   ctx.toast(`Made a ${doc.getPageCount()}-page PDF. It opened as a new tab.${bad.length ? ` Skipped, could not be read: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` : ''}`, bad.length ? 'bad' : undefined);
+}
+
+/** A page for one picture: its own shape at its own size, or A4 or Letter turned to suit it (by its shape as shown). */
+export function addPicturePage(doc: PDFDocument, pic: Picture, dpi: number, paperId = 'fit', orient = 'auto', m = 0) {
+  const paper = PAPER[paperId] ?? null;
+  // at its own size: a scan made at 150, 300 or 600 dpi says so, and keeps its real print size; pictures that say
+  // less than 96 (phone photos often say 72) are taken at 96, so a page is not metres wide
+  const pt = 72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96);
+  let W = pic.w * pt + 2 * m, H = pic.h * pt + 2 * m;
+  if (paper) {
+    [W, H] = paper;
+    const land = orient === 'landscape' || (orient === 'auto' && pic.w > pic.h);
+    if (land) [W, H] = [H, W];
+  }
+  const k = Math.min((W - 2 * m) / pic.w, (H - 2 * m) / pic.h), w = pic.w * k, h = pic.h * k;
+  drawPicture(doc.addPage([W, H]), pic, (W - w) / 2, (H - h) / 2, w, h);
 }
