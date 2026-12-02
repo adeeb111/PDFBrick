@@ -1,7 +1,7 @@
-import { state, controller, refresh, onRefresh, type Workspace } from './state';
+import { state, controller, refresh, onRefresh, unsavedElsewhere, type Workspace } from './state';
 import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
-import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered } from './actions';
+import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
 import { mountHome, unmountHome, updateHome } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
 import { mountSettings } from '../workspaces/settings';
@@ -167,6 +167,7 @@ export function mountShell(app: HTMLElement) {
     if (act === 'terminal') void import('../terminal/terminal').then(m => m.toggleTerminal());
     if (act === 'restore') void restoreRecovered();
     if (act === 'discard') void discardRecovered();
+    if (act === 'restore-pick') void pickRecovered();
   });
 
   const q = $<HTMLInputElement>('#q', app)!;
@@ -223,16 +224,22 @@ export function mountShell(app: HTMLElement) {
   // Unsaved work. In a browser, the browser's own "Leave site?" warning. In the desktop app that warning cannot show, and a
   // reload (F5) then waited for it forever with the page frozen; closing the window did not ask at all. There, closing
   // asks in PDFBrick's own window, and a reload goes ahead (crash recovery offers the unsaved files back).
+  // The open files with changes, and work kept elsewhere: a project's workbooks not yet in a project file, and sheet
+  // windows with changes (both are lost when the window goes)
   const unsaved = () => controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
+  const elsewhere = () => [...unsavedElsewhere].flatMap(f => f());
   void import('./native').then(n => {
-    if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length) e.preventDefault(); }); return; }
+    if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
     void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
       const w = getCurrentWindow();
       void w.onCloseRequested(async e => {
-        const list = unsaved(); if (!list.length) return;
+        const list = unsaved(), names = [...list.map(d => d.name), ...elsewhere()]; if (!names.length) return;
         e.preventDefault();
-        const q = list.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: list[0].name }) : tn(list.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?');
-        if (await ask(q, 'Close without saving')) await w.destroy();
+        const q = names.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?');
+        if (!await ask(q, 'Close without saving')) return;
+        // the files let go are not offered back at the next start (as when a tab is closed without saving)
+        await dropCopies(list.map(d => d.id));
+        await w.destroy();
       });
     });
   });
@@ -334,10 +341,29 @@ function renderChrome(app: HTMLElement) {
   /* on every tab while a PDF is open, File too: File's own Read is in its tool row, which folding hides */
   if (rm) rm.hidden = !state.activeDoc;
   const slot = $('.banner-slot', app)!;
-  const files = state.recoveryOffer.map(r => `${r.name} (${new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join(', ');
-  slot.innerHTML = state.recoveryOffer.length
-    ? `<div class="banner" role="alert">${esc(tn(state.recoveryOffer.length, 'PDFBrick closed before {files} was saved.', 'PDFBrick closed before {files} were saved.', { files }))}
-        <div class="spacer"></div><button class="secondary press" data-act="discard">${esc(t('Discard'))}</button><button class="primary press" data-act="restore">${esc(t('Restore'))}</button></div>` : '';
+  // a short line whatever the number of files (three names at most); Choose lists each with its time, size and folder
+  const offer = state.recoveryOffer, n = offer.length;
+  const files = n === 1 ? t('{name} ({time})', { name: offer[0].name, time: when(offer[0].at) }) : n <= 3 ? offer.map(r => r.name).join(', ') : t('{names} and {n} more', { names: offer.slice(0, 2).map(r => r.name).join(', '), n: n - 2 });
+  slot.innerHTML = n
+    ? `<div class="banner" role="alert">${esc(tn(n, 'PDFBrick closed before {files} was saved.', 'PDFBrick closed before {files} were saved.', { files }))}
+        <div class="spacer"></div><button class="secondary press" data-act="discard">${esc(n === 1 ? t('Discard') : t('Discard all'))}</button>${n > 1 ? `<button class="secondary press" data-act="restore-pick">${esc(t('Choose…'))}</button>` : ''}<button class="primary press" data-act="restore">${esc(n === 1 ? t('Restore') : t('Restore all'))}</button></div>` : '';
+}
+
+const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const sizeOf = (b?: number) => (b === undefined ? '' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
+
+/** The crash copies one by one (name, time, size, folder), to bring back only some; the others stay offered. */
+async function pickRecovered() {
+  const offer = state.recoveryOffer;
+  if (!offer.length) return;
+  const { askForm } = await import('./form');
+  const v = await askForm(t('Unsaved work from last time'), [
+    { k: 'note', text: t('Tick the files to open again. The others stay offered here until you discard them.') },
+    ...offer.map((r, i) => ({ k: 'check' as const, id: `f${i}`, value: true, label: [r.name, when(r.at), sizeOf(r.size), r.path ? r.path.replace(/[\\/][^\\/]*$/, '') : ''].filter(Boolean).join(' · ') })),
+  ], t('Restore'));
+  if (!v) return;
+  const keys = offer.filter((_, i) => v[`f${i}`]).map(r => r.key);
+  if (keys.length) await restoreRecovered(keys);
 }
 
 function mountWorkspace(app: HTMLElement) {

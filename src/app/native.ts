@@ -47,11 +47,21 @@ export async function saveToPath(path: string, bytes: Uint8Array, overwrite = fa
 }
 /** The error Save gives when another program changed the file after PDFBrick opened it. */
 export const changedElsewhere = (e: unknown) => String((e as Error)?.message ?? e).startsWith('CHANGED:');
+/** The error Save gives when the file is no longer where it was opened from (moved, renamed or deleted). */
+export const missingFile = (e: unknown) => String((e as Error)?.message ?? e).startsWith('MISSING:');
 
-/** The native Save as dialog. Returns the chosen path, or null when the person cancelled. */
-export async function saveAsPath(name: string, bytes: Uint8Array): Promise<string | null> {
+/** The native Save as dialog, opening in `dir` when given. Returns the chosen path, or null when the person cancelled.
+ *  `kind` 'brick' saves a project file instead of a PDF. */
+export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, kind: 'pdf' | 'brick' = 'pdf'): Promise<string | null> {
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name) } });
+  return invoke<string | null>('save_as', bytes, { headers: { 'x-name': enc(name), ...(dir ? { 'x-dir': enc(dir) } : {}), ...(kind === 'brick' ? { 'x-kind': 'brick' } : {}) } });
+}
+
+/** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are
+ *  known as one; null outside the desktop app or when the file cannot be found. */
+export async function fileKey(path: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  try { return (await invoke<string | null>('file_key', { path }))?.toLowerCase() ?? null; } catch { return null; }
 }
 export { baseName };
 

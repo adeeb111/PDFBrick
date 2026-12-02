@@ -2,12 +2,13 @@
 // a few seconds after each change, and cleared on save or close.
 
 /** `drawings`: the document's editable drawings and text boxes (JSON of their pages) when they had changes not yet in
- *  the PDF, so work done in Draw is kept too. */
-export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string }
+ *  the PDF, so work done in Draw is kept too, and `states` its captured drawing states (JSON). `path`: where the
+ *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there. */
+export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string }
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */
-export interface RecoveryMeta { key: string; name: string; at: number; size: number }
+export interface RecoveryMeta { key: string; name: string; at: number; size: number; path?: string }
 
 function db(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -43,11 +44,12 @@ export const recovery = {
   /** False when the copy could not be kept (too large, storage full or blocked), so the caller can say so. */
   async put(e: RecoveryEntry): Promise<boolean> {
     if (e.bytes.byteLength > MAX_RECOVERY_BYTES) return false;
-    try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength }); }); return true; } catch { return false; }
+    try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength, ...(e.path ? { path: e.path } : {}) }); }); return true; } catch { return false; }
   },
   async remove(key: string) { try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).delete(key); t.objectStore(META).delete(key); }); } catch { /* ignore */ } },
-  /** The copies kept, without their bytes. Copies kept by an older PDFBrick (before the list) are listed once by reading them. */
-  async list(): Promise<RecoveryMeta[]> {
+  /** The copies kept, without their bytes. Copies kept by an older PDFBrick (before the list) are listed once by reading them.
+   *  With `strict`, storage that cannot be read throws (the start check tries again) instead of giving no copies. */
+  async list(strict = false): Promise<RecoveryMeta[]> {
     try {
       const meta = await tx<RecoveryMeta[]>([META], 'readonly', t => t.objectStore(META).getAll());
       const keys = await tx<IDBValidKey[]>([STORE], 'readonly', t => t.objectStore(STORE).getAllKeys());
@@ -59,7 +61,7 @@ export const recovery = {
         if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength }); await tx([META], 'readwrite', t => t.objectStore(META).put(out[out.length - 1])); }
       }
       return out;
-    } catch { return []; }
+    } catch (e) { if (strict) throw e; return []; }
   },
   async get(key: string): Promise<RecoveryEntry | null> { try { return (await tx<RecoveryEntry | undefined>([STORE], 'readonly', t => t.objectStore(STORE).get(key))) ?? null; } catch { return null; } },
   async clear() { try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).clear(); t.objectStore(META).clear(); }); } catch { /* ignore */ } },

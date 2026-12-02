@@ -5,6 +5,10 @@ import { renderer } from './state';
 import { askForm } from './form';
 import { toast } from './dom';
 
+/** Unlocked copies of files that needed a password to open: no crash copy is kept of these (it would be the file
+ *  without its password, readable by anyone using this PC). */
+export const passwordOpened = new WeakSet<Uint8Array>();
+
 /** For an encrypted PDF: its unlocked bytes (asking for the password when it needs one to open), null when the person
  *  gave up, or undefined when the file is not encrypted (or is not a PDF pdf-lib can read at all; that error comes later). */
 export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Promise<Uint8Array | null | undefined> {
@@ -22,7 +26,7 @@ export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Pro
   for (let tries = 0; tries < 3; tries++) {
     const v = await askForm(`${f.name} needs a password`, [{ k: 'text', id: 'pw', label: tries ? 'That password did not open it. Try again' : 'Password to open it', value: '', password: true, required: true }], 'Open');
     if (!v) return null;
-    try { const out = await open(String(v.pw)); toast(`${f.name} opened. Saving makes a new file without the password; the original keeps it.`); return out; } catch { /* wrong password */ }
+    try { const out = await open(String(v.pw)); passwordOpened.add(out); toast(`${f.name} opened. Saving makes a new file without the password; the original keeps it.`); return out; } catch { /* wrong password */ }
   }
   toast(`${f.name} was not opened: the password did not open it.`, 'bad');
   return null;

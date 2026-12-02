@@ -56,6 +56,8 @@ describe('crash copies', () => {
     const page = { boxes: [], links: [], texts: [{ id: 'T', text: 'drawn', x: 1, y: 1 }] };
     store.set('old2:docC', { key: 'old2:docC', name: 'notes.pdf', at: Date.now(), bytes: await pdf(), drawings: JSON.stringify([[0, page]]) });
     const before = controller.list().length;
+    // only what the start offers is restored
+    await checkRecovery();
     await restoreRecovered();
     expect(controller.list().length).toBe(before + 1);
     const d = controller.list().at(-1)!;

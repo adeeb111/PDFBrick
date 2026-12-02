@@ -2,7 +2,7 @@ import { state, controller, renderer, refresh, saveUi } from './state';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
 import { askForm, ask, setFormTool } from './form';
-import { unlockForOpen } from './unlock';
+import { unlockForOpen, passwordOpened } from './unlock';
 import { PAGE_SHAPE_TOOLS } from './pageshape';
 import { toolById } from '../tools/registry';
 import type { ToolContext } from '../tools/types';
@@ -12,7 +12,7 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere } from './native';
+import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere, missingFile, fileKey } from './native';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -29,8 +29,11 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
   for (const given of list) {
     const f = await trueName(given);
     if (!f) continue;
-    // a file already open is shown, not opened a second time: two tabs on one file would each save over the other's work
-    const open = openAt((given as { path?: string }).path);
+    // a file already open is shown, not opened a second time: two tabs on one file would each save over the other's work.
+    // The file is known by its full real path, so C:\Docs\a.pdf and C:\Docs\sub\..\a.pdf (or a mapped drive and
+    // its network path) are one file
+    const givenPath = (given as { path?: string }).path, key = givenPath ? await keyOf(givenPath) : undefined;
+    const open = openAt(key);
     if (open) { state.activeDoc = open; state.atStart = false; toast(`${f.name} is already open.`); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     if (isOfficeName(f.name)) { await openOffice(f); continue; }
@@ -71,7 +74,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       const id = await controller.open(f.name, unlocked ?? f.bytes);
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
-      if (!unlocked && from && f === given && /\.pdf$/i.test(from)) savedAt.set(id, from);
+      if (!unlocked && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); }
+      // a file that needs a password to open is never copied in plain form to the crash copies
+      if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
       drawings.load(id, await readDrawings(unlocked ?? f.bytes));
       drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
       state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
@@ -124,7 +129,7 @@ export async function closeDoc(id: string, force = false) {
   if (!force && (controller.isDirty(id) || drawings.isDirty(id)) && !await ask(`${controller.get(id).name} has unsaved changes. Close it anyway?`)) return;
   controller.close(id);
   drawings.close(id);
-  savedAt.delete(id);
+  savedAt.delete(id); fileKeys.delete(id); recoveredFrom.delete(id); locked.delete(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   await recovery.remove(rkey(id));
@@ -138,11 +143,30 @@ export async function closeDoc(id: string, force = false) {
 
 /** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
 const savedAt = new Map<string, string>();
-/** The open document saved to this path, if any (Windows paths: case does not matter). */
-function openAt(path?: string) {
-  if (!path) return null;
-  const want = path.replace(/\//g, '\\').toLowerCase();
-  for (const [id, p] of savedAt) if (p.replace(/\//g, '\\').toLowerCase() === want && controller.list().some(d => d.id === id)) return id;
+/** The same documents by their file's key (keyOf), to find the tab a file is open in. */
+const fileKeys = new Map<string, string>();
+/** Restored crash copies: where the document was before the crash. Save then offers that folder (the file there may
+ *  be older or newer than the copy, so it is never written over without the person choosing it). */
+const recoveredFrom = new Map<string, string>();
+/** Documents that needed a password to open: no crash copy is kept of them (it would be the file without its password). */
+const locked = new Set<string>();
+/** A path in one spelling: the real full path from the desktop app (it resolves .., links and mapped drives), else the
+ *  path with . and .. worked out; Windows paths, so case does not matter. */
+async function keyOf(path: string): Promise<string> {
+  const real = await fileKey(path);
+  if (real) return real;
+  const parts: string[] = [];
+  for (const s of path.replace(/\//g, '\\').split('\\')) {
+    if (s === '.') continue;
+    if (s === '..' && parts.length > 1 && parts[parts.length - 1] !== '') { parts.pop(); continue; }
+    parts.push(s);
+  }
+  return parts.join('\\').toLowerCase();
+}
+/** The open document whose file has this key, if any. */
+function openAt(key?: string) {
+  if (!key) return null;
+  for (const [id, k] of fileKeys) if (k === key && savedAt.has(id) && controller.list().some(d => d.id === id)) return id;
   return null;
 }
 /** Where an open PDF lives on disk (the desktop app), for the reading library. */
@@ -155,35 +179,58 @@ const downloadWriter: AtomicWriter = {
   async writeAtomic(name, bytes, check) { await check(bytes); download(name, bytes); },
 };
 
-/** Desktop writer: back to the file it came from, or Save as when there is none (or when asked). */
-function desktopWriter(docId: string, ask: boolean): AtomicWriter {
+/** Desktop writer: back to the file it came from, or Save as when there is none (or when asked). `wrote` gets the
+ *  path written. */
+function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): AtomicWriter {
   return {
     async writeAtomic(name, bytes, check) {
       const copy = bytes.slice();
       await check(copy);
-      const path = ask ? undefined : savedAt.get(docId);
+      const path = as ? undefined : savedAt.get(docId);
       if (path) {
-        try { return await saveToPath(path, copy); }
+        try { await saveToPath(path, copy); wrote.path = path; return; }
         catch (e) {
-          if (!changedElsewhere(e)) throw e;
-          // another program saved over it since it was opened here: never overwrite that without asking
-          const v = await askForm(`${baseName(path)} was changed outside PDFBrick`, [
-            { k: 'select', id: 'how', label: 'What to do', value: 'copy', options: [['copy', 'Save my version as a new file (recommended)'], ['over', 'Overwrite: the other changes are lost']] },
-          ], 'Save', 'Another program saved this file after you opened it here. Saving now would replace those changes with yours.');
-          if (!v) throw new SaveCancelled();
-          if (v.how === 'over') return saveToPath(path, copy, true);
+          if (missingFile(e)) {
+            // moved, renamed or deleted since it was opened: nothing is written there, the person picks a place
+            if (!await ask(`${baseName(path)} is no longer at ${path}. It may have been moved, renamed or deleted.\n\nSave it somewhere else?`, 'Save as')) throw new SaveCancelled();
+          } else {
+            if (!changedElsewhere(e)) throw e;
+            // another program saved over it since it was opened here: never overwrite that without asking
+            const v = await askForm(`${baseName(path)} was changed outside PDFBrick`, [
+              { k: 'select', id: 'how', label: 'What to do', value: 'copy', options: [['copy', 'Save my version as a new file (recommended)'], ['over', 'Overwrite: the other changes are lost']] },
+            ], 'Save', 'Another program saved this file after you opened it here. Saving now would replace those changes with yours.');
+            if (!v) throw new SaveCancelled();
+            if (v.how === 'over') { await saveToPath(path, copy, true); wrote.path = path; return; }
+          }
         }
       }
-      const chosen = await saveAsPath(name, copy);
+      const from = path ?? recoveredFrom.get(docId);
+      const chosen = await saveAsPath(name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined);
       if (!chosen) throw new SaveCancelled();
+      wrote.path = chosen;
       // the file is written; the tab may have been closed while the dialog was open
-      // another tab that was saved to the same file no longer saves there without asking (it would overwrite this)
-      const other = openAt(chosen);
-      if (other && other !== docId) savedAt.delete(other);
-      if (controller.list().some(d => d.id === docId)) { savedAt.set(docId, chosen); controller.get(docId).name = baseName(chosen); }
+      const key = await keyOf(chosen), other = openAt(key);
+      if (other && other !== docId) {
+        // another tab was saved to that file: it no longer saves there, and its work is no longer on disk anywhere, so
+        // it counts as unsaved (closing it asks, and it gets a crash copy)
+        savedAt.delete(other); fileKeys.delete(other);
+        controller.get(other).savedRevisionId = null;
+        copySoon(other);
+        refresh('chrome', 'status');
+      }
+      if (controller.list().some(d => d.id === docId)) { savedAt.set(docId, chosen); fileKeys.set(docId, key); recoveredFrom.delete(docId); controller.get(docId).name = baseName(chosen); }
       rememberRecent([{ name: baseName(chosen), bytes: new Uint8Array(), path: chosen }]);
     },
   };
+}
+
+/** A save failure in plain words: no system error codes, a full stop, and "The original file is unchanged." only when
+ *  there was an original file it was being saved over (a failed save never touches it). */
+function saveFailed(e: unknown, original: boolean) {
+  let m = String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim();
+  if (/^The folder could not be written to\b.*(access is denied|permission denied)/i.test(m)) m = "You can't save in this folder (no permission). Use Save as to put it somewhere else";
+  if (!/[.?!]$/.test(m)) m += '.';
+  return `Not saved: ${m}${original && !/original/i.test(m) ? ' The original file is unchanged.' : ''}`;
 }
 
 /** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
@@ -192,17 +239,20 @@ export async function saveActive(as = false) {
   if (!id) return;
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return; }
-  const writer = isTauri() ? desktopWriter(id, as) : downloadWriter;
+  // there is an original file only when saving back to the file it came from
+  const original = !as && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
+  const writer = isTauri() ? desktopWriter(id, as, wrote) : downloadWriter;
   try {
     await controller.save(id, writer);
-    // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy
-    if (!controller.isDirty(id) && !drawings.isDirty(id)) await recovery.remove(rkey(id)); else copySoon(id);
-    const at = savedAt.get(id);
-    toast(at ? `Saved to ${at}.` : 'Saved.');
+    // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy. The
+    // tab may have been closed while it was written (its copy went with it)
+    const open = controller.list().some(d => d.id === id);
+    if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await recovery.remove(rkey(id)); else copySoon(id);
+    toast(wrote.path ? `Saved to ${wrote.path}.` : 'Saved.');
     refresh('chrome', 'status');
   } catch (e) {
     if (e instanceof SaveCancelled) return;
-    toast(`Not saved: ${String((e as Error).message ?? e)} The original file is unchanged.`, 'bad');
+    toast(saveFailed(e, original), 'bad');
   }
 }
 
@@ -310,19 +360,38 @@ export async function runTool(id: string, op?: Operation) {
 /** Schedules a crash copy of a document (set up by wireController). */
 let copySoon: (docId: string) => void = () => {};
 
-/** Keeps the renderer and UI in step with the controller, and stores unsaved work. */
-export function wireController() {
+/** Set when the window closes without saving: no more crash copies are made on the way out. */
+let leaving = false;
+
+/** Close without saving (the whole window): the copies of the files let go go with them, as when a tab is closed. */
+export async function dropCopies(ids: string[]) {
+  leaving = true;
+  for (const id of ids) await recovery.remove(rkey(id));
+}
+
+/** Keeps the renderer and UI in step with the controller, and stores unsaved work. `copies` false: no crash copies
+ *  (a command-line run, where nothing is offered back and the run's storage is a temporary folder). */
+export function wireController(copies = true) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const firstChange = new Map<string, number>();
   const warned = new Set<string>();
   const unsaved = (docId: string) => controller.isDirty(docId) || drawings.isDirty(docId);
   const snapshot = (docId: string) => {
     timers.delete(docId); firstChange.delete(docId);
-    if (!controller.list().some(d => d.id === docId) || !unsaved(docId)) return;
+    if (!copies || leaving || !controller.list().some(d => d.id === docId)) return;
+    // back on the saved version (undone to it): nothing is unsaved, so an older copy would offer work that is not lost
+    if (!unsaved(docId)) { void recovery.remove(rkey(docId)); return; }
     const d = controller.get(docId);
-    // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too
+    if (locked.has(docId)) {
+      if (!warned.has(docId)) { warned.add(docId); toast(`${d.name} is protected by a password, so no crash copy of it is kept. Save it now and then.`); }
+      return;
+    }
+    // drawings not yet put into the PDF are kept beside it, so work done only in Draw is copied too (with the drawing's
+    // captured states, which are put into the PDF with the drawings)
     const drawn = drawings.isDirty(docId) ? JSON.stringify([...drawings.allPages(docId)]) : undefined;
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn }).then(async ok => {
+    const states = drawings.isDirty(docId) && drawings.states(docId).length ? JSON.stringify(drawings.states(docId)) : undefined;
+    const path = savedAt.get(docId) ?? recoveredFrom.get(docId);
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}) }).then(async ok => {
       // saved or closed while the copy was being written: it is not needed
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) await recovery.remove(rkey(docId));
       if (ok || warned.has(docId)) return;
@@ -362,27 +431,43 @@ export function wireController() {
   });
 }
 
-export async function checkRecovery() {
+/** At start: the crash copies left by earlier sessions, offered on the banner. Storage that cannot be read yet (just
+ *  after a crash the old window's processes can hold it for a while) is tried again, and the person is told. */
+export async function checkRecovery(tries = 0): Promise<void> {
+  let all: RecoveryMeta[];
   // only the list of copies is read at start (not every copy's bytes)
-  const all = await recovery.list();
+  try { all = await recovery.list(true); }
+  catch {
+    if (tries < 6) {
+      if (!tries) toast('Copies of unsaved work from last time cannot be read yet. PDFBrick tries again in a moment.');
+      setTimeout(() => void checkRecovery(tries + 1), 5000);
+    } else toast('Copies of unsaved work from last time could not be read. Restart PDFBrick to try again; they are kept for two weeks.', 'bad');
+    return;
+  }
   // copies older than two weeks are dropped. Every other copy is offered, even two with the same name: they can be
-  // different files (two report.pdf from different folders), and each copy belongs to one open document
+  // different files (two report.pdf from different folders), and each copy belongs to one open document. Copies this
+  // session has made since it started (a check tried again later) are its own open documents', never offered
   const old = Date.now() - 14 * 864e5, entries: RecoveryMeta[] = [];
   for (const e of all) {
+    if (e.key.startsWith(`${SESSION}:`)) continue;
     if (e.at < old) await recovery.remove(e.key);
     else entries.push(e);
   }
   entries.sort((a, b) => a.at - b.at);
-  state.recoveryOffer = entries.map(e => ({ key: e.key, name: e.name, at: e.at }));
+  state.recoveryOffer = entries.map(e => ({ key: e.key, name: e.name, at: e.at, size: e.size, ...(e.path ? { path: e.path } : {}) }));
   if (entries.length) refresh('chrome');
 }
 
-export async function restoreRecovered() {
-  const list = await recovery.list();
-  state.recoveryOffer = [];
+/** Restores the offered copies (only those in `keys`, when given; the others stay offered). Only what the banner
+ *  offered is restored: copies of documents open in this session belong to them. */
+export async function restoreRecovered(keys?: string[]) {
+  // the offer is taken before anything waits, so a second click restores nothing twice
+  const offer = state.recoveryOffer, pick = keys ? offer.filter(o => keys.includes(o.key)) : offer;
+  state.recoveryOffer = offer.filter(o => !pick.includes(o));
+  refresh('chrome');
   let kept = 0;
   // one copy read and opened at a time
-  for (const m of list) {
+  for (const m of pick) {
     const e = await recovery.get(m.key);
     if (!e) continue;
     // a copy is forgotten only once it is open again, so one that fails is still offered next time
@@ -393,6 +478,8 @@ export async function restoreRecovered() {
       if (d) {
         d.savedRevisionId = null;
         if (e.drawings) { try { drawings.load(d.id, new Map(JSON.parse(e.drawings))); drawings.markUnsaved(d.id); } catch { /* the PDF itself is still restored */ } }
+        if (e.states) { try { drawings.loadStates(d.id, JSON.parse(e.states)); drawings.markUnsaved(d.id); } catch { /* the drawing itself is still restored */ } }
+        if (e.path) recoveredFrom.set(d.id, e.path);
         // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
         // it moves to the restored document's own key
         if (await recovery.put({ ...e, key: rkey(d.id) })) await recovery.remove(e.key);
@@ -403,10 +490,12 @@ export async function restoreRecovered() {
   refresh('chrome', 'status');
 }
 
-export async function discardRecovered() {
-  await recovery.clear();
-  state.recoveryOffer = [];
+/** Discards the offered copies (only those in `keys`, when given). Copies of documents open in this session stay. */
+export async function discardRecovered(keys?: string[]) {
+  const offer = state.recoveryOffer, pick = keys ? offer.filter(o => keys.includes(o.key)) : offer;
+  state.recoveryOffer = offer.filter(o => !pick.includes(o));
   refresh('chrome');
+  for (const o of pick) await recovery.remove(o.key);
 }
 
 
