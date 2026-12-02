@@ -190,6 +190,6 @@ describe('TopoDraw links', () => {
     expect(lines[0]).toMatchObject({ stroke: '#534AB7', dash: 'dash' });
     expect((lines[0] as { pts: unknown[] }).pts.length).toBe(17);    /* curved over the links under it */
     expect(toPrims({ ...e1.page, legend: { x: 20, y: 700 } }).filter(p => p.id === 'legend' && p.t === 'text').map(p => (p as { s: string }).s))
-      .toEqual(['Physical', 'E1 / T1', 'Pseudowire (Cpipe)', 'Clock / timing']);
+      .toEqual(['Physical', 'E1 / T1', 'Pseudowire (circuit emulation)', 'Clock / timing']);
   });
 });
