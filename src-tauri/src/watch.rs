@@ -99,18 +99,20 @@ pub struct Entry { name: String, size: u64, modified: u64, busy: bool }
 /// file_away stays on it: its "is the name free, then move" must not run twice at once.
 #[tauri::command]
 pub async fn list_watch_folder(app: AppHandle, path: String, sub: Option<String>) -> Result<Vec<Entry>, String> {
-    let root = folder(&app, &path)?;
-    let dir = match sub.as_deref() { Some(s) => subdir(&root, s)?, None => root };
-    let mut out = vec![];
-    for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
-        let Ok(m) = e.metadata() else { continue }; /* DirEntry::metadata does not follow links */
-        let name = e.file_name().to_string_lossy().to_string();
-        if is_link(&m) || !m.is_file() || plain(&name).is_err() || name.ends_with(".pdfbrick-saving") { continue; }
-        let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
-        out.push(Entry { busy: busy(&e.path()), name, size: m.len(), modified });
-    }
-    out.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(out)
+    crate::files::off_thread(move || {
+        let root = folder(&app, &path)?;
+        let dir = match sub.as_deref() { Some(s) => subdir(&root, s)?, None => root };
+        let mut out = vec![];
+        for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+            let Ok(m) = e.metadata() else { continue }; /* DirEntry::metadata does not follow links */
+            let name = e.file_name().to_string_lossy().to_string();
+            if is_link(&m) || !m.is_file() || plain(&name).is_err() || name.ends_with(".pdfbrick-saving") { continue; }
+            let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+            out.push(Entry { busy: busy(&e.path()), name, size: m.len(), modified });
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }).await
 }
 
 /// Forgets a folder picked for watching, so it can no longer be read or written through these commands.
@@ -125,9 +127,11 @@ pub fn forget_watch_folder(app: AppHandle, path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn read_watch_file(app: AppHandle, path: String, name: String, sub: Option<String>) -> Result<Response, String> {
-    let file = file_in(&folder(&app, &path)?, sub.as_deref(), &name)?;
-    if std::fs::metadata(&file).map_err(|e| e.to_string())?.len() > MAX_BYTES { return Err("The file is larger than 512 MB.".into()); }
-    std::fs::read(&file).map(Response::new).map_err(|e| e.to_string())
+    crate::files::off_thread(move || {
+        let file = file_in(&folder(&app, &path)?, sub.as_deref(), &name)?;
+        if std::fs::metadata(&file).map_err(|e| e.to_string())?.len() > MAX_BYTES { return Err("The file is larger than 512 MB.".into()); }
+        std::fs::read(&file).map(Response::new).map_err(|e| e.to_string())
+    }).await
 }
 
 /// Writes a result. A name already there gets " (2)", " (3)"… so nothing is overwritten. Returns the name used.
@@ -139,19 +143,21 @@ pub async fn write_watch_file(app: AppHandle, request: Request<'_>) -> Result<St
     let want = crate::files::safe_name(plain(&h("x-name")?)?);
     let bytes = crate::files::body_bytes(&request)?;
     let (stem, ext) = match plain(&want)?.rsplit_once('.') { Some((s, e)) => (s.to_string(), format!(".{e}")), None => (want.clone(), String::new()) };
-    for n in 1..1000 {
-        let name = if n == 1 { format!("{stem}{ext}") } else { format!("{stem} ({n}){ext}") };
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(&name)) {
-            Ok(mut f) => {
-                use std::io::Write;
-                f.write_all(&bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(dir.join(&name)); format!("Writing failed: {e}") })?;
-                return Ok(name);
+    crate::files::off_thread(move || {
+        for n in 1..1000 {
+            let name = if n == 1 { format!("{stem}{ext}") } else { format!("{stem} ({n}){ext}") };
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(&name)) {
+                Ok(mut f) => {
+                    use std::io::Write;
+                    f.write_all(&bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(dir.join(&name)); format!("Writing failed: {e}") })?;
+                    return Ok(name);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(format!("The folder could not be written to: {e}")),
             }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("The folder could not be written to: {e}")),
         }
-    }
-    Err("Too many files with that name.".into())
+        Err("Too many files with that name.".into())
+    }).await
 }
 
 /// Moves a file between a watched folder and its subfolders: into Processing when it is taken, then into Done or

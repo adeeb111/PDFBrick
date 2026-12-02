@@ -19,7 +19,7 @@ fn stamp(p: &Path) -> Option<Stamp> {
 }
 static SAVABLE: Mutex<Option<HashMap<PathBuf, Option<Stamp>>>> = Mutex::new(None);
 /// Files being saved right now: a second save of the same file waits its turn by being refused.
-static SAVING: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+static SAVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 fn allow_save(p: &Path) {
     if let Ok(c) = std::fs::canonicalize(p) {
         let st = stamp(&c);
@@ -31,15 +31,27 @@ fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
     let st = *SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&c)?;
     Some((c, st))
 }
+/// A file as the save lock knows it: its real full path (the folder resolved on the disk, so a file not written yet
+/// is known too), compared without regard to case on Windows. Two spellings of one file (a mapped drive and its
+/// network path, "..", a short name, other letter case) are one file here.
+fn lock_key(p: &Path) -> String {
+    let real = std::fs::canonicalize(p).ok()
+        .or_else(|| p.parent().and_then(|d| std::fs::canonicalize(if d.as_os_str().is_empty() { Path::new(".") } else { d }).ok()).zip(p.file_name()).map(|(d, n)| d.join(n)))
+        .or_else(|| spelled(p))
+        .unwrap_or_else(|| p.to_path_buf());
+    loose(&real)
+}
+
 /// Held while one file is written; dropping it lets the next save of that file in.
-struct SaveLock(PathBuf);
+struct SaveLock(String);
 impl SaveLock {
     fn take(p: &Path) -> Result<Self, String> {
+        let key = lock_key(p);
         let mut g = SAVING.lock().unwrap_or_else(|e| e.into_inner());
-        if !g.get_or_insert_with(HashSet::new).insert(p.to_path_buf()) {
+        if !g.get_or_insert_with(HashSet::new).insert(key.clone()) {
             return Err("This file is already being saved. Try again in a moment.".into());
         }
-        Ok(SaveLock(p.to_path_buf()))
+        Ok(SaveLock(key))
     }
 }
 impl Drop for SaveLock {
@@ -217,16 +229,20 @@ fn test_file(p: &Path) -> bool {
 /// async: a command without it runs on the window's thread, and reading a large file there froze the window.
 #[tauri::command]
 pub async fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, String> {
+    off_thread(move || read_chosen(&app, &path)).await
+}
+
+fn read_chosen(app: &tauri::AppHandle, path: &str) -> Result<Response, String> {
     const GONE: &str = "The file was not found. It may have been moved or deleted.";
-    if !opens(&ext_of(&path)) {
+    if !opens(&ext_of(path)) {
         return Err("PDFBrick does not open this type of file.".into());
     }
-    let p = Path::new(&path);
+    let p = Path::new(path);
     // "not chosen" is decided first, so a path that was never chosen gets the same answer whether it exists or not
     // (the page cannot use this to learn which files are on the PC). A chosen file that is gone (a Recent entry moved
     // or deleted since) still says so.
     let found = std::fs::canonicalize(p).is_ok();
-    let chosen = if found { chosen(&app, p) } else { with_granted(&app, |g| g.had(p)) };
+    let chosen = if found { chosen(app, p) } else { with_granted(app, |g| g.had(p)) };
     if !chosen {
         return Err("PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.".into());
     }
@@ -240,10 +256,16 @@ pub async fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, 
     if meta.len() > MAX_BYTES {
         return Err("The file is larger than 512 MB.".into());
     }
-    if ext_of(&path) == "pdf" {
-        allow_save(Path::new(&path));
+    if ext_of(path) == "pdf" {
+        allow_save(p);
     }
-    std::fs::read(&path).map(Response::new).map_err(|e| format!("The file could not be read: {e}"))
+    std::fs::read(p).map(Response::new).map_err(|e| format!("The file could not be read: {e}"))
+}
+
+/// Runs blocking file work (reads and writes of up to 512 MB, a network drive that is slow to answer) on a thread
+/// kept for that, not on the async runtime's few threads, which other commands share.
+pub(crate) async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| format!("The file work stopped unexpectedly: {e}"))?
 }
 
 /// A file the page may read: chosen (see `Granted`), inside a folder added to folder search, or a test file.
@@ -639,15 +661,17 @@ pub async fn save_to(request: Request<'_>) -> Result<(), String> {
         return Err("Only PDF files are saved in place.".into());
     }
     let bytes = pdf_body(&request)?;
-    let _lock = SaveLock::take(&target)?;
-    // changed by another program since PDFBrick read it: the page asks before overwriting ("CHANGED:" marks this)
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
-    if !force && was.is_some() && stamp(&target) != was {
-        return Err("CHANGED: The file was changed by another program after PDFBrick opened it.".into());
-    }
-    write_atomic(&target, &bytes)?;
-    allow_save(&target);
-    Ok(())
+    off_thread(move || {
+        let _lock = SaveLock::take(&target)?;
+        // changed by another program since PDFBrick read it: the page asks before overwriting ("CHANGED:" marks this)
+        if !force && was.is_some() && stamp(&target) != was {
+            return Err("CHANGED: The file was changed by another program after PDFBrick opened it.".into());
+        }
+        write_atomic(&target, &bytes)?;
+        allow_save(&target);
+        Ok(())
+    }).await
 }
 
 /// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
@@ -676,11 +700,12 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
             return Err(format!("{shown} already exists, so nothing was saved. Use Save as again and choose another name."));
         }
     }
-    {
+    let path = off_thread(move || {
         let _lock = SaveLock::take(&path)?;
         write_atomic(&path, &bytes)?;
-    }
-    if !brick { allow_save(&path); }
+        if !brick { allow_save(&path); }
+        Ok(path)
+    }).await?;
     grant(&app, [path.clone()]);
     Ok(Some(path.to_string_lossy().to_string()))
 }
@@ -709,11 +734,11 @@ mod save_tests {
         assert!(complete_pdf(b"%PDF-1.7 body %%EOF"));
         assert!(complete_pdf(b"%PDF-1.7 body %%EOF\r\n"));
         let mut padded = b"%PDF-1.7 body %%EOF\n".to_vec();
-        padded.extend(std::iter::repeat(0u8).take(4096));
+        padded.extend(std::iter::repeat_n(0u8, 4096));
         assert!(complete_pdf(&padded));
         assert!(!complete_pdf(b"%PDF-1.7 cut off in the mid"));
         let mut junk = b"%PDF-1.7 body %%EOF".to_vec();
-        junk.extend(std::iter::repeat(b'x').take(2048));
+        junk.extend(std::iter::repeat_n(b'x', 2048));
         assert!(!complete_pdf(&junk));
         assert!(!complete_pdf(b""));
     }
@@ -768,6 +793,17 @@ mod save_tests {
         assert!(SaveLock::take(&a).is_err());
         drop(l);
         assert!(SaveLock::take(&a).is_ok());
+        // another spelling of the same file (through "..", other letter case on Windows) waits too, and so does one
+        // that is not written yet
+        let l = SaveLock::take(&a).unwrap();
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        assert!(SaveLock::take(&dir.join("sub").join("..").join("a.pdf")).is_err());
+        #[cfg(windows)]
+        assert!(SaveLock::take(&dir.join("A.PDF")).is_err());
+        drop(l);
+        let fresh = SaveLock::take(&dir.join("new.pdf")).unwrap();
+        assert!(SaveLock::take(&dir.join(".").join("new.pdf")).is_err());
+        drop(fresh);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

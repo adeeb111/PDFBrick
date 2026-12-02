@@ -91,9 +91,47 @@ fn soffice() -> Option<PathBuf> {
     c.into_iter().find(|p| p.exists())
 }
 
+/// The settings a conversion's own LibreOffice profile starts with. Best effort: a setting a LibreOffice version does
+/// not know is ignored, and whether it took cannot be checked from here. Macros never run; links to other files are
+/// never updated while loading (Writer's Link 2 and Calc's Link 1 both mean "never"), nor are fields; embedded active
+/// content (OLE, DDE) is off where the version has that switch; links from an untrusted document are not followed.
+const PROFILE_SETTINGS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableActiveContent" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item>
+<item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Field" oor:op="fuse"><value>false</value></prop></item>
+<item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>1</value></prop></item>
+</oor:items>
+"#;
+
+/// The throwaway LibreOffice profile's folder inside a conversion's folder.
+const PROFILE: &str = "profile";
+
+/// A folder as the file:/// address LibreOffice takes for -env:UserInstallation.
+fn file_url(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    let s = s.strip_prefix("//?/").unwrap_or(&s);
+    let mut out = String::from(if s.starts_with('/') { "file://" } else { "file:///" });
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"/:-._~".contains(&b) { out.push(b as char); } else { out.push_str(&format!("%{b:02X}")); }
+    }
+    out
+}
+
+/// LibreOffice converts with a throwaway profile in the conversion's folder (removed with it), set up by
+/// PROFILE_SETTINGS, so a document cannot fetch linked or remote content or run macros while it is converted, and
+/// neither the person's own LibreOffice settings nor a LibreOffice they have open is used.
 fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
     let exe = soffice().ok_or("neither Microsoft Office nor LibreOffice was found on this PC")?;
+    let profile = dir.join(PROFILE);
+    let user = profile.join("user");
+    std::fs::create_dir_all(&user).map_err(|e| e.to_string())?;
+    std::fs::write(user.join("registrymodifications.xcu"), PROFILE_SETTINGS).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(exe);
+    cmd.arg(format!("-env:UserInstallation={}", file_url(&profile)));
     cmd.arg("--headless").arg("--norestore").arg("--convert-to").arg("pdf").arg("--outdir").arg(dir).arg(input);
     run_with_timeout(cmd, LIMIT)
 }
@@ -110,7 +148,14 @@ impl Drop for TempDir {
     }
 }
 
-/// A folder this code made for a conversion: pdfbrick-<process>-<time>, holding only input.* files.
+/// A name a conversion leaves in its folder: the copy and the PDF (input.*), the lock files the converters keep beside
+/// an open file (~$input.docx, .~lock.input.docx#), and LibreOffice's throwaway profile.
+fn ours_inside(name: &str, is_dir: bool) -> bool {
+    if is_dir { return name == PROFILE; }
+    name.starts_with("input.") || name.starts_with("~$input.") || (name.starts_with(".~lock.input.") && name.ends_with('#'))
+}
+
+/// A folder this code made for a conversion: pdfbrick-<process>-<time>, holding only what a conversion leaves.
 fn is_ours(dir: &Path) -> bool {
     let Some(name) = dir.file_name().and_then(|n| n.to_str()) else { return false };
     let mut parts = name.splitn(3, '-');
@@ -118,7 +163,7 @@ fn is_ours(dir: &Path) -> bool {
     let (Some(a), Some(b)) = (parts.next(), parts.next()) else { return false };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
     if !digits(a) || !digits(b) { return false; }
-    std::fs::read_dir(dir).map(|it| it.flatten().all(|e| e.file_name().to_string_lossy().starts_with("input."))).unwrap_or(false)
+    std::fs::read_dir(dir).map(|it| it.flatten().all(|e| ours_inside(&e.file_name().to_string_lossy(), e.file_type().is_ok_and(|t| t.is_dir())))).unwrap_or(false)
 }
 
 /// Copies left by an earlier run that was stopped (the app closed, or the PC turned off, mid-conversion) are removed
@@ -176,6 +221,17 @@ mod tests {
         assert!(is_ours(&ours));
         assert!(!is_ours(&other), "a folder holding anything else is not ours");
         assert!(!is_ours(&named));
+        // a folder left by a stopped conversion still holds the converters' lock files and LibreOffice's profile
+        let (locked, profiled) = (tmp.join("pdfbrick-1-4"), tmp.join("pdfbrick-1-5"));
+        for d in [&locked, &profiled] { std::fs::create_dir_all(d).unwrap(); }
+        for f in ["input.docx", "~$input.docx", ".~lock.input.docx#"] { std::fs::write(locked.join(f), b"x").unwrap(); }
+        std::fs::create_dir_all(profiled.join("profile").join("user")).unwrap();
+        std::fs::write(profiled.join("input.xlsx"), b"x").unwrap();
+        assert!(is_ours(&locked));
+        assert!(is_ours(&profiled));
+        std::fs::write(locked.join("~$other.docx"), b"x").unwrap();
+        assert!(!is_ours(&locked), "a lock file of another document is not ours");
+        assert!(!ours_inside("profile", false) && !ours_inside("input.docx", true));
         // a fresh one stays: another PDFBrick may be converting
         sweep(&tmp);
         assert!(ours.exists());
@@ -186,5 +242,14 @@ mod tests {
         }
         assert!(!tmp.join("pdfbrick-9-9").exists(), "the conversion folder goes when the conversion ends");
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn libreoffice_profile_address_and_settings() {
+        assert_eq!(file_url(Path::new(r"C:\Users\A B\Temp\pdfbrick-1-2\profile")), "file:///C:/Users/A%20B/Temp/pdfbrick-1-2/profile");
+        assert_eq!(file_url(Path::new(r"\\?\C:\T\p#1")), "file:///C:/T/p%231");
+        assert_eq!(file_url(Path::new("/tmp/x")), "file:///tmp/x");
+        assert!(PROFILE_SETTINGS.contains(r#"Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2<"#));
+        assert!(PROFILE_SETTINGS.contains(r#"Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>1<"#));
     }
 }

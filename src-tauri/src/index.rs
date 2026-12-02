@@ -114,24 +114,28 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
 /// Every supported file in one added folder (links are not followed).
 #[tauri::command]
 pub async fn list_search_files(app: AppHandle, folder: String) -> Result<Vec<Found>, String> {
-    let root = allowed(&app, Path::new(&folder)).ok_or("That folder is not in your search folders.")?;
-    let mut out = Vec::new();
-    walk(&root, 0, &mut out);
-    Ok(out)
+    crate::files::off_thread(move || {
+        let root = allowed(&app, Path::new(&folder)).ok_or("That folder is not in your search folders.")?;
+        let mut out = Vec::new();
+        walk(&root, 0, &mut out);
+        Ok(out)
+    }).await
 }
 
 /// Reads one file inside an added folder, for the index.
 #[tauri::command]
 pub async fn read_search_file(app: AppHandle, path: String) -> Result<Response, String> {
-    let real = allowed(&app, Path::new(&path)).ok_or("That file is not in your search folders.")?;
-    if !ext_ok(&real) {
-        return Err("Search does not read this type of file.".into());
-    }
-    let meta = std::fs::metadata(&real).map_err(|e| e.to_string())?;
-    if meta.len() > MAX_BYTES {
-        return Err("The file is larger than 100 MB.".into());
-    }
-    std::fs::read(&real).map(Response::new).map_err(|e| e.to_string())
+    crate::files::off_thread(move || {
+        let real = allowed(&app, Path::new(&path)).ok_or("That file is not in your search folders.")?;
+        if !ext_ok(&real) {
+            return Err("Search does not read this type of file.".into());
+        }
+        let meta = std::fs::metadata(&real).map_err(|e| e.to_string())?;
+        if meta.len() > MAX_BYTES {
+            return Err("The file is larger than 100 MB.".into());
+        }
+        std::fs::read(&real).map(Response::new).map_err(|e| e.to_string())
+    }).await
 }
 
 #[cfg(test)]

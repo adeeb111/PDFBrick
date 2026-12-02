@@ -149,3 +149,19 @@ it('Visio: geometry that is not a rectangle comes in as its outline (PT-132)', (
   expect(pg.page.ink.map(k => [k.pts.length, k.fill])).toEqual([[4, undefined], [4, '#FF0000']]);
   expect(pg.page.ink[0].pts.map(q => [Math.round(q[0]), Math.round(q[1])])).toEqual([[162, 396], [126, 396], [126, 252], [162, 252]]);
 });
+
+describe('Visio: what is changed or left out is said', () => {
+  it('a tiny shape with no fill and no words is left out, and that is said', () => {
+    const pg = one(shape(1, 2, 2, 0.1, 0.1) + withText(shape(2, 5, 5, 2, 1, fill('#00FF00')), 'Kept'));
+    expect(pg.page.boxes.map(b => b.text)).toEqual(['Kept']);
+    expect(visioNotes.join(' ')).toMatch(/1 tiny shape with no fill and no words, left out/);
+  });
+  it('text over 48 pt is shown at 48 pt, and that is said', () => {
+    const size = (pt: number) => `<Section N="Character"><Row IX="0">${C('Size', pt / 72)}</Row></Section>`;
+    const pg = one(withText(shape(1, 3, 3, 3, 1, fill('#00FF00') + size(96)), 'Huge') + withText(shape(2, 7, 3, 3, 1, fill('#00FF00') + size(24)), 'Fine'));
+    expect(pg.page.boxes.map(b => b.fs)).toEqual([48, 24]);
+    expect(visioNotes.join(' ')).toMatch(/1 text larger than 48 pt, shown at 48 pt/);
+    one(withText(shape(1, 3, 3, 3, 1, fill('#00FF00') + size(24)), 'Fine'));
+    expect(visioNotes.join(' ')).not.toMatch(/48 pt|tiny/);
+  });
+});
