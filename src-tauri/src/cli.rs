@@ -68,7 +68,8 @@ fn seconds(s: &str) -> Option<u64> {
     let (n, unit) = s.trim().split_at(s.trim().find(|c: char| !c.is_ascii_digit()).unwrap_or(s.trim().len()));
     let n: u64 = n.parse().ok()?;
     let k = match unit { "" | "s" => 1, "m" => 60, "h" => 3600, _ => return None };
-    Some(n * k).filter(|&v| v > 0 && v <= 24 * 3600)
+    // checked: a huge number ("99999999999999999h") must be refused, not overflow
+    n.checked_mul(k).filter(|&v| v > 0 && v <= 24 * 3600)
 }
 const TIMEOUT_HELP: &str = "--timeout takes a length of time up to 24h, like 90s or 10m";
 /// The checks of pdfbrick check that take a value; the others never do.
@@ -350,7 +351,9 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    let temp = dir.join(format!(".{stem}.pdfbrick-{}.part", std::process::id()));
+    // at most 40 characters of the name, so a name near the 255-character limit still has room for the ending
+    let short: String = stem.chars().take(40).collect();
+    let temp = dir.join(format!(".{short}.pdfbrick-{}.part", std::process::id()));
     let new_temp = || std::fs::OpenOptions::new().write(true).create_new(true).open(&temp);
     // the temporary name holds this run's process number, so one that is there was left by an earlier run that was
     // stopped (a crash, the time limit) and happened to have the same number: it is removed, not a reason to fail
@@ -486,6 +489,9 @@ mod writing {
         std::fs::write(dir.join(format!(".b.pdfbrick-{}.part", std::process::id())), b"stale").unwrap();
         assert_eq!(write_new(&dir.join("b.pdf"), b"four").unwrap(), dir.join("b.pdf"));
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
+        // a name near the 255-character limit: the temporary name must still fit
+        let long = dir.join(format!("{}.pdf", "L".repeat(240)));
+        assert_eq!(write_new(&long, b"five").unwrap(), long);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -498,5 +504,6 @@ mod writing {
         assert_eq!(seconds("0"), None);
         assert_eq!(seconds("ten"), None);
         assert_eq!(seconds("5d"), None);
+        assert_eq!(seconds("18446744073709551615h"), None);
     }
 }

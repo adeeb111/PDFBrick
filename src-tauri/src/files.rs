@@ -182,8 +182,9 @@ fn test_file(p: &Path) -> bool {
 
 /// Reads one file the person chose (right-click, Recent or the open dialog). Only the types
 /// PDFBrick opens, only regular files, and at most 512 MB.
+/// async: a command without it runs on the window's thread, and reading a large file there froze the window.
 #[tauri::command]
-pub fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, String> {
+pub async fn read_file(app: tauri::AppHandle, path: String) -> Result<Response, String> {
     if !opens(&ext_of(&path)) {
         return Err("PDFBrick does not open this type of file.".into());
     }
@@ -493,9 +494,9 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     result
 }
 
-/// Save: back to a PDF the person opened in this session, safely.
+/// Save: back to a PDF the person opened in this session, safely. async: off the window's thread (see read_file).
 #[tauri::command]
-pub fn save_to(request: Request<'_>) -> Result<(), String> {
+pub async fn save_to(request: Request<'_>) -> Result<(), String> {
     let path = header_path(&request)?;
     // moved, renamed or deleted since it was opened: the page offers Save as ("MISSING:" marks this)
     if !path.exists() {
@@ -532,8 +533,16 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
     let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let mut path = chosen.into_path().map_err(|e| e.to_string())?;
+    // added, not swapped: set_extension made "Report v1.2" into "Report v1.pdf"
     if ext_of(&path.to_string_lossy()) != ext {
-        path.set_extension(ext);
+        let mut s = path.into_os_string();
+        s.push(format!(".{ext}"));
+        path = PathBuf::from(s);
+        // the dialog asked about the name as typed, not this one: never replace a file nobody was asked about
+        if path.exists() {
+            let shown = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            return Err(format!("{shown} already exists, so nothing was saved. Use Save as again and choose another name."));
+        }
     }
     {
         let _lock = SaveLock::take(&path)?;

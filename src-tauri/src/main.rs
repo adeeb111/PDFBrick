@@ -24,9 +24,13 @@ fn main() {
         builder = builder
         // A second launch (right-click on more files, "Open with") hands its files to the
         // window that is already open, then exits. A command-line run stays on its own.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             use tauri::{Emitter, Manager};
-            let files = files::file_args(argv.into_iter().skip(1));
+            // a second launch from a console names files from its own folder, not this one's: made full paths here
+            let files: Vec<String> = files::file_args(argv.into_iter().skip(1))
+                .into_iter()
+                .map(|a| if a.starts_with("--") || std::path::Path::new(&a).is_absolute() { a } else { std::path::Path::new(&cwd).join(&a).to_string_lossy().into_owned() })
+                .collect();
             files::grant_args(app, &files);
             if !files.is_empty() {
                 let _ = app.emit("open-args", files);
