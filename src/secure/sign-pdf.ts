@@ -55,8 +55,10 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
     }
     apRef = ctx.register(ctx.stream(ops, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, W, H], Resources: { Font: fonts } }));
   }
-  // the widget, on the page and in the form
-  const count = (doc.getForm().getFields().filter(f => f.constructor.name === 'PDFSignature').length) + 1;
+  // the widget, on the page and in the form. The form is only read when the file has one: getForm() would make a new
+  // one and point the catalog at it, and the catalog would then not be written below, leaving the form unreachable
+  const hasForm = doc.catalog.get(PDFName.of('AcroForm')) !== undefined;
+  const count = (hasForm ? doc.getForm().getFields().filter(f => f.constructor.name === 'PDFSignature').length : 0) + 1;
   ctx.assign(widgetRef, ctx.obj({
     Type: 'Annot', Subtype: 'Widget', FT: 'Sig', Rect: rect, V: sigRef, T: PDFHexString.fromText(`Signature ${count}`), F: 132, P: page.ref,
     ...(apRef ? { AP: { N: apRef } } : {}),
@@ -185,10 +187,10 @@ export interface SigReport extends CmsCheck {
 
 /** The signatures the document itself declares: each signature field's value, and the certifying (DocMDP) one. */
 type Shown = { name: string; reason: string; location: string; when: string };
-async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | null>; unread: number; shown: Map<string, Shown> } | null> {
+async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | null>; unread: number; shown: Map<string, Shown>; contents: Map<string, Uint8Array> } | null> {
   try {
     const doc = await PDFDocument.load(b, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false });
-    const ctx = doc.context, ranges = new Map<string, number | null>();
+    const ctx = doc.context, ranges = new Map<string, number | null>(), contents = new Map<string, Uint8Array>();
     // the name, reason, place and date of every signature dictionary, read by the PDF parser (nested dictionaries and
     // all), keyed by its byte range: what is shown is the signature's own entry, never a neighbour's
     const shown = new Map<string, Shown>();
@@ -220,8 +222,10 @@ async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | n
         p = pn instanceof PDFNumber ? pn.asNumber() : 2;
       }
       ranges.set(key, p);
+      const c = v.lookup(PDFName.of('Contents'));
+      if (c instanceof PDFHexString || c instanceof PDFString) contents.set(key, c.asBytes());
     }
-    return { ranges, unread, shown };
+    return { ranges, unread, shown, contents };
   } catch { return null; }
 }
 
@@ -246,7 +250,21 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
     try { out.push({ ...base, ...(await checkCms(cms, [b.subarray(0, r[1]), b.subarray(r[2], r[2] + r[3])])) }); }
     catch (e) { out.push({ ...base, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: `It could not be read (${(e as Error).message})` }); }
   }
-  // fields that say they are signed, but whose signature was not found in the file's bytes as written
+  // signatures the form declares but whose bytes are not where their byte range says: the file was written again
+  // after signing (a tool that rewrites the whole file moves the signature into a packed object). The signature is
+  // still checked against the bytes its range now names, so it shows as no longer matching, not as unreadable.
+  for (const key of known ? [...known.ranges.keys()].filter(k => !found.has(k)) : []) {
+    const cms = known!.contents.get(key), r = key.split(' ').map(Number);
+    if (!cms || r.length !== 4 || r.some(n => !Number.isFinite(n) || n < 0)) continue;
+    const s = known!.shown.get(key);
+    const base = { name: s?.name ?? '', reason: s?.reason ?? '', location: s?.location ?? '', when: s?.when ?? '', range: r, coversAll: false, changedAfter: true, attached: true, mdp: known!.ranges.get(key) ?? null };
+    const parts = [b.subarray(Math.min(r[0], b.length), Math.min(r[1], b.length)), b.subarray(Math.min(r[2], b.length), Math.min(r[2] + r[3], b.length))];
+    try {
+      const res = await checkCms(cms, parts);
+      out.push({ ...base, ...res, problem: res.problem ?? 'The file was saved again after signing, in a way that rewrote it: the signature no longer matches the document' });
+      found.add(key);
+    } catch { /* unreadable: counted below */ }
+  }
   const missing = known ? [...known.ranges.keys()].filter(k => !found.has(k)).length + known.unread : 0;
   for (let i = 0; i < missing; i++) out.push({ name: '', reason: '', location: '', when: '', range: [], coversAll: false, changedAfter: false, attached: true, mdp: null, hash: '', signer: null, chain: [], digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false, problem: 'A signature field holds a signature PDFBrick could not read (malformed or stored in an unusual way)' });
   return out;
