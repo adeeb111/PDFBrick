@@ -3,9 +3,11 @@
 // in the order they were taken. There is no background map: that would need the internet.
 import { uid, type DPage } from '../draw/model';
 import type { Clip } from '../draw/features';
-import { measure } from './parse';
+import { measure, extentNote } from './parse';
 
-export interface PhotoSpot { name: string; lat: number; lon: number; taken?: string; alt?: string; thumb?: string; tw?: number; th?: number }
+/** taken: the time to show (the camera's own clock, or the GPS time); utc: the same moment in milliseconds (UTC), for
+ *  putting photos in order. */
+export interface PhotoSpot { name: string; lat: number; lon: number; taken?: string; utc?: number; alt?: string; thumb?: string; tw?: number; th?: number }
 
 /** "43.123456, -75.654321" (exif.ts Place) as numbers, or null. */
 export function placeOf(s: string | undefined): [number, number] | null {
@@ -23,7 +25,10 @@ export function photoMapClip(title: string, spots: PhotoSpot[], missing: string[
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };
   // the photos with a time in the order taken, then those without one in the order they were picked (a time missing
   // from one photo never puts the others out of order); only the timed ones are joined by the line
-  const timed = spots.filter(q => q.taken).sort((a, b) => a.taken!.localeCompare(b.taken!)), untimed = spots.filter(q => !q.taken);
+  // the order is by one clock (UTC, when the photo says its time zone or has a GPS time): photos from two time zones,
+  // compared by their local times as text, were joined in the wrong order
+  const clock = (q: PhotoSpot) => q.utc ?? Date.parse(`${q.taken!.replace(' ', 'T')}Z`);
+  const timed = spots.filter(q => q.taken).sort((a, b) => clock(a) - clock(b) || a.taken!.localeCompare(b.taken!)), untimed = spots.filter(q => !q.taken);
   // across the date line (179.9° E and 179.9° W are 0.2° apart): longitudes counted 0–360 when that spans less
   const span = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
   const east = span(spots.map(q => ((q.lon % 360) + 360) % 360)) < span(spots.map(q => q.lon));
@@ -63,10 +68,10 @@ export function photoMapClip(title: string, spots: PhotoSpot[], missing: string[
     p.texts.push({ id: uid('DT:'), text: `${timed.length > 1 && i < timed.length ? `${i + 1} · ` : ''}${when || q.name.slice(0, 18)}`, x: spot.x, y: spot.y - 4, size: 7, color: '#5B6270' });
   });
   const km = timed.length > 1 ? measure(s.slice(0, timed.length).map(q => [q.lon, q.lat] as [number, number])).km : 0;
-  const across = measure([[lo1, (la1 + la2) / 2], [lo2, (la1 + la2) / 2]]).km;
+  const size = extentNote(lo1, lo2, la1, la2);
   const days = [...new Set(s.map(q => q.taken?.slice(0, 10)).filter(Boolean))].sort();
   p.texts.push({ id: uid('DT:'), text: title, x: -W / 2, y: -H / 2 - 86, size: 13, color: '#16181D', b: true });
-  p.texts.push({ id: uid('DT:'), text: [`${s.length} photo${s.length === 1 ? '' : 's'}`, days.length ? (days.length === 1 ? days[0] : `${days[0]} to ${days[days.length - 1]}`) : '', km ? `${km < 10 ? km.toFixed(2) : km.toFixed(1)} km from first to last` : '', `north is up${across > 0.05 ? `, about ${across < 10 ? across.toFixed(1) : Math.round(across)} km across` : ''}`].filter(Boolean).join(' · '), x: -W / 2, y: -H / 2 - 70, size: 8, color: '#5B6270' });
+  p.texts.push({ id: uid('DT:'), text: [`${s.length} photo${s.length === 1 ? '' : 's'}`, days.length ? (days.length === 1 ? days[0] : `${days[0]} to ${days[days.length - 1]}`) : '', km ? `${km < 10 ? km.toFixed(2) : km.toFixed(1)} km from first to last` : '', `north is up${size ? `, ${size}` : ''}`].filter(Boolean).join(' · '), x: -W / 2, y: -H / 2 - 70, size: 8, color: '#5B6270' });
   if (missing.length) p.texts.push({ id: uid('DT:'), text: `No place saved in: ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ` and ${missing.length - 6} more` : ''}`, x: -W / 2, y: H / 2 + 40, size: 8, color: '#5B6270' });
   return { clip: { kind: 'pdfbrick-drawing', page: p }, note: `${s.length} photo${s.length === 1 ? '' : 's'} placed${missing.length ? `; ${missing.length} had no place saved in them` : ''}.` };
 }

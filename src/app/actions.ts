@@ -239,6 +239,15 @@ function saveFailed(e: unknown, original: boolean) {
 }
 
 /** Ctrl+S. In the desktop app it saves over the opened PDF safely; "as" always asks where. */
+/** The website's tool pages: a result handed over by its Download button (or one that is the file as it came) counts as
+ *  saved, so leaving the page does not ask about unsaved changes and no crash copy of it is kept. `hand` gets the bytes
+ *  to download; without it nothing is downloaded. */
+export async function savedOnToolPage(id: string, hand?: (bytes: Uint8Array) => void) {
+  if (!controller.list().some(d => d.id === id)) return;
+  await controller.save(id, { async writeAtomic(_name, bytes, check) { await check(bytes); hand?.(bytes); } });
+  if (!controller.isDirty(id) && !drawings.isDirty(id)) await recovery.remove(rkey(id));
+}
+
 export async function saveActive(as = false) {
   const id = state.activeDoc;
   if (!id) return;
@@ -509,17 +518,18 @@ const markUnsaved = () => { const d = controller.list().at(-1); if (d) controlle
 /** Pictures as one PDF, one picture per page at its own size. */
 async function picturesToPdf(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib');
-  const { toEmbeddable, shownSize, drawPicture, MAX_PAGE } = await import('../tools/convert/images-to-pdf');
+  const { embedPicture, drawPicture } = await import('../tools/convert/images-to-pdf');
   const doc = await PDFDocument.create();
   for (const f of files) {
     // the picture readers throw their own words ("Unknown JPEG channel."), and some throw plain text, not an Error
     if (!f.bytes.length) throw new Error('the file is empty');
-    let img: Awaited<ReturnType<typeof doc.embedJpg>>, orient = 1;
-    try { const e = await toEmbeddable(f.name, f.bytes); orient = e.orient ?? 1; img = e.kind === 'png' ? await doc.embedPng(e.bytes) : await doc.embedJpg(e.bytes); }
+    // shown the way up the camera says (a phone photo held upright is stored on its side)
+    let pic: Awaited<ReturnType<typeof embedPicture>>;
+    try { pic = await embedPicture(doc, f.name, f.bytes); }
     catch { throw new Error('the picture is damaged or cut short'); }
-    // upright as its EXIF orientation says, at 96 dpi, and no side longer than PDF readers accept
-    const [iw, ih] = shownSize(img, orient), k = Math.min(0.75, MAX_PAGE / Math.max(iw, ih)), w = iw * k, h = ih * k;
-    drawPicture(doc.addPage([w, h]), img, 0, 0, w, h, orient);
+    // at 96 dpi, with no side longer than the 200 inches PDF readers accept
+    const k = Math.min(0.75, 14_400 / Math.max(pic.w, pic.h)), w = pic.w * k, h = pic.h * k;
+    drawPicture(doc.addPage([w, h]), pic, 0, 0, w, h);
   }
   return doc.save();
 }

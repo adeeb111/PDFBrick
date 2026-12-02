@@ -229,19 +229,13 @@ describe('pictures (PT-092, PT-093)', () => {
     const sof = [0xff, 0xc0, 0, 17, 8, 0, 20, 0, 40, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0];
     return Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, (app1.length + 2) >> 8, (app1.length + 2) & 255, ...app1, ...sof, 0xff, 0xd9]);
   };
-  it('the EXIF orientation is read, and a turned photo is drawn upright on a page of its shown shape', async () => {
-    const { exifOrientation, shownSize, drawPicture } = await import('../src/tools/convert/images-to-pdf');
+  it('a very wide picture makes a page no side of which passes 14,400 pt', async () => {
+    const { addPicturePage } = await import('../src/tools/convert/images-to-pdf');
     const { PDFDocument } = await import('pdf-lib');
-    expect([1, 3, 6, 8].map(o => exifOrientation(jpeg(o)))).toEqual([1, 3, 6, 8]);
-    const d = await PDFDocument.create(), img = await d.embedJpg(jpeg(6));
-    const [w, h] = shownSize(img, 6);
-    expect([w, h]).toEqual([20, 40]);
-    const page = d.addPage([w * 0.75, h * 0.75]);
-    drawPicture(page, img, 0, 0, w * 0.75, h * 0.75, 6);
-    // the stored picture's left column goes to the top of the page: the unit square turned a quarter clockwise
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const ops = ((page as any).contentStream.operators as { toString(): string }[]).map(o => o.toString().trim());
-    expect(ops).toContain('0 -30 15 0 0 30 cm');
+    const d = await PDFDocument.create(), img = await d.embedJpg(jpeg(1));
+    addPicturePage(d, { img, w: 20000, h: 10, turn: 1 }, 0);
+    const { width, height } = d.getPage(0).getSize();
+    expect(width).toBeCloseTo(14400); expect(height).toBeCloseTo(7.2);
   });
 });
 

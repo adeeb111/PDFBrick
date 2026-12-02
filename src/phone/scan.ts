@@ -50,21 +50,32 @@ export function applyLook(img: ImageData, look: Shot['look']) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const x1 = Math.max(0, x - r), y1 = Math.max(0, y - r), x2 = Math.min(W, x + r + 1), y2 = Math.min(H, y + r + 1);
     const mean = (sum[y2 * (W + 1) + x2] - sum[y1 * (W + 1) + x2] - sum[y2 * (W + 1) + x1] + sum[y1 * (W + 1) + x1]) / ((x2 - x1) * (y2 - y1));
-    const v = g[y * W + x] < mean - 12 ? 0 : 255;
+    // dark enough is black whatever is around it: inside a large black area the local mean is dark too, and the
+    // local test alone would leave only its rim (blacked-out lines and filled headers came out hollow)
+    const v = g[y * W + x] < mean - 12 || g[y * W + x] < 80 ? 0 : 255;
     d[(y * W + x) * 4] = d[(y * W + x) * 4 + 1] = d[(y * W + x) * 4 + 2] = v;
   }
 }
 
 /** Phones open the camera; computers show the file picker (safe when the tap was used up loading Scan Studio). */
+/** "2026-12-02 01.33": a made PDF's name, in the device's own date and time (not UTC, hours off and in the evening a day
+ *  ahead). */
+export function scanStamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
+}
+
 function pickPhotos(): Promise<File[]> {
   return chooseFiles('image/*', true, 'environment');
 }
 
-const margins = (img: ImageBitmap, m = 0.04): Pt[] => [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
+/** A quad m (a fraction of the size) in from each edge of the picture; 0 is the whole picture. */
+const margins = (img: ImageBitmap, m = 0): Pt[] => [{ x: img.width * m, y: img.height * m }, { x: img.width * (1 - m), y: img.height * m }, { x: img.width * (1 - m), y: img.height * (1 - m) }, { x: img.width * m, y: img.height * (1 - m) }];
 
 async function load(f: Blob): Promise<Shot> {
   const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
-  // the page's own edges when it stands out from what is around it; otherwise a little in from the picture's edge
+  // the page's own edges when it stands out from what is around it; otherwise the whole picture (a page that fills
+  // the picture, as every scanner page does, must not lose anything near its edges)
   const { findPage } = await import('../scan/detect');
   return { img, look: 'bw', turn: 0, quad: findPage(img) ?? margins(img) };
 }
@@ -198,20 +209,26 @@ export async function openScanner(given?: Blob[]) {
         const { PDFDocument } = await import('pdf-lib');
         const D = await import('../scan/detect'), { qrModules } = await import('../print/doctor');
         // each page drawn once; its look checked for repeats and separator sheets
-        const pages: { blob: Blob; qr: boolean; sep: boolean }[] = [], prints: import('../scan/detect').Print[] = [];
-        let dropped = 0;
-        for (const s of shots) {
+        const pages: { blob: Blob; qr: boolean; sep: boolean }[] = [], prints: { f: import('../scan/detect').Print; n: number }[] = [];
+        // what was left out, named by page number, so a page wrongly left out can be found and put back
+        const twice: string[] = [], seps: number[] = [];
+        for (const [n, s] of shots.entries()) {
           const blob = await render(s);
           if (o.dupes || o.qr) {
             const bm = await createImageBitmap(blob), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d', { willReadFrequently: true })!;
             g.drawImage(bm, 0, 0); bm.close();
             const px = g.getImageData(0, 0, c.width, c.height);
-            if (o.dupes) { const f = D.fingerprint(px); if (prints.some(p => D.same(p, f))) { dropped++; continue; } prints.push(f); }
+            if (o.dupes) {
+              const f = D.fingerprint(px), was = prints.find(p => D.same(p.f, f));
+              if (was) { twice.push(`page ${n + 1} (the same as page ${was.n + 1})`); continue; }
+              prints.push({ f, n });
+            }
             if (o.qr && qrModules(px.data, px.width, px.height).length) {
               // a sheet that is little more than its code is a separator: it starts the next document and is not kept
               let ink = 0; for (let i = 0; i < px.data.length; i += 16) if (px.data[i] < 128) ink++;
               const isSep = ink / (px.data.length / 16) < 0.06;
               pages.push({ blob, qr: true, sep: isSep });
+              if (isSep) seps.push(n + 1);
               continue;
             }
           }
@@ -225,7 +242,7 @@ export async function openScanner(given?: Blob[]) {
         }
         const docs = groups.filter(g2 => g2.length);
         if (!docs.length) { btn.disabled = false; btn.textContent = 'Make PDF'; toast('Every page was left out.', 'bad'); return; }
-        const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
+        const stamp = scanStamp(new Date());
         const files: { name: string; bytes: Uint8Array }[] = [];
         for (const [n, group] of docs.entries()) {
           const doc = await PDFDocument.create();
@@ -248,7 +265,8 @@ export async function openScanner(given?: Blob[]) {
         const { controller } = await import('../app/state'); for (const d of controller.list().slice(-files.length)) d.savedRevisionId = null;
         close();
         const kept = docs.reduce((s2, g2) => s2 + g2.length, 0);
-        toast(`${kept} page${kept === 1 ? '' : 's'} scanned${docs.length > 1 ? ` into ${docs.length} documents` : ''}${dropped ? `; ${dropped} scanned twice left out` : ''}. Save or share it from the File tab.`);
+        const left = [twice.length ? `Left out as scanned twice: ${twice.join(', ')}.` : '', seps.length ? `Left out as separator sheet${seps.length === 1 ? '' : 's'}: page${seps.length === 1 ? '' : 's'} ${seps.join(', ')}.` : ''].filter(Boolean).join(' ');
+        toast(`${kept} page${kept === 1 ? '' : 's'} scanned${docs.length > 1 ? ` into ${docs.length} documents` : ''}. ${left ? `${left} ` : ''}Save or share it from the File tab.`);
       } catch (err) { btn.disabled = false; btn.textContent = 'Make PDF'; toast(`The PDF could not be made: ${(err as Error).message}`, 'bad'); }
     }
   });

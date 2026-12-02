@@ -1,9 +1,6 @@
 import { extract } from '../../core/ops';
 import type { ToolContext } from '../types';
-import { requireDoc, targetPages, baseName } from './_shared';
-
-/** [0,1,2,4] → "1-3, 5" */
-const collapse = (p: number[]) => { const out: string[] = []; for (let i = 0; i < p.length; i++) { let j = i; while (j + 1 < p.length && p[j + 1] === p[j] + 1) j++; out.push(i === j ? `${p[i] + 1}` : `${p[i] + 1}-${p[j] + 1}`); i = j; } return out.join(', '); };
+import { requireDoc, targetPages, baseName, collapse } from './_shared';
 
 export async function run(ctx: ToolContext) {
   const docId = requireDoc(ctx);

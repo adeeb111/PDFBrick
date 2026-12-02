@@ -5,6 +5,12 @@ export function targetPages(ctx: ToolContext): number[] {
   return ctx.selection.length ? [...ctx.selection].sort((a, b) => a - b) : [ctx.currentPage];
 }
 
+/** [0,1,2,4] → "1-3, 5" */
+export const collapse = (p: number[]) => { const out: string[] = []; for (let i = 0; i < p.length; i++) { let j = i; while (j + 1 < p.length && p[j + 1] === p[j] + 1) j++; out.push(i === j ? `${p[i] + 1}` : `${p[i] + 1}-${p[j] + 1}`); i = j; } return out.join(', '); };
+
+/** Pages for a Pages box: empty (all pages) when they are every page, else "1-3, 5". */
+export const pageList = (p: number[], total: number) => (p.length >= total ? '' : collapse(p));
+
 export function requireDoc(ctx: ToolContext): string {
   if (!ctx.docId) throw new Error('Open a PDF first.');
   return ctx.docId;

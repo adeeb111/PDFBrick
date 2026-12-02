@@ -2,9 +2,12 @@
 // the tool, one big button to pick the file, the tool's own questions, and at the end the result with a Download
 // button, like any web tool page. Tools that need the editor itself (sign, organize, mark up...) open it once the
 // file is chosen, because placing things on a page needs the page on screen.
-import { esc, readFiles, downloads } from './dom';
+import { esc, readFiles, downloads, download, toast } from './dom';
 import { state, controller } from './state';
 import type { ToolDef } from '../tools/types';
+
+type Result = { id: string; name: string; bytes: Uint8Array };
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Tools done by hand on the page: the editor opens for them. */
 const IN_EDITOR = new Set(['annotate', 'organize', 'sign', 'fill-form', 'make-fillable', 'form-studio', 'redact', 'add-picture', 'crop', 'compare', 'stamp', 'factory', 'workflow', 'screenshots', 'compare-forms', 'fill-many']);
@@ -27,7 +30,12 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
   const page = document.createElement('div');
   page.className = 'solopage';
   document.body.append(page);
-  const many = t.id === 'merge', pdf = t.needsDocument;
+  // the app is still underneath: out of reach of Tab and screen readers while the page shows (dialogs and messages the
+  // tool opens later are added after it, so they stay reachable)
+  const behind = [...document.body.children].filter((el): el is HTMLElement => el !== page && el instanceof HTMLElement && !el.inert && !el.classList.contains('toasts'));
+  for (const el of behind) el.inert = true;
+  // Bates numbering works on the files open in the app; here it asks for them, like Merge
+  const many = t.id === 'merge' || t.id === 'bates', pdf = t.needsDocument || t.id === 'bates';
   const site = new URL('../', location.href).href;
   // on a phone the page belongs to the app: its name leads back to the app's home, and the app itself is offered
   let fromSite = false; try { fromSite = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
@@ -42,48 +50,63 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
         : `<button class="sp-big" data-go>${pdf ? (many ? 'Select PDF files' : 'Select PDF file') : (START[t.id] ?? `Start ${esc(t.label)}`)}</button>${pdf ? `<p class="sp-drop">${UP}<span>or drop ${many ? 'them' : 'it'} here</span></p>` : ''}`}
       ${foot}</main>`;
   };
-  const done = (name: string, bytes: Uint8Array | null, was?: number) => {
+  // the results: one Download, or one per file when the tool made several (Repair, Remove password and Bates numbering
+  // take several files); null when the tool downloaded its files itself
+  const done = (list: Result[] | null, was?: number) => {
+    const one = list?.length === 1 ? list[0] : null;
     page.innerHTML = `${head}<main class="sp-main"><span class="sp-ic sp-ok">${OK}</span><h1>Done</h1>
-      ${bytes ? `<p class="sp-lede">${esc(name)} · ${size(bytes.length)}${was ? ` <span class="sp-was">(was ${size(was)})</span>` : ''}</p>
-      ${was ? `<div class="sp-bars" aria-hidden="true"><i style="width:100%"></i><i class="now" style="width:${Math.max(2, Math.min(100, bytes.length / was * 100)).toFixed(0)}%"></i></div>` : ''}
-      <button class="sp-big" data-save>Download</button>` : '<p class="sp-lede">Your file is in your Downloads.</p>'}
-      <div class="sp-row"><button class="sp-btn" data-again>Another file</button>${bytes ? '<button class="sp-btn" data-editor>Keep working on it</button>' : ''}<a class="sp-btn" href="${site}#tools">All tools</a></div>
+      ${one ? `<p class="sp-lede">${esc(one.name)} · ${size(one.bytes.length)}${was ? ` <span class="sp-was">(was ${size(was)})</span>` : ''}</p>
+      ${was ? `<div class="sp-bars" aria-hidden="true"><i style="width:100%"></i><i class="now" style="width:${Math.max(2, Math.min(100, one.bytes.length / was * 100)).toFixed(0)}%"></i></div>` : ''}
+      <button class="sp-big" data-save="0">Download</button>`
+      : list ? `<p class="sp-lede">${list.length} files are ready.</p><ul class="sp-files">${list.map((r, i) => `<li><span>${esc(r.name)} · ${size(r.bytes.length)}</span><button class="sp-btn" data-save="${i}" aria-label="Download ${esc(r.name)}">Download</button></li>`).join('')}</ul>`
+      : '<p class="sp-lede">Your file is in your Downloads.</p>'}
+      <div class="sp-row"><button class="sp-btn" data-again>Another file</button>${list ? '<button class="sp-btn" data-editor>Keep working on it</button>' : ''}<a class="sp-btn" href="${site}#tools">All tools</a></div>
       ${foot}</main>`;
   };
 
-  const leave = () => { page.remove(); document.body.classList.remove('solo'); document.title = 'PDFBrick'; };
+  const leave = () => {
+    page.remove(); document.body.classList.remove('solo'); document.title = 'PDFBrick';
+    for (const el of behind) el.inert = false;
+  };
   // documents this page opened (and the tool made from them) are closed for the next file; others open in the app stay
   const mine = new Set<string>();
   const clear = () => { for (const id of mine) if (controller.list().some(d => d.id === id)) controller.close(id); mine.clear(); if (state.activeDoc && !controller.list().some(d => d.id === state.activeDoc)) state.activeDoc = null; };
-  let result: { name: string; bytes: Uint8Array } | null = null;
+  let results: Result[] = [];
 
   const run = async (files?: { name: string; bytes: Uint8Array }[]) => {
     const A = await import('./actions');
     if (pdf) {
       files = files ?? await (await import('./dom')).pickPdfs(many);
+      // the picker also offers pictures and Office files (the app opens them); this page works on PDFs, and says so
+      const other = files.filter(f => !/\.pdf$/i.test(f.name));
+      if (other.length) toast(`${other.slice(0, 3).map(f => f.name).join(', ')}${other.length > 3 ? ` and ${other.length - 3} more` : ''}: ${t.label} works on PDF files.`, 'bad');
       files = files.filter(f => /\.pdf$/i.test(f.name));
       if (!files.length) return;
       clear();
-      await A.openFiles([files[0]]);
-      if (!state.activeDoc) return;
-      mine.add(state.activeDoc);
+      const open = new Set(controller.list().map(d => d.id));
+      await A.openFiles(t.id === 'bates' ? files : [files[0]]);
+      for (const d of controller.list()) if (!open.has(d.id)) mine.add(d.id);
+      if (!state.activeDoc || !mine.size) return;
     }
     // a tool worked by hand on the page: the editor is the tool page from here
     if (IN_EDITOR.has(t.id)) { leave(); await A.runTool(t.id); return; }
-    const id = state.activeDoc, before = id ? controller.current(id).id : -1, docs = controller.list().length, saved = downloads, size0 = files?.reduce((n, f) => n + f.bytes.length, 0);
-    const had = new Set(controller.list().map(d => d.id));
-    if (many && files && files.length > 1) {
+    const id = state.activeDoc, saved = downloads, size0 = files?.reduce((n, f) => n + f.bytes.length, 0);
+    const revs = new Map(controller.list().map(d => [d.id, controller.current(d.id).id]));
+    // Rotate pages turns every page unless told otherwise: there is no page to pick on this page
+    if (t.id === 'rotate' && id) state.selection = Array.from({ length: controller.current(id).pageCount }, (_, i) => i);
+    if (t.id === 'merge' && files && files.length > 1) {
       const { merge } = await import('../core/ops');
       await controller.apply(id!, merge(files.slice(1)));
     } else await A.runTool(t.id);
-    const now = state.activeDoc;
-    for (const d of controller.list()) if (!had.has(d.id)) mine.add(d.id);
-    const changed = now && (now !== id || controller.current(now).id !== before || controller.list().length > docs);
-    if (changed && now) {
-      const d = controller.get(now), name = /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`;
-      result = { name, bytes: controller.current(now).bytes };
-      done(name, result.bytes, t.id === 'compress' ? size0 : undefined);
-    } else if (downloads > saved) done('', null);
+    for (const d of controller.list()) if (!revs.has(d.id)) mine.add(d.id);
+    // every file the tool changed or made, in tab order
+    const made = controller.list().filter(d => mine.has(d.id) && controller.current(d.id).id !== revs.get(d.id));
+    if (made.length) {
+      results = made.map(d => ({ id: d.id, name: /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, bytes: controller.current(d.id).bytes }));
+      // a result that is the file as it came (Compress on a file already compact) has nothing unsaved to warn about
+      if (results.length === 1 && files?.length === 1 && same(results[0].bytes, files[0].bytes)) await A.savedOnToolPage(results[0].id);
+      done(results, t.id === 'compress' && results.length === 1 ? size0 : undefined);
+    } else if (downloads > saved) done(null);
     /* nothing happened (the tool was cancelled): the page stays as it is */
   };
 
@@ -95,8 +118,10 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
     if (el.closest('[data-install]')) { void import('../mobile/install').then(m => m.showInstall()); return; }
     if (el.closest('[data-how]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/learn-tool').then(m => m.showLearn(t.id)); return; }
-    if (el.closest('[data-save]') && result) { void import('./dom').then(m => m.download(result!.name, result!.bytes)); return; }
-    if (el.closest('[data-again]')) { clear(); result = null; pick(); return; }
+    const save = el.closest<HTMLElement>('[data-save]'), r = save ? results[Number(save.dataset.save)] : undefined;
+    // downloaded is saved: leaving the page afterwards does not ask about unsaved changes
+    if (r) { void import('./actions').then(A => A.savedOnToolPage(r.id, b => download(r.name, b))); return; }
+    if (el.closest('[data-again]')) { clear(); results = []; pick(); return; }
     if (el.closest('[data-editor]')) { leave(); return; }
     /* the app stops links inside documents from leaving it; this page's own links go where they say */
     const a = el.closest<HTMLAnchorElement>('a[href]');
@@ -105,7 +130,7 @@ export function openSolo(t: ToolDef, about: string, icon: string) {
   if (pdf) {
     page.addEventListener('dragover', e => { e.preventDefault(); page.classList.add('over'); });
     page.addEventListener('dragleave', e => { if (e.target === page) page.classList.remove('over'); });
-    page.addEventListener('drop', async e => { e.preventDefault(); page.classList.remove('over'); if (!result) await run(await readFiles([...(e.dataTransfer?.files ?? [])])); });
+    page.addEventListener('drop', async e => { e.preventDefault(); page.classList.remove('over'); if (!results.length) await run(await readFiles([...(e.dataTransfer?.files ?? [])])); });
   }
   pick();
 }

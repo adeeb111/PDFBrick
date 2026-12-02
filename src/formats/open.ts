@@ -217,15 +217,16 @@ async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: strin
 
 async function openMap(f: { name: string; bytes: Uint8Array }, base: string) {
   // GeoJSON is read in the reader worker; GPX and KML need the page's XML parser
-  let shapes: P.Shape[], bad = 0;
-  if (/\.geojson$/i.test(f.name)) ({ shapes, bad } = await runReader('geojson', f.bytes, f.name));
-  else { const t = txt(f); shapes = /\.gpx$/i.test(f.name) ? P.gpx(t) : P.kml(t); bad = P.badPoints; }
+  let shapes: P.Shape[], bad = 0, badShapes = 0;
+  if (/\.geojson$/i.test(f.name)) ({ shapes, bad, badShapes } = await runReader('geojson', f.bytes, f.name));
+  else { const t = txt(f); shapes = /\.gpx$/i.test(f.name) ? P.gpx(t) : P.kml(t); bad = P.badPoints; badShapes = P.badShapes; }
   if (!shapes.length) throw new Error('no places, routes or areas in it');
   const { mapClip } = await import('./map');
   const { newBlankDrawing, placeClip } = await import('../workspaces/draw');
   await newBlankDrawing();
   const { clip, note: said } = mapClip(base, shapes);
   into('A drawing'); came(said.replace(/\.$/, '')); left('a background map (none offline)');
+  if (badShapes) left(`${badShapes} shape${badShapes === 1 ? '' : 's'} whose coordinates could not be read; the rest of the map is drawn`);
   if (bad) left(`${bad} point${bad === 1 ? '' : 's'} that are not real places (missing or impossible coordinates); the rest of each route or area is drawn`);
   await placeClip(clip, said);
 }
@@ -449,16 +450,15 @@ async function openGedcom(f: { name: string; bytes: Uint8Array }, base: string) 
 async function openCbz(f: { name: string; bytes: Uint8Array }, base: string) {
   const c = await runReader('cbz', f.bytes, f.name);
   const { PDFDocument } = await import('pdf-lib');
-  const { toEmbeddable, shownSize, drawPicture } = await import('../tools/convert/images-to-pdf');
+  const { embedPicture, drawPicture } = await import('../tools/convert/images-to-pdf');
   const pdf = await PDFDocument.create();
   const bad: string[] = [];
   for (const p of c.pages) {
     try {
-      const e = await toEmbeddable(p.name, p.bytes);
-      const img = e.kind === 'png' ? await pdf.embedPng(e.bytes) : await pdf.embedJpg(e.bytes);
+      const pic = await embedPicture(pdf, p.name, p.bytes);
       // a picture at 96 dpi, upright as its EXIF orientation says, held to at most 20 inches on its long side
-      const [iw, ih] = shownSize(img, e.orient), k = Math.min(0.75, 1440 / Math.max(iw, ih)), w = iw * k, h = ih * k;
-      drawPicture(pdf.addPage([w, h]), img, 0, 0, w, h, e.orient);
+      const k = Math.min(0.75, 1440 / Math.max(pic.w, pic.h)), w = pic.w * k, h = pic.h * k;
+      drawPicture(pdf.addPage([w, h]), pic, 0, 0, w, h);
     } catch { bad.push(p.name.split('/').pop()!); }
   }
   if (!pdf.getPageCount()) throw new Error('none of its pictures could be read');

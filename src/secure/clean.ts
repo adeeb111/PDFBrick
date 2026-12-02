@@ -3,6 +3,7 @@
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, type PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
+import { stripJpegMeta } from '../formats/photo-meta';
 
 export interface CleanOptions {
   metadata: boolean; scripts: boolean; attachments: boolean; comments: boolean; layers: boolean;
@@ -186,6 +187,17 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       if (hit && !(d.get(PDFName.of('Type'))?.toString() === '/Page')) parts++;
     }
     if (parts) removed.push(`Metadata or private data in ${parts} picture${parts === 1 ? '' : 's'} or other part${parts === 1 ? '' : 's'}`);
+    // a JPEG photo keeps its own camera details inside the picture data (place, camera serial number, date, a small
+    // copy of the photo): taken out without decoding the picture, which stays exactly as it was
+    let photos = 0;
+    for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+      if (!(obj instanceof PDFRawStream)) continue;
+      const f = obj.dict.get(PDFName.of('Filter')), only = f instanceof PDFArray && f.size() === 1 ? f.get(0) : f;
+      if (only !== PDFName.of('DCTDecode')) continue;
+      const clean = stripJpegMeta(obj.contents);
+      if (clean !== obj.contents) { ctx.assign(ref, PDFRawStream.of(obj.dict, clean)); photos++; }
+    }
+    if (photos) removed.push(`Camera details in ${photos} photo${photos === 1 ? '' : 's'} (place, camera, serial number, date)`);
   }
   // page thumbnails are pictures of the pages as they were when the thumbnail was made, before any redaction
   let thumbs = 0;

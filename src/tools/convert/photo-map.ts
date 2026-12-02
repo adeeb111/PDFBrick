@@ -1,7 +1,7 @@
 // Photos on a map: where each photo was taken (the GPS the phone or camera saved in it), drawn as a small copy of the
 // photo at its place, joined in the order taken. JPEG, HEIC and camera RAW. Photos are only read; nothing goes online.
 import type { ToolContext } from '../types';
-import { readPhotoExif } from '../../formats/exif';
+import { readPhotoExif, takenUtc } from '../../formats/exif';
 import { photoMapClip, placeOf, type PhotoSpot } from '../../formats/photo-map';
 import { RAW, jpegsIn } from '../../formats/raw';
 
@@ -32,7 +32,7 @@ export async function run(ctx: ToolContext) {
     const e = readPhotoExif(f.bytes), at = placeOf(e.Place);
     if (!at) { missing.push(f.name); continue; }
     const t = await thumb(f.bytes, f.name);
-    spots.push({ name: f.name, lat: at[0], lon: at[1], taken: e.Taken || e['GPS time'], alt: e.Altitude, thumb: t?.src, tw: t?.w, th: t?.h });
+    spots.push({ name: f.name, lat: at[0], lon: at[1], taken: e.Taken || e['GPS time'], utc: takenUtc(e), alt: e.Altitude, thumb: t?.src, tw: t?.w, th: t?.h });
     if (spots.length % 10 === 0) await new Promise(r => setTimeout(r));
   }
   // what was placed, what had no place, and what was not read at all (past the limit) are said apart

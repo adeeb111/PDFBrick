@@ -12,12 +12,11 @@ export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ n
   if (/\.pdf$/i.test(f.name) || (f.bytes[0] === 0x25 && f.bytes[1] === 0x50 && f.bytes[2] === 0x44 && f.bytes[3] === 0x46)) return f;
   try {
     if (PICTURE.test(f.name)) {
-      const { toEmbeddable, shownSize, drawPicture } = await import('../tools/convert/images-to-pdf');
-      const e = await toEmbeddable(f.name, f.bytes), d = await PDFDocument.create();
-      const img = e.kind === 'png' ? await d.embedPng(e.bytes) : await d.embedJpg(e.bytes);
+      const { embedPicture, drawPicture } = await import('../tools/convert/images-to-pdf');
+      const d = await PDFDocument.create(), pic = await embedPicture(d, f.name, f.bytes);
       // upright as the photo's EXIF orientation says
-      const [iw, ih] = shownSize(img, e.orient), k = Math.min(0.75, 1440 / Math.max(iw, ih));
-      drawPicture(d.addPage([iw * k, ih * k]), img, 0, 0, iw * k, ih * k, e.orient);
+      const k = Math.min(0.75, 1440 / Math.max(pic.w, pic.h));
+      drawPicture(d.addPage([pic.w * k, pic.h * k]), pic, 0, 0, pic.w * k, pic.h * k);
       return { name: pdfName, bytes: await d.save() };
     }
     if (SHEET.test(f.name)) return { name: pdfName, bytes: await (await import('../office/sheet')).spreadsheetToPdf(f) };

@@ -76,7 +76,7 @@ export const READERS = {
   refs: (b: Uint8Array, name: string) => { const refs = /\.bib$/i.test(name) ? P.bibtex(txt(b)) : P.ris(txt(b)); return { refs, cut: P.cutRefs }; },
   fasta: (b: Uint8Array) => P.fastaRows(txt(b)),
   subtitles: (b: Uint8Array) => P.subtitles(txt(b)),
-  geojson: (b: Uint8Array) => { const shapes = P.geojson(txt(b)); return { shapes, bad: P.badPoints }; },
+  geojson: (b: Uint8Array) => { const shapes = P.geojson(txt(b)); return { shapes, bad: P.badPoints, badShapes: P.badShapes }; },
   mbox: async (b: Uint8Array) => {
     const { messages, total } = splitMbox(b), list = [];
     for (const raw of messages) { try { list.push(await readMessage(raw)); } catch { /* a damaged message is counted as missing */ } }
