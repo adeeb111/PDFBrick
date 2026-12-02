@@ -5,11 +5,12 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees } from 'pdf
 import type { Operation } from './controller';
 import { OperationError } from './controller';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
+import { t, tn } from '../i18n/i18n';
 
 /** A page listed twice is still one page in the label, as it is in the change. */
 const pages = (list: number[]) => {
   const xs = [...new Set(list)];
-  return xs.length === 1 ? `page ${xs[0] + 1}` : `${xs.length} pages`;
+  return xs;
 };
 
 async function load(bytes: Uint8Array) {
@@ -18,14 +19,14 @@ async function load(bytes: Uint8Array) {
 
 function checkIndexes(doc: PDFDocument, idx: number[]) {
   const n = doc.getPageCount();
-  if (!idx.length) throw new OperationError('No pages are selected.');
-  for (const i of idx) if (!Number.isInteger(i) || i < 0 || i >= n) throw new OperationError(`Page ${i + 1} does not exist.`);
+  if (!idx.length) throw new OperationError(t('No pages are selected.'));
+  for (const i of idx) if (!Number.isInteger(i) || i < 0 || i >= n) throw new OperationError(t('Page {n} does not exist.', { n: i + 1 }));
 }
 
 export function rotate(indexes: number[], by: 90 | 180 | 270): Operation {
   return {
     kind: 'rotate',
-    label: `Rotated ${pages(indexes)}`,
+    label: pages(indexes).length === 1 ? t('Rotated page {n}', { n: pages(indexes)[0] + 1 }) : t('Rotated {n} pages', { n: pages(indexes).length }),
     async run(bytes) {
       const doc = await load(bytes);
       checkIndexes(doc, indexes);
@@ -42,11 +43,11 @@ export function rotate(indexes: number[], by: 90 | 180 | 270): Operation {
 export function deletePages(indexes: number[]): Operation {
   return {
     kind: 'delete-pages',
-    label: `Deleted ${pages(indexes)}`,
+    label: pages(indexes).length === 1 ? t('Deleted page {n}', { n: pages(indexes)[0] + 1 }) : t('Deleted {n} pages', { n: pages(indexes).length }),
     async run(bytes) {
       const doc = await load(bytes);
       checkIndexes(doc, indexes);
-      if (new Set(indexes).size >= doc.getPageCount()) throw new OperationError('A PDF needs at least one page; keep one or close the file instead.');
+      if (new Set(indexes).size >= doc.getPageCount()) throw new OperationError(t('A PDF needs at least one page; keep one or close the file instead.'));
       dropFieldsOn(doc, new Set(indexes));
       // a bookmark that opened a deleted page would open nothing: it goes, and the others follow their pages
       const gone = new Set(indexes), marks = readOutline(doc), kept = doc.getPages().filter((_, i) => !gone.has(i));
@@ -77,21 +78,21 @@ function dropFieldsOn(doc: PDFDocument, gone: Set<number>) {
     // pdf-lib's removeField also looks for each box's page, and fails on a box it cannot place: the field is then
     // taken out of the form's list directly (its boxes go with the deleted pages anyway)
     try { form.removeField(f); } catch {
-      try { form.acroForm.removeField(f.acroField); } catch { throw new OperationError(`The form field "${f.getName()}" on those pages could not be removed, so no pages were deleted.`); }
+      try { form.acroForm.removeField(f.acroField); } catch { throw new OperationError(t('The form field "{name}" on those pages could not be removed, so no pages were deleted.', { name: f.getName() })); }
     }
   }
 }
 
 /** Puts the pages in a new order inside the same document (used by drag-to-reorder and reverse), so its bookmarks,
  *  form, attached files, labels and properties stay; rebuilding into a new PDF used to drop them all. */
-export function reorder(order: number[], label = 'Reordered pages'): Operation {
+export function reorder(order: number[], label = t('Reordered pages')): Operation {
   return {
     kind: 'reorder',
     label,
     async run(bytes) {
       const doc = await load(bytes);
       const n = doc.getPageCount();
-      if (order.length !== n || new Set(order).size !== n) throw new OperationError('The new page order must use every page once.');
+      if (order.length !== n || new Set(order).size !== n) throw new OperationError(t('The new page order must use every page once.'));
       checkIndexes(doc, order);
       // the same order: the file as it is, so the change is no undo step and leaves the file saved
       if (order.every((p, i) => p === i)) return bytes;
@@ -138,20 +139,20 @@ function relabel(doc: PDFDocument, order: number[]) {
 }
 
 export function reverse(pageCount: number): Operation {
-  return reorder([...Array(pageCount).keys()].reverse(), 'Reversed page order');
+  return reorder([...Array(pageCount).keys()].reverse(), t('Reversed page order'));
 }
 
 /** Appends other PDFs after this one. */
 export function merge(others: { name: string; bytes: Uint8Array }[]): Operation {
   return {
     kind: 'merge',
-    label: `Merged ${others.length} file${others.length === 1 ? '' : 's'}`,
+    label: tn(others.length, 'Merged {n} file', 'Merged {n} files'),
     async run(bytes) {
-      if (!others.length) throw new OperationError('Pick at least one file to merge.');
+      if (!others.length) throw new OperationError(t('Pick at least one file to merge.'));
       const out = await load(bytes);
       for (const o of others) {
         let src: PDFDocument;
-        try { src = await load(o.bytes); } catch { throw new OperationError(`${o.name} could not be read, so nothing was merged.`); }
+        try { src = await load(o.bytes); } catch { throw new OperationError(t('{name} could not be read, so nothing was merged.', { name: o.name })); }
         const at = out.getPageCount(), copied = await out.copyPages(src, src.getPageIndices());
         copied.forEach(p => out.addPage(p));
         // the added file's bookmarks, form fields and page labels come too
@@ -186,7 +187,7 @@ export async function extract(bytes: Uint8Array, indexes: number[]): Promise<Uin
 
 /** Splits into chunks of `every` pages. */
 export async function splitEvery(bytes: Uint8Array, every: number): Promise<Uint8Array[]> {
-  if (!Number.isInteger(every) || every < 1) throw new OperationError('Pages per file must be 1 or more.');
+  if (!Number.isInteger(every) || every < 1) throw new OperationError(t('Pages per file must be 1 or more.'));
   // read once, not once per part
   const src = await load(bytes), n = src.getPageCount();
   const parts: Uint8Array[] = [];
