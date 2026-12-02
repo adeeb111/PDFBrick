@@ -3326,7 +3326,7 @@
   "These files have no form fields.",
   "These margins are too wide for the paper: {n} mm is used.",
   "These packets involve {n} addresses; a call flow fits 7. Filter by one address first.",
-  "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\".",
+  "These pages already have text, so none was read again. To read them anyway, untick \"Skip pages that already have any text\" (on the command line: --no-skip).",
   "These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.",
   "Thesis, three body paragraphs, counter-argument, conclusion",
   "They are also in {places}, which Redact does not change: edit them there. Secure Export can remove comments and document properties.",
