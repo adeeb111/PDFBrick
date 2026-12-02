@@ -717,7 +717,7 @@ body { touch-action: pan-x pan-y; }
 .packs-hint { margin: -6px 0 14px; }
 .packs { display: flex; flex-direction: column; gap: 10px; }
 .pack { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.pack .seg { flex: none; width: 140px; }
+.pack .seg { flex: none; min-width: 140px; }
 .kept { display: flex; flex-direction: column; gap: 10px; }
 .kept .pack > .secondary { flex: none; }
 .settings .langs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
