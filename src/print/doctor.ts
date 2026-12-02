@@ -1,7 +1,7 @@
 // Print Doctor: before anything goes to the printer, the job is checked for what usually goes wrong on paper. Each
 // finding says what it found and where, and most offer a fix. A fix only changes how this job prints (the print-ready
 // copy), never the file: the original stays exactly as it is.
-import { PDFDocument, PDFName, PDFDict, PDFArray } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, type PDFPage } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
 import type { PrintOpts, Sheet } from '../app/print-layout';
@@ -77,12 +77,51 @@ export function qrModules(d: Uint8ClampedArray, w: number, h: number): number[] 
   return codes;
 }
 
-export interface DoctorInput { bytes: Uint8Array; sizes: { w: number; h: number }[]; pages: number[]; sheets: Sheet[]; o: PrintOpts; colored: boolean; renderer: Renderer }
+/** What the checks read from one page, whatever the print settings: its fonts, pictures and thin lines from the file,
+ *  and how it looks (ink, QR codes) from its pixels. */
+interface PageScan { fonts: { base: string; missing: boolean }[]; images: { pxW: number; w: number }[]; thin: number; redact: boolean }
+interface PageLook { cover: number; dark: number; box: { x: number; y: number; w: number; h: number } | null; qr?: number[] }
+/** Kept for one document while Print Studio is open: a check after a change of settings reads and draws nothing again. */
+export interface DoctorCache { doc?: Promise<PDFDocument>; scans: Map<number, PageScan>; looks: Map<number, PageLook> }
+export const doctorCache = (): DoctorCache => ({ scans: new Map(), looks: new Map() });
+
+export interface DoctorInput {
+  bytes: Uint8Array; sizes: { w: number; h: number }[]; pages: number[]; sheets: Sheet[]; o: PrintOpts; colored: boolean; renderer: Renderer;
+  cache?: DoctorCache;
+  /** true once a newer check has started: this one stops between pages */
+  stale?: () => boolean;
+}
+
+/** Lets the window draw and take clicks between pages of a long check. */
+const breathe = () => new Promise<void>(r => setTimeout(r, 0));
+
+function scanOf(doc: PDFDocument, p: PDFPage): PageScan {
+  const s = scanPage(doc, p);
+  const fonts: PageScan['fonts'] = [];
+  const res = p.node.Resources(), fd = res?.lookup(PDFName.of('Font'));
+  if (fd instanceof PDFDict) for (const key of fd.keys()) {
+    const f = fd.lookup(key);
+    if (!(f instanceof PDFDict)) continue;
+    const base = f.get(PDFName.of('BaseFont'))?.toString().slice(1).replace(/^[A-Z]{6}\+/, '') ?? key.toString().slice(1);
+    const sub = f.get(PDFName.of('Subtype'))?.toString();
+    if (sub === '/Type3') { fonts.push({ base, missing: false }); continue; }
+    const desc = sub === '/Type0' ? ((f.lookup(PDFName.of('DescendantFonts')) as PDFArray | undefined)?.lookup(0) as PDFDict | undefined)?.lookup(PDFName.of('FontDescriptor')) : f.lookup(PDFName.of('FontDescriptor'));
+    const emb = desc instanceof PDFDict && ['FontFile', 'FontFile2', 'FontFile3'].some(n => desc.get(PDFName.of(n)));
+    fonts.push({ base, missing: !emb && !STANDARD.test(base) });
+  }
+  let redact = false;
+  const an = p.node.Annots();
+  if (an) for (let k = 0; k < an.size(); k++) { const a = an.lookup(k); if (a instanceof PDFDict && a.get(PDFName.of('Subtype'))?.toString() === '/Redact') { redact = true; break; } }
+  return { fonts, images: s.images.map(im => ({ pxW: im.pxW, w: im.w })), thin: s.thinStrokes, redact };
+}
 
 export async function examine(inp: DoctorInput, progress?: (done: number, of: number) => void): Promise<Finding[]> {
   const { bytes, sizes, pages, sheets, o } = inp;
+  const cache = inp.cache ?? doctorCache(), stale = inp.stale ?? (() => false);
   const out: Finding[] = [];
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  /* the file is read once while Print Studio is open, not again for each check */
+  cache.doc ??= PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  const doc = await cache.doc;
   const all = doc.getPages();
   // each page's largest printed scale (a page can sit on several sheets: labels, tiles)
   const printed = new Map<number, number>();
@@ -103,31 +142,28 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
     if (wrong.length) out.push({ id: 'orient', level: 'note', title: `${plural(new Set(wrong).size, 'page')} turned against the paper`, detail: `${pg([...new Set(wrong)], 'prints', 'print')} smaller than ${wrong.length === 1 ? 'it' : 'they'} could.`, fix: { label: 'Turn the paper to suit each page', apply: x => ({ ...x, orient: 'auto' }) } });
   }
 
-  // ---- fonts, pictures and thin lines, read from the file
+  // ---- fonts, pictures and thin lines, read from the file (once a page)
   const fonts = new Set<string>(), missing = new Set<string>();
   const lowPics: number[] = [], softPics: number[] = []; let thin = 0; const thinPages: number[] = [];
+  const pending: number[] = [];
+  let read = 0;
   for (const i of want) {
     const p = all[i]; if (!p) continue;
-    const s = scanPage(doc, p);
+    let s = cache.scans.get(i);
+    if (!s) {
+      s = scanOf(doc, p); cache.scans.set(i, s);
+      if (++read % 25 === 0) { await breathe(); if (stale()) return []; }
+    }
     const k = printed.get(i) ?? 1;
     for (const im of s.images) {
       if (!im.pxW || !im.w || im.w < 36) continue; /* tiny marks and icons do not matter */
       const dpi = (im.pxW / (im.w * k)) * 72;
       if (dpi < 100) lowPics.push(i); else if (dpi < 150) softPics.push(i);
     }
-    if (s.thinStrokes) { thin += s.thinStrokes; thinPages.push(i); }
-    const res = p.node.Resources(), fd = res?.lookup(PDFName.of('Font'));
-    if (fd instanceof PDFDict) for (const key of fd.keys()) {
-      const f = fd.lookup(key);
-      if (!(f instanceof PDFDict)) continue;
-      const base = f.get(PDFName.of('BaseFont'))?.toString().slice(1).replace(/^[A-Z]{6}\+/, '') ?? key.toString().slice(1);
-      fonts.add(base);
-      const sub = f.get(PDFName.of('Subtype'))?.toString();
-      if (sub === '/Type3') continue;
-      const desc = sub === '/Type0' ? ((f.lookup(PDFName.of('DescendantFonts')) as PDFArray | undefined)?.lookup(0) as PDFDict | undefined)?.lookup(PDFName.of('FontDescriptor')) : f.lookup(PDFName.of('FontDescriptor'));
-      const emb = desc instanceof PDFDict && ['FontFile', 'FontFile2', 'FontFile3'].some(n => desc.get(PDFName.of(n)));
-      if (!emb && !STANDARD.test(base)) missing.add(base);
-    }
+    if (s.thin) { thin += s.thin; thinPages.push(i); }
+    for (const f of s.fonts) { fonts.add(f.base); if (f.missing) missing.add(f.base); }
+    // redaction marks not yet applied: the words under them still print
+    if (s.redact) pending.push(i);
   }
   out.push(missing.size
     ? { id: 'fonts', level: 'warn', title: `${plural(missing.size, 'font')} not in the file`, detail: `${[...missing].slice(0, 6).join(', ')}: the printer gets a stand-in font, so lines may wrap or look different.` }
@@ -138,46 +174,53 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
   else out.push({ id: 'pictures', level: 'ok', title: 'Pictures are sharp enough to print', detail: '' });
   if (thin) out.push({ id: 'thin', level: 'note', title: `${plural(thin, 'very thin line')}`, detail: `${pg(thinPages, '', '').trim()}: lines under a quarter point can break up or vanish, most of all on inkjets and when shrunk.`, pages: thinPages });
 
-  // ---- redaction marks not yet applied: the words under them still print
-  const pending: number[] = [];
-  for (const i of want) {
-    const an = all[i]?.node.Annots();
-    if (an) for (let k = 0; k < an.size(); k++) { const a = an.lookup(k); if (a instanceof PDFDict && a.get(PDFName.of('Subtype'))?.toString() === '/Redact') { pending.push(i); break; } }
-  }
   out.push(pending.length
     ? { id: 'redact', level: 'warn', title: `Redactions not applied on ${plural(pending.length, 'page')}`, detail: `${pg(pending, 'has', 'have')} areas marked for redaction but not removed: what is under them will print. Apply them in Tools ▸ Redact first.`, pages: pending }
     : { id: 'redact', level: 'ok', title: 'No redactions waiting', detail: '' });
 
   if (inp.colored && !o.white) out.push({ id: 'colour', level: 'note', title: 'The pages have a background colour', detail: 'It prints as ink across every page.', fix: { label: 'Print on white', apply: x => ({ ...x, white: true }) } });
 
-  // ---- what each page looks like: blank, dark, ink near the edge, QR codes
-  const blank: number[] = [], darkPages: number[] = [], edge: number[] = [], qrSmall: number[] = [];
-  let qrFound = 0, done = 0;
-  const QR_PAGES = 20;
-  await inp.renderer.withDoc(bytes, async (e, d) => {
-    for (const i of want) {
-      const px = await inp.renderer.pixels(e, d, i, 0.25);
-      const ink = inkOf(px.data, px.width, px.height);
-      if (ink.cover < 0.0015) blank.push(i);
-      if (ink.dark > 0.45) darkPages.push(i);
-      // ink close to the paper's edge where the page prints at full size: printers leave 3 to 6 mm unprinted
-      if (ink.box && fitsPaper) for (const sh of sheets) for (const c of sh.cells) {
-        if (c.i !== i || c.clip) continue;
-        const b = ink.box, gap = 4.2 * MM;
-        if (c.x + b.x * c.w < gap || c.y + b.y * c.h < gap || sh.w - (c.x + (b.x + b.w) * c.w) < gap || sh.h - (c.y + (b.y + b.h) * c.h) < gap) { if (!edge.includes(i)) edge.push(i); }
-      }
-      if (done < QR_PAGES) {
-        // 240 pixels an inch: a QR code's smallest squares are still two or three pixels when they print too small to scan
-        const sc = 240 / 72, big = await inp.renderer.pixels(e, d, i, sc);
-        for (const m of qrModules(big.data, big.width, big.height)) {
-          qrFound++;
-          const mm = (m / sc) * (printed.get(i) ?? 1) / MM;
-          if (mm < 0.5 && !qrSmall.includes(i)) qrSmall.push(i);
+  // ---- what each page looks like: blank, dark, ink near the edge, QR codes. Each page is drawn once a document (the
+  // settings change where it sits, not how it looks), so only pages not drawn before are opened and drawn.
+  const QR_PAGES = 20, qrWant = new Set(want.slice(0, QR_PAGES));
+  const todo = want.filter(i => !cache.looks.has(i) || (qrWant.has(i) && !cache.looks.get(i)!.qr));
+  if (todo.length) {
+    let done = want.length - todo.length;
+    await inp.renderer.withDoc(bytes, async (e, d) => {
+      for (const i of todo) {
+        if (stale()) return;
+        let look = cache.looks.get(i);
+        if (!look) { const px = await inp.renderer.pixels(e, d, i, 0.25); look = inkOf(px.data, px.width, px.height); cache.looks.set(i, look); }
+        if (qrWant.has(i) && !look.qr) {
+          // 240 pixels an inch: a QR code's smallest squares are still two or three pixels when they print too small to scan
+          const big = await inp.renderer.pixels(e, d, i, 240 / 72);
+          look.qr = qrModules(big.data, big.width, big.height);
         }
+        progress?.(++done, want.length);
+        await breathe();
       }
-      progress?.(++done, want.length);
+    });
+    if (stale()) return [];
+  }
+  const blank: number[] = [], darkPages: number[] = [], edge: number[] = [], qrSmall: number[] = [];
+  let qrFound = 0;
+  for (const i of want) {
+    const ink = cache.looks.get(i);
+    if (!ink) continue;
+    if (ink.cover < 0.0015) blank.push(i);
+    if (ink.dark > 0.45) darkPages.push(i);
+    // ink close to the paper's edge where the page prints at full size: printers leave 3 to 6 mm unprinted
+    if (ink.box && fitsPaper) for (const sh of sheets) for (const c of sh.cells) {
+      if (c.i !== i || c.clip) continue;
+      const b = ink.box, gap = 4.2 * MM;
+      if (c.x + b.x * c.w < gap || c.y + b.y * c.h < gap || sh.w - (c.x + (b.x + b.w) * c.w) < gap || sh.h - (c.y + (b.y + b.h) * c.h) < gap) { if (!edge.includes(i)) edge.push(i); }
     }
-  });
+    if (qrWant.has(i)) for (const m of ink.qr ?? []) {
+      qrFound++;
+      const mm = (m / (240 / 72)) * (printed.get(i) ?? 1) / MM;
+      if (mm < 0.5 && !qrSmall.includes(i)) qrSmall.push(i);
+    }
+  }
   if (blank.length && blank.length < want.length) out.push({ id: 'blank', level: 'note', title: `${plural(blank.length, 'blank page')}`, detail: `${pg(blank, 'looks', 'look')} empty. Leaving ${blank.length === 1 ? 'it' : 'them'} out saves paper${o.handling === 'booklet' ? ', but changes how the booklet folds' : ''}.`, pages: blank, fix: { label: blank.length === 1 ? 'Leave it out' : 'Leave them out', apply: x => ({ ...x, skip: [...new Set([...(x.skip ?? []), ...blank])] }) } });
   else out.push({ id: 'blank', level: 'ok', title: 'No blank pages', detail: '' });
   if (darkPages.length) out.push({ id: 'dark', level: 'note', title: `${plural(darkPages.length, 'page')} mostly dark`, detail: `${pg(darkPages, 'covers', 'cover')} most of the paper in ink: slow to print, costly, and the paper may curl.`, pages: darkPages, fix: { label: 'Use draft quality and grayscale', apply: x => ({ ...x, quality: 'draft', gray: true }) } });

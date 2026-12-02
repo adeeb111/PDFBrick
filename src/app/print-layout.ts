@@ -35,8 +35,8 @@ export interface PrintOpts {
   label?: keyof typeof LABELS; labelRun?: 'repeat' | 'sequence'; labelSkip?: number;
   /** engineering: the drawing's scale and the scale to print at (1:from becomes 1:to) */
   scaleFrom?: number; scaleTo?: number;
-  /** part of one page only (page points, top left), set by dragging on the preview */
-  area?: { x: number; y: number; w: number; h: number } | null;
+  /** part of one page only (page points, top left), set by dragging on the preview; i: the page it was chosen on */
+  area?: Area | null;
   /** the chosen area from every page, not only the current one (statements: the same box on each page) */
   areaAll?: boolean;
   /** marks for the printout only (highlights, covers, boxes), drawn on the print copy; the file is not changed */
@@ -78,6 +78,9 @@ export const LABELS = {
   'card-a4': L('Business card, 10 a sheet (A4)', 'a4', 2, 5, 85 * MM, 55 * MM, 15 * MM, 11 * MM, 95 * MM, 55 * MM),
 } as const satisfies Record<string, LabelSheet>;
 
+/** A chosen part of a page, in page points from its top left. i: the page it was chosen on (it prints that page). */
+export interface Area { x: number; y: number; w: number; h: number; i?: number }
+
 const GRID: Record<number, [number, number]> = { 1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3], 16: [4, 4] };
 const GAP = 12;
 export const MARGIN = 18; /* a quarter inch: most printers cannot print to the very edge */
@@ -99,7 +102,10 @@ export const paperSize = (o: PrintOpts, fallback: { w: number; h: number }): [nu
 /** The page indexes to print, in order. Throws with a plain message for a range that is not in the file. */
 export function chosenPages(o: PrintOpts, total: number, current: number): number[] {
   let list: number[];
-  if (o.which === 'current' || (o.area && !o.areaAll)) list = [Math.min(total - 1, Math.max(0, current))];
+  const one = (i: number) => [Math.min(total - 1, Math.max(0, i))];
+  // part of one page prints the page it was chosen on, whichever page is open
+  if (o.area && !o.areaAll) list = one(o.area.i ?? current);
+  else if (o.which === 'current') list = one(current);
   else if (o.which === 'custom') list = o.range.trim() ? parsePages(o.range, total) : [...Array(total).keys()];
   else list = [...Array(total).keys()];
   // odd and even are the page numbers people see (page 1 is odd)
@@ -113,7 +119,8 @@ const turn = (W: number, H: number, land: boolean): [number, number] => ((W > H)
 
 /** Lays the pages out on sheets (sizes in points). The same layout is used by the preview and the printout. */
 export function layoutSheets(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts): Sheet[] {
-  const M = Math.max(0, Math.min(144, o.margin ?? MARGIN));
+  // a header or footer is written in the margin, so the margin is kept wide enough for it not to sit on the page
+  const M = Math.max((o.header ?? '').trim() || (o.footer ?? '').trim() ? 18 : 0, Math.min(144, o.margin ?? MARGIN));
   switch (o.handling) {
     case 'booklet': return booklet(sizes, pages, o, M);
     case 'tile': return tiles(sizes, pages, o, M);
@@ -129,10 +136,8 @@ function single(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
   const sheets: Sheet[] = [];
   for (const i of pages) {
     // a chosen area prints as if it were the whole page
-    // on every page, the area is kept inside each page (pages of another size are cut to fit)
     const A = o.area && (pages.length === 1 || o.areaAll) ? o.area : null;
-    const a = A ? { x: Math.min(A.x, sizes[i].w - 9), y: Math.min(A.y, sizes[i].h - 9), w: 0, h: 0 } : null;
-    if (a && A) { a.w = Math.min(A.w, sizes[i].w - a.x); a.h = Math.min(A.h, sizes[i].h - a.y); }
+    const a = A ? areaOn(A, sizes[i], A.i !== undefined ? sizes[A.i] : undefined) : null;
     const p = a ? { w: a.w, h: a.h } : sizes[i];
     const land = o.orient === 'auto' ? p.w > p.h : o.orient === 'landscape';
     const [W, H] = turn(...paperSize(o, sizes[i]), land);
@@ -146,6 +151,31 @@ function single(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
     sheets.push({ w: W, h: H, cells: [{ i, x: x - a.x * k, y: y - a.y * k, w: page.w * k, h: page.h * k, clip: { x, y, w, h } }] });
   }
   return sheets;
+}
+
+/** The chosen area on a page. A page smaller than the one it was chosen on gets the same place scaled to it (the
+ *  same part of a smaller statement), never a sliver cut off at its edge. */
+export function areaOn(A: Area, page: { w: number; h: number }, from?: { w: number; h: number }): Area {
+  const sx = Math.min(1, page.w / Math.max(from?.w ?? 0, A.x + A.w, 1)), sy = Math.min(1, page.h / Math.max(from?.h ?? 0, A.y + A.h, 1));
+  const x = Math.max(0, Math.min(page.w - 1, A.x * sx)), y = Math.max(0, Math.min(page.h - 1, A.y * sy));
+  return { x, y, w: Math.max(1, Math.min(page.w - x, A.w * sx)), h: Math.max(1, Math.min(page.h - y, A.h * sy)), i: A.i };
+}
+
+/** A box dragged on the preview (sheet points) as an area of the page in the cell under it, or null when the box
+ *  misses the page (a drag in the margin) or is too small to print. */
+export function areaFromDrag(box: { x: number; y: number; w: number; h: number }, c: Cell, page: { w: number; h: number }): Area | null {
+  const s = c.w / page.w;
+  const x = (box.x - c.x) / s, y = (box.y - c.y) / s, x1 = Math.min(page.w, x + box.w / s), y1 = Math.min(page.h, y + box.h / s);
+  const x0 = Math.max(0, x), y0 = Math.max(0, y);
+  if (x1 - x0 < 9 || y1 - y0 < 9) return null;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, i: c.i };
+}
+
+/** What a printer cannot do is not asked of it: a one-sided printer is sent a one-sided job, a black-and-white one a
+ *  grayscale job. */
+export function fitToPrinter<T extends Pick<PrintOpts, 'duplex' | 'gray'>>(o: T, caps: { duplex: boolean; colour: boolean } | undefined): T {
+  if (!caps) return o;
+  return { ...o, duplex: caps.duplex ? o.duplex : 'off', gray: caps.colour ? o.gray : true };
 }
 
 function booklet(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts, M: number): Sheet[] {
@@ -277,10 +307,10 @@ function labels(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
 }
 
 /** Sheets of paper used and printed sides, for the estimate (duplex prints two sides a sheet). */
-export function paperUse(sheets: number, o: Pick<PrintOpts, 'copies' | 'duplex' | 'handling'>) {
+export function paperUse(sheets: number, o: Pick<PrintOpts, 'copies' | 'duplex' | 'handling'>, oneSided = false) {
   const copies = Math.max(1, Math.floor(o.copies ?? 1)), sides = sheets * copies;
-  // a booklet is always printed on both sides
-  const two = o.handling === 'booklet' || (o.duplex ?? 'off') !== 'off';
+  // a booklet is printed on both sides, unless the printer can only print one
+  const two = (o.handling === 'booklet' && !oneSided) || (o.duplex ?? 'off') !== 'off';
   const perCopy = two ? Math.ceil(sheets / 2) : sheets;
   return { sides, paper: perCopy * copies, saved: two ? sides - perCopy * copies : 0 };
 }
