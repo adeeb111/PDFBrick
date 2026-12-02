@@ -13,6 +13,8 @@ export async function run(ctx: ToolContext) {
   const fields = await formFields(base);
   if (!fields.length) { ctx.toast('This PDF has no form fields. Form Studio adds them.', 'bad'); return; }
   const rules = M.readRules(await M.load(base));
+  // the PDF's own Required flag counts like a Form Studio rule
+  for (const f of fields) if (f.required && !f.readOnly && !rules[f.name]?.required) rules[f.name] = { ...rules[f.name], required: true };
   const [file] = await ctx.pickFiles('.xlsx,.xlsm,.csv,.tsv', false);
   if (!file) return;
   const { readRows } = await import('../automate/factory');

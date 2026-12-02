@@ -3,7 +3,9 @@
 // key, so they travel with the file; other readers ignore them. When asked, simple totals are also written as the
 // standard calculation readers like Acrobat understand (SUM, AVG, MIN, MAX, PRODUCT of fields), never other code.
 import { PDFDocument, PDFName, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFSignature, PDFDict, PDFArray, PDFRef, rgb, type PDFField, type PDFPage } from 'pdf-lib';
-import { parse, refs, toNum } from './expr';
+import { parse, refs, parseNum, type Node } from './expr';
+import { matchWhole } from './pattern';
+import { radioOptions, radioValue, choiceValue } from './choices';
 
 export type Kind = 'text' | 'multiline' | 'number' | 'date' | 'check' | 'choice' | 'radio' | 'sign';
 export interface Rule {
@@ -49,8 +51,8 @@ export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
     let value = '', options: string[] = [];
     if (f instanceof PDFTextField) value = f.getText() ?? '';
     else if (f instanceof PDFCheckBox) value = f.isChecked() ? 'yes' : '';
-    else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { value = f.getSelected()[0] ?? ''; options = f.getOptions(); }
-    else if (f instanceof PDFRadioGroup) { value = f.getSelected() ?? ''; options = f.getOptions(); }
+    else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { value = choiceValue(f); options = f.getOptions(); }
+    else if (f instanceof PDFRadioGroup) { value = radioValue(f); options = radioOptions(f); }
     out.push({ name, kind: kindOf(f, rule), page, x: r.x, y: H - r.y - r.height, w: r.width, h: r.height, options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
   }
   return out;
@@ -98,31 +100,70 @@ export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Arra
 /** SUM(A, B, C) or A + B + C, and the same with AVG, MIN, MAX, PRODUCT: the totals other readers can work out
  *  themselves. Anything else stays a PDFBrick rule (worked out when the form is filled in PDFBrick). */
 export function simpleTotal(src: string): { fn: 'SUM' | 'AVG' | 'MIN' | 'MAX' | 'PRD'; fields: string[] } | null {
-  const s = src.trim();
-  const m = /^(SUM|AVG|AVERAGE|MIN|MAX|PRODUCT)\s*\((.*)\)$/i.exec(s);
-  const names = (list: string) => list.split(',').map(x => x.trim().replace(/^\[(.*)\]$/, '$1')).filter(Boolean);
-  if (m) { const fn = m[1].toUpperCase(); return { fn: fn === 'AVERAGE' ? 'AVG' : fn === 'PRODUCT' ? 'PRD' : fn as 'SUM', fields: names(m[2]) }; }
-  if (/^(\[[^\]]+\]|[A-Za-z_][\w.]*)(\s*\+\s*(\[[^\]]+\]|[A-Za-z_][\w.]*))+$/.test(s)) return { fn: 'SUM', fields: names(s.replace(/\+/g, ',')) };
-  return null;
+  // read with the formula reader itself, so only a whole formula that is one such total counts, and names with
+  // commas, brackets or + in them stay whole
+  let n: Node;
+  try { n = parse(src); } catch { return null; }
+  const plus = (x: Node): string[] | null => {
+    if (x.t === 'ref') return [x.name];
+    if (x.t !== 'bin' || x.op !== '+') return null;
+    const a = plus(x.a), b = plus(x.b);
+    return a && b ? [...a, ...b] : null;
+  };
+  if (n.t === 'call' && ['SUM', 'AVG', 'AVERAGE', 'MIN', 'MAX', 'PRODUCT'].includes(n.fn)) {
+    const fields = n.args.map(a => a.t === 'ref' ? a.name : null);
+    if (!fields.length || fields.some(x => x === null)) return null;
+    return { fn: n.fn === 'AVERAGE' ? 'AVG' : n.fn === 'PRODUCT' ? 'PRD' : n.fn as 'SUM', fields: fields as string[] };
+  }
+  const sum = n.t === 'bin' ? plus(n) : null;
+  return sum ? { fn: 'SUM', fields: sum } : null;
 }
 
 function readerScripts(doc: PDFDocument, rules: Rules, on: boolean) {
   const form = doc.getForm(), acro = form.acroForm.dict, ctx = doc.context;
-  const order: PDFRef[] = [];
+  const order: PDFRef[] = [], names = form.getFields().map(f => f.getName());
+  // other readers look fields up by their exact names; PDFBrick ignores case, so [price] is written as Price
+  const exact = (n: string) => names.includes(n) ? n : names.find(x => x.toLowerCase() === n.toLowerCase());
   for (const f of form.getFields()) {
-    const d = f.acroField.dict, r = rules[f.getName()], t = on && r?.calc ? simpleTotal(r.calc) : null;
+    const d = f.acroField.dict, r = rules[f.getName()], total = on && r?.calc ? simpleTotal(r.calc) : null;
+    const fields = total?.fields.map(exact);
+    const t = total && fields?.every(Boolean) ? { fn: total.fn, fields: fields as string[] } : null;
     const aa = d.lookup(PDFName.of('AA'));
     // only the calculation PDFBrick wrote before is replaced; a form's own scripts are left as they are
     if (aa instanceof PDFDict && aa.get(PDFName.of('C')) && (aa.lookup(PDFName.of('C')) as PDFDict | undefined)?.get(PDFName.of('PDFBrick'))) aa.delete(PDFName.of('C'));
     if (!t) continue;
     const js = `AFSimple_Calculate("${t.fn}", new Array(${t.fields.map(n => JSON.stringify(n)).join(', ')}));`;
-    const action = ctx.obj({ S: 'JavaScript', JS: PDFString.of(js), PDFBrick: true });
+    // a hex string needs no escaping: a ( or ) in a field name cannot end it early and change the action. Plain
+    // letters are written as they are; other scripts as UTF-16, as the standard has for text
+    const ascii = /^[\x20-\x7e]*$/.test(js);
+    const JS = ascii ? PDFHexString.of([...js].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')) : PDFHexString.fromText(js);
+    const action = ctx.obj({ S: 'JavaScript', JS, PDFBrick: true });
     const holder = aa instanceof PDFDict ? aa : ctx.obj({});
     holder.set(PDFName.of('C'), action);
     d.set(PDFName.of('AA'), holder);
     order.push(f.acroField.ref);
   }
   if (order.length) acro.set(PDFName.of('CO'), ctx.obj(order)); else if (acro.lookup(PDFName.of('CO')) instanceof PDFArray && !on) acro.delete(PDFName.of('CO'));
+}
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const monthOf = (s: string) => s.length >= 3 ? MONTHS.findIndex(m => m.startsWith(s.toLowerCase())) + 1 : 0;
+const realDay = (y: number, m: number, d: number) => {
+  const year = y < 100 ? 2000 + y : y;
+  return m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(year, m, 0)).getUTCDate();
+};
+/** A real date as people write one: 2026-11-30, 30/11/2026 or 11/30/2026 (either order, as long as one is a real
+ *  day), 30 Nov 2026, November 30, 2026. Not 2026-02-31, 99/99/9999 or a lone number. */
+export function isDate(v: string): boolean {
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(v);
+  if (m) return realDay(+m[1], +m[2], +m[3]);
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(v);
+  if (m) return realDay(+m[3], +m[2], +m[1]) || realDay(+m[3], +m[1], +m[2]);
+  m = /^(\d{1,2})(?:st|nd|rd|th)?[\s.-]+([a-z]+)\.?[\s,.-]+(\d{4})$/i.exec(v);
+  if (m) return realDay(+m[3], monthOf(m[2]), +m[1]);
+  m = /^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i.exec(v);
+  if (m) return realDay(+m[3], monthOf(m[1]), +m[2]);
+  return false;
 }
 
 /** What is wrong with an answer, or null. */
@@ -132,16 +173,17 @@ export function check(rule: Rule | undefined, value: string): string | null {
   if (!v) return rule.required ? 'Needs an answer.' : null;
   switch (rule.accept) {
     case 'number': {
-      if (!/^[\s$€£¥(+-]*[\d.,]+\)?\s*$/.test(v)) return 'Must be a number.';
-      const n = toNum(v);
+      const n = parseNum(v);
+      if (n === null) return 'Must be a number.';
       if (rule.min !== undefined && n < rule.min) return `At least ${rule.min}.`;
       if (rule.max !== undefined && n > rule.max) return `At most ${rule.max}.`;
       return null;
     }
-    case 'date': return Number.isNaN(Date.parse(v)) && !/^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(v) ? 'Must be a date, like 2026-11-30.' : null;
+    case 'date': return isDate(v) ? null : 'Must be a date, like 2026-11-30.';
     case 'email': return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : 'Must be an email address.';
     case 'phone': return /^[+()\d\s.-]{7,}$/.test(v) ? null : 'Must be a phone number.';
-    case 'pattern': try { return new RegExp(`^(?:${rule.pattern ?? '.*'})$`).test(v) ? null : 'Does not match the expected form.'; } catch { return null; }
+    /* matched without the browser's matcher, which some patterns from a file can keep busy for minutes */
+    case 'pattern': return matchWhole(rule.pattern ?? '.*', v) === false ? 'Does not match the expected form.' : null;
   }
   if (rule.max !== undefined && v.length > rule.max) return `At most ${rule.max} characters.`;
   return null;
