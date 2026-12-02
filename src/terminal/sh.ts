@@ -232,6 +232,8 @@ export class Shell {
   cwd = '/files';
   oldpwd = '/files';
   last = 0;
+  /** Set when a line typed at the prompt ran exit: the Terminal closes, as a shell window does. */
+  exited = false;
   history: string[] = [];
   stop = false;
   private steps = 0;
@@ -254,7 +256,7 @@ export class Shell {
     this.depth++;
     try { this.last = await this.exec(parse(src), guarded); }
     catch (e) {
-      if (e instanceof Exit) { this.last = e.code; return e.code; }
+      if (e instanceof Exit) { this.last = e.code; if (top) this.exited = true; return e.code; }
       if (e instanceof Flow) { this.last = e.code; return e.code; }
       if (!top && e instanceof ShError && /^stopped|^\^C/.test(e.message)) throw e;   /* a stop ends the whole line */
       guarded.err(`${(e as Error).message}\n`); this.last = e instanceof ShError ? 2 : 1;

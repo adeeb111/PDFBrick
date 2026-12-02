@@ -16,14 +16,28 @@ export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
 async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw') {
   const { openFiles } = await import('../app/actions');
-  await openFiles([{ name, bytes: pdf }]);
+  // the pages are laid out before the file opens, so the reading view (another file opened with it, a tab clicked)
+  // shows the document rather than an empty page, and an untouched file closes without asking (WEBSPACES-1, -3)
+  let bytes = pdf, built = false;
+  try { bytes = await layOut(pages, pdf); built = true; } catch (e) { console.warn('[PDFBrick] layout on open', e); }
+  await openFiles([{ name, bytes }]);
   const d = controller.list().at(-1);
   if (!d) return;
-  d.savedRevisionId = null;
   drawings.load(d.id, pages);
-  for (const i of pages.keys()) drawings.change(d.id, i, () => {}); /* marks them unsaved, so Save writes them */
+  if (built) drawings.markSaved(d.id);
+  else { d.savedRevisionId = null; for (const i of pages.keys()) drawings.change(d.id, i, () => {}); /* marks them unsaved, so Save writes them */ }
   state.activeDoc = d.id; state.currentPage = 0; state.workspace = ws;
   refresh('chrome', 'doc', 'workspace', 'status');
+}
+
+/** The PDF with the drawings and text put in, editable, as Save would write it (a flowing document over all its pages). */
+export async function layOut(pages: Map<number, DPage>, pdf: Uint8Array): Promise<Uint8Array> {
+  const { flowFrame, documentOp } = await import('./flow');
+  const f = flowFrame(pages.get(0));
+  if (f) { const [w, h] = flowSize(f.flow); return (await documentOp(pages, 'editable', { w, h })).run(pdf); }
+  const { saveDrawingsOp } = await import('../draw/pdf');
+  const { layoutPages } = await import('../text/layout');
+  return saveDrawingsOp(pages, 'editable', await layoutPages(pages)).run(pdf);
 }
 
 /** A picture as a PNG data URL, drawn at about twice its size on the page (an empty string when it cannot be read). */

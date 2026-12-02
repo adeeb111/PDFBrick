@@ -366,7 +366,8 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       else if (/^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
       // a cell holds at most 32,767 characters in Excel (the cut is counted, so it can be said); a written _xHHHH_ is
       // escaped so Excel does not read it as a character code
-      else { if (raw.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(raw.slice(0, 32_767).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_'))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
+      else { const tx = raw.startsWith("'") ? raw.slice(1) : raw; /* '007 is saved as the text 007, as Excel keeps it (WEBSPACES-11) */
+        if (tx.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(tx.slice(0, 32_767).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_'))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
       (byRow.get(r) ?? byRow.set(r, []).get(r)!).push(cell);
     }
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
@@ -380,9 +381,11 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const curs = [...new Set(st.filter(s => s.fmt === 'currency' && s.cur).map(s => s.cur!))];
   // number formats kept from the Excel file the cell came from, while the cell still has the format it was read as
   const kept = (s: Style) => (s.xl && s.xl.fmt === s.fmt ? s.xl.code : undefined);
-  const codes = [...new Set(st.map(kept).filter((c): c is string => !!c && !c.startsWith('builtin:')))];
+  // a date is saved with a four-digit year, year first (Excel's built-in date format reads as mm-dd-yy in some programs)
+  const DATE = 'yyyy-mm-dd';
+  const codes = [...new Set([...st.map(kept).filter((c): c is string => !!c && !c.startsWith('builtin:')), ...(st.some(s => s.fmt === 'date' && !kept(s)) ? [DATE] : [])])];
   const fmtOf = (s: Style) => { const k = kept(s); return k ? (k.startsWith('builtin:') ? Number(k.slice(8)) || 0 : 164 + curs.length + codes.indexOf(k)) : fmtId(s.fmt, s.cur); };
-  const fmtId = (f?: NumFmt, cur?: string) => (f === 'currency' && cur && curs.includes(cur) ? 164 + curs.indexOf(cur) : f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 14 : f === 'time' ? 20 : f === 'text' ? 49 : 0);
+  const fmtId = (f?: NumFmt, cur?: string) => (f === 'currency' && cur && curs.includes(cur) ? 164 + curs.indexOf(cur) : f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 164 + curs.length + codes.indexOf(DATE) : f === 'time' ? 20 : f === 'text' ? 49 : 0);
   const numFmtsXml = curs.length + codes.length ? `<numFmts count="${curs.length + codes.length}">${[...curs.map(curFmt), ...codes].map((c, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(c)}"/>`).join('')}</numFmts>` : '';
   const fontsXml = st.map(s => `<font>${s.b ? '<b/>' : ''}${s.i ? '<i/>' : ''}<sz val="11"/>${s.color ? `<color rgb="FF${s.color.slice(1).toUpperCase()}"/>` : ''}<name val="Calibri"/></font>`).join('');
   const fillsXml = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + st.map(s => s.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill>` : '<fill><patternFill patternType="none"/></fill>').join('');

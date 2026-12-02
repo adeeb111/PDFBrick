@@ -565,6 +565,18 @@ function openPop(kind: string, anchor: HTMLElement) {
       e.preventDefault(); mark();
     };
   }
+  // the Save as menu takes the keyboard: its first choice has focus, arrow keys move (WEBSPACES-4)
+  else if (kind === 'saveas') {
+    const items = () => [...pop.querySelectorAll<HTMLElement>('.pitem')];
+    pop.setAttribute('role', 'menu'); items().forEach(x => x.setAttribute('role', 'menuitem'));
+    items()[0]?.focus();
+    pop.onkeydown = e => {
+      const l = items(), at = l.indexOf(document.activeElement as HTMLElement);
+      const go = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? l.length - 1 : null;
+      if (go === null || !l.length) return;
+      e.preventDefault(); l[(go + l.length) % l.length].focus();
+    };
+  } else { pop.onkeydown = null; pop.removeAttribute('role'); }
   pop.onmousedown = e => { if (!(e.target as HTMLElement).matches('input')) e.preventDefault(); };
   pop.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');

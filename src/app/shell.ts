@@ -258,7 +258,7 @@ export function mountShell(app: HTMLElement) {
     // Ctrl+Shift+S is Save as, as everywhere on Windows: it once saved over the original (PB-R1-003)
     /* in the browser a save is a download, so Save as is its menu (PDF, Word, PowerPoint, Excel), as the button gives
        (round 1, WEBSPACES-6) */
-    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); const menu = e.shiftKey && !('__TAURI_INTERNALS__' in window) ? document.querySelector<HTMLElement>('[data-act="saveas"]') : null; if (menu?.offsetParent) menu.click(); else void saveActive(e.shiftKey); }
+    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); const menu = e.shiftKey && !('__TAURI_INTERNALS__' in window) ? [...document.querySelectorAll<HTMLElement>('[data-act="saveas"], [data-pop="saveas"]')].find(b => b.offsetParent) ?? null : null; /* Write's ribbon has its own Save as menu (WEBSPACES-4) */ if (menu?.offsetParent) menu.click(); else void saveActive(e.shiftKey); }
     else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); void import('./print').then(m => m.printActive()); }
     else if (mod && !typing && e.key.toLowerCase() === 'z' && docShown) { e.preventDefault(); e.shiftKey ? controller.redo(state.activeDoc!) : controller.undo(state.activeDoc!); }
     else if (mod && !typing && e.key.toLowerCase() === 'y' && docShown) { e.preventDefault(); controller.redo(state.activeDoc!); }
