@@ -3,6 +3,7 @@
 //   Qty * Price            [Unit price] * 1.13        SUM(Line1, Line2, Line3)
 //   IF(Total > 1000, Total * 0.05, 0)                ROUND(Subtotal * 0.13, 2)
 // Field names with spaces go in square brackets (brackets inside a name are fine when they pair up: [form1[0].Qty[0]]). Numbers may be typed with $ and thousands commas.
+import { t } from '../i18n/i18n';
 
 export type Node =
   | { t: 'num'; v: number } | { t: 'str'; v: string } | { t: 'ref'; name: string }
@@ -11,37 +12,43 @@ type Tok = { k: 'num'; v: number } | { k: 'str'; v: string } | { k: 'id'; v: str
 
 export class FormulaError extends Error {}
 
+// the messages a formula's reader shows; made here because the reader below names its tokens t
+const endsTooSoon = () => t('The formula ends too soon.');
+const outOfPlace = (v: string | number) => t('"{v}" is out of place.', { v });
+
 function lex(src: string): Tok[] {
   const out: Tok[] = [];
   let i = 0;
   while (i < src.length) {
     const c = src[i];
     if (/\s/.test(c)) { i++; continue; }
-    if (/[0-9.]/.test(c)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i)); if (!m) throw new FormulaError(`Not a number at "${src.slice(i, i + 8)}"`); out.push({ k: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
-    if (c === '"') { const end = src.indexOf('"', i + 1); if (end < 0) throw new FormulaError('A text in quotes is not closed.'); out.push({ k: 'str', v: src.slice(i + 1, end) }); i = end + 1; continue; }
+    if (/[0-9.]/.test(c)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i)); if (!m) throw new FormulaError(t('Not a number at "{at}"', { at: src.slice(i, i + 8) })); out.push({ k: 'num', v: Number(m[0]) }); i += m[0].length; continue; }
+    if (c === '"') { const end = src.indexOf('"', i + 1); if (end < 0) throw new FormulaError(t('A text in quotes is not closed.')); out.push({ k: 'str', v: src.slice(i + 1, end) }); i = end + 1; continue; }
     if (c === '[') {
       // brackets inside a name pair up, so names forms from XML designers use (form1[0].Qty[0]) can be written
       let end = i + 1, depth = 1;
       for (; end < src.length; end++) { if (src[end] === '[') depth++; else if (src[end] === ']' && --depth === 0) break; }
-      if (depth) throw new FormulaError('A [field name] is not closed.');
+      if (depth) throw new FormulaError(t('A [field name] is not closed.'));
       out.push({ k: 'id', v: src.slice(i + 1, end).trim() }); i = end + 1; continue;
     }
     if (/[A-Za-z_]/.test(c)) { const m = /^[A-Za-z_][\w.]*/.exec(src.slice(i))!; out.push({ k: 'id', v: m[0] }); i += m[0].length; continue; }
     const two = src.slice(i, i + 2);
     if (['<=', '>=', '<>', '!='].includes(two)) { out.push({ k: 'op', v: two === '!=' ? '<>' : two }); i += 2; continue; }
     if ('+-*/^(),<>=&%'.includes(c)) { out.push({ k: 'op', v: c }); i++; continue; }
-    throw new FormulaError(`"${c}" cannot be used in a formula.`);
+    throw new FormulaError(t('"{c}" cannot be used in a formula.', { c }));
   }
   return out;
 }
 
 const FNS = new Set(['SUM', 'AVG', 'AVERAGE', 'MIN', 'MAX', 'ROUND', 'ABS', 'IF', 'AND', 'OR', 'NOT', 'COUNT', 'PRODUCT']);
+const expected = (v: string) => t('Expected "{v}".', { v });
+const notAFunction = (name: string) => t('{name} is not a formula function. These are: {list}.', { name, list: [...FNS].join(', ') });
 
 /** Reads a formula. Throws FormulaError with a plain message when it cannot. */
 export function parse(src: string): Node {
   const toks = lex(src);
   let p = 0;
-  const peek = () => toks[p], eat = (v?: string) => { const t = toks[p]; if (!t || (v !== undefined && !(t.k === 'op' && t.v === v))) throw new FormulaError(v ? `Expected "${v}".` : 'The formula ends too soon.'); p++; return t; };
+  const peek = () => toks[p], eat = (v?: string) => { const t = toks[p]; if (!t || (v !== undefined && !(t.k === 'op' && t.v === v))) throw new FormulaError(v ? expected(v) : endsTooSoon()); p++; return t; };
   const isOp = (v: string) => peek()?.k === 'op' && (peek() as { v: string }).v === v;
   const compare = (): Node => {
     let a = concat();
@@ -55,7 +62,7 @@ export function parse(src: string): Node {
   const unary = (): Node => { if (isOp('-') || isOp('+')) { const op = (eat() as { v: string }).v as '-' | '+'; return { t: 'un', op, a: unary() }; } return postfix(); };
   const postfix = (): Node => { const a = atom(); if (isOp('%')) { eat(); return { t: 'bin', op: '/', a, b: { t: 'num', v: 100 } }; } return a; };
   const atom = (): Node => {
-    const t = peek(); if (!t) throw new FormulaError('The formula ends too soon.');
+    const t = peek(); if (!t) throw new FormulaError(endsTooSoon());
     if (t.k === 'num') { p++; return { t: 'num', v: t.v }; }
     if (t.k === 'str') { p++; return { t: 'str', v: t.v }; }
     if (t.k === 'op' && t.v === '(') { p++; const e = compare(); eat(')'); return e; }
@@ -63,7 +70,7 @@ export function parse(src: string): Node {
       p++;
       if (isOp('(')) {
         const fn = t.v.toUpperCase();
-        if (!FNS.has(fn)) throw new FormulaError(`${t.v} is not a formula function. These are: ${[...FNS].join(', ')}.`);
+        if (!FNS.has(fn)) throw new FormulaError(notAFunction(t.v));
         eat('('); const args: Node[] = [];
         if (!isOp(')')) { args.push(compare()); while (isOp(',')) { eat(); args.push(compare()); } }
         eat(')');
@@ -72,10 +79,10 @@ export function parse(src: string): Node {
       if (/^(true|false)$/i.test(t.v)) return { t: 'num', v: /^true$/i.test(t.v) ? 1 : 0 };
       return { t: 'ref', name: t.v };
     }
-    throw new FormulaError(`"${(t as { v: string }).v}" is out of place.`);
+    throw new FormulaError(outOfPlace((t as { v: string }).v));
   };
   const e = compare();
-  if (p < toks.length) throw new FormulaError(`"${(toks[p] as { v: string | number }).v}" is out of place.`);
+  if (p < toks.length) throw new FormulaError(outOfPlace((toks[p] as { v: string | number }).v));
   return e;
 }
 
@@ -122,7 +129,7 @@ export const truthy = (v: string | number) => {
 };
 
 /** A division by zero is an error for that field (shown as such), not a quiet 0 that looks like a real answer. */
-const divZero = (): never => { throw new FormulaError('Divides by zero.'); };
+const divZero = (): never => { throw new FormulaError(t('Divides by zero.')); };
 
 export function evaluate(n: Node, get: (name: string) => string): number | string {
   const num = (x: Node) => toNum(evaluate(x, get));
@@ -182,10 +189,10 @@ export const LIMITS = { formulas: 500, length: 2000 };
 export function calculate(formulas: Record<string, string>, values: Record<string, string>): { values: Record<string, string>; errors: Record<string, string> } {
   const out = { ...values }, errors: Record<string, string> = {}, trees = new Map<string, Node>();
   for (const [n, [f, src]] of Object.entries(formulas).entries()) {
-    if (n >= LIMITS.formulas) { errors[f] = `Not worked out: this form has more than ${LIMITS.formulas} formulas.`; continue; }
-    if (src.length > LIMITS.length) { errors[f] = `Too long to work out (over ${LIMITS.length} characters).`; continue; }
+    if (n >= LIMITS.formulas) { errors[f] = t('Not worked out: this form has more than {n} formulas.', { n: LIMITS.formulas }); continue; }
+    if (src.length > LIMITS.length) { errors[f] = t('Too long to work out (over {n} characters).', { n: LIMITS.length }); continue; }
     /* very deep brackets run the parser out of stack; that is an error for this field, not a crash */
-    try { trees.set(f, parse(src)); } catch (e) { errors[f] = e instanceof RangeError ? 'Too deeply nested to work out.' : (e as Error).message; }
+    try { trees.set(f, parse(src)); } catch (e) { errors[f] = e instanceof RangeError ? t('Too deeply nested to work out.') : (e as Error).message; }
   }
   // names are matched ignoring case, as values are, so [total] waits for the field Total to be worked out
   const formulaOf = new Map([...trees.keys()].map(k => [k.toLowerCase(), k]));
@@ -193,7 +200,7 @@ export function calculate(formulas: Record<string, string>, values: Record<strin
   const visit = (name: string, path: string[]) => {
     const f = trees.has(name) ? name : formulaOf.get(name.toLowerCase()) ?? name;
     if (state.get(f) === 2 || !trees.has(f)) return;
-    if (state.get(f) === 1) { errors[f] = `Goes round in a loop: ${[...path, f].join(' → ')}.`; return; }
+    if (state.get(f) === 1) { errors[f] = t('Goes round in a loop: {path}.', { path: [...path, f].join(' → ') }); return; }
     state.set(f, 1);
     for (const r of refs(trees.get(f)!)) visit(r, [...path, f]);
     state.set(f, 2); order.push(f);
