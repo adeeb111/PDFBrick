@@ -26,7 +26,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | @pdf-lib/standard-fonts | 1.0.0 | MIT |
 | @pdf-lib/upng | 1.0.1 | MIT |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT |
-| @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT |
+| @tauri-apps/api | 2.12.5 | Apache-2.0 OR MIT |
 | @tauri-apps/plugin-dialog | 2.8.4 | MIT OR Apache-2.0 |
 | @tesseract.js-data/ben | 1.0.0 | MIT |
 | @tesseract.js-data/eng | 1.0.0 | MIT |
@@ -60,12 +60,13 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | idb-keyval | 6.3.0 | Apache-2.0 |
 | is-reference | 3.0.3 | MIT |
 | is-url | 1.2.4 | MIT |
-| jstat | 1.9.6 | see package |
+| jstat | 1.9.6 | MIT |
 | locate-character | 3.0.0 | MIT |
 | magic-string | 0.30.21 | MIT |
 | marked | 15.0.12 | MIT |
 | mp4-muxer | 5.2.2 | MIT |
 | node-fetch | 2.7.0 | MIT |
+| node-forge | 1.4.4 | (BSD-3-Clause OR GPL-2.0) |
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
 | pdf-lib | 1.17.1 | MIT |
@@ -96,7 +97,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | What | Where | Licence |
 | --- | --- | --- |
 | Noto Sans, Serif, Sans Mono, Sans Bengali, Sans Arabic, Sans Devanagari (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
-| Tesseract OCR engine (tesseract.js-core) and English/Bengali trained data (tessdata best_int) | `public/ocr/` | Apache-2.0 |
+| Tesseract OCR engine (tesseract.js-core) and the trained data for the 21 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
 
 ## Rust crates in the desktop shell
 

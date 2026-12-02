@@ -311,8 +311,8 @@ mod win {
                 let env = pw.environment().cast::<ICoreWebView2Environment6>()?;
                 let ps = env.CreatePrintSettings()?;
                 let ps2 = ps.cast::<ICoreWebView2PrintSettings2>()?;
-                ps.SetShouldPrintBackgrounds(true.into())?;
-                ps.SetShouldPrintHeaderAndFooter(false.into())?;
+                ps.SetShouldPrintBackgrounds(true)?;
+                ps.SetShouldPrintHeaderAndFooter(false)?;
                 ps.SetScaleFactor(1.0)?;
                 if !printer.is_empty() { ps2.SetPrinterName(&HSTRING::from(printer.as_str()))?; }
                 ps2.SetCopies(copies)?;

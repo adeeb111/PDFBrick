@@ -3,7 +3,8 @@
 import { execFileSync } from 'node:child_process';
 import { rmSync, cpSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 
-execFileSync('npx', ['vite', 'build'], { stdio: 'inherit' });
+// vite's own script run by this node: npx is npx.cmd on Windows, which execFileSync cannot start without a shell
+execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
 rmSync('site/app', { recursive: true, force: true });
 cpSync('dist', 'site/app', { recursive: true });
 for (const f of readdirSync('site/app', { recursive: true })) if (String(f).endsWith('.map')) rmSync(`site/app/${f}`);

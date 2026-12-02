@@ -62,7 +62,7 @@ pub fn list_system_fonts() -> Vec<FontFace> {
             out.push(FontFace { family, path: p.to_string_lossy().into(), bold: face.is_bold(), italic: face.is_italic(), index: i });
         }
     }
-    out.sort_by(|a, b| a.family.to_lowercase().cmp(&b.family.to_lowercase()));
+    out.sort_by_key(|f| f.family.to_lowercase());
     out
 }
 
