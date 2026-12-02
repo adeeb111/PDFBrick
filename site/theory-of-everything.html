@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Theory of Everything | PDFBrick</title>
-<meta name="description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.">
+<meta name="description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.1.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="canonical" href="https://pdfbrick.com/theory-of-everything.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="PDFBrick">
 <meta property="og:url" content="https://pdfbrick.com/theory-of-everything.html">
 <meta property="og:title" content="The Theory of Everything">
-<meta property="og:description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.">
+<meta property="og:description" content="How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.1.">
 <meta property="og:image" content="https://pdfbrick.com/assets/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -21,7 +21,7 @@
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/page.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"PDFBrick","item":"https://pdfbrick.com/"},{"@type":"ListItem","position":2,"name":"The Theory of Everything","item":"https://pdfbrick.com/theory-of-everything.html"}]}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PDFBrick: The Theory of Everything","description":"How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.","url":"https://pdfbrick.com/theory-of-everything.html","dateModified":"2026-12-02","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"PDFBrick: The Theory of Everything","description":"How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.1.","url":"https://pdfbrick.com/theory-of-everything.html","dateModified":"2026-12-02","inLanguage":"en","author":{"@type":"Person","name":"Adeeb Khan"},"about":{"@id":"https://pdfbrick.com/#software"}}</script>
 </head>
 <body>
 <header class="top"><div class="wrap"><a class="mark" href="/"><img src="/assets/icon.svg" alt="" width="30" height="30">PDFBrick</a>
@@ -31,10 +31,10 @@
 <p class="crumbs"><a href="/">PDFBrick</a> / <span>The Theory of Everything</span></p>
 <div class="doc">
 <h1>PDFBrick: The Theory of Everything</h1>
-<p class="dek">How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.0.</p>
+<p class="dek">How every part of PDFBrick works, in plain words, with where to find it in the code. Version 0.8.1.</p>
 <nav aria-label="Contents" class="note"><p><b>Contents</b></p><p><a href="#1-the-idea-in-one-breath">1. The idea in one breath</a> · <a href="#2-five-promises-the-design-follows">2. Five promises the design follows</a> · <a href="#3-the-big-picture">3. The big picture</a> · <a href="#4-the-parts-one-by-one">4. The parts, one by one</a> · <a href="#5-safety-nets">5. Safety nets</a> · <a href="#6-what-leaves-your-device-and-what-never-does">6. What leaves your device (and what never does)</a> · <a href="#7-pdfbrick-web-offline-and-on-phones">7. PDFBrick Web, offline and on phones</a> · <a href="#8-honest-limits">8. Honest limits</a> · <a href="#9-build-and-release">9. Build and release</a></p></nav>
 <h2 id="1-the-idea-in-one-breath">1. The idea in one breath</h2>
-<p>Most PDF tools ask you to send your file somewhere. PDFBrick does the work where the file already is: on your own computer or phone. It is one program that reads, edits, makes and checks documents, and it never needs a server.</p>
+<p>PDFBrick does the work where the file already is: on your own computer or phone. It is one program that reads, edits, makes and checks documents, and it never needs a server.</p>
 <p>It comes two ways, built from the same code:</p>
 <ul><li><strong>The Windows app</strong>: installed for you alone, no administrator rights, works with no internet at all.</li><li><strong>PDFBrick Web</strong>: the same app in a browser, at pdfbrick.com/app. It loads once, then works offline too.</li></ul>
 <p>Everything below is detail behind those two lines.</p>
@@ -67,7 +67,7 @@
 <h3 id="4-2-page-work-src-core-ops-ts-pages-tools-ts-pages-more-ts-place-ts">4.2 Page work (<code>src/core/ops.ts</code>, <code>pages-tools.ts</code>, <code>pages-more.ts</code>, <code>place.ts</code>)</h3>
 <p>Merging, splitting, rotating, booklets, pages per sheet, stamps, forms, cropping to the ink: these are built on <strong>pdf-lib</strong>, a library that reads and writes PDF structure. Pages are copied as they are, not drawn again, so text stays text and pictures keep their quality. <code>carry.ts</code> makes sure a new file made from some pages takes their bookmarks, form and page labels along.</p>
 <h3 id="4-3-drawing-the-pages-src-engine-pdfium-ts">4.3 Drawing the pages (<code>src/engine/pdfium.ts</code>)</h3>
-<p>What you see on screen is drawn by <strong>PDFium</strong>, the PDF engine used in Chrome, compiled to WebAssembly. It only reads: it mirrors the controller's current revision and never writes. Its font fallback is off, so it makes no network calls.</p>
+<p>What you see on screen is drawn by <strong>PDFium</strong>, an open-source PDF engine, compiled to WebAssembly. It only reads: it mirrors the controller's current revision and never writes. Its font fallback is off, so it makes no network calls.</p>
 <h3 id="4-4-opening-files-from-other-programs-src-formats">4.4 Opening files from other programs (<code>src/formats/</code>)</h3>
 <p><code>registry.ts</code> declares every kind of file PDFBrick opens once: its name, extensions, what it becomes and how to recognise it <strong>by its contents</strong>, not only its name. Each reader takes untrusted bytes and gives back plain data (rows, a document, a drawing). Readers run in a <strong>worker</strong>, away from the window, with a time limit, so a hostile or broken file cannot freeze the app. Archives are measured before they are unpacked (<code>zip.ts</code>), so a small file that would expand to gigabytes is refused. <code>passport.ts</code> keeps a record of what each file was and what was left out.</p>
 <p>Kinds include Word, Excel, PowerPoint, EPUB and Kindle books, mail, CSV and JSON, Markdown, notebooks, photos (with their details), camera RAW, Photoshop, 3D models, DICOM, CAD drawings, maps, bank statements and packet captures.</p>

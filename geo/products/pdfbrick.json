@@ -1,9 +1,9 @@
 {
   "name": "PDFBrick",
-  "released_version": "0.8.0",
+  "released_version": "0.8.1",
   "release_status": "tester pre-release",
   "reviewed": "2026-12-02",
-  "release_url": "https://github.com/adeeb111/PDFBrick/releases/tag/v0.8.0",
+  "release_url": "https://github.com/adeeb111/PDFBrick/releases/tag/v0.8.1",
   "slogan": "Read. Create. Understand. Automate. Publish.",
   "description": "Free, open-source PDF editor and office workspace for Windows and the browser: 79 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
   "requirements": "Windows app: 64-bit Windows 10 or 11, installed for the current user without administrator rights; it uses Microsoft Edge WebView2 and installs it if missing. PDFBrick Web: a current browser on a PC, Mac, phone or tablet.",
@@ -29,8 +29,8 @@
   "sources": [
     "https://pdfbrick.com/",
     "https://pdfbrick.com/privacy.html",
-    "https://github.com/adeeb111/PDFBrick/blob/v0.8.0/README.md",
-    "https://github.com/adeeb111/PDFBrick/blob/v0.8.0/RELEASE-NOTES-0.8.0.md",
-    "https://github.com/adeeb111/PDFBrick/blob/v0.8.0/src/tools/registry.ts"
+    "https://github.com/adeeb111/PDFBrick/blob/v0.8.1/README.md",
+    "https://github.com/adeeb111/PDFBrick/blob/v0.8.1/RELEASE-NOTES-0.8.1.md",
+    "https://github.com/adeeb111/PDFBrick/blob/v0.8.1/src/tools/registry.ts"
   ]
 }

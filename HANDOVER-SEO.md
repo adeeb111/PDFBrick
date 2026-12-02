@@ -37,7 +37,7 @@ site/index.html (Questions) ┘                                ─► site/produ
 |---|---|
 | `/tools/compress-pdf.html` and 78 more | "compress pdf", "merge pdf", "ocr pdf", "sign pdf" … one task each |
 | `/blog/compress-pdf-for-email.html` | PDF too big to email |
-| `/blog/are-online-pdf-tools-safe.html` | Is uploading PDFs safe |
+| `/blog/keep-a-private-pdf-private.html` | Keeping a private PDF private |
 | `/blog/sign-pdf-on-phone.html` | Sign a PDF on a phone |
 | `/blog/make-scanned-pdf-searchable.html` | Make a scan searchable / OCR |
 | `/blog/remove-password-from-pdf.html` | Remove a PDF password |

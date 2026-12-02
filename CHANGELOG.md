@@ -2,6 +2,29 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 0.8.1 (2026-12-02)
+
+A release test of 0.8.0 (first-time-user and senior testing on Windows, the web and phones, plus an independent code
+review), all fixed.
+
+### Saving and files
+- A tab never saves over a newer save of its file made outside PDFBrick; it asks first
+- Damaged PDFs open as a "(repaired)" copy with the pages that could be read; a cut-off file gets a plain message;
+  password-protected files are never called damaged
+- Ctrl+Shift+S is Save as; Word, Excel and other exports ask where to save, and a failed save says why
+- Device names (CON, NUL, …) are refused as file names; crash copies of big files are made sooner and on close
+
+### Safety
+- Signatures inside another file never verify; weak certificate hashes are flagged
+- Redact also cleans comments, form fields, properties and alternate text, keeping its boxes and the file dates
+- Secure Export and Detective catch XFA scripts, 3D content and hidden links; Office conversion never fetches linked files
+
+### Screens and languages
+- "Find in this file" searches only that file; the top box searches every open file
+- Right-to-left arrows and Sheets cells; numbers, dates and notes in the chosen language
+- Phones: one Back button in Sheets, the language row, Back on every screen
+- A page jumped to in a big file is drawn first
+
 ## 0.8.0 (2026-12-02)
 
 Everything since 0.7.0: a production-grade test on a real PC (524 findings) and an independent code review, both
