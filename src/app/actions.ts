@@ -48,7 +48,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
         rep.left.push(...visioNotes);
         if (visioNotes.length) toast(`${f.name}: not everything came in (${visioNotes.join('; ')}).`, 'bad');
         P.keepPassport(rep);
-      } catch (e) { toast(`${f.name} could not be opened: ${(e as Error).message}`, 'bad'); }
+      } catch (e) { toast(`${f.name} could not be opened: ${(await import('../formats/open')).friendly(e)}.`, 'bad'); }
       continue;
     }
     const { SPECIAL, openSpecial } = await import('../formats/open');

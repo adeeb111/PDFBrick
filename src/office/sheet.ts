@@ -6,11 +6,12 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast, download } from '../app/dom';
 import { unsavedElsewhere } from '../app/state';
 import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
-import { newSheet, key, unkey, used, parseDelimited, guessSeparator, shiftRefs, shiftFormula, moveRefs, decimalCommas, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
+import { newSheet, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { backCrumb } from '../app/nav';
-import { decodeText } from '../formats/registry';
+import { readTable, csvSafe, type Table } from './delimited';
+import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
@@ -25,7 +26,7 @@ export const unsavedSheets = () => [...openWindows].filter(w => w.el.isConnected
 unsavedElsewhere.add(unsavedSheets);
 
 /** False when the file could not be read (said so already). */
-export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean } = {}): boolean {
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? 'Spreadsheet';
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet('Sheet1')];
   if (!book.length) book = [newSheet('Sheet1')];
@@ -40,12 +41,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       // the old binary Excel format is not read: said plainly, rather than shown as garbled text
       if (/\.xls$/i.test(file.name) || (file.bytes[0] === 0xd0 && file.bytes[1] === 0xcf && file.bytes[2] === 0x11 && file.bytes[3] === 0xe0)) throw new Error('it is an old Excel file (.xls). Open it in Excel or LibreOffice and save it as .xlsx, then open that');
       if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
-      else { const text = decodeText(file.bytes); const s = newSheet(name.slice(0, 28) || 'Sheet1'); delimitedRows(text, file.name, notes).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+      else { const t = opts.table ?? readTable(file.bytes, file.name); notes.push(...t.notes); book = [tableSheet(t, name.slice(0, 28) || 'Sheet1')]; }
       if (!book.length) book = [newSheet('Sheet1')];
       // what the file had that is not kept goes with the workbook, so saving it as .xlsx asks first, even later
       const lost = sheetLosses(file.bytes); if (lost) for (const s of book) s.lost = lost;
       if (notes.length) toast(`${file.name} opened, but check it: ${notes.slice(0, 3).join(' ')}${notes.length > 3 ? ` (and ${notes.length - 3} more)` : ''}`, 'bad');
-    } catch (e) { toast(`${file.name} could not be read: ${(e as Error).message}`, 'bad'); return false; }
+    } catch (e) { toast(`${file.name} could not be read: ${friendly(e)}.`, 'bad'); return false; }
   }
   let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
   // each undo step is one text per sheet; a sheet that did not change shares the previous step's text, and the
@@ -283,7 +284,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
         let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
-        if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+        if (typeof v === 'string') t = csvSafe(t);
         row.push(t); } rows.push(row); }
     const text = toDelimited(rows, '\t'); e.clipboardData?.setData('text/plain', text);
     // inside PDFBrick the cells themselves are kept too, so a pasted formula stays a formula and its references move
@@ -511,7 +512,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
         let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
-        if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+        if (typeof v === 'string') t = csvSafe(t);
         row.push(t); } out.push(row); } download(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
       if (k === 'pdf' || k === 'open') {
         const pdf = await sheetsToPdf(book, calc);
@@ -528,11 +529,13 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 /** Whether the first row shows frozen: a freeze of columns only (from Excel) freezes no row. */
 const frozenRow = (s: Sheet) => s.freeze && (!s.split || s.split.rows > 0);
 
-/** The rows of a CSV or TSV file. A file with ; between fields is one saved where the comma is the decimal mark, so
- *  its 1,25 and 1.234,56 are numbers (1.25 and 1234.56). */
-function delimitedRows(text: string, name: string, notes?: string[]): string[][] {
-  const sep = guessSeparator(text, name), rows = parseDelimited(text, sep, notes);
-  return sep === ';' ? decimalCommas(rows) : rows;
+/** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
+ *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
+function tableSheet(t: Table, name: string): Sheet {
+  const s = newSheet(name);
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v)));
+  for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
+  return s;
 }
 
 /** A chart's number from a shown value: 1,234 or $1.50, and a shown 12.5% is the value 0.125. */
@@ -543,7 +546,7 @@ export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.repla
 export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }): Promise<Uint8Array> {
   let book: Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = readXlsx(file.bytes);
-  else { const text = decodeText(file.bytes); const s = newSheet('Sheet1'); delimitedRows(text, file.name).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v))); book = [s]; }
+  else book = [tableSheet(readTable(file.bytes, file.name), 'Sheet1')];
   const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text', fmt: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt });
   return sheetsToPdf(book, calc);
 }

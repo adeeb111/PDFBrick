@@ -4,6 +4,7 @@ import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
 import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, type NumFmt, type RefEnd } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
+import { MAX_ROWS, MAX_COLS } from './delimited';
 
 import type { Chart } from './chart';
 
@@ -25,7 +26,8 @@ export const unkey = (k: string) => k.split(',').map(Number) as [number, number]
 export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 export const newSheet = (name: string): Sheet => ({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
-export const MAX_SHEETS = 255, MAX_ROWS = 1_048_576, MAX_COLS = 16_384;
+export const MAX_SHEETS = 255;
+export { MAX_ROWS, MAX_COLS };
 /** The most defined names kept from a workbook (more is said when the file opens). */
 export const MAX_NAMES = 20_000;
 /** What the last read could not carry over exactly (shown to the person after opening). */
@@ -38,44 +40,7 @@ export function used(s: Sheet) {
 }
 
 // ---------------------------------------------------------------- CSV / TSV
-/** Line breaks inside quotes are kept exactly as written (CRLF stays CRLF). Damage — a quote never closed, or text
- *  after a closing quote — is still read as best it can be, and described in `problems` when that list is given. */
-/** The separator of a CSV or TSV: tab, comma or semicolon (Excel's export in much of Europe), by which one splits the
- *  first lines most evenly, counting only outside quotes. */
-export function guessSeparator(text: string, name = ''): string {
-  if (/\.tsv$/i.test(name)) return '\t';
-  const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 20);
-  let best = ',', bestScore = -1;
-  for (const sep of ['\t', ',', ';']) {
-    const counts = lines.map(l => { let n = 0, q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) n++; } return n; });
-    if (!counts.length || counts[0] === 0) continue;
-    // the same count on most lines is what a real separator gives
-    const same = counts.filter(c => c === counts[0]).length / counts.length, score = same * 1000 + counts[0];
-    if (score > bestScore) { best = sep; bestScore = score; }
-  }
-  return best;
-}
-
-export function parseDelimited(text: string, sep: string, problems?: string[]): string[][] {
-  const rows: string[][] = []; let row: string[] = [], cell = '', q = false, quoted = false, after = false, line = 1, opened = 0;
-  const t = text.replace(/^﻿/, '');
-  const end = () => { row.push(cell); cell = ''; quoted = false; after = false; };
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i];
-    if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') { q = false; after = true; } else { if (c === '\n') line++; cell += c; } continue; }
-    if (c === '"' && cell === '' && !quoted) { q = true; quoted = true; opened = line; }
-    else if (c === sep) end();
-    else if (c === '\n' || c === '\r') { end(); rows.push(row); row = []; if (c === '\r' && t[i + 1] === '\n') i++; line++; }
-    else { if (after) { problems?.push(`Line ${line}: text after a closing quote was joined to the field.`); after = false; } cell += c; }
-  }
-  if (q) problems?.push(`Line ${opened}: a quoted field is never closed, so the rest of the file was read into it.`);
-  if (cell || quoted || row.length) { end(); rows.push(row); }
-  return rows;
-}
-export function toDelimited(rows: string[][], sep = ','): string {
-  const q = (v: string) => (v.includes(sep) || /["\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return rows.map(r => r.map(q).join(sep)).join('\r\n');
-}
+export { guessSeparator, parseDelimited, toDelimited, decimalCommas } from './delimited';
 
 // ---------------------------------------------------------------- .xlsx in
 const LAST_ROW = 1_048_575, LAST_COL = 16_383;
@@ -158,12 +123,6 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
     if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = renameRefs(v, target);
   }
   book[i].name = to;
-}
-
-/** Numbers written with a decimal comma (1,25 and 1.234,56), as Excel writes CSV files where the comma is the decimal
- *  mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56. */
-export function decimalCommas(rows: string[][]): string[][] {
-  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/\./g, '').replace(',', '.') : v)));
 }
 
 /** Currency number formats: PDFBrick writes "#,##0.00 [$EUR]"; Excel's own forms carry a symbol. */
@@ -329,8 +288,9 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       const k = key(r, c), raw = s.cells.get(k) ?? '';
       // what was typed as a number, a percentage or a date goes to Excel as one (1,000 → 1000; 50% → 0.5 shown as a
       // percentage; 2024-01-31 → a date), not as text
-      // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept)
-      const lv = raw && !raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) ? literal(raw) : null;
+      // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept, and so does a
+      // whole number of more than 15 digits, such as a card or parcel number: Excel keeps 15 and loses the rest)
+      const lv = raw && !raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
       const tf = typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined, auto: Style | undefined = tf ? { fmt: tf } : undefined;
       const st = auto ? { ...s.styles.get(k), ...auto } : s.styles.get(k), sid = styleId(st);
       if (!raw && !sid) continue;
