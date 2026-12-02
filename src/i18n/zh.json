@@ -646,5 +646,11 @@
   "{view} view: the core, no packs.": "“{view}”视图：仅核心功能，无工具包。",
   "{view} view: {packs} pack is on.|{view} view: {packs} packs are on.": {
     "other": "“{view}”视图：已开启 {packs} 工具包。"
-  }
+  },
+  "Choose…": "选择…",
+  "Discard all": "全部放弃",
+  "Restore all": "全部恢复",
+  "Tick the files to open again. The others stay offered here until you discard them.": "勾选要重新打开的文件。其他文件会一直留在这里，直到你放弃它们。",
+  "Unsaved work from last time": "上次未保存的工作",
+  "{name} ({time})": "{name}（{time}）"
 }

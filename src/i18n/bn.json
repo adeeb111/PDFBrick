@@ -655,5 +655,11 @@
   "{view} view: {packs} pack is on.|{view} view: {packs} packs are on.": {
     "one": "{view} ভিউ: {packs} প্যাক চালু আছে।",
     "other": "{view} ভিউ: {packs} প্যাক চালু আছে।"
-  }
+  },
+  "Choose…": "বেছে নিন…",
+  "Discard all": "সব বাতিল করুন",
+  "Restore all": "সব ফিরিয়ে আনুন",
+  "Tick the files to open again. The others stay offered here until you discard them.": "যে ফাইলগুলো আবার খুলতে চান সেগুলোতে টিক দিন। বাকিগুলো বাতিল না করা পর্যন্ত এখানে দেখানো থাকবে।",
+  "Unsaved work from last time": "গতবারের সংরক্ষণ না করা কাজ",
+  "{name} ({time})": "{name} ({time})"
 }
