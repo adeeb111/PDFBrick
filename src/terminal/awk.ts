@@ -1,6 +1,7 @@
 // awk for the Terminal: patterns and actions, BEGIN and END, fields ($0 $1 … $NF), NR NF FNR FS OFS RS ORS, -F and -v,
-// variables and arrays (for (k in a), delete, in), if/else, while, do, for, next, exit, print and printf (with > file
-// and >> file), the usual operators with ~ and !~, no getline (it is reported, not skipped), and the string and number functions people reach for:
+// variables and arrays (for (k in a), delete, in), if/else, while, do, for, next, exit, print and printf (with > file,
+// >> file and > "/dev/stderr"), the usual operators with ~ and !~, RS as a character or a regular expression, no
+// getline and no print | "command" (both are reported, not skipped), and the string and number functions people reach for:
 // length substr index split sub gsub match sprintf tolower toupper int sqrt exp log sin cos atan2 rand srand.
 
 export class AwkError extends Error {}
@@ -50,6 +51,10 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
   const need = (v: string) => { if (!eat(v)) throw new AwkError(`expected ${v}${t[i] ? ` near "${t[i].v}"` : ' at the end'}`); };
   const nls = () => { while (t[i]?.t === 'nl') i++; };
   const semis = () => { while (t[i]?.t === 'nl') i++; };
+  // where a statement is, so next, break, continue and return are refused where they mean nothing (as gawk does),
+  // instead of quietly ending the program
+  let where: 'begin' | 'end' | 'main' | 'func' = 'main', loops = 0;
+  const looped = <X>(f: () => X): X => { loops++; try { return f(); } finally { loops--; } };
 
   // expressions, lowest first
   const expr = (noIn = false): N => ternary(noIn);
@@ -107,18 +112,20 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
       try {
         const paren = is('(') && (() => { let d = 0, k = i; for (; k < t.length; k++) { if (t[k].v === '(') d++; else if (t[k].v === ')' && --d === 0) break; } const after = t[k + 1]; return !after || after.t === 'nl' || after.v === '}' || after.v === '>' || after.v === '>>' || after.v === '|'; })();
         if (paren) { i++; if (!is(')')) { do args.push(expr()); while (eat(',')); } need(')'); }
-        else if (peek() && peek()!.t !== 'nl' && !is('}') && !is('>') && !is('>>')) { do args.push(expr()); while (eat(',')); }
+        else if (peek() && peek()!.t !== 'nl' && !is('}') && !is('>') && !is('>>') && !is('|')) { do args.push(expr()); while (eat(',')); }
       } finally { printing = false; }
       let to: { op: string; e: N } | undefined;
       if (is('>') || is('>>')) { const op = t[i++].v; to = { op, e: concat(false) }; }
+      if (is('|')) throw new AwkError('print | "command" is not possible here: pipe awk\'s output on the command line instead (awk … | sort)');
       return { k: 'print', args, printf: pf, to };
     }
-    if (eat('next')) return { k: 'next' };
+    if (eat('next')) { if (where === 'begin' || where === 'end') throw new AwkError('next cannot be used in BEGIN or END'); return { k: 'next' }; }
     if (eat('exit')) return { k: 'exit', e: peek() && peek()!.t !== 'nl' && !is('}') ? expr() : undefined };
-    if (eat('break')) return { k: 'break' };
-    if (eat('continue')) return { k: 'continue' };
+    if (eat('break')) { if (!loops) throw new AwkError('break is only for inside a loop'); return { k: 'break' }; }
+    if (eat('continue')) { if (!loops) throw new AwkError('continue is only for inside a loop'); return { k: 'continue' }; }
     if (is('getline')) throw new AwkError('getline is not supported here yet (read the input with the main rules instead)');
     if (eat('delete')) { const n = t[i++].v; if (eat('[')) { const idx = [expr()]; while (eat(',')) idx.push(expr()); need(']'); return { k: 'delete', n, i: idx }; } return { k: 'delete', n }; }
+    if (is('return') && where !== 'func') throw new AwkError('return is only for inside a function');
     if (eat('return')) { return { k: 'exit', e: peek() && peek()!.t !== 'nl' && !is('}') ? expr() : undefined, ret: true } as S; }
     return { k: 'expr', e: expr() };
   };
@@ -126,15 +133,15 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
     nls();
     if (eat('{')) { const body = block(); return { k: 'block', body }; }
     if (eat('if')) { need('('); const c = expr(); need(')'); nls(); const a = stmt(); semisOpt(); let b: S | undefined; const save = i; nls(); if (eat('else')) { nls(); b = stmt(); } else i = save; return { k: 'if', c, a, b }; }
-    if (eat('while')) { need('('); const c = expr(); need(')'); nls(); if (peek()?.t === 'nl' && peek()!.v === ';') { i++; return { k: 'while', c, body: { k: 'block', body: [] } }; } return { k: 'while', c, body: stmt() }; }
-    if (eat('do')) { nls(); const body = stmt(); nls(); need('while'); need('('); const c = expr(); need(')'); return { k: 'do', c, body }; }
+    if (eat('while')) { need('('); const c = expr(); need(')'); nls(); if (peek()?.t === 'nl' && peek()!.v === ';') { i++; return { k: 'while', c, body: { k: 'block', body: [] } }; } return { k: 'while', c, body: looped(stmt) }; }
+    if (eat('do')) { nls(); const body = looped(stmt); nls(); need('while'); need('('); const c = expr(); need(')'); return { k: 'do', c, body }; }
     if (eat('for')) {
       need('(');
-      if (peek()?.t === 'name' && t[i + 1]?.v === 'in' && t[i + 3]?.v === ')') { const v = t[i].v, arr = t[i + 2].v; i += 4; nls(); return { k: 'forin', v, arr, body: stmt() }; }
+      if (peek()?.t === 'name' && t[i + 1]?.v === 'in' && t[i + 3]?.v === ')') { const v = t[i].v, arr = t[i + 2].v; i += 4; nls(); return { k: 'forin', v, arr, body: looped(stmt) }; }
       const init = is(';') ? undefined : simple(); need(';'); nls();
       const c = is(';') ? undefined : expr(); need(';'); nls();
       const step = is(')') ? undefined : simple(); need(')'); nls();
-      return { k: 'for', init, c, step, body: stmt() };
+      return { k: 'for', init, c, step, body: looped(stmt) };
     }
     if (is(';')) { i++; return { k: 'block', body: [] }; }
     return simple();
@@ -145,9 +152,10 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
   const rules: Rule[] = [];
   for (;;) {
     nls(); if (!peek()) break;
-    if (eat('function')) { const name = t[i++].v; need('('); const params: string[] = []; if (!is(')')) { do params.push(t[i++].v); while (eat(',')); } need(')'); nls(); need('{'); funcs.set(name, { params, body: block() }); continue; }
-    if (eat('BEGIN')) { nls(); need('{'); rules.push({ begin: true, body: block() }); continue; }
-    if (eat('END')) { nls(); need('{'); rules.push({ end: true, body: block() }); continue; }
+    if (eat('function')) { const name = t[i++].v; need('('); const params: string[] = []; if (!is(')')) { do params.push(t[i++].v); while (eat(',')); } need(')'); nls(); need('{'); where = 'func'; funcs.set(name, { params, body: block() }); continue; }
+    if (eat('BEGIN')) { nls(); need('{'); where = 'begin'; rules.push({ begin: true, body: block() }); continue; }
+    if (eat('END')) { nls(); need('{'); where = 'end'; rules.push({ end: true, body: block() }); continue; }
+    where = 'main';
     let pat: N | undefined, pat2: N | undefined;
     if (!is('{')) { pat = expr(); if (eat(',')) pat2 = expr(); }
     if (eat('{')) rules.push({ pat, pat2, body: block() }); else rules.push({ pat, pat2 });
@@ -166,17 +174,24 @@ const num = (v: V): number => (typeof v === 'number' ? v : (Number(/^\s*[-+]?(\d
 const str = (v: V, fmt = '%.6g'): string => (typeof v === 'string' ? v : typeof v === 'object' ? String(v) : Number.isInteger(v) ? String(v) : sprintf(fmt, [v]));
 const looksNum = (s: string) => /^\s*[-+]?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?\s*$/i.test(s);
 
-export function sprintf(fmt: string, args: V[]): string {
+/** The shell's printf %b: backslash escapes in the argument itself. */
+const escapes = (s: string) => s.replace(/\\(n|t|r|\\|a|b|f|v|e|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => ({ n: '\n', t: '\t', r: '\r', '\\': '\\', a: '\x07', b: '\b', f: '\f', v: '\v', e: '\x1b' } as Record<string, string>)[c] ?? (c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8))));
+/** printf's formats. `shell` adds the shell's own %b (escapes in the argument) and %q (quoted for the shell). */
+export function sprintf(fmt: string, args: V[], shell = false): string {
   let k = 0;
-  return fmt.replace(/%([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([cdiouxXeEfgGs%])/g, (_m, flags: string, w: string, p: string, c: string) => {
+  return fmt.replace(/%([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([cdiouxXeEfgGsbq%])/g, (m: string, flags: string, w: string, p: string, c: string) => {
     if (c === '%') return '%';
+    if ((c === 'b' || c === 'q') && !shell) return m;
     const width = w === '*' ? num(args[k++] ?? 0) : w ? Number(w) : 0, prec = p === '*' ? num(args[k++] ?? 0) : p !== undefined ? Number(p) : undefined;
     const a = args[k++] ?? '';
     let s: string;
     switch (c) {
       case 'd': case 'i': { const n = Math.trunc(num(a)); s = String(Math.abs(n)); if (prec !== undefined) s = s.padStart(prec, '0'); s = (n < 0 ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '') + s; break; }
       case 'o': s = Math.trunc(num(a)).toString(8); break;
-      case 'u': s = String(Math.abs(Math.trunc(num(a)))); break;
+      // unsigned, as C's 64-bit unsigned long: -1 is 18446744073709551615
+      case 'u': { const n = Math.trunc(num(a)); s = n < 0 && Number.isFinite(n) ? String(BigInt.asUintN(64, BigInt(n))) : String(n); break; }
+      case 'b': s = escapes(str(a)); if (prec !== undefined) s = s.slice(0, prec); break;
+      case 'q': { const t = str(a); s = /^[\w./:@%+=,-]+$/.test(t) ? t : `'${t.replace(/'/g, `'\\''`)}'`; break; }
       case 'x': case 'X': s = Math.trunc(num(a)).toString(16); if (c === 'X') s = s.toUpperCase(); break;
       case 'c': s = typeof a === 'number' ? String.fromCodePoint(a) : a.slice(0, 1); break;
       case 'e': case 'E': s = num(a).toExponential(prec ?? 6).replace(/e([+-])(\d)$/, 'e$10$2'); if (c === 'E') s = s.toUpperCase(); break;
@@ -190,12 +205,12 @@ export function sprintf(fmt: string, args: V[]): string {
 }
 
 /** Runs an awk program over the input. `files` writes print > "name" output. */
-export function runAwk(src: string, input: { name: string; text: string }[], opt: { fs?: string; vars?: Record<string, string>; tick?: () => void } = {}): { out: string; files: Map<string, string>; code: number } {
+export function runAwk(src: string, input: { name: string; text: string }[], opt: { fs?: string; vars?: Record<string, string>; tick?: () => void } = {}): { out: string; err: string; files: Map<string, string>; code: number } {
   const { rules, funcs } = parseAwk(src);
   const G = new Map<string, V>([['FS', opt.fs ?? ' '], ['OFS', ' '], ['ORS', '\n'], ['RS', '\n'], ['NR', 0], ['NF', 0], ['FNR', 0], ['FILENAME', ''], ['SUBSEP', '\x1c'], ['RSTART', 0], ['RLENGTH', -1], ['CONVFMT', '%.6g'], ['OFMT', '%.6g']]);
   for (const [k, v] of Object.entries(opt.vars ?? {})) G.set(k, v);
   const A = new Map<string, Map<string, V>>();
-  let out = '', fields: string[] = [], rec = '';
+  let out = '', err = '', fields: string[] = [], rec = '';
   const files = new Map<string, string>();
   const ranges = new Map<Rule, boolean>();
   let locals: Map<string, V | Map<string, V>>[] = [];
@@ -324,6 +339,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     if (!to) { out += s; return; }
     const name = str(ev(to.e));
     if (name === '/dev/stdout' || name === '-') { out += s; return; }
+    if (name === '/dev/stderr') { err += s; return; }
     files.set(name, (to.op === '>>' || files.has(name) ? files.get(name) ?? '' : '') + s);
   };
   const run = (body: S[]) => { for (const s of body) exec(s); };
@@ -352,14 +368,17 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
   };
 
   let code = 0, inEnd = false;
+  // next reached from a function called in BEGIN or END: an error, as in gawk (not a quiet end that skips END)
+  const special = (body: S[]) => { try { run(body); } catch (e) { if (e instanceof Next) throw new AwkError('next cannot be used in BEGIN or END'); throw e; } };
   try {
-    for (const r of rules.filter(r => r.begin)) run(r.body!);
+    for (const r of rules.filter(r => r.begin)) special(r.body!);
     const main = rules.filter(r => !r.begin && !r.end);
     if (main.length || rules.some(r => r.end)) {
       for (const f of input) {
         G.set('FILENAME', f.name); G.set('FNR', 0);
         const rs = str(G.get('RS')!);
-        const recs = rs === '' ? f.text.split(/\n\s*\n/) : f.text.split(rs === '\n' ? /\r?\n/ : rs);
+        // RS of one character is that character; a longer one is a regular expression, as in gawk
+        const recs = rs === '' ? f.text.split(/\n\s*\n/) : f.text.split(rs === '\n' ? /\r?\n/ : rs.length > 1 ? new RegExp(rs) : rs);
         if (recs.length && recs[recs.length - 1] === '') recs.pop();
         for (const line of recs) {
           tick();
@@ -377,16 +396,16 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       }
     }
     inEnd = true;
-    for (const r of rules.filter(r => r.end)) run(r.body!);
+    for (const r of rules.filter(r => r.end)) special(r.body!);
   } catch (e) {
     // exit outside END: END still runs, once; exit inside END ends everything. A later exit with a code replaces the
     // earlier code; a bare exit keeps it (as gawk does)
     if (e instanceof ExitAwk) {
       if (e.given || !inEnd) code = e.code;
-      if (!inEnd) { inEnd = true; try { for (const r of rules.filter(r => r.end)) run(r.body!); } catch (e2) { if (!(e2 instanceof ExitAwk)) throw e2; if (e2.given) code = e2.code; } }
+      if (!inEnd) { inEnd = true; try { for (const r of rules.filter(r => r.end)) special(r.body!); } catch (e2) { if (!(e2 instanceof ExitAwk)) throw e2; if (e2.given) code = e2.code; } }
     }
     else if (e instanceof Brk || e instanceof Cont || e instanceof Next) { /* outside a loop: nothing */ }
     else throw e;
   }
-  return { out, files, code };
+  return { out, err, files, code };
 }

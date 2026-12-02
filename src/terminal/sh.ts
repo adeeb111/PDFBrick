@@ -219,6 +219,8 @@ export function parse(src: string): Node {
 
 // ---------------------------------------------------------------- the shell
 export const LIMITS = { steps: 200_000, output: 4_000_000, time: 60_000 };
+/** Text past LIMITS.output anywhere: a pipe, a $( ), a variable or a word. */
+const TOO_BIG = 'stopped: more than 4 MB of text (output, a pipe, $( ) or a variable)';
 type Builtin = (a: string[], io: Io, sh: Shell) => Promise<number> | number;
 
 export class Shell {
@@ -288,7 +290,8 @@ export class Shell {
         for (let k = 0; k < n.parts.length; k++) {
           const lastOne = k === n.parts.length - 1;
           let buf = '';
-          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; }, err: io.err });
+          // what goes down a pipe counts against the same 4 MB as what reaches the screen
+          r = await this.exec(n.parts[k], { stdin: input, feed: k === 0 ? io.feed : { rest: input ?? '' }, out: lastOne ? io.out : s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: io.err });
           input = buf;
         }
         return n.not ? (r === 0 ? 1 : 0) : r;
@@ -364,12 +367,25 @@ export class Shell {
     if (!n.words.length) return this.withRedirs(n.redirs, io, async () => 0);
     let words = await this.words(n.words);
     if (!words.length) return 0;
-    // an alias is replaced by what it stands for, once
-    const al = this.aliases.get(words[0]);
-    if (al) words = [...(await this.words(lex(al).filter(t => t.t === 'w').map(t => t.v))), ...words.slice(1)];
+    // an alias is replaced by what it stands for, once (an alias that names itself, ls='ls -l', runs the command)
+    const al = this.expanding.has(words[0]) ? undefined : this.aliases.get(words[0]);
+    let line: string | null = null;
+    if (al) {
+      // one with | ; > and the like is run as the line it stands for, the words typed after it added at its end
+      // (quoted, so they are not read again); otherwise its words simply come first
+      if (lex(al).some(t => t.t === 'op')) line = `${al} ${words.slice(1).map(w => `'${w.replace(/'/g, `'\\''`)}'`).join(' ')}`;
+      else words = [...(await this.words(lex(al).filter(t => t.t === 'w').map(t => t.v))), ...words.slice(1)];
+    }
     const saved: [string, string | undefined][] = [];
     for (const a of n.assigns) { const k = a.split('=')[0].replace(/\+$/, ''); saved.push([k, this.vars.get(k)]); await this.assign(a); }
-    try { return await this.withRedirs(n.redirs, io, io2 => this.call(words[0], words.slice(1), io2)); }
+    const name = words[0];
+    try {
+      return await this.withRedirs(n.redirs, io, async io2 => {
+        if (line === null) return this.call(words[0], words.slice(1), io2);
+        this.expanding.add(name);
+        try { return await this.exec(parse(line), io2); } finally { this.expanding.delete(name); }
+      });
+    }
     finally { for (const [k, v] of saved) if (v === undefined) this.vars.delete(k); else this.vars.set(k, v); }
   }
 
@@ -390,10 +406,16 @@ export class Shell {
     return 127;
   }
 
+  /** Aliases being run as a line, so one that names itself is not run again inside itself. */
+  private expanding = new Set<string>();
+
   private async assign(a: string) {
     const m = /^([A-Za-z_]\w*)(\+?)=(.*)$/s.exec(a)!;
     const v = (await this.words([m[3]], false)).join(' ');
-    this.vars.set(m[1], m[2] ? (this.vars.get(m[1]) ?? '') + v : v);
+    const next = m[2] ? (this.vars.get(m[1]) ?? '') + v : v;
+    // x="$x$x" in a loop doubles a variable each time: it stops at the size the screen may take, not at memory's end
+    if (next.length > LIMITS.output) throw new ShError(TOO_BIG);
+    this.vars.set(m[1], next);
   }
 
   // ---------------------------------------------------------------- expansion
@@ -456,6 +478,8 @@ export class Shell {
       lit += c; i++;
     }
     flushLit();
+    // the pieces are counted before they are joined into one word ("$x$x$x…" of a large x)
+    if (out.reduce((n, p) => n + p.s.length, 0) > LIMITS.output) throw new ShError(TOO_BIG);
     if (!out.length) out.push({ s: '', q: false, exp: true });
     return out;
   }
@@ -464,7 +488,7 @@ export class Shell {
     while (i < s.length) {
       const c = s[i];
       if (c === '\\' && '$`"\\\n'.includes(s[i + 1] ?? '')) { r += s[i + 1]; i += 2; continue; }
-      if (c === '$' || c === '`') { const d = await this.dollar(s, i); if (d) { r += d.s; i = d.end; continue; } }
+      if (c === '$' || c === '`') { const d = await this.dollar(s, i); if (d) { r += d.s; if (r.length > LIMITS.output) throw new ShError(TOO_BIG); i = d.end; continue; } }
       r += c; i++;
     }
     return r;
@@ -520,7 +544,7 @@ export class Shell {
     let buf = '';
     const saved = { vars: new Map(this.vars), cwd: this.cwd };
     // $( ) runs as a subshell: an exit inside it ends only it; its errors still reach the screen
-    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; }, err: s => this.errOut(s) }); }
+    try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s) }); }
     catch (e) { if (e instanceof Exit) this.last = e.code; else throw e; }
     finally { this.vars = saved.vars; this.cwd = saved.cwd; }
     return buf.replace(/\n+$/, '');
