@@ -53,18 +53,17 @@ function close(m: Uint8Array, w: number, h: number) {
 
 /** The connected areas of the mask, largest first, with their pixels' extreme points. */
 function regions(m: Uint8Array, w: number, h: number) {
-  const seen = new Uint8Array(w * h), out: { n: number; x0: number; y0: number; x1: number; y1: number; tl: Pt; tr: Pt; br: Pt; bl: Pt }[] = [];
+  const seen = new Uint8Array(w * h), out: { n: number; x0: number; y0: number; x1: number; y1: number; lo: Int32Array; hi: Int32Array }[] = [];
   for (let s = 0; s < w * h; s++) {
     if (!m[s] || seen[s]) continue;
-    const r = { n: 0, x0: w, y0: h, x1: 0, y1: 0, tl: { x: 0, y: 0 }, tr: { x: 0, y: 0 }, br: { x: 0, y: 0 }, bl: { x: 0, y: 0 } };
-    let a = Infinity, b = -Infinity, c = -Infinity, e = Infinity;
+    // lo and hi: the leftmost and rightmost pixel on each row, which hold every point of the area's outline
+    const r = { n: 0, x0: w, y0: h, x1: 0, y1: 0, lo: new Int32Array(h).fill(w), hi: new Int32Array(h).fill(-1) };
     const stack = [s]; seen[s] = 1;
     while (stack.length) {
       const i = stack.pop()!, x = i % w, y = (i - x) / w;
       r.n++; r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y);
-      // corners: the pixels furthest along each diagonal
-      if (x + y < a) { a = x + y; r.tl = { x, y }; } if (x + y > b) { b = x + y; r.br = { x, y }; }
-      if (x - y > c) { c = x - y; r.tr = { x, y }; } if (x - y < e) { e = x - y; r.bl = { x, y }; }
+      if (x < r.lo[y]) r.lo[y] = x;
+      if (x > r.hi[y]) r.hi[y] = x;
       for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < w * h && !seen[j] && m[j] && Math.abs((j % w) - x) <= 1) { seen[j] = 1; stack.push(j); }
     }
     out.push(r);
@@ -75,11 +74,56 @@ function regions(m: Uint8Array, w: number, h: number) {
 /** The page's four corners (top-left, top-right, bottom-right, bottom-left) in picture pixels, or null when no page
  *  stands out from the background (a page filling the whole picture, or a busy background). */
 export function findPage(img: ImageBitmap): Pt[] | null {
-  const { d, w, h, k } = small(img), m = foreground(d, w, h), [r] = regions(m, w, h);
+  const { d, w, h, k } = small(img), q = pageCorners(d, w, h);
+  return q && q.map(p => ({ x: p.x * k, y: p.y * k }));
+}
+
+/** findPage on the small picture's pixels (RGBA, w x h): the corners in its own pixels. */
+export function pageCorners(d: Uint8ClampedArray, w: number, h: number): Pt[] | null {
+  const m = foreground(d, w, h), [r] = regions(m, w, h);
   if (!r || r.n < w * h * 0.15 || r.n > w * h * 0.97) return null;
+  const q = quad(r.lo, r.hi);
+  if (!q) return null;
   // a little inside the edge found, so none of the background is kept as a dark rim
-  const cx = (r.tl.x + r.tr.x + r.br.x + r.bl.x) / 4, cy = (r.tl.y + r.tr.y + r.br.y + r.bl.y) / 4;
-  return [r.tl, r.tr, r.br, r.bl].map(p => { const d = Math.hypot(p.x - cx, p.y - cy) || 1, step = Math.min(1.5, d * 0.02); return { x: (p.x + ((cx - p.x) / d) * step) * k, y: (p.y + ((cy - p.y) / d) * step) * k }; });
+  const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4, cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
+  return q.map(p => { const d = Math.hypot(p.x - cx, p.y - cy) || 1, step = Math.min(1.5, d * 0.02); return { x: p.x + ((cx - p.x) / d) * step, y: p.y + ((cy - p.y) / d) * step }; });
+}
+
+/** The four-sided shape that best fits an area (given by its leftmost and rightmost pixel on each row): its convex
+ *  hull, cut down to four corners by dropping, one at a time, the corner whose loss changes the area least. Unlike
+ *  taking the pixels furthest along each diagonal, this works whatever way the page is turned (at 45 degrees two
+ *  diagonal extremes fall on the same corner). Returned clockwise from the corner nearest the top left. */
+function quad(lo: Int32Array, hi: Int32Array): Pt[] | null {
+  // each pixel's outer corners, so the hull is the area's outline and not the line through its pixel centres
+  const pts: Pt[] = [];
+  for (let y = 0; y < lo.length; y++) if (hi[y] >= 0) pts.push({ x: lo[y], y }, { x: hi[y] + 1, y }, { x: lo[y], y: y + 1 }, { x: hi[y] + 1, y: y + 1 });
+  // Andrew's monotone chain
+  pts.sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (list: Pt[]) => { const out: Pt[] = []; for (const p of list) { while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop(); out.push(p); } out.pop(); return out; };
+  const hull = [...half(pts), ...half([...pts].reverse())];
+  if (hull.length < 4) return null;
+  // first fewer corners, then the four of them that hold the largest area (dropping corners all the way down to four
+  // cuts the page's own corners off at an angle)
+  while (hull.length > 40) {
+    let best = 0, loss = Infinity;
+    for (let i = 0; i < hull.length; i++) {
+      const l = Math.abs(cross(hull[(i + hull.length - 1) % hull.length], hull[i], hull[(i + 1) % hull.length]));
+      if (l < loss) { loss = l; best = i; }
+    }
+    hull.splice(best, 1);
+  }
+  const n = hull.length, area = (q: Pt[]) => Math.abs(cross(q[0], q[1], q[2]) + cross(q[0], q[2], q[3]));
+  let four = hull.slice(0, 4), most = -1;
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) for (let d = c + 1; d < n; d++) {
+    const q = [hull[a], hull[b], hull[c], hull[d]], s = area(q);
+    if (s > most) { most = s; four = q; }
+  }
+  // clockwise on screen (y runs down), starting at the top-left corner
+  const cx = four.reduce((s, p) => s + p.x, 0) / 4, cy = four.reduce((s, p) => s + p.y, 0) / 4;
+  four.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+  let start = 0; four.forEach((p, i) => { if (p.x + p.y < four[start].x + four[start].y) start = i; });
+  return [...four.slice(start), ...four.slice(0, start)];
 }
 
 /** Separate items on one picture (receipts, photos, cards on a scanner glass), each as its own rectangle, in reading
@@ -95,21 +139,53 @@ export function findItems(img: ImageBitmap): Pt[][] {
   });
 }
 
-/** A fingerprint of how a page looks (difference hash, 256 bits, and its shape): two scans of one page are almost the
- *  same; two different pages of one form are not, because the hash is fine enough to see their different words. */
-export interface Print { bits: bigint; aspect: number }
-export function fingerprint(img: ImageData | { data: Uint8ClampedArray; width: number; height: number }): Print {
-  const c = new OffscreenCanvas(img.width, img.height); c.getContext('2d')!.putImageData(img instanceof ImageData ? img : new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
-  const t = new OffscreenCanvas(17, 16), g = t.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(c, 0, 0, 17, 16);
-  const d = g.getImageData(0, 0, 17, 16).data, lum = (x: number, y: number) => { const i = (y * 17 + x) * 4; return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; };
-  let h = 0n;
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) h = (h << 1n) | (lum(x, y) > lum(x + 1, y) + 2 ? 1n : 0n);
-  return { bits: h, aspect: img.width / img.height };
+/** A fingerprint of how a page looks: a difference hash (256 bits) of its overall look, and a map of where its ink is.
+ *  Two scans of one page match on both. The hash alone is not enough: every mostly white page hashes to nearly the same
+ *  bits, so a page with one line at the top and a page with one line in the middle looked like the same page. */
+export interface Print { bits: bigint; aspect: number; ink: Float32Array }
+const GX = 24, GY = 32;
+export function fingerprint(img: { data: Uint8ClampedArray; width: number; height: number }): Print {
+  const { data: d, width: w, height: h } = img, lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+  // the difference hash, on a 17 x 16 average of the page
+  const t = shrink(lum, w, h, 17, 16);
+  let bits = 0n;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) bits = (bits << 1n) | (t[y * 17 + x] > t[y * 17 + x + 1] + 2 ? 1n : 0n);
+  // the ink map: how much of each cell is clearly darker than the paper (its 90th percentile of brightness)
+  const hist = new Uint32Array(256); for (let i = 0; i < lum.length; i += 3) hist[Math.min(255, lum[i] | 0)]++;
+  let seen = 0, paper = 255; const want = Math.ceil(lum.length / 3) * 0.1;
+  for (let v = 255; v >= 0; v--) { seen += hist[v]; if (seen >= want) { paper = v; break; } }
+  const cut = paper * 0.6, dark = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) dark[i] = lum[i] < cut ? 1 : 0;
+  const grid = shrink(dark, w, h, GX, GY), ink = new Float32Array(GX * GY);
+  // blurred a cell each way, so the same page scanned a little shifted still lines up
+  for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) {
+    let s = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = Math.min(GX - 1, Math.max(0, x + dx)), Y = Math.min(GY - 1, Math.max(0, y + dy)); s += grid[Y * GX + X]; }
+    ink[y * GX + x] = s / 9;
+  }
+  return { bits, aspect: w / h, ink };
 }
-/** The same page scanned twice: the same shape and at most 8 of 256 bits different. */
+
+/** The average of each cell when a w x h grid of values is cut into W x H cells. */
+function shrink(v: Float32Array, w: number, h: number, W: number, H: number) {
+  const sum = new Float64Array(W * H), n = new Float64Array(W * H);
+  for (let y = 0; y < h; y++) {
+    const Y = Math.min(H - 1, Math.floor((y * H) / h));
+    for (let x = 0; x < w; x++) { const k = Y * W + Math.min(W - 1, Math.floor((x * W) / w)); sum[k] += v[y * w + x]; n[k]++; }
+  }
+  const out = new Float32Array(W * H); for (let i = 0; i < W * H; i++) out[i] = n[i] ? sum[i] / n[i] : 0;
+  return out;
+}
+
+/** The same page scanned twice: the same shape, at most 8 of 256 bits different, and ink in the same places. */
 export function same(a: Print, b: Print) {
   if (Math.abs(a.aspect - b.aspect) > Math.max(a.aspect, b.aspect) * 0.03) return false;
   let x = a.bits ^ b.bits, n = 0; while (x) { n += Number(x & 1n); x >>= 1n; }
-  return n <= 8;
+  if (n > 8) return false;
+  let diff = 0, tot = 0;
+  for (let i = 0; i < a.ink.length; i++) { diff += Math.abs(a.ink[i] - b.ink[i]); tot += a.ink[i] + b.ink[i]; }
+  /* two blank pages are the same; a blank page and one with something on it are not */
+  if (tot < 1e-3) return true;
+  return diff / tot <= 0.35;
 }
