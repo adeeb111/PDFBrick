@@ -1676,3 +1676,6 @@ body.solo .resultcard { display: none; }
 
 /* a tablet held upright or a narrow window: the search box gives way to the buttons beside it */
 @media (min-width: 721px) and (max-width: 1100px) { .search { width: auto; flex: 1 1 160px; min-width: 140px; } }
+
+/* Edit's Save: as small as the ribbon's other buttons (issue #1), in the accent colour as the main action */
+.wribbon .rgroup .primary.rsave { height: 24px; padding: 0 10px; font-size: 12px; }
