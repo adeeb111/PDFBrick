@@ -175,7 +175,7 @@ export async function run(ctx: ToolContext) {
     try { pic = await embedPicture(doc, f.name, f.bytes); } catch { bad.push(f.name); continue; }
     addPicturePage(doc, pic, dpiOf(f.bytes), String(v.paper), String(v.orient), Number(v.margin));
   }
-  if (!doc.getPageCount()) { ctx.toast(t('None of the pictures could be read: {files}.', { files: `${bad.slice(0, 3).join(', ')}${bad.length > 3 ? 'â€¦' : ''}` }), 'bad'); return; }
+  if (!doc.getPageCount()) { ctx.toast(t('None of the pictures could be read: {files}.', { files: `${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}` }), 'bad'); return; }
   await ctx.openAsNew(files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Images.pdf', await doc.save());
   const names = bad.slice(0, 3).join(', '), skipped = bad.length > 3 ? t('Skipped, could not be read: {names} and {more} more.', { names, more: bad.length - 3 }) : t('Skipped, could not be read: {names}.', { names });
   ctx.toast(`${t('Made a {n}-page PDF. It opened as a new tab.', { n: doc.getPageCount() })}${bad.length ? ` ${skipped}` : ''}`, bad.length ? 'bad' : undefined);
