@@ -3,6 +3,8 @@ import { defineConfig } from 'vite';
 import { readFileSync, readdirSync } from 'fs';
 
 const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string;
+/** Fonts PDFBrick Web fetches only when text needs them: not in the first-visit offline download. */
+const LAZY_FONT = /^NotoSans(SC|KR|Symbols2)_/;
 
 // Tauri expects a fixed dev port and a relative base for the packaged app.
 export default defineConfig({
@@ -14,7 +16,9 @@ export default defineConfig({
   plugins: [{
     name: 'offline-list',
     generateBundle(_: unknown, bundle: Record<string, unknown>) {
-      const fonts = (() => { try { return readdirSync(new URL('./public/fonts', import.meta.url)).map(f => `fonts/${f}`); } catch { return []; } })();
+      // the Chinese, Korean and symbol fonts (14 MB) are left out: fetched (and then kept) only when text needs them
+      // (src/text/fonts.ts LAZY_FACES)
+      const fonts = (() => { try { return readdirSync(new URL('./public/fonts', import.meta.url)).filter(f => !LAZY_FONT.test(f)).map(f => `fonts/${f}`); } catch { return []; } })();
       const files = [...Object.keys(bundle).filter(f => !f.endsWith('.map') && f !== 'index.html'), ...fonts];
       (this as unknown as { emitFile(f: object): void }).emitFile({ type: 'asset', fileName: 'offline-files.json', source: JSON.stringify({ version: `${version} ${build()}`, files }) });
     },

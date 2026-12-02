@@ -1,7 +1,7 @@
 // The work behind the newer tools, on PDF bytes in and out (no page, no app state), so each can be tested on its own:
 // filling a form and making one fillable, stamps, a dark reading copy, cropping to the ink, a table of contents, and
 // finding pages that repeat. Positions in the arguments are in displayed page space (points, y down), as tools see them.
-import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFNull, PDFBool, PDFDict, PDFNumber, PDFRef, PDFStream, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList, PDFSignature, BlendMode, rgb, StandardFontEmbedder, StandardFonts, type PDFPage, type PDFFont } from 'pdf-lib';
 import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
@@ -44,7 +44,8 @@ export async function signatureFields(bytes: Uint8Array): Promise<number> {
  *  English form) is saved all the same, and the viewer draws it from the value. Returns how many fields changed. */
 /** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). `unknown` lists the
  *  answers whose name is no field in this form (a misspelt name), so a caller can tell them from filled ones. */
-export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[] }> {
+/** undrawn: fields whose answer no single font here can draw, saved for the viewer to draw from the value. */
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[] }> {
   const doc = await load(bytes), form = doc.getForm();
   let changed = 0;
   // answers a field cannot take (not one of its choices, longer than it allows) are listed, and the rest still saved
@@ -74,16 +75,51 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
   // each field drawn on its own: one whose answer the form's font cannot show (Cyrillic, Bengali) is left for the
   // viewer to draw from the value, and the rest are drawn as usual
   let font: ReturnType<typeof form.getDefaultFont> | undefined;
+  const undrawn: string[] = [];
   for (const f of form.getFields()) {
     if (!f.needsAppearancesUpdate()) continue;
     try { font ??= form.getDefaultFont(); if (!autoMultiline(f, font)) f.defaultUpdateAppearances(font); }
     catch {
+      // text the form's font has no letters for (Chinese, Greek) is drawn with a bundled font that has them all, only
+      // its letters embedded; text that needs shaping (Bengali, Arabic) is left for the viewer, which shapes it
+      try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) continue; } catch { /* drawn by the viewer, below */ }
+      undrawn.push(f.getName());
       form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
       // the old drawing would show the old answer: it goes, so a viewer draws the new one
       for (const w of f.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'));
     }
   }
-  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown };
+  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn };
+}
+
+/** Scripts whose letters change shape with their neighbours: pdf-lib draws letters one by one, so these are not
+ *  drawn by it. */
+const SHAPED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u0F00-\u0FFF\u1000-\u109F\u1780-\u17FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const fontsInForm = new WeakMap<PDFDocument, Map<string, PDFFont>>();
+
+/** Draws a text field's answer with the bundled font that has every letter of it (Noto Sans SC for "Zoë 名前"), only
+ *  the letters used embedded, and puts the font in the form's resources so the next program to draw it finds it too.
+ *  False when no bundled font has them all or the text needs shaping. */
+async function drawWithBundledFont(doc: PDFDocument, f: PDFTextField): Promise<boolean> {
+  const text = f.getText() ?? '';
+  if (!text || SHAPED.test(text)) return false;
+  const { faceFor } = await import('../text/fonts');
+  const face = await faceFor(text, 'Noto Sans', false, false);
+  if (!face || ![...text].every(ch => { const c = ch.codePointAt(0)!; return c <= 32 || face.fk.hasGlyphForCodePoint(c); })) return false;
+  let fonts = fontsInForm.get(doc);
+  if (!fonts) { fonts = new Map(); fontsInForm.set(doc, fonts); doc.registerFontkit((await import('@pdf-lib/fontkit')).default); }
+  // cut down by HarfBuzz to the letters of this answer first (pdf-lib's own subsetting garbles these fonts)
+  const { subsetFont } = await import('../text/embed');
+  const key = `${face.key}|${text}`;
+  let font = fonts.get(key);
+  if (!font) { font = await doc.embedFont(await subsetFont(face.bytes, text), { subset: false }); fonts.set(key, font); }
+  if (!autoMultiline(f, font)) f.updateAppearances(font);
+  const acro = doc.getForm().acroForm.dict, dr = acro.lookupMaybe(PDFName.of('DR'), PDFDict) ?? doc.context.obj({}) as PDFDict;
+  acro.set(PDFName.of('DR'), dr);
+  const fd = dr.lookupMaybe(PDFName.of('Font'), PDFDict) ?? doc.context.obj({}) as PDFDict;
+  dr.set(PDFName.of('Font'), fd);
+  fd.set(PDFName.of(font.name), font.ref);
+  return true;
 }
 
 /** A box of several lines set to "auto size" is drawn at the size that fits, but at most 12 pt, as other PDF programs
