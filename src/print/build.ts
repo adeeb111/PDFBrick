@@ -26,6 +26,30 @@ export async function printSource(bytes: Uint8Array, pages: number[], markups: b
 
 export interface BuildInfo { name: string; date?: Date }
 
+/** The part of a page that shows, as PDFium (the preview and the layout's page sizes) has it: the crop box cut to the
+ *  media box. A crop box reaching past the media box would otherwise scale the page differently from its layout. */
+export function shownBox(p: PDFPage) {
+  const span = (b: { x: number; y: number; width: number; height: number }) => ({ left: Math.min(b.x, b.x + b.width), right: Math.max(b.x, b.x + b.width), bottom: Math.min(b.y, b.y + b.height), top: Math.max(b.y, b.y + b.height) });
+  const m = span(p.getMediaBox()), c = span(p.getCropBox());
+  const b = { left: Math.max(m.left, c.left), right: Math.min(m.right, c.right), bottom: Math.max(m.bottom, c.bottom), top: Math.min(m.top, c.top) };
+  // a crop box wholly outside the media box shows nothing: PDFium falls back to the media box
+  return b.right - b.left > 0 && b.top - b.bottom > 0 ? b : m;
+}
+
+/** A page's Rotate as PDFium reads it: whole quarter turns only (45 is upright, 100 is a quarter turn), so the sheet
+ *  shows the page turned as the preview and the layout have it. */
+export function quarterTurns(angle: number) {
+  const q = Math.trunc(angle / 90) % 4;
+  return ((q + 4) % 4) * 90;
+}
+
+/** A poster sheet's row name: A to Z, then AA, AB… (as spreadsheet columns), so every sheet's name is its own. */
+export function rowName(r: number) {
+  let s = '';
+  for (let n = r + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
+
 /** Marks for the printout, on the page as placed: highlights blend like a highlighter (text stays dark), a cover is
  *  solid black, a box is a red outline. They are on this print copy only; the file is not changed. */
 const HIGHLIGHT = { yellow: rgb(1, 0.89, 0.36), green: rgb(0.6, 0.89, 0.55), pink: rgb(1, 0.62, 0.78) };
@@ -43,9 +67,9 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
   const list = only ? only.map(k => sheets[k]).filter(Boolean) : sheets;
   const used = [...new Set(list.flatMap(s => s.cells.map(c => c.i)))];
   const srcPages = src.getPages();
-  const boxes = used.map(i => { const b = srcPages[i].getCropBox(); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
+  const boxes = used.map(i => shownBox(srcPages[i]));
   const embedded = new Map<number, PDFEmbeddedPage>((await out.embedPages(used.map(i => srcPages[i]), boxes)).map((e, k) => [used[k], e]));
-  const rot = new Map(used.map(i => [i, ((srcPages[i].getRotation().angle % 360) + 360) % 360]));
+  const rot = new Map(used.map(i => [i, quarterTurns(srcPages[i].getRotation().angle)]));
   const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
   const date = (info.date ?? new Date()).toLocaleDateString();
   const words = [o.header ?? '', o.footer ?? '', o.watermark ?? '', info.name].join('');
@@ -92,7 +116,7 @@ function marks(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFF
   if (o.handling === 'booklet' && o.cutGuides) page.drawLine({ start: { x: sh.w / 2, y: 4 }, end: { x: sh.w / 2, y: 16 }, thickness: 0.4, color: SOFT, dashArray: [2, 2] });
   if (x?.tile) {
     const t = x.tile, c = sh.cells[0], cl = c.clip!, ov = Math.max(0, o.overlap ?? 18);
-    const name = `${String.fromCharCode(65 + (t.row % 26))}${t.col + 1}`;
+    const name = `${rowName(t.row)}${t.col + 1}`;
     // cut along the dashed line on the left and top, then lay the sheet over its neighbour up to that line
     if (o.cutGuides !== false) {
       if (t.col > 0) page.drawLine({ start: { x: cl.x + ov, y: top(cl.y) + 6 }, end: { x: cl.x + ov, y: top(cl.y + cl.h) - 6 }, thickness: 0.4, color: SOFT, dashArray: [4, 3] });
@@ -112,7 +136,7 @@ function marks(page: PDFPage, sh: Sheet, o: PrintOpts, font: PDFFont, bold: PDFF
     const xb = [0, ...g.xs, g.pw], yb = [0, ...g.ys, g.ph];
     const size = Math.max(8, Math.min(28, Math.min(g.pw / g.cols, g.ph / g.rows) / 3));
     for (let row = 0; row < g.rows; row++) for (let col = 0; col < g.cols; col++) {
-      const s = `${String.fromCharCode(65 + (row % 26))}${col + 1}`, w = bold.widthOfTextAtSize(s, size);
+      const s = `${rowName(row)}${col + 1}`, w = bold.widthOfTextAtSize(s, size);
       const cx = c.x + (xb[col] + xb[col + 1]) / 2, cy = c.y + (yb[row] + yb[row + 1]) / 2;
       page.drawRectangle({ x: cx - w / 2 - 4, y: top(cy) - size / 2 - 3, width: w + 8, height: size + 4, color: rgb(1, 1, 1), opacity: 0.85 });
       page.drawText(s, { x: cx - w / 2, y: top(cy) - size / 2 + 1, size, font: bold, color: INK });
@@ -139,12 +163,22 @@ function ruler(page: PDFPage, sh: Sheet, font: PDFFont) {
 interface Vars { sheet: number; sheets: number; page: number; date: string; file: string }
 const fill = (t: string, v: Vars) => t.replace(/\{(sheet|sheets|page|date|file)\}/g, (_, k: keyof Vars) => String(v[k]));
 
-/** The app's own fonts, for text the built-in font cannot write. can: a font with these letters could be loaded (if
- *  not, the line is written with question marks rather than lost). */
+/** The app's own fonts, for text the built-in font cannot write. can: a font with every one of these letters could be
+ *  loaded (if not, the line is written with question marks rather than lost). */
 interface Unicode { stamper: import('../tools/_text').Stamper; can: (s: string, bold: boolean) => Promise<boolean> }
 async function unicodeWriter(out: PDFDocument): Promise<Unicode> {
-  const [{ Stamper }, { faceFor }] = await Promise.all([import('../tools/_text'), import('../text/fonts')]);
-  return { stamper: new Stamper(out), can: async (s, bold) => !!await faceFor(s, 'Noto Sans', bold, false).catch(() => null) };
+  const { Stamper } = await import('../tools/_text');
+  return { stamper: new Stamper(out), can: canWrite };
+}
+
+/** True when the print can write every letter of this text: the built-in font, or a font here (bundled, or one
+ *  installed on the PC in the Windows app) that has them all. A font found by name alone is not enough: a font without
+ *  the letters draws nothing at all. */
+export async function canWrite(s: string, bold = false): Promise<boolean> {
+  if (latin(s)) return true;
+  const { faceFor } = await import('../text/fonts');
+  const face = await faceFor(s, 'Noto Sans', bold, false).catch(() => null);
+  return !!face && [...s].every(ch => { const c = ch.codePointAt(0)!; return c <= 32 || (c >= 0x200B && c <= 0x200F) || face.fk.hasGlyphForCodePoint(c); });
 }
 const hex = (c: readonly number[]) => `#${c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
 

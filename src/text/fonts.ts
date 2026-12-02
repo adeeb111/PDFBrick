@@ -4,7 +4,8 @@
 import 'regenerator-runtime/runtime.js'; /* fontkit's Indic shaper needs it */
 import fontkit from '@pdf-lib/fontkit';
 
-export interface Face { family: string; bold: boolean; italic: boolean; source: 'bundled' | 'system'; url?: string; path?: string; index?: number }
+/** scripts: for an installed font, the scripts PDFBrick has no font for that it can write (fonts.ts SCRIPT_RANGES) */
+export interface Face { family: string; bold: boolean; italic: boolean; source: 'bundled' | 'system'; url?: string; path?: string; index?: number; scripts?: number }
 export interface FontFamily { family: string; source: 'bundled' | 'system'; faces: Face[]; note?: string }
 
 const B = (family: string, file: string, bold = false, italic = false): Face => ({ family, bold, italic, source: 'bundled', url: `./fonts/${file}.ttf` });
@@ -43,7 +44,7 @@ export function listFamilies(): Promise<FontFamily[]> {
     try {
       if (isTauri()) {
         const { invoke } = await import('@tauri-apps/api/core');
-        sys = (await invoke<{ family: string; path: string; bold: boolean; italic: boolean; index: number }[]>('list_system_fonts')).map(f => ({ ...f, source: 'system' as const }));
+        sys = (await invoke<{ family: string; path: string; bold: boolean; italic: boolean; index: number; scripts?: number }[]>('list_system_fonts')).map(f => ({ ...f, source: 'system' as const }));
       }
     } catch { /* no installed fonts listed; the bundled ones still work */ }
     for (const f of sys) {
@@ -102,7 +103,31 @@ export async function faceFor(text: string, family: string, bold: boolean, itali
     const lf = await loadFace(f, bold, italic);
     if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf;
   }
-  return loadFace(family, bold, italic).then(f => f ?? loadFace('Noto Sans', bold, italic));
+  return (await installedFaceFor(cps, bold, italic)) ?? loadFace(family, bold, italic).then(f => f ?? loadFace('Noto Sans', bold, italic));
+}
+
+/** Scripts PDFBrick carries no font for, each found in an installed font by one of its letters (the desktop side marks
+ *  each installed font with the ones it has, in this order: src-tauri/src/fonts.rs SCRIPTS). */
+const SCRIPT_RANGES: [number, number, number][] = [
+  [0, 0x2E80, 0x2FDF], [0, 0x3000, 0x303F], [0, 0x3400, 0x4DBF], [0, 0x4E00, 0x9FFF], [0, 0xF900, 0xFAFF], [0, 0xFF00, 0xFFEF],
+  [1, 0x3040, 0x30FF], [1, 0x31F0, 0x31FF], [2, 0x1100, 0x11FF], [2, 0x3130, 0x318F], [2, 0xAC00, 0xD7AF],
+  [3, 0x0E00, 0x0E7F], [4, 0x0590, 0x05FF], [4, 0xFB1D, 0xFB4F], [5, 0x0B80, 0x0BFF], [6, 0x0C00, 0x0C7F], [7, 0x0C80, 0x0CFF],
+  [8, 0x0D00, 0x0D7F], [9, 0x0A80, 0x0AFF], [10, 0x0A00, 0x0A7F], [11, 0x0D80, 0x0DFF], [12, 0x1780, 0x17FF], [13, 0x0E80, 0x0EFF],
+  [14, 0x1000, 0x109F], [15, 0x1200, 0x137F], [16, 0x0530, 0x058F], [17, 0x10A0, 0x10FF],
+];
+const scriptBits = (cps: number[]) => cps.reduce((m, c) => { const r = SCRIPT_RANGES.find(([, a, b]) => c >= a && c <= b); return r ? m | (1 << r[0]) : m; }, 0);
+
+/** In the Windows app, an installed font with every letter of the text (Chinese, Thai, Hebrew…, which the bundled
+ *  fonts lack). Only fonts marked with the scripts the text uses are read, a few at most. */
+async function installedFaceFor(cps: number[], bold: boolean, italic: boolean): Promise<LoadedFace | null> {
+  const need = scriptBits(cps);
+  if (!need) return null;
+  const fams = (await listFamilies()).filter(f => f.source === 'system' && f.faces.some(x => ((x.scripts ?? 0) & need) === need));
+  for (const fam of fams.slice(0, 6)) {
+    const lf = await loadFace(fam.family, bold, italic);
+    if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf;
+  }
+  return null;
 }
 
 /**
