@@ -9,6 +9,7 @@ import { runSearch, gotoHit } from '../search/search';
 import { row } from '../ui/rows';
 import { ask } from '../app/form';
 import { turnedLink } from '../reader/links';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 const PT = 96 / 72; /* CSS px per PDF point at 100% */
 
@@ -32,19 +33,19 @@ const BOOK = ICO('<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c
 /** The reading view's bar (app/reader.ts): shown instead of the toolbar, the ribbon and the Next strip. Zoom, fit,
  *  layout and tint live in one View menu, so the bar stays short. */
 const CARET = '<svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-const READBAR = `<div class="readbar" role="toolbar" aria-label="Reading">
-  <button class="rbtn press" data-r="side" aria-haspopup="menu" title="Pages, contents or nothing at the side">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>')}<span class="rside">Pages</span>${CARET}</button>
-  <label class="readpage">Page <input data-r="page" inputmode="numeric" aria-label="Page number" size="3"> <span class="rcount"></span></label>
-  <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="Find in this file" aria-label="Find in this file" spellcheck="false"></label>
+const READBAR = () => `<div class="readbar" role="toolbar" aria-label="${t('Reading')}">
+  <button class="rbtn press" data-r="side" aria-haspopup="menu" title="${t('Pages, contents or nothing at the side')}">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>')}<span class="rside">${t('Pages')}</span>${CARET}</button>
+  <label class="readpage">${t('Page')} <input data-r="page" inputmode="numeric" aria-label="${t('Page number')}" size="3"> <span class="rcount"></span></label>
+  <label class="rsearch">${ICO('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}<input placeholder="${t('Find in this file')}" aria-label="${t('Find in this file')}" spellcheck="false"></label>
   <div class="spacer"></div>
-  <span class="rzoom" role="group" aria-label="Zoom"><button class="rbtn press" data-r="zout" aria-label="Zoom out" title="Zoom out (Ctrl+−)">${ICO('<path d="M5 12h14"/>')}</button><button class="rbtn press rz" data-r="zfit" title="Fit the page to the window">100%</button><button class="rbtn press" data-r="zin" aria-label="Zoom in" title="Zoom in (Ctrl++)">${ICO('<path d="M12 5v14M5 12h14"/>')}</button></span>
-  <button class="rbtn press" data-r="hand" aria-pressed="false" aria-label="Hand tool" title="Hand tool: drag the pages to move around (hold Space for a moment)">${ICO('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.6 15.4a1.5 1.5 0 0 1 2.2-2L8 14.6"/>')}</button>
-  <button class="rbtn press" data-r="view" aria-haspopup="menu" title="Zoom, fit, one or two pages, page tint">${ICO('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>View</span>${CARET}</button>
-  <span class="aloud"><button class="rbtn press" data-r="aloud" aria-pressed="false" title="Read the pages out loud with this computer's voices">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>')}<span>Read aloud</span></button></span>
-  <button class="rbtn press" data-r="annot" aria-pressed="false" title="Annotate: with this on, text you select is highlighted at once. Without it, selecting text offers highlight colours, Note and more">${ICO('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="m15 9 2-2 3 3-2 2"/><path d="M4 20h7"/>')}<span>Annotate</span></button>
-  <button class="rbtn press" data-r="print" aria-label="Print" title="Print (Ctrl+P)">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
-  <button class="rbtn press" data-r="full" aria-label="Full screen" title="Full screen (F11)">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
-  <button class="primary press redit" data-r="edit" title="Bring out the tools: edit, sign, fill, organise, convert">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}Edit</button>
+  <span class="rzoom" role="group" aria-label="${t('Zoom')}"><button class="rbtn press" data-r="zout" aria-label="${t('Zoom out')}" title="${t('Zoom out ({key})', { key: 'Ctrl+−' })}">${ICO('<path d="M5 12h14"/>')}</button><button class="rbtn press rz" data-r="zfit" title="${t('Fit the page to the window')}">100%</button><button class="rbtn press" data-r="zin" aria-label="${t('Zoom in')}" title="${t('Zoom in ({key})', { key: 'Ctrl++' })}">${ICO('<path d="M12 5v14M5 12h14"/>')}</button></span>
+  <button class="rbtn press" data-r="hand" aria-pressed="false" aria-label="${t('Hand tool')}" title="${t('Hand tool: drag the pages to move around (hold Space for a moment)')}">${ICO('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.6 15.4a1.5 1.5 0 0 1 2.2-2L8 14.6"/>')}</button>
+  <button class="rbtn press" data-r="view" aria-haspopup="menu" title="${t('Zoom, fit, one or two pages, page tint')}">${ICO('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>${t('View')}</span>${CARET}</button>
+  <span class="aloud"><button class="rbtn press" data-r="aloud" aria-pressed="false" title="${t("Read the pages out loud with this computer's voices")}">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>')}<span>${t('Read aloud')}</span></button></span>
+  <button class="rbtn press" data-r="annot" aria-pressed="false" title="${t('Annotate: with this on, text you select is highlighted at once. Without it, selecting text offers highlight colours, Note and more')}">${ICO('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="m15 9 2-2 3 3-2 2"/><path d="M4 20h7"/>')}<span>${t('Annotate')}</span></button>
+  <button class="rbtn press" data-r="print" aria-label="${t('Print')}" title="${t('Print ({key})', { key: 'Ctrl+P' })}">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
+  <button class="rbtn press" data-r="full" aria-label="${t('Full screen')}" title="${t('Full screen ({key})', { key: 'F11' })}">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+  <button class="primary press redit" data-r="edit" title="${t('Bring out the tools: edit, sign, fill, organise, convert')}">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${t('Edit')}</button>
 </div>`;
 
 const toolBtn = (id: string, icon: string, label: string, extra = '') =>
@@ -59,33 +60,33 @@ export function mountHome(el: HTMLElement) {
   root = el;
   shownKey = ''; /* a fresh view has no pages drawn yet */
   root.innerHTML = `
-    <div class="toolbar" role="toolbar" aria-label="Home tools">
-      ${toolBtn('open', icons.open, 'Open')}
-      ${toolBtn('save', icons.save, 'Save')}
-      ${toolBtn('saveas', icons.save, 'Save as', 'title="Save as PDF, Word, PowerPoint or Excel" aria-haspopup="menu"')}
-      ${toolBtn('print', icons.print, 'Print', 'title="Ctrl+P"')}
-      ${toolBtn('undo', icons.undo, 'Undo', 'title="Ctrl+Z"')}
-      ${toolBtn('redo', icons.redo, 'Redo', 'title="Ctrl+Y"')}
+    <div class="toolbar" role="toolbar" aria-label="${t('Home tools')}">
+      ${toolBtn('open', icons.open, t('Open'))}
+      ${toolBtn('save', icons.save, t('Save'))}
+      ${toolBtn('saveas', icons.save, t('Save as'), `title="${t('Save as PDF, Word, PowerPoint or Excel')}" aria-haspopup="menu"`)}
+      ${toolBtn('print', icons.print, t('Print'), 'title="Ctrl+P"')}
+      ${toolBtn('undo', icons.undo, t('Undo'), 'title="Ctrl+Z"')}
+      ${toolBtn('redo', icons.redo, t('Redo'), 'title="Ctrl+Y"')}
       <div class="sep"></div>
-      ${toolBtn('tool:merge', icons.merge, 'Merge')}
-      ${toolBtn('tool:split', icons.split, 'Split')}
-      ${toolBtn('tool:rotate', icons.rotate, 'Rotate')}
-      ${toolBtn('tool:remove-pages', icons.trash, 'Remove')}
-      ${toolBtn('tool:reverse', icons.reverse, 'Reverse')}
+      ${toolBtn('tool:merge', icons.merge, t('Merge'))}
+      ${toolBtn('tool:split', icons.split, t('Split'))}
+      ${toolBtn('tool:rotate', icons.rotate, t('Rotate'))}
+      ${toolBtn('tool:remove-pages', icons.trash, t('Remove'))}
+      ${toolBtn('tool:reverse', icons.reverse, t('Reverse'))}
       <div class="sep"></div>
-      ${toolBtn('read', BOOK, 'Read', 'title="The reading view: just the pages, and Edit to come back"')}
-      ${toolBtn('zoom-out', icons.zoomOut, 'Zoom out', 'title="Ctrl+−"')}
-      ${toolBtn('zoom-in', icons.zoomIn, 'Zoom in', 'title="Ctrl+="')}
+      ${toolBtn('read', BOOK, t('Read'), `title="${t('The reading view: just the pages, and Edit to come back')}"`)}
+      ${toolBtn('zoom-out', icons.zoomOut, t('Zoom out'), 'title="Ctrl+−"')}
+      ${toolBtn('zoom-in', icons.zoomIn, t('Zoom in'), 'title="Ctrl+="')}
       <div class="sep"></div>
-      ${toolBtn('sign', icons.sign, 'Sign', 'title="Sign with your finger, a pen or the mouse"')}
-      ${canShareFiles() ? toolBtn('share', icons.share, 'Share', 'title="Send with Quick Share, AirDrop, email…"') : ''}
+      ${toolBtn('sign', icons.sign, t('Sign'), `title="${t('Sign with your finger, a pen or the mouse')}"`)}
+      ${canShareFiles() ? toolBtn('share', icons.share, t('Share'), `title="${t('Send with Quick Share, AirDrop, email…')}"`) : ''}
     </div>
-    ${READBAR}
+    ${READBAR()}
     <div class="body">
-      <nav class="thumbs" aria-label="Pages" tabindex="0"></nav>
-      <nav class="marks" aria-label="Contents" hidden></nav>
-      <main class="viewer" tabindex="0" aria-label="Document"></main>
-      <aside class="panel" aria-label="Search results" hidden></aside>
+      <nav class="thumbs" aria-label="${t('Pages')}" tabindex="0"></nav>
+      <nav class="marks" aria-label="${t('Contents')}" hidden></nav>
+      <main class="viewer" tabindex="0" aria-label="${t('Document')}"></main>
+      <aside class="panel" aria-label="${t('Search results')}" hidden></aside>
     </div>`;
 
   root.querySelector('.toolbar')!.addEventListener('click', e => {
@@ -127,16 +128,16 @@ export function mountHome(el: HTMLElement) {
   });
   thumbs.addEventListener('drop', e => {
     e.preventDefault();
-    const t = (e.target as HTMLElement).closest<HTMLElement>('.thumb');
+    const th = (e.target as HTMLElement).closest<HTMLElement>('.thumb');
     thumbs.querySelectorAll('.drop-before').forEach(x => x.classList.remove('drop-before'));
-    if (!t || dragFrom < 0 || !state.activeDoc) return;
-    const to = Number(t.dataset.i);
+    if (!th || dragFrom < 0 || !state.activeDoc) return;
+    const to = Number(th.dataset.i);
     const n = controller.current(state.activeDoc).pageCount;
     const order = range(0, n - 1).filter(x => x !== dragFrom);
     order.splice(order.indexOf(to), 0, dragFrom);
     const moved = dragFrom; dragFrom = -1;
     if (order.every((v, k) => v === k)) return;
-    void runTool('', reorder(order, `Moved page ${moved + 1}`));
+    void runTool('', reorder(order, t('Moved page {n}', { n: moved + 1 })));
   });
   thumbs.addEventListener('keydown', e => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && state.selection.length) void runTool('remove-pages');
@@ -273,7 +274,7 @@ export async function updateHome(parts: Set<string>) {
     // pdf-lib accepted this version but the page renderer could not read it: say so instead of showing old pages
     if (state.activeDoc !== docId) return;
     shownKey = '';
-    viewer.innerHTML = `<p class="viewer-error">These pages could not be drawn. Undo the last change (Ctrl+Z) to get back to the version that showed.</p>`;
+    viewer.innerHTML = `<p class="viewer-error">${t('These pages could not be drawn. Undo the last change ({key}) to get back to the version that showed.', { key: 'Ctrl+Z' })}</p>`;
     thumbs.innerHTML = ''; shown.list = null;
     return;
   }
@@ -316,17 +317,17 @@ export async function updateHome(parts: Set<string>) {
     shown.list = null;
     thumbs.innerHTML = pages.map((_, i) => {
       const r = dims[i].h / dims[i].w;
-      return `<button class="thumb" draggable="true" data-i="${i}" aria-label="Page ${i + 1}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
+      return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
     }).join('');
     viewer.innerHTML = pages.map((_, i) =>
-      `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="Page ${i + 1}" hidden></div>`).join('');
+      `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
     observeLazy(docId, rev.id);
     // back where this file was left last time (once per opening)
     if (!resumed.has(docId)) {
       resumed.add(docId);
       const { lastPage } = await import('../app/reader');
       const at = await lastPage(docId);
-      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; toast(`Back on page ${at + 1}, where you left off.`, 'ok', { label: 'Go to page 1', run: () => scrollToPage(0) }); }
+      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
     }
     if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     void showSide();
@@ -410,19 +411,19 @@ function renderPanel() {
   const chip = (k: string, label: string, on: boolean) => `<button class="chip press" data-opt="${k}" aria-pressed="${on}">${label}</button>`;
   const groups = new Map<string, number[]>();
   s.hits.forEach((h, k) => { const g = groups.get(h.docId) ?? []; g.push(k); groups.set(h.docId, g); });
-  const body = s.running ? `<p class="hint" style="padding:8px">Searching…</p>`
+  const body = s.running ? `<p class="hint" style="padding:8px">${t('Searching…')}</p>`
     : s.error ? `<p class="hint" style="padding:8px;color:var(--bad)">${esc(s.error)}</p>`
-    : !s.query ? `<p class="hint" style="padding:8px">Type in the search box and press Enter. All open files are searched.</p>`
-    : !s.hits.length ? `<p class="hint" style="padding:8px">No matches in ${controller.list().length} open file${controller.list().length === 1 ? '' : 's'}.</p>`
+    : !s.query ? `<p class="hint" style="padding:8px">${t('Type in the search box and press Enter. All open files are searched.')}</p>`
+    : !s.hits.length ? `<p class="hint" style="padding:8px">${tn(controller.list().length, 'No matches in {n} open file.', 'No matches in {n} open files.')}</p>`
     : [...groups].map(([docId, ks]) => {
         const d = controller.list().find(x => x.id === docId);
-        return `<div class="group">${esc(d?.name ?? '')} <span>· ${ks.length} hit${ks.length === 1 ? '' : 's'}</span></div>` +
-          ks.map(k => { const h = s.hits[k]; return `<button class="hit" data-k="${k}" aria-current="${k === s.active}"><span class="where">p. ${h.page + 1}${h.drawing ? ' · drawing' : ''} ·</span> …${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}…</button>`; }).join('');
+        return `<div class="group">${esc(d?.name ?? '')} <span>· ${tn(ks.length, '{n} hit', '{n} hits')}</span></div>` +
+          ks.map(k => { const h = s.hits[k]; return `<button class="hit" data-k="${k}" aria-current="${k === s.active}"><span class="where">${h.drawing ? t('p. {n} · drawing', { n: h.page + 1 }) : t('p. {n}', { n: h.page + 1 })} ·</span> …${esc(h.before)} <mark>${esc(h.match)}</mark> ${esc(h.after)}…</button>`; }).join('');
       }).join('');
-  panel.innerHTML = `<header><h2>Search results</h2><button class="iconbtn" data-close aria-label="Close search results">${icons.close}</button></header>
-    <div class="chips">${chip('matchCase', 'Match case', s.matchCase)}${chip('wholeWord', 'Whole word', s.wholeWord)}${chip('regex', 'Regex', s.regex)}</div>
-    <div class="results">${s.hits.length >= 2000 && !s.running ? '<p class="hint" style="padding:8px">Only the first 2,000 matches are listed. Search for something more exact to see the rest.</p>' : ''}${body}</div>
-    <footer>Enter next hit · Shift+Enter previous · Esc close</footer>`;
+  panel.innerHTML = `<header><h2>${t('Search results')}</h2><button class="iconbtn" data-close aria-label="${t('Close search results')}">${icons.close}</button></header>
+    <div class="chips">${chip('matchCase', t('Match case'), s.matchCase)}${chip('wholeWord', t('Whole word'), s.wholeWord)}${chip('regex', t('Regex'), s.regex)}</div>
+    <div class="results">${s.hits.length >= 2000 && !s.running ? `<p class="hint" style="padding:8px">${t('Only the first {n} matches are listed. Search for something more exact to see the rest.', { n: (2000).toLocaleString(currentLang()) })}</p>` : ''}${body}</div>
+    <footer>${t('{next} next hit · {previous} previous · {close} close', { next: 'Enter', previous: 'Shift+Enter', close: 'Esc' })}</footer>`;
   drawHighlights();
 }
 
@@ -432,7 +433,7 @@ function saveAsMenu(anchor: HTMLElement) {
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
-  m.innerHTML = [['pdf', 'pdf', 'PDF', '.pdf'], ['word', 'doc', 'Word', '.docx'], ['ppt', 'slides', 'PowerPoint', '.pptx'], ['excel', 'sheet', 'Excel', '.xlsx'], ['project', 'project', 'PDFBrick project', '.brick: all open files and the story'], ['projectpdf', 'packed', 'Project inside a PDF', 'One PDF anyone can read']].map(([k, i, l, e]) => `<button role="menuitem" data-k="${k}">${row(i, l, e)}</button>`).join('');
+  m.innerHTML = [['pdf', 'pdf', 'PDF', '.pdf'], ['word', 'doc', 'Word', '.docx'], ['ppt', 'slides', 'PowerPoint', '.pptx'], ['excel', 'sheet', 'Excel', '.xlsx'], ['project', 'project', t('PDFBrick project'), t('.brick: all open files and the story')], ['projectpdf', 'packed', t('Project inside a PDF'), t('One PDF anyone can read')]].map(([k, i, l, e]) => `<button role="menuitem" data-k="${k}">${row(i, l, e)}</button>`).join('');
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
@@ -531,7 +532,7 @@ function wireReadbar() {
   page.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || !state.activeDoc) return;
     const n = controller.current(state.activeDoc).pageCount, v = Math.round(Number(page.value));
-    if (v >= 1 && v <= n) { scrollToPage(v - 1); page.blur(); } else { page.select(); toast(`This file has pages 1 to ${n}.`); }
+    if (v >= 1 && v <= n) { scrollToPage(v - 1); page.blur(); } else { page.select(); toast(t('This file has pages 1 to {n}.', { n })); }
   });
   const find = bar.querySelector<HTMLInputElement>('.rsearch input')!;
   find.addEventListener('keydown', e => {
@@ -564,7 +565,7 @@ let marking = false;
 function setMarking(on: boolean) {
   marking = on;
   root.querySelector('[data-r="annot"]')?.setAttribute('aria-pressed', String(on));
-  if (on) { if (hand) setHand(false); toast('Select text to highlight it. Turn Annotate off to get the menu with Note and other colours.'); }
+  if (on) { if (hand) setHand(false); toast(t('Select text to highlight it. Turn Annotate off to get the menu with Note and other colours.')); }
 }
 function setHand(on: boolean) {
   hand = on;
@@ -615,12 +616,12 @@ function updateReadbar() {
   const n = controller.current(state.activeDoc).pageCount;
   const page = bar.querySelector<HTMLInputElement>('[data-r="page"]')!;
   if (document.activeElement !== page) page.value = String(state.currentPage + 1);
-  bar.querySelector('.rcount')!.textContent = `of ${n}`;
+  bar.querySelector('.rcount')!.textContent = t('of {n}', { n });
   bar.querySelector('.rz')!.textContent = `${Math.round(state.zoom * 100)}%`;
   // the zoom buttons stop at the limits (25% and 400%)
   for (const [sel, off] of [['[data-r="zout"]', state.zoom <= 0.25], ['[data-r="zin"]', state.zoom >= 4]] as const) { const b = bar.querySelector<HTMLButtonElement>(sel); if (b) b.disabled = off; }
   for (const [sel, off] of [['[data-act="zoom-out"]', state.zoom <= 0.25], ['[data-act="zoom-in"]', state.zoom >= 4]] as const) { const b = root?.querySelector<HTMLButtonElement>(sel); if (b) b.disabled = off; }
-  bar.querySelector('.rside')!.textContent = { pages: 'Pages', contents: 'Contents', none: 'No sidebar' }[side];
+  bar.querySelector('.rside')!.textContent = { pages: t('Pages'), contents: t('Contents'), none: t('No sidebar') }[side];
   markCurrentSection();
 }
 
@@ -640,10 +641,10 @@ async function showSide() {
     // a contents list that could not be read is not the same as none: null says so below
     marks = { rev: rev.id, list: await readMarks(renderer, rev.bytes).catch(() => null) };
   }
-  if (!marks.list) { nav.innerHTML = `<p class="hint" style="padding:10px">The contents list (bookmarks) of this PDF could not be read.</p>`; nav.onclick = null; return; }
+  if (!marks.list) { nav.innerHTML = `<p class="hint" style="padding:10px">${t('The contents list (bookmarks) of this PDF could not be read.')}</p>`; nav.onclick = null; return; }
   nav.innerHTML = marks.list.length
     ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-left:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('')
-    : `<p class="hint" style="padding:10px">This PDF has no contents list (bookmarks). Tools › Edit bookmarks adds one.</p>`;
+    : `<p class="hint" style="padding:10px">${t('This PDF has no contents list (bookmarks). Tools › Edit bookmarks adds one.')}</p>`;
   nav.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.mark'); const m = b && marks?.list?.[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page); };
   markCurrentSection();
 }
@@ -666,15 +667,15 @@ async function linkLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
   const k = PT * state.zoom;
   const layer = document.createElement('div');
   layer.className = 'llayer';
-  layer.innerHTML = links.map((a, n) => `<a href="#" class="plink" data-n="${n}" style="left:${a.x * k}px;top:${a.y * k}px;width:${a.w * k}px;height:${a.h * k}px" title="${a.page !== undefined ? `Go to page ${a.page + 1}` : esc(a.uri ?? '')}" aria-label="${a.page !== undefined ? `Go to page ${a.page + 1}` : `Link: ${esc(a.uri ?? '')}`}"></a>`).join('');
+  layer.innerHTML = links.map((a, n) => `<a href="#" class="plink" data-n="${n}" style="left:${a.x * k}px;top:${a.y * k}px;width:${a.w * k}px;height:${a.h * k}px" title="${a.page !== undefined ? t('Go to page {n}', { n: a.page + 1 }) : esc(a.uri ?? '')}" aria-label="${a.page !== undefined ? t('Go to page {n}', { n: a.page + 1 }) : t('Link: {address}', { address: esc(a.uri ?? '') })}"></a>`).join('');
   layer.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('.plink'); if (!a) return;
     e.preventDefault();
     const link = links[Number(a.dataset.n)];
     if (link.page !== undefined) { scrollToPage(link.page); return; }
     const uri = link.uri ?? '';
-    if (!/^(https?:|mailto:)/i.test(uri)) { toast('This link opens something other than a web page or email, so PDFBrick does not open it.', 'bad'); return; }
-    void ask(`Open this link in your browser?\n\n${uri}`).then(yes => { if (yes) void import('../app/native').then(m => m.openPdfLink(uri)); });
+    if (!/^(https?:|mailto:)/i.test(uri)) { toast(t('This link opens something other than a web page or email, so PDFBrick does not open it.'), 'bad'); return; }
+    void ask(`${t('Open this link in your browser?')}\n\n${uri}`).then(yes => { if (yes) void import('../app/native').then(m => m.openPdfLink(uri)); });
   });
   pg.append(layer);
 }
@@ -707,8 +708,8 @@ function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, c
 
 function sideMenu(anchor: HTMLElement) {
   const opt = (v: Side, icon: string, label: string, hint: string) => `<button role="menuitemradio" aria-checked="${side === v}" data-side="${v}">${row(icon, label, hint)}</button>`;
-  popMenu(anchor, opt('pages', 'pages', 'Pages', 'Small pictures of every page') + opt('contents', 'contents', 'Contents', 'Bookmarks, with where you are') + opt('none', 'page', 'No sidebar', 'Just the page')
-    + `<hr><button role="menuitem" data-go="library">${row('book', 'Library', 'Your books and how far you got')}</button><button role="menuitem" data-go="study">${row('cards', 'Study cards', 'Review what you made while reading')}</button><button role="menuitem" data-go="clips">${row('quote', 'Collected passages', 'For a Research Board')}</button>`, (el, close) => {
+  popMenu(anchor, opt('pages', 'pages', t('Pages'), t('Small pictures of every page')) + opt('contents', 'contents', t('Contents'), t('Bookmarks, with where you are')) + opt('none', 'page', t('No sidebar'), t('Just the page'))
+    + `<hr><button role="menuitem" data-go="library">${row('book', t('Library'), t('Your books and how far you got'))}</button><button role="menuitem" data-go="study">${row('cards', t('Study cards'), t('Review what you made while reading'))}</button><button role="menuitem" data-go="clips">${row('quote', t('Collected passages'), t('For a Research Board'))}</button>`, (el, close) => {
     if (el.dataset.go) { close(); const g = el.dataset.go; if (g === 'library') void import('../reader/shelf').then(m => m.showLibrary()); if (g === 'study') void import('../reader/study').then(m => m.review()); if (g === 'clips') void import('../reader/board').then(m => m.showClips()); return; }
     side = el.dataset.side as Side; keep('pdfbrick.side', side); close(); void showSide();
   });
@@ -717,10 +718,10 @@ function sideMenu(anchor: HTMLElement) {
 function viewMenu(anchor: HTMLElement) {
   const draw = (m: HTMLElement) => void Promise.all([import('../app/reader'), import('../reader/aids')]).then(([R, A]) => {
     const seg = (name: string, items: [string, string][], cur: string, key: string) => `<p class="rmlbl">${name}</p><div class="seg rmseg" role="radiogroup" aria-label="${name}">${items.map(([v, l]) => `<button role="radio" data-${key}="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</div>`;
-    m.innerHTML = `<p class="rmlbl">Zoom</p><div class="rmzoom"><button data-z="out" aria-label="Zoom out">${ICO('<path d="M6 12h12"/>')}</button><span>${Math.round(state.zoom * 100)}%</span><button data-z="in" aria-label="Zoom in">${ICO('<path d="M12 6v12M6 12h12"/>')}</button><button data-z="fitw">Fit width</button><button data-z="fitp">Fit page</button></div>
-      ${seg('Pages', [['scroll', 'Scroll'], ['single', 'One at a time'], ['spread', 'Two side by side']], layout, 'lay')}
-      ${seg('Page tint', [['normal', 'Normal'], ['sepia', 'Sepia'], ['night', 'Night']], R.tint(), 'tint')}
-      <p class="rmlbl">Reading aids</p><div class="seg rmseg rmaids" role="group" aria-label="Reading aids">${([['ruler', 'Ruler'], ['spotlight', 'Spotlight'], ['lens', 'Magnifier'], ['scroll', 'Auto-scroll']] as const).map(([v, l]) => `<button data-aid="${v}" aria-pressed="${A.isOn(v)}">${l}</button>`).join('')}</div>`;
+    m.innerHTML = `<p class="rmlbl">${t('Zoom')}</p><div class="rmzoom"><button data-z="out" aria-label="${t('Zoom out')}">${ICO('<path d="M6 12h12"/>')}</button><span>${Math.round(state.zoom * 100)}%</span><button data-z="in" aria-label="${t('Zoom in')}">${ICO('<path d="M12 6v12M6 12h12"/>')}</button><button data-z="fitw">${t('Fit width')}</button><button data-z="fitp">${t('Fit page')}</button></div>
+      ${seg(t('Pages'), [['scroll', t('Scroll')], ['single', t('One at a time')], ['spread', t('Two side by side')]], layout, 'lay')}
+      ${seg(t('Page tint'), [['normal', t('Normal')], ['sepia', t('Sepia')], ['night', t('Night')]], R.tint(), 'tint')}
+      <p class="rmlbl">${t('Reading aids')}</p><div class="seg rmseg rmaids" role="group" aria-label="${t('Reading aids')}">${([['ruler', t('Ruler')], ['spotlight', t('Spotlight')], ['lens', t('Magnifier')], ['scroll', t('Auto-scroll')]] as const).map(([v, l]) => `<button data-aid="${v}" aria-pressed="${A.isOn(v)}">${l}</button>`).join('')}</div>`;
     // filled after it opened, so placed again now that it has its width
     placeMenu(m, anchor);
   });
@@ -748,6 +749,8 @@ function applyLayout() {
 
 // ---------------------------------------------------------------- highlight and note while reading
 const HL = [['#F7D046', 'Yellow'], ['#9BE39B', 'Green'], ['#9CC8F5', 'Blue']] as const;
+/** Each highlight colour's button name and tip, as whole phrases (a colour name cannot be put into another language's sentence). */
+const hlNames = (n: (typeof HL)[number][1]) => ({ Yellow: [t('Highlight yellow'), t('Highlight (yellow)')], Green: [t('Highlight green'), t('Highlight (green)')], Blue: [t('Highlight blue'), t('Highlight (blue)')] })[n];
 
 /** The selected text's boxes, per page, in page points (one box per line). */
 function selectionBoxes(): Map<number, { x: number; y: number; w: number; h: number }[]> | null {
@@ -778,14 +781,14 @@ function selectionPop() {
   if (marking) { getSelection()?.removeAllRanges(); void highlight(boxes, HL[0][0]); return; }
   const end = [...getSelection()!.getRangeAt(0).getClientRects()].filter(r => r.width > 0).pop(); if (!end) return;
   const pop = document.createElement('div');
-  pop.className = 'selpop'; pop.setAttribute('role', 'toolbar'); pop.setAttribute('aria-label', 'Selected text');
-  pop.innerHTML = `${HL.map(([c, n]) => `<button class="hlbtn press" data-hl="${c}" aria-label="Highlight ${n.toLowerCase()}" title="Highlight (${n.toLowerCase()})"><i style="background:${c}"></i></button>`).join('')}
-    <button class="press" data-note>${ICO('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/>')}Note</button>
-    <button class="press" data-copy>${ICO('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>')}Copy</button>
-    <button class="press" data-say title="Read the selection aloud">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>')}Listen</button>
-    <button class="press" data-card title="Make a study card from it">${ICO('<rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/>')}Card</button>
-    <button class="press" data-clip title="Collect it for a Research Board, with where it came from">${ICO('<path d="M6 3h12v18l-6-4-6 4z"/>')}Collect</button>
-    <button class="press" data-more aria-haspopup="menu" aria-label="More">${ICO('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>')}</button>`;
+  pop.className = 'selpop'; pop.setAttribute('role', 'toolbar'); pop.setAttribute('aria-label', t('Selected text'));
+  pop.innerHTML = `${HL.map(([c, n]) => `<button class="hlbtn press" data-hl="${c}" aria-label="${hlNames(n)[0]}" title="${hlNames(n)[1]}"><i style="background:${c}"></i></button>`).join('')}
+    <button class="press" data-note>${ICO('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/>')}${t('Note')}</button>
+    <button class="press" data-copy>${ICO('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>')}${t('Copy')}</button>
+    <button class="press" data-say title="${t('Read the selection aloud')}">${ICO('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>')}${t('Listen')}</button>
+    <button class="press" data-card title="${t('Make a study card from it')}">${ICO('<rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/>')}${t('Card')}</button>
+    <button class="press" data-clip title="${t('Collect it for a Research Board, with where it came from')}">${ICO('<path d="M6 3h12v18l-6-4-6 4z"/>')}${t('Collect')}</button>
+    <button class="press" data-more aria-haspopup="menu" aria-label="${t('More')}">${ICO('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>')}</button>`;
   document.body.append(pop);
   Object.assign(pop.style, { left: `${Math.max(8, Math.min(end.right - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`, top: `${end.bottom + 8 + pop.offsetHeight > innerHeight ? end.top - pop.offsetHeight - 8 : end.bottom + 8}px` });
   const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); };
@@ -793,7 +796,7 @@ function selectionPop() {
   setTimeout(() => addEventListener('pointerdown', out, true), 0);
   pop.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
-    if (b.dataset.copy !== undefined) { document.execCommand('copy'); close(); toast('Copied.'); return; }
+    if (b.dataset.copy !== undefined) { document.execCommand('copy'); close(); toast(t('Copied.')); return; }
     if (b.dataset.more !== undefined) { moreMenu(pop, b, close); return; }
     const text = (selectedText() ?? getSelection()?.toString() ?? '').trim();
     close(); getSelection()?.removeAllRanges();
@@ -819,7 +822,7 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
   pop.querySelector('.selmore')?.remove();
   const m = document.createElement('div');
   m.className = 'menu selmore'; m.setAttribute('role', 'menu');
-  m.innerHTML = `<button role="menuitem" data-m="write">${row('doc', 'Quote in a new document', 'With the book and page')}</button><button role="menuitem" data-m="sheet">${row('sheet', 'Into a spreadsheet', 'Each line a row')}</button><button role="menuitem" data-m="find">${row('search', 'Find in this file', 'Every place it appears')}</button>`;
+  m.innerHTML = `<button role="menuitem" data-m="write">${row('doc', t('Quote in a new document'), t('With the book and page'))}</button><button role="menuitem" data-m="sheet">${row('sheet', t('Into a spreadsheet'), t('Each line a row'))}</button><button role="menuitem" data-m="find">${row('search', t('Find in this file'), t('Every place it appears'))}</button>`;
   pop.append(m);
   Object.assign(m.style, { position: 'absolute', top: `${anchor.offsetTop + anchor.offsetHeight + 4}px`, right: '0' });
   m.addEventListener('click', async e => {
@@ -828,7 +831,7 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
     const id = state.activeDoc!, name = controller.get(id).name, page = boxes ? [...boxes.keys()][0] : state.currentPage;
     if (it === 'write') {
       const { newDocument } = await import('../office/newfile');
-      await newDocument(undefined, `<blockquote>${esc(text.replace(/\s+/g, ' ').trim())}</blockquote><p>— ${esc(name.replace(/\.pdf$/i, ''))}, page ${page + 1}</p><p></p>`, 'Notes.pdf');
+      await newDocument(undefined, `<blockquote>${esc(text.replace(/\s+/g, ' ').trim())}</blockquote><p>— ${esc(t('{name}, page {n}', { name: name.replace(/\.pdf$/i, ''), n: page + 1 }))}</p><p></p>`, 'Notes.pdf');
     }
     if (it === 'sheet') {
       // lines become rows; two or more spaces, or a tab, start a new column (as tables copy out of most PDFs)
@@ -839,7 +842,7 @@ function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
     }
     if (it === 'find') {
       const f = root?.querySelector<HTMLInputElement>('.rsearch input');
-      if (f) { f.value = text.trim().slice(0, 100); state.search.query = f.value; await runSearch(); if (state.search.hits.length) gotoHit(0); toast(`${state.search.hits.length} place${state.search.hits.length === 1 ? '' : 's'} in this file.`); }
+      if (f) { f.value = text.trim().slice(0, 100); state.search.query = f.value; await runSearch(); if (state.search.hits.length) gotoHit(0); toast(tn(state.search.hits.length, '{n} place in this file.', '{n} places in this file.')); }
     }
   });
 }
@@ -852,13 +855,13 @@ async function highlight(boxes: Map<number, { x: number; y: number; w: number; h
     // the stroke's round ends reach half its width past each end: start and stop that much inside the words
     for (const q of list) { const c = Math.min(q.h / 2, q.w / 2); p.ink.push({ id: `K:hl${Date.now().toString(36)}${n++}`, col: color, kind: 'hl', straight: true, pts: [[q.x + c, q.y + q.h / 2, q.h], [q.x + q.w - c, q.y + q.h / 2, q.h]], layer: 'drawing' }); }
   });
-  await keepInPdf(id, 'Highlighted. Draw moves or removes it; Save keeps it in the file.');
+  await keepInPdf(id, t('Highlighted. Draw moves or removes it; Save keeps it in the file.'));
 }
 
 async function addNote(boxes: Map<number, { x: number; y: number; w: number; h: number }[]>, quote: string) {
   const id = state.activeDoc; if (!id) return;
   const { askForm } = await import('../app/form');
-  const v = await askForm('Note', [{ k: 'area', id: 'text', label: quote ? `About: “${quote.length > 60 ? `${quote.slice(0, 60)}…` : quote}”` : 'Note', value: '', rows: 4 }], 'Add note');
+  const v = await askForm(t('Note'), [{ k: 'area', id: 'text', label: quote ? t('About: “{quote}”', { quote: quote.length > 60 ? `${quote.slice(0, 60)}…` : quote }) : t('Note'), value: '', rows: 4 }], t('Add note'));
   const text = String(v?.text ?? '').trim(); if (!text) return;
   const [i, list] = [...boxes][0], q = list[0];
   const w = renderer.get(id)?.doc.pages[i]?.size.width ?? 595;
@@ -868,7 +871,7 @@ async function addNote(boxes: Map<number, { x: number; y: number; w: number; h: 
     p.ink.push({ id: `K:hl${Date.now().toString(36)}n`, col: '#F7D046', kind: 'hl', straight: true, pts: [[q.x + c, q.y + q.h / 2, q.h], [q.x + q.w - c, q.y + q.h / 2, q.h]], layer: 'notes' });
     p.notes.push({ id: `DN:${Date.now().toString(36)}`, text, x: Math.max(8, Math.min(w - 178, q.x + q.w + 10)), y: Math.max(8, q.y - 4) });
   });
-  await keepInPdf(id, 'Note added. Draw moves or removes it.');
+  await keepInPdf(id, t('Note added. Draw moves or removes it.'));
 }
 
 /** Highlights and notes go into the PDF straight away, so they show while reading and save with the file. */
