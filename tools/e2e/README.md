@@ -34,3 +34,18 @@ with `window.__allowNative = ['save_to']`. The crawler saves and restores the ap
 
 Notes: Tauri's `invoke` cannot be replaced (it is locked), so the guard sits on `fetch` and `chrome.webview.postMessage`.
 In dev mode the app loads changed modules with `?t=` in their address; `mod()` imports the same copy the app uses.
+
+## Web build (Playwright)
+
+Scripts under `web/` drive the browser build with Python Playwright (`pip install playwright && playwright install
+chromium`) against a running preview, and print one JSON line (exit code 0 when every check passes):
+
+```
+npm run build
+npx vite preview --port 4207 --strictPort
+python3 tools/e2e/web/save_as_keys.py --url http://localhost:4207/ --pdf copy-of-a.pdf [--where edit|reader]
+```
+
+| Script | What it does |
+|---|---|
+| `web/save_as_keys.py` | Opens a PDF, presses Ctrl+Shift+S, checks the Save as menu opens, picks PDF, and checks one `.pdf` download happens, nothing else is written (no second download, no save-file or folder picker) and the opened file is unchanged. `--where reader`: in the reader, which has no Save as button, the key is Save as itself (one download, no menu). |
