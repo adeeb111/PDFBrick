@@ -88,7 +88,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     if (strongest) { raster.add(i); continue; }
     for (const im of scanPage(doc, page).images) {
       const hit = boxes.filter(b => overlap(b, im) > 0);
-      if (!hit.length || !im.ref) continue;
+      if (!hit.length) continue;
+      // an inline picture has no object of its own to black out: the page is made a picture instead
+      if (!im.ref) { raster.add(i); continue; }
       if (!(await blackOutImage(doc, im.ref, im, hit))) raster.add(i);
     }
     // 3. comments and links sitting on the marks go too

@@ -1,6 +1,6 @@
 // Accessibility check: what a screen reader and other assistive tools need from a PDF, read from the file's
 // structure. It cannot judge everything (whether alt text is good, whether the reading order makes sense), and says so.
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFBool, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFBool, PDFStream, type PDFObject } from 'pdf-lib';
 
 export type A11yLevel = 'ok' | 'warn' | 'fail' | 'manual';
 export interface A11yItem { check: string; level: A11yLevel; found: string; fix: string }
@@ -70,10 +70,21 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   // the fonts the pages use (not every font left in the file), each counted once; Type 3 fonts are drawn by the file
   // itself, and a font with no descriptor at all is not embedded
   let unembedded = 0;
-  const seenFonts = new Set<PDFDict>();
-  for (const p of pages) {
-    const fonts = p.node.Resources()?.lookup(PDFName.of('Font'));
-    if (!(fonts instanceof PDFDict)) continue;
+  const seenFonts = new Set<PDFDict>(), seenRes = new Set<PDFDict>();
+  // the page's own fonts and those of the form XObjects it draws (n-up pages, stamps and many converters put a page's
+  // words in one), each set of resources looked at once
+  const fontSets = (res: unknown, depth: number): PDFDict[] => {
+    if (!(res instanceof PDFDict) || seenRes.has(res) || depth > 8) return [];
+    seenRes.add(res);
+    const out: PDFDict[] = [], fonts = res.lookup(PDFName.of('Font')), xos = res.lookup(PDFName.of('XObject'));
+    if (fonts instanceof PDFDict) out.push(fonts);
+    if (xos instanceof PDFDict) for (const k of xos.keys()) {
+      const xo = xos.lookup(k);
+      if (xo instanceof PDFStream && xo.dict.get(PDFName.of('Subtype'))?.toString() === '/Form') out.push(...fontSets(xo.dict.lookup(PDFName.of('Resources')), depth + 1));
+    }
+    return out;
+  };
+  for (const p of pages) for (const fonts of fontSets(p.node.Resources(), 0)) {
     for (const key of fonts.keys()) {
       const f = fonts.lookup(key);
       if (!(f instanceof PDFDict) || seenFonts.has(f)) continue;
