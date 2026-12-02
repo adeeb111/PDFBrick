@@ -99,7 +99,7 @@
   "A PDF": "একটি PDF",
   "A PDF needs at least one page; keep one or close the file instead.": "PDF-এ অন্তত একটি পৃষ্ঠা লাগে; একটি রাখুন অথবা এর বদলে ফাইলটি বন্ধ করুন।",
   "A PDF opens in the reading view: contents, links, highlight and note, read aloud, and it remembers your page. Edit and Tools are one click away when you need them.": "PDF পড়ার ভিউতে খোলে: সূচিপত্র, লিংক, হাইলাইট ও নোট, জোরে পড়া, আর এটি আপনার পৃষ্ঠা মনে রাখে। দরকার হলে সম্পাদনা ও টুল মাত্র এক ক্লিক দূরে।",
-  "A Write document": "একটি Write ডকুমেন্ট",
+  "A Write document": "একটি লেখা ডকুমেন্ট",
   "A [field name] is not closed.": "একটি [ঘরের নাম] বন্ধ করা হয়নি।",
   "A big offer, a product photo and the dates": "একটি বড় অফার, পণ্যের ছবি ও তারিখ",
   "A big photo, the name, when and where": "একটি বড় ছবি, নাম, কখন ও কোথায়",
@@ -144,7 +144,7 @@
   "A photo and tear-off strips with your number": "একটি ছবি ও আপনার নম্বরসহ ছিঁড়ে নেওয়ার ফালি",
   "A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.": "ডায়াগ্রামের ছবিকে সম্পাদনাযোগ্য বক্স, লাইন ও টেক্সটে পরিণত করা যায়: ছবি থেকে তৈরি করুন। আকার বদলাতে একটি কোনা টানুন; Shift চেপে না রাখলে এর আকৃতি একই থাকে।",
   "A picture of this page in the look. Your drawing is not changed: edit it, then make the picture again.": "এই চেহারায় এই পৃষ্ঠার একটি ছবি। আপনার ড্রয়িং বদলায় না: এটি সম্পাদনা করুন, তারপর আবার ছবিটি তৈরি করুন।",
-  "A project holds your documents, workbooks and story in one file, or inside one PDF that still reads anywhere. Inspect ▸ Sources shows how it stands: saved or not, and which live items wait for an update.": "একটি প্রজেক্ট আপনার ডকুমেন্ট, ওয়ার্কবুক ও স্টোরি একটি ফাইলে রাখে, অথবা এমন একটি PDF-এর ভেতরে যা যেকোনো জায়গায় পড়া যায়। Inspect ▸ Sources দেখায় এর অবস্থা: সংরক্ষিত কি না, আর কোন লাইভ আইটেম আপডেটের অপেক্ষায় আছে।",
+  "A project holds your documents, workbooks and story in one file, or inside one PDF that still reads anywhere. Inspect ▸ Sources shows how it stands: saved or not, and which live items wait for an update.": "একটি প্রজেক্ট আপনার ডকুমেন্ট, ওয়ার্কবুক ও স্টোরি একটি ফাইলে রাখে, অথবা এমন একটি PDF-এর ভেতরে যা যেকোনো জায়গায় পড়া যায়। পরিদর্শন ▸ উৎস দেখায় এর অবস্থা: সংরক্ষিত কি না, আর কোন লাইভ আইটেম আপডেটের অপেক্ষায় আছে।",
   "A radio hop: drawn as waves with broadcast arcs at each end. Double-click it to give it words (LTE-Uu, Wi-Fi, microwave).": "একটি রেডিও হপ: দুই প্রান্তে সম্প্রচারের বৃত্তচাপসহ তরঙ্গ হিসেবে আঁকা। লেখা দিতে এতে ডাবল-ক্লিক করুন (LTE-Uu, Wi-Fi, মাইক্রোওয়েভ)।",
   "A reading library": "একটি পড়ার লাইব্রেরি",
   "A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check.": "স্ক্যান করা রসিদ, স্টেটমেন্ট বা ছাপা টেবিল স্প্রেডশিট হয়ে যায়। অনিশ্চিত মানগুলো যাচাইয়ের জন্য চিহ্নিত থাকে।",
@@ -395,7 +395,7 @@
   "Back to the reading view: just the pages. Edits are put into the PDF first.": "পড়ার ভিউতে ফিরে যান: শুধু পৃষ্ঠাগুলো। আগে সম্পাদনাগুলো PDF-এ বসানো হয়।",
   "Back to {place} ({key})": "{place}-এ ফিরে যান ({key})",
   "Banded rows": "ডোরাকাটা সারি",
-  "Bank exports (.ofx, .qfx, .qif) and ISO 20022 CAMT.053 statements open in Sheets with money in, out and the total.": "ব্যাংক এক্সপোর্ট (.ofx, .qfx, .qif) ও ISO 20022 CAMT.053 স্টেটমেন্ট Sheets-এ খোলে, জমা, খরচ ও মোটসহ।",
+  "Bank exports (.ofx, .qfx, .qif) and ISO 20022 CAMT.053 statements open in Sheets with money in, out and the total.": "ব্যাংক এক্সপোর্ট (.ofx, .qfx, .qif) ও ISO 20022 CAMT.053 স্টেটমেন্ট শিট-এ খোলে, জমা, খরচ ও মোটসহ।",
   "Bank statement (CAMT.053)": "ব্যাংক স্টেটমেন্ট (CAMT.053)",
   "Bank statement (OFX)": "ব্যাংক স্টেটমেন্ট (OFX)",
   "Bank statement (QIF)": "ব্যাংক স্টেটমেন্ট (QIF)",
@@ -461,7 +461,7 @@
   "Boxes": "বক্স",
   "Boxes, routers and links that stay connected when you move them. Any page can be saved as a picture in a hand-drawn look.": "বক্স, রাউটার ও সংযোগ, যা সরালেও যুক্ত থাকে। যেকোনো পৃষ্ঠা হাতে আঁকা চেহারার ছবি হিসেবে সংরক্ষণ করা যায়।",
   "Break": "বিরতি",
-  "Brick": "Brick",
+  "Brick": "ব্রিক",
   "Bricks": "ব্রিক",
   "Bricks cleared.": "ব্রিক মুছে ফেলা হয়েছে।",
   "Brightness": "উজ্জ্বলতা",
@@ -496,7 +496,7 @@
   "Calculation: {why}": "হিসাব: {why}",
   "Calendar (iCalendar)": "ক্যালেন্ডার (iCalendar)",
   "Calendar for this month. Click any line to change it.": "এই মাসের ক্যালেন্ডার। বদলাতে যেকোনো লাইনে ক্লিক করুন।",
-  "Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB and MOBI books and mail (.eml, .mbox) open as documents, OPML outlines as nested lists. GEDCOM family trees open in Sheets with the tree drawn.": "ক্যালেন্ডার (.ics) ও কন্টাক্ট (.vcf) Sheets-এ খোলে; EPUB ও MOBI বই এবং মেইল (.eml, .mbox) ডকুমেন্ট হিসেবে খোলে, OPML আউটলাইন নেস্টেড তালিকা হিসেবে। GEDCOM বংশতালিকা Sheets-এ খোলে, গাছটি আঁকা অবস্থায়।",
+  "Calendars (.ics) and contacts (.vcf) open in Sheets; EPUB and MOBI books and mail (.eml, .mbox) open as documents, OPML outlines as nested lists. GEDCOM family trees open in Sheets with the tree drawn.": "ক্যালেন্ডার (.ics) ও কন্টাক্ট (.vcf) শিট-এ খোলে; EPUB ও MOBI বই এবং মেইল (.eml, .mbox) ডকুমেন্ট হিসেবে খোলে, OPML আউটলাইন নেস্টেড তালিকা হিসেবে। GEDCOM বংশতালিকা শিট-এ খোলে, গাছটি আঁকা অবস্থায়।",
   "Calibration ruler": "মাপ যাচাইয়ের রুলার",
   "Call flow": "কল ফ্লো",
   "Call flow drawn, all selected. Move it, edit any label, or save it as a brick.": "কল ফ্লো আঁকা হয়েছে, সব নির্বাচিত। এটি সরান, যেকোনো লেবেল সম্পাদনা করুন, অথবা ব্রিক হিসেবে সংরক্ষণ করুন।",
@@ -569,7 +569,7 @@
   "Character spacing (pt)": "অক্ষরের ফাঁক (pt)",
   "Characters (without spaces)": "অক্ষর (স্পেস ছাড়া)",
   "Chart": "চার্ট",
-  "Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.": "চার্ট যোগ করা হয়েছে। স্প্রেডশিটের সঙ্গে মিলিয়ে রাখতে ওয়ার্কবুকটি একটি প্রজেক্টে রাখুন এবং Sheets থেকে চার্টটি লাইভ ব্রিক হিসেবে যোগ করুন।",
+  "Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.": "চার্ট যোগ করা হয়েছে। স্প্রেডশিটের সঙ্গে মিলিয়ে রাখতে ওয়ার্কবুকটি একটি প্রজেক্টে রাখুন এবং শিট থেকে চার্টটি লাইভ ব্রিক হিসেবে যোগ করুন।",
   "Chart from Excel": "Excel থেকে চার্ট",
   "Chart from Excel: pick a spreadsheet, the cells and the kind of chart": "Excel থেকে চার্ট: একটি স্প্রেডশিট, ঘরগুলো ও চার্টের ধরন বেছে নিন",
   "Chart from {name}": "{name} থেকে চার্ট",
@@ -669,7 +669,7 @@
   "Close (Ctrl+`)": "বন্ধ করুন (Ctrl+`)",
   "Close (Esc)": "বন্ধ করুন (Esc)",
   "Close ({key})": "বন্ধ করুন ({key})",
-  "Close Story": "Story বন্ধ করুন",
+  "Close Story": "স্টোরি বন্ধ করুন",
   "Close Terminal": "টার্মিনাল বন্ধ করুন",
   "Close a menu, dialog or search": "মেনু, ডায়ালগ বা খোঁজ বন্ধ করুন",
   "Close project": "প্রজেক্ট বন্ধ করুন",
@@ -687,7 +687,7 @@
   "Code": "কোড",
   "Code and command output": "কোড ও কমান্ডের আউটপুট",
   "Code block added. Paste code into it; colours appear when you click away. Format tidies it.": "কোড ব্লক যোগ করা হয়েছে। এতে কোড পেস্ট করুন; বাইরে ক্লিক করলে রং দেখা যাবে। ফরম্যাট এটি গুছিয়ে দেয়।",
-  "Code blocks with colours and Format in Write, and Mermaid flowcharts in Draw. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets. GraphML and GEXF graphs open in Draw, laid out as boxes and links.": "Write-এ রঙিন কোড ব্লক ও ফরম্যাট, আর Draw-এ Mermaid ফ্লোচার্ট। Jupyter নোটবুক (.ipynb) ডকুমেন্ট হিসেবে খোলে আর Parquet ফাইল Sheets-এ। GraphML ও GEXF গ্রাফ Draw-এ খোলে, বক্স ও সংযোগ হিসেবে সাজানো।",
+  "Code blocks with colours and Format in Write, and Mermaid flowcharts in Draw. Jupyter notebooks (.ipynb) open as documents and Parquet files in Sheets. GraphML and GEXF graphs open in Draw, laid out as boxes and links.": "লেখায় রঙিন কোড ব্লক ও ফরম্যাট, আর ড্রয়িং-এ Mermaid ফ্লোচার্ট। Jupyter নোটবুক (.ipynb) ডকুমেন্ট হিসেবে খোলে আর Parquet ফাইল শিট-এ। GraphML ও GEXF গ্রাফ ড্রয়িং-এ খোলে, বক্স ও সংযোগ হিসেবে সাজানো।",
   "Code file": "কোড ফাইল",
   "Code tidied. Ctrl+Z undoes it.": "কোড গুছানো হয়েছে। Ctrl+Z এটি আনডু করে।",
   "Code, Markdown and notebooks": "কোড, Markdown ও নোটবুক",
@@ -842,7 +842,7 @@
   "Dashboard": "ড্যাশবোর্ড",
   "Dashboard from your data": "আপনার ডেটা থেকে ড্যাশবোর্ড",
   "Dashboard made from {name}.": "{name} থেকে ড্যাশবোর্ড তৈরি করা হয়েছে।",
-  "Dashboard made. It is open behind Sheets.": "ড্যাশবোর্ড তৈরি হয়েছে। এটি Sheets-এর পেছনে খোলা আছে।",
+  "Dashboard made. It is open behind Sheets.": "ড্যাশবোর্ড তৈরি হয়েছে। এটি শিট-এর পেছনে খোলা আছে।",
   "Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.": "ড্যাশবোর্ড টেমপ্লেট: সংখ্যা বদলান, চার্টগুলো সেই অনুযায়ী বদলাবে। এভাবে সংরক্ষণ করুন › PDF রিপোর্ট তৈরি করে।",
   "Dashed": "ড্যাশ দেওয়া",
   "Data": "ডেটা",
@@ -918,7 +918,7 @@
   "Document info says \"{info}\", the XMP metadata says \"{xmp}\". The file was probably changed by another program after it was made.": "ডকুমেন্টের তথ্যে লেখা \"{info}\", XMP মেটাডেটায় লেখা \"{xmp}\"। সম্ভবত তৈরির পরে অন্য কোনো প্রোগ্রাম ফাইলটি বদলেছে।",
   "Document only (form fields still print)": "শুধু ডকুমেন্ট (ফর্মের ঘর তবুও প্রিন্ট হয়)",
   "Document properties (title, author, programs, dates)": "ডকুমেন্টের প্রপার্টি (শিরোনাম, লেখক, প্রোগ্রাম, তারিখ)",
-  "Documents and workbooks stand alone. Keep a workbook in a project (in Sheets, Save as ▸ Keep in project) and the charts and numbers you insert from it become live: they follow the workbook, and this card shows how they stand.": "ডকুমেন্ট ও ওয়ার্কবুক আলাদাভাবে থাকে। একটি ওয়ার্কবুক প্রজেক্টে রাখুন (Sheets-এ, এভাবে সংরক্ষণ করুন ▸ প্রজেক্টে রাখুন), তাহলে এটি থেকে বসানো চার্ট ও সংখ্যা লাইভ হয়ে যায়: সেগুলো ওয়ার্কবুক অনুসরণ করে, আর এই কার্ড দেখায় সেগুলোর অবস্থা।",
+  "Documents and workbooks stand alone. Keep a workbook in a project (in Sheets, Save as ▸ Keep in project) and the charts and numbers you insert from it become live: they follow the workbook, and this card shows how they stand.": "ডকুমেন্ট ও ওয়ার্কবুক আলাদাভাবে থাকে। একটি ওয়ার্কবুক প্রজেক্টে রাখুন (শিট-এ, এভাবে সংরক্ষণ করুন ▸ প্রজেক্টে রাখুন), তাহলে এটি থেকে বসানো চার্ট ও সংখ্যা লাইভ হয়ে যায়: সেগুলো ওয়ার্কবুক অনুসরণ করে, আর এই কার্ড দেখায় সেগুলোর অবস্থা।",
   "Does not match the expected form.": "প্রত্যাশিত গঠনের সঙ্গে মেলে না।",
   "Does not match. This file is different from the one that fingerprint belongs to.": "মেলে না। এই ফাইলটি সেই ফিঙ্গারপ্রিন্টের ফাইল থেকে আলাদা।",
   "Does something when opened": "খোলার সময় কিছু করে",
@@ -963,12 +963,12 @@
   "Drag to change the width": "প্রস্থ বদলাতে টানুন",
   "Drag to move. Click to select the box.": "সরাতে টানুন। বক্স নির্বাচন করতে ক্লিক করুন।",
   "Drag to turn the model, scroll or use the buttons to zoom. The picture is taken from this view.": "মডেল ঘোরাতে টানুন, জুম করতে স্ক্রল করুন বা বোতাম ব্যবহার করুন। ছবিটি এই ভিউ থেকে নেওয়া হয়।",
-  "Draw": "Draw",
+  "Draw": "ড্রয়িং",
   "Draw a diagram": "একটি ডায়াগ্রাম আঁকুন",
   "Draw a text box": "একটি টেক্সট বক্স আঁকুন",
   "Draw on a PDF": "PDF-এর ওপর আঁকুন",
-  "Draw tools": "Draw টুল",
-  "Draw, Inspect and packet captures": "Draw, Inspect ও প্যাকেট ক্যাপচার",
+  "Draw tools": "ড্রয়িং টুল",
+  "Draw, Inspect and packet captures": "ড্রয়িং, পরিদর্শন ও প্যাকেট ক্যাপচার",
   "Drawing": "ড্রয়িং",
   "Drawing canvas": "আঁকার ক্যানভাস",
   "Drawing is in the PDF": "ড্রয়িং PDF-এ আছে",
@@ -991,7 +991,7 @@
   "Due dates, paid or overdue, and what you are owed": "শেষ তারিখ, পরিশোধিত বা বকেয়া, আর আপনার পাওনা",
   "E-mail addresses": "ইমেইল ঠিকানা",
   "EPUB ebook": "EPUB ই-বুক",
-  "Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.": "প্রতিটি বক্সে পৃষ্ঠায় যায় সেট করা আছে (Draw-এ একটি বক্স নির্বাচন করুন)। প্রেজেন্ট করুন, অথবা PDF সংরক্ষণ করুন, আর সেগুলোতে ক্লিক করুন।",
+  "Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.": "প্রতিটি বক্সে পৃষ্ঠায় যায় সেট করা আছে (ড্রয়িং-এ একটি বক্স নির্বাচন করুন)। প্রেজেন্ট করুন, অথবা PDF সংরক্ষণ করুন, আর সেগুলোতে ক্লিক করুন।",
   "Each line a row": "প্রতিটি লাইন একটি সারি",
   "Each page fills a sheet": "প্রতিটি পৃষ্ঠা একটি কাগজ ভরে",
   "Each part shows only its own piece, but the whole page stays inside it (as with cropping). To remove what is outside a piece for good, use Redact.": "প্রতিটি অংশ শুধু নিজের টুকরোটি দেখায়, তবে পুরো পৃষ্ঠাটি এর ভেতরে থেকে যায় (ক্রপ করার মতো)। কোনো টুকরোর বাইরের অংশ স্থায়ীভাবে সরাতে রিড্যাক্ট ব্যবহার করুন।",
@@ -1112,7 +1112,7 @@
   "Field value": "ঘরের মান",
   "Field {n}": "ঘর {n}",
   "Fields": "ঘর",
-  "Fields to Sheets": "ঘর থেকে Sheets",
+  "Fields to Sheets": "ঘর থেকে শিট",
   "File": "ফাইল",
   "File ID": "ফাইল ID",
   "File fingerprint": "ফাইলের ফিঙ্গারপ্রিন্ট",
@@ -1222,6 +1222,7 @@
   "Folder search works in the desktop app: it reads the folders you choose on your PC.": "ফোল্ডারে খোঁজা ডেস্কটপ অ্যাপে কাজ করে: এটি আপনার পিসিতে আপনার বেছে নেওয়া ফোল্ডারগুলো পড়ে।",
   "Folders to search": "যেসব ফোল্ডারে খুঁজবেন",
   "Follow Windows": "Windows অনুসরণ করুন",
+  "Follow this device": "এই ডিভাইস অনুসরণ করুন",
   "Font": "ফন্ট",
   "Font colour": "ফন্টের রং",
   "Font size": "ফন্টের আকার",
@@ -1375,8 +1376,8 @@
   "Highlight yellow": "হলুদ হাইলাইট",
   "Highlight, comment, draw and add text boxes on the pages.": "পৃষ্ঠায় হাইলাইট, মন্তব্য, আঁকা ও টেক্সট বক্স যোগ করুন।",
   "Highlight, comment, text boxes, signatures, forms and redaction.": "হাইলাইট, মন্তব্য, টেক্সট বক্স, স্বাক্ষর, ফর্ম ও রিড্যাকশন।",
-  "Highlighted. Draw moves or removes it; Save keeps it in the file.": "হাইলাইট করা হয়েছে। Draw এটি সরায় বা মুছে ফেলে; সংরক্ষণ করলে এটি ফাইলে থাকে।",
-  "Highlighter (H), pen (D), notes (N), stamps (S) and text (T) are in Draw. Keep editable or flatten when you are done.": "হাইলাইটার (H), পেন (D), নোট (N), স্ট্যাম্প (S) ও টেক্সট (T) Draw-এ আছে। কাজ শেষে সম্পাদনাযোগ্য রাখুন বা ফ্ল্যাটেন করুন।",
+  "Highlighted. Draw moves or removes it; Save keeps it in the file.": "হাইলাইট করা হয়েছে। ড্রয়িং এটি সরায় বা মুছে ফেলে; সংরক্ষণ করলে এটি ফাইলে থাকে।",
+  "Highlighter (H), pen (D), notes (N), stamps (S) and text (T) are in Draw. Keep editable or flatten when you are done.": "হাইলাইটার (H), পেন (D), নোট (N), স্ট্যাম্প (S) ও টেক্সট (T) ড্রয়িং-এ আছে। কাজ শেষে সম্পাদনাযোগ্য রাখুন বা ফ্ল্যাটেন করুন।",
   "Hindi": "হিন্দি",
   "History is a name Excel keeps for itself. Choose another.": "History নামটি Excel নিজের জন্য রাখে। অন্য একটি বেছে নিন।",
   "Hold the pen still at the end of a stroke to turn a rough shape into a clean one.": "রুক্ষ আকারকে পরিষ্কার আকারে বদলাতে স্ট্রোকের শেষে পেনটি স্থির ধরে রাখুন।",
@@ -1420,8 +1421,8 @@
   "Impact, timeline, five whys, root cause and actions with owners": "প্রভাব, সময়রেখা, পাঁচটি কেন, মূল কারণ ও দায়িত্বপ্রাপ্তসহ পদক্ষেপ",
   "Imports": "ইমপোর্ট",
   "In Safari's menu, choose <b>File</b> ▸ <b>Add to Dock</b>.": "Safari-র মেনুতে <b>File</b> ▸ <b>Add to Dock</b> বেছে নিন।",
-  "In Sheets, Live puts a value or chart on a page. When the sheet changes, PDFBrick asks before updating it. Inspect ▸ Sources shows where everything came from.": "Sheets-এ, লাইভ একটি মান বা চার্ট পৃষ্ঠায় বসায়। শিট বদলালে আপডেট করার আগে PDFBrick জিজ্ঞেস করে। Inspect ▸ উৎস দেখায় সবকিছু কোথা থেকে এসেছে।",
-  "In Sheets, Used in lists every page that shows the workbook; Inspect ▸ Sources follows them back.": "Sheets-এ, যেখানে ব্যবহৃত ওয়ার্কবুকটি দেখানো প্রতিটি পৃষ্ঠার তালিকা দেয়; Inspect ▸ উৎস সেগুলো উৎস পর্যন্ত অনুসরণ করে।",
+  "In Sheets, Live puts a value or chart on a page. When the sheet changes, PDFBrick asks before updating it. Inspect ▸ Sources shows where everything came from.": "শিট-এ, লাইভ একটি মান বা চার্ট পৃষ্ঠায় বসায়। শিট বদলালে আপডেট করার আগে PDFBrick জিজ্ঞেস করে। পরিদর্শন ▸ উৎস দেখায় সবকিছু কোথা থেকে এসেছে।",
+  "In Sheets, Used in lists every page that shows the workbook; Inspect ▸ Sources follows them back.": "শিট-এ, যেখানে ব্যবহৃত ওয়ার্কবুকটি দেখানো প্রতিটি পৃষ্ঠার তালিকা দেয়; পরিদর্শন ▸ উৎস সেগুলো উৎস পর্যন্ত অনুসরণ করে।",
   "In a few words, what went wrong?": "অল্প কথায়, কী ভুল হয়েছে?",
   "In it": "এর ভেতরে",
   "In nano: save, close, find": "nano-তে: সংরক্ষণ, বন্ধ, খোঁজা",
@@ -1457,9 +1458,9 @@
   "Insert row above": "ওপরে সারি যোগ করুন",
   "Insert row below": "নিচে সারি যোগ করুন",
   "Insert table": "টেবিল যোগ করুন",
-  "Inspect": "Inspect",
-  "Inspect ▸ Compare files shows the difference between two to six files of any kind: PDFs, configs, sheets, drawings.": "Inspect ▸ ফাইল তুলনা করুন যেকোনো ধরনের দুই থেকে ছয়টি ফাইলের পার্থক্য দেখায়: PDF, কনফিগ, শিট, ড্রয়িং।",
-  "Inspect ▸ Packets (header lines only, never payloads)": "Inspect ▸ প্যাকেট (শুধু হেডার লাইন, কখনো পেলোড নয়)",
+  "Inspect": "পরিদর্শন",
+  "Inspect ▸ Compare files shows the difference between two to six files of any kind: PDFs, configs, sheets, drawings.": "পরিদর্শন ▸ ফাইল তুলনা করুন যেকোনো ধরনের দুই থেকে ছয়টি ফাইলের পার্থক্য দেখায়: PDF, কনফিগ, শিট, ড্রয়িং।",
+  "Inspect ▸ Packets (header lines only, never payloads)": "পরিদর্শন ▸ প্যাকেট (শুধু হেডার লাইন, কখনো পেলোড নয়)",
   "Install PDFBrick on my PC": "আমার পিসিতে PDFBrick ইনস্টল করুন",
   "Installed fonts appear here in the desktop app.": "ইনস্টল করা ফন্টগুলো ডেস্কটপ অ্যাপে এখানে দেখা যায়।",
   "Intact": "অক্ষত",
@@ -1598,7 +1599,7 @@
   "Lesson plan. Click any line to change it.": "পাঠ পরিকল্পনা। বদলাতে যেকোনো লাইনে ক্লিক করুন।",
   "Lesson slides": "পাঠের স্লাইড",
   "Lessons": "পাঠ",
-  "Letter": "Letter",
+  "Letter": "চিঠি",
   "Letter (8.5 × 11 in)": "Letter (8.5 × 11 in)",
   "Letter. Click any line to change it.": "চিঠি। বদলাতে যেকোনো লাইনে ক্লিক করুন।",
   "Level {n} bookmarks": "লেভেল {n}-এর বুকমার্ক",
@@ -1633,8 +1634,8 @@
   "Listen": "শুনুন",
   "Live": "লাইভ",
   "Live items": "লাইভ আইটেম",
-  "Live value {cell} saved as a brick. Add it in Draw from Bricks.": "লাইভ মান {cell} একটি ব্রিক হিসেবে সংরক্ষিত হয়েছে। Draw-এ ব্রিক থেকে এটি যোগ করুন।",
-  "Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes": "লাইভ: বেছে নেওয়া ঘরটি, Draw-এর জন্য ব্রিক হিসেবে সংরক্ষিত; ওয়ার্কবুক বদলালে এটি আপডেট হয়",
+  "Live value {cell} saved as a brick. Add it in Draw from Bricks.": "লাইভ মান {cell} একটি ব্রিক হিসেবে সংরক্ষিত হয়েছে। ড্রয়িং-এ ব্রিক থেকে এটি যোগ করুন।",
+  "Live: the chosen cell, saved as a brick for Draw; it updates when the workbook changes": "লাইভ: বেছে নেওয়া ঘরটি, ড্রয়িং-এর জন্য ব্রিক হিসেবে সংরক্ষিত; ওয়ার্কবুক বদলালে এটি আপডেট হয়",
   "Load Wireshark colouring rules…": "Wireshark-এর রঙের নিয়ম লোড করুন…",
   "Load balancer": "লোড ব্যালান্সার",
   "Loan schedule": "ঋণ পরিশোধের সূচি",
@@ -1644,7 +1645,7 @@
   "Lock the answers (flatten the fields)": "উত্তরগুলো লক করুন (ঘরগুলো ফ্ল্যাটেন করুন)",
   "Lock with a password": "পাসওয়ার্ড দিয়ে লক করুন",
   "Locked": "লক করা",
-  "Logo added to the top corner of page 1. Drag it in Draw to move or resize it.": "পৃষ্ঠা 1-এর ওপরের কোণে লোগো যোগ করা হয়েছে। সরাতে বা আকার বদলাতে Draw-এ এটি টানুন।",
+  "Logo added to the top corner of page 1. Drag it in Draw to move or resize it.": "পৃষ্ঠা 1-এর ওপরের কোণে লোগো যোগ করা হয়েছে। সরাতে বা আকার বদলাতে ড্রয়িং-এ এটি টানুন।",
   "Long edge": "লম্বা কিনারা",
   "Long jobs are checked on request: press Check again.": "লম্বা কাজগুলো অনুরোধ করলে যাচাই করা হয়: আবার যাচাই করুন চাপুন।",
   "Look": "চেহারা",
@@ -1672,7 +1673,7 @@
   "Made a {n}-page PDF. It opened as a new tab.": "{n} পৃষ্ঠার একটি PDF তৈরি হয়েছে। এটি নতুন ট্যাবে খুলেছে।",
   "Made a {n}-up file. It opened as a new tab.": "একটি {n}-আপ ফাইল তৈরি হয়েছে। এটি নতুন ট্যাবে খুলেছে।",
   "Made by PDFBrick on {when}": "{when} তারিখে PDFBrick দিয়ে তৈরি",
-  "Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.": "আপনার ফাইল থেকে তৈরি: Draw-এ যেকোনো কিছু সরান, আকার বদলান বা নতুন শিরোনাম দিন; প্রেজেন্ট এটি পূর্ণ স্ক্রিনে দেখায়।",
+  "Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.": "আপনার ফাইল থেকে তৈরি: ড্রয়িং-এ যেকোনো কিছু সরান, আকার বদলান বা নতুন শিরোনাম দিন; প্রেজেন্ট এটি পূর্ণ স্ক্রিনে দেখায়।",
   "Made one PDF with {n} filled copies. It opened as a new tab.": "{n}টি পূরণ করা কপিসহ একটি PDF তৈরি হয়েছে। এটি নতুন ট্যাবে খুলেছে।",
   "Made one PDF with {n} filled copies; it opened as a new tab. Print Studio is already open: close it, then print the new tab.": "{n}টি পূরণ করা কপিসহ একটি PDF তৈরি হয়েছে; এটি নতুন ট্যাবে খুলেছে। প্রিন্ট স্টুডিও আগে থেকেই খোলা: এটি বন্ধ করুন, তারপর নতুন ট্যাবটি প্রিন্ট করুন।",
   "Made one long page, with the pages at {pct}% of their size to fit the 508 cm a PDF page can be. It opened as a new tab.": "একটি লম্বা পৃষ্ঠা তৈরি হয়েছে, PDF পৃষ্ঠার সর্বোচ্চ 508 cm-এ আঁটাতে পৃষ্ঠাগুলো তাদের আকারের {pct}%-এ। এটি নতুন ট্যাবে খুলেছে।",
@@ -1771,6 +1772,7 @@
   "Marks for the printout": "প্রিন্টআউটের জন্য চিহ্ন",
   "Match Windows": "Windows-এর সঙ্গে মিলিয়ে",
   "Match case": "বড়/ছোট হাতের অক্ষর মেলান",
+  "Match this device": "এই ডিভাইসের সঙ্গে মিলিয়ে",
   "Matches the {kind} fingerprint. This is the same file.": "{kind} ফিঙ্গারপ্রিন্টের সঙ্গে মেলে। এটি একই ফাইল।",
   "Matching “{words}”": "“{words}”-এর সঙ্গে মেলে",
   "Measuring the sheets…": "কাগজগুলো মাপা হচ্ছে…",
@@ -1880,7 +1882,7 @@
   "New lines": "নতুন লাইন",
   "New or open": "নতুন বা খুলুন",
   "New or open ({key} opens)": "নতুন বা খুলুন ({key} খোলে)",
-  "New presentation. Add slides with Blank page in Draw; Present shows it full screen.": "নতুন প্রেজেন্টেশন। Draw-এ ফাঁকা পৃষ্ঠা দিয়ে স্লাইড যোগ করুন; প্রেজেন্ট এটি পূর্ণ স্ক্রিনে দেখায়।",
+  "New presentation. Add slides with Blank page in Draw; Present shows it full screen.": "নতুন প্রেজেন্টেশন। ড্রয়িং-এ ফাঁকা পৃষ্ঠা দিয়ে স্লাইড যোগ করুন; প্রেজেন্ট এটি পূর্ণ স্ক্রিনে দেখায়।",
   "New presentation. ⋯ ▸ New slide adds the next one.": "নতুন প্রেজেন্টেশন। ⋯ ▸ নতুন স্লাইড পরেরটি যোগ করে।",
   "New sheet": "নতুন শিট",
   "New slide": "নতুন স্লাইড",
@@ -1960,7 +1962,7 @@
   "No project open": "কোনো প্রজেক্ট খোলা নেই",
   "No redactions waiting": "কোনো রিড্যাকশন অপেক্ষায় নেই",
   "No repeated pages found.": "কোনো পুনরাবৃত্ত পৃষ্ঠা পাওয়া যায়নি।",
-  "No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.": "এখনো কোনো সংরক্ষিত ড্রয়িং নেই। Draw-এ এটি আঁকুন (বা একটি ছবি পেস্ট করুন), নির্বাচন করুন, তারপর ব্রিক › নির্বাচিত অংশ ব্রিক হিসেবে সংরক্ষণ করুন। তারপর এটি প্রতিটি ফাইলের জন্য এখানে থাকবে।",
+  "No saved drawings yet. In Draw, draw it (or paste a picture), select it, then Bricks › Save the selection as a brick. It is then here for every file.": "এখনো কোনো সংরক্ষিত ড্রয়িং নেই। ড্রয়িং-এ এটি আঁকুন (বা একটি ছবি পেস্ট করুন), নির্বাচন করুন, তারপর ব্রিক › নির্বাচিত অংশ ব্রিক হিসেবে সংরক্ষণ করুন। তারপর এটি প্রতিটি ফাইলের জন্য এখানে থাকবে।",
   "No screenshots yet.": "এখনো কোনো স্ক্রিনশট নেই।",
   "No scripts, but other actions are listed below.": "কোনো স্ক্রিপ্ট নেই, তবে অন্য কাজগুলো নিচে দেওয়া আছে।",
   "No shading": "শেডিং নেই",
@@ -2045,7 +2047,7 @@
   "Not web links: a click opens a file, or reaches another computer, which can send it your Windows sign-in.": "ওয়েব লিংক নয়: একটি ক্লিক একটি ফাইল খোলে, বা অন্য একটি কম্পিউটারে পৌঁছায়, যেটিতে আপনার Windows সাইন-ইন পাঠানো হতে পারে।",
   "Not worked out: this form has more than {n} formulas.": "হিসাব করা হয়নি: এই ফর্মে {n}টির বেশি সূত্র আছে।",
   "Note": "নোট",
-  "Note added. Draw moves or removes it.": "নোট যোগ করা হয়েছে। Draw এটি সরায় বা মুছে ফেলে।",
+  "Note added. Draw moves or removes it.": "নোট যোগ করা হয়েছে। ড্রয়িং এটি সরায় বা মুছে ফেলে।",
   "Notebook": "নোটবুক",
   "Notes": "নোট",
   "Notes shown": "নোট দেখানো হচ্ছে",
@@ -2143,7 +2145,7 @@
   "One at the start": "শুরুতে একটি",
   "One file per chapter: the PDF is cut where its bookmarks start.": "প্রতি অধ্যায়ে একটি ফাইল: PDF-টি যেখানে এর বুকমার্ক শুরু হয় সেখানে কাটা হয়।",
   "One folded stack": "একটি ভাঁজ করা গোছা",
-  "One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead": "আপনার সংরক্ষিত ড্রয়িংগুলোর একটি (Draw › ব্রিক): একটি ডায়াগ্রাম, একটি স্বাক্ষর ব্লক, একটি লেটারহেড",
+  "One of your saved drawings (Draw › Bricks): a diagram, a signature block, a letterhead": "আপনার সংরক্ষিত ড্রয়িংগুলোর একটি (ড্রয়িং › ব্রিক): একটি ডায়াগ্রাম, একটি স্বাক্ষর ব্লক, একটি লেটারহেড",
   "One page a label": "প্রতি লেবেলে এক পৃষ্ঠা",
   "One sheet per table": "প্রতি টেবিলে একটি শিট",
   "One-sided": "এক পিঠে",
@@ -2191,12 +2193,12 @@
   "Open files": "খোলা ফাইল",
   "Open files stay open": "খোলা ফাইল খোলাই থাকে",
   "Open folder search": "ফোল্ডারে খোঁজ খুলুন",
-  "Open in Draw": "Draw-এ খুলুন",
+  "Open in Draw": "ড্রয়িং-এ খুলুন",
   "Open it once online after an update. If the phone runs low on space it may clear the app's copy; opening it online brings it back.": "আপডেটের পরে একবার অনলাইনে এটি খুলুন। ফোনে জায়গা কমে গেলে এটি অ্যাপের কপি মুছে দিতে পারে; অনলাইনে খুললে তা ফিরে আসে।",
   "Open now": "এখন খুলুন",
   "Open or make something first.": "আগে কিছু খুলুন বা তৈরি করুন।",
   "Open or make something first; a project holds your open files, workbooks and story.": "আগে কিছু খুলুন বা তৈরি করুন; একটি প্রজেক্ট আপনার খোলা ফাইল, ওয়ার্কবুক ও স্টোরি ধরে রাখে।",
-  "Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets, with 4G and 5G core signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI). Browser network logs (.har) open in Sheets with the timings of every request, and as a waterfall drawing.": "প্যাকেট ক্যাপচার (.pcap, .pcapng) খুলুন এবং Inspect ▸ Packets-এ সেগুলোর হেডার লাইন বা বক্স হিসেবে পড়ুন, 4G ও 5G কোর সিগন্যালিংসহ (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI)। ব্রাউজারের নেটওয়ার্ক লগ (.har) Sheets-এ খোলে প্রতিটি অনুরোধের সময়সহ, আর একটি ওয়াটারফল ড্রয়িং হিসেবে।",
+  "Open packet captures (.pcap, .pcapng) and read their headers as lines or boxes, in Inspect ▸ Packets, with 4G and 5G core signalling (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI). Browser network logs (.har) open in Sheets with the timings of every request, and as a waterfall drawing.": "প্যাকেট ক্যাপচার (.pcap, .pcapng) খুলুন এবং পরিদর্শন ▸ প্যাকেট-এ সেগুলোর হেডার লাইন বা বক্স হিসেবে পড়ুন, 4G ও 5G কোর সিগন্যালিংসহ (S1AP, NGAP, NAS, GTPv2-C, Diameter, PFCP, SBI)। ব্রাউজারের নেটওয়ার্ক লগ (.har) শিট-এ খোলে প্রতিটি অনুরোধের সময়সহ, আর একটি ওয়াটারফল ড্রয়িং হিসেবে।",
   "Open results here instead of downloading": "ডাউনলোড না করে ফলাফল এখানে খুলুন",
   "Open source": "ওপেন সোর্স",
   "Open the PDF to sign first.": "আগে স্বাক্ষর করার PDF-টি খুলুন।",
@@ -2224,7 +2226,7 @@
   "Opened: {when}": "খোলা হয়েছে: {when}",
   "Opening a PDF": "PDF খোলা",
   "Opening and saving": "খোলা ও সংরক্ষণ",
-  "Opening and saving files, the tools, Write, Sheets, Slides, Draw and Scan": "ফাইল খোলা ও সংরক্ষণ, টুল, Write, Sheets, Slides, Draw ও স্ক্যান",
+  "Opening and saving files, the tools, Write, Sheets, Slides, Draw and Scan": "ফাইল খোলা ও সংরক্ষণ, টুল, লেখা, শিট, স্লাইড, ড্রয়িং ও স্ক্যান",
   "Opening balance": "প্রারম্ভিক ব্যালান্স",
   "Opening balance plus the booked entries is {sum}, {by} less than the closing balance: entries may be missing from the file.": "প্রারম্ভিক ব্যালান্স ও লিপিবদ্ধ এন্ট্রিগুলোর যোগফল {sum}, যা সমাপনী ব্যালান্সের চেয়ে {by} কম: ফাইল থেকে এন্ট্রি বাদ পড়ে থাকতে পারে।",
   "Opening balance plus the booked entries is {sum}, {by} more than the closing balance: entries may be missing from the file.": "প্রারম্ভিক ব্যালান্স ও লিপিবদ্ধ এন্ট্রিগুলোর যোগফল {sum}, যা সমাপনী ব্যালান্সের চেয়ে {by} বেশি: ফাইল থেকে এন্ট্রি বাদ পড়ে থাকতে পারে।",
@@ -2318,7 +2320,7 @@
   "PDFs, Word, Excel and PowerPoint, and files from other programs: bank statements, mail, CAD drawings, notebooks. Each opens as something you can edit.": "PDF, Word, Excel ও PowerPoint, এবং অন্য প্রোগ্রামের ফাইল: ব্যাংক স্টেটমেন্ট, মেইল, CAD ড্রয়িং, নোটবুক। প্রতিটি সম্পাদনাযোগ্য কিছু হিসেবে খোলে।",
   "PDFs, documents and scans": "PDF, ডকুমেন্ট ও স্ক্যান",
   "PE, P, P, PE with CE ends": "PE, P, P, PE, দুই প্রান্তে CE",
-  "PFCP and the HTTP/2 service-based interface in Inspect ▸ Packets.": "Inspect ▸ প্যাকেট-এ PFCP ও HTTP/2 সার্ভিস-ভিত্তিক ইন্টারফেস।",
+  "PFCP and the HTTP/2 service-based interface in Inspect ▸ Packets.": "পরিদর্শন ▸ প্যাকেট-এ PFCP ও HTTP/2 সার্ভিস-ভিত্তিক ইন্টারফেস।",
   "PNG (sharp text)": "PNG (স্পষ্ট টেক্সট)",
   "PNG or SVG, or in a hand-drawn look": "PNG বা SVG, অথবা হাতে আঁকা চেহারায়",
   "PNG picture": "PNG ছবি",
@@ -2510,7 +2512,7 @@
   "Phone numbers": "ফোন নম্বর",
   "Phones save one when location is on for the camera.": "ক্যামেরার জন্য লোকেশন চালু থাকলে ফোন একটি সংরক্ষণ করে।",
   "Photo book": "ফটো বুক",
-  "Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.": "ফটো বুক তৈরি হয়েছে। এটি Story-র পেছনে নতুন ট্যাবে খুলেছে; Ctrl+S দিয়ে সংরক্ষণ করুন।",
+  "Photo book made. It opened as a new tab behind Story; save it with Ctrl+S.": "ফটো বুক তৈরি হয়েছে। এটি স্টোরি-র পেছনে নতুন ট্যাবে খুলেছে; Ctrl+S দিয়ে সংরক্ষণ করুন।",
   "Photo details": "ছবির বিবরণ",
   "Photo size": "ছবির আকার",
   "Photos": "ছবি",
@@ -2580,7 +2582,7 @@
   "Present": "প্রেজেন্ট করুন",
   "Present it": "এটি প্রেজেন্ট করুন",
   "Present this page (Tab hides notes, arrows change page, Esc ends)": "এই পৃষ্ঠাটি প্রেজেন্ট করুন (Tab নোট লুকায়, তীর কী পৃষ্ঠা বদলায়, Esc শেষ করে)",
-  "Presentation opened. Edit text here, shapes in Draw; Present is in Draw.": "প্রেজেন্টেশন খোলা হয়েছে। টেক্সট এখানে সম্পাদনা করুন, আকারগুলো Draw-এ; প্রেজেন্ট করুন Draw-এ আছে।",
+  "Presentation opened. Edit text here, shapes in Draw; Present is in Draw.": "প্রেজেন্টেশন খোলা হয়েছে। টেক্সট এখানে সম্পাদনা করুন, আকারগুলো ড্রয়িং-এ; প্রেজেন্ট করুন ড্রয়িং-এ আছে।",
   "Presentation opened. Tap a text box to edit it.": "প্রেজেন্টেশন খোলা হয়েছে। সম্পাদনা করতে একটি টেক্সট বক্সে ট্যাপ করুন।",
   "Presenting": "প্রেজেন্ট করা হচ্ছে",
   "Press release": "প্রেস রিলিজ",
@@ -2781,7 +2783,7 @@
   "Reduced": "কম",
   "Reduced keeps fades and drops movement.": "কম হলে ফেড থাকে, নড়াচড়া বাদ যায়।",
   "References": "তথ্যসূত্র",
-  "References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %; SPSS (.sav, .zsav) and Stata (.dta) data open in Sheets with their variable and value labels.": "রেফারেন্স (.bib, .ris) Write-এ APA তালিকা হয়ে যায়; সিকোয়েন্স (.fasta) Sheets-এ খোলে দৈর্ঘ্য ও GC %-সহ; SPSS (.sav, .zsav) ও Stata (.dta) ডেটা Sheets-এ খোলে ভেরিয়েবল ও মানের লেবেলসহ।",
+  "References (.bib, .ris) become an APA list in Write; sequences (.fasta) open in Sheets with length and GC %; SPSS (.sav, .zsav) and Stata (.dta) data open in Sheets with their variable and value labels.": "রেফারেন্স (.bib, .ris) লেখায় APA তালিকা হয়ে যায়; সিকোয়েন্স (.fasta) শিট-এ খোলে দৈর্ঘ্য ও GC %-সহ; SPSS (.sav, .zsav) ও Stata (.dta) ডেটা শিট-এ খোলে ভেরিয়েবল ও মানের লেবেলসহ।",
   "References (BibTeX or RIS)": "তথ্যসূত্র (BibTeX বা RIS)",
   "References, maps and data": "রেফারেন্স, ম্যাপ ও ডেটা",
   "Refresh": "রিফ্রেশ করুন",
@@ -2865,8 +2867,8 @@
   "Reports, guides, dashboards": "রিপোর্ট, নির্দেশিকা, ড্যাশবোর্ড",
   "Requests": "অনুরোধ",
   "Research Board: {n} passage from {books}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.|Research Board: {n} passages from {books}. Connect cards with lines and write your conclusions beside them; Inspect ▸ Sources keeps where each came from.": {
-    "one": "রিসার্চ বোর্ড: {books} থেকে {n}টি অংশ। কার্ডগুলো লাইন দিয়ে জুড়ুন ও পাশে আপনার সিদ্ধান্ত লিখুন; Inspect ▸ Sources প্রতিটি কোথা থেকে এসেছে তা রাখে।",
-    "other": "রিসার্চ বোর্ড: {books} থেকে {n}টি অংশ। কার্ডগুলো লাইন দিয়ে জুড়ুন ও পাশে আপনার সিদ্ধান্ত লিখুন; Inspect ▸ Sources প্রতিটি কোথা থেকে এসেছে তা রাখে।"
+    "one": "রিসার্চ বোর্ড: {books} থেকে {n}টি অংশ। কার্ডগুলো লাইন দিয়ে জুড়ুন ও পাশে আপনার সিদ্ধান্ত লিখুন; পরিদর্শন ▸ উৎস প্রতিটি কোথা থেকে এসেছে তা রাখে।",
+    "other": "রিসার্চ বোর্ড: {books} থেকে {n}টি অংশ। কার্ডগুলো লাইন দিয়ে জুড়ুন ও পাশে আপনার সিদ্ধান্ত লিখুন; পরিদর্শন ▸ উৎস প্রতিটি কোথা থেকে এসেছে তা রাখে।"
   },
   "Research and science": "গবেষণা ও বিজ্ঞান",
   "Research paper": "গবেষণাপত্র",
@@ -2991,8 +2993,8 @@
   "Saved": "সংরক্ষিত",
   "Saved \"{name}\".": "\"{name}\" সংরক্ষিত হয়েছে।",
   "Saved \"{name}\". Add it to any page from Bricks.": "\"{name}\" সংরক্ষিত হয়েছে। ব্রিক থেকে এটি যেকোনো পৃষ্ঠায় যোগ করুন।",
-  "Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.": "ব্রিক হিসেবে সংরক্ষিত হয়েছে। Draw-এ ব্রিক থেকে এটি যেকোনো ডকুমেন্ট বা স্লাইডে যোগ করুন। এই ওয়ার্কবুকটি একটি প্রজেক্টে রাখুন, ব্রিকটি এর সঙ্গে আপডেট হবে।",
-  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.": "লাইভ ব্রিক হিসেবে সংরক্ষিত হয়েছে: এই ওয়ার্কবুক বদলালে এটি আপডেট হয়। Draw-এ ব্রিক থেকে এটি যোগ করুন।",
+  "Saved as a brick. In Draw, add it from Bricks to any document or slide. Keep this workbook in a project and the brick updates with it.": "ব্রিক হিসেবে সংরক্ষিত হয়েছে। ড্রয়িং-এ ব্রিক থেকে এটি যেকোনো ডকুমেন্ট বা স্লাইডে যোগ করুন। এই ওয়ার্কবুকটি একটি প্রজেক্টে রাখুন, ব্রিকটি এর সঙ্গে আপডেট হবে।",
+  "Saved as a live brick: it updates when this workbook changes. Add it in Draw from Bricks.": "লাইভ ব্রিক হিসেবে সংরক্ষিত হয়েছে: এই ওয়ার্কবুক বদলালে এটি আপডেট হয়। ড্রয়িং-এ ব্রিক থেকে এটি যোগ করুন।",
   "Saved drawing": "আঁকা সংরক্ষণ করা হয়েছে",
   "Saved logo": "সংরক্ষিত লোগো",
   "Saved logo cleared.": "সংরক্ষিত লোগো মুছে ফেলা হয়েছে।",
@@ -3148,10 +3150,10 @@
   "Sheet {n}, {pct} covered": "কাগজ {n}, {pct} ঢাকা",
   "Sheet {n}: {pct} covered": "কাগজ {n}: {pct} ঢাকা",
   "Sheet {sheet} has too many cells to open.": "শিট {sheet}-এ খোলার জন্য অনেক বেশি ঘর আছে।",
-  "Sheets": "Sheets",
-  "Sheets (People and Families) and a drawing (the tree)": "Sheets (মানুষ ও পরিবার) এবং একটি ড্রয়িং (বংশতালিকা)",
-  "Sheets (a Data sheet and a Variables sheet)": "Sheets (একটি ডেটা শিট ও একটি চলক শিট)",
-  "Sheets (every request) and a drawing (the waterfall)": "Sheets (প্রতিটি অনুরোধ) এবং একটি ড্রয়িং (ওয়াটারফল)",
+  "Sheets": "শিট",
+  "Sheets (People and Families) and a drawing (the tree)": "শিট (মানুষ ও পরিবার) এবং একটি ড্রয়িং (বংশতালিকা)",
+  "Sheets (a Data sheet and a Variables sheet)": "শিট (একটি ডেটা শিট ও একটি চলক শিট)",
+  "Sheets (every request) and a drawing (the waterfall)": "শিট (প্রতিটি অনুরোধ) এবং একটি ড্রয়িং (ওয়াটারফল)",
   "Sheets across": "আড়াআড়ি কাগজ",
   "Sheets across must be a whole number from 1 to 20.": "আড়াআড়ি কাগজের সংখ্যা 1 থেকে 20-এর মধ্যে একটি পূর্ণসংখ্যা হতে হবে।",
   "Sheet{n}": "শিট{n}",
@@ -3227,7 +3229,7 @@
   "Skipped, could not be read: {names}.": "পড়া যায়নি বলে বাদ দেওয়া হয়েছে: {names}।",
   "Slide numbers": "স্লাইড নম্বর",
   "Slide {n}": "স্লাইড {n}",
-  "Slides": "Slides",
+  "Slides": "স্লাইড",
   "Slides a sheet": "প্রতি কাগজে স্লাইড",
   "Slides: audience numbers, who watches, past work, packages": "স্লাইড: দর্শকসংখ্যা, কারা দেখে, আগের কাজ, প্যাকেজ",
   "Slides: background, question, method, results, discussion": "স্লাইড: পটভূমি, প্রশ্ন, পদ্ধতি, ফলাফল, আলোচনা",
@@ -3354,12 +3356,12 @@
   "Stopped: {why}": "থামানো হয়েছে: {why}",
   "Stopping…": "থামানো হচ্ছে…",
   "Storm": "ঝড়",
-  "Story": "Story",
+  "Story": "স্টোরি",
   "Story background": "স্টোরির পটভূমি",
   "Story cleared.": "স্টোরি মুছে ফেলা হয়েছে।",
   "Story name": "স্টোরির নাম",
   "Story page saved. It opens in any browser, even offline.": "স্টোরি পৃষ্ঠা সংরক্ষিত হয়েছে। এটি যেকোনো ব্রাউজারে খোলে, অফলাইনেও।",
-  "Story, Draw, 3D and photos": "Story, Draw, 3D ও ছবি",
+  "Story, Draw, 3D and photos": "স্টোরি, ড্রয়িং, 3D ও ছবি",
   "Storyboard": "স্টোরিবোর্ড",
   "Straight": "সোজা",
   "Straighten crooked pages": "বাঁকা পৃষ্ঠা সোজা করুন",
@@ -3385,7 +3387,7 @@
   "Substation / power": "সাবস্টেশন / বিদ্যুৎ",
   "Subtitle": "উপশিরোনাম",
   "Subtitles": "সাবটাইটেল",
-  "Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.": "সাবটাইটেল (.srt, .vtt) ট্রান্সক্রিপ্ট হিসেবে খোলে; ছবির বিবরণ ছবির ক্যামেরা, এক্সপোজার, সময় ও স্থান দেখায়। ঘুরিয়ে দেখা ও ছবি নেওয়ার জন্য 3D মডেল (STL, OBJ, GLB), Draw-এ CAD ড্রয়িং (.dxf), ঘরসহ DICOM মেডিকেল ছবি, Photoshop ফাইল (ফ্ল্যাটেন করা ছবি ও লেয়ারের নাম) এবং ক্যামেরার RAW ফাইলের ভেতরের প্রিভিউ। কমিক বই (.cbz) PDF হিসেবে খোলে।",
+  "Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.": "সাবটাইটেল (.srt, .vtt) ট্রান্সক্রিপ্ট হিসেবে খোলে; ছবির বিবরণ ছবির ক্যামেরা, এক্সপোজার, সময় ও স্থান দেখায়। ঘুরিয়ে দেখা ও ছবি নেওয়ার জন্য 3D মডেল (STL, OBJ, GLB), ড্রয়িং-এ CAD ড্রয়িং (.dxf), ঘরসহ DICOM মেডিকেল ছবি, Photoshop ফাইল (ফ্ল্যাটেন করা ছবি ও লেয়ারের নাম) এবং ক্যামেরার RAW ফাইলের ভেতরের প্রিভিউ। কমিক বই (.cbz) PDF হিসেবে খোলে।",
   "Suffix": "প্রত্যয়",
   "Suggest fields": "ঘরের পরামর্শ দিন",
   "Suggestions after opening a file": "ফাইল খোলার পর পরামর্শ",
@@ -3518,8 +3520,8 @@
   "The files that open again each time PDFBrick starts (their names and places).": "PDFBrick প্রতিবার চালু হলে যে ফাইলগুলো আবার খোলে (তাদের নাম ও অবস্থান)।",
   "The first row and column are used as names when they hold text.": "প্রথম সারি ও কলামে টেক্সট থাকলে সেগুলো নাম হিসেবে ব্যবহার হয়।",
   "The first {first} of {total} rows opened in Sheets ({n} column).|The first {first} of {total} rows opened in Sheets ({n} columns).": {
-    "one": "{total}টি সারির প্রথম {first}টি Sheets-এ খোলা হয়েছে ({n}টি কলাম)।",
-    "other": "{total}টি সারির প্রথম {first}টি Sheets-এ খোলা হয়েছে ({n}টি কলাম)।"
+    "one": "{total}টি সারির প্রথম {first}টি শিট-এ খোলা হয়েছে ({n}টি কলাম)।",
+    "other": "{total}টি সারির প্রথম {first}টি শিট-এ খোলা হয়েছে ({n}টি কলাম)।"
   },
   "The first {n} packet is drawn as boxes. Save them as a brick to reuse them.|The first {n} packets are drawn as boxes. Save them as a brick to reuse them.": {
     "one": "প্রথম {n}টি প্যাকেট বক্স হিসেবে আঁকা হয়েছে। আবার ব্যবহার করতে এগুলো ব্রিক হিসেবে সংরক্ষণ করুন।",
@@ -3561,7 +3563,7 @@
   "The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.": "মূল লাইনটি ঢেকে দিয়ে ওপরে একটি সম্পাদনাযোগ্য কপি বসানো হয়েছে। মূল টেক্সট এখনও নিচে ফাইলে আছে; স্থায়ীভাবে টেক্সট সরাতে রিড্যাক্ট ব্যবহার করুন।",
   "The overlap must be less than half the paper.": "ওভারল্যাপ কাগজের অর্ধেকের কম হতে হবে।",
   "The overlay PDF has no pages, so there is nothing to put on the pages.": "ওভারলে PDF-এ কোনো পৃষ্ঠা নেই, তাই পৃষ্ঠাগুলোতে রাখার কিছু নেই।",
-  "The packet as boxes in Draw, ready to move, rename and save as a brick": "Draw-এ বক্স হিসেবে প্যাকেট, সরানো, নাম বদলানো ও ব্রিক হিসেবে সংরক্ষণের জন্য প্রস্তুত",
+  "The packet as boxes in Draw, ready to move, rename and save as a brick": "ড্রয়িং-এ বক্স হিসেবে প্যাকেট, সরানো, নাম বদলানো ও ব্রিক হিসেবে সংরক্ষণের জন্য প্রস্তুত",
   "The packet is drawn as boxes, all selected. Move them, rename any box, or save them as a brick from Bricks.": "প্যাকেটটি বক্স হিসেবে আঁকা হয়েছে, সব নির্বাচিত। এগুলো সরান, যেকোনো বক্সের নাম বদলান, বা ব্রিক থেকে এগুলো ব্রিক হিসেবে সংরক্ষণ করুন।",
   "The packets showing (after the filter) as a network: each address a box, each pair that talked a link with what they spoke": "দেখানো প্যাকেটগুলো (ফিল্টারের পরে) একটি নেটওয়ার্ক হিসেবে: প্রতিটি ঠিকানা একটি বক্স, কথা বলা প্রতিটি জোড়া একটি সংযোগ, কোন প্রোটোকলে কথা হয়েছে তাসহ",
   "The page in {look} is on the drawing as a picture ({w} × {h} pixels). Move it to its own sheet with Cut, + Add sheet, Paste.": "{look} চেহারায় পৃষ্ঠাটি ড্রয়িংয়ে একটি ছবি হিসেবে আছে ({w} × {h} পিক্সেল)। কাট, + শিট যোগ করুন, পেস্ট দিয়ে এটিকে নিজের শিটে সরান।",
@@ -3609,7 +3611,7 @@
   "The scan could not be read as a picture.": "স্ক্যানটি ছবি হিসেবে পড়া যায়নি।",
   "The scan of page {n} could not be drawn here; check the value against the paper.": "পৃষ্ঠা {n}-এর স্ক্যান এখানে আঁকা যায়নি; মানটি কাগজের সঙ্গে মিলিয়ে দেখুন।",
   "The scanner on this PC": "এই পিসির স্ক্যানার",
-  "The selected packets as a call flow (ladder) in Draw: one line per address, one arrow per message": "Draw-এ নির্বাচিত প্যাকেটগুলো কল ফ্লো (ল্যাডার) হিসেবে: প্রতি ঠিকানায় একটি লাইন, প্রতি বার্তায় একটি তীরচিহ্ন",
+  "The selected packets as a call flow (ladder) in Draw: one line per address, one arrow per message": "ড্রয়িং-এ নির্বাচিত প্যাকেটগুলো কল ফ্লো (ল্যাডার) হিসেবে: প্রতি ঠিকানায় একটি লাইন, প্রতি বার্তায় একটি তীরচিহ্ন",
   "The settings could not be kept on this computer.": "সেটিংস এই কম্পিউটারে রাখা যায়নি।",
   "The signature is larger than expected (a very long certificate chain)": "স্বাক্ষরটি প্রত্যাশার চেয়ে বড় (খুব লম্বা সার্টিফিকেট চেইন)",
   "The signature you drew or typed, for signing again.": "আবার স্বাক্ষর করার জন্য আপনার আঁকা বা টাইপ করা স্বাক্ষর।",
@@ -3950,7 +3952,7 @@
   "What leaves, only when you choose": "যা বাইরে যায়, শুধু আপনি চাইলে",
   "What this line carries. Its colour, dash and weight follow.": "এই লাইন কী বহন করে। এর রং, ড্যাশ ও পুরুত্ব সেই অনুযায়ী হয়।",
   "What this step shows, for the how-to document": "এই ধাপ কী দেখায়, কীভাবে-করবেন ডকুমেন্টের জন্য",
-  "What this version does not do yet. A file's passport (Inspect ▸ Imports) shows the ones for that kind of file.": "এই সংস্করণ এখনো যা করে না। একটি ফাইলের পাসপোর্ট (Inspect ▸ ইমপোর্ট) সেই ধরনের ফাইলের জন্য সেগুলো দেখায়।",
+  "What this version does not do yet. A file's passport (Inspect ▸ Imports) shows the ones for that kind of file.": "এই সংস্করণ এখনো যা করে না। একটি ফাইলের পাসপোর্ট (পরিদর্শন ▸ ইমপোর্ট) সেই ধরনের ফাইলের জন্য সেগুলো দেখায়।",
   "What to do": "কী করবেন",
   "What to expect": "কী আশা করবেন",
   "What to find": "কী খুঁজবেন",
@@ -4021,12 +4023,12 @@
   "Works offline as an app:": "অ্যাপ হিসেবে অফলাইনে চলে:",
   "Workshop flyer": "কর্মশালার ফ্লায়ার",
   "Workspaces": "ওয়ার্কস্পেস",
-  "Write": "Write",
+  "Write": "লেখা",
   "Write one letter, invoice or certificate with {{Name}} style blanks, pick a spreadsheet, and get one filled PDF per row.": "{{Name}} ধরনের ফাঁকা ঘরসহ একটি চিঠি, ইনভয়েস বা সার্টিফিকেট লিখুন, একটি স্প্রেডশিট বেছে নিন, আর প্রতি সারির জন্য একটি করে পূরণ করা PDF পান।",
   "Write the cells like A1:D12 or Sheet2!A1:D12.": "ঘরগুলো এভাবে লিখুন: A1:D12 বা Sheet2!A1:D12।",
   "Write the password down. Nobody, including PDFBrick, can open the file without it.": "পাসওয়ার্ডটি লিখে রাখুন। এটি ছাড়া PDFBrick-সহ কেউই ফাইলটি খুলতে পারবে না।",
   "Write the words for your stamp first.": "আগে আপনার স্ট্যাম্পের শব্দগুলো লিখুন।",
-  "Write, Sheets and Slides first": "আগে Write, Sheets ও Slides",
+  "Write, Sheets and Slides first": "আগে লেখা, শিট ও স্লাইড",
   "XFA forms are an older dynamic form format; most PDF readers show only part of them.": "XFA ফর্ম একটি পুরোনো ডাইনামিক ফর্ম ফরম্যাট; বেশিরভাগ PDF রিডার এর শুধু একাংশ দেখায়।",
   "XMP creator tool": "XMP নির্মাতা টুল",
   "XMP metadata (including edit history)": "XMP মেটাডেটা (সম্পাদনার ইতিহাসসহ)",
@@ -4436,14 +4438,14 @@
   "{from} to {to}": "{from} থেকে {to}",
   "{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.": "{key} আপনার বাছা ফোল্ডারের PDF, Word, Excel ও টেক্সট ফাইলে শব্দ খোঁজে। সেগুলোর শব্দ শুধু এই পিসিতে রাখা হয়। সেখানে ফোল্ডার যোগ করুন বা সরান এবং ইনডেক্স আপডেট করুন।",
   "{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
-    "one": "{kind} ডেটা: {total}টি কেসের মধ্যে প্রথম {shown}টি ও {n}টি চলক Sheets-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।",
-    "other": "{kind} ডেটা: {total}টি কেসের মধ্যে প্রথম {shown}টি ও {n}টি চলক Sheets-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।"
+    "one": "{kind} ডেটা: {total}টি কেসের মধ্যে প্রথম {shown}টি ও {n}টি চলক শিট-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।",
+    "other": "{kind} ডেটা: {total}টি কেসের মধ্যে প্রথম {shown}টি ও {n}টি চলক শিট-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।"
   },
   "{kind} data: {cases} and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: {cases} and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
-    "one": "{kind} ডেটা: {cases} ও {n}টি চলক Sheets-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।",
-    "other": "{kind} ডেটা: {cases} ও {n}টি চলক Sheets-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।"
+    "one": "{kind} ডেটা: {cases} ও {n}টি চলক শিট-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।",
+    "other": "{kind} ডেটা: {cases} ও {n}টি চলক শিট-এ খোলা হয়েছে। এগুলোর লেবেল চলক শিটে আছে।"
   },
-  "{kind} graph: {nodes} and {edges} opened in Draw as boxes and links you can move.": "{kind} গ্রাফ: {nodes} ও {edges} Draw-এ সরানো যায় এমন বাক্স ও লিংক হিসেবে খোলা হয়েছে।",
+  "{kind} graph: {nodes} and {edges} opened in Draw as boxes and links you can move.": "{kind} গ্রাফ: {nodes} ও {edges} ড্রয়িং-এ সরানো যায় এমন বাক্স ও লিংক হিসেবে খোলা হয়েছে।",
   "{kind} · {n} s": "{kind} · {n} সে.",
   "{kind} · {n} s, slow zoom": "{kind} · {n} সে., ধীর জুম",
   "{km} km from first to last": "প্রথম থেকে শেষ পর্যন্ত {km} km",
@@ -4488,7 +4490,7 @@
   "{name} (shown in the message)": "{name} (বার্তায় দেখানো)",
   "{name} ({time})": "{name} ({time})",
   "{name} ({why})": "{name} ({why})",
-  "{name} added to page {page}. Move it in Draw.": "{name} পৃষ্ঠা {page}-এ যোগ হয়েছে। Draw-এ এটি সরান।",
+  "{name} added to page {page}. Move it in Draw.": "{name} পৃষ্ঠা {page}-এ যোগ হয়েছে। ড্রয়িং-এ এটি সরান।",
   "{name} added, with a legend of its link types. Double-click a name or a line to change it; one Undo takes it all back.": "{name} যোগ হয়েছে, এর লিংকের ধরনের একটি লেজেন্ডসহ। বদলাতে একটি নাম বা লাইনে ডাবল-ক্লিক করুন; একবার আনডু করলে সব ফিরে যায়।",
   "{name} added. Double-click a name or a line to change it; one Undo takes it all back.": "{name} যোগ হয়েছে। বদলাতে একটি নাম বা লাইনে ডাবল-ক্লিক করুন; একবার আনডু করলে সব ফিরে যায়।",
   "{name} added. Double-click any box to rename it.": "{name} যোগ হয়েছে। নাম বদলাতে যেকোনো বাক্সে ডাবল-ক্লিক করুন।",
@@ -4597,8 +4599,8 @@
     "one": "{name}: {count}টি ত্রিভুজ। ঘোরাতে টেনে নিন।",
     "other": "{name}: {count}টি ত্রিভুজ। ঘোরাতে টেনে নিন।"
   },
-  "{name}: {items} on {layers} opened in Draw, fitted to the page (drawn in {units}).": "{name}: {layers}-এ {items} Draw-এ খোলা হয়েছে, পৃষ্ঠার মাপে আনা ({units}-এ আঁকা)।",
-  "{name}: {items} on {layers} opened in Draw, fitted to the page.": "{name}: {layers}-এ {items} Draw-এ খোলা হয়েছে, পৃষ্ঠার মাপে আনা।",
+  "{name}: {items} on {layers} opened in Draw, fitted to the page (drawn in {units}).": "{name}: {layers}-এ {items} ড্রয়িং-এ খোলা হয়েছে, পৃষ্ঠার মাপে আনা ({units}-এ আঁকা)।",
+  "{name}: {items} on {layers} opened in Draw, fitted to the page.": "{name}: {layers}-এ {items} ড্রয়িং-এ খোলা হয়েছে, পৃষ্ঠার মাপে আনা।",
   "{name}: {km} km": "{name}: {km} km",
   "{name}: {km} km, climb {up} m, descent {down} m": "{name}: {km} km, চড়াই {up} m, উতরাই {down} m",
   "{name}: {n} damaged triangle was left out.|{name}: {n} damaged triangles were left out.": {
@@ -4782,8 +4784,8 @@
     "other": "প্রথম {first}টির পরে {n}টি পরিচিতি"
   },
   "{n} contact opened in Sheets.|{n} contacts opened in Sheets.": {
-    "one": "{n}টি পরিচিতি Sheets-এ খোলা হয়েছে।",
-    "other": "{n}টি পরিচিতি Sheets-এ খোলা হয়েছে।"
+    "one": "{n}টি পরিচিতি শিট-এ খোলা হয়েছে।",
+    "other": "{n}টি পরিচিতি শিট-এ খোলা হয়েছে।"
   },
   "{n} contact|{n} contacts": {
     "one": "{n}টি পরিচিতি",
@@ -4842,8 +4844,8 @@
     "other": "প্রথম {first}টির পরে {n}টি ইভেন্ট"
   },
   "{n} event opened in Sheets.|{n} events opened in Sheets.": {
-    "one": "{n}টি ইভেন্ট Sheets-এ খোলা হয়েছে।",
-    "other": "{n}টি ইভেন্ট Sheets-এ খোলা হয়েছে।"
+    "one": "{n}টি ইভেন্ট শিট-এ খোলা হয়েছে।",
+    "other": "{n}টি ইভেন্ট শিট-এ খোলা হয়েছে।"
   },
   "{n} event|{n} events": {
     "one": "{n}টি ইভেন্ট",
@@ -4854,12 +4856,12 @@
     "other": "{n}টি পরিবার"
   },
   "{n} field opened in Sheets, patient details included.|{n} fields opened in Sheets, patient details included.": {
-    "one": "{n}টি ফিল্ড Sheets-এ খোলা হয়েছে, রোগীর বিবরণসহ।",
-    "other": "{n}টি ফিল্ড Sheets-এ খোলা হয়েছে, রোগীর বিবরণসহ।"
+    "one": "{n}টি ফিল্ড শিট-এ খোলা হয়েছে, রোগীর বিবরণসহ।",
+    "other": "{n}টি ফিল্ড শিট-এ খোলা হয়েছে, রোগীর বিবরণসহ।"
   },
   "{n} field opened in Sheets; patient details left out.|{n} fields opened in Sheets; patient details left out.": {
-    "one": "{n}টি ফিল্ড Sheets-এ খোলা হয়েছে; রোগীর বিবরণ বাদ দেওয়া হয়েছে।",
-    "other": "{n}টি ফিল্ড Sheets-এ খোলা হয়েছে; রোগীর বিবরণ বাদ দেওয়া হয়েছে।"
+    "one": "{n}টি ফিল্ড শিট-এ খোলা হয়েছে; রোগীর বিবরণ বাদ দেওয়া হয়েছে।",
+    "other": "{n}টি ফিল্ড শিট-এ খোলা হয়েছে; রোগীর বিবরণ বাদ দেওয়া হয়েছে।"
   },
   "{n} field suggested (shown dashed). Rename them so answers are easy to find.|{n} fields suggested (shown dashed). Rename them so answers are easy to find.": {
     "one": "{n}টি ফিল্ড প্রস্তাব করা হয়েছে (ড্যাশ দিয়ে দেখানো)। উত্তর সহজে খুঁজে পেতে এগুলোর নাম বদলান।",
@@ -5043,8 +5045,8 @@
     "other": "{n}টি বার্তা ({total}টির মধ্যে প্রথম {n}টি) ডকুমেন্ট হিসেবে খোলা হয়েছে, পুরোনোগুলো আগে, ওপরে একটি তালিকাসহ।"
   },
   "{n} message (the first {n} of {total}) opened in Sheets.|{n} messages (the first {n} of {total}) opened in Sheets.": {
-    "one": "{n}টি বার্তা ({total}টির মধ্যে প্রথম {n}টি) Sheets-এ খোলা হয়েছে।",
-    "other": "{n}টি বার্তা ({total}টির মধ্যে প্রথম {n}টি) Sheets-এ খোলা হয়েছে।"
+    "one": "{n}টি বার্তা ({total}টির মধ্যে প্রথম {n}টি) শিট-এ খোলা হয়েছে।",
+    "other": "{n}টি বার্তা ({total}টির মধ্যে প্রথম {n}টি) শিট-এ খোলা হয়েছে।"
   },
   "{n} message (the first {n} of {total})|{n} messages (the first {n} of {total})": {
     "one": "{n}টি বার্তা ({total}টির মধ্যে প্রথম {n}টি)",
@@ -5059,8 +5061,8 @@
     "other": "{n}টি বার্তা ডকুমেন্ট হিসেবে খোলা হয়েছে, পুরোনোগুলো আগে, ওপরে একটি তালিকাসহ।"
   },
   "{n} message opened in Sheets.|{n} messages opened in Sheets.": {
-    "one": "{n}টি বার্তা Sheets-এ খোলা হয়েছে।",
-    "other": "{n}টি বার্তা Sheets-এ খোলা হয়েছে।"
+    "one": "{n}টি বার্তা শিট-এ খোলা হয়েছে।",
+    "other": "{n}টি বার্তা শিট-এ খোলা হয়েছে।"
   },
   "{n} messages are cut short, so text or attachments after the cut are missing": "{n}টি বার্তা মাঝপথে কাটা, তাই কাটার পরের টেক্সট বা সংযুক্তি নেই",
   "{n} message|{n} messages": {
@@ -5332,16 +5334,16 @@
     "other": "প্রথম {first}টির পরে {n}টি অনুরোধ"
   },
   "{n} request opened in Sheets, with a waterfall drawing behind it.|{n} requests opened in Sheets, with a waterfall drawing behind it.": {
-    "one": "{n}টি অনুরোধ Sheets-এ খোলা হয়েছে, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।",
-    "other": "{n}টি অনুরোধ Sheets-এ খোলা হয়েছে, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।"
+    "one": "{n}টি অনুরোধ শিট-এ খোলা হয়েছে, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।",
+    "other": "{n}টি অনুরোধ শিট-এ খোলা হয়েছে, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।"
   },
   "{n} request opened in Sheets, {failed} failed, with a waterfall drawing behind it.|{n} requests opened in Sheets, {failed} failed, with a waterfall drawing behind it.": {
-    "one": "{n}টি অনুরোধ Sheets-এ খোলা হয়েছে, {failed}টি ব্যর্থ, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।",
-    "other": "{n}টি অনুরোধ Sheets-এ খোলা হয়েছে, {failed}টি ব্যর্থ, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।"
+    "one": "{n}টি অনুরোধ শিট-এ খোলা হয়েছে, {failed}টি ব্যর্থ, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।",
+    "other": "{n}টি অনুরোধ শিট-এ খোলা হয়েছে, {failed}টি ব্যর্থ, পেছনে একটি ওয়াটারফল ড্রয়িংসহ।"
   },
   "{n} request opened in Sheets.|{n} requests opened in Sheets.": {
-    "one": "{n}টি অনুরোধ Sheets-এ খোলা হয়েছে।",
-    "other": "{n}টি অনুরোধ Sheets-এ খোলা হয়েছে।"
+    "one": "{n}টি অনুরোধ শিট-এ খোলা হয়েছে।",
+    "other": "{n}টি অনুরোধ শিট-এ খোলা হয়েছে।"
   },
   "{n} request · {ms} ms from first to last|{n} requests · {ms} ms from first to last": {
     "one": "{n}টি অনুরোধ · প্রথম থেকে শেষ {ms} ms",
@@ -5388,8 +5390,8 @@
     "other": "{n}টি দৃশ্য"
   },
   "{n} screenshot on a new drawing. Draw's tools mark them up further.|{n} screenshots on a new drawing. Draw's tools mark them up further.": {
-    "one": "একটি নতুন ড্রয়িংয়ে {n}টি স্ক্রিনশট। Draw-এর টুল দিয়ে এগুলোতে আরও চিহ্ন দিন।",
-    "other": "একটি নতুন ড্রয়িংয়ে {n}টি স্ক্রিনশট। Draw-এর টুল দিয়ে এগুলোতে আরও চিহ্ন দিন।"
+    "one": "একটি নতুন ড্রয়িংয়ে {n}টি স্ক্রিনশট। ড্রয়িং-এর টুল দিয়ে এগুলোতে আরও চিহ্ন দিন।",
+    "other": "একটি নতুন ড্রয়িংয়ে {n}টি স্ক্রিনশট। ড্রয়িং-এর টুল দিয়ে এগুলোতে আরও চিহ্ন দিন।"
   },
   "{n} script, launch or media action|{n} script, launch or media actions": {
     "one": "{n}টি স্ক্রিপ্ট, লঞ্চ বা মিডিয়া অ্যাকশন",
@@ -5401,8 +5403,8 @@
     "other": "প্রথম {first}টির পরে {n}টি সিকোয়েন্স"
   },
   "{n} sequence opened in Sheets.|{n} sequences opened in Sheets.": {
-    "one": "{n}টি সিকোয়েন্স Sheets-এ খোলা হয়েছে।",
-    "other": "{n}টি সিকোয়েন্স Sheets-এ খোলা হয়েছে।"
+    "one": "{n}টি সিকোয়েন্স শিট-এ খোলা হয়েছে।",
+    "other": "{n}টি সিকোয়েন্স শিট-এ খোলা হয়েছে।"
   },
   "{n} sequence|{n} sequences": {
     "one": "{n}টি সিকোয়েন্স",
@@ -5413,8 +5415,8 @@
     "other": "লুকানো লেয়ারে {n}টি আকৃতি"
   },
   "{n} shape turned at an angle Draw cannot show (they stand upright)|{n} shapes turned at an angle Draw cannot show (they stand upright)": {
-    "one": "এমন কোণে ঘোরানো {n}টি আকৃতি যা Draw দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)",
-    "other": "এমন কোণে ঘোরানো {n}টি আকৃতি যা Draw দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)"
+    "one": "এমন কোণে ঘোরানো {n}টি আকৃতি যা ড্রয়িং দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)",
+    "other": "এমন কোণে ঘোরানো {n}টি আকৃতি যা ড্রয়িং দেখাতে পারে না (এগুলো সোজা দাঁড়িয়ে থাকে)"
   },
   "{n} shape whose coordinates could not be read; the rest of the map is drawn|{n} shapes whose coordinates could not be read; the rest of the map is drawn": {
     "one": "{n}টি আকৃতি যার স্থানাঙ্ক পড়া যায়নি; মানচিত্রের বাকিটা আঁকা হয়েছে",
@@ -5491,8 +5493,8 @@
     "other": "প্রথম {first}টির পরে {n}টি লেনদেন"
   },
   "{n} transaction opened in Sheets.|{n} transactions opened in Sheets.": {
-    "one": "{n}টি লেনদেন Sheets-এ খোলা হয়েছে।",
-    "other": "{n}টি লেনদেন Sheets-এ খোলা হয়েছে।"
+    "one": "{n}টি লেনদেন শিট-এ খোলা হয়েছে।",
+    "other": "{n}টি লেনদেন শিট-এ খোলা হয়েছে।"
   },
   "{n} transaction|{n} transactions": {
     "one": "{n}টি লেনদেন",
@@ -5565,16 +5567,16 @@
   "{pct} of one": "একটির {pct}",
   "{pct}% smaller": "{pct}% ছোট",
   "{pct}% · page {n} of {total} · {when}": "{pct}% · {total}টির মধ্যে পৃষ্ঠা {n} · {when}",
-  "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{families}-এ {people} Sheets-এ খোলা হয়েছে, পেছনে বংশবৃক্ষ আঁকাসহ।",
-  "{people} in {families} opened in Sheets; the tree could not be drawn.": "{families}-এ {people} Sheets-এ খোলা হয়েছে; বংশবৃক্ষ আঁকা যায়নি।",
+  "{people} in {families} opened in Sheets, with the tree drawn behind it.": "{families}-এ {people} শিট-এ খোলা হয়েছে, পেছনে বংশবৃক্ষ আঁকাসহ।",
+  "{people} in {families} opened in Sheets; the tree could not be drawn.": "{families}-এ {people} শিট-এ খোলা হয়েছে; বংশবৃক্ষ আঁকা যায়নি।",
   "{printed} of {pages} pages": "{pages}টি পৃষ্ঠার মধ্যে {printed}টি",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK closes it anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও এটি বন্ধ করে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
   "{project} has workbook changes that are not saved in a project file yet.\n\nOK opens {name} anyway; those changes are lost from the project (open files stay open).\nCancel goes back, so you can save the project first.": "{project}-এ ওয়ার্কবুকের এমন পরিবর্তন আছে যা এখনো কোনো প্রজেক্ট ফাইলে সংরক্ষিত হয়নি।\n\nOK তবুও {name} খোলে; সেই পরিবর্তনগুলো প্রজেক্ট থেকে হারিয়ে যায় (খোলা ফাইলগুলো খোলাই থাকে)।\nCancel ফিরে যায়, যাতে আপনি আগে প্রজেক্টটি সংরক্ষণ করতে পারেন।",
   "{raw} is not a pattern this reads": "{raw} এমন কোনো প্যাটার্ন নয় যা এটি পড়ে",
   "{raw} is not a subnet": "{raw} কোনো সাবনেট নয়",
   "{rows} and {n} column opened in Sheets.|{rows} and {n} columns opened in Sheets.": {
-    "one": "{rows} ও {n}টি কলাম Sheets-এ খোলা হয়েছে।",
-    "other": "{rows} ও {n}টি কলাম Sheets-এ খোলা হয়েছে।"
+    "one": "{rows} ও {n}টি কলাম শিট-এ খোলা হয়েছে।",
+    "other": "{rows} ও {n}টি কলাম শিট-এ খোলা হয়েছে।"
   },
   "{rows} rows from {name} · {date}": "{name} থেকে {rows}টি সারি · {date}",
   "{shapes} shapes and {links} connectors": "{shapes}টি আকৃতি ও {links}টি সংযোগকারী",
