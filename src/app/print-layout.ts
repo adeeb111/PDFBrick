@@ -67,12 +67,13 @@ export const PHOTOS = {
 export interface LabelSheet { name: string; paper: keyof typeof PAPERS; cols: number; rows: number; w: number; h: number; left: number; top: number; dx: number; dy: number }
 const L = (name: string, paper: keyof typeof PAPERS, cols: number, rows: number, w: number, h: number, left: number, top: number, dx: number, dy: number): LabelSheet => ({ name, paper, cols, rows, w, h, left, top, dx, dy });
 export const LABELS = {
-  'avery-5160': L('Address, 30 a sheet (Avery 5160)', 'letter', 3, 10, 2.625 * IN, 1 * IN, 0.1875 * IN, 0.5 * IN, 2.75 * IN, 1 * IN),
-  'avery-5163': L('Shipping, 10 a sheet (Avery 5163)', 'letter', 2, 5, 4 * IN, 2 * IN, 0.15625 * IN, 0.5 * IN, 4.1875 * IN, 2 * IN),
-  'avery-5167': L('Return address, 80 a sheet (Avery 5167)', 'letter', 4, 20, 1.75 * IN, 0.5 * IN, 0.28125 * IN, 0.5 * IN, 2.0625 * IN, 0.5 * IN),
-  'avery-22805': L('Square 1.5 in, 24 a sheet (Avery 22805)', 'letter', 4, 6, 1.5 * IN, 1.5 * IN, 0.625 * IN, 0.75 * IN, 1.875 * IN, 1.6667 * IN),
-  'avery-5395': L('Name badge, 8 a sheet (Avery 5395)', 'letter', 2, 4, 3.375 * IN, 2.3333 * IN, 0.6875 * IN, 0.5833 * IN, 3.75 * IN, 2.6667 * IN),
-  'avery-8371': L('Business card, 10 a sheet (Avery 8371)', 'letter', 2, 5, 3.5 * IN, 2 * IN, 0.75 * IN, 0.5 * IN, 3.5 * IN, 2 * IN),
+  // the ids are kept as they were (they are stored in people's print settings); the names say the sheet's size
+  'avery-5160': L('Address, 30 a sheet (2.625 × 1 in)', 'letter', 3, 10, 2.625 * IN, 1 * IN, 0.1875 * IN, 0.5 * IN, 2.75 * IN, 1 * IN),
+  'avery-5163': L('Shipping, 10 a sheet (4 × 2 in)', 'letter', 2, 5, 4 * IN, 2 * IN, 0.15625 * IN, 0.5 * IN, 4.1875 * IN, 2 * IN),
+  'avery-5167': L('Return address, 80 a sheet (1.75 × 0.5 in)', 'letter', 4, 20, 1.75 * IN, 0.5 * IN, 0.28125 * IN, 0.5 * IN, 2.0625 * IN, 0.5 * IN),
+  'avery-22805': L('Square, 24 a sheet (1.5 × 1.5 in)', 'letter', 4, 6, 1.5 * IN, 1.5 * IN, 0.625 * IN, 0.75 * IN, 1.875 * IN, 1.6667 * IN),
+  'avery-5395': L('Name badge, 8 a sheet (3.375 × 2.33 in)', 'letter', 2, 4, 3.375 * IN, 2.3333 * IN, 0.6875 * IN, 0.5833 * IN, 3.75 * IN, 2.6667 * IN),
+  'avery-8371': L('Business card, 10 a sheet (3.5 × 2 in)', 'letter', 2, 5, 3.5 * IN, 2 * IN, 0.75 * IN, 0.5 * IN, 3.5 * IN, 2 * IN),
   'l7163': L('Address, 14 a sheet (L7163, A4)', 'a4', 2, 7, 99.1 * MM, 38.1 * MM, 4.65 * MM, 15.15 * MM, 101.6 * MM, 38.1 * MM),
   'l7160': L('Address, 21 a sheet (L7160, A4)', 'a4', 3, 7, 63.5 * MM, 38.1 * MM, 7.25 * MM, 15.15 * MM, 66 * MM, 38.1 * MM),
   'card-a4': L('Business card, 10 a sheet (A4)', 'a4', 2, 5, 85 * MM, 55 * MM, 15 * MM, 11 * MM, 95 * MM, 55 * MM),
