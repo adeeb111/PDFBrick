@@ -9,6 +9,7 @@ import { state } from './state';
 import { viewOf, ordered } from '../ui/views';
 import { welcomeHtml, wireWelcome } from '../onboard/welcome';
 import { hintBtn } from '../ui/hint';
+import { t, tn } from '../i18n/i18n';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
@@ -46,11 +47,11 @@ export async function runTile(id: string) {
   }
 }
 
-const ago = (t: number) => {
-  const d = Math.floor((Date.now() - t) / 86400000);
+const ago = (at: number) => {
+  const d = Math.floor((Date.now() - at) / 86400000);
   // a date in the future (a clock that was wrong, a restored file) is shown as the date, not as today
-  if (t > Date.now() + 60_000) return new Date(t).toLocaleDateString();
-  return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d < 7 ? `${d} days ago` : new Date(t).toLocaleDateString();
+  if (at > Date.now() + 60_000) return new Date(at).toLocaleDateString();
+  return d <= 0 ? t('Today') : d === 1 ? t('Yesterday') : d < 7 ? tn(d, '{n} day ago', '{n} days ago') : new Date(at).toLocaleDateString();
 };
 const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;
 
@@ -65,7 +66,7 @@ async function showTemplates(el: HTMLElement) {
   const back = () => { mountStart(el); el.querySelector<HTMLElement>('[data-tile="templates"]')?.focus(); };
   page.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-back]')) back(); });
   page.addEventListener('keydown', e => { if (e.key === 'Escape') back(); });
-  await (await import('../office/templates')).templateGallery(page, { title: 'Templates', lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>Back</span></button>` });
+  await (await import('../office/templates')).templateGallery(page, { title: t('Templates'), lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>${esc(t('Back'))}</span></button>` });
 }
 
 export function mountStart(el: HTMLElement) {
@@ -75,18 +76,18 @@ export function mountStart(el: HTMLElement) {
     <div class="brandblock">
       <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M272 152H600L752 304V872H272Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="30"><path d="M240 316H784M240 470H784"/><path d="M488 128V316M392 316V470M632 316V470"/></g><path d="M600 152V304H752Z" fill="#E8A08A"/><path transform="translate(380 232) scale(0.03077)" d="m-90 2030 45-863a95 95 0 0 0-111-98l-859 151 116-320a65 65 0 0 0-20-73l-941-762 212-99a65 65 0 0 0 34-79l-186-572 542 115a65 65 0 0 0 73-38l105-247 423 454a65 65 0 0 0 111-57l-204-1052 327 189a65 65 0 0 0 91-27l332-652 332 652a65 65 0 0 0 91 27l327-189-204 1052a65 65 0 0 0 111 57l423-454 105 247a65 65 0 0 0 73 38l542-115-186 572a65 65 0 0 0 34 79l212 99-941 762a65 65 0 0 0-20 73l116 320-859-151a95 95 0 0 0-111 98l45 863z" fill="#A6321F"/><rect x="176" y="560" width="672" height="250" rx="44" fill="#2A1410"/><g fill="none" stroke="#FBF3EA" stroke-width="46" stroke-linejoin="round" stroke-linecap="square"><path d="M292 755V615H352A42 42 0 0 1 352 699H292"/><path d="M462 615V755H498A70 70 0 0 0 498 615Z"/><path d="M652 755V615H742M652 688H727"/></g></svg>
       <h1>PDFBrick</h1>
-      <p class="tag">Read. Create. Understand. Automate. Publish.</p>
-      <p class="sub">On your own computer. Nothing leaves it.</p>
+      <p class="tag">${esc(t('Read. Create. Understand. Automate. Publish.'))}</p>
+      <p class="sub">${esc(t('On your own computer. Nothing leaves it.'))}</p>
     </div>
     ${welcomeHtml()}
-    <div class="tiles" role="group" aria-label="Start something">
-      ${ordered(TILES, viewOf(state.prefs.view).tiles).map(t => `<div class="stwrap"><button class="stile" data-tile="${t.id}"><span class="tic">${t.icon}</span><span>${t.label}</span></button>${hintBtn(t.hint, t.label)}</div>`).join('')}
+    <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
+      ${ordered(TILES, viewOf(state.prefs.view).tiles).map(x => `<div class="stwrap"><button class="stile" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>${hintBtn(t(x.hint), t(x.label))}</div>`).join('')}
     </div>
-    <section class="recent creading" aria-label="Continue reading" hidden></section>
-    <div class="start-links"><button class="lnk tpl-link" data-studios>Studios</button><button class="lnk tpl-link" data-library>Library</button><button class="lnk tpl-link" data-learn>Learn PDFBrick</button><button class="lnk tpl-link" data-privacy>Privacy</button><button class="lnk tpl-link donate-link" data-donate>${HEART}Donate</button></div>
-    ${recent.length ? `<section class="recent" aria-label="Recent files"><div class="rhead"><span>Recent</span><button class="lnk" data-clear>Clear</button></div>
+    <section class="recent creading" aria-label="${esc(t('Continue reading'))}" hidden></section>
+    <div class="start-links"><button class="lnk tpl-link" data-studios>${esc(t('Studios'))}</button><button class="lnk tpl-link" data-library>${esc(t('Library'))}</button><button class="lnk tpl-link" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk tpl-link" data-privacy>${esc(t('Privacy'))}</button><button class="lnk tpl-link donate-link" data-donate>${HEART}${esc(t('Donate'))}</button></div>
+    ${recent.length ? `<section class="recent" aria-label="${esc(t('Recent files'))}"><div class="rhead"><span>${esc(t('Recent'))}</span><button class="lnk" data-clear>${esc(t('Clear'))}</button></div>
       ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
-    <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>Drop files here to open them. Nothing leaves this PC.</span></div>
+    <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>${esc(t('Drop files here to open them. Nothing leaves this PC.'))}</span></div>
   </div></div>`;
 
   el.querySelector('[data-donate]')!.addEventListener('click', () => openDonate());

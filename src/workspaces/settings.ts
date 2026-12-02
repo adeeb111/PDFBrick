@@ -3,7 +3,8 @@ import { state, refresh } from '../app/state';
 import { applyPrefs, savePrefs, OPTIONS, ACCENTS, PACKS, type Prefs } from '../ui/settings';
 import { icons } from '../ui/icons';
 import { VIEWS, viewOf, switchView, resetView, changed, VIEW_ICON } from '../ui/views';
-import { toast } from '../app/dom';
+import { toast, esc } from '../app/dom';
+import { t, tn, LANGS, setLang, pickLang } from '../i18n/i18n';
 import { controller } from '../app/state';
 import { SHORTCUTS } from '../app/shortcuts';
 import { OCR_LANGS } from '../tools/optimize/ocr-langs';
@@ -11,7 +12,7 @@ import { row } from '../ui/rows';
 
 let root: HTMLElement;
 // one page, read top to bottom; the list on the left goes to each part
-const SECTIONS: [id: string, name: string][] = [['appearance', 'Appearance'], ['view', 'View and packs'], ['opening', 'Opening and saving'], ['search', 'Search'], ['privacy', 'Privacy and data'], ['performance', 'Performance'], ['ocr', 'OCR languages'], ['keys', 'Keyboard shortcuts'], ['about', 'About and licences']];
+const sections = (): [id: string, name: string][] => [['appearance', t('Appearance')], ['view', t('View and packs')], ['opening', t('Opening and saving')], ['search', t('Search')], ['privacy', t('Privacy and data')], ['performance', t('Performance')], ['ocr', t('OCR languages')], ['keys', t('Keyboard shortcuts')], ['about', t('About and licences')]];
 const desktop = () => '__TAURI_INTERNALS__' in window;
 
 /** What PDFBrick keeps on this PC, each with what clearing it does. */
@@ -45,7 +46,8 @@ export function mountSettings(el: HTMLElement) {
     if (go) { root.querySelector(`#set-${go}`)?.scrollIntoView({ block: 'start' }); root.querySelectorAll('[data-go]').forEach(b => b.toggleAttribute('aria-current', b === el.closest('[data-go]'))); return; }
     const clear = KEPT.find(k => k.id === el.closest<HTMLElement>('[data-clear]')?.dataset.clear);
     if (clear) {
-      void ask(`Clear ${clear.name.toLowerCase()}?\n\n${clear.what}\n\nThis cannot be undone.`).then(yes => { if (yes) void clear.clear().then(() => { toast(`${clear.name} cleared.`); refresh('chrome'); renderSettings(); }); });
+      const name = t(clear.name);
+      void ask(`${t('Clear {thing}?', { thing: name.toLowerCase() })}\n\n${t(clear.what)}\n\n${t('This cannot be undone.')}`).then(yes => { if (yes) void clear.clear().then(() => { toast(t('{thing} cleared.', { thing: name })); refresh('chrome'); renderSettings(); }); });
       return;
     }
     const vw = el.closest<HTMLElement>('[data-setview]')?.dataset.setview;
@@ -58,6 +60,10 @@ export function mountSettings(el: HTMLElement) {
     (state.prefs as unknown as Record<string, unknown>)[key] = key === 'textSize' ? Number(raw) : raw;
     applyPrefs(state.prefs); savePrefs(state.prefs); renderSettings();
     if (key === 'explorerMenu') void import('../app/native').then(n => n.setContextMenu(raw === 'on'));
+  });
+  root.addEventListener('change', e => {
+    const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-lang]');
+    if (sel) void chooseLang(sel.value);
   });
   renderSettings();
 }
@@ -73,63 +79,78 @@ export function renderSettings() {
   const sc = root.querySelector<HTMLElement>('.settings main, .settings'); if (sc) sc.scrollTop = top;
 }
 
+/** Settings ▸ Language. The new words are loaded, then the app redraws in place: the shell sets its fixed words again
+ *  and refreshes, and this page is drawn again. Nothing reloads, so open files,
+ *  their undo history and the Terminal stay as they were. A workspace not showing now is drawn in the new language
+ *  when it is next opened. */
+async function chooseLang(v: string) {
+  state.prefs = { ...state.prefs, lang: v }; savePrefs(state.prefs);
+  await setLang(pickLang(v));
+  document.dispatchEvent(new Event('pdfbrick-lang'));
+  renderSettings();
+}
+
 let drawKeys: [string, string][] = [];
 void import('../workspaces/draw').then(m => { drawKeys = m.TOOLS.filter(t => t.key).map(t => [t.key.toUpperCase(), t.label]); });
 
 function draw() {
   const p = state.prefs as unknown as Record<string, unknown>;
-  const seg = (o: (typeof OPTIONS)[number]) => `<div><p class="lbl">${o.label}</p><p class="hint">${o.hint}</p>
-    <div class="seg" role="radiogroup" aria-label="${o.label}">${o.opts.map(x =>
-      `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${x.label}</button>`).join('')}</div></div>`;
+  const seg = (o: (typeof OPTIONS)[number]) => `<div><p class="lbl">${esc(t(o.label))}</p><p class="hint">${esc(t(o.hint))}</p>
+    <div class="seg" role="radiogroup" aria-label="${esc(t(o.label))}">${o.opts.map(x =>
+      `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${esc(t(x.label))}</button>`).join('')}</div></div>`;
   const opt = (k: string) => OPTIONS.find(o => o.key === k)!;
   const mb = (n: number) => `${(n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0)} MB`;
-  const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${k}</kbd></td><td>${w}</td></tr>`).join('');
+  const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${k}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
+  const lang = state.prefs.lang ?? 'auto';
   root.innerHTML = `<div class="settings">
-    <nav aria-label="Settings sections">
-      <button class="lnk" data-back style="display:flex;align-items:center;gap:6px;color:var(--muted);margin-bottom:10px">${icons.back}Back to documents</button>
-      ${SECTIONS.map(([id, name], i) => `<button class="lnk" data-go="${id}"${i === 0 ? ' aria-current="true"' : ''}>${name}</button>`).join('')}
+    <nav aria-label="${esc(t('Settings sections'))}">
+      <button class="lnk" data-back style="display:flex;align-items:center;gap:6px;color:var(--muted);margin-bottom:10px">${icons.back}${esc(t('Back to documents'))}</button>
+      ${sections().map(([id, name], i) => `<button class="lnk" data-go="${id}"${i === 0 ? ' aria-current="true"' : ''}>${esc(name)}</button>`).join('')}
     </nav>
     <main><div class="wrap">
-      <h1 id="set-appearance">Appearance</h1>
+      <h1 id="set-appearance">${esc(t('Appearance'))}</h1>
+      <div><label class="lbl" for="set-lang">${esc(t('Language'))}</label>
+        <p class="hint">${esc(t('The translations are new. If some wording reads wrong, please tell us.'))} <button class="linkbtn" data-report>${esc(t('Report a problem'))}</button></p>
+        <select id="set-lang" data-lang><option value="auto"${lang === 'auto' ? ' selected' : ''}>${esc(t('Automatic: follows Windows'))}</option>${LANGS.map(([c, n]) => `<option value="${c}" lang="${c}"${lang === c ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       ${seg(OPTIONS[0])}
-      <div><p class="lbl">Accent colour</p><p class="hint">Used for the active tab, selection and the main button.</p>
-        <div role="radiogroup" aria-label="Accent colour" style="display:flex;gap:12px">${ACCENTS.map(a =>
-          `<button class="swatch press" role="radio" data-key="accent" data-v="${a.v}" aria-checked="${state.prefs.accent === a.v}" aria-label="${a.label}" style="background:${a.hex};color:${a.hex}"></button>`).join('')}</div></div>
+      <div><p class="lbl">${esc(t('Accent colour'))}</p><p class="hint">${esc(t('Used for the active tab, selection and the main button.'))}</p>
+        <div role="radiogroup" aria-label="${esc(t('Accent colour'))}" style="display:flex;gap:12px">${ACCENTS.map(a =>
+          `<button class="swatch press" role="radio" data-key="accent" data-v="${a.v}" aria-checked="${state.prefs.accent === a.v}" aria-label="${esc(t(a.label))}" style="background:${a.hex};color:${a.hex}"></button>`).join('')}</div></div>
       <div class="grid2">${['density', 'textSize', 'motion', 'touch', 'pageBackground'].map(k => seg(opt(k))).join('')}</div>
 
-      <h1 class="packs-h" id="set-view">View</h1>
-      <p class="hint packs-hint">What PDFBrick puts first for the work you do: its packs, and the order of the start tiles and tabs. Nothing in the core is hidden. Also at the top of the window.</p>
-      <div class="viewcards" role="radiogroup" aria-label="View">${VIEWS.map(v => `<button role="radio" class="viewcard" data-setview="${v.id}" aria-checked="${v.id === state.prefs.view}">${row(VIEW_ICON[v.id] ?? 'everyday', v.name, v.hint)}</button>`).join('')}</div>
-      <h1 class="packs-h">Packs for your work</h1>
-      <p class="hint packs-hint">Everything else in PDFBrick is the same for everyone. Packs add tools for one kind of work; turn on the ones you use. Changes here are kept with the ${viewOf(state.prefs.view).name} view.${changed(state.prefs) ? ' <button class="lnk" data-viewreset>Put them back as this view starts</button>' : ''}</p>
-      <div class="packs">${PACKS.map(k => `<div class="pack"><div><p class="lbl">${k.label}</p><p class="hint">${k.hint}</p></div>
-        <div class="seg" role="radiogroup" aria-label="${k.label} pack"><button role="radio" data-key="${k.key}" data-v="on" aria-checked="${p[k.key] === 'on'}">On</button><button role="radio" data-key="${k.key}" data-v="off" aria-checked="${p[k.key] !== 'on'}">Off</button></div></div>`).join('')}</div>
+      <h1 class="packs-h" id="set-view">${esc(t('View'))}</h1>
+      <p class="hint packs-hint">${esc(t('What PDFBrick puts first for the work you do: its packs, and the order of the start tiles and tabs. Nothing in the core is hidden. Also at the top of the window.'))}</p>
+      <div class="viewcards" role="radiogroup" aria-label="${esc(t('View'))}">${VIEWS.map(v => `<button role="radio" class="viewcard" data-setview="${v.id}" aria-checked="${v.id === state.prefs.view}">${row(VIEW_ICON[v.id] ?? 'everyday', v.name, v.hint)}</button>`).join('')}</div>
+      <h1 class="packs-h">${esc(t('Packs for your work'))}</h1>
+      <p class="hint packs-hint">${esc(t('Everything else in PDFBrick is the same for everyone. Packs add tools for one kind of work; turn on the ones you use. Changes here are kept with the {view} view.', { view: viewOf(state.prefs.view).name }))}${changed(state.prefs) ? ` <button class="lnk" data-viewreset>${esc(t('Put them back as this view starts'))}</button>` : ''}</p>
+      <div class="packs">${PACKS.map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.label))}</p><p class="hint">${esc(t(k.hint))}</p></div>
+        <div class="seg" role="radiogroup" aria-label="${esc(t('{pack} pack', { pack: t(k.label) }))}"><button role="radio" data-key="${k.key}" data-v="on" aria-checked="${p[k.key] === 'on'}">${esc(t('On'))}</button><button role="radio" data-key="${k.key}" data-v="off" aria-checked="${p[k.key] !== 'on'}">${esc(t('Off'))}</button></div></div>`).join('')}</div>
 
-      <h1 class="packs-h" id="set-opening">Opening and saving</h1>
+      <h1 class="packs-h" id="set-opening">${esc(t('Opening and saving'))}</h1>
       <div class="grid2">${seg(opt('openPdf'))}${seg(opt('suggestions'))}
-        ${desktop() ? `${seg(opt('explorerMenu'))}<div><p class="lbl">PDF reader</p><p class="hint">Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.</p><button class="secondary press" data-reader>Make PDFBrick my PDF reader</button></div>` : ''}</div>
+        ${desktop() ? `${seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div>` : ''}</div>
 
-      <h1 class="packs-h" id="set-search">Search</h1>
-      ${desktop() ? `<div><p class="lbl">Folders to search</p><p class="hint">Ctrl+Shift+F finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.</p><button class="secondary press" data-folders>Open folder search</button></div>`
-        : '<p class="hint">Searching folders on your PC is in the PDFBrick Windows app. Here, Ctrl+F finds words in the files you have open.</p>'}
+      <h1 class="packs-h" id="set-search">${esc(t('Search'))}</h1>
+      ${desktop() ? `<div><p class="lbl">${esc(t('Folders to search'))}</p><p class="hint">${esc(t('{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.', { key: 'Ctrl+Shift+F' }))}</p><button class="secondary press" data-folders>${esc(t('Open folder search'))}</button></div>`
+        : `<p class="hint">${esc(t('Searching folders on your PC is in the PDFBrick Windows app. Here, {key} finds words in the files you have open.', { key: 'Ctrl+F' }))}</p>`}
 
-      <h1 class="packs-h" id="set-privacy">Privacy and data</h1>
-      <p class="hint packs-hint">Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared. <button class="linkbtn" data-privacy>Privacy policy</button></p>
-      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${k.name}</p><p class="hint">${k.what}</p></div><button class="secondary press" data-clear="${k.id}">Clear</button></div>`).join('')}</div>
+      <h1 class="packs-h" id="set-privacy">${esc(t('Privacy and data'))}</h1>
+      <p class="hint packs-hint">${esc(t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
+      <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}</div>
 
-      <h1 class="packs-h" id="set-performance">Performance</h1>
-      <div><p class="lbl">Undo history</p><p class="hint">How many earlier versions of each open file are kept for undo. Low memory keeps half, for a PC that slows down with large PDFs. The original and the last saved version are always kept. Open files take ${mb(controller.memoryUsed())} now.</p>
-        <div class="seg" role="radiogroup" aria-label="Undo history"><button role="radio" data-key="undoMemory" data-v="normal" aria-checked="${state.prefs.undoMemory !== 'low'}">Normal</button><button role="radio" data-key="undoMemory" data-v="low" aria-checked="${state.prefs.undoMemory === 'low'}">Low memory</button></div></div>
+      <h1 class="packs-h" id="set-performance">${esc(t('Performance'))}</h1>
+      <div><p class="lbl">${esc(t('Undo history'))}</p><p class="hint">${esc(t('How many earlier versions of each open file are kept for undo. Low memory keeps half, for a PC that slows down with large PDFs. The original and the last saved version are always kept. Open files take {size} now.', { size: mb(controller.memoryUsed()) }))}</p>
+        <div class="seg" role="radiogroup" aria-label="${esc(t('Undo history'))}"><button role="radio" data-key="undoMemory" data-v="normal" aria-checked="${state.prefs.undoMemory !== 'low'}">${esc(t('Normal'))}</button><button role="radio" data-key="undoMemory" data-v="low" aria-checked="${state.prefs.undoMemory === 'low'}">${esc(t('Low memory'))}</button></div></div>
 
-      <h1 class="packs-h" id="set-ocr">OCR languages</h1>
-      <p class="hint packs-hint">Make searchable, Paper to Data and the OCR workflow step read these ${OCR_LANGS.length} languages on this computer, two at once when a page mixes them. They come with PDFBrick, so nothing is downloaded.</p>
+      <h1 class="packs-h" id="set-ocr">${esc(t('OCR languages'))}</h1>
+      <p class="hint packs-hint">${esc(tn(OCR_LANGS.length, 'Make searchable, Paper to Data and the OCR workflow step read this {n} language on this computer, two at once when a page mixes them. They come with PDFBrick, so nothing is downloaded.', 'Make searchable, Paper to Data and the OCR workflow step read these {n} languages on this computer, two at once when a page mixes them. They come with PDFBrick, so nothing is downloaded.'))}</p>
       <p class="langs">${OCR_LANGS.map(([, n]) => `<span class="chip">${n}</span>`).join('')}</p>
 
-      <h1 class="packs-h" id="set-keys">Keyboard shortcuts</h1>
-      ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys }].filter(g => g.keys.length).map(g => `<p class="lbl">${g.group}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
+      <h1 class="packs-h" id="set-keys">${esc(t('Keyboard shortcuts'))}</h1>
+      ${[...SHORTCUTS, { group: 'Draw tools', keys: drawKeys }].filter(g => g.keys.length).map(g => `<p class="lbl">${esc(t(g.group))}</p><table class="keys">${keyRows(g.keys)}</table>`).join('')}
 
-      <h1 class="packs-h" id="set-about">About and licences</h1>
-      <p class="hint">PDFBrick ${__APP_VERSION__} (${__APP_BUILD__}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.</p>
-      <div class="about-line"><button class="lnk" data-news>What's new</button><button class="lnk" data-limits>Known limits</button><button class="lnk" data-report>Report a problem</button><button class="lnk" data-learn>Learn PDFBrick</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">Licence</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</button></div>
+      <h1 class="packs-h" id="set-about">${esc(t('About and licences'))}</h1>
+      <p class="hint">${esc(t('PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
+      <div class="about-line"><button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
 }

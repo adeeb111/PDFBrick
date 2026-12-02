@@ -3,6 +3,7 @@
 // it only puts first what that work uses most. Each view keeps your own changes: turn a pack on in the Network
 // engineer view, switch to Office and back, and it is as you left it.
 import type { Prefs } from './settings';
+import { t } from '../i18n/i18n';
 
 export type PackKey = 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' | 'packMaps' | 'packResearch' | 'packMedia';
 export const PACK_KEYS: PackKey[] = ['packNetwork', 'packDev', 'packOffice', 'packFinance', 'packMaps', 'packResearch', 'packMedia'];
@@ -11,7 +12,13 @@ export interface View { id: string; name: string; hint: string; packs: PackKey[]
 const T = { home: 'home', edit: 'edit', draw: 'draw', tools: 'tools', inspect: 'inspect' };
 const TABS_STD = [T.home, T.edit, T.draw, T.tools, T.inspect];
 
-export const VIEWS: View[] = [
+// a view's name and hint show in the chosen language (read each time, so a change of language shows at once)
+const named = (v: View): View => {
+  const { name, hint } = v;
+  return Object.defineProperties(v, { name: { get: () => t(name), enumerable: true }, hint: { get: () => t(hint), enumerable: true } });
+};
+
+export const VIEWS: View[] = ([
   { id: 'everything', name: 'Everything', hint: 'All tools, formats and icons', packs: [...PACK_KEYS],
     tiles: ['pdf', 'write', 'sheets', 'slides', 'templates', 'draw', 'story', 'scan', 'flow', 'inspect'], tabs: TABS_STD },
   { id: 'everyday', name: 'Everyday', hint: 'PDFs, documents and scans', packs: [],
@@ -26,7 +33,7 @@ export const VIEWS: View[] = [
     tiles: ['write', 'pdf', 'sheets', 'slides', 'templates', 'scan', 'draw', 'story', 'inspect', 'flow'], tabs: TABS_STD },
   { id: 'creator', name: 'Media and design', hint: 'Story, Draw, 3D and photos', packs: ['packMedia'],
     tiles: ['story', 'draw', 'slides', 'templates', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect'], tabs: [T.home, T.draw, T.edit, T.tools, T.inspect] },
-];
+] as View[]).map(named);
 
 /** Each view's icon in the menus and cards (names from ui/rows.ts). */
 export const VIEW_ICON: Record<string, string> = { everything: 'everything', everyday: 'everyday', office: 'office', engineer: 'network', developer: 'code', research: 'research', creator: 'media' };
