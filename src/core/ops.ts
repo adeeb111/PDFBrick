@@ -143,6 +143,17 @@ export function reverse(pageCount: number): Operation {
 }
 
 /** Appends other PDFs after this one. */
+/** Another PDF to merge, read in full first: a password-protected file is said to be one, and a damaged or cut-short
+ *  file (whose pages fail only when read) is said to be damaged, never an internal error (R1 round 1, WEBTOOLS-1/2). */
+async function readToMerge(o: { name: string; bytes: Uint8Array }): Promise<PDFDocument> {
+  const unread = () => new OperationError(t('{name} could not be read, so nothing was merged.', { name: o.name }));
+  let src: PDFDocument;
+  try { src = await PDFDocument.load(o.bytes, { ignoreEncryption: true, updateMetadata: false }); } catch { throw unread(); }
+  if (src.isEncrypted) throw new OperationError(t('{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.', { name: o.name }));
+  try { src.getPageIndices(); src.getPages(); } catch { throw unread(); }
+  return src;
+}
+
 export function merge(others: { name: string; bytes: Uint8Array }[]): Operation {
   return {
     kind: 'merge',
@@ -151,8 +162,7 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
       if (!others.length) throw new OperationError(t('Pick at least one file to merge.'));
       const out = await load(bytes);
       for (const o of others) {
-        let src: PDFDocument;
-        try { src = await load(o.bytes); } catch { throw new OperationError(t('{name} could not be read, so nothing was merged.', { name: o.name })); }
+        const src = await readToMerge(o);
         const at = out.getPageCount(), copied = await out.copyPages(src, src.getPageIndices());
         copied.forEach(p => out.addPage(p));
         // the added file's bookmarks, form fields and page labels come too

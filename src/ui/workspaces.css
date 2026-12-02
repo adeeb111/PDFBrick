@@ -325,7 +325,9 @@
 
 /* Redact view */
 .redact { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg); }
-.redact header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.redact header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.redact header button { white-space: nowrap; }
+.redact header > .hint { flex: 1 1 220px; min-width: 0; }
 .redact header input[data-q], .redact header select { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
 .redact main { flex: 1; display: flex; align-items: center; justify-content: center; gap: 12px; overflow: auto; }
 .rpage { position: relative; background: #fff; box-shadow: 0 2px 12px rgb(0 0 0 / .12); cursor: crosshair; touch-action: none; }

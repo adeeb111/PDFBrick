@@ -1,4 +1,7 @@
 {
+  "{name} could not be opened: it is not a PDF, although its name ends in .pdf.": "تعذّر فتح {name}: ليس ملف PDF، مع أن اسمه ينتهي بـ ‎.pdf.",
+  "{name} could not be opened: the file is empty (0 bytes).": "تعذّر فتح {name}: الملف فارغ (0 بايت).",
+  "{name} has a password, so nothing was merged. Remove its password first (Tools ▸ Remove password), then merge.": "{name} محمي بكلمة مرور، لذا لم يُدمج شيء. أزل كلمة المرور أولًا (الأدوات ▸ إزالة كلمة المرور)، ثم ادمج.",
   "{name}: {n} long value is compared by the first 300 characters only|{name}: {n} long values are compared by the first 300 characters only": {
     "zero": "{name}: تُقارَن {n} قيمة طويلة بأول 300 حرف فقط",
     "one": "{name}: تُقارَن قيمة طويلة واحدة بأول 300 حرف فقط",

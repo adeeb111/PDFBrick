@@ -82,6 +82,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     // a damaged PDF is never shown as if it were whole: the best reading of it opens as a new unsaved copy, and what was
     // found is said (R1, PB-R1-002). The file on disk is never written to
     if (/\.pdf$/i.test(f.name)) {
+      /* an empty file, or one that is not a PDF at all, is said to be so rather than called damaged (WEBTOOLS-4) */
+      if (!f.bytes.length) { failed.add(given); toast(t('{name} could not be opened: the file is empty (0 bytes).', { name: f.name }), 'bad'); continue; }
+      if (!new TextDecoder('latin1').decode(f.bytes.subarray(0, 1024)).includes('%PDF-')) { failed.add(given); toast(t('{name} could not be opened: it is not a PDF, although its name ends in .pdf.', { name: f.name }), 'bad'); continue; }
       const D = await import('../core/damage');
       if (await D.checkPdf(f.bytes) === 'damaged') {
         const bytes = f.bytes;
