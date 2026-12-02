@@ -1,6 +1,7 @@
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { PDFDocument } from 'pdf-lib';
+import { t } from '../../i18n/i18n';
 
 /** A black-and-white copy for printing. Grayscale keeps the pages as they are (text, sharp lines, about the same size)
  *  and takes their colour away; the picture copy flattens every page into a picture, in colour. Either opens as a new
@@ -18,7 +19,7 @@ export async function run(ctx: ToolContext) {
     const doc = await PDFDocument.load(rev.bytes, { updateMetadata: false, ignoreEncryption: true });
     grayPages(doc);
     await ctx.openAsNew(`${baseName(ctx.docName())}-grayscale.pdf`, await doc.save({ useObjectStreams: true }));
-    ctx.toast('Made a grayscale copy. It opened as a new tab.');
+    ctx.toast(t('Made a grayscale copy. It opened as a new tab.'));
     return;
   }
   const out = await PDFDocument.create(), scale = Number(v.dpi) / 72;
@@ -29,7 +30,7 @@ export async function run(ctx: ToolContext) {
       const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.putImageData(new ImageData(new Uint8ClampedArray(d), px.width, px.height), 0, 0);
       const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.85));
-      if (!blob) throw new Error(`Page ${i + 1} is too large to turn into a picture at this resolution. Choose a lower one`);
+      if (!blob) throw new Error(t('Page {n} is too large to turn into a picture at this resolution. Choose a lower one', { n: i + 1 }));
       const jpg = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
       const w = px.width / scale, h = px.height / scale;
       out.addPage([w, h]).drawImage(jpg, { x: 0, y: 0, width: w, height: h });
@@ -43,5 +44,5 @@ export async function run(ctx: ToolContext) {
     if (labels) writeLabels(out, labels);
   } catch { /* a file pdf-lib cannot read: the copy has no bookmarks, as before */ }
   await ctx.openAsNew(`${baseName(ctx.docName())}-pictures.pdf`, await out.save());
-  ctx.toast('Made a picture copy. It opened as a new tab.');
+  ctx.toast(t('Made a picture copy. It opened as a new tab.'));
 }

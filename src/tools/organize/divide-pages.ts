@@ -1,5 +1,6 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from './_shared';
+import { t } from '../../i18n/i18n';
 
 /** Each page cut into parts, such as a scanned two-page spread into two pages. */
 export async function run(ctx: ToolContext) {
@@ -11,6 +12,6 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const [c, r] = String(v.how).split('x').map(Number);
   const { divide } = await import('../../core/pages-more');
-  await ctx.controller.apply(id, { kind: 'divide', label: 'Divided pages', run: b => divide(b, c, r) });
-  ctx.toast('Pages divided. Undo puts them back together.');
+  await ctx.controller.apply(id, { kind: 'divide', label: t('Divided pages'), run: b => divide(b, c, r) });
+  ctx.toast(t('Pages divided. Undo puts them back together.'));
 }

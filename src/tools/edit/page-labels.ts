@@ -1,10 +1,11 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
+import { t } from '../../i18n/i18n';
 
 /** What viewers show as page numbers: roman numerals for a front section, then 1, 2, 3 (or a prefix like A-1). */
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), n = ctx.controller.current(id).pageCount;
-  const styles: [string, string][] = [['r', 'i, ii, iii'], ['R', 'I, II, III'], ['D', '1, 2, 3'], ['a', 'a, b, c'], ['A', 'A, B, C'], ['', 'No number (prefix only)']];
+  const styles: [string, string][] = [['r', 'i, ii, iii'], ['R', 'I, II, III'], ['D', '1, 2, 3'], ['a', 'a, b, c'], ['A', 'A, B, C'], ['', t('No number (prefix only)')]];
   const v = await ctx.form('Page labels', [
     { k: 'number', id: 'front', label: 'Pages in the front section (cover, contents)', value: 0, min: 0, max: n - 1 },
     { k: 'select', id: 'fs', label: 'Front section numbers', value: 'r', options: styles },
@@ -19,6 +20,6 @@ export async function run(ctx: ToolContext) {
     ...(front ? [{ from: 0, style: v.fs as 'r', prefix: '', first: 1 }] : []),
     { from: front, style: v.bs as 'D', prefix: String(v.prefix), first: Number(v.first) },
   ];
-  await ctx.controller.apply(id, { kind: 'page-labels', label: 'Set page labels', run: b => pageLabels(b, ranges) });
-  ctx.toast('Page labels set. Undo puts them back.');
+  await ctx.controller.apply(id, { kind: 'page-labels', label: t('Set page labels'), run: b => pageLabels(b, ranges) });
+  ctx.toast(t('Page labels set. Undo puts them back.'));
 }

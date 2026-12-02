@@ -2,14 +2,15 @@ import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from './_shared';
 import { readMarks, writeMarks } from '../_bookmarks';
+import { t, tn } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx), rev = ctx.controller.current(id);
   const all = await readMarks(ctx.renderer, rev.bytes), marks = all.filter(m => m.page >= 0);
   const noPage = all.length - marks.length;
-  if (!marks.length) { ctx.toast('This file has no bookmarks. Add some with Edit bookmarks, or use Split PDF.', 'bad'); return; }
+  if (!marks.length) { ctx.toast(t('This file has no bookmarks. Add some with Edit bookmarks, or use Split PDF.'), 'bad'); return; }
   const maxLevel = Math.max(...marks.map(m => m.level));
-  const v = await ctx.form('Split by bookmarks', [{ k: 'select', id: 'level', label: 'Split at', value: '0', options: Array.from({ length: maxLevel + 1 }, (_, i) => [String(i), i ? `Level ${i + 1} bookmarks` : 'Top-level bookmarks'] as [string, string]) }], 'Split');
+  const v = await ctx.form('Split by bookmarks', [{ k: 'select', id: 'level', label: 'Split at', value: '0', options: Array.from({ length: maxLevel + 1 }, (_, i) => [String(i), i ? t('Level {n} bookmarks', { n: i + 1 }) : t('Top-level bookmarks')] as [string, string]) }], 'Split');
   if (!v) return;
   const level = Number(v.level);
   const cuts = marks.filter(m => m.level <= level).sort((a, b) => a.page - b.page).filter((m, i, a) => !i || m.page !== a[i - 1].page);
@@ -29,5 +30,5 @@ export async function run(ctx: ToolContext) {
     files.push({ name: `${String(i + 1).padStart(2, '0')} ${safe}.pdf`, bytes });
   }
   await ctx.saveFiles(files, `${baseName(ctx.docName())}-by-bookmarks.zip`);
-  ctx.toast(`Split into ${files.length} files, each with its own bookmarks.${noPage ? ` ${noPage} bookmark${noPage === 1 ? '' : 's'} that open a link or action rather than a page ${noPage === 1 ? 'was' : 'were'} not used.` : ''}`);
+  ctx.toast(`${tn(files.length, 'Split into {n} file, each with its own bookmarks.', 'Split into {n} files, each with its own bookmarks.')}${noPage ? ` ${tn(noPage, '{n} bookmark that opens a link or action rather than a page was not used.', '{n} bookmarks that open a link or action rather than a page were not used.')}` : ''}`);
 }

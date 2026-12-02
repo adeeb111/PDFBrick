@@ -1,5 +1,6 @@
 import type { ToolContext } from '../types';
 import { requireDoc } from './_shared';
+import { t } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
@@ -8,6 +9,6 @@ export async function run(ctx: ToolContext) {
   ], 'Add');
   if (!v) return;
   const { addBlank } = await import('../../core/pages-more');
-  await ctx.controller.apply(id, { kind: 'add-blank', label: 'Added blank pages', run: b => addBlank(b, v.where as 'end') });
-  ctx.toast('Added. Undo takes them out.');
+  await ctx.controller.apply(id, { kind: 'add-blank', label: t('Added blank pages'), run: b => addBlank(b, v.where as 'end') });
+  ctx.toast(t('Added. Undo takes them out.'));
 }

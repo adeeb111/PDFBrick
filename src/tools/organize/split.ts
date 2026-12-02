@@ -1,13 +1,14 @@
 import { splitEvery } from '../../core/ops';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from './_shared';
+import { t, tn } from '../../i18n/i18n';
 
 /** Split by page count, by file size (to fit an email or upload limit), or at blank separator pages. */
 export async function run(ctx: ToolContext) {
   const docId = requireDoc(ctx);
   const doc = ctx.controller.get(docId);
   const rev = ctx.controller.current(docId);
-  if (rev.pageCount < 2) { ctx.toast('This file has only one page.', 'bad'); return; }
+  if (rev.pageCount < 2) { ctx.toast(t('This file has only one page.'), 'bad'); return; }
   const v = await ctx.form('Split PDF', [
     { k: 'select', id: 'how', label: 'Split', value: 'count', options: [['count', 'Every few pages'], ['size', 'Into files under a size'], ['blank', 'At blank separator pages (left out)']] },
     { k: 'number', id: 'every', label: 'Pages per file (every few pages)', value: 1, min: 1, max: rev.pageCount - 1 },
@@ -20,12 +21,16 @@ export async function run(ctx: ToolContext) {
   else if (v.how === 'blank') {
     const { blankPages } = await import('./remove-blank');
     const blank = new Set(await blankPages(ctx, rev.bytes, 0.003, 200));
-    if (!blank.size) { ctx.toast('No blank separator pages found.', 'bad'); return; }
+    if (!blank.size) { ctx.toast(t('No blank separator pages found.'), 'bad'); return; }
     parts = await M.splitAt(rev.bytes, blank);
   } else parts = await splitEvery(rev.bytes, Number(v.every));
-  if (parts.length < 2) { ctx.toast(v.how === 'size' ? 'The whole file is already under that size.' : 'That makes only one file.', 'bad'); return; }
+  if (parts.length < 2) { ctx.toast(v.how === 'size' ? t('The whole file is already under that size.') : t('That makes only one file.'), 'bad'); return; }
   await ctx.saveFiles(parts.map((b, i) => ({ name: `${baseName(doc.name)}-part${i + 1}.pdf`, bytes: b })), `${baseName(doc.name)}-split.zip`);
   // a single page larger than the limit cannot be split further: those files are named, not passed off as fitting
   const max = Number(v.mb) * 1024 * 1024, over = v.how === 'size' ? parts.map((b, i) => (b.length > max ? i + 1 : 0)).filter(Boolean) : [];
-  ctx.toast(over.length ? `Split into ${parts.length} files. ${over.length === parts.length ? 'Every file is' : `Part${over.length === 1 ? '' : 's'} ${over.slice(0, 8).join(', ')}${over.length > 8 ? '…' : ''} ${over.length === 1 ? 'is' : 'are'}`} still over ${v.mb} MB: ${over.length === 1 ? 'it holds' : 'each holds'} one page larger than that on its own. Compress PDF can make them smaller.` : `Split into ${parts.length} files.`, over.length ? 'bad' : undefined);
+  const head = tn(parts.length, 'Split into {n} file.', 'Split into {n} files.'), list = `${over.slice(0, 8).join(', ')}${over.length > 8 ? '…' : ''}`, mb = String(v.mb);
+  const still = over.length === parts.length ? t('Every file is still over {mb} MB: each holds one page larger than that on its own. Compress PDF can make them smaller.', { mb })
+    : over.length === 1 ? t('Part {parts} is still over {mb} MB: it holds one page larger than that on its own. Compress PDF can make them smaller.', { parts: list, mb })
+    : t('Parts {parts} are still over {mb} MB: each holds one page larger than that on its own. Compress PDF can make them smaller.', { parts: list, mb });
+  ctx.toast(over.length ? `${head} ${still}` : head, over.length ? 'bad' : undefined);
 }

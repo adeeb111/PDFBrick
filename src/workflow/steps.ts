@@ -7,7 +7,7 @@ import { compress } from '../tools/optimize/compress';
 import { secureClean, CLEAN_DEFAULTS } from '../secure/clean';
 import { makePdfa } from '../tools/convert/pdfa';
 import { applyWatermark } from '../tools/edit/watermark';
-import { applyPageNumbers, POSITIONS } from '../tools/edit/page-numbers';
+import { applyPageNumbers, positions } from '../tools/edit/page-numbers';
 import { recognise, addTextLayer } from '../tools/optimize/ocr';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
 
@@ -51,7 +51,7 @@ export const STEPS: StepDef[] = [
     fields: p => [{ k: 'text', id: 'text', label: 'Text', value: String(p.text) }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 6, max: 300, unit: 'pt' }, { k: 'color', id: 'color', label: 'Colour', value: String(p.color) }, { k: 'range', id: 'opacity', label: 'Opacity', value: Number(p.opacity), min: 5, max: 100, unit: '%' }, { k: 'select', id: 'layout', label: 'Placement', value: String(p.layout), options: [['diagonal', 'Diagonal'], ['center', 'Centre'], ['tile', 'Tiled'], ['top', 'Top'], ['bottom', 'Bottom']] }],
     run: (b, p) => applyWatermark(b, { ...p, kind: 'text' }, null) },
   { id: 'numbers', label: 'Page numbers', defaults: { fmt: 'Page {n} of {total}', pos: 'bc', start: 1, size: 10, margin: 28, color: '#16181D' }, summary: p => `Number pages “${p.fmt}”`,
-    fields: p => [{ k: 'text', id: 'fmt', label: 'Format ({n}, {total})', value: String(p.fmt) }, { k: 'select', id: 'pos', label: 'Position', value: String(p.pos), options: POSITIONS }, { k: 'number', id: 'start', label: 'First number', value: Number(p.start), min: 0, step: 1 }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 5, max: 72, unit: 'pt' }],
+    fields: p => [{ k: 'text', id: 'fmt', label: 'Format ({n}, {total})', value: String(p.fmt) }, { k: 'select', id: 'pos', label: 'Position', value: String(p.pos), options: positions() }, { k: 'number', id: 'start', label: 'First number', value: Number(p.start), min: 0, step: 1 }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 5, max: 72, unit: 'pt' }],
     run: (b, p) => applyPageNumbers(b, p, null, String(p.fmt)) },
   { id: 'metadata', label: 'Set properties', defaults: { title: '{name}', author: '', subject: '' }, summary: p => `Title “${p.title}”${p.author ? `, author “${p.author}”` : ''}`,
     fields: p => [{ k: 'text', id: 'title', label: 'Title ({name} = file name)', value: String(p.title) }, { k: 'text', id: 'author', label: 'Author', value: String(p.author) }, { k: 'text', id: 'subject', label: 'Subject', value: String(p.subject) }],

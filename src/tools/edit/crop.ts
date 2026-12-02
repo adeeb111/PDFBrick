@@ -3,6 +3,7 @@ import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
 import { shownToPdf } from '../../core/pages-tools';
+import { t, tn } from '../../i18n/i18n';
 
 const MM = 72 / 25.4;
 
@@ -43,7 +44,7 @@ export async function run(ctx: ToolContext) {
   const tooSmall: number[] = [];
   let cropped = 0;
   await ctx.controller.apply(id, {
-    kind: 'crop', label: `Cropped ${pages.length} page${pages.length === 1 ? '' : 's'}`,
+    kind: 'crop', label: tn(pages.length, 'Cropped {n} page', 'Cropped {n} pages'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       for (const i of pages) {
@@ -70,6 +71,7 @@ export async function run(ctx: ToolContext) {
     },
   });
   // nothing was cropped (blank pages, margins too large): the controller kept no change, and the toast says so
-  if (!cropped) { ctx.toast(`No page was cropped.${tooSmall.length ? ` The margins would leave nothing on page${tooSmall.length === 1 ? '' : 's'} ${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}.` : ' Automatic crop found nothing printed on the pages.'}`, 'bad'); return; }
-  ctx.toast(`Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.${tooSmall.length ? ` Not cropped, the margins would leave nothing: page${tooSmall.length === 1 ? '' : 's'} ${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}.` : ''}`, tooSmall.length ? 'bad' : undefined);
+  const small = `${tooSmall.slice(0, 8).join(', ')}${tooSmall.length > 8 ? '…' : ''}`;
+  if (!cropped) { ctx.toast(`${t('No page was cropped.')} ${tooSmall.length ? tn(tooSmall.length, 'The margins would leave nothing on page {pages}.', 'The margins would leave nothing on pages {pages}.', { pages: small }) : t('Automatic crop found nothing printed on the pages.')}`, 'bad'); return; }
+  ctx.toast(`${t('Pages cropped. Nothing is deleted: Undo or a crop of 0 brings the margins back.')}${tooSmall.length ? ` ${tn(tooSmall.length, 'Not cropped, the margins would leave nothing: page {pages}.', 'Not cropped, the margins would leave nothing: pages {pages}.', { pages: small })}` : ''}`, tooSmall.length ? 'bad' : undefined);
 }

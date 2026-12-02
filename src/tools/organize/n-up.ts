@@ -1,6 +1,7 @@
 import { PDFDocument, rgb } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from './_shared';
+import { t } from '../../i18n/i18n';
 
 const SHEETS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], a3: [841.89, 1190.55] };
 
@@ -38,5 +39,5 @@ export async function run(ctx: ToolContext) {
   }
   placed.forEach(f => f());
   await ctx.openAsNew(`${baseName(ctx.docName())}-${n}up.pdf`, await out.save());
-  ctx.toast(`Made a ${n}-up file. It opened as a new tab.`);
+  ctx.toast(t('Made a {n}-up file. It opened as a new tab.', { n }));
 }
