@@ -1,4 +1,5 @@
 // A small form dialog the tools use for their options (watermark text, page numbers, DPI…).
+import { t } from '../i18n/i18n';
 import { esc, $ } from './dom';
 
 export type Field =
@@ -24,21 +25,21 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
     const row = (f: Field) => {
-      if (f.k === 'note') return `<p class="hint">${esc(f.text)}</p>`;
+      if (f.k === 'note') return `<p class="hint">${esc(t(f.text))}</p>`;
       const id = `fld-${f.id}`;
-      if (f.k === 'check') return `<label class="frow chk"><input type="checkbox" id="${id}" name="${f.id}" ${f.value ? 'checked' : ''}> ${esc(f.label)}</label>`;
-      const input = f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+      if (f.k === 'check') return `<label class="frow chk"><input type="checkbox" id="${id}" name="${f.id}" ${f.value ? 'checked' : ''}> ${esc(t(f.label))}</label>`;
+      const input = f.k === 'select' ? `<select id="${id}" name="${f.id}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select>`
         : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? 'any'}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
         : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`
-        : f.k === 'area' ? `<textarea id="${id}" name="${f.id}" rows="${f.rows ?? 8}" placeholder="${esc(f.placeholder ?? '')}" spellcheck="false" class="${f.mono ? 'mono' : ''}">${esc(f.value ?? '')}</textarea>`
+        : f.k === 'area' ? `<textarea id="${id}" name="${f.id}" rows="${f.rows ?? 8}" placeholder="${esc(t(f.placeholder ?? ''))}" spellcheck="false" class="${f.mono ? 'mono' : ''}">${esc(f.value ?? '')}</textarea>`
         : f.k === 'color' ? `<input type="color" id="${id}" name="${f.id}" value="${f.value}">`
-        : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="All pages, or e.g. 1-3, 5, 8-" data-total="${f.total}">`
-        : `<input id="${id}" name="${f.id}" type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder ?? '')}" ${f.required ? 'required' : ''} autocomplete="off">`;
-      return `<label class="lbl" for="${id}">${esc(f.label)}</label>${input}`;
+        : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="${esc(t('All pages, or e.g. 1-3, 5, 8-'))}" data-total="${f.total}">`
+        : `<input id="${id}" name="${f.id}" type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(t(f.placeholder ?? ''))}" ${f.required ? 'required' : ''} autocomplete="off">`;
+      return `<label class="lbl" for="${id}">${esc(t(f.label))}</label>${input}`;
     };
-    wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(intro)}</p>` : ''}
+    wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t(title))}"><h2>${esc(t(title))}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(t(intro))}</p>` : ''}
       ${fields.map(row).join('')}
-      <div class="row">${formTool ? `<button type="button" class="linkbtn learnlink" data-learn="${esc(formTool)}">How it works</button><span class="grow"></span>` : ''}<button type="button" class="secondary press" data-x>Cancel</button><button class="primary press">${esc(ok)}</button></div></form>`;
+      <div class="row">${formTool ? `<button type="button" class="linkbtn learnlink" data-learn="${esc(formTool)}">${esc(t('How it works'))}</button><span class="grow"></span>` : ''}<button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press">${esc(t(ok))}</button></div></form>`;
     document.body.append(wrap);
     // a phone has no keyboard shortcuts: the words name the Undo button instead
     if (document.body.classList.contains('mobile')) for (const n of wrap.querySelectorAll<HTMLElement>('p, small, span, label')) {
@@ -100,7 +101,7 @@ export function currentAnswers() { return unattended; }
 /** Yes or no in the app's own dialog. The first sentence is the title, the rest the text under it. */
 export async function ask(question: string, ok = 'OK'): Promise<boolean> {
   if (unattended) { unattended.say(question); if (!unattended.yes) unattended.no(); return unattended.yes; }
-  const [title, rest] = firstSentence(question);
+  const [title, rest] = firstSentence(t(question));
   return !!(await askForm(title, [], ok, rest));
 }
 /** One line of text in the app's own dialog; null when cancelled. */

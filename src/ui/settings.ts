@@ -7,6 +7,8 @@ export interface Prefs {
   pageBackground: 'grey' | 'white' | 'dark';
   touch: 'auto' | 'on' | 'off';
   explorerMenu: 'on' | 'off';
+  /** The app's language: 'auto' follows Windows, else a code from i18n/i18n.ts (en, fr, es, ar, bn, zh). */
+  lang: string;
   /** A PDF opened from disk starts in the reading view (Edit shows the tools) or with the tools out. */
   openPdf: 'read' | 'edit';
   /** After a file opens, a strip with the next things people usually do with that kind of file. */
@@ -27,7 +29,7 @@ export interface Prefs {
 }
 
 const KEY = 'pdfbrick.prefs.v1', MIGRATED = 'pdfbrick.prefs.brick', THEME = 'pdfbrick.theme';
-export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
+export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
 
 export function loadPrefs(): Prefs {
   let p: Prefs = { ...DEFAULT_PREFS };

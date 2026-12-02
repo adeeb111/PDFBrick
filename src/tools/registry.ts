@@ -2,9 +2,16 @@
 // src/tools/<group>/ that exports `run`, then one entry here.
 import type { ToolDef } from './types';
 import { state } from '../app/state';
+import { t as tr } from '../i18n/i18n';
 
-const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef, 'keywords' | 'needsDocument'>>): ToolDef =>
-  ({ keywords: [], needsDocument: true, ...d });
+// the name shows in the chosen language (read each time, so a change of language shows at once); the English name stays
+// a search word, so searching in English finds a tool in any language
+const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef, 'keywords' | 'needsDocument'>>): ToolDef => {
+  const english = d.label, def: ToolDef = { keywords: [], needsDocument: true, ...d };
+  def.keywords = [...def.keywords, english];
+  Object.defineProperty(def, 'label', { get: () => tr(english), enumerable: true });
+  return def;
+};
 
 export const TOOLS: ToolDef[] = [
   // Automate

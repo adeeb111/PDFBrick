@@ -27,9 +27,12 @@ if (cliJob) {
 ` });
   });
 }
-else startApp();
+else void startApp();
 
-function startApp() {
+async function startApp() {
+  // the language is loaded before anything is shown (English needs no file); the command line stays English
+  const L = await import('./i18n/i18n');
+  await L.setLang(L.pickLang(state.prefs.lang));
   // started with a file (double-click, Open with): show that it is opening instead of the start screen
   const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
   if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));
