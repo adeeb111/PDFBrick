@@ -216,3 +216,23 @@ describe('Word footnotes and endnotes (1.1 Part 3b)', () => {
     for (const r of doc.matchAll(/<w:footnoteReference\b[^>]*w:id="(-?\d+)"/g)) expect(ids.has(r[1])).toBe(true);
   });
 });
+
+describe('Word sections on other paper (1.1 Part 3c)', () => {
+  it('read as a mark, written back as a section, without adding a paragraph each time', () => {
+    const o = load('sections-landscape.docx'), d = docxToHtml(o);
+    expect(d.html).toMatch(/data-sect="(letter|a4)-land"/);
+    const once = htmlToDocx(d.html, d.page, 'x'), twice = htmlToDocx(docxToHtml(once).html, d.page, 'x');
+    const paras = (b: Uint8Array) => (part(b, 'word/document.xml').match(/<w:p>|<w:p /g) ?? []).length;
+    expect(paras(twice)).toBe(paras(once));
+    const sects = [...part(once, 'word/document.xml').matchAll(/<w:pgSz\b[^>]*\/>/g)].map(m => /orient="landscape"/.test(m[0]));
+    expect(sects).toEqual([false, true]);
+    wellFormed(saveWord(o));
+  });
+  it('headers go in the first section, so later ones carry them on', () => {
+    const html = '<p>a</p><p data-sect="a4-land">b</p>';
+    const b = htmlToDocx(html, { w: 595.28, h: 841.89, margin: 72, hf: { header: { html: '<p>H</p>' }, titlePg: true } }, 'x');
+    const doc = part(b, 'word/document.xml'), first = /<w:sectPr>[\s\S]*?<\/w:sectPr>/.exec(doc)![0], last = /<w:sectPr>(?:(?!<w:sectPr>)[\s\S])*?<\/w:sectPr><\/w:body>/.exec(doc)![0];
+    expect(first).toMatch(/headerReference[\s\S]*titlePg/);
+    expect(last).not.toMatch(/headerReference|titlePg/);
+  });
+});

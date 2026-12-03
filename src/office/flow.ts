@@ -72,17 +72,47 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
 }
 
 /** The operation that writes a flowing document into the PDF: as many pages as it needs. */
+/** A section mark's paper (data-sect="letter-land"): its page size in points. */
+const sectSize = (v: string | undefined, fallback: [number, number]): [number, number] => {
+  const m = /^(a4|letter)(-land)?$/.exec(v ?? ''); return m ? flowSize({ paper: m[1] as keyof typeof PAPER, landscape: !!m[2] }) : fallback;
+};
+/** The text cut into sections where a paragraph starts another paper or the other way up (data-sect, from a Word
+ *  file's section breaks): each section's text and page size. One section when there is no mark. */
+export function sections(html: string, first: [number, number]): { html: string; size: [number, number] }[] {
+  if (!/data-sect=/.test(html)) return [{ html, size: first }];
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html'), out: { html: string; size: [number, number] }[] = [{ html: '', size: first }];
+  for (const el of [...d.body.childNodes]) {
+    const mark = el.nodeType === 1 ? (el as HTMLElement).dataset.sect : undefined;
+    if (mark && out[out.length - 1].html) out.push({ html: '', size: sectSize(mark, first) });
+    else if (mark) out[out.length - 1].size = sectSize(mark, first);
+    out[out.length - 1].html += el.nodeType === 1 ? (el as HTMLElement).outerHTML : el.nodeType === 3 ? (el.textContent ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)) : '';
+  }
+  return out;
+}
+
+/** The operation that writes a flowing document into the PDF: as many pages as it needs, each section on its own
+ *  paper. */
 export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }): Promise<Operation> {
   const p0 = pages.get(0)!, f = flowFrame(p0)!, m = f.flow!.margin;
   // the text as it is laid out: note marks numbered in order, endnotes after the text
   const notes = withNotes(f.html, f.flow!.notes ?? []);
-  const shown = notes.html === f.html ? pages : new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: p.frames.map(x => (x.id === f.id ? { ...x, html: notes.html } : x)) }]));
+  const secs = sections(notes.html, [paper.w, paper.h]);
+  // each section laid out across its own width (the first in the document's own text box)
+  const ids = secs.map((_, k) => (k ? `SECT:${k}` : f.id));
+  const extra: DFrame[] = secs.slice(1).map((sc, k) => ({ id: ids[k + 1], x: m, y: f.y, w: sc.size[0] - 2 * m, h: 20, html: sc.html }));
+  const shown = notes.html === f.html && !extra.length ? pages : new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: [...p.frames.map(x => (x.id === f.id ? { ...x, html: secs[0].html, w: secs[0].size[0] - 2 * m } : x)), ...extra] }]));
   const layout: TextLayout = await layoutPages(shown);
-  const cut = await footnotes(layout.frames.get(f.id) ?? [], notes.foot, f.y, paper, m, f.id);
+  const cut: Prim[][] = [], sizes: { w: number; h: number }[] = [];
+  for (let k = 0; k < secs.length; k++) {
+    const size = { w: secs[k].size[0], h: secs[k].size[1] };
+    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k ? { ...p, id: f.id } as Prim : p)), notes.foot, f.y, size, m, f.id);
+    for (const pr of part) { cut.push(pr); sizes.push(size); }
+    layout.frames.delete(ids[k]);
+  }
   // headers and footers, then page numbers: part of the art, so a later save replaces them instead of adding more
   const hf = f.flow!.hf;
-  if (hf) await headersAndFooters(cut, hf, paper, m, f.id);
-  if (f.flow!.numbers && !filled(hf?.footer?.html)) cut.forEach((pr, i) => pr.push({ t: 'text', id: f.id, x: paper.w / 2, y: paper.h - m / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
+  if (hf) await headersAndFooters(cut, hf, sizes, m, f.id);
+  if (f.flow!.numbers && !filled(hf?.footer?.html)) cut.forEach((pr, i) => pr.push({ t: 'text', id: f.id, x: sizes[i].w / 2, y: sizes[i].h - m / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
   layout.frames.set(f.id, cut[0]);
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
   return {
@@ -91,10 +121,12 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       while (doc.getPageCount() > cut.length) doc.removePage(doc.getPageCount() - 1);
       while (doc.getPageCount() < cut.length) doc.addPage([paper.w, paper.h]);
+      // each page the size of its section's paper
+      doc.getPages().forEach((pg, i) => { const z = sizes[i]; if (z && (Math.abs(pg.getWidth() - z.w) > 0.5 || Math.abs(pg.getHeight() - z.h) > 0.5)) pg.setSize(z.w, z.h); });
       // the page colour goes on every page, new ones included (white takes it off)
       (await import('../core/page-color')).setPageColor(doc, f.flow!.bg ?? null);
       const saved = await saveDrawingsOp(pages, mode, layout).run(await doc.save());
-      return linksAndBookmarks(saved, cut, paper.h, f.html);
+      return linksAndBookmarks(saved, cut, sizes.map(z => z.h), f.html);
     },
   };
 }
@@ -174,7 +206,7 @@ export function hfFor(hf: HFSet, i: number) {
 }
 
 /** Draws each page's header in its top margin and its footer in its bottom margin, laid out across the text width. */
-async function headersAndFooters(cut: Prim[][], hf: HFSet, paper: { w: number; h: number }, m: number, id: string) {
+async function headersAndFooters(cut: Prim[][], hf: HFSet, sizes: { w: number; h: number }[], m: number, id: string) {
   const page = emptyPage(), at: { i: number; foot: boolean; fid: string }[] = [], n = cut.length;
   cut.forEach((_, i) => {
     const v = hfFor(hf, i);
@@ -182,7 +214,7 @@ async function headersAndFooters(cut: Prim[][], hf: HFSet, paper: { w: number; h
       if (!filled(part?.html)) continue;
       const fid = `HF:${i}:${foot ? 'f' : 'h'}`;
       at.push({ i, foot, fid });
-      page.frames.push({ id: fid, x: m, y: foot ? 0 : hf.top ?? m / 2, w: paper.w - 2 * m, h: 20, html: fillFields(part!.html, i + 1, n) });
+      page.frames.push({ id: fid, x: m, y: foot ? 0 : hf.top ?? m / 2, w: sizes[i].w - 2 * m, h: 20, html: fillFields(part!.html, i + 1, n) });
     }
   });
   if (!at.length) return;
@@ -190,19 +222,21 @@ async function headersAndFooters(cut: Prim[][], hf: HFSet, paper: { w: number; h
   for (const a of at) {
     let prims = laid.frames.get(a.fid) ?? [];
     // a footer sits with its last line its distance above the page's bottom edge
-    if (a.foot && prims.length) { const dy = paper.h - (hf.bottom ?? m / 2) - Math.max(...prims.map(bottom)); prims = prims.map(p => ({ ...p, y: (p as { y: number }).y + dy } as Prim)); }
+    if (a.foot && prims.length) { const dy = sizes[a.i].h - (hf.bottom ?? m / 2) - Math.max(...prims.map(bottom)); prims = prims.map(p => ({ ...p, y: (p as { y: number }).y + dy } as Prim)); }
     cut[a.i].push(...prims.map(p => ({ ...p, id } as Prim)));
   }
 }
 
 /** The document's links (each <a href> a link over its words), its bookmarks (from the h1 to h3 headings) and its
  *  title (the first heading, when the file was given none of its own). Earlier ones PDFBrick made are replaced. */
-export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], H: number, html: string): Promise<Uint8Array> {
+export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: number | number[], html: string): Promise<Uint8Array> {
+  const Hof = (i: number) => (typeof Hs === 'number' ? Hs : Hs[i] ?? Hs[0]);
   const { PDFName, PDFArray, PDFDict, PDFHexString, PDFString } = await import('pdf-lib');
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), all = doc.getPages(), ctx = doc.context;
   const heads: { page: number; y: number; level: number; title: string }[] = [];
   cut.forEach((prims, i) => {
     const page = all[i]; if (!page) return;
+    const H = Hof(i);
     const links: { href: string; x1: number; x2: number; y1: number; y2: number }[] = [];
     for (const p of prims) {
       if (p.t !== 'run') continue;
@@ -231,7 +265,7 @@ export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], H: num
       for (const h of heads) {
         while (stack.length > 1 && stack[stack.length - 1].level >= h.level) stack.pop();
         const parent = stack[stack.length - 1];
-        const dict = ctx.obj({ Title: PDFHexString.fromText(h.title), Parent: parent.ref, Dest: [all[h.page].ref, PDFName.of('XYZ'), 0, Math.round(H - h.y), null] }) as PDFDictT;
+        const dict = ctx.obj({ Title: PDFHexString.fromText(h.title), Parent: parent.ref, Dest: [all[h.page].ref, PDFName.of('XYZ'), 0, Math.round(Hof(h.page) - h.y), null] }) as PDFDictT;
         const node: Node = { ref: ctx.register(dict), dict, level: h.level, kids: [] };
         parent.kids.push(node); stack.push(node);
       }

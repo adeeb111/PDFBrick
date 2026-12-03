@@ -36,9 +36,6 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push(t('text boxes'));
     // hidden text is not shown (as in Word), so a copy saved here does not have it
     if (inside(/^word\/document\.xml$/, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
-    // sections of another paper size or orientation: the document opens at the first section's size
-    const doc = files['word/document.xml'] ? strFromU8(files['word/document.xml']) : '';
-    if (new Set([...doc.matchAll(/<w:pgSz\b[^>]*?\bw:w="(\d+)"[^>]*?\bw:h="(\d+)"/g)].map(m => `${m[1]}x${m[2]}`)).size > 1) out.push(t('sections with another page size or orientation'));
   }
   if (/\.pptx$/i.test(name)) {
     if (inside(/^ppt\/slides\//, /<p:timing\b/)) out.push(t('animations'));
