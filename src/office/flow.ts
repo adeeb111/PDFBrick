@@ -74,6 +74,20 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
 }
 
 /** The operation that writes a flowing document into the PDF: as many pages as it needs. */
+/** The page map with the document's text box given other text (its contents made again, which is also what is
+ *  stored, so the document keeps its up-to-date contents). */
+const withFrameHtml = (pages: Map<number, DPage>, id: string, html: string) => new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: p.frames.map(x => (x.id === id ? { ...x, html } : x)) }]));
+/** The text with each contents block made from its headings (h1 to h3 outside the block): a line per heading, set in
+ *  by its level, with its page number on the right (`pages`: each heading's, in order; none yet: blank). */
+export function contents(html: string, pages: number[] = []): string {
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const heads = [...d.body.querySelectorAll('h1,h2,h3')].filter(h => !h.closest('[data-toc]') && (h.textContent ?? '').trim());
+  const esc2 = (x: string) => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
+  const rows = heads.map((h, i) => `<tr><td style="padding:1px 0 1px ${(Number(h.tagName[1]) - 1) * 16}px">${esc2((h.textContent ?? '').replace(/\s+/g, ' ').trim())}</td><td style="text-align:right;width:40px;padding:1px 0">${pages[i] ?? ''}</td></tr>`).join('');
+  for (const box of d.body.querySelectorAll<HTMLElement>('div[data-toc]')) box.innerHTML = rows ? `<table style="width:100%;border-collapse:collapse"><tbody>${rows}</tbody></table>` : '<p><br></p>';
+  return d.body.innerHTML;
+}
+
 /** A section mark's paper (data-sect="letter-land"): its page size in points. */
 const sectSize = (v: string | undefined, fallback: [number, number]): [number, number] => {
   const m = /^(a4|letter)(-land)?$/.exec(v ?? ''); return m ? flowSize({ paper: m[1] as keyof typeof PAPER, landscape: !!m[2] }) : fallback;
@@ -94,8 +108,14 @@ export function sections(html: string, first: [number, number]): { html: string;
 
 /** The operation that writes a flowing document into the PDF: as many pages as it needs, each section on its own
  *  paper. */
-export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }): Promise<Operation> {
+export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false): Promise<Operation & { headingPages?: number[] }> {
   const p0 = pages.get(0)!, f = flowFrame(p0)!, m = f.flow!.margin;
+  // a table of contents is made from the headings; their page numbers are known once the text is laid out, so the
+  // document is laid out twice when it has one (the numbers do not change the contents' height)
+  if (!tocMade && /data-toc=/.test(f.html)) {
+    const first = await documentOp(withFrameHtml(pages, f.id, contents(f.html)), mode, paper, true);
+    return documentOp(withFrameHtml(pages, f.id, contents(f.html, first.headingPages ?? [])), mode, paper, true);
+  }
   // the text as it is laid out: note marks numbered in order, endnotes after the text
   const notes = withNotes(f.html, f.flow!.notes ?? []);
   const secs = sections(notes.html, [paper.w, paper.h]);
@@ -120,7 +140,11 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   if (f.flow!.numbers) cut.forEach((pr, i) => !filled((hf ? hfFor(hf, i).footer : undefined)?.html) && pr.push({ t: 'text', id: f.id, x: sizes[i].w / 2, y: sizes[i].h - m / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
   layout.frames.set(f.id, cut[0]);
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
+  // the page each heading is on (for a table of contents)
+  const headingPages: number[] = [];
+  cut.forEach((pr, i) => { for (const p of pr) if (p.t === 'run' && p.outline) headingPages.push(i + 1); });
   return {
+    headingPages,
     kind: 'document-save', label: t('Laid out the document'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });

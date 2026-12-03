@@ -330,3 +330,30 @@ describe('Word comments (1.1 Part 3e)', () => {
     for (const r of part(m, 'word/document.xml').matchAll(/<w:commentReference w:id="(\d+)"/g)) expect(ids.has(r[1])).toBe(true);
   });
 });
+
+describe('Word text boxes (1.1 Part 3f)', () => {
+  it('a text box is read once, as a bordered block after its paragraph, and written back as a Word text box', () => {
+    const o = load('text-box.docx'), d = docxToHtml(o);
+    expect((d.html.match(/Inside the box/g) ?? []).length).toBe(1);
+    expect(d.html).toMatch(/Anchor para\.<\/p><div data-txbx="1"[^>]*>[\s\S]*Inside the box/);
+    const b = htmlToDocx(d.html, d.page, 'x'); wellFormed(b);
+    expect(part(b, 'word/document.xml')).toMatch(/<wps:txbx><w:txbxContent>[\s\S]*Inside the box[\s\S]*<\/w:txbxContent>/);
+    expect((docxToHtml(b).html.match(/Inside the box/g) ?? []).length).toBe(1);
+    wellFormed(saveWord(o));
+  });
+});
+
+describe('Word table of contents (1.1 Part 3g)', () => {
+  it('written as Word\'s TOC field with its entries, and read back as a contents block', async () => {
+    const { contents } = await import('../src/office/flow');
+    const html = contents('<h1>A</h1><div data-toc="1"></div><h1>B</h1><h2>B.1</h2>', [1, 2, 3]);
+    expect(html).toMatch(/<td[^>]*>B\.1<\/td><td[^>]*>3<\/td>/);
+    const b = htmlToDocx(html, { w: 612, h: 792, margin: 72 }, 'x'); wellFormed(b);
+    const x = part(b, 'word/document.xml');
+    expect(x).toMatch(/<w:instrText xml:space="preserve"> TOC [^<]*<\/w:instrText>/);
+    expect(x).toMatch(/<w:pStyle w:val="TOC2"\/>[\s\S]*?B\.1[\s\S]*?<w:t>3<\/w:t>/);
+    expect(part(b, 'word/styles.xml')).toContain('w:styleId="TOC1"');
+    const back = docxToHtml(b).html;
+    expect((back.match(/data-toc="1"/g) ?? []).length).toBe(1);
+  });
+});

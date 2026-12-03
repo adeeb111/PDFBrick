@@ -4414,7 +4414,6 @@
   "switch to it": "y passer",
   "tables": "tableaux",
   "text": "texte",
-  "text boxes": "zones de texte",
   "text page": "page de texte",
   "the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio": "l'étape Ajouter un mot de passe ne peut pas s'exécuter depuis un fichier de flux de travail : son mot de passe n'est jamais enregistré. Exécutez ce flux de travail dans Studio Flux de travail",
   "the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it": "l'étape Ajouter un mot de passe a besoin de son mot de passe : exécutez ce flux de travail à la main une fois depuis le démarrage de PDFBrick et tapez-le",
@@ -6146,5 +6145,8 @@
     "other": "{n} commentaires : répondez, résolvez ou supprimez ; sélectionnez des mots pour en ajouter un"
   },
   "Review: comments, notes and tracked changes": "Révision : commentaires, notes et suivi des modifications",
-  "Add one where the cursor is, or change the ones there are": "En ajouter une à l'emplacement du curseur, ou modifier celles qui existent"
+  "Add one where the cursor is, or change the ones there are": "En ajouter une à l'emplacement du curseur, ou modifier celles qui existent",
+  "From the headings, with their page numbers; made again each time the document is saved": "À partir des titres, avec leurs numéros de page ; refaite à chaque enregistrement du document",
+  "Click in the text where the contents go.": "Cliquez dans le texte, à l'endroit où va la table des matières.",
+  "The table of contents is made when the document is saved.": "La table des matières est créée à l'enregistrement du document."
 }

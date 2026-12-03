@@ -212,7 +212,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         const sp = sectionEnd(el.dataset.sect), empty = /<w:p>(?:<w:pPr>((?:(?!<\/w:pPr>)[\s\S])*)<\/w:pPr>)?<\/w:p>$/.exec(out);
         out = empty ? `${out.slice(0, empty.index)}<w:p><w:pPr>${empty[1] ?? ''}${sp}</w:pPr></w:p>` : `${out}<w:p><w:pPr>${sp}</w:pPr></w:p>`;
       }
-      if (t === 'UL' || t === 'OL') out += listOf(el, level, list);
+      if (t === 'DIV' && el.dataset.toc) out += toc(el);
+      else if (t === 'DIV' && el.dataset.txbx) out += textBox(el);
+      else if (t === 'UL' || t === 'OL') out += listOf(el, level, list);
       else if (t === 'LI') out += item(el, level, list ?? { num: 1 });
       else if (t === 'TABLE') out += table(el as HTMLTableElement) + '<w:p/>';
       else if (hasBlock(el)) out += blocks(el, level, list, t === 'BLOCKQUOTE' ? 'Quote' : dflt);
@@ -220,6 +222,27 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     }
     flush();
     return out;
+  };
+  // a table of contents: Word's TOC field over the headings (levels 1 to 3, as links), its entries as laid out last
+  // (Word brings them up to date when asked: Update field)
+  const toc = (el: HTMLElement): string => {
+    // its entries: rows (words, page) as laid out, or lines read from a Word file
+    const rows = [...el.querySelectorAll<HTMLTableRowElement>('tr')];
+    const lines: HTMLElement[] = rows.length ? rows : [...el.querySelectorAll<HTMLElement>('p')];
+    const entry = (p: HTMLElement) => { const c0 = (p as HTMLTableRowElement).cells?.[0], lvl = Math.min(3, Math.round((parseFloat(c0 ? c0.style.paddingLeft : p.style.marginLeft) || 0) / 16) + 1), [words, num] = c0 ? [c0.textContent ?? '', (p as HTMLTableRowElement).cells[1]?.textContent ?? ''] : (p.textContent ?? '').split('\t'); return `<w:p><w:pPr><w:pStyle w:val="TOC${lvl}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TW(page.w - 2 * page.margin)}"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${x(words ?? '')}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${x(num ?? '')}</w:t></w:r></w:p>`; };
+    const begin = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    if (!lines.length) return `<w:p>${begin}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+    const body = lines.map(entry);
+    body[0] = body[0].replace(/(<\/w:pPr>)/, `$1${begin}`);
+    body[body.length - 1] = body[body.length - 1].replace(/<\/w:p>$/, '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>');
+    return body.join('');
+  };
+  // a text box (read from Word, or kept from one): Word's own text box, in line with the text, growing to fit its words
+  const textBox = (el: HTMLElement): string => {
+    const inner = blocks(el) || '<w:p/>', textW = page.w - 2 * page.margin, sw = parseFloat(el.style.width);
+    const w = Math.min(textW, Number.isFinite(sw) && sw > 20 ? sw : textW), h = Math.max(24, (inner.match(/<w:p[ >]/g) ?? []).length * 16 + 10), id = pid++;
+    const ln = '<a:ln w="9525"><a:solidFill><a:srgbClr val="8E95A1"/></a:solidFill></a:ln>';
+    return `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/><wp:docPr id="${id}" name="Text Box ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>${ln}</wps:spPr><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="horz" wrap="square" lIns="76200" tIns="50800" rIns="76200" bIns="50800" anchor="t"><a:spAutoFit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
   };
   const table = (t: HTMLTableElement) => {
     const cols = Math.max(...[...t.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0)), 1);
@@ -316,7 +339,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const titlePg = hf.titlePg ? '<w:titlePg/>' : '';
   const body = body0.split('\u0000REFS\u0000').join(refs).split('\u0000MAR\u0000').join(mar).split('\u0000TITLE\u0000').join(titlePg);
   const sect = `<w:sectPr>${sectCount ? '' : refs}${pgXml(sectSize)}${mar}${sectCount ? '' : titlePg}</w:sectPr>`;
-  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
   const sty = (id: string, name: string, css: string, extra = '') => {
     const d = document.createElement('p'); d.setAttribute('style', css);
     const r = styleOf(d, {}); const s = d.style;
@@ -324,7 +347,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const keep = /<w:keepNext\/>/.test(extra) ? '<w:keepNext/>' : '', outline = /<w:outlineLvl\b[^>]*\/>/.exec(extra)?.[0] ?? '';
     return `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>${keep}<w:spacing w:before="${TW(px(s.marginTop) || 0)}" w:after="${TW(px(s.marginBottom) || 0)}"/>${s.textAlign === 'center' ? '<w:jc w:val="center"/>' : ''}${outline}</w:pPr>${rpr(r)}</w:style>`;
   };
-  const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${STYLES.filter(s => HEAD[s.id]).map(s => sty(HEAD[s.id], s.label.replace(/^Heading (\d)$/, 'heading $1'), s.css, /^h\d$/.test(s.id) ? `<w:keepNext/><w:outlineLvl w:val="${Number(s.id[1]) - 1}"/>` : '')).join('')}<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/><w:contextualSpacing/></w:pPr></w:style></w:styles>`;
+  const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${STYLES.filter(s => HEAD[s.id]).map(s => sty(HEAD[s.id], s.label.replace(/^Heading (\d)$/, 'heading $1'), s.css, /^h\d$/.test(s.id) ? `<w:keepNext/><w:outlineLvl w:val="${Number(s.id[1]) - 1}"/>` : '')).join('')}${[1, 2, 3].map(i => `<w:style w:type="paragraph" w:styleId="TOC${i}"><w:name w:val="toc ${i}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:spacing w:after="100"/><w:ind w:left="${(i - 1) * 220}"/></w:pPr></w:style>`).join('')}<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/><w:contextualSpacing/></w:pPr></w:style></w:styles>`;
   const lvl = (i: number, fmt: string, text: string) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${360 + i * 360}" w:hanging="360"/></w:pPr>${fmt === 'bullet' ? '<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr>' : ''}</w:lvl>`;
   // flat: the same kind of number at every level (for a numbered list inside another list)
   const abs = (id: number, fmt: string, flat = false) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => fmt === 'bullet' ? lvl(i, 'bullet', ['•', '◦', '▪'][i % 3]) : lvl(i, i === 0 || flat ? fmt : ['lowerLetter', 'lowerRoman'][i % 2], `%${i + 1}.`)).join('')}</w:abstractNum>`;
@@ -444,6 +467,15 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     // hidden text (Word's "hidden" font setting) stays hidden; the opening note says the file has it
     if (on('vanish')) return '';
     let s = '';
+    // a text box in the run (Word's own, or an older VML one; Word writes both, the newer first): its text is read as
+    // a bordered block after the paragraph it is anchored in, where it can be read and edited
+    const box = byLocal(r, 'txbxContent')[0];
+    if (box && !boxDepth) {
+      const ext = byLocal(r, 'extent')[0], w = ext ? Number(ext.getAttribute('cx')) / 12700 : 0;
+      boxDepth++;
+      try { pendingBoxes.push(`<div data-txbx="1" style="border:0.75px solid #8E95A1;padding:4px 6px;margin:6px 0${w > 20 ? `;width:${Math.round(w)}px` : ''}">${bodyHtml(box)}</div>`); } finally { boxDepth--; }
+      return '';
+    }
     for (const c of r.children) {
       if (c.localName === 't' || c.localName === 'delText') s += esc(c.textContent ?? '');
       // a tab stays a tab (kept as written, four spaces wide), not a fixed space
@@ -494,6 +526,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const takeBreak = () => { const b = breakNext; breakNext = false; return b; };
   // a paragraph's text: its runs, and the runs inside links, content controls, fields, right-to-left groups and
   // tracked insertions or moves (deleted and moved-away text is left out)
+  /* a contents block being read, and one entry of it as a line (its words, then its page number) */
+  let tocOpen = false;
+  const tocLine = (p: Element) => { const lvl = Number(/(\d)$/.exec(styleName.get(attr(kid(kid(p, 'pPr'), 'pStyle'), 'val') ?? '') ?? '')?.[1] ?? 1); return `<p data-style="normal" style="${css('normal')};margin:0 0 2px ${(lvl - 1) * 16}px">${esc(byLocal(p, 't').map(x => x.textContent ?? '').join('').replace(/\s+\d+\s*$/, ''))}</p>`; };
+  /* text boxes met in the paragraph being read, put after it; a box inside a box is read with its outer one */
+  let pendingBoxes: string[] = [], boxDepth = 0;
   /* comments open where the text is being read, and those found anywhere */
   let openComments: string[] = [];
   const commented = new Set<string>();
@@ -627,6 +664,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const close = (to: number) => { while (open.length > to) out += `</li></${open.pop()!.tag}>`; };
     const pageBreak = () => { if (brk || pendingSect) { out += `<p data-style="normal" data-break="1"${pendingSect ? ` data-sect="${pendingSect}"` : ''} style="${css('normal')}"><br></p>`; brk = false; pendingSect = ''; } };
     for (const c of parent.children) {
+      // a table of contents (paragraphs in Word's "toc 1" to "toc 9" styles): one contents block, made again from the
+      // headings with their page numbers when the document is laid out
+      const tocStyle = c.localName === 'p' ? /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? '') : false;
+      if (tocStyle) { close(0); if (!/<div data-toc="1">[^]*<\/div>$/.test(out) || !tocOpen) { out += `<div data-toc="1">${tocLine(c)}</div>`; tocOpen = true; } else out = out.replace(/<\/div>$/, `${tocLine(c)}</div>`); continue; }
+      tocOpen = false;
       if (c.localName === 'p') {
         const r = paraHtml(c, brk && !open.length);
         if (r.list) {
@@ -644,6 +686,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}>`; if (!first) out += '<li>'; }
           out += `<li>${r.html}`;
         } else { close(0); brk = false; out += r.html; }
+        if (pendingBoxes.length) { close(0); out += pendingBoxes.join(''); pendingBoxes = []; }
         if (breaksAfter.has(c)) brk = true;
         if (sectAfter.has(c)) pendingSect = sectAfter.get(c)!;
       } else if (c.localName === 'tbl') { close(0); pageBreak(); out += tableHtml(c); }
