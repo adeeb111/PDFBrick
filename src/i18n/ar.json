@@ -2312,7 +2312,6 @@
   },
   "Numbering": "الترقيم",
   "Numbering format": "تنسيق الترقيم",
-  "Numbers": "الأرقام",
   "Numbers run across the ticked files, in tab order.": "تتسلسل الأرقام عبر الملفات المحددة، بترتيب علامات التبويب.",
   "Numbers run through this file.": "تتسلسل الأرقام داخل هذا الملف.",
   "Numbers that follow a sheet": "أرقام تتبع ورقة",
@@ -7258,12 +7257,10 @@
   "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "تعديلاتك تُتتبَّع الآن: تظهر الكتابة كإدراج والحذف كحذف.",
   "The other way round": "بالعكس",
   "Reject all": "رفض الكل",
-  "Changes": "التغييرات",
   "Accept all": "قبول الكل",
   "There is no change at the cursor.": "لا يوجد تغيير عند المؤشر.",
   "Keeps what was put in, drops what was taken out": "يبقي ما أُضيف ويزيل ما حُذف",
   "Track my edits": "تتبع تعديلاتي",
-  "Tracked changes: record your edits, accept or reject them": "تتبع التغييرات: سجّل تعديلاتك واقبلها أو ارفضها",
   "Tracked changes belong to documents: start one with New, Document.": "تتبع التغييرات خاص بالمستندات: أنشئ مستندًا من جديد، مستند.",
   "Typing shows as an insertion, deleting as a deletion": "تظهر الكتابة كإدراج والحذف كحذف",
   "Edits go in as they are": "تُطبَّق التعديلات كما هي",
@@ -7277,5 +7274,23 @@
     "other": "حُسم {n} تغيير."
   },
   "Click in the text where the note goes.": "انقر في النص حيث توضع الحاشية.",
-  "headers that differ between sections": "رؤوس تختلف بين الأقسام"
+  "headers that differ between sections": "رؤوس تختلف بين الأقسام",
+  "New comment on “{words}”": "تعليق جديد على «{words}»",
+  "Select words in the text, then press Comments to comment on them.": "حدّد كلمات في النص ثم اضغط تعليق للتعليق عليها.",
+  "Resolved": "محسوم",
+  "Comments belong to documents: start one with New, Document.": "التعليقات خاصة بالمستندات: أنشئ مستندًا من جديد، مستند.",
+  "Delete this comment": "احذف هذا التعليق",
+  "Reply": "ردّ",
+  "Select words in the text first, then add a comment on them": "حدّد كلمات في النص أولًا ثم علّق عليها",
+  "Header, footer and page numbers": "الرأس والتذييل وأرقام الصفحات",
+  "{n} comment: reply, resolve or delete; select words to add one|{n} comments: reply, resolve or delete; select words to add one": {
+    "zero": "لا تعليقات: حدّد كلمات لإضافة تعليق",
+    "one": "تعليق واحد: ردّ أو احسم أو احذف؛ حدّد كلمات لإضافة تعليق",
+    "two": "تعليقان: ردّ أو احسم أو احذف؛ حدّد كلمات لإضافة تعليق",
+    "few": "{n} تعليقات: ردّ أو احسم أو احذف؛ حدّد كلمات لإضافة تعليق",
+    "many": "{n} تعليقًا: ردّ أو احسم أو احذف؛ حدّد كلمات لإضافة تعليق",
+    "other": "{n} تعليق: ردّ أو احسم أو احذف؛ حدّد كلمات لإضافة تعليق"
+  },
+  "Review: comments, notes and tracked changes": "مراجعة: التعليقات والحواشي وتتبع التغييرات",
+  "Add one where the cursor is, or change the ones there are": "أضف واحدة عند المؤشر أو غيّر الموجودة"
 }

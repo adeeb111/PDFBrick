@@ -306,3 +306,27 @@ describe('Part 3 review (tester E)', () => {
     expect(hfText('<p>FOOT A<br>FOOT B</p>')).toBe('FOOT A\nFOOT B');
   });
 });
+
+describe('Word comments (1.1 Part 3e)', () => {
+  it('read on their words, written back with their range, mark, reply and resolved flag', () => {
+    const o = load('comments.docx'), d = docxToHtml(o);
+    expect(d.html).toMatch(/<span data-c="c0"[^>]*>The budget needs a second look before Friday\.<\/span>/);
+    expect(d.page.comments?.[0]).toMatchObject({ id: 'c0' });
+    const comments = [...d.page.comments!, { id: 'r1', author: 'Me', html: '<p>Agreed</p>', parent: 'c0', done: true }];
+    const b = htmlToDocx(d.html, { ...d.page, comments }, 'x');
+    wellFormed(b);
+    const x = part(b, 'word/document.xml');
+    expect(x).toMatch(/<w:commentRangeStart w:id="0"\/><w:commentRangeStart w:id="1"\/>[\s\S]*<w:commentRangeEnd w:id="0"\/>[\s\S]*<w:commentReference w:id="1"\/>/);
+    expect(x).not.toMatch(/FFF3C4/i);
+    expect(part(b, 'word/comments.xml')).toMatch(/<w:annotationRef\/>[\s\S]*Agreed/);
+    expect(part(b, 'word/commentsExtended.xml')).toMatch(/w15:paraIdParent="[0-9A-F]{8}" w15:done="1"/);
+    const back = docxToHtml(b).page.comments!;
+    expect(back.find(c => /Agreed/.test(c.html))).toMatchObject({ parent: back[0].id, done: true });
+    // saved back into the original: one comments part, and every mark in the text has its comment
+    const m = saveWord(o, h => h, p => { p.comments = comments; });
+    wellFormed(m);
+    expect((part(m, 'word/_rels/document.xml.rels').match(/\/comments"/g) ?? []).length).toBe(1);
+    const ids = new Set([...part(m, 'word/comments.xml').matchAll(/<w:comment\b[^>]*w:id="(\d+)"/g)].map(y => y[1]));
+    for (const r of part(m, 'word/document.xml').matchAll(/<w:commentReference w:id="(\d+)"/g)) expect(ids.has(r[1])).toBe(true);
+  });
+});

@@ -2156,7 +2156,6 @@
   },
   "Numbering": "Numérotation",
   "Numbering format": "Format de numérotation",
-  "Numbers": "Nombres",
   "Numbers run across the ticked files, in tab order.": "Les numéros se suivent dans les fichiers cochés, dans l'ordre des onglets.",
   "Numbers run through this file.": "Les numéros se suivent dans ce fichier.",
   "Numbers that follow a sheet": "Des nombres qui suivent une feuille",
@@ -6118,12 +6117,10 @@
   "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "Vos modifications sont maintenant suivies : la saisie apparaît comme une insertion, la suppression comme une suppression.",
   "The other way round": "Dans l'autre sens",
   "Reject all": "Tout refuser",
-  "Changes": "Modifications",
   "Accept all": "Tout accepter",
   "There is no change at the cursor.": "Il n'y a aucune modification au curseur.",
   "Keeps what was put in, drops what was taken out": "Garde ce qui a été ajouté, retire ce qui a été supprimé",
   "Track my edits": "Suivre mes modifications",
-  "Tracked changes: record your edits, accept or reject them": "Suivi des modifications : enregistrez vos modifications, acceptez-les ou refusez-les",
   "Tracked changes belong to documents: start one with New, Document.": "Le suivi des modifications est propre aux documents : créez-en un avec Nouveau, Document.",
   "Typing shows as an insertion, deleting as a deletion": "La saisie apparaît comme une insertion, la suppression comme une suppression",
   "Edits go in as they are": "Les modifications s'appliquent telles quelles",
@@ -6134,5 +6131,20 @@
     "other": "{n} modifications traitées."
   },
   "Click in the text where the note goes.": "Cliquez dans le texte, à l'endroit où va la note.",
-  "headers that differ between sections": "des en-têtes différents selon les sections"
+  "headers that differ between sections": "des en-têtes différents selon les sections",
+  "New comment on “{words}”": "Nouveau commentaire sur « {words} »",
+  "Select words in the text, then press Comments to comment on them.": "Sélectionnez des mots dans le texte, puis appuyez sur Commentaire pour les commenter.",
+  "Resolved": "Résolu",
+  "Comments belong to documents: start one with New, Document.": "Les commentaires sont propres aux documents : créez-en un avec Nouveau, Document.",
+  "Delete this comment": "Supprimer ce commentaire",
+  "Reply": "Répondre",
+  "Select words in the text first, then add a comment on them": "Sélectionnez d'abord des mots dans le texte, puis commentez-les",
+  "Header, footer and page numbers": "En-tête, pied de page et numéros de page",
+  "{n} comment: reply, resolve or delete; select words to add one|{n} comments: reply, resolve or delete; select words to add one": {
+    "one": "{n} commentaire : répondez, résolvez ou supprimez ; sélectionnez des mots pour en ajouter un",
+    "many": "{n} commentaires : répondez, résolvez ou supprimez ; sélectionnez des mots pour en ajouter un",
+    "other": "{n} commentaires : répondez, résolvez ou supprimez ; sélectionnez des mots pour en ajouter un"
+  },
+  "Review: comments, notes and tracked changes": "Révision : commentaires, notes et suivi des modifications",
+  "Add one where the cursor is, or change the ones there are": "En ajouter une à l'emplacement du curseur, ou modifier celles qui existent"
 }

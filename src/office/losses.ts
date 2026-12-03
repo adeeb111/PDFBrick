@@ -29,7 +29,8 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (has(/vbaProject\.bin$/)) out.push(t('macros'));
   if (has(/\/charts\//)) out.push(t('charts'));
   if (has(/\/diagrams\//)) out.push('SmartArt');
-  if (has(/comments\d*\.xml$|\/comments\//)) out.push(t('comments'));
+  // Word's comments are read and written back (1.1); PowerPoint's are not
+  if (!/\.docx$/i.test(name) && has(/comments\d*\.xml$|\/comments\//)) out.push(t('comments'));
   if (has(/\/embeddings\//)) out.push(t('embedded files'));
   if (/\.docx$/i.test(name)) {
     if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push(t('text boxes'));
