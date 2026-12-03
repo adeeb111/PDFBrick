@@ -17,7 +17,7 @@ const at = new Map<string, Origin>();
 export const kindOf = (name: string): OfficeKind | null => (/\.docx$/i.test(name) ? 'docx' : /\.pptx$/i.test(name) ? 'pptx' : /\.xlsx$/i.test(name) ? 'xlsx' : null);
 export function rememberOrigin(key: string, o: Origin) { at.set(key, o); }
 export const originOf = (key: string) => at.get(key);
-export function forgetOrigin(key: string) { at.delete(key); packages.delete(key); }
+export function forgetOrigin(key: string) { at.delete(key); packages.delete(key); slideSigs.delete(key); }
 
 /* the Word file a document was opened from, as it was read: saving lays the edited body back into it, so the parts
    PDFBrick does not edit (headers, footers, settings, the theme…) come back as they were (office/package.ts).
@@ -25,6 +25,12 @@ export function forgetOrigin(key: string) { at.delete(key); packages.delete(key)
 const packages = new Map<string, Uint8Array>();
 export function rememberPackage(key: string, bytes: Uint8Array) { packages.set(key, bytes); }
 export const packageOf = (key: string) => packages.get(key);
+/* a PowerPoint file's slides as they were when it opened (each page's drawing, by the slide part it came from): a
+   slide whose page is the same when saved stays the original's own slide, exactly */
+const slideSigs = new Map<string, Map<string, string>>();
+export const slideSig = (page: { slide?: string }) => JSON.stringify({ ...page, slide: undefined });
+export function rememberSlides(key: string, pages: { slide?: string }[]) { slideSigs.set(key, new Map(pages.filter(p => p.slide).map(p => [p.slide!, slideSig(p)]))); }
+export const slidesOf = (key: string) => slideSigs.get(key);
 
 export const MIME: Record<OfficeKind, string> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

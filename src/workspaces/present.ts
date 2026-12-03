@@ -6,6 +6,7 @@ import { drawings } from '../draw/store';
 import { toPrims, toSvg } from '../draw/display';
 import { withoutArt } from '../draw/pdf';
 import { t } from '../i18n/i18n';
+import type { DPage } from '../draw/model';
 
 export function present(o: { docId: string; page: number; notes: boolean }) {
   let page = o.page, notes = o.notes, laser = true, token = 0;
@@ -14,13 +15,45 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', t('Presenting'));
   el.tabIndex = -1;
-  el.innerHTML = `<div class="stage"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div><div class="dot" hidden></div>
+  el.innerHTML = `<div class="stage"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg><svg class="build" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="dot" hidden></div>
     <div class="hud" role="status"></div>`;
   document.body.append(el);
-  const img = el.querySelector('img')!, svg = el.querySelector('svg')!, stage = el.querySelector<HTMLElement>('.stage')!;
+  const img = el.querySelector('img')!, svg = el.querySelector('svg')!, over = el.querySelector<SVGSVGElement>('svg.build')!, stage = el.querySelector<HTMLElement>('.stage')!;
   const dot = el.querySelector<HTMLElement>('.dot')!, hud = el.querySelector<HTMLElement>('.hud')!;
   let hudTimer = 0;
   const say = (s: string) => { hud.textContent = s; hud.classList.add('on'); clearTimeout(hudTimer); hudTimer = window.setTimeout(() => hud.classList.remove('on'), 1600); };
+
+  // what the page shows at this click: the items of its builds not reached yet are left out
+  let step = 0;
+  const builds = () => drawings.page(o.docId, page).builds ?? [];
+  const without = (p: DPage, hide: Set<string>): DPage => (hide.size ? { ...p, frames: p.frames.filter(x => !hide.has(x.id)), pics: p.pics.filter(x => !hide.has(x.id)), covers: p.covers.filter(x => !hide.has(x.id)), boxes: p.boxes.filter(x => !hide.has(x.id)), ink: p.ink.filter(x => !hide.has(x.id)) } : p);
+  const shown = () => without(drawings.page(o.docId, page), new Set(builds().slice(step).flatMap(b => b.ids)));
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const from = (dir: string | undefined, d = '100%') => (dir === 'r' ? `translateX(-${d})` : dir === 'u' ? `translateY(${d})` : dir === 'd' ? `translateY(-${d})` : `translateX(${d})`);
+  /** The next click's items come in, with their effect (fade, fly in, zoom; appear is at once). */
+  function reveal() {
+    const b = builds()[step]; if (!b) return;
+    const p = drawings.page(o.docId, page), only = new Set(b.ids), others = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id).filter(id => !only.has(id)));
+    step++;
+    over.setAttribute('viewBox', svg.getAttribute('viewBox') ?? '');
+    over.innerHTML = toSvg(toPrims(without(p, others), { notes: false, drawing: true }), new Set());
+    const done = () => { if (over.innerHTML) { svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; } };
+    if (b.effect === 'appear' || calm()) { done(); return; }
+    const frames: Keyframe[] = b.effect === 'fly' ? [{ transform: from(b.dir === 'u' ? 'd' : b.dir === 'd' ? 'u' : b.dir === 'l' ? 'r' : 'l', '40%'), opacity: 0 }, { transform: 'none', opacity: 1 }]
+      : b.effect === 'zoom' ? [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
+    over.animate(frames, { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }).onfinish = done;
+  }
+  /** The page coming in with the transition it was given in PowerPoint. */
+  function arrive() {
+    const tr = drawings.page(o.docId, page).transition;
+    if (!tr || tr.kind === 'cut' || calm()) return;
+    const ms = Math.min(1500, Math.max(150, tr.ms ?? 500)), easing = 'cubic-bezier(0.23, 1, 0.32, 1)';
+    const frames: Keyframe[] = tr.kind === 'push' || tr.kind === 'cover' ? [{ transform: from(tr.dir) }, { transform: 'none' }]
+      : tr.kind === 'wipe' ? [{ clipPath: tr.dir === 'r' ? 'inset(0 0 0 100%)' : tr.dir === 'u' ? 'inset(100% 0 0 0)' : tr.dir === 'd' ? 'inset(0 0 100% 0)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }]
+      : tr.kind === 'split' ? [{ clipPath: 'inset(0 50% 0 50%)' }, { clipPath: 'inset(0 0 0 0)' }]
+      : tr.kind === 'zoom' ? [{ transform: 'scale(0.85)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
+    stage.animate(frames, { duration: ms, easing });
+  }
 
   async function show() {
     const my = ++token, rev = controller.current(o.docId), base = await withoutArt(rev.bytes);
@@ -31,15 +64,23 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
     const k = Math.min(innerWidth / W, innerHeight / H);
     Object.assign(stage.style, { width: `${W * k}px`, height: `${H * k}px` });
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.innerHTML = toSvg(toPrims(drawings.page(o.docId, page), { notes, drawing: true }), new Set());
+    svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set());
+    over.innerHTML = '';
     const src = await renderer.page(key, page, k * (devicePixelRatio || 1));
     if (my === token) img.src = src;
   }
 
   const go = (d: number) => {
+    // a click forward first brings in the page's next items; back takes the last ones out again
+    if (d === 1 && step < builds().length) { reveal(); return; }
+    if (d === -1 && step > 0) { step--; void show(); return; }
     const n = controller.current(o.docId).pageCount, next = Math.max(0, Math.min(n - 1, page + d));
     if (next === page) return;
-    page = next; void show(); say(t('Page {n} of {total}', { n: page + 1, total: n }));
+    page = next;
+    // going back shows a page as it ended; going forward starts it with nothing of its builds yet
+    step = d < 0 ? builds().length : 0;
+    void show().then(() => { if (d > 0) arrive(); });
+    say(t('Page {n} of {total}', { n: page + 1, total: n }));
   };
   const onKey = (e: KeyboardEvent) => {
     e.stopPropagation();

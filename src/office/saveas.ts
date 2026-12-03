@@ -103,6 +103,22 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
   // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
   const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
   const notes = [odd ? tn(odd, '{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide\'s size.', '{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide\'s size.') : '', lost ? tn(lost, '{n} picture could not be read and was left out.', '{n} pictures could not be read and were left out.') : ''].filter(Boolean);
+  /* a deck opened from a PowerPoint file is laid back into that file: slides not changed here stay its own, exactly;
+     masters, layouts, the theme, animations and media stay (office/package.ts) */
+  const O = await import('./origin'), orig = O.packageOf(id), sigs = O.slidesOf(id);
+  if (orig && sigs) {
+    const pages = Array.from({ length: n }, (_, i) => drawings.page(id, i));
+    // the background read from the slide is the slide's own (kept): not drawn again as a shape
+    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('CV:bg'));
+    const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames), boxes: own(p.boxes), ink: own(p.ink) } : p));
+    const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out);
+    const changed = pages.map(p => !p.slide || O.slideSig(p) !== sigs.get(p.slide));
+    // animations of a slide changed here name shapes that are no longer there: they are left out, and said
+    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig);
+    const anim = pages.filter((p, i) => changed[i] && p.slide && z[p.slide] && /<(?:\w+:)?timing\b/.test(new TextDecoder().decode(z[p.slide]))).length;
+    if (anim) notes.push(tn(anim, 'The animations on {n} slide changed here were left out.', 'The animations on {n} slides changed here were left out.'));
+    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i] }))), notes };
+  }
   return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
 }
 

@@ -7388,5 +7388,6 @@
   "Type the cells as a range, such as A1:F40.": "اكتب الخلايا كنطاق، مثل A1:F40.",
   "Type the rows as a number, or two numbers such as 1:2.": "اكتب الصفوف كرقم، أو رقمين مثل 1:2.",
   "Way up": "الاتجاه",
-  "{n}%": "{n}٪"
+  "{n}%": "{n}٪",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "أُزيلت الحركات من {n} شريحة غُيّرت هنا.|أُزيلت الحركات من {n} شرائح غُيّرت هنا."
 }

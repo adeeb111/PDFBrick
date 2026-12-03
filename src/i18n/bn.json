@@ -5868,5 +5868,6 @@
   "Type the cells as a range, such as A1:F40.": "ঘরগুলো একটি পরিসর হিসেবে লিখুন, যেমন A1:F40।",
   "Type the rows as a number, or two numbers such as 1:2.": "সারিগুলো একটি সংখ্যা, বা 1:2-এর মতো দুটি সংখ্যা হিসেবে লিখুন।",
   "Way up": "দিক",
-  "{n}%": "{n}%"
+  "{n}%": "{n}%",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।|এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।"
 }

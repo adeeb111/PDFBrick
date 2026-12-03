@@ -3300,6 +3300,7 @@
   "The XFDF file could not be read.",
   "The XFDF file could not be read: {why}.",
   "The amounts are in {n} currencies ({names}); each row says its currency, so total them per currency.",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.",
   "The backs were scanned last page first (usual when the stack is turned over)",
   "The books you read, with their places, covers and progress; your study cards; the passages you collected; and the page you stopped at in each file.",
   "The brick library is full ({n} bricks). Delete some you no longer use, then save this one.",
