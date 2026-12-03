@@ -12,7 +12,7 @@ import { t, currentLang } from '../i18n/i18n';
 const LOGO = 'pdfbrick.logo';
 const remembered = () => { try { return localStorage.getItem(LOGO); } catch { return null; } };
 
-function menu(anchor: HTMLElement, html: string, pick: (k: string) => void) {
+export function menu(anchor: HTMLElement, html: string, pick: (k: string) => void) {
   // the strip may have been drawn again while the step loaded: use its button as it is now
   if (!anchor.isConnected) anchor = document.querySelector<HTMLElement>(`.nextbar [data-step="${anchor.dataset.step}"]`) ?? anchor;
   document.querySelector('.finishmenu')?.remove();

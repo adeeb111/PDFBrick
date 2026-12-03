@@ -26,7 +26,9 @@ describe('Word files open with all their text', () => {
       + '<w:p><w:r><w:t xml:space="preserve">See section </w:t></w:r><w:fldSimple w:instr=" REF _Ref1 \\h "><w:r><w:t>4.2</w:t></w:r></w:fldSimple></w:p>'
       + '<w:p><w:dir w:val="rtl"><w:r><w:t>rtl run</w:t></w:r></w:dir></w:p>'
       + '<w:p><w:moveTo w:id="1" w:author="a"><w:r><w:t>moved here</w:t></w:r></w:moveTo><w:moveFrom w:id="2" w:author="a"><w:r><w:t>moved away</w:t></w:r></w:moveFrom></w:p>').html;
-    expect(text(h)).toBe('Date: 12 March 2024 See section 4.2 rtl run moved here');
+    /* 1.1: moved-away text is kept as a tracked deletion (shown struck through until accepted) */
+    expect(text(h)).toBe('Date: 12 March 2024 See section 4.2 rtl run moved here moved away');
+    expect(h).toMatch(/<del data-rev="1"[^>]*>moved away<\/del>/);
   });
   it('PT-009 a VML picture (w:pict) opens as a picture', () => {
     const h = read('<w:p><w:r><w:pict><v:shape id="s1" style="width:100pt;height:50pt"><v:imagedata r:id="rIdImg" o:title=""/></v:shape></w:pict></w:r></w:p>',

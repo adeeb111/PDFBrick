@@ -236,3 +236,73 @@ describe('Word sections on other paper (1.1 Part 3c)', () => {
     expect(last).not.toMatch(/headerReference|titlePg/);
   });
 });
+
+describe('Part 3 review (tester F) and tracked changes (3d)', () => {
+  it('F1 page fields are filled on the parsed text, never by cutting markup', async () => {
+    const { fillFields } = await import('../src/office/flow');
+    const out = fillFields('<p><span data-field="page"><span data-code="</span><style>*{}</style>">#</span></span> of <span data-field="pages">#</span></p>', 3, 9);
+    expect(out).not.toMatch(/<style/);
+    expect(out).toContain('3</span> of <span data-field="pages">9</span>');
+  });
+  it('F5 a last section with a tracked page-setup change stays well-formed', () => {
+    const o = edit(load('letter.docx'), { 'word/document.xml': s => s.replace(/(<w:sectPr\b[^>]*>)((?:(?!<w:sectPr)[\s\S])*?)(<\/w:sectPr>\s*<\/w:body>)/, '$1$2<w:sectPrChange w:id="9" w:author="A"><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:sectPrChange>$3') });
+    const m = saveWord(o); wellFormed(m);
+    expect(part(m, 'word/document.xml')).toMatch(/<w:sectPrChange\b[\s\S]*<\/w:sectPrChange><\/w:sectPr>\s*<\/w:body>/);
+  });
+  it('F8 a page break at the end of the body does not reach the header', () => {
+    const o = edit(load('report-headers-footnotes.docx'), { 'word/document.xml': s => s.replace(/(<w:sectPr\b(?:(?!<w:sectPr)[\s\S])*?<\/w:sectPr>\s*<\/w:body>)/, '<w:p><w:r><w:t>End</w:t><w:br w:type="page"/></w:r></w:p>$1') });
+    const d = docxToHtml(o);
+    for (const k of HF_KEYS) expect(d.page.hf?.[k]?.html ?? '').not.toContain('data-break');
+  });
+  it('F10 a note mark inside a note is not written', () => {
+    const b = htmlToDocx('<p>a<sup data-fn="fa">1</sup></p>', { w: 612, h: 792, margin: 72, notes: [{ id: 'fa', html: '<p>A<sup data-fn="fb">2</sup></p>' }, { id: 'fb', html: '<p>B</p>' }] }, 'x');
+    const fn = part(b, 'word/footnotes.xml');
+    expect(fn).not.toContain('footnoteReference');
+    expect(fn).not.toContain('>B<');
+  });
+  it('3d tracked insertions and deletions: read with author and date, written back as Word revisions', () => {
+    const o = load('tracked-changes.docx'), d = docxToHtml(o);
+    expect(d.html).toMatch(/<ins data-rev="1"[^>]*data-author=/);
+    expect(d.html).toMatch(/<del data-rev="1"/);
+    const b = htmlToDocx(d.html, d.page, 'x'), x = part(b, 'word/document.xml');
+    expect(x).toMatch(/<w:ins w:id="\d+" w:author="[^"]+" w:date="[^"]+">/);
+    expect(x).toMatch(/<w:del\b[\s\S]*?<w:delText/);
+    expect(x).not.toMatch(/<w:del\b[^>]*>(?:(?!<\/w:del>)[\s\S])*<w:t[ >]/);
+    // the colour that shows a change is not written into the text's formatting
+    expect(x).not.toMatch(/B42318/);
+    wellFormed(saveWord(o));
+  });
+  it('3d Track my edits is kept in the file\'s settings', () => {
+    const b = htmlToDocx('<p>x</p>', { w: 612, h: 792, margin: 72, track: true }, 'x');
+    expect(part(b, 'word/settings.xml')).toContain('<w:trackRevisions/>');
+    expect(docxToHtml(b).page.track).toBe(true);
+    const m = saveWord(load('letter.docx'), h => h, p => { p.track = true; });
+    expect(part(m, 'word/settings.xml')).toMatch(/<w:trackRevisions\/>/);
+  });
+});
+
+describe('Part 3 review (tester E)', () => {
+  it('E11 an unchanged note keeps its original XML; a changed one is written new', () => {
+    const o = load('report-headers-footnotes.docx');
+    const origNote = /<w:footnote\b(?![^>]*w:type=)[\s\S]*?<\/w:footnote>/.exec(part(o, 'word/footnotes.xml'))![0];
+    const d = docxToHtml(o);
+    const keepNotes = { footnote: new Map(d.page.notes!.filter(n => !n.end).map((n, i) => [String(i + 1), n.orig!])), endnote: new Map<string, string>() };
+    const m = mergeDocx(o, htmlToDocx(d.html, d.page, 'x'), {}, keepNotes);
+    expect(part(m, 'word/footnotes.xml')).toContain(origNote.replace(/w:id="[^"]*"/, '').slice(30, 120));
+  });
+  it('E9 E10 a new header with a picture and a list: its drawing ids and list numbers fit the original', () => {
+    const o = load('pictures.docx');
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const d = docxToHtml(o);
+    const m = mergeDocx(o, htmlToDocx(d.html, { ...d.page, hf: { header: { html: `<p><img src="data:image/png;base64,${png}"></p><ol><li>a</li></ol>` } } }, 'x'));
+    const z = safeUnzip(m), ids: string[] = [];
+    for (const [n, v] of Object.entries(z)) if (/^word\/[^/]+\.xml$/.test(n)) ids.push(...[...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(x => x[1]));
+    expect(new Set(ids).size).toBe(ids.length);
+    const hdr = Object.keys(z).find(n => /^word\/header[^/]*\.xml$/.test(n))!, numIds = new Set([...part(m, 'word/numbering.xml').matchAll(/<w:num\b[^>]*w:numId="(\d+)"/g)].map(x => x[1]));
+    for (const x of part(m, hdr).matchAll(/<w:numId w:val="(\d+)"/g)) expect(numIds.has(x[1])).toBe(true);
+  });
+  it('E12 a header\'s line breaks stay lines in the dialog', async () => {
+    const { hfText } = await import('../src/office/hf-edit');
+    expect(hfText('<p>FOOT A<br>FOOT B</p>')).toBe('FOOT A\nFOOT B');
+  });
+});

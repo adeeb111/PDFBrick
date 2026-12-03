@@ -63,7 +63,9 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
       });
       continue;
     }
-    const t = top(p);
+    // a word goes with its line: by its baseline (a raised small mark, such as a note's number, starts higher than its
+    // line does)
+    const t = p.t === 'run' ? p.y - p.size * 0.5 : top(p);
     let i = breaks.length - 1;
     while (i > 0 && t < breaks[i] - 0.5) i--;
     pages[i].push(shift(p, start - breaks[i]));
@@ -102,17 +104,20 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   const extra: DFrame[] = secs.slice(1).map((sc, k) => ({ id: ids[k + 1], x: m, y: f.y, w: sc.size[0] - 2 * m, h: 20, html: sc.html }));
   const shown = notes.html === f.html && !extra.length ? pages : new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: [...p.frames.map(x => (x.id === f.id ? { ...x, html: secs[0].html, w: secs[0].size[0] - 2 * m } : x)), ...extra] }]));
   const layout: TextLayout = await layoutPages(shown);
+  const hf = f.flow!.hf;
+  // a header or footer taller than its margin pushes the text in, as Word does
+  const inset = hf ? await hfInset(hf, secs[0].size[0] - 2 * m, m, layout.fonts) : { t: 0, b: 0 };
   const cut: Prim[][] = [], sizes: { w: number; h: number }[] = [];
   for (let k = 0; k < secs.length; k++) {
     const size = { w: secs[k].size[0], h: secs[k].size[1] };
-    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k ? { ...p, id: f.id } as Prim : p)), notes.foot, f.y, size, m, f.id);
+    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k ? { ...p, id: f.id } as Prim : p)), notes.foot, f.y, size, m, f.id, layout.fonts, inset);
     for (const pr of part) { cut.push(pr); sizes.push(size); }
     layout.frames.delete(ids[k]);
   }
   // headers and footers, then page numbers: part of the art, so a later save replaces them instead of adding more
-  const hf = f.flow!.hf;
-  if (hf) await headersAndFooters(cut, hf, sizes, m, f.id);
-  if (f.flow!.numbers && !filled(hf?.footer?.html)) cut.forEach((pr, i) => pr.push({ t: 'text', id: f.id, x: sizes[i].w / 2, y: sizes[i].h - m / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
+  if (hf) await headersAndFooters(cut, hf, sizes, m, f.id, layout.fonts);
+  // page numbers on the pages that have no footer of their own (a first page's or even page's footer counts)
+  if (f.flow!.numbers) cut.forEach((pr, i) => !filled((hf ? hfFor(hf, i).footer : undefined)?.html) && pr.push({ t: 'text', id: f.id, x: sizes[i].w / 2, y: sizes[i].h - m / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
   layout.frames.set(f.id, cut[0]);
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
   return {
@@ -157,14 +162,18 @@ const noteHtml = (html: string, n: number, size: number) => {
 
 /** The body cut into pages with each page's footnotes at its foot: a page with notes holds less text, so the cut is
  *  made again until every note is on the page of its mark (a few rounds at most). */
-async function footnotes(prims: Prim[], foot: { id: string; n: number; html: string }[], start: number, paper: { w: number; h: number }, m: number, id: string): Promise<Prim[][]> {
-  const contentH = paper.h - 2 * m, marks = (pr: Prim[]) => pr.filter(p => p.id.startsWith('__fn:'));
+async function footnotes(prims: Prim[], foot: { id: string; n: number; html: string }[], start0: number, paper: { w: number; h: number }, m: number, id: string, fonts: TextLayout['fonts'], inset = { t: 0, b: 0 }): Promise<Prim[][]> {
+  // the text starts below a tall header and ends above a tall footer
+  const contentH = paper.h - 2 * m - inset.t - inset.b, marks = (pr: Prim[]) => pr.filter(p => p.id.startsWith('__fn:'));
+  const start = start0 + inset.t;
+  if (inset.t) prims = prims.map(p => ('y' in p ? { ...p, y: (p as { y: number }).y + inset.t } as Prim : p));
   const strip = (pages: Prim[][]) => pages.map(pr => pr.filter(p => !p.id.startsWith('__fn:')));
   if (!foot.length) return strip(paginate(prims, start, contentH));
   // each note laid out once, across the text's width
   const page = emptyPage();
   foot.forEach(n => page.frames.push({ id: `FN:${n.id}`, x: m, y: 0, w: paper.w - 2 * m, h: 20, html: noteHtml(n.html, n.n, 9) }));
   const laid = await layoutPages(new Map([[0, page]]));
+  for (const [k, v] of laid.fonts) fonts.set(k, v);
   const box = new Map(foot.map(n => {
     // measured by its words and pictures (not by the empty space a paragraph's margin leaves after it)
     const pr = laid.frames.get(`FN:${n.id}`) ?? [], ink = pr.filter(p => p.t === 'run' || p.t === 'image');
@@ -173,21 +182,34 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
   }));
   const GAP = 12, room = (ids: string[]) => (ids.length ? GAP + ids.reduce((a, i) => a + (box.get(i)?.h ?? 0) + 2, 0) : 0);
   let need: number[] = [], cut: Prim[][] = [], on: string[][] = [];
-  for (let round = 0; round < 5; round++) {
+  // notes never take more than most of a page: the rest of a long note's list goes on to the next page's foot
+  const most = contentH * 0.7;
+  for (let round = 0; round < 40; round++) {
     cut = paginate(prims, start, i => contentH - (need[i] ?? 0));
     on = cut.map(pr => [...new Set(marks(pr).map(p => p.id.slice(5)))].filter(i => box.has(i)));
     // the room a page keeps for notes only grows from round to round, so a line whose note does not fit moves to the
-    // next page with its note instead of going back and forth
-    const next = on.map((ids, i) => Math.max(room(ids), need[i] ?? 0));
+    // next page with its note instead of going back and forth (and so the rounds come to an end)
+    const next = on.map((ids, i) => Math.min(most, Math.max(room(ids), need[i] ?? 0)));
     if (next.length === need.length && next.every((v, i) => v === need[i])) break;
     need = next;
   }
   cut = strip(cut);
-  on.forEach((ids, i) => {
+  // each page's notes from the top of the room it kept; notes that do not fit go on to the next page's foot (before
+  // its own), and a note taller than the room is cut at the page's bottom margin rather than drawn over the text
+  let carry: string[] = [];
+  on.forEach((own, i) => {
+    const ids = [...carry, ...own]; carry = [];
     if (!ids.length) return;
-    let y = paper.h - m - room(ids) + GAP;
+    const floor = paper.h - m - inset.b, top0 = floor - Math.min(most, Math.max(need[i] ?? 0, room(own))) + GAP;
+    let y = top0;
     cut[i].push({ t: 'rect', id, x: m, y: y - GAP / 2, w: 144, h: 0.5, r: 0, stroke: '#8E95A1', fill: '#8E95A1', sw: 0 });
-    for (const n of ids) { const b = box.get(n)!; cut[i].push(...b.pr.map(p => ({ ...p, id, y: (p as { y: number }).y + y - b.t } as Prim))); y += b.h + 2; }
+    ids.forEach((n, k) => {
+      const b = box.get(n)!;
+      if (k && y + b.h > floor) { carry = ids.slice(k); return; }
+      if (carry.length) return;
+      cut[i].push(...b.pr.filter(p => (p as { y: number }).y - b.t + y <= floor + 2).map(p => ({ ...p, id, y: (p as { y: number }).y + y - b.t } as Prim)));
+      y += b.h + 2;
+    });
   });
   return cut;
 }
@@ -195,9 +217,13 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
 /** Rich text with something in it (words or a picture), not only empty paragraphs. */
 const filled = (html?: string) => !!html && (/<img\b/i.test(html) || /data-field=/.test(html) || !!html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, ''));
 /** A header's or footer's text for one page: its page-number fields filled in. */
-export const fillFields = (html: string, page: number, pages: number) => html
-  .replace(/<span\b[^>]*data-field="page"[^>]*>[\s\S]*?<\/span>/g, String(page))
-  .replace(/<span\b[^>]*data-field="pages"[^>]*>[\s\S]*?<\/span>/g, String(pages));
+export function fillFields(html: string, page: number, pages: number): string {
+  if (!/data-field=/.test(html)) return html;
+  // on the parsed text, never by cutting the markup (an attribute's value could hold "</span>")
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  for (const e of d.body.querySelectorAll<HTMLElement>('[data-field]')) e.textContent = e.dataset.field === 'pages' ? String(pages) : e.dataset.field === 'page' ? String(page) : '';
+  return d.body.innerHTML;
+}
 /** Which header and footer page i (0-based) has: the first page's, an even page's, or the usual ones. */
 export function hfFor(hf: HFSet, i: number) {
   if (hf.titlePg && i === 0) return { header: hf.firstHeader, footer: hf.firstFooter };
@@ -205,8 +231,25 @@ export function hfFor(hf: HFSet, i: number) {
   return { header: hf.header, footer: hf.footer };
 }
 
+/** How far the text moves in for the tallest header (down) and footer (up): what they need beyond their margin. */
+async function hfInset(hf: HFSet, w: number, m: number, fonts: TextLayout['fonts']): Promise<{ t: number; b: number }> {
+  const page = emptyPage(), parts: [string, boolean][] = [];
+  for (const k of ['header', 'firstHeader', 'evenHeader', 'footer', 'firstFooter', 'evenFooter'] as const) {
+    const html = hf[k]?.html; if (!filled(html)) continue;
+    page.frames.push({ id: `HFM:${k}`, x: 0, y: 0, w, h: 20, html: fillFields(html!, 88, 88) }); parts.push([`HFM:${k}`, /Footer$|^footer$/.test(k)]);
+  }
+  if (!parts.length) return { t: 0, b: 0 };
+  const laid = await layoutPages(new Map([[0, page]]));
+  for (const [k, v] of laid.fonts) fonts.set(k, v);
+  const height = (id: string) => { const pr = (laid.frames.get(id) ?? []).filter(p => p.t === 'run' || p.t === 'image' || p.t === 'rect'); return pr.length ? Math.max(...pr.map(bottom)) - Math.min(...pr.map(top)) : 0; };
+  const GAP = 6;
+  const t = Math.max(0, ...parts.filter(p => !p[1]).map(p => (hf.top ?? m / 2) + height(p[0]) + GAP - m));
+  const b = Math.max(0, ...parts.filter(p => p[1]).map(p => (hf.bottom ?? m / 2) + height(p[0]) + GAP - m));
+  return { t, b };
+}
+
 /** Draws each page's header in its top margin and its footer in its bottom margin, laid out across the text width. */
-async function headersAndFooters(cut: Prim[][], hf: HFSet, sizes: { w: number; h: number }[], m: number, id: string) {
+async function headersAndFooters(cut: Prim[][], hf: HFSet, sizes: { w: number; h: number }[], m: number, id: string, fonts: TextLayout['fonts']) {
   const page = emptyPage(), at: { i: number; foot: boolean; fid: string }[] = [], n = cut.length;
   cut.forEach((_, i) => {
     const v = hfFor(hf, i);
@@ -219,6 +262,8 @@ async function headersAndFooters(cut: Prim[][], hf: HFSet, sizes: { w: number; h
   });
   if (!at.length) return;
   const laid = await layoutPages(new Map([[0, page]]));
+  // their fonts go into the PDF with the text's (a header in another script than the body)
+  for (const [k, v] of laid.fonts) fonts.set(k, v);
   for (const a of at) {
     let prims = laid.frames.get(a.fid) ?? [];
     // a footer sits with its last line its distance above the page's bottom edge

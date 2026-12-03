@@ -4374,7 +4374,6 @@
   "this sheet's values": "এই শিটের মান",
   "to sign, stamp or merge it": "এটিতে স্বাক্ষর, স্ট্যাম্প বা একত্র করতে",
   "total": "মোট",
-  "tracked changes": "ট্র্যাক করা পরিবর্তন",
   "two-sided": "দুই পিঠে",
   "under a minute": "এক মিনিটের কম",
   "undirected": "অনির্দেশিত",
@@ -5731,5 +5730,28 @@
   "Footnote {n}": "পাদটীকা {n}",
   "Endnote {n}": "প্রান্তটীকা {n}",
   "Put it at the end of the document (endnote)": "ডকুমেন্টের শেষে রাখুন (প্রান্তটীকা)",
-  "Footnotes belong to documents: start one with New, Document.": "পাদটীকা ডকুমেন্টের জন্য: নতুন, ডকুমেন্ট দিয়ে একটি শুরু করুন।"
+  "Footnotes belong to documents: start one with New, Document.": "পাদটীকা ডকুমেন্টের জন্য: নতুন, ডকুমেন্ট দিয়ে একটি শুরু করুন।",
+  "Click in the text first.": "প্রথমে লেখার ভেতরে ক্লিক করুন।",
+  "Edits are no longer tracked.": "সম্পাদনা আর ট্র্যাক করা হচ্ছে না।",
+  "Reject at the cursor": "কার্সরের জায়গায় বাতিল",
+  "Stop tracking my edits": "আমার সম্পাদনা ট্র্যাক করা বন্ধ করুন",
+  "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "এখন আপনার সম্পাদনা ট্র্যাক হচ্ছে: লেখা সংযোজন হিসেবে, মোছা বিলোপ হিসেবে দেখায়।",
+  "The other way round": "উল্টোভাবে",
+  "Reject all": "সব বাতিল",
+  "Changes": "পরিবর্তন",
+  "Accept all": "সব গ্রহণ",
+  "There is no change at the cursor.": "কার্সরের জায়গায় কোনো পরিবর্তন নেই।",
+  "Keeps what was put in, drops what was taken out": "যা যোগ হয়েছে রাখে, যা মোছা হয়েছে বাদ দেয়",
+  "Track my edits": "আমার সম্পাদনা ট্র্যাক করুন",
+  "Tracked changes: record your edits, accept or reject them": "ট্র্যাক করা পরিবর্তন: সম্পাদনা রেকর্ড করুন, গ্রহণ বা বাতিল করুন",
+  "Tracked changes belong to documents: start one with New, Document.": "ট্র্যাক করা পরিবর্তন ডকুমেন্টের জন্য: নতুন, ডকুমেন্ট দিয়ে একটি শুরু করুন।",
+  "Typing shows as an insertion, deleting as a deletion": "লেখা সংযোজন হিসেবে, মোছা বিলোপ হিসেবে দেখায়",
+  "Edits go in as they are": "সম্পাদনা যেমন আছে তেমন যায়",
+  "Accept at the cursor": "কার্সরের জায়গায় গ্রহণ",
+  "{n} change decided.|{n} changes decided.": {
+    "one": "{n}টি পরিবর্তনের সিদ্ধান্ত হয়েছে।",
+    "other": "{n}টি পরিবর্তনের সিদ্ধান্ত হয়েছে।"
+  },
+  "Click in the text where the note goes.": "লেখার যেখানে টীকা যাবে সেখানে ক্লিক করুন।",
+  "headers that differ between sections": "বিভাগ অনুযায়ী আলাদা হেডার"
 }

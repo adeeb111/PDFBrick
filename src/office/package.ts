@@ -66,8 +66,23 @@ function rootWith(orig: string, fresh: string) {
   const add = [...fresh.matchAll(NS_ATTR)].map(m => m[0]).filter(d => !have.has(d.trim().split('=')[0].trim()));
   return add.length ? orig.replace(/\s*(\/?)>$/, `${add.join('')}$1>`) : orig;
 }
-/** The body's own last section (the one after the last paragraph), never an earlier section inside a paragraph. */
-const LAST_SECT = /<w:sectPr\b(?:[^>]*\/>|[^>]*>(?:(?!<w:sectPr\b)[\s\S])*?<\/w:sectPr>)(?=\s*<\/w:body>)/;
+/** The body's own last section (the one after the last paragraph), never an earlier section inside a paragraph, and
+ *  whole even when it holds a tracked change of the page setup (a sectPr inside sectPrChange): its start and end. */
+function lastSect(xml: string): { at: number; end: number; text: string } | null {
+  const close = xml.lastIndexOf('</w:body>'); if (close < 0) return null;
+  const before = xml.slice(0, close), end = before.trimEnd().length;
+  if (before.slice(0, end).endsWith('/>')) { const at = before.lastIndexOf('<w:sectPr', end); return at >= 0 && !before.slice(at, end).includes('>' + '<') && /^<w:sectPr\b[^>]*\/>$/.test(before.slice(at, end)) ? { at, end, text: before.slice(at, end) } : null; }
+  if (!before.slice(0, end).endsWith('</w:sectPr>')) return null;
+  // walk back over the nested sections to the opening tag that matches this end
+  let depth = 0;
+  const tags = [...before.slice(0, end).matchAll(/<w:sectPr\b[^>]*?(\/?)>|<\/w:sectPr>/g)];
+  for (let i = tags.length - 1; i >= 0; i--) {
+    const tg = tags[i];
+    if (tg[0].startsWith('</')) depth++;
+    else if (!tg[1]) { depth--; if (depth === 0) return { at: tg.index!, end, text: before.slice(tg.index!, end) }; }
+  }
+  return null;
+}
 const tag = (xml: string, name: string) => new RegExp(`<w:${name}\\b(?:[^>]*\\/>|[^>]*>[\\s\\S]*?<\\/w:${name}>)`).exec(xml)?.[0];
 /** The two papers PDFBrick lays out on: a page that reads as the same paper and way up was not changed here. */
 const paperOf = (w: number, h: number) => `${Math.abs(Math.min(w, h) - 12240) < 120 ? 'letter' : 'a4'}${w > h ? '-land' : ''}`;
@@ -76,6 +91,9 @@ const paperOf = (w: number, h: number) => `${Math.abs(Math.min(w, h) - 12240) < 
  *  page size and margins as edited here, and the headers, footers and first-page setting PDFBrick wrote. */
 function lastSection(orig: string | undefined, fresh: string): string {
   if (!orig || /^<w:sectPr\b[^>]*\/>$/.test(orig)) return fresh;
+  // a tracked change of the page setup (the earlier settings, a sectPr of their own) is kept as it is, at the end
+  const change = /<w:sectPrChange\b[\s\S]*<\/w:sectPrChange>/.exec(orig)?.[0] ?? '';
+  if (change) orig = orig.replace(change, '');
   const refs = [...fresh.matchAll(/<w:(?:header|footer)Reference\b[^>]*\/>/g)].map(m => m[0]).join('');
   let inner = orig.replace(/^<w:sectPr\b[^>]*>|<\/w:sectPr>$/g, '').replace(/<w:(?:header|footer)Reference\b[^>]*\/>/g, '').replace(/<w:titlePg\b[^>]*\/>/g, '');
   const oSz = tag(orig, 'pgSz'), fSz = tag(fresh, 'pgSz'), oMar = tag(orig, 'pgMar'), fMar = tag(fresh, 'pgMar');
@@ -91,13 +109,13 @@ function lastSection(orig: string | undefined, fresh: string): string {
   if (fMar && /<w:pgMar\b/.test(inner)) for (const a of ['header', 'footer']) { const v = attr(fMar, `w:${a}`); if (v) inner = inner.replace(/<w:pgMar\b[^>]*\/>/, m => (new RegExp(`\\sw:${a}=`).test(m) ? m : m.replace(/\/>$/, ` w:${a}="${v}"/>`))); }
   // the first page's own header: in the schema's place, before what comes after it
   if (/<w:titlePg\b/.test(fresh)) { const at = inner.search(/<w:(?:textDirection|bidi|rtlGutter|docGrid|printerSettings|sectPrChange)\b/); inner = at < 0 ? `${inner}<w:titlePg/>` : `${inner.slice(0, at)}<w:titlePg/>${inner.slice(at)}`; }
-  return `${/^<w:sectPr\b[^>]*>/.exec(orig)![0]}${refs}${inner}</w:sectPr>`;
+  return `${/^<w:sectPr\b[^>]*>/.exec(orig)![0]}${refs}${inner}${change}</w:sectPr>`;
 }
 
 /** The new Word file (from htmlToDocx) laid into the original one: its body, list numbering, new styles, pictures,
  *  headers and footers go in; footnotes, comments, settings, the theme and every other part stay. `keep`: headers and
  *  footers not changed here (the new file's part name → the original's), which stay exactly as they were. */
-export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<string, string> = {}): Uint8Array {
+export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<string, string> = {}, keepNotes?: { footnote: Map<string, string>; endnote: Map<string, string> }): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const mainRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const main = mainRel ? resolve('', mainRel.target) : 'word/document.xml';
@@ -132,7 +150,11 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   /* the new notes laid into the original notes part: its separator notes stay, its other notes are replaced by the
      text's notes as they are now (renumbered after the separators' ids), their pictures and links added to its
      relationships; `noteIds` maps the new file's ids to the ones used, for the marks in the body */
-  const noteIds = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
+  const maxDoc = Math.max(0, ...Object.entries(O).filter(([k]) => /^word\/.*\.xml$/.test(k) && k !== main).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
+  const shiftIds = (x: string) => (maxDoc ? x.replace(/(<(?:wp:docPr|pic:cNvPr)\b[^>]*\bid=")(\d+)"/g, (_, a, i) => `${a}${Number(i) + maxDoc}"`) : x);
+  const noteIds = { footnote: new Map<string, string>(), endnote: new Map<string, string>() }, notesParts: string[] = [];
+  /* the notes written new (not kept from the original), whose list numbers move with the new file's */
+  const freshNoteXml = new Set<string>(), mark = (x: string) => { const y = shiftIds(x); freshNoteXml.add(y); return y; };
   const notesInto = (kind: 'footnote' | 'endnote', oPart: string, fPart: string) => {
     const have = txt(O, oPart), fresh = txt(F, fPart);
     const seps = [...have.matchAll(new RegExp(`<w:${kind}\\b[^>]*\\bw:type="(?:separator|continuationSeparator|continuationNotice)"[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => m[0]);
@@ -144,11 +166,16 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       if (x.mode === 'External') add.push({ ...x, id, xml: relXml(id, x.type, x.target, x.mode) });
       else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
     }
+    // the original's notes by their ids, for notes not changed here (kept as they were, formatting and all)
+    const oNotes = new Map([...have.matchAll(new RegExp(`<w:${kind}\\b(?![^>]*\\bw:type=)[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => [attr(m[0], 'w:id') ?? '', m[0]]));
     const items = [...fresh.matchAll(new RegExp(`<w:${kind}\\b(?![^>]*\\bw:type=)[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => {
-      const id = String(next++); noteIds[kind].set(attr(m[0], 'w:id') ?? '', id);
-      return m[0].replace(/\bw:id="[^"]*"/, `w:id="${id}"`).replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
+      const fid = attr(m[0], 'w:id') ?? '', id = String(next++); noteIds[kind].set(fid, id);
+      const kept = keepNotes?.[kind].get(fid), was = kept !== undefined ? oNotes.get(kept) : undefined;
+      if (was) return was.replace(/\bw:id="[^"]*"/, `w:id="${id}"`);
+      return mark(m[0].replace(/\bw:id="[^"]*"/, `w:id="${id}"`).replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w)));
     });
     const root = new RegExp(`<w:${kind}s\\b[^>]*>`).exec(have)?.[0] ?? `<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`;
+    notesParts.push(oPart);
     set(out, oPart, `${XML_DECL}${rootWith(root, new RegExp(`<w:${kind}s\\b[^>]*>`).exec(fresh)?.[0] ?? '')}${seps.join('')}${items.join('')}</w:${kind}s>`);
     if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
   };
@@ -174,8 +201,10 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   body = body.replace(/\b(r:(?:id|embed|link|pict))="([^"]+)"/g, (m, a, id) => (rename.has(id) ? `${a}="${rename.get(id)}"` : m));
   body = body.replace(/(<w:(footnote|endnote)Reference\b[^>]*\bw:id=")([^"]*)(")/g, (w, a, k: 'footnote' | 'endnote', id, b) => (noteIds[k].has(id) ? `${a}${noteIds[k].get(id)}${b}` : w));
   // drawing ids are unique across the document's parts (Word repairs a file where two are the same)
-  const maxDoc = Math.max(0, ...Object.entries(O).filter(([k]) => /^word\/.*\.xml$/.test(k) && k !== main).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
-  if (maxDoc) body = body.replace(/(<(?:wp:docPr|pic:cNvPr)\b[^>]*\bid=")(\d+)"/g, (_, a, i) => `${a}${Number(i) + maxDoc}"`);
+  /* the parts the new file brought (headers, footers) and the notes laid into the original's notes part: their
+     drawing ids and list numbers are moved the same way as the body's */
+  const newParts = () => [...new Set([...copied.values(), ...notesParts])].filter(n => /\.xml$/.test(n) && !/\/_rels\//.test(n) && out[n] && !/(styles|numbering|settings)\.xml$/.test(n));
+  if (maxDoc) { body = shiftIds(body); for (const n of newParts()) if (!notesParts.includes(n)) set(out, n, shiftIds(txt(out, n))); }
 
   // styles: the original's stay as they are; styles only the new body uses are added, based on the original's own
   // default paragraph style (Normal in English Word, Standard in German…)
@@ -197,7 +226,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
 
   // list numbering: the new body's lists are added after the original's, with numbers of their own
   const fNum = txt(F, 'word/numbering.xml'), oNumRel = oRels.find(r => ofType(r, 'numbering'));
-  if (fNum && /<w:numId\b/.test(body)) {
+  if (fNum && (/<w:numId\b/.test(body) || newParts().some(n => /<w:numId\b/.test(txt(out, n))))) {
     if (oNumRel) {
       const part = resolve(main, oNumRel.target); let have = txt(O, part);
       const maxOf = (s: string, re: RegExp) => Math.max(0, ...[...s.matchAll(re)].map(m => Number(m[1])));
@@ -210,7 +239,11 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       else have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, `${abs}$1`);
       have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, `${nums}$1`);
       set(out, part, have);
-      body = body.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${Number(i) + nOff}${b}`);
+      const renum = (x: string) => x.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${Number(i) + nOff}${b}`);
+      body = renum(body);
+      // a kept note keeps the original's numbers: only the new parts and the new notes move
+      for (const n of newParts()) if (!notesParts.includes(n)) set(out, n, renum(txt(out, n)));
+      for (const n of notesParts) set(out, n, txt(out, n).replace(/<w:(footnote|endnote)\b(?![^>]*\bw:type=)[^>]*>[\s\S]*?<\/w:\1>/g, note => (freshNoteXml.has(note) ? renum(note) : note)));
     } else {
       const name = copy('word/numbering.xml', 'word/numbering.xml'), id = nextId();
       keepRels.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', target: relative(main, name), xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', relative(main, name)) });
@@ -218,26 +251,30 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     }
   }
 
-  // odd and even pages with headers of their own: a setting of the whole document
-  const evenOdd = /<w:evenAndOddHeaders\b/.test(txt(F, 'word/settings.xml'));
-  const oSetRel = oRels.find(r => ofType(r, 'settings'));
+  // settings of the whole document the new file states: odd and even pages with headers of their own, and Track
+  // Changes switched on. Each is put in the original's settings in the schema's place, or taken out
+  const fSet = txt(F, 'word/settings.xml'), oSetRel = oRels.find(r => ofType(r, 'settings'));
+  const FLAGS: [string, RegExp][] = [
+    ['trackRevisions', /<w:(?:doNotTrackMoves|doNotTrackFormatting|documentProtection|autoFormatOverride|styleLockTheme|styleLockQFSet|defaultTabStop|autoHyphenation|consecutiveHyphenLimit|hyphenationZone|doNotHyphenateCaps|showEnvelope|summaryLength|clickAndTypeStyle|defaultTableStyle|evenAndOddHeaders|bookFold|drawingGrid|displayHorizontalDrawingGrid|displayVerticalDrawingGrid|doNotUseMarginsForDrawingGridOrigin|doNotShadeFormData|noPunctuationKerning|characterSpacingControl|printTwoOnOne|strictFirstAndLastChars|noLineBreaks|savePreviewPicture|doNotValidateAgainstSchema|saveInvalidXml|ignoreMixedContent|alwaysShowPlaceholderText|doNotDemarcateInvalidXml|saveXmlDataOnly|useXSLTWhenSaving|saveThroughXslt|showXMLTags|alwaysMergeEmptyNamespace|updateFields|hdrShapeDefaults|footnotePr|endnotePr|compat|docVars|rsids|mathPr|attachedSchema|themeFontLang|clrSchemeMapping|doNotIncludeSubdocsInStats|doNotAutoCompressPictures|forceUpgrade|captions|readModeInkLockDown|smartTagType|schemaLibrary|shapeDefaults|doNotEmbedSmartTags|decimalSymbol|listSeparator)\b/],
+    ['evenAndOddHeaders', /<w:(?:bookFold|drawingGrid|displayHorizontalDrawingGrid|displayVerticalDrawingGrid|doNotUseMarginsForDrawingGridOrigin|doNotShadeFormData|noPunctuationKerning|characterSpacingControl|printTwoOnOne|strictFirstAndLastChars|noLineBreaks|savePreviewPicture|doNotValidateAgainstSchema|saveInvalidXml|ignoreMixedContent|alwaysShowPlaceholderText|doNotDemarcateInvalidXml|saveXmlDataOnly|useXSLTWhenSaving|saveThroughXslt|showXMLTags|alwaysMergeEmptyNamespace|updateFields|hdrShapeDefaults|footnotePr|endnotePr|compat|docVars|rsids|mathPr|attachedSchema|themeFontLang|clrSchemeMapping|doNotIncludeSubdocsInStats|doNotAutoCompressPictures|forceUpgrade|captions|readModeInkLockDown|smartTagType|schemaLibrary|shapeDefaults|doNotEmbedSmartTags|decimalSymbol|listSeparator)\b/],
+  ];
   if (oSetRel) {
-    const part = resolve(main, oSetRel.target), st = txt(O, part), had = /<w:evenAndOddHeaders\b(?![^>]*w:val="(?:0|false|off)")/.test(st);
-    if (had && !evenOdd) set(out, part, st.replace(/<w:evenAndOddHeaders\b[^>]*\/>/g, ''));
-    if (!had && evenOdd) {
-      const clean = st.replace(/<w:evenAndOddHeaders\b[^>]*\/>/g, '');
-      const at = clean.search(/<w:(?:bookFold|drawingGrid|displayHorizontalDrawingGrid|displayVerticalDrawingGrid|doNotUseMarginsForDrawingGridOrigin|doNotShadeFormData|noPunctuationKerning|characterSpacingControl|printTwoOnOne|strictFirstAndLastChars|noLineBreaks|savePreviewPicture|doNotValidateAgainstSchema|saveInvalidXml|ignoreMixedContent|alwaysShowPlaceholderText|doNotDemarcateInvalidXml|saveXmlDataOnly|useXSLTWhenSaving|saveThroughXslt|showXMLTags|alwaysMergeEmptyNamespace|updateFields|hdrShapeDefaults|footnotePr|endnotePr|compat|docVars|rsids|mathPr|attachedSchema|themeFontLang|clrSchemeMapping|doNotIncludeSubdocsInStats|doNotAutoCompressPictures|forceUpgrade|captions|readModeInkLockDown|smartTagType|schemaLibrary|shapeDefaults|doNotEmbedSmartTags|decimalSymbol|listSeparator)\b/);
-      set(out, part, at < 0 ? clean.replace('</w:settings>', '<w:evenAndOddHeaders/></w:settings>') : `${clean.slice(0, at)}<w:evenAndOddHeaders/>${clean.slice(at)}`);
+    const part = resolve(main, oSetRel.target); let st = txt(O, part); const was = st;
+    for (const [name, after] of FLAGS) {
+      const want = new RegExp(`<w:${name}\\b`).test(fSet), had = new RegExp(`<w:${name}\\b(?![^>]*w:val="(?:0|false|off)")`).test(st);
+      if (had && !want) st = st.replace(new RegExp(`<w:${name}\\b[^>]*/>`, 'g'), '');
+      if (!had && want) { st = st.replace(new RegExp(`<w:${name}\\b[^>]*/>`, 'g'), ''); const at = st.search(after); st = at < 0 ? st.replace('</w:settings>', `<w:${name}/></w:settings>`) : `${st.slice(0, at)}<w:${name}/>${st.slice(at)}`; }
     }
-  } else if (evenOdd) {
+    if (st !== was) set(out, part, st);
+  } else if (fSet) {
     const name = copy('word/settings.xml', 'word/settings.xml'), id = nextId();
     keepRels.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings', target: relative(main, name), xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings', relative(main, name)) });
     newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml']);
   }
 
   // the last section: the original's settings, with the page, headers and footers as saved here
-  const oDoc = txt(O, main), fSect = LAST_SECT.exec(body)?.[0];
-  if (fSect) body = body.replace(LAST_SECT, lastSection(LAST_SECT.exec(oDoc)?.[0], fSect));
+  const oDoc = txt(O, main), fSect = lastSect(body);
+  if (fSect) body = `${body.slice(0, fSect.at)}${lastSection(lastSect(oDoc)?.text, fSect.text)}${body.slice(fSect.end)}`;
   // the original's document element keeps its namespace declarations, with those the new body needs added
   const oRoot = /<w:document\b[^>]*>/.exec(oDoc)?.[0], fRoot = /<w:document\b[^>]*>/.exec(body)?.[0];
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
