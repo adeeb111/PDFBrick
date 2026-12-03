@@ -2963,7 +2963,6 @@
   "Proposal": "مقترح",
   "Protect and share": "الحماية والمشاركة",
   "Protect: a password to open it, and whether printing and copying are allowed": "حماية: كلمة مرور لفتحه، وهل يُسمح بالطباعة والنسخ",
-  "Protected copy saved to your downloads. The file open here is unchanged.": "حُفظت النسخة المحمية في مجلد التنزيلات. الملف المفتوح هنا لم يتغير.",
   "Protection relay": "مرحّل الحماية",
   "Protocol": "البروتوكول",
   "Pseudowire (circuit emulation)": "سلك زائف (محاكاة الدوائر)",
@@ -3361,14 +3360,11 @@
   "Saved signature cleared.": "تم مسح التوقيع المحفوظ.",
   "Saved the picture in {look}.": "حُفظت الصورة بمظهر {look}.",
   "Saved to your downloads.": "حُفظ في مجلد التنزيلات.",
-  "Saved to your downloads. The Detective found nothing else to report in the copy.": "حُفظ في مجلد التنزيلات. لم يجد المحقق شيئًا آخر للإبلاغ عنه في النسخة.",
-  "Saved to your downloads. The points marked \"Still in the copy\" were not part of what you chose to remove.": "حُفظ في مجلد التنزيلات. النقاط المعلّمة بـ«لا يزال في النسخة» لم تكن ضمن ما اخترت إزالته.",
   "Saved to {path}.": "حُفظ في {path}.",
   "Saved workflows": "مهام سير العمل المحفوظة",
   "Saved workflows cleared.": "تم مسح مهام سير العمل المحفوظة.",
   "Saved {date}": "حُفظ في {date}",
   "Saved {file} and its script. Keep them together; run the script in PowerShell.": "حُفظ {file} وبرنامجه النصي. احتفظ بهما معًا؛ وشغّل البرنامج النصي في PowerShell.",
-  "Saved {file} to your downloads.": "حُفظ {file} في مجلد التنزيلات.",
   "Saved {n} CSV file.|Saved {n} CSV files.": {
     "zero": "حُفظ {n} ملف CSV.",
     "one": "حُفظ ملف CSV واحد.",
@@ -4926,7 +4922,6 @@
     "other": "{files}: لا يفتح PDFBrick هذه الأنواع من الملفات."
   },
   "{fonts}: the printer gets a stand-in font, so lines may wrap or look different.": "{fonts}: تحصل الطابعة على خط بديل، لذا قد تلتف الأسطر أو تبدو مختلفة.",
-  "{format} file saved to your downloads.": "حُفظ ملف {format} في مجلد التنزيلات.",
   "{from} to {to}": "من {from} إلى {to}",
   "{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.": "يبحث {key} عن الكلمات في ملفات PDF وWord وExcel والملفات النصية في المجلدات التي تختارها. تُحفظ كلماتها على هذا الكمبيوتر فقط. أضف المجلدات أو أزلها وحدّث الفهرس من هناك.",
   "{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
@@ -5103,7 +5098,6 @@
   "{name} · page {n}": "{name} · الصفحة {n}",
   "{name}, page {n}": "{name}، الصفحة {n}",
   "{name}: PDF/A note: {note}": "{name}: ملاحظة PDF/A: {note}",
-  "{name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.": "{name}: حُفظت نسخة مُصلحة في مجلد التنزيلات. تُفتح في قارئات PDF، لكن لا يستطيع PDFBrick تحريرها.",
   "{name}: click any text to change it; paste a picture onto a photo spot.": "{name}: انقر أي نص لتغييره؛ والصق صورة على موضع صورة.",
   "{name}: made into {pdf}": "{name}: حُوّل إلى {pdf}",
   "{name}: not everything came in ({notes}).": "{name}: لم يُستورد كل شيء ({notes}).",
@@ -7218,5 +7212,10 @@
   "Read more": "اقرأ المزيد",
   "On your device. Nothing uploaded.": "على جهازك. لا يُرفع أي شيء.",
   "While it runs": "أثناء العمل",
-  "If it fails": "إذا فشل"
+  "If it fails": "إذا فشل",
+  "Not saved.": "لم يُحفظ.",
+  "The file open here is unchanged.": "الملف المفتوح هنا لم يتغير.",
+  "The Detective found nothing else to report in the copy.": "لم يجد المحقق شيئًا آخر للإبلاغ عنه في النسخة.",
+  "The points marked \"Still in the copy\" were not part of what you chose to remove.": "النقاط المعلّمة «ما زالت في النسخة» لم تكن مما اخترت إزالته.",
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: يُفتح في قارئات PDF، لكن PDFBrick لا يستطيع تعديله."
 }

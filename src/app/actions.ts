@@ -13,7 +13,7 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere, missingFile, fileKey } from './native';
+import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { t, tn } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
@@ -372,17 +372,17 @@ export function pickFiles(accept: string, multiple: boolean): Promise<{ name: st
   return pickWith(accept, multiple);
 }
 
-async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string }[], zipName: string) {
+async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string }[], zipName: string, put: (name: string, bytes: Uint8Array, type: string) => void = download) {
   if (!files.length) return;
   // names can come from inside a PDF (attachments): only the last part is kept, with nothing that could climb out of
   // the folder the zip is unpacked into (../, C:\, a leading /), upset Windows, or show a false type (direction marks)
   const safe = (raw: string) => (raw.split(/[\\/]/).pop() ?? '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim().slice(0, 180) || 'file';
-  if (files.length === 1) { const nm = safe(files[0].name); download(nm, files[0].bytes, files[0].type ?? mimeOf(nm)); return; }
+  if (files.length === 1) { const nm = safe(files[0].name); put(nm, files[0].bytes, files[0].type ?? mimeOf(nm)); return; }
   const { zipSync } = await import('fflate');
   const seen = new Map<string, number>();
   const entries: Record<string, Uint8Array> = {};
   for (const f of files) { const nm = safe(f.name), n = seen.get(nm.toLowerCase()) ?? 0; seen.set(nm.toLowerCase(), n + 1); entries[n ? nm.replace(/(\.[^.]+)?$/, `-${n + 1}$1`) : nm] = f.bytes; }
-  download(zipName, zipSync(entries, { level: 0 }), 'application/zip');
+  put(zipName, zipSync(entries, { level: 0 }), 'application/zip');
 }
 const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', json: 'application/json' } as Record<string, string>)[n.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
 
@@ -422,21 +422,47 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
 /** Files a tool saves that PDFBrick can open again: its "saved" message offers Open for them. */
 const REOPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|md|markdown|json|png|jpe?g)$/i;
 
-function context(toolId?: string): ToolContext {
-  /* the one file this run saved, until its "saved" message has offered to open it (a zip or several files: none) */
-  let made: { name: string; bytes: Uint8Array } | null = null, saved = 0;
+function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
+  /* the one file this run saved, until its message has offered to open it (a zip or several files: none) */
+  let made: { name: string; bytes: Uint8Array; path?: string } | null = null, saved = 0;
+  /* desktop: where the person chose to save the last file (null: they cancelled), until a message has said so */
+  let pending: Promise<string | null> | null = null;
   const keep = (name: string, bytes: Uint8Array) => { saved++; made = saved === 1 && REOPENS.test(name) ? { name, bytes } : null; };
+  /* the desktop app asks where every file goes and saves it there only; a browser downloads it */
+  const put = (name: string, bytes: Uint8Array, type: string) => {
+    keep(name, bytes);
+    if (!isTauri()) { download(name, bytes, type); return; }
+    const mine = made;
+    pending = keepFile(name, bytes, type).then(p => { const at = p && p !== 'download' ? p : null; if (at && mine) mine.path = at; return at; });
+  };
+  /** Says where the file went (the folder chosen on the desktop), with the tool's own words and Open. */
+  const said = async (message: string, kind?: 'ok' | 'bad') => {
+    const wait = pending; pending = null;
+    const at = wait ? await wait : undefined;
+    if (at === null) { toast(t('Not saved.')); made = null; return; }
+    const f = kind === 'bad' ? null : made;
+    if (f) made = null;
+    const where = at ? t('Saved to {path}.', { path: at }) : !message && saved ? t('Saved to your downloads.') : '';
+    const text = [where, message].filter(Boolean).join(' ');
+    /* opened from where it was saved, so Ctrl+S saves back into that file */
+    if (text) toast(text, kind, f ? { label: t('Open'), run: () => void openFiles([f.path ? { name: f.name, bytes: f.bytes, path: f.path } : f]) } : undefined);
+  };
   return {
     controller, docId: state.activeDoc, selection: state.selection, currentPage: state.currentPage,
     pickPdfs, askNumber, pickFiles, report, renderer,
-    download(name, bytes, type) { keep(name, bytes); download(name, bytes, type); },
-    async saveFiles(files, zipName) { if (files.length === 1) keep(files[0].name, files[0].bytes); else saved += 2; await saveFiles(files, zipName); },
-    /* the first ordinary message after the file was saved (the tool's "saved to your downloads") gets an Open button */
-    toast(message, kind) {
-      const f = kind === 'bad' ? null : made;
-      if (f) made = null;
-      toast(message, kind, f ? { label: t('Open'), run: () => void openFiles([f]) } : undefined);
+    download(name, bytes, type) { put(name, bytes, type ?? mimeOf(name)); },
+    async saveFiles(files, zipName) {
+      if (files.length > 1) saved += 1;
+      await saveFiles(files, zipName, put);
+      if (pending) await pending;
     },
+    /* the tool's message after a file was saved gets where it went and an Open button; an empty message says only where */
+    toast(message, kind) {
+      if (kind === 'bad' || (!pending && !made)) { if (message) toast(message, kind); return; }
+      void said(message, kind);
+    },
+    /** After the tool: a file it saved without saying so (a report shown instead) is still said, with where it went. */
+    async finish() { if (pending || made) await said(''); },
     // with the Terminal open, a window's settings are also shown as the command that does the same (learn by doing)
     async form(title, fields, ok, intro) {
       const v = await askForm(title, fields, ok, intro);
@@ -479,7 +505,9 @@ export async function runTool(id: string, op?: Operation) {
     saveUi();
     const mod = await def.load();
     setFormTool(id);
-    await mod.run(context(id));
+    const ctx = context(id);
+    await mod.run(ctx);
+    await ctx.finish();
   } catch (e) {
     toast((e as Error).message, 'bad');
   } finally { setFormTool(''); }

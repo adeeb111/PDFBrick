@@ -2735,7 +2735,6 @@
   "Proposal": "Propuesta",
   "Protect and share": "Proteger y compartir",
   "Protect: a password to open it, and whether printing and copying are allowed": "Proteger: una contraseña para abrirlo y si se permite imprimir y copiar",
-  "Protected copy saved to your downloads. The file open here is unchanged.": "Copia protegida guardada en tus descargas. El archivo abierto aquí no cambia.",
   "Protection relay": "Relé de protección",
   "Protocol": "Protocolo",
   "Pseudowire (circuit emulation)": "Pseudocable (emulación de circuitos)",
@@ -3103,14 +3102,11 @@
   "Saved signature cleared.": "Firma guardada borrada.",
   "Saved the picture in {look}.": "Imagen guardada en {look}.",
   "Saved to your downloads.": "Guardado en tus descargas.",
-  "Saved to your downloads. The Detective found nothing else to report in the copy.": "Guardado en tus descargas. El Detective no encontró nada más que señalar en la copia.",
-  "Saved to your downloads. The points marked \"Still in the copy\" were not part of what you chose to remove.": "Guardado en tus descargas. Los puntos marcados como \"Sigue en la copia\" no formaban parte de lo que elegiste quitar.",
   "Saved to {path}.": "Guardado en {path}.",
   "Saved workflows": "Flujos de trabajo guardados",
   "Saved workflows cleared.": "Flujos de trabajo guardados borrados.",
   "Saved {date}": "Guardado el {date}",
   "Saved {file} and its script. Keep them together; run the script in PowerShell.": "{file} y su script guardados. Mantenlos juntos; ejecuta el script en PowerShell.",
-  "Saved {file} to your downloads.": "{file} guardado en tus descargas.",
   "Saved {n} CSV file.|Saved {n} CSV files.": {
     "one": "{n} archivo CSV guardado.",
     "many": "{n} de archivos CSV guardados.",
@@ -4563,7 +4559,6 @@
     "other": "{files}: PDFBrick no abre estos tipos de archivo."
   },
   "{fonts}: the printer gets a stand-in font, so lines may wrap or look different.": "{fonts}: la impresora recibe una fuente sustituta, así que las líneas pueden cortarse o verse distintas.",
-  "{format} file saved to your downloads.": "Archivo {format} guardado en tus descargas.",
   "{from} to {to}": "De {from} a {to}",
   "{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.": "{key} busca palabras en los PDF y en los archivos de Word, Excel y texto de las carpetas que elijas. Sus palabras se guardan solo en este PC. Añade o quita carpetas y actualiza el índice allí.",
   "{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
@@ -4713,7 +4708,6 @@
   "{name} · page {n}": "{name} · página {n}",
   "{name}, page {n}": "{name}, página {n}",
   "{name}: PDF/A note: {note}": "{name}: nota PDF/A: {note}",
-  "{name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.": "{name}: se guardó una copia reparada en tus descargas. Se abre en lectores de PDF, pero PDFBrick no puede editarla.",
   "{name}: click any text to change it; paste a picture onto a photo spot.": "{name}: haz clic en cualquier texto para cambiarlo; pega una imagen sobre un hueco de foto.",
   "{name}: made into {pdf}": "{name}: convertido en {pdf}",
   "{name}: not everything came in ({notes}).": "{name}: no se importó todo ({notes}).",
@@ -6084,5 +6078,10 @@
   "Read more": "Leer más",
   "On your device. Nothing uploaded.": "En su dispositivo. No se sube nada.",
   "While it runs": "Mientras trabaja",
-  "If it fails": "Si falla"
+  "If it fails": "Si falla",
+  "Not saved.": "No se guardó.",
+  "The file open here is unchanged.": "El archivo abierto aquí no ha cambiado.",
+  "The Detective found nothing else to report in the copy.": "El Detective no encontró nada más que señalar en la copia.",
+  "The points marked \"Still in the copy\" were not part of what you chose to remove.": "Los puntos marcados «Todavía en la copia» no formaban parte de lo que eligió quitar.",
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: se abre en lectores de PDF, pero PDFBrick no puede editarlo."
 }

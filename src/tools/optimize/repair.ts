@@ -21,7 +21,7 @@ export async function run(ctx: ToolContext) {
       catch {
         // the page renderer fixed it, but the editor still cannot read it: the fixed copy is still worth having
         ctx.download(name, fixed);
-        ctx.toast(t('{name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.', { name: f.name }));
+        ctx.toast(t('{name}: it opens in PDF readers, but PDFBrick cannot edit it.', { name: f.name }));
         continue;
       }
       await ctx.openAsNew(name, await check.save());

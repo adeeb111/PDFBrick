@@ -2583,7 +2583,6 @@
   "Proposal": "提案",
   "Protect and share": "保护和共享",
   "Protect: a password to open it, and whether printing and copying are allowed": "保护：设置打开密码，以及是否允许打印和复制",
-  "Protected copy saved to your downloads. The file open here is unchanged.": "受保护的副本已保存到你的下载文件夹。此处打开的文件不变。",
   "Protection relay": "保护继电器",
   "Protocol": "协议",
   "Pseudowire (circuit emulation)": "伪线（电路仿真）",
@@ -2931,14 +2930,11 @@
   "Saved signature cleared.": "已保存的签名已清除。",
   "Saved the picture in {look}.": "已将图片保存为{look}风格。",
   "Saved to your downloads.": "已保存到你的下载文件夹。",
-  "Saved to your downloads. The Detective found nothing else to report in the copy.": "已保存到你的下载文件夹。侦探在副本中没有发现其他需要报告的内容。",
-  "Saved to your downloads. The points marked \"Still in the copy\" were not part of what you chose to remove.": "已保存到你的下载文件夹。标记为“仍在副本中”的项目不在你选择删除的范围内。",
   "Saved to {path}.": "已保存到 {path}。",
   "Saved workflows": "已保存的工作流",
   "Saved workflows cleared.": "已保存的工作流已清除。",
   "Saved {date}": "保存于 {date}",
   "Saved {file} and its script. Keep them together; run the script in PowerShell.": "已保存 {file} 及其脚本。请将它们放在一起；在 PowerShell 中运行该脚本。",
-  "Saved {file} to your downloads.": "已将 {file} 保存到你的下载文件夹。",
   "Saved {n} CSV file.|Saved {n} CSV files.": {
     "other": "已保存 {n} 个 CSV 文件。"
   },
@@ -4321,7 +4317,6 @@
     "other": "{files}：PDFBrick 无法打开这类文件。"
   },
   "{fonts}: the printer gets a stand-in font, so lines may wrap or look different.": "{fonts}：打印机会使用替代字体，因此换行或外观可能不同。",
-  "{format} file saved to your downloads.": "{format} 文件已保存到你的下载文件夹。",
   "{from} to {to}": "{from} 至 {to}",
   "{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.": "{key} 可在你选择的文件夹中的 PDF、Word、Excel 和文本文件里查找文字。这些文字仅保存在这台电脑上。可在那里添加或删除文件夹并更新索引。",
   "{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
@@ -4453,7 +4448,6 @@
   "{name} · page {n}": "{name} · 第 {n} 页",
   "{name}, page {n}": "{name}，第 {n} 页",
   "{name}: PDF/A note: {note}": "{name}：PDF/A 说明：{note}",
-  "{name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.": "{name}：修复后的副本已保存到你的下载文件夹。它可在 PDF 阅读器中打开，但 PDFBrick 无法编辑它。",
   "{name}: click any text to change it; paste a picture onto a photo spot.": "{name}：单击任意文字即可更改；将图片粘贴到照片位置上。",
   "{name}: made into {pdf}": "{name}：已生成 {pdf}",
   "{name}: not everything came in ({notes}).": "{name}：并非所有内容都已导入（{notes}）。",
@@ -5328,5 +5322,10 @@
   "Read more": "阅读更多",
   "On your device. Nothing uploaded.": "在您的设备上运行。不上传任何内容。",
   "While it runs": "运行时",
-  "If it fails": "如果失败"
+  "If it fails": "如果失败",
+  "Not saved.": "未保存。",
+  "The file open here is unchanged.": "此处打开的文件没有改变。",
+  "The Detective found nothing else to report in the copy.": "侦探在副本中没有发现其他需要报告的内容。",
+  "The points marked \"Still in the copy\" were not part of what you chose to remove.": "标为“仍在副本中”的项目不在你选择删除的范围内。",
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}：可在 PDF 阅读器中打开，但 PDFBrick 无法编辑它。"
 }

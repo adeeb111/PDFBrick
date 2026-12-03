@@ -103,6 +103,9 @@ pub const BY_CONTENT: &[&str] = &["xml"];
 /// Office files PDFBrick is offered for in Windows' "Open with" (for a PC without Office), with the name Windows shows.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook")];
+/// Types saved back in place by Ctrl+S: PDFs, and the Word, PowerPoint and Excel files PDFBrick opens and writes again
+/// (office/origin.ts). Each is checked to be what its name says before it is written.
+pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx"];
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
@@ -308,7 +311,7 @@ fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Re
     if meta.len() > MAX_BYTES {
         return Err("The file is larger than 512 MB.".into());
     }
-    if ext_of(path) == "pdf" {
+    if SAVES_IN_PLACE.contains(&ext_of(path).as_str()) {
         /* stamped before the read: a change made while it is read makes the next Save ask, never pass */
         keep_ticket(ticket, stamp(p));
         allow_save(p);
@@ -774,10 +777,12 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
         return Err("MISSING: The file is no longer where it was opened from.".into());
     }
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
-    if ext_of(&target.to_string_lossy()) != "pdf" {
-        return Err("Only PDF files are saved in place.".into());
+    let ext = ext_of(&target.to_string_lossy());
+    if !SAVES_IN_PLACE.contains(&ext.as_str()) {
+        return Err("Only PDF, Word, PowerPoint and Excel files are saved in place.".into());
     }
-    let bytes = pdf_body(&request)?;
+    // a Word, PowerPoint or Excel file is a zip package: anything else is never written over one
+    let bytes = if ext == "pdf" { pdf_body(&request)? } else { zip_body(&request)? };
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
     off_thread(move || {
@@ -808,16 +813,24 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
         "pptx" => ("pptx", "PowerPoint presentation"),
         "xlsx" => ("xlsx", "Excel workbook"),
         "csv" => ("csv", "CSV"),
+        "zip" => ("zip", "Zip archive"),
+        // any other file a tool makes (a picture, Markdown, text, an attachment taken out of a PDF): its own ending
+        "file" => ("*", "File"),
         _ => ("pdf", "PDF"),
     };
-    let bytes = match ext {
-        "pdf" => pdf_body(&request)?,
-        "csv" => body_bytes(&request)?,
-        _ => zip_body(&request)?,
-    };
     let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{ext}"));
+    let own = ext_of(&name);
+    let ext: String = if ext == "*" {
+        if own.is_empty() || own.len() > 10 || !own.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("That file has no usable ending, so nothing was saved.".into()); }
+        own
+    } else { ext.to_string() };
+    let bytes = match ext.as_str() {
+        "pdf" => pdf_body(&request)?,
+        "brick" | "docx" | "pptx" | "xlsx" | "zip" => zip_body(&request)?,
+        _ => body_bytes(&request)?,
+    };
     let dir = request.headers().get("x-dir").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
-    let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext]);
+    let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext.as_str()]);
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
     let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let mut path = chosen.into_path().map_err(|e| e.to_string())?;
@@ -836,7 +849,7 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
     let path = off_thread(move || {
         let _lock = SaveLock::take(&path)?;
         write_atomic(&path, &bytes)?;
-        if ext == "pdf" { allow_save(&path); keep_ticket(ticket, stamp(&path)); }
+        if SAVES_IN_PLACE.contains(&ext.as_str()) { allow_save(&path); keep_ticket(ticket, stamp(&path)); }
         Ok(path)
     }).await?;
     grant(&app, [path.clone()]);

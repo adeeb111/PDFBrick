@@ -29,5 +29,6 @@ export async function run(ctx: ToolContext) {
     if (!md.replace(/[\s-]/g, '')) { ctx.toast(NO_TEXT(), 'bad'); return; }
     ctx.download(`${name}.md`, new TextEncoder().encode(md), 'text/markdown');
   }
-  ctx.toast(t('Saved {file} to your downloads.', { file: `${name}.${v.as}` }));
+  /* where it went is said for every saved file (actions.ts context) */
+  ctx.toast('');
 }
