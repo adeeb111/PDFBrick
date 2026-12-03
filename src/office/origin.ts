@@ -70,7 +70,13 @@ export const packageOf = (key: string) => packages.get(key);
 /* a PowerPoint file's slides as they were when it opened (each page's drawing, by the slide part it came from): a
    slide whose page is the same when saved stays the original's own slide, exactly */
 const slideSigs = new Map<string, Map<string, string>>();
-export const slideSig = (page: { slide?: string }) => JSON.stringify({ ...page, slide: undefined });
+/* what a slide holds, the same whatever order its keys are in; speaker notes are left out (they are a part of their
+   own, written back on their own, so changing them leaves the slide itself as the file's own) */
+/* (a long text, a picture's data, stands in as its length and a hash, so 200 slides sharing a master's logo do not
+   make 200 copies of it) */
+const short = (t: string) => { if (t.length <= 512) return t; let h = 0; const step = t.length > 200000 ? 7 : 1; for (let i = 0; i < t.length; i += step) h = (h * 31 + t.charCodeAt(i)) | 0; return `#${t.length}:${h}:${t.slice(-64)}`; };
+const canon = (v: unknown): unknown => (typeof v === 'string' ? short(v) : Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().filter(k => (v as Record<string, unknown>)[k] !== undefined).map(k => [k, canon((v as Record<string, unknown>)[k])])) : v);
+export const slideSig = (page: { slide?: string }) => JSON.stringify(canon({ ...page, slide: undefined, notes: undefined }));
 export function rememberSlides(key: string, pages: { slide?: string }[]) { slideSigs.set(key, new Map(pages.filter(p => p.slide).map(p => [p.slide!, slideSig(p)]))); }
 export const slidesOf = (key: string) => slideSigs.get(key);
 

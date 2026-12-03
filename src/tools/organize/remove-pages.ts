@@ -1,6 +1,6 @@
 import { deletePages } from '../../core/ops';
 import type { ToolContext } from '../types';
-import { requireDoc, targetPages, pageList } from './_shared';
+import { requireDoc, targetPages, pageList, applyPages } from './_shared';
 import { t } from '../../i18n/i18n';
 
 /** Removes pages. The pages are asked for, starting from the selected pages (or the page in view), so any pages can be
@@ -14,6 +14,6 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const { parsePages } = await import('../../app/form');
   const pages = parsePages(String(v.pages ?? ''), total);
-  await ctx.controller.apply(id, deletePages(pages));
+  await applyPages(ctx, id, deletePages(pages));
   ctx.toast(pages.length === 1 ? t('Removed page {page}. Ctrl+Z brings it back.', { page: pages[0] + 1 }) : t('Removed {n} pages. Ctrl+Z brings them back.', { n: pages.length }));
 }

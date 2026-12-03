@@ -106,6 +106,9 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
   /* a deck opened from a PowerPoint file is laid back into that file: slides not changed here stay its own, exactly;
      masters, layouts, the theme, animations and media stay (office/package.ts) */
   const O = await import('./origin'), orig = O.packageOf(id), sigs = O.slidesOf(id);
+  /* every slide turned into a plain page (a tool that flattened them): merging would replace the file's own slides
+     with pictures, so a new deck is made instead (saveBack does not write it over the file) */
+  if (orig && sigs && !slides.some(p => p.slide)) return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
   if (orig && sigs) {
     const pages = Array.from({ length: n }, (_, i) => drawings.page(id, i));
     // the background read from the slide is the slide's own (kept): not drawn again as a shape
@@ -113,7 +116,8 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP') && !x.id.startsWith('CV:bg'));
     const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames), boxes: own(p.boxes), ink: own(p.ink) } : p));
     const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out);
-    const changed = pages.map(p => !p.slide || O.slideSig(p) !== sigs.get(p.slide));
+    /* a PDF-level change on the slide (a stamp, a mark, a redaction) changes it too: it is drawn as its background */
+    const changed = pages.map((p, i) => !p.slide || out[i] != null || O.slideSig(p) !== sigs.get(p.slide));
     // animations of a slide changed here name shapes that are no longer there: they are left out, and said
     const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig);
     const anim = pages.filter((p, i) => changed[i] && p.slide && z[p.slide] && /<(?:\w+:)?timing\b/.test(new TextDecoder().decode(z[p.slide]))).length;
@@ -133,6 +137,7 @@ export async function saveBack(id: string): Promise<boolean> {
   /* a document that was turned into something else (Write text removed, slides made a plain PDF) cannot go back */
   const flow = flowFrame(drawings.allPages(id).get(0));
   if (o.kind === 'docx' && !flow) { forgetOrigin(id); return false; }
+  if (o.kind === 'pptx' && !Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i)).some(p => p.slide)) { forgetOrigin(id); return false; }
   const version = drawings.version(id), rev = controller.current(id);
   let bytes: Uint8Array, notes: string[] = [];
   if (o.kind === 'docx') bytes = await wordBytes(id);

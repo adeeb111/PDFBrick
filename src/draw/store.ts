@@ -139,6 +139,9 @@ export class DrawStore {
     // (go is a page number, counted from 1)
     const moved = (g: number) => map[g] ?? g;
     for (const p of next.values()) for (const b of p.boxes) if (typeof b.go === 'number' && b.go >= 1) { const g = moved(b.go - 1); if (g < 0) delete b.go; else b.go = g + 1; }
+    /* a link in a text box to another page (#page=3, read from a PowerPoint slide jump) follows it too; one to a page
+       taken out stays as its words */
+    for (const p of next.values()) for (const f of p.frames) if (f.html.includes('#page=')) f.html = f.html.replace(/<a href="#page=(\d+)">([\s\S]*?)<\/a>/g, (_w, n, inner) => { const g = moved(Number(n) - 1); return g < 0 ? inner : `<a href="#page=${g + 1}">${inner}</a>`; });
     // the undo and redo steps follow their pages too, or an undo would put a page's old drawing on the page now in its
     // place; a step for a page that is gone is dropped
     const step = (s: string): string | null => {
