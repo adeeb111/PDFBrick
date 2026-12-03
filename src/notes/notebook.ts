@@ -25,13 +25,13 @@ const pageName = (p: NPage) => p.title.trim() || (p.html.replace(/<[^>]*>/g, ' '
 export function useBackend(b: Backend) { be = b; }
 
 /** Opens BrickNote with the notebook last worked on (a first notebook is made when there is none). */
-export async function openNotes(): Promise<void> {
-  if (el) { Q<HTMLElement>('.nb-ed').focus(); return; }
+export async function openNotes(id?: string): Promise<void> {
+  if (el) { if (id && id !== nb.id) { flush(); const b = books.find(x => x.id === id); if (b) { nb = b; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); } } Q<HTMLElement>('.nb-ed').focus(); return; }
   be ??= idbBackend();
   try { books = await be.books(); } catch { toast(t('Notes could not be read on this computer (its storage for PDFBrick is not available).'), 'bad'); return; }
   books.sort((a, b) => b.at - a.at);
   if (!books.length) { const first = newNotebook(t('My notebook'), t('Notes')); books = [first]; await be.putBook(first); }
-  nb = books[0]; sec = nb.sections[0]; page = sec.pages[0];
+  nb = books.find(b => b.id === id) ?? books[0]; sec = nb.sections[0]; page = sec.pages[0];
   el = document.createElement('div');
   el.className = 'noteapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Notes'));
   el.innerHTML = `<header class="sbar">
@@ -88,6 +88,8 @@ function close() {
   if (!el) return;
   flush();
   el.remove(); el = null;
+  /* the start screen's Notes row shows the notebooks as they are now */
+  const row = document.querySelector<HTMLElement>('.cnotes'); if (row) void notesRow(row);
 }
 
 // ---------------------------------------------------------------- keeping
@@ -249,7 +251,9 @@ async function bookMenu(b: HTMLElement) {
     item('new', t('New notebook'), t('Its own sections and pages')),
     item('rename', t('Rename notebook'), nb.name),
     item('export', t('Save as a file'), t('.bricknote: the notebook and its files, to move or back up')),
-    item('import', t('Open a notebook file'), t('.bricknote, made here or on another computer')),
+    item('md', t('Save as Markdown'), t('.zip of folders and .md files: Obsidian, Notion, Joplin and others open it')),
+    item('enex', t('Save for Evernote'), t('.enex: Evernote, Joplin and OneNote\'s importer read it')),
+    item('import', t('Import notes'), t('From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown')),
     ...(books.length > 1 ? [item('delete', t('Delete notebook'), t('With its pages and files, from this computer'))] : []),
   ].join(''), k => void bookAction(k));
 }
@@ -269,7 +273,15 @@ async function bookAction(k: string) {
     if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where }));
     return;
   }
-  if (k === 'import') { const fs = await pickWith('.bricknote', true); for (const f of fs) await importNotebook(f.name, f.bytes, false); return; }
+  if (k === 'md' || k === 'enex') {
+    const X = await import('./interop');
+    const bytes = k === 'md' ? await X.exportMarkdown(nb, id => be!.file(id)) : await X.exportEnex(nb, id => be!.file(id));
+    const safe = nb.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'Notebook';
+    const where = await (await import('../app/native')).keepFile(`${safe}.${k === 'md' ? 'zip' : 'enex'}`, bytes, k === 'md' ? 'application/zip' : 'application/xml');
+    if (where) toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where }));
+    return;
+  }
+  if (k === 'import') { await importFromApps(); return; }
   if (k === 'delete' && books.length > 1) {
     if (!(await ask(t('Delete the notebook {name}, with its pages and files? This cannot be undone.', { name: nb.name }), t('Delete')))) return;
     const gone = nb;
@@ -298,6 +310,51 @@ export async function importNotebook(name: string, bytes: Uint8Array, open = tru
   }
   toast(t('Notebook {name} opened.', { name: got.notebook.name }));
   return true;
+}
+
+/** The kinds of file Import notes takes. */
+export const IMPORTS = '.bricknote,.enex,.zip,.md,.markdown,.html,.htm,.txt,.json,.docx,.pdf,.one,.onepkg';
+
+/** Notes from this or another app: .bricknote notebooks come in as they are; anything else (Evernote, Markdown,
+ *  HTML, Keep, Word, a .zip of them) becomes one new notebook. */
+export async function importFromApps(given?: { name: string; bytes: Uint8Array }[]): Promise<boolean> {
+  const files = given ?? await pickWith(IMPORTS, true);
+  if (!files.length) return false;
+  let any = false;
+  for (const f of files.filter(x => /\.bricknote$/i.test(x.name))) any = (await importNotebook(f.name, f.bytes)) || any;
+  const rest = files.filter(x => !/\.bricknote$/i.test(x.name));
+  if (!rest.length) return any;
+  be ??= idbBackend();
+  const X = await import('./interop');
+  const name = rest.length === 1 ? rest[0].name.replace(/\.[^.]+$/, '') : t('Imported notes');
+  const got = await X.importNotes(rest, name);
+  if (typeof got === 'string') { toast(t('No notes came in: {reason}.', { reason: got }), 'bad'); return any; }
+  try { for (const [id, b] of got.files) await be.putFile(id, b); await be.putBook(got.notebook); }
+  catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return any; }
+  const n = got.notebook.sections.reduce((a, s2) => a + s2.pages.length, 0);
+  if (el) { flush(); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); }
+  else await openNotes(got.notebook.id);
+  toast([tn(n, '{n} page came in, as the notebook {name}.', '{n} pages came in, as the notebook {name}.', { name: got.notebook.name }), ...got.notes].join(' '), got.notes.length ? 'bad' : undefined);
+  return true;
+}
+
+/** The start screen's Notes row: the notebooks last worked on, New and Import. */
+export async function notesRow(host: HTMLElement) {
+  be ??= idbBackend();
+  let list: Notebook[] = [];
+  try { list = (await be.books()).sort((a, b) => b.at - a.at).slice(0, 5); } catch { /* storage not there: the row still offers New and Import */ }
+  if (!host.isConnected) return;
+  const count = (b: Notebook) => b.sections.reduce((n, s2) => n + s2.pages.length, 0);
+  const ico = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M11 8h5M11 12h5"/></svg>';
+  host.innerHTML = `<div class="rhead"><span>${esc(t('Notes'))}</span><span class="rhead-acts"><button class="lnk" data-nb-new>${esc(t('New notebook'))}</button><button class="lnk" data-nb-import title="${esc(t('From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown'))}">${esc(t('Import notes'))}</button></span></div>
+    ${list.map(b => `<button class="ritem" data-nb="${esc(b.id)}">${ico}<span class="rname">${esc(b.name)}</span><span class="rwhen">${esc(tn(count(b), '{n} page', '{n} pages'))} · ${esc(new Date(b.at).toLocaleDateString(locale()))}</span></button>`).join('')}`;
+  host.hidden = false;
+  host.onclick = async e => {
+    const tg = e.target as HTMLElement;
+    if (tg.closest('[data-nb-import]')) { await importFromApps(); return; }
+    if (tg.closest('[data-nb-new]')) { await openNotes(); if (el && list.length) void bookAction('new'); return; }
+    const id = tg.closest<HTMLElement>('[data-nb]')?.dataset.nb; if (id) await openNotes(id);
+  };
 }
 
 async function toWrite() {

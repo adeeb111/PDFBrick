@@ -76,15 +76,15 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
 /** The page map with the document's text box given other text (its contents made again, which is also what is
  *  stored, so the document keeps its up-to-date contents). */
 const withFrameHtml = (pages: Map<number, DPage>, id: string, html: string) => new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: p.frames.map(x => (x.id === id ? { ...x, html } : x)) }]));
-/** The page each heading was on when the document was last laid out (by the document's text box): the editor shows
- *  cross-references' pages from it. */
-export const lastHeadingPages = new Map<string, number[]>();
+/** The page each heading a cross-reference points at was on when the document was last laid out (by the document's
+ *  text box, then by the heading's name): the editor shows references' pages from it. */
+export const lastHeadingPages = new Map<string, Map<string, number>>();
 /** A heading's words, leaving out cross-references in it (one to itself would repeat). */
 const headText = (h: Element) => { const c = h.cloneNode(true) as Element; c.querySelectorAll('span[data-xref]').forEach(x => x.remove()); return (c.textContent ?? '').replace(/\s+/g, ' ').trim(); };
 /** The text with each contents block made from its headings (h1 to h3 outside the block), and each cross-reference
  *  filled in. Contents blocks:: a line per heading, set in
  *  by its level, with its page number on the right (`pages`: each heading's, in order; none yet: blank). */
-export function contents(html: string, pages: number[] = []): string {
+export function contents(html: string, pages: number[] = [], refPages?: Map<string, number>): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const heads = [...d.body.querySelectorAll('h1,h2,h3')].filter(h => !h.closest('[data-toc]') && (h.textContent ?? '').trim());
   const esc2 = (x: string) => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
@@ -93,7 +93,7 @@ export function contents(html: string, pages: number[] = []): string {
   /* cross-references: the words of the heading they point at, or the page it is on */
   for (const x of d.body.querySelectorAll<HTMLElement>('span[data-xref]')) {
     const i = heads.findIndex(h => (h as HTMLElement).dataset.hid === x.dataset.xref);
-    x.textContent = i < 0 ? t('(heading not found)') : x.dataset.show === 'page' ? String(pages[i] ?? '#') : headText(heads[i]);
+    x.textContent = i < 0 ? t('(heading not found)') : x.dataset.show === 'page' ? String(refPages?.get(x.dataset.xref!) ?? pages[i] ?? '#') : headText(heads[i]);
   }
   return d.body.innerHTML;
 }
@@ -126,13 +126,13 @@ export function marginsOf(flow: NonNullable<DFrame['flow']>): Margins {
 
 /** The operation that writes a flowing document into the PDF: as many pages as it needs, each section on its own
  *  paper. */
-export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false): Promise<Operation & { headingPages?: number[] }> {
+export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false): Promise<Operation & { headingPages?: number[]; refPages?: Map<string, number> }> {
   const p0 = pages.get(0)!, f = flowFrame(p0)!, M = marginsOf(f.flow!), m = M.l;
   // a table of contents is made from the headings; their page numbers are known once the text is laid out, so the
   // document is laid out twice when it has one (the numbers do not change the contents' height)
   if (!tocMade && /data-toc=|data-xref=/.test(f.html)) {
     const first = await documentOp(withFrameHtml(pages, f.id, contents(f.html)), mode, paper, true);
-    return documentOp(withFrameHtml(pages, f.id, contents(f.html, first.headingPages ?? [])), mode, paper, true);
+    return documentOp(withFrameHtml(pages, f.id, contents(f.html, first.headingPages ?? [], first.refPages)), mode, paper, true);
   }
   // the text as it is laid out: note marks numbered in order, endnotes after the text
   const notes = withNotes(f.html, f.flow!.notes ?? []);
@@ -160,10 +160,11 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
   // the page each heading is on (for a table of contents)
   const headingPages: number[] = [];
-  cut.forEach((pr, i) => { for (const p of pr) if (p.t === 'run' && p.outline) headingPages.push(i + 1); });
-  lastHeadingPages.set(f.id, headingPages);
+  const refPages = new Map<string, number>();
+  cut.forEach((pr, i) => { for (const p of pr) if (p.t === 'run' && p.outline) { headingPages.push(i + 1); if (p.outline.hid && !refPages.has(p.outline.hid)) refPages.set(p.outline.hid, i + 1); } });
+  lastHeadingPages.set(f.id, refPages);
   return {
-    headingPages,
+    headingPages, refPages,
     kind: 'document-save', label: t('Laid out the document'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });

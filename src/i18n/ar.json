@@ -7636,7 +7636,6 @@
     "other": "عدد الصفوف المضمومة: {n}."
   },
   "That is too much for one block (pictures count too). Select less.": "هذا كثير على كتلة واحدة (الصور تُحسب أيضًا). حدّد أقل.",
-  ".bricknote, made here or on another computer": ".bricknote، صُنع هنا أو على كمبيوتر آخر",
   ".bricknote: the notebook and its files, to move or back up": ".bricknote: الدفتر وملفاته، لنقله أو نسخه احتياطيًا",
   "Checklist: click a box to tick it": "قائمة مهام: انقر مربعًا لتحديده",
   "Close Notes": "إغلاق الملاحظات",
@@ -7663,7 +7662,6 @@
   "Notes keeps notebooks of pages on this computer as you type: checklists, tables, pictures, drawing, and files kept with a page. Save as a file moves a notebook to another PC.": "تحفظ الملاحظات دفاترك على هذا الكمبيوتر أثناء الكتابة: قوائم وجداول وصور ورسم وملفات مع الصفحة. «حفظ كملف» ينقل الدفتر إلى كمبيوتر آخر.",
   "Notes that keep themselves": "ملاحظات تحفظ نفسها",
   "Open Notes": "فتح الملاحظات",
-  "Open a notebook file": "فتح ملف دفتر",
   "Open in PDFBrick": "فتح في PDFBrick",
   "Open this page as a Write document, to save it as Word or PDF": "فتح هذه الصفحة كمستند Write لحفظها بصيغة Word أو PDF",
   "Open, save a copy or remove": "فتح أو حفظ نسخة أو إزالة",
@@ -7706,5 +7704,31 @@
     "few": "الصفحات التي وُجدت: {n}",
     "many": "الصفحات التي وُجدت: {n}",
     "other": "الصفحات التي وُجدت: {n}"
+  },
+  ".enex: Evernote, Joplin and OneNote's importer read it": ".enex: يقرؤه Evernote وJoplin ومستورد OneNote",
+  ".zip of folders and .md files: Obsidian, Notion, Joplin and others open it": ".zip من مجلدات وملفات ‎.md: يفتحه Obsidian وNotion وJoplin وغيرها",
+  "A notebook holds up to {n} pages; the rest were left out.": "يتسع الدفتر لـ {n} صفحة كحد أقصى؛ تُرك الباقي.",
+  "From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown": "من PDFBrick وEvernote وOneNote (بصيغة Word) وNotion وObsidian وJoplin وGoogle Keep وMarkdown",
+  "Import notes": "استيراد ملاحظات",
+  "Imported": "مستورد",
+  "Imported notes": "ملاحظات مستوردة",
+  "No notes came in: {reason}.": "لم تُستورد أي ملاحظات: {reason}.",
+  "Only the first 200,000 rows of these files were used: {files}.": "استُخدمت أول 200٬000 صف فقط من هذه الملفات: {files}.",
+  "Only the first sheet of these workbooks was used: {files}.": "استُخدمت الورقة الأولى فقط من هذه المصنفات: {files}.",
+  "Save as Markdown": "حفظ بصيغة Markdown",
+  "Save for Evernote": "حفظ لـ Evernote",
+  "Some of these rows are hidden or filtered out. Show all rows first, so nothing hidden is taken out.": "بعض هذه الصفوف مخفية أو مُرشّحة. اعرض كل الصفوف أولًا حتى لا يُزال شيء مخفي.",
+  "it is not an Evernote export": "ليس ملف تصدير من Evernote",
+  "no notes were found in those files": "لم يُعثر على ملاحظات في هذه الملفات",
+  "those files are too big to import at once (512 MB at most)": "هذه الملفات كبيرة جدًا للاستيراد دفعة واحدة (512 ميغابايت كحد أقصى)",
+  "{name}: OneNote's own files cannot be read. In OneNote, use File ▸ Export ▸ Word document or PDF, then import those.": "{name}: لا يمكن قراءة ملفات OneNote الخاصة. في OneNote استخدم «ملف ‹ تصدير ‹ مستند Word» أو PDF، ثم استورد الناتج.",
+  "{name}: some notes or attachments could not be read and were left out.": "{name}: تعذّرت قراءة بعض الملاحظات أو المرفقات فتُركت.",
+  "{n} page came in, as the notebook {name}.|{n} pages came in, as the notebook {name}.": {
+    "zero": "الصفحات المستوردة: {n}، في الدفتر {name}.",
+    "one": "الصفحات المستوردة: {n}، في الدفتر {name}.",
+    "two": "الصفحات المستوردة: {n}، في الدفتر {name}.",
+    "few": "الصفحات المستوردة: {n}، في الدفتر {name}.",
+    "many": "الصفحات المستوردة: {n}، في الدفتر {name}.",
+    "other": "الصفحات المستوردة: {n}، في الدفتر {name}."
   }
 }

@@ -5666,7 +5666,6 @@
     "other": "已合并 {n} 行。"
   },
   "That is too much for one block (pictures count too). Select less.": "一个文本块放不下这么多（图片也计算在内）。请少选一些。",
-  ".bricknote, made here or on another computer": ".bricknote，在本机或其他电脑上创建",
   ".bricknote: the notebook and its files, to move or back up": ".bricknote：笔记本及其文件，便于转移或备份",
   "Checklist: click a box to tick it": "清单：点击方框即可勾选",
   "Close Notes": "关闭笔记",
@@ -5693,7 +5692,6 @@
   "Notes keeps notebooks of pages on this computer as you type: checklists, tables, pictures, drawing, and files kept with a page. Save as a file moves a notebook to another PC.": "笔记会在你输入时把笔记本保存在本机：清单、表格、图片、手绘，以及附在页面上的文件。“另存为文件”可把笔记本带到另一台电脑。",
   "Notes that keep themselves": "自动保存的笔记",
   "Open Notes": "打开笔记",
-  "Open a notebook file": "打开笔记本文件",
   "Open in PDFBrick": "在 PDFBrick 中打开",
   "Open this page as a Write document, to save it as Word or PDF": "将此页作为 Write 文档打开，可保存为 Word 或 PDF",
   "Open, save a copy or remove": "打开、另存副本或移除",
@@ -5726,5 +5724,26 @@
   },
   "{n} page found|{n} pages found": {
     "other": "找到 {n} 个页面"
+  },
+  ".enex: Evernote, Joplin and OneNote's importer read it": ".enex：Evernote、Joplin 和 OneNote 导入工具可读取",
+  ".zip of folders and .md files: Obsidian, Notion, Joplin and others open it": "包含文件夹和 .md 文件的 .zip：Obsidian、Notion、Joplin 等可打开",
+  "A notebook holds up to {n} pages; the rest were left out.": "一个笔记本最多 {n} 页，其余已略过。",
+  "From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown": "来自 PDFBrick、Evernote、OneNote（Word 格式）、Notion、Obsidian、Joplin、Google Keep、Markdown",
+  "Import notes": "导入笔记",
+  "Imported": "已导入",
+  "Imported notes": "导入的笔记",
+  "No notes came in: {reason}.": "没有导入任何笔记：{reason}。",
+  "Only the first 200,000 rows of these files were used: {files}.": "这些文件只使用了前 200,000 行：{files}。",
+  "Only the first sheet of these workbooks was used: {files}.": "这些工作簿只使用了第一张工作表：{files}。",
+  "Save as Markdown": "另存为 Markdown",
+  "Save for Evernote": "另存为 Evernote 格式",
+  "Some of these rows are hidden or filtered out. Show all rows first, so nothing hidden is taken out.": "部分行被隐藏或筛选掉了。请先显示所有行，以免删除看不见的行。",
+  "it is not an Evernote export": "不是 Evernote 导出文件",
+  "no notes were found in those files": "这些文件中没有找到笔记",
+  "those files are too big to import at once (512 MB at most)": "这些文件太大，无法一次导入（最多 512 MB）",
+  "{name}: OneNote's own files cannot be read. In OneNote, use File ▸ Export ▸ Word document or PDF, then import those.": "{name}：无法读取 OneNote 自有格式的文件。请在 OneNote 中使用“文件 ▸ 导出 ▸ Word 文档”或 PDF，然后导入。",
+  "{name}: some notes or attachments could not be read and were left out.": "{name}：部分笔记或附件无法读取，已略过。",
+  "{n} page came in, as the notebook {name}.|{n} pages came in, as the notebook {name}.": {
+    "other": "已导入 {n} 页，作为笔记本 {name}。"
   }
 }

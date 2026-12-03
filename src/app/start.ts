@@ -87,9 +87,10 @@ export function mountStart(el: HTMLElement) {
     </div>
     ${welcomeHtml()}
     <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
-      ${ordered(TILES, viewOf(state.prefs.view).tiles).map(x => `<div class="stwrap"><button class="stile" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>${hintBtn(t(x.hint), t(x.label))}</div>`).join('')}
+      ${ordered(TILES.filter(x => x.id !== 'notes' /* Notes has its own row below */), viewOf(state.prefs.view).tiles).map(x => `<div class="stwrap"><button class="stile" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>${hintBtn(t(x.hint), t(x.label))}</div>`).join('')}
     </div>
     <section class="recent creading" aria-label="${esc(t('Continue reading'))}" hidden></section>
+    <section class="recent cnotes" aria-label="${esc(t('Notes'))}" hidden></section>
     <div class="start-links"><button class="lnk tpl-link" data-studios>${esc(t('Studios'))}</button><button class="lnk tpl-link" data-library>${esc(t('Library'))}</button><button class="lnk tpl-link" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk tpl-link" data-privacy>${esc(t('Privacy'))}</button><button class="lnk tpl-link donate-link" data-donate>${HEART}${esc(t('Donate'))}</button></div>
     ${recent.length ? `<section class="recent" aria-label="${esc(t('Recent files'))}"><div class="rhead"><span>${esc(t('Recent'))}</span><button class="lnk" data-clear>${esc(t('Clear'))}</button></div>
       ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
@@ -101,6 +102,7 @@ export function mountStart(el: HTMLElement) {
   el.querySelector('[data-studios]')!.addEventListener('click', () => void import('./studios').then(m => m.openStudios()));
   el.querySelector('[data-library]')!.addEventListener('click', () => void import('../reader/shelf').then(m => m.showLibrary()));
   void import('../reader/shelf').then(m => m.continueRow(el.querySelector<HTMLElement>('.creading')!));
+  void import('../notes/notebook').then(m => m.notesRow(el.querySelector<HTMLElement>('.cnotes')!));
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));
   wireWelcome(el, () => mountStart(el));
   if (!newsChecked) { newsChecked = true; void import('../onboard/whatsnew').then(m => m.maybeShowNews()); }
@@ -120,7 +122,7 @@ export function mountStart(el: HTMLElement) {
     tiles[Math.max(0, Math.min(tiles.length - 1, next))].focus();
   });
   // .recent:not(.creading): the hidden "Continue reading" row also has the class recent and comes first.
-  el.querySelector('.recent:not(.creading)')?.addEventListener('click', async e => {
+  el.querySelector('.recent:not(.creading):not(.cnotes)')?.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-clear]')) { clearRecent(); mountStart(el); return; }
     const path = t.closest<HTMLElement>('[data-path]')?.dataset.path;

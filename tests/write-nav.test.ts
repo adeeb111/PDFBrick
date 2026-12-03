@@ -99,7 +99,7 @@ describe('cross-references', () => {
   it('in the editor keep up with their heading, and a heading split with Enter keeps its name once', () => {
     const ed = document.createElement('div');
     ed.innerHTML = '<h2 data-hid="_Ref000000001"><br></h2><h2 data-hid="_Ref000000001">Appendix <span data-xref="_Ref000000001" data-show="text">old</span></h2><p><span data-xref="_Ref000000001" data-show="page">#</span><span data-xref="_Ref9" data-show="text">x</span></p>';
-    notePages(ed, [2]);
+    notePages(new Map([['_Ref000000001', 2]]));
     expect(freshenRefs(ed)).toBe(true);
     const [a, b] = [...ed.querySelectorAll<HTMLElement>('h2')];
     expect(a.dataset.hid).toBeUndefined();

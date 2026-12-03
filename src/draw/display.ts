@@ -16,7 +16,7 @@ export type Prim =
   /** a shaped word of rich text, laid out by the browser (Edit text boxes); y is the baseline */
   | { t: 'run'; id: string; x: number; y: number; s: string; size: number; color: string; font: string; spacing?: number;
     /** a word inside a link, and its width, for the link's area */ href?: string; w?: number;
-    /** the first word of a heading (h1 to h3): the document's bookmarks */ outline?: { level: number; title: string } }
+    /** the first word of a heading (h1 to h3): the document's bookmarks */ outline?: { level: number; title: string; /** a cross-reference's name for the heading (Write) */ hid?: string } }
   /** a rich text box; the browser lays it out (foreignObject on screen, runs in the PDF) */
   | { t: 'frame'; id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string }
   /** a device icon: SVG path data on a 24 x 24 grid, drawn into the square (x, y, size) */

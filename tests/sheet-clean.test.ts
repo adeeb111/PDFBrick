@@ -25,18 +25,31 @@ describe('remove duplicates', () => {
     expect(removeDuplicates(s, { r1: 0, c1: 0, r2: 2, c2: 1 }, false, (r, cc) => c.value('S', r, cc), [0])).toBe(1);
     expect(grid(s, 3, 2)).toEqual([['1', 'a'], ['2', 'c'], ['', '']]);
   });
-  it('moves formulas with their rows, and stops at merged cells', () => {
-    const s = sheetOf([['x', '=A1'], ['x', '=A2'], ['y', '=A3']]);
+  it('keeps formulas pointing at the same cells, as Excel does when rows are deleted', () => {
+    /* rows 2-4: item, qty, qty × rate in E1; a total under them; a formula on another sheet */
+    const s = sheetOf([['Item', 'Qty', 'Cost', '', '0.1'], ['a', '10', '=B2*E1'], ['a', '10', '=B3*E1'], ['b', '20', '=B4*E1'], ['', '=SUM(B2:B4)']]);
+    const o = sheetOf([['=S!B4', '=S!B3']], 'O');
     const c = calcOf(s);
-    expect(removeDuplicates(s, { r1: 0, c1: 0, r2: 2, c2: 0 }, false, (r, cc) => c.value('S', r, cc))).toBe(1);
-    expect(grid(s, 3, 2)).toEqual([['x', '=A1'], ['y', '=A2'], ['', '=A3']]);
+    expect(removeDuplicates(s, { r1: 0, c1: 0, r2: 3, c2: 2 }, true, (r, cc) => c.value('S', r, cc), [0, 1], [s, o])).toBe(1);
+    expect(grid(s, 5, 3)).toEqual([['Item', 'Qty', 'Cost'], ['a', '10', '=B2*E1'], ['b', '20', '=B3*E1'], ['', '', ''], ['', '=SUM(B2:B3)', '']]);
+    expect(grid(o, 1, 2)).toEqual([['=S!B3', '=#REF!']]);
+  });
+  it('leaves empty rows, and stops only at merged cells in its own columns', () => {
+    const s = sheetOf([['a'], [''], [''], ['a']]);
+    expect(removeDuplicates(s, { r1: 0, c1: 0, r2: 3, c2: 0 }, false, (r, cc) => s.cells.get(key(r, cc)) ?? '')).toBe(1);
+    expect(grid(s, 4, 1)).toEqual([['a'], [''], [''], ['']]);
     const m = sheetOf([['a'], ['a']]); m.merges = ['A1:B2'];
     expect(removeDuplicates(m, { r1: 0, c1: 0, r2: 1, c2: 0 }, false, () => 'a')).toBe('merged');
+    const far = sheetOf([['a'], ['a']]); far.merges = ['D1:E2'];
+    expect(removeDuplicates(far, { r1: 0, c1: 0, r2: 1, c2: 0 }, false, () => 'a')).toBe(1);
   });
 });
 
 describe('text changes', () => {
   it('trim, case and proper case leave formulas alone', () => {
+    const lines = sheetOf([['  a  b \n  c ']]);
+    changeText(lines, { r1: 0, c1: 0, r2: 0, c2: 0 }, 'trim');
+    expect(lines.cells.get(key(0, 0))).toBe('a b\nc');
     const s = sheetOf([['  two   words ', '=A1', "o'neil mc-DONALD"]]);
     expect(changeText(s, { r1: 0, c1: 0, r2: 0, c2: 2 }, 'trim')).toBe(1);
     expect(s.cells.get(key(0, 0))).toBe('two words');
@@ -78,6 +91,8 @@ describe('combine files', () => {
     ], true, 'File');
     expect(out.rows).toEqual([['Item', 'Qty', '', 'File'], ['Pen', '2', '', 'jan.csv'], ['Ink', '5', '', 'feb.csv'], ['Other', 'Head', 'Extra', 'odd.csv'], ['a', 'b', 'c', 'odd.csv']]);
     expect(out.odd).toEqual(['odd.csv']);
+    const re = combineTables([{ name: 'a', rows: [['Name', 'Amt'], ['x', '1']] }, { name: 'b', rows: [['Amt', 'name'], ['2', 'y']] }], true);
+    expect(re.rows).toEqual([['Name', 'Amt', 'File'], ['x', '1', 'a'], ['y', '2', 'b']]);
   });
 });
 
@@ -88,6 +103,11 @@ describe('Goal Seek', () => {
     /* a loan payment: the rate that makes 1000 over 12 months cost 90 a month */
     const pay = (r: number) => (1000 * r) / (1 - (1 + r) ** -12);
     expect(pay(goalSeek(pay, 90, 0.01)!)).toBeCloseTo(90, 5);
+  });
+  it('finds a loan\'s length for a payment, across the curve\'s steep part', () => {
+    const pmt = (n: number) => (200000 * 0.05 / 12) / (1 - (1 + 0.05 / 12) ** -n);
+    expect(goalSeek(pmt, 2000, 360)).toBeCloseTo(129.6, 0);
+    expect(goalSeek(pmt, 5000, 360)).toBeCloseTo(43.8, 0);
   });
   it('says when nothing gives the result', () => {
     expect(goalSeek(x => x * x, -1, 3)).toBeNull();
@@ -100,8 +120,8 @@ describe('formula arrows', () => {
     expect(readsOf('=A1+SUM(B2:C3)+Other!D4')).toEqual([{ r1: 0, c1: 0, r2: 0, c2: 0 }, { r1: 1, c1: 1, r2: 2, c2: 2 }, { sheet: 'Other', r1: 3, c1: 3, r2: 3, c2: 3 }]);
     expect(readsOf('plain')).toEqual([]);
   });
-  it('the formulas that read a cell', () => {
-    const s = sheetOf([['1', '=A1*2', '=SUM(A1:A3)', '=B1']]);
-    expect(readersOf([s], 'S', 'S', 0, 0)).toEqual([{ sheet: 'S', r: 0, c: 1 }, { sheet: 'S', r: 0, c: 2 }]);
+  it('the formulas that read a cell (whole columns, and the sheet named in any letter case, too)', () => {
+    const s = sheetOf([['1', '=A1*2', '=SUM(A1:A3)', '=B1', '=SUM(A:A)', '=s!A1']]);
+    expect(readersOf([s], 'S', 'S', 0, 0)).toEqual([{ sheet: 'S', r: 0, c: 1 }, { sheet: 'S', r: 0, c: 2 }, { sheet: 'S', r: 0, c: 4 }, { sheet: 'S', r: 0, c: 5 }]);
   });
 });

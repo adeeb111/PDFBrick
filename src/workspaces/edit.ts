@@ -355,14 +355,15 @@ const lockToc = (ed: HTMLElement) => { ed.querySelectorAll<HTMLElement>('div[dat
 /** The document's own text (a Write document's flowing text box), when the page is one. */
 const docEditor = (): HTMLElement | null => { const f0 = state.activeDoc ? flowFrame(drawings.allPages(docId()).get(0)) : undefined; return f0 ? layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f0.id)}"] .ork-frame`) ?? null : null; };
 /** The navigation pane: shown for a document when asked for, its headings kept up to date. */
+let navTimer = 0;
 function paintNav() {
   const pane = root?.querySelector<HTMLElement>('.wnav'); if (!pane) return;
   void import('../office/write-nav').then(async N => {
     /* the references shown keep up with their headings (words as typed, pages as last laid out) */
     const ed = docEditor(), f0 = docMode() ? flowFrame(drawings.allPages(docId()).get(0)) : undefined;
-    if (ed && f0 && /data-xref=|data-hid=/.test(ed.innerHTML)) {
+    if (ed && f0 && ed.querySelector('span[data-xref], [data-hid]')) {
       const pages = (await import('../office/flow')).lastHeadingPages.get(f0.id);
-      if (pages) N.notePages(ed, pages);
+      if (pages) N.notePages(pages);
       if (N.freshenRefs(ed)) ed.dispatchEvent(new Event('input', { bubbles: true }));
     }
     const on = docMode() && N.navWanted();
@@ -670,7 +671,8 @@ function setPressed(cmd: string, on: boolean) { root.querySelector(`[data-cmd="$
 
 function updateRibbon() {
   if (!root?.isConnected) return;
-  if (!root.querySelector<HTMLElement>('.wnav')?.hidden || docMode()) paintNav();
+  /* a moment after the last change (selection moves come many at a time while typing) */
+  if (!root.querySelector<HTMLElement>('.wnav')?.hidden || docMode()) { window.clearTimeout(navTimer); navTimer = window.setTimeout(paintNav, 150); }
   const f = W.currentFormat();
   const set = (k: string, v: boolean) => root.querySelectorAll(`[data-state="${k}"]`).forEach(b => b.setAttribute('aria-pressed', String(v)));
   if (f) {
@@ -880,15 +882,16 @@ async function formatBlock() {
 }
 
 async function onPaste(e: ClipboardEvent, id: string) {
-  const dt = e.clipboardData; if (!dt) return;
+  const dt = e.clipboardData, here = e.currentTarget as HTMLElement | null; if (!dt) return;
   e.preventDefault();
   // inside a code block, paste plain text so spacing and indentation stay exactly as copied
   if ((getSelection()?.anchorNode as Node | null)?.parentElement?.closest('[data-code]')) { document.execCommand('insertText', false, dt.getData('text/plain')); schedule(id); return; }
   const img = [...dt.items].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
   if (img) { const src = await toDataUri(img); if (src) W.insertHtml(`<img src="${src}" style="max-width:100%">`); schedule(id); return; }
   const html = dt.getData('text/html');
-  /* a pasted heading is a new heading: a cross-reference's bookmark name stays with the one it was copied from */
-  if (html) W.insertHtml(sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, '')).replace(/\sdata-hid="[^"]*"/g, ''));
+  /* a heading copied (its name still on a heading here) is a new heading, so the name stays with the one it was copied
+     from; a heading moved with cut and paste keeps its name, and the references to it */
+  if (html) W.insertHtml(sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, '')).replace(/\sdata-hid="([^"]*)"/g, (all, id: string) => (here?.querySelector(`[data-hid="${CSS.escape(id)}"]`) ? '' : all)));
   else document.execCommand('insertText', false, dt.getData('text/plain'));
   // pasted tables get a Word table style so they look finished
   W.activeFrame()?.querySelectorAll<HTMLTableElement>('table:not([data-style])').forEach(t => { t.style.borderCollapse = 'collapse'; W.styleTable(t, 'grid'); });

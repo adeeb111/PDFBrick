@@ -1940,3 +1940,4 @@ body.solo .resultcard { display: none; }
   .nb-find input { width: 110px; }
   .nb-saved { display: none; }
 }
+.recent .rhead-acts { display: inline-flex; gap: 12px; }

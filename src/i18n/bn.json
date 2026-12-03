@@ -6060,7 +6060,6 @@
     "other": "{n}টি সারি যুক্ত হয়েছে।"
   },
   "That is too much for one block (pictures count too). Select less.": "একটি ব্লকের জন্য এটি বেশি (ছবিও গোনা হয়)। কম নির্বাচন করুন।",
-  ".bricknote, made here or on another computer": ".bricknote, এখানে বা অন্য কম্পিউটারে তৈরি",
   ".bricknote: the notebook and its files, to move or back up": ".bricknote: নোটবুক ও তার ফাইল, সরাতে বা ব্যাকআপে",
   "Checklist: click a box to tick it": "চেকলিস্ট: টিক দিতে বাক্সে ক্লিক করুন",
   "Close Notes": "নোট বন্ধ করুন",
@@ -6087,7 +6086,6 @@
   "Notes keeps notebooks of pages on this computer as you type: checklists, tables, pictures, drawing, and files kept with a page. Save as a file moves a notebook to another PC.": "টাইপ করার সাথে সাথে নোট এই কম্পিউটারে নোটবুক রাখে: চেকলিস্ট, টেবিল, ছবি, আঁকা ও পৃষ্ঠার সাথে ফাইল। ফাইল হিসেবে সংরক্ষণ করে অন্য পিসিতে নিন।",
   "Notes that keep themselves": "নিজেই সংরক্ষিত হওয়া নোট",
   "Open Notes": "নোট খুলুন",
-  "Open a notebook file": "নোটবুক ফাইল খুলুন",
   "Open in PDFBrick": "PDFBrick-এ খুলুন",
   "Open this page as a Write document, to save it as Word or PDF": "Word বা PDF হিসেবে সংরক্ষণে এই পৃষ্ঠা Write নথি হিসেবে খুলুন",
   "Open, save a copy or remove": "খুলুন, কপি সংরক্ষণ বা সরান",
@@ -6122,5 +6120,27 @@
   "{n} page found|{n} pages found": {
     "one": "{n}টি পৃষ্ঠা পাওয়া গেছে",
     "other": "{n}টি পৃষ্ঠা পাওয়া গেছে"
+  },
+  ".enex: Evernote, Joplin and OneNote's importer read it": ".enex: Evernote, Joplin ও OneNote-এর ইমপোর্টার পড়তে পারে",
+  ".zip of folders and .md files: Obsidian, Notion, Joplin and others open it": ".zip ফোল্ডার ও .md ফাইল: Obsidian, Notion, Joplin ও অন্যরা খুলতে পারে",
+  "A notebook holds up to {n} pages; the rest were left out.": "একটি নোটবুকে সর্বোচ্চ {n}টি পৃষ্ঠা থাকে; বাকিগুলো বাদ গেছে।",
+  "From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown": "PDFBrick, Evernote, OneNote (Word হিসেবে), Notion, Obsidian, Joplin, Google Keep, Markdown থেকে",
+  "Import notes": "নোট ইমপোর্ট",
+  "Imported": "ইমপোর্ট করা",
+  "Imported notes": "ইমপোর্ট করা নোট",
+  "No notes came in: {reason}.": "কোনো নোট আসেনি: {reason}।",
+  "Only the first 200,000 rows of these files were used: {files}.": "এই ফাইলগুলোর প্রথম ২,০০,০০০ সারিই শুধু নেওয়া হয়েছে: {files}।",
+  "Only the first sheet of these workbooks was used: {files}.": "এই ওয়ার্কবুকগুলোর শুধু প্রথম শিট নেওয়া হয়েছে: {files}।",
+  "Save as Markdown": "Markdown হিসেবে সংরক্ষণ",
+  "Save for Evernote": "Evernote-এর জন্য সংরক্ষণ",
+  "Some of these rows are hidden or filtered out. Show all rows first, so nothing hidden is taken out.": "কিছু সারি লুকানো বা ফিল্টারে বাদ। আগে সব সারি দেখান, যাতে লুকানো কিছু না সরে।",
+  "it is not an Evernote export": "এটি Evernote এক্সপোর্ট নয়",
+  "no notes were found in those files": "ওই ফাইলগুলোতে কোনো নোট পাওয়া যায়নি",
+  "those files are too big to import at once (512 MB at most)": "একবারে ইমপোর্টের জন্য ফাইলগুলো খুব বড় (সর্বোচ্চ ৫১২ MB)",
+  "{name}: OneNote's own files cannot be read. In OneNote, use File ▸ Export ▸ Word document or PDF, then import those.": "{name}: OneNote-এর নিজস্ব ফাইল পড়া যায় না। OneNote-এ File ▸ Export ▸ Word document বা PDF ব্যবহার করুন, তারপর সেগুলো ইমপোর্ট করুন।",
+  "{name}: some notes or attachments could not be read and were left out.": "{name}: কিছু নোট বা সংযুক্তি পড়া যায়নি, বাদ দেওয়া হয়েছে।",
+  "{n} page came in, as the notebook {name}.|{n} pages came in, as the notebook {name}.": {
+    "one": "{n}টি পৃষ্ঠা এসেছে, {name} নোটবুক হিসেবে।",
+    "other": "{n}টি পৃষ্ঠা এসেছে, {name} নোটবুক হিসেবে।"
   }
 }
