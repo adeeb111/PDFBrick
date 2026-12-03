@@ -434,6 +434,21 @@
 .cell.err { color: #E5484D; }
 /* a merged cell covers the grid lines of the cells under it */
 .cell.merged { background: #fff; z-index: 1; border-bottom: 1px solid #EEF0F3; }
+.rh.afterhid { box-shadow: inset 0 2px 0 #8E95A1; }
+.fbtn { position: absolute; z-index: 2; width: 16px; height: 16px; padding: 0; display: grid; place-items: center; border: 1px solid #C9CED6; border-radius: 3px; background: #fff; color: #5B6270; cursor: pointer; }
+.fbtn:hover { border-color: #8E95A1; color: #16181D; }
+.fbtn.on { background: #F6E9E4; border-color: #A6321F; color: #A6321F; }
+.fmenu { width: 260px; max-height: min(460px, calc(100vh - 16px)); display: flex; flex-direction: column; padding: 6px; z-index: 1000; }
+.fmenu > button { text-align: start; }
+.fmenu hr { border: 0; border-top: 1px solid #E4E7EC; margin: 4px 0; width: 100%; }
+.fmenu label { display: flex; gap: 6px; align-items: center; padding: 3px 6px; font-size: 13px; cursor: pointer; }
+.fmenu .flist { overflow: auto; min-height: 40px; max-height: 260px; border: 1px solid #E4E7EC; border-radius: 4px; margin: 2px 0 6px; }
+.fmenu .fmore { font-size: 12px; color: #5B6270; margin: 0 6px 6px; }
+.fmenu .fbtns { display: flex; gap: 6px; justify-content: flex-end; }
+.fmenu .fbtns button { flex: 0 0 auto; width: auto; padding: 6px 16px; border-radius: 6px; justify-content: center; }
+.fmenu .fbtns .primary { background: #A6321F; color: #fff; }
+.fmenu .fbtns .primary:hover { background: #8E2A1A; }
+.fmenu .fbtns .secondary { border: 1px solid #C9CED6; background: #fff; }
 .cell.frozen { z-index: 2; background: #fff; border-bottom: 2px solid #B8C0CC; }
 .gsel { position: absolute; z-index: 2; border: 2px solid #A6321F; background: rgb(166 50 31 / .06); pointer-events: none; }
 .cedit { position: absolute; z-index: 4; height: 24px; padding: 0 3px; border: 2px solid #A6321F; background: #fff; color: #16181D; font: inherit; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }

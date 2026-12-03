@@ -17,6 +17,7 @@ import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
 import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
+import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
@@ -121,6 +122,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   let colXs: number[] = [];
   const edges = () => { colXs = [0]; for (let i = 0; i < COLS; i++) colXs.push(colXs[i] + width(i)); };
   const colX = (c: number) => { if (colXs.length > c && c >= 0) return colXs[c]; let x = 0; for (let i = 0; i < c; i++) x += width(i); return x; };
+  // rows hidden (in Excel, or by a filter) take no room: each row's top counts only the shown rows above it
+  let hidList: number[] = [], hidSet = new Set<number>();
+  const hidSync = () => { hidList = [...new Set(sheet().hiddenRows ?? [])].sort((a, b) => a - b); hidSet = new Set(hidList); };
+  const hidBefore = (r: number) => { let lo = 0, hi = hidList.length; while (lo < hi) { const m = (lo + hi) >> 1; if (hidList[m] < r) lo = m + 1; else hi = m; } return lo; };
+  const rowY = (r: number) => (r - hidBefore(r)) * ROW_H;
+  const rowAt = (y: number) => { let r = Math.max(0, Math.floor(y / ROW_H)); for (const h of hidList) { if (h <= r) r++; else break; } return r; };
+  /** The next shown row from r in the direction d (r itself when shown). */
+  const shownRow = (r: number, d: number) => { while (hidSet.has(r) && r + d >= 0 && r + d < ROWS) r += d; return hidSet.has(r) ? Math.max(0, r - d) : r; };
 
   const el = document.createElement('div');
   for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
@@ -158,6 +167,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <button class="rb wide press" data-c="rowins" title="${esc(t('Insert row above'))}">+ ${t('Row')}</button><button class="rb wide press" data-c="colins" title="${esc(t('Insert column left'))}">+ ${t('Column')}</button>
         <button class="rb wide press" data-c="rowdel" title="${esc(t('Delete row'))}">− ${t('Row')}</button><button class="rb wide press" data-c="coldel" title="${esc(t('Delete column'))}">− ${t('Column')}</button>
         <button class="rb wide press" data-c="merge" title="${esc(t('Merge the selected cells into one, or unmerge them'))}">${t('Merge')}</button>
+        <button class="rb wide press" data-c="data" aria-haspopup="menu" title="${esc(t('Sort, filter and the other data tools'))}">${ic('<path d="M3 5h18l-7 8v6l-4 2v-8z"/>')}${t('Data')}</button>
         <button class="rb wide press" data-c="freeze" title="${esc(t('Freeze the top row'))}">${t('Freeze top row')}</button></div>
       </div>
       <div class="spacer"></div>
@@ -208,21 +218,22 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const mergeBox = (m: string) => { const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!x) return null; const cn = (q: string) => [...q].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1; return { r1: Number(x[2]) - 1, c1: cn(x[1]), r2: Number(x[4]) - 1, c2: cn(x[3]) }; };
   function draw() {
     freshValues();
+    hidSync();
     colXs = []; /* widths may have changed; recounted once ROWS/COLS are known */
     { const sh = sheet(), sig = `${cur}:${sh.cells.size}:${sh.styles.size}`;
       if (sig !== sizedFor) { sizedFor = sig; const u = used(sh); ROWS = Math.min(1_048_576, Math.max(1000, u.rows + 200)); COLS = Math.min(16_384, Math.max(52, u.cols + 10)); } }
     edges();
-    const s = sheet(), W = colX(COLS), H = ROWS * ROW_H;
+    const s = sheet(), W = colX(COLS), H = rowY(ROWS);
     (el.querySelector('.gsize') as HTMLElement).style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
     // (in Arabic the grid is mirrored: places are measured from the right, and the scroll counts from there too)
     const top = grid.scrollTop, left = scrollFromStart(grid.scrollLeft), vh = grid.clientHeight, vw = grid.clientWidth, rtl = pageRtl();
-    const r0 = Math.max(0, Math.floor(top / ROW_H) - 2), r1 = Math.min(ROWS - 1, Math.ceil((top + vh) / ROW_H) + 2);
+    const r0 = Math.max(0, rowAt(top) - 2), r1 = Math.min(ROWS - 1, rowAt(top + vh) + 2);
     const { c0, c1 } = visibleColumns(left, vw, colX, COLS);
     const g = range();
     colsEl.style.cssText = `top:${top}px`;
     colsEl.innerHTML = Array.from({ length: c1 - c0 + 1 }, (_, k) => { const c = c0 + k; return `<div class="ch${c >= g.c1 && c <= g.c2 ? ' on' : ''}" style="inset-inline-start:${HEAD_W + colX(c)}px;width:${width(c)}px" data-col="${c}">${colName(c)}<i data-resize="${c}"></i></div>`; }).join('');
     rowsEl.style.cssText = `inset-inline-start:${left}px`;
-    rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}" style="top:${ROW_H + r * ROW_H}px" data-row="${r}">${r + 1}</div>`; }).join('');
+    rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; if (hidSet.has(r)) return ''; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}${hidSet.has(r - 1) ? ' afterhid' : ''}" style="top:${ROW_H + rowY(r)}px" data-row="${r}">${r + 1}</div>`; }).join('');
     let html = '';
     /* a cell (and the box typed into) is placed by the page's side, not inset-inline-start: its own dir="auto" makes a
        number or a Latin word left-to-right, which would put it at the mirrored column in Arabic */
@@ -231,17 +242,23 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     for (const m of s.merges ?? []) {
       const b = mergeBox(m); if (!b || b.r2 < r0 || b.r1 > r1 || b.c2 < c0 || b.c1 > c1) continue;
       for (let r = Math.max(b.r1, r0); r <= Math.min(b.r2, r1); r++) for (let c = Math.max(b.c1, c0); c <= Math.min(b.c2, c1); c++) if (r !== b.r1 || c !== b.c1) covered.add(key(r, c));
-      spans.set(key(b.r1, b.c1), { w: colX(b.c2 + 1) - colX(b.c1), h: (b.r2 - b.r1 + 1) * ROW_H });
+      spans.set(key(b.r1, b.c1), { w: colX(b.c2 + 1) - colX(b.c1), h: rowY(b.r2 + 1) - rowY(b.r1) });
     }
     // a merge whose top-left cell is scrolled out of view is still drawn from it
     const extra: [number, number][] = [];
     for (const m of s.merges ?? []) { const b = mergeBox(m); if (b && (b.r1 < r0 || b.c1 < c0) && b.r2 >= r0 && b.c2 >= c0 && b.r1 <= r1 && b.c1 <= c1) extra.push([b.r1, b.c1]); }
     for (const [r, c] of [...extra, ...Array.from({ length: (r1 - r0 + 1) * (c1 - c0 + 1) }, (_, i) => [r0 + Math.floor(i / (c1 - c0 + 1)), c0 + (i % (c1 - c0 + 1))] as [number, number])]) {
       const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k), span = spans.get(k);
-      if (covered.has(k) || (!raw && !st && !span)) continue;
+      if (covered.has(k) || (!raw && !st && !span) || (hidSet.has(r) && !span)) continue;
       const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
+      html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + rowY(r)}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
+    }
+    // the filter's buttons, on its first row (a filtered column's button shows it)
+    const fb = s.filter && refBox(s.filter.ref);
+    if (fb && !hidSet.has(fb.r1) && fb.r1 >= r0 && fb.r1 <= r1) for (let c = Math.max(fb.c1, c0); c <= Math.min(fb.c2, c1); c++) {
+      const on = !!s.filter!.cols?.some(x => x.c === c - fb.c1 && x.vals.length);
+      html += `<button class="fbtn${on ? ' on' : ''}" data-fcol="${c}" aria-haspopup="menu" aria-label="${esc(t('Filter {column}', { column: colName(c) }))}" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c + 1) - 19}px;top:${ROW_H + rowY(fb.r1) + 3}px">${on ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>'}</button>`;
     }
     cellsEl.innerHTML = html;
     if (frozenRow(s)) {
@@ -253,7 +270,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // a single cell inside a merge selects the whole merged cell, as Excel shows it
     const inMerge = g.r1 === g.r2 && g.c1 === g.c2 ? (s.merges ?? []).map(mergeBox).find(b => b && g.r1 >= b.r1 && g.r1 <= b.r2 && g.c1 >= b.c1 && g.c1 <= b.c2) : null;
     const sb = inMerge ?? g;
-    Object.assign(selEl.style, { insetInlineStart: `${HEAD_W + colX(sb.c1)}px`, top: `${ROW_H + sb.r1 * ROW_H}px`, width: `${colX(sb.c2 + 1) - colX(sb.c1)}px`, height: `${(sb.r2 - sb.r1 + 1) * ROW_H}px` });
+    Object.assign(selEl.style, { insetInlineStart: `${HEAD_W + colX(sb.c1)}px`, top: `${ROW_H + rowY(sb.r1)}px`, width: `${colX(sb.c2 + 1) - colX(sb.c1)}px`, height: `${rowY(sb.r2 + 1) - rowY(sb.r1)}px` });
     fref.textContent = g.r1 === g.r2 && g.c1 === g.c2 ? addr(sel.r, sel.c) : `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
     if (document.activeElement !== finput) finput.value = s.cells.get(key(sel.r, sel.c)) ?? '';
     finput.dir = entryDir(finput.value);
@@ -278,10 +295,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const cellAt = (e: MouseEvent) => {
     const rc = grid.getBoundingClientRect(), y = e.clientY - rc.top + grid.scrollTop - ROW_H;
     const x = pointerFromStart(e.clientX, { left: rc.left, clientLeft: grid.clientLeft, clientWidth: grid.clientWidth, scrollLeft: grid.scrollLeft }, pageRtl()) - HEAD_W;
-    return { r: Math.max(0, Math.min(ROWS - 1, Math.floor(y / ROW_H))), c: columnAt(x, colX, COLS) };
+    return { r: Math.max(0, Math.min(ROWS - 1, rowAt(y))), c: columnAt(x, colX, COLS) };
   };
   grid.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement;
+    const fbt = t.closest<HTMLElement>('.fbtn');
+    if (fbt) { e.preventDefault(); if (editing) finishEdit(true); openFilter(Number(fbt.dataset.fcol), fbt); return; }
     if (t.dataset.resize) { /* drag a column edge */
       e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c), rtl = pageRtl();
       // the first move makes an undo step, so Undo puts this width back on its own
@@ -305,7 +324,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const inp = took ?? document.createElement('input');
     if (took) took.style.cssText = '';
     inp.className = 'cedit'; inp.spellcheck = false; inp.removeAttribute('aria-label');
-    Object.assign(inp.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px`, width: `${Math.max(width(sel.c), 120)}px` });
+    Object.assign(inp.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + rowY(sel.r)}px`, width: `${Math.max(width(sel.c), 120)}px` });
     if (!took) inp.value = initial ?? sheet().cells.get(key(sel.r, sel.c)) ?? '';
     else { catcher = newCatcher(); }
     // a formula reads left to right; other text follows its own letters
@@ -336,7 +355,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     return c;
   }
   let catcher = newCatcher();
-  grid.addEventListener('focus', () => { if (!editing) { Object.assign(catcher.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + sel.r * ROW_H}px` }); catcher.focus({ preventScroll: true }); } });
+  grid.addEventListener('focus', () => { if (!editing) { Object.assign(catcher.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + rowY(sel.r)}px` }); catcher.focus({ preventScroll: true }); } });
   function finishEdit(save: boolean) {
     if (!editing) return;
     const v = editing.value; editing.remove(); editing = null;
@@ -344,10 +363,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     grid.focus({ preventScroll: true }); draw();
   }
   function move(dr: number, dc: number, extend = false) {
-    if (extend) { sel.r2 = Math.max(0, Math.min(ROWS - 1, sel.r2 + dr)); sel.c2 = Math.max(0, Math.min(COLS - 1, sel.c2 + dc)); }
-    else { const r = Math.max(0, Math.min(ROWS - 1, sel.r + dr)), c = Math.max(0, Math.min(COLS - 1, sel.c + dc)); sel = { r, c, r2: r, c2: c }; }
+    hidSync();
+    /* a hidden row is stepped over */
+    if (extend) { sel.r2 = shownRow(Math.max(0, Math.min(ROWS - 1, sel.r2 + dr)), dr || 1); sel.c2 = Math.max(0, Math.min(COLS - 1, sel.c2 + dc)); }
+    else { const r = shownRow(Math.max(0, Math.min(ROWS - 1, sel.r + dr)), dr || 1), c = Math.max(0, Math.min(COLS - 1, sel.c + dc)); sel = { r, c, r2: r, c2: c }; }
     // keep the active cell in view
-    const y = ROW_H + sel.r2 * ROW_H, x = HEAD_W + colX(sel.c2);
+    const y = ROW_H + rowY(sel.r2), x = HEAD_W + colX(sel.c2);
     if (y < grid.scrollTop + ROW_H * (frozenRow(sheet()) ? 2 : 1)) grid.scrollTop = y - ROW_H * (frozenRow(sheet()) ? 2 : 1); else if (y + ROW_H > grid.scrollTop + grid.clientHeight) grid.scrollTop = y + ROW_H - grid.clientHeight;
     const sx = scrollFromStart(grid.scrollLeft), rtl = pageRtl();
     if (x < sx + HEAD_W) grid.scrollLeft = scrollLeftFor(x - HEAD_W, rtl); else if (x + width(sel.c2) > sx + grid.clientWidth) grid.scrollLeft = scrollLeftFor(x + width(sel.c2) - grid.clientWidth, rtl);
@@ -467,6 +488,102 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; if (moved) { chartSig = ''; draw(); } };
   });
 
+  // ---- sorting and filtering (office/sheet-data.ts does the work)
+  const cellValue = (r: number, c: number): unknown => { const s = sheet(); return s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null; };
+  const shownText = (r: number, c: number) => { const s = sheet(), raw = s.cells.get(key(r, c)); if (!raw) return ''; const st = s.styles.get(key(r, c)); return show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c, st?.fmt), st?.cur); };
+  const lang = () => document.documentElement.lang || undefined;
+  /** The block a Data command works on: the filter's when the cursor is in it, the selection, or the filled block around the cursor. */
+  const block = (): { b: Box; header: boolean } => {
+    const s = sheet(), g = range(), f = s.filter && refBox(s.filter.ref);
+    if (f && sel.r >= f.r1 && sel.r <= f.r2 && sel.c >= f.c1 && sel.c <= f.c2) return { b: f, header: true };
+    const b = g.r1 === g.r2 && g.c1 === g.c2 ? currentRegion(s, sel.r, sel.c, ROWS, COLS) : g;
+    return { b, header: hasHeader(s, b, cellValue) };
+  };
+  function sortBy(desc: boolean, col = sel.c, given?: { b: Box; header: boolean }) {
+    freshValues();
+    const { b, header } = given ?? block();
+    if (b.r2 - b.r1 < (header ? 2 : 1)) { toast(t('Select the rows to sort, or a cell in a table of them.')); return; }
+    commit();
+    if (sortRows(sheet(), b, col, desc, cellValue, header, lang()) === 'merged') { undo.pop(); toast(t('Unmerge the merged cells in these rows to sort them.'), 'bad'); return; }
+    if (sheet().filter) applyFilter(sheet(), shownText, ROWS);
+    dirty = true; draw();
+  }
+  function toggleFilter() {
+    freshValues();
+    const s = sheet();
+    commit();
+    if (s.filter) {
+      const f = refBox(s.filter.ref);
+      if (f && s.hiddenRows) { s.hiddenRows = s.hiddenRows.filter(r => r <= f.r1 || r > f.r2); if (!s.hiddenRows.length) delete s.hiddenRows; }
+      delete s.filter;
+    } else {
+      const { b } = block();
+      if (b.r2 <= b.r1) { undo.pop(); toast(t('Select a table with a row of headings, or a cell in one.')); return; }
+      s.filter = { ref: boxRef(b) };
+    }
+    dirty = true; draw();
+  }
+  function dataMenu() {
+    const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
+    const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
+    const filtered = !!s.filter?.cols?.some(x => x.vals.length), hidden = s.hiddenRows?.length ?? 0;
+    void import('./finish').then(F => F.menu(b, [
+      item('sortaz', t('Sort A to Z'), t('Smallest first, by the column the cursor is in')),
+      item('sortza', t('Sort Z to A'), t('Largest first, by the column the cursor is in')),
+      item('filter', s.filter ? t('Remove the filter') : t('Filter'), s.filter ? t('Every row shows again') : t('A button on each heading to choose the rows shown')),
+      ...(filtered ? [item('clearf', t('Show all rows of the filter'), t('The filter stays on'))] : []),
+      ...(hidden ? [item('unhide', t('Show hidden rows'), tn(hidden, '{n} row hidden', '{n} rows hidden'))] : []),
+    ].join(''), k => {
+      if (k === 'sortaz' || k === 'sortza') sortBy(k === 'sortza');
+      else if (k === 'filter') toggleFilter();
+      else if (k === 'clearf') { commit(); delete sheet().filter!.cols; applyFilter(sheet(), shownText, ROWS); dirty = true; draw(); }
+      else if (k === 'unhide') { commit(); const sh = sheet(); delete sh.hiddenRows; if (sh.filter) delete sh.filter.cols; dirty = true; draw(); }
+    }));
+  }
+  /** A filter button's list: sort by the column, and tick the values whose rows are shown. */
+  function openFilter(col: number, anchor: HTMLElement) {
+    freshValues();
+    const s = sheet(), f = s.filter && refBox(s.filter.ref); if (!f) return;
+    document.querySelector('.fmenu')?.remove();
+    const vals = columnValues(f, col, shownText), shownNow = s.filter!.cols?.find(x => x.c === col - f.c1)?.vals;
+    const MAX = 500, list = vals.slice(0, MAX);
+    const m = document.createElement('div');
+    m.className = 'menu fmenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', t('Filter {column}', { column: colName(col) }));
+    m.innerHTML = `<button data-k="az">${esc(t('Sort A to Z'))}</button><button data-k="za">${esc(t('Sort Z to A'))}</button><hr>
+      <label class="fall"><input type="checkbox" data-all ${!shownNow ? 'checked' : ''}> ${esc(t('Select all'))}</label>
+      <div class="flist">${list.map((v, i) => `<label dir="auto"><input type="checkbox" data-i="${i}" ${!shownNow || shownNow.includes(v) ? 'checked' : ''}> ${v === '' ? `<i>${esc(t('(Blanks)'))}</i>` : esc(v)}</label>`).join('')}</div>
+      ${vals.length > MAX ? `<p class="fmore">${esc(tn(vals.length - MAX, '{n} more value is not listed; it stays as it is.', '{n} more values are not listed; they stay as they are.'))}</p>` : ''}
+      <div class="fbtns"><button class="primary" data-k="ok">${esc(t('OK'))}</button><button class="secondary" data-k="cancel">${esc(t('Cancel'))}</button></div>`;
+    const r = anchor.getBoundingClientRect();
+    Object.assign(m.style, { position: 'fixed', left: `${Math.max(8, Math.min(r.left, innerWidth - 268))}px`, top: `${r.bottom + 4}px` });
+    document.body.append(m);
+    const mh = m.getBoundingClientRect().height;
+    if (r.bottom + 4 + mh > innerHeight - 8) m.style.top = `${Math.max(8, innerHeight - 8 - mh)}px`;
+    const boxes = [...m.querySelectorAll<HTMLInputElement>('input[data-i]')], all = m.querySelector<HTMLInputElement>('input[data-all]')!;
+    all.addEventListener('change', () => boxes.forEach(x => { x.checked = all.checked; }));
+    boxes.forEach(x => x.addEventListener('change', () => { all.checked = boxes.every(y => y.checked); }));
+    const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key_, true); grid.focus({ preventScroll: true }); };
+    const out = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== anchor) close(); };
+    const key_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    addEventListener('pointerdown', out, true); addEventListener('keydown', key_, true);
+    m.addEventListener('click', e => {
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
+      if (k === 'cancel') { close(); return; }
+      if (k === 'az' || k === 'za') { close(); sortBy(k === 'za', col, { b: f, header: true }); return; }
+      if (k !== 'ok') return;
+      const chosen = list.filter((_, i) => boxes[i].checked), rest = vals.slice(MAX).filter(v => !shownNow || shownNow.includes(v));
+      if (!chosen.length) { toast(t('Tick at least one value to show.')); return; }
+      close();
+      commit();
+      const sh = sheet(), cols = (sh.filter!.cols ?? []).filter(x => x.c !== col - f.c1);
+      if (chosen.length + rest.length < vals.length) cols.push({ c: col - f.c1, vals: [...chosen, ...rest] });
+      if (cols.length) sh.filter!.cols = cols; else delete sh.filter!.cols;
+      applyFilter(sh, shownText, ROWS);
+      dirty = true; draw();
+    });
+    boxes[0]?.focus();
+  }
+
   // ---- toolbar
   async function act(c: string, v?: string) {
     const st0 = sheet().styles.get(key(sel.r, sel.c)) ?? {};
@@ -480,6 +597,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'left' || c === 'center' || c === 'right') return setStyle({ align: c });
     else if (c === 'fmt') return setStyle({ fmt: v === 'general' ? undefined : v as Style['fmt'] });
     // (the button freezes the top row: a column-only freeze from Excel is replaced by it)
+    else if (c === 'data') { dataMenu(); return; }
     else if (c === 'merge') {
       // the selection becomes one cell (merges it overlaps are taken out); the very same range again unmerges it
       const g = range(), sh = sheet(), ref = `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`, list = sh.merges ?? [];
@@ -557,6 +675,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // live items in the documents follow the move once this workbook is kept in the project
     noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
     // merged cells move with it (one left with a single cell is no merge)
+    if (s.filter) { const n = moveRef(s.filter.ref, [{ row: isRow, at, d: d as 1 | -1 }]); if (!n) delete s.filter; else { if (!isRow && s.filter.cols) { const f0 = refBox(s.filter.ref)!; s.filter.cols = s.filter.cols.map(x => ({ ...x, c: f0.c1 + x.c >= at ? x.c + d : x.c })).filter(x => x.c >= 0 && (d > 0 || f0.c1 + x.c !== at)); } s.filter.ref = n.includes(':') ? n : `${n}:${n}`; } }
     if (s.merges?.length) { s.merges = s.merges.map(m => moveRef(m, [{ row: isRow, at, d: d as 1 | -1 }])).filter(m => m.includes(':')); if (!s.merges.length) delete s.merges; }
     /* kept on the sheet (so Undo takes it back): saving into the Excel file moves its merged cells, notes and pictures */
     s.moves = [...(s.moves ?? []), { row: isRow, at, d: d as 1 | -1 }];

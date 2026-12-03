@@ -5447,14 +5447,6 @@
     "many": "{n} عمودًا: {names}",
     "other": "{n} عمود: {names}"
   },
-  "{n} column|{n} columns": {
-    "zero": "{n} عمود",
-    "one": "عمود واحد",
-    "two": "عمودان",
-    "few": "{n} أعمدة",
-    "many": "{n} عمودًا",
-    "other": "{n} عمود"
-  },
   "{n} comment or attachment icon|{n} comments or attachment icons": {
     "zero": "{n} أيقونة تعليق أو مرفق",
     "one": "أيقونة تعليق أو مرفق واحدة",
@@ -7082,15 +7074,6 @@
     "many": "{sheet}: تستخدم {n} صيغة جدول Excel أو مصنفًا آخر، لا يستطيع PDFBrick حسابه؛ تعرض آخر قيمها المحفوظة دون إعادة حساب.",
     "other": "{sheet}: تستخدم {n} صيغة جدول Excel أو مصنفًا آخر، لا يستطيع PDFBrick حسابه؛ تعرض آخر قيمها المحفوظة دون إعادة حساب."
   },
-  "{sheet}: {n} row hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} rows hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "zero": "{sheet}: يظهر هنا {n} صف مخفي في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية.",
-    "one": "{sheet}: يظهر هنا صف واحد مخفي في Excel؛ وعند الحفظ بصيغة Excel يبقى مخفيًا.",
-    "two": "{sheet}: يظهر هنا صفان مخفيان في Excel؛ وعند الحفظ بصيغة Excel يبقيان مخفيين.",
-    "few": "{sheet}: تظهر هنا {n} صفوف مخفية في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية.",
-    "many": "{sheet}: يظهر هنا {n} صفًا مخفيًا في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية.",
-    "other": "{sheet}: يظهر هنا {n} صف مخفي في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية."
-  },
-  "{sheet}: {rows} and {cols} hidden in Excel show here; saved as Excel, they stay hidden.": "{sheet}: تظهر هنا {rows} و{cols} مخفية في Excel؛ وعند الحفظ بصيغة Excel تبقى مخفية.",
   "{subject}: opened as a document, with its {n} attachment listed. Links and remote pictures are left out.|{subject}: opened as a document, with its {n} attachments listed. Links and remote pictures are left out.": {
     "zero": "{subject}: فُتحت كمستند، مع سرد مرفقاتها الـ{n}. تُستبعد الروابط والصور البعيدة.",
     "one": "{subject}: فُتحت كمستند، مع سرد مرفقها الواحد. تُستبعد الروابط والصور البعيدة.",
@@ -7300,5 +7283,24 @@
   "tracked formatting changes": "تغييرات التنسيق المتعقَّبة",
   "tracked table rows and paragraph breaks": "صفوف الجداول وفواصل الفقرات المتعقَّبة",
   "the places of comments on footnotes": "مواضع التعليقات على الحواشي",
-  "text box positions (shown in line with the text)": "مواضع مربعات النص (تظهر ضمن النص)"
+  "text box positions (shown in line with the text)": "مواضع مربعات النص (تظهر ضمن النص)",
+  "(Blanks)": "(فارغة)",
+  "A button on each heading to choose the rows shown": "زر على كل عنوان لاختيار الصفوف الظاهرة",
+  "Every row shows again": "تظهر كل الصفوف من جديد",
+  "Filter {column}": "تصفية {column}",
+  "Largest first, by the column the cursor is in": "الأكبر أولًا، حسب العمود الذي فيه المؤشر",
+  "Remove the filter": "إزالة عامل التصفية",
+  "Select a table with a row of headings, or a cell in one.": "حدّد جدولًا فيه صف عناوين، أو خلية فيه.",
+  "Select the rows to sort, or a cell in a table of them.": "حدّد الصفوف المراد فرزها، أو خلية في جدولها.",
+  "Show all rows of the filter": "إظهار كل صفوف عامل التصفية",
+  "Show hidden rows": "إظهار الصفوف المخفية",
+  "Smallest first, by the column the cursor is in": "الأصغر أولًا، حسب العمود الذي فيه المؤشر",
+  "Sort A to Z": "فرز من أ إلى ي",
+  "Sort Z to A": "فرز من ي إلى أ",
+  "Sort, filter and the other data tools": "الفرز والتصفية وأدوات البيانات الأخرى",
+  "The filter stays on": "يبقى عامل التصفية مفعّلًا",
+  "Tick at least one value to show.": "اختر قيمة واحدة على الأقل لإظهارها.",
+  "Unmerge the merged cells in these rows to sort them.": "ألغِ دمج الخلايا المدمجة في هذه الصفوف لفرزها.",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "{n} قيمة أخرى غير مدرجة وتبقى كما هي.|{n} قيم أخرى غير مدرجة وتبقى كما هي.",
+  "{n} row hidden|{n} rows hidden": "{n} صف مخفي|{n} صفوف مخفية"
 }

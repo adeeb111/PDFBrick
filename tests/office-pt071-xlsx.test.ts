@@ -34,7 +34,7 @@ describe('Excel files', () => {
     const b = book('<cols><col min="3" max="3" width="0" hidden="1" customWidth="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="3" hidden="1"><c r="A3"><v>200</v></c></row></sheetData>');
     const s = readXlsx(b)[0];
     expect(s.hiddenRows).toEqual([2]); expect(s.hiddenCols).toEqual([2]);
-    expect(readNotes.join(' ')).toMatch(/1 row and 1 column hidden in Excel show here/);
+    expect(readNotes.join(' ')).toMatch(/1 column hidden in Excel shows here/);
     const out = saved(b).sheet;
     expect(out).toMatch(/<row r="3" hidden="1">/);
     expect(out).toMatch(/<col min="3" max="3" [^>]*hidden="1"\/>/);

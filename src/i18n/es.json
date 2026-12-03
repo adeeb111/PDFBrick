@@ -4934,11 +4934,6 @@
     "many": "{n} de columnas: {names}",
     "other": "{n} columnas: {names}"
   },
-  "{n} column|{n} columns": {
-    "one": "{n} columna",
-    "many": "{n} de columnas",
-    "other": "{n} columnas"
-  },
   "{n} comment or attachment icon|{n} comments or attachment icons": {
     "one": "{n} icono de comentario o adjunto",
     "many": "{n} de iconos de comentarios o adjuntos",
@@ -5975,12 +5970,6 @@
     "many": "{sheet}: {n} de fórmulas usan una tabla de Excel u otro libro, que PDFBrick no puede calcular; muestran sus últimos valores guardados, sin recalcular.",
     "other": "{sheet}: {n} fórmulas usan una tabla de Excel u otro libro, que PDFBrick no puede calcular; muestran sus últimos valores guardados, sin recalcular."
   },
-  "{sheet}: {n} row hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} rows hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "one": "{sheet}: {n} fila oculta en Excel se muestra aquí; al guardar como Excel, sigue oculta.",
-    "many": "{sheet}: {n} de filas ocultas en Excel se muestran aquí; al guardar como Excel, siguen ocultas.",
-    "other": "{sheet}: {n} filas ocultas en Excel se muestran aquí; al guardar como Excel, siguen ocultas."
-  },
-  "{sheet}: {rows} and {cols} hidden in Excel show here; saved as Excel, they stay hidden.": "{sheet}: {rows} y {cols} ocultas en Excel se muestran aquí; al guardar como Excel, siguen ocultas.",
   "{subject}: opened as a document, with its {n} attachment listed. Links and remote pictures are left out.|{subject}: opened as a document, with its {n} attachments listed. Links and remote pictures are left out.": {
     "one": "{subject}: abierto como documento, con su {n} adjunto en la lista. Se omiten los enlaces y las imágenes remotas.",
     "many": "{subject}: abierto como documento, con sus {n} de adjuntos en la lista. Se omiten los enlaces y las imágenes remotas.",
@@ -6154,5 +6143,24 @@
   "tracked formatting changes": "cambios de formato con seguimiento",
   "tracked table rows and paragraph breaks": "filas de tabla y saltos de párrafo con seguimiento",
   "the places of comments on footnotes": "la posición de los comentarios en las notas al pie",
-  "text box positions (shown in line with the text)": "la posición de los cuadros de texto (se muestran en línea con el texto)"
+  "text box positions (shown in line with the text)": "la posición de los cuadros de texto (se muestran en línea con el texto)",
+  "(Blanks)": "(Vacías)",
+  "A button on each heading to choose the rows shown": "Un botón en cada encabezado para elegir las filas que se muestran",
+  "Every row shows again": "Todas las filas se muestran de nuevo",
+  "Filter {column}": "Filtrar {column}",
+  "Largest first, by the column the cursor is in": "Primero el mayor, según la columna del cursor",
+  "Remove the filter": "Quitar el filtro",
+  "Select a table with a row of headings, or a cell in one.": "Selecciona una tabla con una fila de encabezados, o una celda de ella.",
+  "Select the rows to sort, or a cell in a table of them.": "Selecciona las filas que quieres ordenar, o una celda de la tabla que las contiene.",
+  "Show all rows of the filter": "Mostrar todas las filas del filtro",
+  "Show hidden rows": "Mostrar las filas ocultas",
+  "Smallest first, by the column the cursor is in": "Primero el menor, según la columna del cursor",
+  "Sort A to Z": "Ordenar de A a Z",
+  "Sort Z to A": "Ordenar de Z a A",
+  "Sort, filter and the other data tools": "Ordenar, filtrar y las demás herramientas de datos",
+  "The filter stays on": "El filtro sigue activo",
+  "Tick at least one value to show.": "Marca al menos un valor para mostrar.",
+  "Unmerge the merged cells in these rows to sort them.": "Separa las celdas combinadas de estas filas para ordenarlas.",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "{n} valor más no aparece en la lista; se queda como está.|{n} valores más no aparecen en la lista; se quedan como están.",
+  "{n} row hidden|{n} rows hidden": "{n} fila oculta|{n} filas ocultas"
 }

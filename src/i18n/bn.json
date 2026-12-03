@@ -4763,10 +4763,6 @@
     "one": "{n}টি কলাম: {names}",
     "other": "{n}টি কলাম: {names}"
   },
-  "{n} column|{n} columns": {
-    "one": "{n}টি কলাম",
-    "other": "{n}টি কলাম"
-  },
   "{n} comment or attachment icon|{n} comments or attachment icons": {
     "one": "{n}টি মন্তব্য বা সংযুক্তির আইকন",
     "other": "{n}টি মন্তব্য বা সংযুক্তির আইকন"
@@ -5606,11 +5602,6 @@
     "one": "{sheet}: {n}টি সূত্র একটি Excel টেবিল বা অন্য ওয়ার্কবুক ব্যবহার করে, যা PDFBrick হিসাব করতে পারে না; এটি নতুন করে হিসাব না করে শেষ সংরক্ষিত মান দেখায়।",
     "other": "{sheet}: {n}টি সূত্র একটি Excel টেবিল বা অন্য ওয়ার্কবুক ব্যবহার করে, যা PDFBrick হিসাব করতে পারে না; এগুলো নতুন করে হিসাব না করে শেষ সংরক্ষিত মান দেখায়।"
   },
-  "{sheet}: {n} row hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} rows hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "one": "{sheet}: Excel-এ লুকানো {n}টি সারি এখানে দেখা যায়; Excel হিসেবে সংরক্ষণ করলে এটি লুকানোই থাকে।",
-    "other": "{sheet}: Excel-এ লুকানো {n}টি সারি এখানে দেখা যায়; Excel হিসেবে সংরক্ষণ করলে এগুলো লুকানোই থাকে।"
-  },
-  "{sheet}: {rows} and {cols} hidden in Excel show here; saved as Excel, they stay hidden.": "{sheet}: Excel-এ লুকানো {rows} ও {cols} এখানে দেখা যায়; Excel হিসেবে সংরক্ষণ করলে এগুলো লুকানোই থাকে।",
   "{subject}: opened as a document, with its {n} attachment listed. Links and remote pictures are left out.|{subject}: opened as a document, with its {n} attachments listed. Links and remote pictures are left out.": {
     "one": "{subject}: ডকুমেন্ট হিসেবে খোলা হয়েছে, এর {n}টি সংযুক্তির তালিকাসহ। লিংক ও দূরবর্তী ছবি বাদ দেওয়া হয়েছে।",
     "other": "{subject}: ডকুমেন্ট হিসেবে খোলা হয়েছে, এর {n}টি সংযুক্তির তালিকাসহ। লিংক ও দূরবর্তী ছবি বাদ দেওয়া হয়েছে।"
@@ -5772,5 +5763,24 @@
   "tracked formatting changes": "ট্র্যাক করা বিন্যাস পরিবর্তন",
   "tracked table rows and paragraph breaks": "ট্র্যাক করা টেবিলের সারি ও অনুচ্ছেদ বিরতি",
   "the places of comments on footnotes": "পাদটীকায় মন্তব্যের অবস্থান",
-  "text box positions (shown in line with the text)": "টেক্সট বক্সের অবস্থান (লেখার সারিতে দেখানো হয়)"
+  "text box positions (shown in line with the text)": "টেক্সট বক্সের অবস্থান (লেখার সারিতে দেখানো হয়)",
+  "(Blanks)": "(ফাঁকা)",
+  "A button on each heading to choose the rows shown": "প্রতিটি শিরোনামে একটি বোতাম, কোন সারি দেখাবে তা বেছে নিতে",
+  "Every row shows again": "সব সারি আবার দেখায়",
+  "Filter {column}": "{column} ফিল্টার",
+  "Largest first, by the column the cursor is in": "বড়টি আগে, কার্সার যে কলামে আছে সেই অনুযায়ী",
+  "Remove the filter": "ফিল্টার সরান",
+  "Select a table with a row of headings, or a cell in one.": "শিরোনামের একটি সারি আছে এমন একটি টেবিল, বা তার একটি ঘর বেছে নিন।",
+  "Select the rows to sort, or a cell in a table of them.": "সাজানোর সারিগুলো, বা সেগুলোর টেবিলের একটি ঘর বেছে নিন।",
+  "Show all rows of the filter": "ফিল্টারের সব সারি দেখান",
+  "Show hidden rows": "লুকানো সারি দেখান",
+  "Smallest first, by the column the cursor is in": "ছোটটি আগে, কার্সার যে কলামে আছে সেই অনুযায়ী",
+  "Sort A to Z": "A থেকে Z সাজান",
+  "Sort Z to A": "Z থেকে A সাজান",
+  "Sort, filter and the other data tools": "সাজানো, ফিল্টার ও অন্যান্য ডেটা টুল",
+  "The filter stays on": "ফিল্টার চালু থাকে",
+  "Tick at least one value to show.": "দেখানোর জন্য অন্তত একটি মান টিক দিন।",
+  "Unmerge the merged cells in these rows to sort them.": "এই সারিগুলো সাজাতে এগুলোর একত্রিত ঘর আলাদা করুন।",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "আরও {n}টি মান তালিকায় নেই; এটি যেমন আছে তেমনই থাকে।|আরও {n}টি মান তালিকায় নেই; সেগুলো যেমন আছে তেমনই থাকে।",
+  "{n} row hidden|{n} rows hidden": "{n}টি সারি লুকানো|{n}টি সারি লুকানো"
 }

@@ -4934,11 +4934,6 @@
     "many": "{n} colonnes : {names}",
     "other": "{n} colonnes : {names}"
   },
-  "{n} column|{n} columns": {
-    "one": "{n} colonne",
-    "many": "{n} colonnes",
-    "other": "{n} colonnes"
-  },
   "{n} comment or attachment icon|{n} comments or attachment icons": {
     "one": "{n} commentaire ou icône de pièce jointe",
     "many": "{n} commentaires ou icônes de pièce jointe",
@@ -5975,12 +5970,6 @@
     "many": "{sheet} : {n} formules utilisent un tableau Excel ou un autre classeur, que PDFBrick ne peut pas calculer ; elles affichent leurs dernières valeurs enregistrées, non recalculées.",
     "other": "{sheet} : {n} formules utilisent un tableau Excel ou un autre classeur, que PDFBrick ne peut pas calculer ; elles affichent leurs dernières valeurs enregistrées, non recalculées."
   },
-  "{sheet}: {n} row hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} rows hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "one": "{sheet} : {n} ligne masquée dans Excel s'affiche ici ; enregistrée en Excel, elle reste masquée.",
-    "many": "{sheet} : {n} lignes masquées dans Excel s'affichent ici ; enregistrées en Excel, elles restent masquées.",
-    "other": "{sheet} : {n} lignes masquées dans Excel s'affichent ici ; enregistrées en Excel, elles restent masquées."
-  },
-  "{sheet}: {rows} and {cols} hidden in Excel show here; saved as Excel, they stay hidden.": "{sheet} : {rows} et {cols} masquées dans Excel s'affichent ici ; enregistrées en Excel, elles restent masquées.",
   "{subject}: opened as a document, with its {n} attachment listed. Links and remote pictures are left out.|{subject}: opened as a document, with its {n} attachments listed. Links and remote pictures are left out.": {
     "one": "{subject} : ouvert comme document, avec sa {n} pièce jointe listée. Les liens et les images distantes sont omis.",
     "many": "{subject} : ouvert comme document, avec ses {n} pièces jointes listées. Les liens et les images distantes sont omis.",
@@ -6154,5 +6143,24 @@
   "tracked formatting changes": "modifications de mise en forme suivies",
   "tracked table rows and paragraph breaks": "lignes de tableau et sauts de paragraphe suivis",
   "the places of comments on footnotes": "l’emplacement des commentaires sur les notes de bas de page",
-  "text box positions (shown in line with the text)": "la position des zones de texte (affichées dans le texte)"
+  "text box positions (shown in line with the text)": "la position des zones de texte (affichées dans le texte)",
+  "(Blanks)": "(Vides)",
+  "A button on each heading to choose the rows shown": "Un bouton sur chaque en-tête pour choisir les lignes affichées",
+  "Every row shows again": "Toutes les lignes s’affichent de nouveau",
+  "Filter {column}": "Filtrer {column}",
+  "Largest first, by the column the cursor is in": "Le plus grand d’abord, selon la colonne du curseur",
+  "Remove the filter": "Supprimer le filtre",
+  "Select a table with a row of headings, or a cell in one.": "Sélectionnez un tableau avec une ligne d’en-têtes, ou une cellule de celui-ci.",
+  "Select the rows to sort, or a cell in a table of them.": "Sélectionnez les lignes à trier, ou une cellule du tableau qui les contient.",
+  "Show all rows of the filter": "Afficher toutes les lignes du filtre",
+  "Show hidden rows": "Afficher les lignes masquées",
+  "Smallest first, by the column the cursor is in": "Le plus petit d’abord, selon la colonne du curseur",
+  "Sort A to Z": "Trier de A à Z",
+  "Sort Z to A": "Trier de Z à A",
+  "Sort, filter and the other data tools": "Trier, filtrer et les autres outils de données",
+  "The filter stays on": "Le filtre reste actif",
+  "Tick at least one value to show.": "Cochez au moins une valeur à afficher.",
+  "Unmerge the merged cells in these rows to sort them.": "Annulez la fusion des cellules de ces lignes pour les trier.",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "{n} autre valeur n’est pas listée ; elle reste telle quelle.|{n} autres valeurs ne sont pas listées ; elles restent telles quelles.",
+  "{n} row hidden|{n} rows hidden": "{n} ligne masquée|{n} lignes masquées"
 }

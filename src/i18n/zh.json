@@ -4592,9 +4592,6 @@
   "{n} column: {names}|{n} columns: {names}": {
     "other": "{n} 列：{names}"
   },
-  "{n} column|{n} columns": {
-    "other": "{n} 列"
-  },
   "{n} comment or attachment icon|{n} comments or attachment icons": {
     "other": "{n} 个批注或附件图标"
   },
@@ -5237,10 +5234,6 @@
   "{sheet}: {n} formula uses an Excel table or another workbook, which PDFBrick cannot work out; it shows its last saved value, not recalculated.|{sheet}: {n} formulas use an Excel table or another workbook, which PDFBrick cannot work out; they show their last saved values, not recalculated.": {
     "other": "{sheet}：{n} 个公式使用了 Excel 表或其他工作簿，PDFBrick 无法计算；显示的是上次保存的值，未重新计算。"
   },
-  "{sheet}: {n} row hidden in Excel shows here; saved as Excel, it stays hidden.|{sheet}: {n} rows hidden in Excel show here; saved as Excel, they stay hidden.": {
-    "other": "{sheet}：在 Excel 中隐藏的 {n} 行在此显示；另存为 Excel 后仍保持隐藏。"
-  },
-  "{sheet}: {rows} and {cols} hidden in Excel show here; saved as Excel, they stay hidden.": "{sheet}：在 Excel 中隐藏的 {rows} 和 {cols} 在此显示；另存为 Excel 后仍保持隐藏。",
   "{subject}: opened as a document, with its {n} attachment listed. Links and remote pictures are left out.|{subject}: opened as a document, with its {n} attachments listed. Links and remote pictures are left out.": {
     "other": "{subject}：已作为文档打开，并列出其 {n} 个附件。已略去链接和远程图片。"
   },
@@ -5390,5 +5383,24 @@
   "tracked formatting changes": "修订中的格式更改",
   "tracked table rows and paragraph breaks": "修订中的表格行和段落标记",
   "the places of comments on footnotes": "脚注上批注的位置",
-  "text box positions (shown in line with the text)": "文本框的位置（显示为嵌入文字中）"
+  "text box positions (shown in line with the text)": "文本框的位置（显示为嵌入文字中）",
+  "(Blanks)": "（空白）",
+  "A button on each heading to choose the rows shown": "每个标题上一个按钮，用来选择显示哪些行",
+  "Every row shows again": "所有行重新显示",
+  "Filter {column}": "筛选 {column}",
+  "Largest first, by the column the cursor is in": "按光标所在列，从大到小",
+  "Remove the filter": "取消筛选",
+  "Select a table with a row of headings, or a cell in one.": "请选择带标题行的表格，或其中的一个单元格。",
+  "Select the rows to sort, or a cell in a table of them.": "请选择要排序的行，或其所在表格中的一个单元格。",
+  "Show all rows of the filter": "显示筛选中的所有行",
+  "Show hidden rows": "显示隐藏的行",
+  "Smallest first, by the column the cursor is in": "按光标所在列，从小到大",
+  "Sort A to Z": "升序排序",
+  "Sort Z to A": "降序排序",
+  "Sort, filter and the other data tools": "排序、筛选和其他数据工具",
+  "The filter stays on": "筛选仍保留",
+  "Tick at least one value to show.": "请至少勾选一个要显示的值。",
+  "Unmerge the merged cells in these rows to sort them.": "请先取消这些行中的合并单元格，再排序。",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "还有 {n} 个值未列出，保持不变。|还有 {n} 个值未列出，保持不变。",
+  "{n} row hidden|{n} rows hidden": "{n} 行已隐藏|{n} 行已隐藏"
 }
