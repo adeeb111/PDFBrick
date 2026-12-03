@@ -8,7 +8,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
 import { readXlsx, key, shiftFormula, shiftRefs, type Sheet } from './sheet-io';
-import { moveRules } from './sheet-cf';
+import { moveRules, type CfRule } from './sheet-cf';
 import { mapRefs, renameRefs } from './formula';
 
 type Parts = Record<string, Uint8Array>;
@@ -623,6 +623,8 @@ const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDraw
  *  it; the ones it does not read (print areas, print titles, a filter's range: _xlnm.*) follow their sheet: renamed,
  *  moved with its rows and columns, or gone with it. Nothing changed of that kind: the original's names stay exactly. */
 function mergeNames(wb: string, fresh: string, position: Map<number, number>, book: Sheet[], was: Sheet[], ch: Changes): string {
+  // an empty <definedNames/> is no list: one is made in its place when names are added
+  if (/<definedNames\s*\/>/.test(wb)) wb = wb.replace(/<definedNames\s*\/>/, '');
   // sheets whose print area or repeated rows were changed here (by their place now): Excel's names for those come
   // from the new file
   const printed = new Set(book.map((s, i) => { const o = s.from ?? i; return stable([s.print?.area, s.print?.titles]) !== stable([was[o]?.print?.area, was[o]?.print?.titles]) ? i : -1; }).filter(i => i >= 0));
@@ -727,7 +729,10 @@ function moveSheetRanges(xml: string, moves: Move[], ch: Changes, home: string):
   }
   if (ch.any) {
     // rules and lists are formulas: they follow their sheet's moved cells and renamed or removed sheets
-    xml = xml.replace(/(<((?:[\w-]+:)?(?:formula|formula1|formula2|f))>)([^<]*)(<\/\2>)/g, (_w, a, _t, f, b) => `${a}${fixXml(f, home, ch)}${b}`);
+    // (outside the cells: their own formulas are already where they belong, moved with them or written new)
+    const fix = (part: string) => part.replace(/(<((?:[\w-]+:)?(?:formula|formula1|formula2|f))>)([^<]*)(<\/\2>)/g, (_w, a, _t, f, b) => `${a}${fixXml(f, home, ch)}${b}`);
+    const sd = /<sheetData\b[\s\S]*?<\/sheetData>|<sheetData\b[^>]*\/>/.exec(xml);
+    xml = sd ? `${fix(xml.slice(0, sd.index))}${sd[0]}${fix(xml.slice(sd.index + sd[0].length))}` : fix(xml);
     xml = xml.replace(/(<hyperlink\b[^>]*\slocation=")([^"]*)(")/g, (_w, a, l, b) => `${a}${fixXml(l, home, ch)}${b}`);
   }
   return xml;
@@ -840,16 +845,34 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   // an AutoFilter put on, taken off or filtered differently: the new file's
   const movedFilter = before.filter ? { ...before.filter, ref: moveRef(before.filter.ref, moves) } : undefined;
   if (stable(movedFilter ?? null) !== stable(now.filter ?? null)) xml = swapPart(xml, fXml, 'autoFilter');
-  if (cfChanged) xml = mergeCf(xml, fXml);
-  // how it prints, changed here: the page, margins and gridlines as set now (the rest of sheetPr stays)
-  if (stable(before.print ?? null) !== stable(now.print ?? null)) {
-    for (const tag of ['printOptions', 'pageMargins', 'pageSetup']) xml = swapPart(xml, fXml, tag);
-    const fit = /<pageSetUpPr\b[^>]*fitToPage="1"/.test(fXml);
-    xml = xml.replace(/<pageSetUpPr\b([^>]*?)\/>/, (_w, a) => `<pageSetUpPr${a.replace(/\sfitToPage="[^"]*"/, '')}${fit ? ' fitToPage="1"' : ''}/>`);
-    if (fit && !/<pageSetUpPr\b/.test(xml)) {
-      if (/<sheetPr\b[^>]*\/>/.test(xml)) xml = xml.replace(/<sheetPr\b([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>');
-      else if (/<sheetPr\b/.test(xml)) xml = xml.replace(/<\/sheetPr>/, '<pageSetUpPr fitToPage="1"/></sheetPr>');
-      else xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  if (cfChanged) xml = mergeCf(xml, fXml, moves.reduce((r, m) => moveRules(r, m.row, m.at, m.d), before.cf ?? []), now.cf ?? []);
+  // how it prints, changed here: only what was changed, in the original's own elements (its printer settings,
+  // header and footer distances, copies… stay); an element the original lacks comes from the new file
+  {
+    const b = before.print ?? {}, n = now.print ?? {};
+    const diff = (k: keyof NonNullable<Sheet['print']>) => stable(b[k] ?? null) !== stable(n[k] ?? null);
+    const patch = (tag: string, attrs: Record<string, string | null>) => {
+      const re = new RegExp(`<${tag}\\b[^>]*?/>|<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`);
+      if (!re.test(xml)) { xml = swapPart(xml, fXml, tag); return; }
+      xml = xml.replace(re, el => {
+        let open = /^<[^>]*?(?=\/?>)/.exec(el)![0];
+        for (const [a, v] of Object.entries(attrs)) { open = open.replace(new RegExp(`\\s${a}="[^"]*"`), ''); if (v !== null) open += ` ${a}="${v}"`; }
+        return el.replace(/^<[^>]*?(?=\/?>)/, open);
+      });
+    };
+    if (diff('grid') || diff('center')) patch('printOptions', { gridLines: n.grid ? '1' : null, horizontalCentered: n.center ? '1' : null });
+    if (diff('margins') && n.margins) patch('pageMargins', { left: String(n.margins[0]), right: String(n.margins[1]), top: String(n.margins[2]), bottom: String(n.margins[3]) });
+    const PAPER_ID: Record<string, string> = { letter: '1', legal: '5', a3: '8', a4: '9' };
+    const fit = n.fitW !== undefined || n.fitH !== undefined;
+    if (diff('paper') || diff('land') || diff('scale') || diff('fitW') || diff('fitH')) {
+      patch('pageSetup', { ...(diff('paper') ? { paperSize: n.paper ? PAPER_ID[n.paper] : null } : {}), ...(diff('land') ? { orientation: n.land ? 'landscape' : n.land === false ? 'portrait' : null } : {}),
+        ...(diff('scale') || diff('fitW') || diff('fitH') ? { scale: !fit && n.scale ? String(Math.round(n.scale)) : null, fitToWidth: fit ? String(n.fitW ?? 1) : null, fitToHeight: fit ? String(n.fitH ?? 1) : null } : {}) });
+      xml = xml.replace(/<pageSetUpPr\b([^>]*?)\/>/, (_w, a) => `<pageSetUpPr${a.replace(/\sfitToPage="[^"]*"/, '')}${fit ? ' fitToPage="1"' : ''}/>`);
+      if (fit && !/<pageSetUpPr\b/.test(xml)) {
+        if (/<sheetPr\b[^>]*\/>/.test(xml)) xml = xml.replace(/<sheetPr\b([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>');
+        else if (/<sheetPr\b/.test(xml)) xml = xml.replace(/<\/sheetPr>/, '<pageSetUpPr fitToPage="1"/></sheetPr>');
+        else xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+      }
     }
   }
   // data validation changed here: the new file's list
@@ -876,6 +899,9 @@ const SHEET_ORDER = ['sheetCalcPr', 'sheetProtection', 'protectedRanges', 'scena
 /** A sheet's element of one kind (every one of them, as conditional formatting has several) replaced by the new
  *  file's, or put in the schema's place when the original had none, or taken out when the new file has none. */
 function swapPart(xml: string, fXml: string, tag: string): string {
+  // (a custom view keeps its own filter: it is set aside while the sheet's is swapped)
+  const views = /<customSheetViews\b[\s\S]*?<\/customSheetViews>/.exec(xml)?.[0];
+  if (views) return swapPart(xml.replace(views, '\u0000CSV\u0000'), fXml, tag).replace('\u0000CSV\u0000', views);
   const re = new RegExp(`<${tag}\\b(?:[^>]*?\\/>|[^>]*>[\\s\\S]*?<\\/${tag}>)`, 'g');
   const made = (fXml.match(re) ?? []).join('');
   const at = xml.search(re);
@@ -919,15 +945,29 @@ function tablesInto(out: Parts, F: Parts, part: string, fresh: string, sheet: Sh
 
 /** Conditional formatting made or changed here: the new file's rules first; the original's rules of kinds PDFBrick does
  *  not draw (icon sets, dates) stay after them. */
-function mergeCf(xml: string, fXml: string): string {
+function mergeCf(xml: string, fXml: string, was: CfRule[] = [], now: CfRule[] = []): string {
   const KN = /^(cellIs|containsText|notContainsText|beginsWith|endsWith|duplicateValues|uniqueValues|top10|aboveAverage|expression|colorScale|dataBar|containsBlanks|notContainsBlanks)$/;
-  const fresh = (fXml.match(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g) ?? []).join('');
-  let p = (fresh.match(/<cfRule\b/g) ?? []).length;
+  const RULE = /<(?:[\w-]+:)?cfRule\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/(?:[\w-]+:)?cfRule>)/g;
+  const blocks = fXml.match(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g) ?? [];
+  // the original's rules of the kinds read, in Excel's order (as they were read): a rule still the same here keeps its
+  // own XML (data bar lengths, a look's borders and number format, theme colours…)
+  const orig: string[] = [];
+  for (const b of xml.match(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g) ?? []) for (const r of b.match(RULE) ?? []) if (KN.test(attr(r, 'type') ?? '')) orig.push(r);
+  orig.sort((a, b) => (Number(attr(a, 'priority')) || 0) - (Number(attr(b, 'priority')) || 0));
+  const pairable = orig.length === was.length, usedO = new Set<number>();
+  let p = 0;
+  const made = now.map((rule, i) => {
+    const j = pairable ? was.findIndex((w, k) => !usedO.has(k) && stable(w) === stable(rule)) : -1;
+    if (j >= 0) { usedO.add(j); return `<conditionalFormatting sqref="${rule.ref}">${orig[j].replace(/\spriority="\d+"/, ` priority="${++p}"`)}</conditionalFormatting>`; }
+    const fresh = blocks[i] ?? '';
+    return fresh.replace(/\spriority="\d+"/, ` priority="${++p}"`);
+  });
+  const fresh = made.join('');
   const kept: string[] = []; let first = -1;
   xml = xml.replace(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g, (block, at: number) => {
     if (first < 0) first = at;
     const open = /^<conditionalFormatting\b[^>]*>/.exec(block)![0];
-    const rules = (block.match(/<cfRule\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/cfRule>)/g) ?? []).filter(r => !KN.test(attr(r, 'type') ?? '')).map(r => r.replace(/\spriority="\d+"/, ` priority="${++p}"`));
+    const rules = (block.match(RULE) ?? []).filter(r => !KN.test(attr(r, 'type') ?? '')).map(r => r.replace(/\spriority="\d+"/, ` priority="${++p}"`));
     if (rules.length) kept.push(`${open}${rules.join('')}</conditionalFormatting>`);
     return '';
   });
@@ -982,7 +1022,8 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
     const part = resolve(sheetPart, r.target); let t = txt(out, part); if (!t) continue;
     const ref = /<table\b[^>]*?\sref="([^"]*)"/.exec(t)?.[1]; if (!ref) continue;
     // the table as Sheets has it now (by its part): taken off here, it goes; its cells and totals as they are now
-    const mt = sheet.tables ? sheet.tables.find(x => x.part === part) : undefined, known = !!before?.tables?.some(x => x.part) || !!sheet.tables?.some(x => x.part);
+    // (a table Sheets never read, such as one it could not take in, stays as the file has it)
+    const mt = sheet.tables ? sheet.tables.find(x => x.part === part) : undefined, known = !!before?.tables?.some(x => x.part === part);
     const nref = known && !mt ? '' : mt?.ref ?? moveRef(ref, moves);
     if (!nref) {
       // the table's cells are gone: so is the table

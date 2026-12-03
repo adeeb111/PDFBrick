@@ -127,9 +127,15 @@ export function cfLooks(rules: CfRule[], cells: Iterable<string>, value: (r: num
     const inRule = (r: number, c: number) => boxes.some(b => r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2);
     // the cells of the rule that have something, at most `limit` of them
     const mine = keys.filter(([r, c]) => inRule(r, c)).slice(0, limit);
+    // a comparison holds for an empty cell too (Excel counts it as 0): the rule's empty cells, when it is not huge
+    if (rule.type === 'cellIs' && boxes.reduce((a, b) => a + (b.r2 - b.r1 + 1) * (b.c2 - b.c1 + 1), 0) <= 50_000) {
+      const have = new Set(mine.map(([r, c]) => `${r},${c}`));
+      for (const b of boxes) for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) if (!have.has(`${r},${c}`)) mine.push([r, c]);
+    }
     const vals = mine.map(([r, c]) => value(r, c));
     const nums = vals.map(num).filter((v): v is number => v !== null);
-    const lo = nums.length ? Math.min(...nums) : 0, hi = nums.length ? Math.max(...nums) : 0;
+    // (by a loop: spreading a long column into Math.min overflows the stack)
+    let lo = nums.length ? nums[0] : 0, hi = lo; for (const v of nums) { if (v < lo) lo = v; if (v > hi) hi = v; }
     const at = (t: string, v: string | undefined) => {
       const n = Number(v);
       if (t === 'min') return lo; if (t === 'max') return hi;

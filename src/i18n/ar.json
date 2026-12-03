@@ -7389,5 +7389,8 @@
   "Type the rows as a number, or two numbers such as 1:2.": "اكتب الصفوف كرقم، أو رقمين مثل 1:2.",
   "Way up": "الاتجاه",
   "{n}%": "{n}٪",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "أُزيلت الحركات من {n} شريحة غُيّرت هنا.|أُزيلت الحركات من {n} شرائح غُيّرت هنا."
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "أُزيلت الحركات من {n} شريحة غُيّرت هنا.|أُزيلت الحركات من {n} شرائح غُيّرت هنا.",
+  "Row Labels": "تسميات الصفوف",
+  "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "الخيارات كثيرة جدًا لكتابتها في القاعدة. اكتبها في خلايا واذكر النطاق، مثل ‎=Lists!$A$1:$A$40.",
+  "{name} needs more room: cells next to it have something in them. Replace them?": "يحتاج {name} إلى مساحة أكبر: في الخلايا المجاورة محتوى. هل تستبدلها؟"
 }

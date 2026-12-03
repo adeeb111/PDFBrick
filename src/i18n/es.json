@@ -6249,5 +6249,8 @@
   "Type the rows as a number, or two numbers such as 1:2.": "Escribe las filas como un número, o dos números como 1:2.",
   "Way up": "Orientación",
   "{n}%": "{n} %",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "Se quitaron las animaciones de {n} diapositiva cambiada aquí.|Se quitaron las animaciones de {n} diapositivas cambiadas aquí."
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "Se quitaron las animaciones de {n} diapositiva cambiada aquí.|Se quitaron las animaciones de {n} diapositivas cambiadas aquí.",
+  "Row Labels": "Etiquetas de fila",
+  "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "Son demasiadas opciones para escribirlas en la regla. Escríbelas en celdas e indica el rango, por ejemplo =Lists!$A$1:$A$40.",
+  "{name} needs more room: cells next to it have something in them. Replace them?": "{name} necesita más espacio: hay celdas al lado con contenido. ¿Reemplazarlas?"
 }

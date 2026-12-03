@@ -3,13 +3,15 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { strFromU8 } from 'fflate';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 import { safeUnzip } from '../src/formats/zip';
 import { mergeXlsx } from '../src/office/package';
 import { readXlsx, writeXlsx } from '../src/office/sheet-io';
 
 const load = (f: string) => new Uint8Array(readFileSync(join(__dirname, 'fixtures/office-corpus', f)));
 const sheet1 = (b: Uint8Array) => strFromU8(safeUnzip(b)['xl/worksheets/sheet1.xml']);
+/** A package with some of its parts changed. */
+const edit = (b: Uint8Array, ch: Record<string, (s: string) => string>) => { const z = { ...safeUnzip(b) }; for (const [k, f] of Object.entries(ch)) z[k] = strToU8(f(z[k] ? strFromU8(z[k]) : '')); return zipSync(z); };
 
 describe('4a merged cells', () => {
   it('read, written, and a merge made or taken out in Sheets laid into the original', () => {
@@ -345,5 +347,63 @@ describe('4h print area and page setup', () => {
     // a print area set on a workbook with no names
     const o2 = load('budget.xlsx'), b2 = readXlsx(o2); b2.forEach((b, i) => { b.from = i; }); b2[0].print = { area: 'A1:B3' };
     expect(strFromU8(safeUnzip(mergeXlsx(o2, writeXlsx(b2, 'x'), b2))['xl/workbook.xml'])).toMatch(/<\/sheets><definedNames><definedName name="_xlnm\.Print_Area" localSheetId="0">Budget!\$A\$1:\$B\$3<\/definedName><\/definedNames>/);
+  });
+});
+
+describe('Part 4 testers I and J', () => {
+  it('a table\'s column names: headings as typed, a repeated one numbered after its whole name, never a formula', async () => {
+    const { columns, boxOf } = await import('../src/office/sheet-table');
+    const cells: Record<string, string> = { '0,0': 'Amount', '0,1': 'Amount', '0,2': ' Qty', '0,3': '=A1', '0,4': '2024', '0,5': '2024' };
+    expect(columns({ name: 'T', ref: 'A1:F3', cols: ['a', 'b', 'c', 'Fourth'] }, (r, c) => cells[`${r},${c}`] ?? '')).toEqual(['Amount', 'Amount2', 'Qty', 'Fourth', '2024', '20242']);
+    expect(boxOf('A1:ZZZ99')).toBeNull(); expect(boxOf('C5:A1')).toBeNull();
+  });
+  it('a table with a name in another script is read, and kept when other cells change', () => {
+    const o = edit(load('orders-table.xlsx'), { 'xl/tables/table1.xml': x => x.replace(/displayName="Orders"/, 'displayName="订单"').replace(/name="Orders"/, 'name="订单"') });
+    const book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    expect(book[0].tables![0].name).toBe('订单');
+    book[0].cells.set('40,9', 'x');
+    expect(safeUnzip(mergeXlsx(o, writeXlsx(book, 'x'), book))['xl/tables/table1.xml']).toBeTruthy();
+  });
+  it('a table\'s name alone is its data; a heading typed over renames it in formulas', async () => {
+    const { structured, renameColumn } = await import('../src/office/sheet-table');
+    const t = { sheet: 'S', t: { name: 'Orders', ref: 'A1:B4' } }, cell = (_s: string, r: number, c: number) => (r === 0 ? ['Item', 'Qty'][c] : '');
+    expect(structured('=SUM(Orders)+ROWS(Orders[#All])', [t], { sheet: 'S', r: 9, c: 9 }, cell)).toBe('=SUM($A$2:$B$4)+ROWS($A$1:$B$4)');
+    expect(structured('=OrdersX+"Orders"', [t], { sheet: 'S', r: 9, c: 9 }, cell)).toBe('=OrdersX+"Orders"');
+    expect(renameColumn('=SUM(Orders[Qty])+[@Qty]', t, 'Qty', 'Count', [t], { sheet: 'S', r: 2, c: 1 })).toBe('=SUM(Orders[Count])+[@Count]');
+  });
+  it('an empty <definedNames/> is replaced, not left beside a new list', () => {
+    const o = edit(load('budget.xlsx'), { 'xl/workbook.xml': x => (/<definedNames/.test(x) ? x : x.replace('</sheets>', '</sheets><definedNames/>')) });
+    const b = readXlsx(o); b.forEach((s0, i) => { s0.from = i; }); b[0].print = { area: 'A1:B3' };
+    const wb = strFromU8(safeUnzip(mergeXlsx(o, writeXlsx(b, 'x'), b))['xl/workbook.xml']);
+    expect((wb.match(/<definedNames/g) ?? []).length).toBe(1);
+  });
+  it('changing only the print area leaves the page setup as the file had it', () => {
+    const o = load('print-setup.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    book[0].print = { ...book[0].print!, area: 'A1:C40' };
+    const x = sheet1(mergeXlsx(o, writeXlsx(book, 'x'), book)), ox = sheet1(o);
+    for (const tag of ['printOptions', 'pageMargins', 'pageSetup']) expect(new RegExp(`<${tag}\\b[^>]*>`).exec(x)![0]).toBe(new RegExp(`<${tag}\\b[^>]*>`).exec(ox)![0]);
+  });
+  it('a rule added keeps the file\'s other rules exactly', () => {
+    const o = load('cond-format.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    const ox = sheet1(o), bar = /<cfRule type="dataBar"[\s\S]*?<\/cfRule>/.exec(ox)![0];
+    book[0].cf = [{ ref: 'A2:A6', type: 'duplicateValues', look: { b: true } }, ...book[0].cf!];
+    expect(sheet1(mergeXlsx(o, writeXlsx(book, 'x'), book))).toContain(bar.replace(/priority="\d+"/, 'priority="4"'));
+  });
+  it('a pivot groups letter case together, blanks last, under Row Labels', async () => {
+    const { pivotGrid } = await import('../src/office/sheet-pivot');
+    const g = pivotGrid({ name: 'P', ref: 'A1', rows: ['R'], cols: [], values: [{ field: 'N', fn: 'sum', name: 'Sum' }] }, [['R', 'N'], ['west', 1], ['West', 2], ['', 4], ['East', 3]], { total: 'T', blank: '(blank)', rowLabels: 'Row Labels' });
+    expect(g).toEqual([['Row Labels', 'Sum'], ['East', 3], ['west', 3], ['(blank)', 4], ['T', 10]]);
+  });
+  it('the current region of a long list is found quickly', async () => {
+    const { currentRegion } = await import('../src/office/sheet-data');
+    const s = readXlsx(load('budget.xlsx'))[0];
+    for (let r = 0; r < 20_000; r++) for (let c = 0; c < 5; c++) s.cells.set(`${r},${c}`, 'x');
+    const t0 = Date.now(); const b = currentRegion(s, 5, 2);
+    expect(b).toEqual({ r1: 0, c1: 0, r2: 19_999, c2: 4 }); expect(Date.now() - t0).toBeLessThan(2000);
+  });
+  it('a long column\'s colour scale does not overflow', async () => {
+    const { cfLooks } = await import('../src/office/sheet-cf');
+    const keys = Array.from({ length: 150_000 }, (_, i) => `${i},0`);
+    expect(() => cfLooks([{ ref: 'A1:A150000', type: 'dataBar', bar: '#638EC6' }], keys, r => r, () => 0)).not.toThrow();
   });
 });

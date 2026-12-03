@@ -9,14 +9,15 @@ const filled = (s: Sheet, r: number, c: number) => (s.cells.get(key(r, c)) ?? ''
 /** The block of filled cells around a cell (Excel's current region): grown while a cell next to it is filled. */
 export function currentRegion(s: Sheet, r: number, c: number, maxRows = 1_048_576, maxCols = 16_384): Box {
   const b = { r1: r, c1: c, r2: r, c2: c };
-  for (let grew = true, guard = 0; grew && guard < 100_000; guard++) {
+  const rowHas = (rr: number) => { if (rr < 0 || rr >= maxRows) return false; for (let cc = Math.max(0, b.c1 - 1); cc <= Math.min(maxCols - 1, b.c2 + 1); cc++) if (filled(s, rr, cc)) return true; return false; };
+  const colHas = (cc: number) => { if (cc < 0 || cc >= maxCols) return false; for (let rr = Math.max(0, b.r1 - 1); rr <= Math.min(maxRows - 1, b.r2 + 1); rr++) if (filled(s, rr, cc)) return true; return false; };
+  // rows as far as they go, then columns, again until neither grows (each pass looks only at the new edge)
+  for (let grew = true, guard = 0; grew && guard < 1000; guard++) {
     grew = false;
-    const rowHas = (rr: number) => { if (rr < 0 || rr >= maxRows) return false; for (let cc = Math.max(0, b.c1 - 1); cc <= Math.min(maxCols - 1, b.c2 + 1); cc++) if (filled(s, rr, cc)) return true; return false; };
-    const colHas = (cc: number) => { if (cc < 0 || cc >= maxCols) return false; for (let rr = Math.max(0, b.r1 - 1); rr <= Math.min(maxRows - 1, b.r2 + 1); rr++) if (filled(s, rr, cc)) return true; return false; };
-    if (rowHas(b.r1 - 1)) { b.r1--; grew = true; }
-    if (rowHas(b.r2 + 1)) { b.r2++; grew = true; }
-    if (colHas(b.c1 - 1)) { b.c1--; grew = true; }
-    if (colHas(b.c2 + 1)) { b.c2++; grew = true; }
+    while (rowHas(b.r2 + 1)) { b.r2++; grew = true; }
+    while (rowHas(b.r1 - 1)) { b.r1--; grew = true; }
+    while (colHas(b.c2 + 1)) { b.c2++; grew = true; }
+    while (colHas(b.c1 - 1)) { b.c1--; grew = true; }
   }
   return b;
 }
@@ -68,18 +69,21 @@ export function sortRows(s: Sheet, b: Box, col: number, desc: boolean, value: (r
 }
 
 const boxOf = (ref: string): Box | null => {
-  const m = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(ref); if (!m) return null;
+  const m = /^([A-Z]{1,3})(\d{1,7})(?::([A-Z]{1,3})(\d{1,7}))?$/.exec(ref); if (!m) return null;
   const a = { r: Number(m[2]) - 1, c: colIndex(m[1]) }, z = m[3] ? { r: Number(m[4]) - 1, c: colIndex(m[3]) } : a;
-  return { r1: Math.min(a.r, z.r), c1: Math.min(a.c, z.c), r2: Math.max(a.r, z.r), c2: Math.max(a.c, z.c) };
+  const b = { r1: Math.min(a.r, z.r), c1: Math.min(a.c, z.c), r2: Math.max(a.r, z.r), c2: Math.max(a.c, z.c) };
+  // nothing past Excel's last cell (XFD1048576)
+  return b.r1 >= 0 && b.r2 < 1_048_576 && b.c2 < 16_384 ? b : null;
 };
 export const refBox = boxOf;
 export const boxRef = (b: Box) => `${colName(b.c1)}${b.r1 + 1}:${colName(b.c2)}${b.r2 + 1}`;
 
 /** The values a filter column shows (as the cells show them), each once, in order, blanks last. */
 export function columnValues(f: Box, c: number, text: (r: number, c: number) => string): string[] {
-  const seen = new Set<string>();
-  for (let r = f.r1 + 1; r <= f.r2; r++) seen.add(text(r, c));
-  const list = [...seen].filter(v => v !== '').sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  // Apple and apple are one value, as in Excel (the first one met is shown)
+  const seen = new Map<string, string>();
+  for (let r = f.r1 + 1; r <= f.r2; r++) { const v = text(r, c); if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v); }
+  const list = [...seen.values()].filter(v => v !== '').sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   return seen.has('') ? [...list, ''] : list;
 }
 
@@ -95,7 +99,7 @@ export function applyFilter(s: Sheet, text: (r: number, c: number) => string, ma
   const keep = new Set((s.hiddenRows ?? []).filter(r => r <= f.r1 || r > f.r2));
   let n = 0;
   for (let r = f.r1 + 1; r <= f.r2; r++) {
-    const ok = cols.every(c => c.vals.includes(text(r, f.c1 + c.c)));
+    const ok = cols.every(c => { const v = text(r, f.c1 + c.c).toLowerCase(); return c.vals.some(x => x.toLowerCase() === v); });
     if (!ok) { keep.add(r); n++; }
   }
   if (keep.size) s.hiddenRows = [...keep].sort((a, b) => a - b); else delete s.hiddenRows;

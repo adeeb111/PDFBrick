@@ -123,6 +123,15 @@ describe('Excel: rows and columns inserted or removed move what sits beside the 
     expect(x).toMatch(/<mergeCells count="1">/);
     expect(whole(merged)).toEqual([]);
   });
+  it('formulas in the cells are moved once, not again when saved (tester I)', () => {
+    const orig = load('budget.xlsx'), book = readXlsx(orig);
+    shift(book, book[0], true, 2, 1);
+    book[0].cells.set(key(0, 9), '=SUM(B2:B6)');
+    const x = sheetXml(mergeXlsx(orig, writeXlsx(book, 'x'), book));
+    expect(x).toContain('<f>SUM(B2:B6)</f>');
+    expect(x).toMatch(/<c r="E4"[^>]*><f>SUM\(B4:D4\)<\/f>/);
+    expect(x).toMatch(/<c r="B6"[^>]*><f>SUM\(B2:B5\)<\/f>/);
+  });
   it('conditional formatting and validation stretch over an inserted row', () => {
     const orig = load('conditional-validation.xlsx'), book = readXlsx(orig);
     shift(book, book[0], true, 3, 1);
