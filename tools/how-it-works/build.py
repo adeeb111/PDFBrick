@@ -8,6 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from short import A
 from figs import steps, device
+from runfail import RUN, FAIL
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 e = html.escape
 
@@ -15,11 +16,14 @@ out = {}
 for a in A:
     out[a['id']] = {'q': a['q'], 'figs': [[fig, cap] for fig, cap in a['figs']], 'steps': steps(a['steps']),
                     **({'note': a['note']} if a['note'] else {}), **({'more': [[h, p] for h, p in a['more']]} if a.get('more') else {}),
+                    'run': [list(x) for x in RUN.get(a['id'], [])], 'fail': [list(x) for x in FAIL.get(a['id'], [])],
                     'code': a['src']}
 ts = ('// Made by tools/how-it-works/build.py from short.py and long.py. Change those and run it again; edits here are lost.\n'
       '// The pictures use the app\'s colour names (styles.css), so they follow the accent colour and dark mode.\n\n'
       'export interface How {\n  /** the question the card opens with */\n  q: string;\n  /** drawings (inline SVG) with a one-line caption each */\n  figs: [svg: string, caption: string][];\n'
       '  /** the numbered steps, drawn */\n  steps: string;\n  note?: string;\n  /** Read more: the longer text, folded */\n  more?: [heading: string, text: string][];\n'
+      '  /** While it runs: [icon, line]; icons are bg, bar, check, clock, undo, file and stop */\n  run: [icon: string, line: string][];\n'
+      '  /** If it fails: [what the person sees, what it means and what to do] */\n  fail: [problem: string, fix: string][];\n'
       '  /** the files that do it, from the repository root */\n  code: string[];\n}\n\n'
       f'export const HOW: Record<string, How> = {json.dumps(out, ensure_ascii=False, indent=1)};\n')
 open(os.path.join(ROOT, 'src', 'tools', 'how.ts'), 'w').write(ts)
@@ -32,7 +36,9 @@ for a in A:
     if a['note']: parts.append(f'<p class="note">{e(a["note"])}</p>')
     parts.append(f'<figure class="dev">{device()}<figcaption>On your device. Nothing uploaded.</figcaption></figure>')
     more = ''.join(f'\n### {h}\n\n{p}\n' for h, p in (a.get('more') or []))
+    runs = ''.join(f'- {line}\n' for _, line in RUN.get(a['id'], []))
+    fails = ''.join(f'- **{p}**: {f}\n' for p, f in FAIL.get(a['id'], []))
     open(os.path.join(md_dir, f"{a['id']}.md"), 'w').write(
         f"---\ntool: {a['id']}\ntitle: How {a['title']} works\nquestion: {a['q']}\nchecked_against: [{', '.join(a['src'])}]\n---\n\n"
-        f"## {a['q']}\n\n{''.join(parts)}\n\n## Read more\n{more}")
+        f"## {a['q']}\n\n{''.join(parts)}\n\n## While it runs\n\n{runs}\n## If it fails\n\n{fails}\n## Read more\n{more}")
 print(f'{len(A)} tools: src/tools/how.ts and content/how-it-works/')
