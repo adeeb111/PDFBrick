@@ -8,6 +8,7 @@ import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 import type { Chart } from './chart';
+import { readValid, validXml, cleanValid, type Valid } from './sheet-valid';
 import { readDxfs, readRules, rulesXml, dxfXml, cleanRule, type CfRule, type CfLook } from './sheet-cf';
 
 export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
@@ -40,6 +41,8 @@ export interface Sheet {
   filter?: Filter;
   /** conditional formatting: Excel's rules on the sheet, first one first (office/sheet-cf.ts) */
   cf?: CfRule[];
+  /** data validation: what may be typed in which cells (office/sheet-valid.ts) */
+  valid?: Valid[];
 }
 export interface Filter { ref: string; cols?: { c: number; vals: string[] }[] }
 export const key = (r: number, c: number) => `${r},${c}`;
@@ -308,6 +311,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (mg.length) s.merges = mg;
     // conditional formatting (rules of kinds not drawn here stay in the file when it is saved back)
     { const ws = kids(d, 'worksheet')[0] ?? d, got = readRules(ws, dxfs, colorOf); if (got.rules.length) s.cf = got.rules.slice(0, 2000).map(r => (r.f ? { ...r, f: r.f.map(fromFileFormula) } : r)); }
+    { const ws = kids(d, 'worksheet')[0] ?? d, v = readValid(ws, fromFileFormula); if (v.length) s.valid = v; }
     // AutoFilter: its range, and the values each filtered column shows (other kinds of filter keep the range only)
     const af = each(d, 'autoFilter')[0];
     if (af && /^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/.test(af.attrs.ref ?? '')) {
@@ -409,7 +413,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}</worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}</worksheet>`;
     // the sheet's charts: a drawing holding them, each its own chart part
     if (s.charts?.length) {
       drawings.push(i);
@@ -448,7 +452,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -480,6 +484,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
     const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);
     if (hr.length) s.hiddenRows = hr; if (hc.length) s.hiddenCols = hc;
     if (Array.isArray(x?.merges)) { const mg = (x.merges as unknown[]).filter((m): m is string => typeof m === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(m)).slice(0, 20_000); if (mg.length) s.merges = mg; }
+    if (Array.isArray(x?.valid)) { const ok = (x.valid as unknown[]).slice(0, 2000).map(cleanValid).filter((v): v is Valid => !!v); if (ok.length) s.valid = ok; }
     if (Array.isArray(x?.cf)) { const ok = (x.cf as unknown[]).slice(0, 2000).map(cleanRule).filter((r): r is CfRule => !!r); if (ok.length) s.cf = ok; }
     const fl = x?.filter as { ref?: unknown; cols?: unknown } | undefined;
     if (fl && typeof fl.ref === 'string' && /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$/.test(fl.ref)) {

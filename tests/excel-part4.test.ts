@@ -212,3 +212,35 @@ describe('4d conditional formatting', () => {
     expect(cleanRule({ ref: 'A1:Z', type: 'cellIs' })).toBeNull();
   });
 });
+
+describe('4e data validation', () => {
+  it('reads lists and number ranges, whether Excel checks them, and writes them back', async () => {
+    const o = load('conditional-validation.xlsx'), s = readXlsx(o)[0];
+    expect(s.valid).toEqual([{ ref: 'C2:C5', type: 'list', f: ['"A,B,C,D"'], blank: true, check: false }, { ref: 'B2:B5', type: 'whole', op: 'between', f: ['0', '100'], check: false }]);
+    const x = sheet1(writeXlsx([s], 'x'));
+    expect(x).toContain('<dataValidation type="list" allowBlank="1" sqref="C2:C5"><formula1>&quot;A,B,C,D&quot;</formula1></dataValidation>');
+    expect(x.indexOf('<dataValidations')).toBeGreaterThan(x.indexOf('<conditionalFormatting'));
+  });
+  it('checks a typed value: list (any case), whole numbers between, dates, text length, a formula', async () => {
+    const { allowed, choices } = await import('../src/office/sheet-valid');
+    const num = (f: string) => Number(f), none = () => [];
+    expect(allowed({ ref: 'A1', type: 'list', f: ['"Yes,No"'] }, 'yes', num, none)).toBe(true);
+    expect(allowed({ ref: 'A1', type: 'list', f: ['"Yes,No"'] }, 'Maybe', num, none)).toBe(false);
+    expect(choices({ ref: 'A1', type: 'list', f: ['$D$1:$D$3'] }, () => ['x', null, 'y'])).toEqual(['x', 'y']);
+    const w = { ref: 'A1', type: 'whole' as const, op: 'between' as const, f: ['1', '10'] };
+    expect(allowed(w, '5', num, none)).toBe(true); expect(allowed(w, '5.5', num, none)).toBe(false); expect(allowed(w, '11', num, none)).toBe(false); expect(allowed(w, 'ten', num, none)).toBe(false);
+    expect(allowed({ ...w, blank: true }, '', num, none)).toBe(true);
+    expect(allowed({ ref: 'A1', type: 'textLength', op: 'lessThanOrEqual', f: ['3'] }, 'abcd', num, none)).toBe(false);
+    expect(allowed({ ref: 'A1', type: 'custom', f: ['A1>0'] }, 'x', () => true, none)).toBe(true);
+  });
+  it('a rule made here goes into the original; removed rules leave it', () => {
+    const o = load('conditional-validation.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    book[0].valid = [...book[0].valid!, { ref: 'D2:D9', type: 'decimal', op: 'greaterThanOrEqual', f: ['0'], error: 'No negatives' }];
+    const x = sheet1(mergeXlsx(o, writeXlsx(book, 'x'), book));
+    expect((x.match(/<dataValidations\b/g) ?? []).length).toBe(1);
+    expect(x).toContain('<dataValidation type="decimal" operator="greaterThanOrEqual" showErrorMessage="1" error="No negatives" sqref="D2:D9"><formula1>0</formula1></dataValidation>');
+    expect(readXlsx(mergeXlsx(o, writeXlsx(book, 'x'), book))[0].valid!.length).toBe(3);
+    delete book[0].valid;
+    expect(sheet1(mergeXlsx(o, writeXlsx(book, 'x'), book))).not.toContain('<dataValidation');
+  });
+});

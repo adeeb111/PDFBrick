@@ -210,7 +210,7 @@ function scaleColor(v: number, pts: { v: number; color: string }[]): string {
 
 /** The rules after a row or column was inserted (d 1) or removed (d -1) at `at`: ranges move and grow or shrink; a
  *  rule left on no cells goes. */
-export function moveRules(rules: CfRule[], row: boolean, at: number, d: 1 | -1): CfRule[] {
+export function moveRules<T extends { ref: string }>(rules: T[], row: boolean, at: number, d: 1 | -1): T[] {
   return rules.map(r => {
     const boxes = boxesOf(r.ref).map(b => {
       const lo = row ? b.r1 : b.c1, hi = row ? b.r2 : b.c2;
@@ -220,7 +220,7 @@ export function moveRules(rules: CfRule[], row: boolean, at: number, d: 1 | -1):
       return row ? { ...b, r1: a, r2: z } : { ...b, c1: a, c2: z };
     }).filter((b): b is Box => !!b);
     return boxes.length ? { ...r, ref: boxes.map(refOf).join(' ') } : null;
-  }).filter((r): r is CfRule => !!r);
+  }).filter((r): r is T => !!r);
 }
 
 /** A rule from a project file, every field checked (null when it is not one). */
