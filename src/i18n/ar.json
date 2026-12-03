@@ -7296,5 +7296,9 @@
   "The table of contents is made when the document is saved.": "يُنشأ جدول المحتويات عند حفظ المستند.",
   "Merge the selected cells into one, or unmerge them": "دمج الخلايا المحددة في خلية واحدة أو فصلها",
   "Select two or more cells to merge them.": "حدّد خليتين أو أكثر لدمجها.",
-  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "تم الدمج. تظهر قيمة الخلية العلوية اليسرى فقط؛ تُحفظ القيم الأخرى وتعود عند فك الدمج."
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "تم الدمج. تظهر قيمة الخلية العلوية اليسرى فقط؛ تُحفظ القيم الأخرى وتعود عند فك الدمج.",
+  "tracked formatting changes": "تغييرات التنسيق المتعقَّبة",
+  "tracked table rows and paragraph breaks": "صفوف الجداول وفواصل الفقرات المتعقَّبة",
+  "the places of comments on footnotes": "مواضع التعليقات على الحواشي",
+  "text box positions (shown in line with the text)": "مواضع مربعات النص (تظهر ضمن النص)"
 }

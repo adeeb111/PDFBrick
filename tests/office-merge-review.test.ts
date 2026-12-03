@@ -357,3 +357,101 @@ describe('Word table of contents (1.1 Part 3g)', () => {
     expect((back.match(/data-toc="1"/g) ?? []).length).toBe(1);
   });
 });
+
+describe('Word review features: testers G and H', () => {
+  const ct = (b: Uint8Array) => part(b, '[Content_Types].xml');
+  it('comments added to a file that had none get their content types (G4, H1)', () => {
+    const o = load('letter.docx');
+    const m = saveWord(o, h => h.replace(/<p([^>]*)>/, '<p$1><span data-c="n1">').replace(/<\/p>/, '</span></p>'), p => { p.comments = [{ id: 'n1', author: 'Me', html: '<p>Note</p>' }]; });
+    wellFormed(m);
+    const c = Object.keys(safeUnzip(m)).find(n => /comments\.xml$/.test(n))!;
+    expect(ct(m)).toContain(`PartName="/${c}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"`);
+    expect(ct(m)).toMatch(/commentsExtended[^"]*\.xml" ContentType="application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.commentsExtended\+xml"/);
+  });
+  it('a comments part with a prefix of its own stays well formed (H2)', () => {
+    const o = edit(load('comments.docx'), { 'word/comments.xml': x => x.replace(/<(\/?)w:comments\b/g, '<$1ns0:comments').replace(/xmlns:w=/, 'xmlns:ns0="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w=') });
+    wellFormed(saveWord(o, h => h, p => { p.comments = [...(p.comments ?? []), { id: 'z', author: 'Me', html: '<p>Hi</p>', parent: p.comments![0].id }]; }));
+  });
+  it('every comment deleted: the old comments\' words are not left in the file (H12, G5)', () => {
+    const o = load('comments.docx'), m = saveWord(o, h => h.replace(/<span data-c="[^"]*"[^>]*>/g, '<span>'), p => { p.comments = []; });
+    const z = safeUnzip(m);
+    expect(Object.keys(z).filter(n => /comments|people/i.test(n) && !/_rels/.test(n))).toEqual([]);
+    expect(ct(m)).not.toMatch(/comments|people/);
+    wellFormed(m);
+  });
+  it('a comment whose words are gone, and a reply to a reply, are kept (G3)', () => {
+    const d = docxToHtml(load('comment-edge.docx'));
+    expect(d.page.comments!.length).toBeGreaterThan(1);
+    const b = htmlToDocx(d.html, d.page, 'x'), c = part(b, 'word/comments.xml'), doc = part(b, 'word/document.xml');
+    expect((c.match(/<w:comment\b/g) ?? []).length).toBe(d.page.comments!.length);
+    for (const id of [...c.matchAll(/<w:comment\b[^>]*w:id="(\d+)"/g)].map(m => m[1])) expect(doc).toContain(`<w:commentReference w:id="${id}"/>`);
+  });
+  it('a comment starting between paragraphs (on a whole table) is read (G3a)', () => {
+    const d = docxToHtml(load('comment-bodylevel.docx'));
+    expect(d.html).toMatch(/data-c="c\d+"[^>]*>[^<]*WHOLE_TABLE/);
+  });
+  it('a reply with words of its own is anchored once (H4)', () => {
+    const html = '<p><span data-c="a">one <span data-c="b">two</span></span></p>';
+    const b = htmlToDocx(html, { w: 595, h: 842, margin: 72, comments: [{ id: 'a', author: 'A', html: '<p>x</p>' }, { id: 'b', author: 'B', html: '<p>y</p>', parent: 'a' }] }, 'x');
+    const doc = part(b, 'word/document.xml');
+    expect((doc.match(/<w:commentRangeStart w:id="1"\/>/g) ?? []).length).toBe(1);
+    expect((doc.match(/<w:commentReference w:id="1"\/>/g) ?? []).length).toBe(1);
+  });
+  it('a comment id that is not a number is not read into the page (H13)', () => {
+    const o = edit(load('comments.docx'), { 'word/document.xml': x => x.replace(/(<w:commentRangeStart w:id=")(\d+)/, '$1$2&quot; data-field=&quot;page') });
+    expect(docxToHtml(o).html).not.toMatch(/data-c="c\d+" data-field/);
+  });
+  it('a deletion over a link and a field: the link holds the deletion, the field is deleted text (G6, G7, H19)', () => {
+    const b = htmlToDocx('<p>a <del data-rev="1" data-author="Me">ra <a href="https://x.org">lin</a> <span data-field="page">#</span></del>k</p>', { w: 595, h: 842, margin: 72 }, 'x');
+    const doc = part(b, 'word/document.xml');
+    expect(doc).toMatch(/<w:hyperlink [^>]*><w:del [^>]*><w:r>/);
+    expect(doc).not.toMatch(/<w:del\b[^>]*>(?:(?!<\/w:del>)[\s\S])*<w:hyperlink/);
+    expect(doc).toContain('<w:delInstrText');
+    expect(doc).not.toMatch(/<w:del\b[^>]*>(?:(?!<\/w:del>)[\s\S])*<w:instrText/);
+  });
+  it('a deletion holding whole paragraphs keeps their words (H8)', () => {
+    const b = htmlToDocx('<del data-rev="1" data-author="Me"><p>first gone</p><p>second gone</p></del><p>stays</p>', { w: 595, h: 842, margin: 72 }, 'x');
+    const doc = part(b, 'word/document.xml');
+    expect(doc).toMatch(/<w:del [^>]*><w:r>(<w:rPr>[\s\S]*?<\/w:rPr>)?<w:delText xml:space="preserve">first gone/);
+    expect(doc).toContain('second gone');
+  });
+  it('two text boxes in one paragraph, and a group of two, are all read (G1, G2, H7)', () => {
+    const two = docxToHtml(load('two-boxes.docx')).html;
+    expect(two).toContain('BOX_C1'); expect(two).toContain('BOX_C2');
+    expect((two.match(/data-txbx/g) ?? []).length).toBe(2);
+    const g = docxToHtml(load('text-boxes-group.docx')).html;
+    for (const w of ['BOX_PLAIN', 'BOX_IN_CELL', 'GROUP_BOX_ONE', 'GROUP_BOX_TWO', 'BOX_WITH_PIC']) expect(g).toContain(w);
+    expect((g.match(/BOX_PLAIN/g) ?? []).length).toBe(1);
+  });
+  it('a Word contents line keeps its words and page number apart, and Contents is not a heading (H6, G13)', () => {
+    const d = docxToHtml(load('toc.docx'));
+    expect(d.html).toMatch(/Introduction<span style="white-space:pre">\t<\/span>2/);
+    expect(d.html).not.toMatch(/<h1[^>]*>Contents/);
+    const doc = part(htmlToDocx(d.html, d.page, 'x'), 'word/document.xml');
+    expect(doc).toMatch(/Introduction<\/w:t><\/w:r><w:r><w:tab\/><\/w:r><w:r><w:t>2</);
+  });
+  it('a kept footnote holding an old comment mark loses the mark when comments are replaced (H3)', () => {
+    const o = edit(load('report-headers-footnotes.docx'), { 'word/footnotes.xml': x => x.replace(/(<w:footnote\b(?![^>]*w:type=)[^>]*>[\s\S]*?<w:r\b)/, '<w:commentRangeStart w:id="77"/>$1').replace(/(<\/w:footnote><\/w:footnotes>)/, '<w:commentRangeEnd w:id="77"/><w:r><w:commentReference w:id="77"/></w:r>$1') });
+    const d = docxToHtml(o), keepNotes = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
+    d.page.notes?.forEach((n, i) => { if (n.orig && !n.end) keepNotes.footnote.set(String(i + 1), n.orig); });
+    const m = mergeDocx(o, htmlToDocx(d.html.replace(/<\/p>/, '<span data-c="q">x</span></p>'), { ...d.page, comments: [{ id: 'q', author: 'Me', html: '<p>c</p>' }] }, 'x'), {}, keepNotes);
+    expect(part(m, 'word/footnotes.xml')).not.toContain('w:id="77"');
+  });
+});
+
+describe('Write: testers G and H', () => {
+  it('a header heading does not count in the contents; a note\'s neither (H21, G14)', async () => {
+    const { contents } = await import('../src/office/flow');
+    expect(contents('<div data-toc="1"></div><h1>A</h1><h2>B</h2>', [1, 3])).toMatch(/A<\/td><td[^>]*>1<\/td>[\s\S]*B<\/td><td[^>]*>3</);
+  });
+  it('changing only the place keeps a header\'s pictures (H10)', async () => {
+    const { realign } = await import('../src/office/hf-edit');
+    const h = realign('<p data-style="normal" style="color:red">Logo <img src="data:image/png;base64,AA"></p>', 'right');
+    expect(h).toContain('<img'); expect(h).toMatch(/text-align: ?right/); expect(h).toMatch(/color: ?red/);
+  });
+  it('tracked rows, formatting changes and anchored boxes are named when a Word file opens (H23, G17)', async () => {
+    const { officeLosses } = await import('../src/office/losses');
+    const o = edit(load('letter.docx'), { 'word/document.xml': x => x.replace(/<w:r>/, '<w:r><w:rPr><w:b/><w:rPrChange w:id="5" w:author="A"><w:rPr/></w:rPrChange></w:rPr>') });
+    expect(officeLosses('a.docx', o).join('|')).toContain('tracked formatting changes');
+  });
+});

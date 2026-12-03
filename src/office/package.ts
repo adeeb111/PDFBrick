@@ -124,6 +124,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const lower = new Set(Object.keys(out).map(n => n.toLowerCase()));
   const relPart = relsOf(main), oRels = rels(txt(O, relPart)), fRels = rels(txt(F, 'word/_rels/document.xml.rels'));
   let body = txt(F, 'word/document.xml'), ct = txt(O, '[Content_Types].xml');
+  const fCt = txt(F, '[Content_Types].xml');
   const keepRels = [...oRels], newTypes: [string, string][] = [], newDefaults: [string, string][] = [];
   let n = 0;
   const ids = new Set(oRels.map(r => r.id));
@@ -137,6 +138,9 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     for (let k = 1; lower.has(name.toLowerCase()); k++) { const dot = wanted.lastIndexOf('.'); name = `${wanted.slice(0, dot)}-pb${k}${wanted.slice(dot)}`; }
     lower.add(name.toLowerCase()); copied.set(src, name);
     out[name] = F[src];
+    /* its content type as the new file states it (comments, their replies' links, a header…) */
+    const type = new RegExp(`<Override\\b[^>]*PartName="/${src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>`).exec(fCt)?.[0];
+    if (type && attr(type, 'ContentType')) newTypes.push([name, attr(type, 'ContentType')!]);
     const ext = name.split('.').pop()!.toLowerCase();
     if (IMAGE_TYPES[ext]) newDefaults.push([ext, IMAGE_TYPES[ext]]);
     const own = rels(txt(F, relsOf(src)));
@@ -154,7 +158,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const shiftIds = (x: string) => (maxDoc ? x.replace(/(<(?:wp:docPr|pic:cNvPr)\b[^>]*\bid=")(\d+)"/g, (_, a, i) => `${a}${Number(i) + maxDoc}"`) : x);
   const noteIds = { footnote: new Map<string, string>(), endnote: new Map<string, string>() }, notesParts: string[] = [];
   /* the notes written new (not kept from the original), whose list numbers move with the new file's */
-  const freshNoteXml = new Set<string>(), mark = (x: string) => { const y = shiftIds(x); freshNoteXml.add(y); return y; };
+  const freshNoteXml = new Set<string>(), wholeNew = new Set<string>(), mark = (x: string) => { const y = shiftIds(x); freshNoteXml.add(y); return y; };
   const notesInto = (kind: 'footnote' | 'endnote', oPart: string, fPart: string) => {
     const have = txt(O, oPart), fresh = txt(F, fPart);
     const seps = [...have.matchAll(new RegExp(`<w:${kind}\\b[^>]*\\bw:type="(?:separator|continuationSeparator|continuationNotice)"[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => m[0]);
@@ -191,8 +195,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
     }
     const inner = shiftIds(fresh.slice(fresh.indexOf(froot[1]) + froot[1].length).replace(new RegExp(`</${froot[2]}>\\s*$`), '')).replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
-    set(out, oPart, `${XML_DECL}${rootWith(root, froot[1])}${inner}</${froot[2]}>`);
-    notesParts.push(oPart); freshNoteXml.add(inner);
+    set(out, oPart, `${XML_DECL}${rootWith(root, froot[1])}${inner}</${/^<([\w:.-]+)/.exec(root)![1]}>`);
+    notesParts.push(oPart); wholeNew.add(oPart);
     if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
   };
   const rename = new Map<string, string>();
@@ -219,8 +223,20 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     keepRels.push({ ...r, id, target: relative(main, name), xml: relXml(id, r.type, relative(main, name)) });
   }
   body = body.replace(/\b(r:(?:id|embed|link|pict))="([^"]+)"/g, (m, a, id) => (rename.has(id) ? `${a}="${rename.get(id)}"` : m));
-  // the original's newer comment parts (ids for co-authoring) point at its old comments: they go when comments are replaced
-  if (fRels.some(r => ofType(r, 'comments'))) for (let i = keepRels.length - 1; i >= 0; i--) if (/\/(commentsIds|commentsExtensible|people)$/.test(keepRels[i].type)) keepRels.splice(i, 1);
+  /* the original's comments are replaced by the text's as they are now: the parts that point at the old ones (ids for
+     co-authoring, the people who wrote them) go, and when no comment is left every comment part goes, so a deleted
+     comment's words are not left in the file; marks of old comments in kept notes and headers go too */
+  const freshComments = fRels.some(r => ofType(r, 'comments'));
+  const gone = freshComments ? /\/(commentsIds|commentsExtensible|people)$/ : /\/(comments|commentsExtended|commentsIds|commentsExtensible|people)$/;
+  for (let i = keepRels.length - 1; i >= 0; i--) if (gone.test(keepRels[i].type) && !rename.has(keepRels[i].id) && oRels.includes(keepRels[i])) {
+    const part = resolve(main, keepRels[i].target);
+    delete out[part]; delete out[relsOf(part)]; ct = dropType(ct, part); keepRels.splice(i, 1);
+  }
+  const stripComments = (x: string) => x.replace(/<w:commentRange(?:Start|End)\b[^>]*\/>/g, '').replace(/<w:r\b(?:(?!<\/w:r>)[\s\S])*?<w:commentReference\b[^>]*\/>(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/g, '').replace(/<w:commentReference\b[^>]*\/>/g, '');
+  const cleanKept = () => {
+    for (const n of notesParts) if (!wholeNew.has(n)) set(out, n, txt(out, n).replace(/<w:(footnote|endnote)\b(?![^>]*\bw:type=)[^>]*>[\s\S]*?<\/w:\1>/g, note => (freshNoteXml.has(note) ? note : stripComments(note))));
+    for (const k of Object.values(keep)) if (out[k] && /<w:comment(?:Reference|RangeStart)\b/.test(txt(out, k))) set(out, k, stripComments(txt(out, k)));
+  };
   body = body.replace(/(<w:(footnote|endnote)Reference\b[^>]*\bw:id=")([^"]*)(")/g, (w, a, k: 'footnote' | 'endnote', id, b) => (noteIds[k].has(id) ? `${a}${noteIds[k].get(id)}${b}` : w));
   // drawing ids are unique across the document's parts (Word repairs a file where two are the same)
   /* the parts the new file brought (headers, footers) and the notes laid into the original's notes part: their
@@ -265,7 +281,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       body = renum(body);
       // a kept note keeps the original's numbers: only the new parts and the new notes move
       for (const n of newParts()) if (!notesParts.includes(n)) set(out, n, renum(txt(out, n)));
-      for (const n of notesParts) set(out, n, txt(out, n).replace(/<w:(footnote|endnote)\b(?![^>]*\bw:type=)[^>]*>[\s\S]*?<\/w:\1>/g, note => (freshNoteXml.has(note) ? renum(note) : note)));
+      for (const n of notesParts) if (wholeNew.has(n)) set(out, n, renum(txt(out, n))); else set(out, n, txt(out, n).replace(/<w:(footnote|endnote)\b(?![^>]*\bw:type=)[^>]*>[\s\S]*?<\/w:\1>/g, note => (freshNoteXml.has(note) ? renum(note) : note)));
     } else {
       const name = copy('word/numbering.xml', 'word/numbering.xml'), id = nextId();
       keepRels.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', target: relative(main, name), xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', relative(main, name)) });
@@ -301,6 +317,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const oRoot = /<w:document\b[^>]*>/.exec(oDoc)?.[0], fRoot = /<w:document\b[^>]*>/.exec(body)?.[0];
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
   set(out, main, body);
+  cleanKept();
   set(out, relPart, relsXml(keepRels));
   set(out, '[Content_Types].xml', addTypes(ct, newTypes, newDefaults));
   return pack(out);

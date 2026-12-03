@@ -54,7 +54,7 @@ export async function picturesForWord(html: string): Promise<string> {
 /** Where each header and footer goes in a Word file PDFBrick writes (office/package.ts keeps the original's part in
  *  its place while it is unchanged). */
 export const HF_FILE: Record<(typeof HF_KEYS)[number], string> = { header: 'header1.xml', footer: 'footer1.xml', firstHeader: 'header2.xml', firstFooter: 'footer2.xml', evenHeader: 'header3.xml', evenFooter: 'footer3.xml' };
-const FIELD_RUN = (instr: string, show: string, rp: string) => `<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:t>${show}</w:t></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>`;
+const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:${del ? 'delInstrText' : 'instrText'} xml:space="preserve"> ${instr} </w:${del ? 'delInstrText' : 'instrText'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:${del ? 'delText' : 't'}>${show}</w:${del ? 'delText' : 't'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>`;
 
 export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] }, title: string): Uint8Array {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
@@ -67,12 +67,25 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
      each reply to one) */
   const cSpans = new Map<string, HTMLElement[]>();
   for (const sp of doc.querySelectorAll<HTMLElement>('span[data-c]')) { const l = cSpans.get(sp.dataset.c!); if (l) l.push(sp); else cSpans.set(sp.dataset.c!, [sp]); }
+  /* each comment is anchored at its own words, or at those of the nearest comment above it that has words (a reply,
+     a reply to a reply); one with no words left in the text at all is kept as a mark at the start of the document */
+  const byId = new Map((page.comments ?? []).map(c => [c.id, c]));
+  const anchorOf = (id: string) => { const seen = new Set<string>(); let at: string | undefined = id; while (at && !cSpans.has(at) && !seen.has(at)) { seen.add(at); at = byId.get(at)?.parent; } return at && cSpans.has(at) ? at : ''; };
   const cNum = new Map<string, number>();
-  for (const c of page.comments ?? []) if (cSpans.has(c.id) || (c.parent && cSpans.has(c.parent))) cNum.set(c.id, cNum.size);
+  for (const c of page.comments ?? []) cNum.set(c.id, cNum.size);
+  const unanchored = (page.comments ?? []).filter(c => !anchorOf(c.id)).map(c => c.id);
   /* footnotes and endnotes by their id, and those the text refers to, in order (Word's ids 1, 2…) */
   const noteText = new Map((page.notes ?? []).map(n => [n.id, n])), usedFoot: DNoteText[] = [], usedEnd: DNoteText[] = [];
-  let pid = 1, revId = 1, inBody = true;
-  type R = { del?: boolean; b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
+  /* revision ids start high, so they do not meet the ids of revisions kept from the original in its notes and headers */
+  let pid = 1, revId = 900_000, inBody = true;
+  /* tracked changes holding whole paragraphs: each run in them is marked */
+  type Rev = { k: 'ins' | 'del'; who: string; when: string };
+  const outerRev: Rev[] = [];
+  /* a run inside tracked changes: each change around it, outermost first (Word's own way: an insertion deleted later
+     is <w:ins><w:del>); a link or a field keeps its place outside them, as the file format requires */
+  const wrap = (r: R, xml: string) => [...outerRev, ...(r.rev ?? [])].reduceRight((inner, v) => `<w:${v.k} w:id="${revId++}" w:author="${x(v.who)}" w:date="${v.when}">${inner}</w:${v.k}>`, xml);
+  const isDel = (r: R) => !!r.del || outerRev.some(v => v.k === 'del');
+  type R = { rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
   const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
@@ -97,23 +110,23 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     let out = '';
     for (const n of node.childNodes) {
       // a tab character goes back to Word as a real tab (Word lines it up on its tab stops)
-      if (n.nodeType === 3) { const t = (n as Text).data, tt = r.del ? 'w:delText' : 'w:t'; if (t) out += `<w:r>${rpr(r)}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`; continue; }
+      if (n.nodeType === 3) { const t = (n as Text).data, tt = isDel(r) ? 'w:delText' : 'w:t'; if (t) out += wrap(r, `<w:r>${rpr(r)}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`); continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement;
-      if (el.tagName === 'BR') { out += '<w:r><w:br/></w:r>'; continue; }
-      if (el.tagName === 'IMG') { out += image(el as HTMLImageElement); continue; }
+      if (el.tagName === 'BR') { out += wrap(r, '<w:r><w:br/></w:r>'); continue; }
+      if (el.tagName === 'IMG') { const im = image(el as HTMLImageElement); if (im) out += wrap(r, im); continue; }
       // a tracked change: Word's own insertion or deletion, with its author and date (the colour shown is not written)
       if ((el.tagName === 'INS' || el.tagName === 'DEL') && el.dataset.rev) {
         const kind = el.tagName === 'INS' ? 'ins' : 'del', base: R = { ...r, ...(kind === 'del' ? { del: true } : {}) };
         const plain = { ...styleOf(el, base) }; delete plain.color; delete plain.u; delete plain.s;
         const who = el.dataset.author || 'PDFBrick', when = el.dataset.date && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(el.dataset.date) ? el.dataset.date : new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-        out += `<w:${kind} w:id="${revId++}" w:author="${x(who)}" w:date="${when}">${runs(el, { ...base, color: r.color, u: r.u, s: r.s, ...('b' in plain ? { b: plain.b } : {}), ...('i' in plain ? { i: plain.i } : {}) })}</w:${kind}>`;
+        out += runs(el, { ...base, rev: [...(r.rev ?? []), { k: kind, who, when }], color: r.color, u: r.u, s: r.s, ...('b' in plain ? { b: plain.b } : {}), ...('i' in plain ? { i: plain.i } : {}) });
         continue;
       }
       // the words a comment is on: its start before the first of them, its end and mark after the last (a reply is on
       // the same words as the comment it answers); the yellow that shows them is not written
       if (el.tagName === 'SPAN' && el.dataset.c && cSpans.has(el.dataset.c) && inBody) {
-        const ids = [el.dataset.c, ...(page.comments ?? []).filter(c => c.parent === el.dataset.c).map(c => c.id)].filter(i => cNum.has(i));
+        const ids = (page.comments ?? []).filter(c => anchorOf(c.id) === el.dataset.c).map(c => c.id);
         const first = cSpans.get(el.dataset.c)![0] === el, last = cSpans.get(el.dataset.c)!.at(-1) === el;
         out += (first ? ids.map(i => `<w:commentRangeStart w:id="${cNum.get(i)}"/>`).join('') : '') + runs(el, r)
           + (last ? ids.map(i => `<w:commentRangeEnd w:id="${cNum.get(i)}"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="${cNum.get(i)}"/></w:r>`).join('') : '');
@@ -123,11 +136,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (el.dataset.fn && el.tagName === 'SUP' && !inBody) continue;
       if (el.dataset.fn && el.tagName === 'SUP') {
         const n = noteText.get(el.dataset.fn);
-        if (n) { const list = n.end ? usedEnd : usedFoot; if (!list.includes(n)) list.push(n); const kind = n.end ? 'endnote' : 'footnote'; out += `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Reference w:id="${list.indexOf(n) + 1}"/></w:r>`; }
+        if (n) { const list = n.end ? usedEnd : usedFoot; if (!list.includes(n)) list.push(n); const kind = n.end ? 'endnote' : 'footnote'; out += wrap(r, `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Reference w:id="${list.indexOf(n) + 1}"/></w:r>`); }
         continue;
       }
       // the page number and the number of pages: fields Word fills in
-      if (el.dataset.field === 'page' || el.dataset.field === 'pages') { out += FIELD_RUN(el.dataset.field === 'page' ? 'PAGE' : 'NUMPAGES', '1', rpr(styleOf(el, r))); continue; }
+      if (el.dataset.field === 'page' || el.dataset.field === 'pages') { out += wrap(r, FIELD_RUN(el.dataset.field === 'page' ? 'PAGE' : 'NUMPAGES', '1', rpr(styleOf(el, r)), isDel(r))); continue; }
       // a link stays a link in Word (styled as Word shows links): #name goes to a place in the document, anything
       // else (a web page, a mail address, a file next to the document) is an outside link; script links are dropped
       const href = el.tagName === 'A' ? (el.getAttribute('href') ?? '').trim() : '';
@@ -204,6 +217,13 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const flush = () => { if (some(pend)) out += `<w:p>${dflt ? `<w:pPr><w:pStyle w:val="${dflt}"/></w:pPr>` : ''}${runs({ childNodes: pend } as unknown as Node, {})}</w:p>`; pend = []; };
     for (const n of parent.childNodes) {
       const el = n as HTMLElement, t = el.tagName;
+      /* a tracked change holding whole paragraphs: each of them, with every run in it marked */
+      if (n.nodeType === 1 && (t === 'INS' || t === 'DEL') && el.dataset.rev && hasBlock(el)) {
+        flush();
+        outerRev.push({ k: t === 'INS' ? 'ins' : 'del', who: el.dataset.author || 'PDFBrick', when: el.dataset.date && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(el.dataset.date) ? el.dataset.date : new Date().toISOString().replace(/\.\d+Z$/, 'Z') });
+        try { out += blocks(el, level, list, dflt); } finally { outerRev.pop(); }
+        continue;
+      }
       if (n.nodeType !== 1 || !BLOCK.test(t)) { if (n.nodeType === 1 || n.nodeType === 3) pend.push(n); continue; }
       flush();
       // a section on other paper starts here: the section before it ends with a paragraph holding its settings
@@ -229,7 +249,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     // its entries: rows (words, page) as laid out, or lines read from a Word file
     const rows = [...el.querySelectorAll<HTMLTableRowElement>('tr')];
     const lines: HTMLElement[] = rows.length ? rows : [...el.querySelectorAll<HTMLElement>('p')];
-    const entry = (p: HTMLElement) => { const c0 = (p as HTMLTableRowElement).cells?.[0], lvl = Math.min(3, Math.round((parseFloat(c0 ? c0.style.paddingLeft : p.style.marginLeft) || 0) / 16) + 1), [words, num] = c0 ? [c0.textContent ?? '', (p as HTMLTableRowElement).cells[1]?.textContent ?? ''] : (p.textContent ?? '').split('\t'); return `<w:p><w:pPr><w:pStyle w:val="TOC${lvl}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TW(page.w - 2 * page.margin)}"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${x(words ?? '')}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${x(num ?? '')}</w:t></w:r></w:p>`; };
+    const entry = (p: HTMLElement) => { const c0 = (p as HTMLTableRowElement).cells?.[0], lvl = Math.min(3, Math.round((parseFloat(c0 ? c0.style.paddingLeft : p.style.marginLeft) || 0) / 16) + 1), [words, num] = c0 ? [c0.textContent ?? '', (p as HTMLTableRowElement).cells[1]?.textContent ?? ''] : ((t: string) => { const at = t.lastIndexOf('\t'); return at < 0 ? [t, ''] : [t.slice(0, at), t.slice(at + 1)]; })(p.textContent ?? ''); return `<w:p><w:pPr><w:pStyle w:val="TOC${lvl}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TW(page.w - 2 * page.margin)}"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${x(words ?? '')}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${x(num ?? '')}</w:t></w:r></w:p>`; };
     const begin = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
     if (!lines.length) return `<w:p>${begin}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
     const body = lines.map(entry);
@@ -283,7 +303,13 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     sectCount++; sectSize = z;
     return xml;
   };
-  const body0 = blocks(doc.body) || '<w:p/>';
+  let body0 = blocks(doc.body) || '<w:p/>';
+  /* comments whose words are gone: a mark at the start of the document, so their words are not lost */
+  if (unanchored.length) {
+    const marks = unanchored.map(i => `<w:commentRangeStart w:id="${cNum.get(i)}"/><w:commentRangeEnd w:id="${cNum.get(i)}"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="${cNum.get(i)}"/></w:r>`).join('');
+    const m = /^<w:p>(<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<\/w:pPr>)?/.exec(body0);
+    body0 = m ? `${m[0]}${marks}${body0.slice(m[0].length)}` : `<w:p>${marks}</w:p>${body0}`;
+  }
   /* note marks belong to the body: one in a header or a note is left out (it would point at no note) */
   inBody = false;
   // headers and footers: each its own part, with its own pictures and links
@@ -439,7 +465,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // a style and the ones it is based on, nearest first
   const chain = (sid: string | null) => { const out: string[] = []; for (let id = sid; id && !out.includes(id) && out.length < 20; id = attr(kid(styleEl.get(id), 'basedOn'), 'val')) out.push(id); return out; };
   // a custom style based on a heading is that heading (Chapter Head based on Heading 1 is a heading)
-  const styleId = (sid: string | null) => chain(sid).map(ownStyle).find(s => s !== 'normal') ?? 'normal';
+  // …but a style kept out of the outline (Word's TOC Heading, outline level 10) is not a heading, whatever it is based on
+  const outOfOutline = (id: string) => attr(kid(kid(styleEl.get(id), 'pPr'), 'outlineLvl'), 'val') === '9' || styleName.get(id) === 'toc heading';
+  const styleId = (sid: string | null) => { for (const id of chain(sid)) { if (outOfOutline(id)) return 'normal'; const o = ownStyle(id); if (o !== 'normal') return o; } return 'normal'; };
   const isDefault = (id: string) => attr(styleEl.get(id), 'default') === '1' || id === 'Normal' || id === 'DefaultParagraphFont';
   // the run formatting a paragraph style gives, from the style itself up to the built-in style PDFBrick shows in its own way
   const styleRpr = (sid: string | null) => { const out: Element[] = []; for (const id of chain(sid)) { if (isDefault(id) || ownStyle(id) !== 'normal') break; const r = kid(styleEl.get(id), 'rPr'); if (r) out.push(r); } return out; };
@@ -469,11 +497,18 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     let s = '';
     // a text box in the run (Word's own, or an older VML one; Word writes both, the newer first): its text is read as
     // a bordered block after the paragraph it is anchored in, where it can be read and edited
-    const box = byLocal(r, 'txbxContent')[0];
-    if (box && !boxDepth) {
-      const ext = byLocal(r, 'extent')[0], w = ext ? Number(ext.getAttribute('cx')) / 12700 : 0;
-      boxDepth++;
-      try { pendingBoxes.push(`<div data-txbx="1" style="border:0.75px solid #8E95A1;padding:4px 6px;margin:6px 0${w > 20 ? `;width:${Math.round(w)}px` : ''}">${bodyHtml(box)}</div>`); } finally { boxDepth--; }
+    /* every box in the run (two side by side, a group of them), each once: Word's older copy of them (the Fallback)
+       is left out, and a box inside a box is read with the box it is in */
+    const up = (e: Element, name: string) => { for (let a = e.parentElement; a && a !== r; a = a.parentElement) if (a.localName === name) return true; return false; };
+    const boxes = byLocal(r, 'txbxContent').filter(b => !up(b, 'Fallback') && !up(b, 'txbxContent'));
+    if (boxes.length) {
+      const ext = byLocal(r, 'extent')[0], w = ext && boxes.length === 1 ? Number(ext.getAttribute('cx')) / 12700 : 0;
+      const made = boxes.map(box => {
+        /* the box's own boxes go inside it, after the paragraph they are in */
+        const outer = pendingBoxes; pendingBoxes = [];
+        try { return `<div data-txbx="1" style="border:0.75px solid #8E95A1;padding:4px 6px;margin:6px 0${w > 20 ? `;width:${Math.round(w)}px` : ''}">${bodyHtml(box)}</div>`; } finally { pendingBoxes = outer; }
+      });
+      pendingBoxes.push(...made);
       return '';
     }
     for (const c of r.children) {
@@ -528,13 +563,18 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // tracked insertions or moves (deleted and moved-away text is left out)
   /* a contents block being read, and one entry of it as a line (its words, then its page number) */
   let tocOpen = false;
-  const tocLine = (p: Element) => { const lvl = Number(/(\d)$/.exec(styleName.get(attr(kid(kid(p, 'pPr'), 'pStyle'), 'val') ?? '') ?? '')?.[1] ?? 1); return `<p data-style="normal" style="${css('normal')};margin:0 0 2px ${(lvl - 1) * 16}px">${esc(byLocal(p, 't').map(x => x.textContent ?? '').join('').replace(/\s+\d+\s*$/, ''))}</p>`; };
+  const tocLine = (p: Element) => { const lvl = Number(/(\d)$/.exec(styleName.get(attr(kid(kid(p, 'pPr'), 'pStyle'), 'val') ?? '') ?? '')?.[1] ?? 1); return `<p data-style="normal" style="${css('normal')};margin:0 0 2px ${(lvl - 1) * 16}px">${(() => {
+    /* its words and its page number, apart at the last tab (Word's dotted leader); the field codes are not text */
+    const all = [...p.getElementsByTagName('*')].filter(e => e.localName === 't' || e.localName === 'tab' && e.parentElement?.localName === 'r').map(e => (e.localName === 'tab' ? '\t' : e.textContent ?? '')).join('');
+    const at = all.lastIndexOf('\t'), words = (at < 0 ? all : all.slice(0, at)).replace(/\t/g, ' ').trim(), num = at < 0 ? '' : all.slice(at + 1).trim();
+    return `${esc(words)}${num ? `<span style="white-space:pre">\t</span>${esc(num)}` : ''}`;
+  })()}</p>`; };
   /* text boxes met in the paragraph being read, put after it; a box inside a box is read with its outer one */
-  let pendingBoxes: string[] = [], boxDepth = 0;
+  let pendingBoxes: string[] = [];
   /* comments open where the text is being read, and those found anywhere */
   let openComments: string[] = [];
   const commented = new Set<string>();
-  const wrapComments = (h: string) => { if (!h) return h; for (const id of openComments) { commented.add(id); h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; } return h; };
+  const wrapComments = (h: string) => { if (!h) return h; for (const id of openComments) { if (!/^-?\d+$/.test(id)) continue; commented.add(id); h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; } return h; };
   /* footnotes and endnotes referred to in the text, in the order of their marks */
   const noteRefs: string[] = [];
   // fields: the page number and the number of pages become fields PDFBrick fills in on each page; any other field
@@ -669,6 +709,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       const tocStyle = c.localName === 'p' ? /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? '') : false;
       if (tocStyle) { close(0); if (!/<div data-toc="1">[^]*<\/div>$/.test(out) || !tocOpen) { out += `<div data-toc="1">${tocLine(c)}</div>`; tocOpen = true; } else out = out.replace(/<\/div>$/, `${tocLine(c)}</div>`); continue; }
       tocOpen = false;
+      /* a comment starting or ending between paragraphs or tables (on a whole table) */
+      if (c.localName === 'commentRangeStart') { const id = attr(c, 'id'); if (id !== null && !openComments.includes(id)) openComments.push(id); continue; }
+      if (c.localName === 'commentRangeEnd') { const id = attr(c, 'id'); openComments = openComments.filter(x => x !== id); continue; }
       if (c.localName === 'p') {
         const r = paraHtml(c, brk && !open.length);
         if (r.list) {

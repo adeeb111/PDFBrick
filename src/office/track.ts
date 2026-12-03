@@ -34,76 +34,186 @@ export const count = (root: ParentNode) => changesIn(root).length;
 
 /** The block (paragraph, heading, list item, cell) a node is in. */
 const blockOf = (n: Node | null) => ((n?.nodeType === 1 ? n as Element : n?.parentElement) ?? null)?.closest('p,h1,h2,h3,h4,h5,h6,li,td,th,pre,blockquote');
+const elOf = (n: Node | null) => (n?.nodeType === 1 ? n as Element : n?.parentElement) ?? null;
 const mine = (n: Node | null) => {
-  const e = ((n?.nodeType === 1 ? n as Element : n?.parentElement) ?? null)?.closest<HTMLElement>('ins[data-rev]');
+  const e = elOf(n)?.closest<HTMLElement>('ins[data-rev]');
   return e && e.dataset.author === author() ? e : null;
 };
+const isRev = (n: Node | null, tag: 'INS' | 'DEL'): n is HTMLElement => n instanceof HTMLElement && n.tagName === tag && !!n.dataset.rev;
 
-/** Marks a range deleted: the text goes into a deletion (text the person put in themselves while tracking just goes).
- *  False when the range crosses paragraphs (left to the editor as an ordinary edit). */
-function markDeleted(r: Range, root: HTMLElement): HTMLElement | true | false {
-  if (r.collapsed) return true;
-  if (blockOf(r.startContainer) !== blockOf(r.endContainer) || !root.contains(r.commonAncestorContainer)) return false;
+/** Marks the part of a range inside one block deleted. Text the person put in themselves while tracking just goes; the
+ *  words of someone else's insertion stay in it, marked deleted there (as Word records it). Returns the last node put
+ *  in, for the cursor, or null when nothing was there to delete. */
+function deleteIn(r: Range): Node | null {
+  if (r.collapsed) return null;
+  // all inside one's own insertion: simply taken out
+  const own = mine(r.commonAncestorContainer);
+  if (own) { r.deleteContents(); return null; }
   const frag = r.extractContents();
-  frag.querySelectorAll<HTMLElement>('ins[data-rev]').forEach(e => { if (e.dataset.author === author()) e.remove(); else e.replaceWith(...e.childNodes); });
+  frag.querySelectorAll<HTMLElement>('ins[data-rev]').forEach(e => { if (e.dataset.author === author()) e.remove(); });
   // text already deleted stays one deletion, not one inside another
   frag.querySelectorAll<HTMLElement>('del[data-rev]').forEach(e => e.replaceWith(...e.childNodes));
-  if (!(frag.textContent ?? '').length) return true;
-  const del = made('del'); del.append(frag);
-  r.insertNode(del);
+  if (!(frag.textContent ?? '').length && !frag.querySelector('img')) return null;
+  // someone else's insertion keeps its words, marked deleted inside it
+  frag.querySelectorAll<HTMLElement>('ins[data-rev]').forEach(e => { const d = made('del'); d.append(...e.childNodes); e.append(d); });
+  // the rest, run by run, into deletions of their own
+  const out = document.createDocumentFragment(); let cur: HTMLElement | null = null;
+  for (const n of [...frag.childNodes]) {
+    if (isRev(n, 'INS')) { cur = null; out.append(n); continue; }
+    if (!cur) { cur = made('del'); out.append(cur); }
+    cur.append(n);
+  }
+  const last = out.lastChild;
+  r.insertNode(out);
   // a deletion next to one's own earlier deletion becomes one deletion (empty bits of text between them do not count)
-  const same = (n: Node | null): n is HTMLElement => n instanceof HTMLElement && n.tagName === 'DEL' && !!n.dataset.rev && n.dataset.author === author();
+  const same = (n: Node | null): n is HTMLElement => isRev(n, 'DEL') && n.dataset.author === author();
   const near = (n: Node, back: boolean) => { let x = back ? n.previousSibling : n.nextSibling; while (x && x.nodeType === 3 && !(x as Text).data) { const y = back ? x.previousSibling : x.nextSibling; x.remove(); x = y; } return x; };
-  const before = near(del, true), after = near(del, false);
-  if (same(before)) { before.append(...del.childNodes); del.remove(); if (same(after)) { before.append(...after.childNodes); after.remove(); } return before; }
-  if (same(after)) { after.prepend(...del.childNodes); del.remove(); return after; }
-  return del;
+  for (const d of [...(last?.parentNode?.childNodes ?? [])].filter(same)) {
+    if (!d.isConnected) continue;
+    const after = near(d, false);
+    if (same(after)) { d.append(...after.childNodes); after.remove(); }
+  }
+  return last && last.isConnected ? last : (r.startContainer.childNodes[r.startOffset] ?? r.startContainer);
 }
+
+/** Marks a range deleted, paragraph by paragraph when it crosses paragraphs (the paragraphs themselves stay apart).
+ *  Returns the node to put the cursor after (null: nothing marked), or false when the range is not in the text. */
+function markDeleted(r: Range, root: HTMLElement): Node | null | false {
+  if (r.collapsed) return null;
+  if (!root.contains(r.commonAncestorContainer)) return false;
+  const a = blockOf(r.startContainer), b = blockOf(r.endContainer);
+  if (!a || !b) return false;
+  if (a === b) return deleteIn(r);
+  // the text nodes of the range, by the block each is in, deleted from the last block back (offsets stay right)
+  const parts = new Map<Element, Text[]>();
+  const walk = document.createTreeWalker(r.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+    if (!r.intersectsNode(t) || !t.data) continue;
+    const bl = blockOf(t); if (!bl) continue;
+    (parts.get(bl) ?? parts.set(bl, []).get(bl)!).push(t);
+  }
+  let first: Node | null = null;
+  for (const [, ts] of [...parts].reverse()) {
+    const p = document.createRange();
+    const s0 = ts[0], e0 = ts[ts.length - 1];
+    p.setStart(s0, s0 === r.startContainer ? r.startOffset : 0);
+    p.setEnd(e0, e0 === r.endContainer ? r.endOffset : e0.data.length);
+    const got = deleteIn(p); if (got) first = got;
+  }
+  return first;
+}
+
+/* Undo while tracking: the changes are made to the page directly (the browser's own undo does not know them), so each
+   box keeps its own steps; typing in one go is one step. */
+type Snap = { html: string; caret: number };
+const hist = new WeakMap<HTMLElement, { undo: Snap[]; redo: Snap[]; at: number; kind: string }>();
+const caretIn = (box: HTMLElement) => {
+  const sel = getSelection(); if (!sel?.rangeCount) return 0;
+  const r = document.createRange(); r.selectNodeContents(box);
+  try { r.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset); } catch { return 0; }
+  return r.toString().length;
+};
+const putCaret = (box: HTMLElement, at: number) => {
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+    if (at <= t.data.length) { const r = document.createRange(); r.setStart(t, at); r.collapse(true); const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r); return; }
+    at -= t.data.length;
+  }
+};
+const boxOf = (n: Node, root: HTMLElement) => { const e = elOf(n)?.closest<HTMLElement>('[contenteditable="true"]'); return e && root.contains(e) ? e : root; };
+function remember(box: HTMLElement, kind: string) {
+  const h = hist.get(box) ?? { undo: [], redo: [], at: 0, kind: '' };
+  hist.set(box, h);
+  const now = Date.now();
+  if (!(kind === 'type' && h.kind === 'type' && now - h.at < 1500)) { h.undo.push({ html: box.innerHTML, caret: caretIn(box) }); if (h.undo.length > 200) h.undo.shift(); }
+  h.redo = []; h.at = now; h.kind = kind;
+}
+/** Undoes (or redoes) one step made while tracking in the box the cursor is in. False when there is none (the
+ *  browser's own undo goes on). */
+export function undoTracked(root: HTMLElement, redo = false): boolean {
+  const sel = getSelection(), n = sel?.rangeCount ? sel.getRangeAt(0).startContainer : null;
+  const box = n && root.contains(n) ? boxOf(n, root) : null, h = box ? hist.get(box) : undefined;
+  const from = redo ? h?.redo : h?.undo, to = redo ? h?.undo : h?.redo;
+  if (!box || !h || !from?.length) return false;
+  to!.push({ html: box.innerHTML, caret: caretIn(box) });
+  const s = from.pop()!; box.innerHTML = s.html; putCaret(box, s.caret); h.kind = '';
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+const INSERT = /^(insertText|insertReplacementText|insertFromPaste|insertFromDrop|insertFromYank)$/;
+const DELETE = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$|^deleteByCut$|^deleteByDrag$/;
 
 /** Records typing and deleting in `root` as tracked changes while `on()` says so. Returns a function that stops it. */
 export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
+  const changed = () => root.dispatchEvent(new Event('input', { bubbles: true }));
   const handler = (e: InputEvent) => {
     if (!on() || !(e.target instanceof Node) || !root.contains(e.target)) return;
     const sel = getSelection(); if (!sel?.rangeCount) return;
+    const box = boxOf(e.target, root);
+    if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { if (undoTracked(root, e.inputType === 'historyRedo')) e.preventDefault(); return; }
     const r = sel.getRangeAt(0);
     const caret = (node: Node, offset: number) => { const c = document.createRange(); c.setStart(node, offset); c.collapse(true); sel.removeAllRanges(); sel.addRange(c); };
-    if (e.inputType === 'insertText' || e.inputType === 'insertReplacementText') {
-      const text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+    if (INSERT.test(e.inputType)) {
+      const text = (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n');
+      remember(box, e.inputType === 'insertText' ? 'type' : 'other');
       // typing over a selection marks it deleted first; the new text goes after it
       let at: { node: Node; offset: number } = { node: r.startContainer, offset: r.startOffset };
       if (!r.collapsed) {
         const del = markDeleted(r, root); if (del === false) return;
-        if (del !== true) at = { node: del.parentNode!, offset: [...del.parentNode!.childNodes].indexOf(del) + 1 };
+        if (del) at = { node: del.parentNode!, offset: [...del.parentNode!.childNodes].indexOf(del as ChildNode) + 1 };
+        else { const s = sel.getRangeAt(0); at = { node: s.startContainer, offset: s.startOffset }; }
       }
       e.preventDefault();
-      if (!text) return;
-      // typing on inside one's own insertion adds to it; anywhere else it starts a new one
+      if (!text) { changed(); return; }
+      // never inside a deletion: the new words go after it
+      const inDel = elOf(at.node)?.closest<HTMLElement>('del[data-rev]');
+      if (inDel && root.contains(inDel)) { let top = inDel; for (let up = top.parentElement?.closest<HTMLElement>('del[data-rev]'); up && root.contains(up); up = up.parentElement?.closest<HTMLElement>('del[data-rev]')) top = up; at = { node: top.parentNode!, offset: [...top.parentNode!.childNodes].indexOf(top) + 1 }; }
+      // typing on inside one's own insertion adds to it; anywhere else it starts a new one (lines pasted stay lines)
       const own = mine(at.node);
-      if (own && at.node.nodeType === 3) { (at.node as Text).insertData(at.offset, text); caret(at.node, at.offset + text.length); }
+      if (own && at.node.nodeType === 3 && !text.includes('\n')) { (at.node as Text).insertData(at.offset, text); caret(at.node, at.offset + text.length); }
+      else if (own && !text.includes('\n')) { const tx = document.createTextNode(text), c = document.createRange(); c.setStart(at.node, at.offset); c.insertNode(tx); caret(tx, text.length); }
       else {
-        const ins = made('ins'); ins.textContent = text;
+        const ins = made('ins');
+        text.split('\n').forEach((line, k) => { if (k) ins.append(document.createElement('br')); if (line) ins.append(line); });
         const c = document.createRange(); c.setStart(at.node, at.offset); c.insertNode(ins);
-        caret(ins.firstChild!, text.length);
+        if (ins.lastChild?.nodeType === 3) caret(ins.lastChild, (ins.lastChild as Text).data.length);
+        else { const end = document.createRange(); end.selectNodeContents(ins); end.collapse(false); sel.removeAllRanges(); sel.addRange(end); }
       }
-      root.dispatchEvent(new Event('input', { bubbles: true }));
+      changed();
       return;
     }
-    if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward' || e.inputType === 'deleteWordBackward' || e.inputType === 'deleteWordForward') {
-      const back = e.inputType.endsWith('Backward');
-      if (r.collapsed) {
-        // a character of one's own insertion is simply taken out
-        const own = mine(r.startContainer);
-        if (own && (back ? r.startOffset > 0 || r.startContainer !== own.firstChild : true)) return;
-        sel.modify('extend', back ? 'backward' : 'forward', /Word/.test(e.inputType) ? 'word' : 'character');
-      }
+    if (DELETE.test(e.inputType)) {
+      const back = !e.inputType.endsWith('Forward');
+      if (r.collapsed) sel.modify('extend', back ? 'backward' : 'forward', /Word/.test(e.inputType) ? 'word' : /Line/.test(e.inputType) ? 'lineboundary' : 'character');
       const range = sel.getRangeAt(0);
+      if (range.collapsed) return;
+      remember(box, 'delete');
+      const res = markDeleted(range, root);
+      if (res === false) { if (r.collapsed) { sel.removeAllRanges(); sel.addRange(r); } return; }
       e.preventDefault();
-      if (markDeleted(range, root) === false) return;
-      // the cursor goes before the deleted text when deleting backwards, after it when deleting forwards
+      // the cursor goes before the deleted text when deleting backwards, after it when deleting forwards (a paragraph
+      // break is not taken out while tracking: the cursor just moves over it)
       range.collapse(back); sel.removeAllRanges(); sel.addRange(range);
-      root.dispatchEvent(new Event('input', { bubbles: true }));
+      changed();
+      return;
     }
+    // anything else (a new paragraph, formatting) is done by the editor, and can be undone here too
+    remember(box, 'other');
+  };
+  /* words put in through an input method (Bengali, Chinese, accents) arrive when the composing ends: they become an
+     insertion then */
+  const composed = (e: CompositionEvent) => {
+    if (!on() || !e.data || !(e.target instanceof Node) || !root.contains(e.target)) return;
+    const sel = getSelection(); if (!sel?.rangeCount) return;
+    const r = sel.getRangeAt(0), t = r.startContainer;
+    if (t.nodeType !== 3 || mine(t) || r.startOffset < e.data.length || (t as Text).data.slice(r.startOffset - e.data.length, r.startOffset) !== e.data) return;
+    const w = document.createRange(); w.setStart(t, r.startOffset - e.data.length); w.setEnd(t, r.startOffset);
+    const ins = made('ins'); w.surroundContents(ins);
+    const end = document.createRange(); end.selectNodeContents(ins); end.collapse(false); sel.removeAllRanges(); sel.addRange(end);
+    changed();
   };
   root.addEventListener('beforeinput', handler as EventListener, true);
-  return () => root.removeEventListener('beforeinput', handler as EventListener, true);
+  root.addEventListener('compositionend', composed as EventListener, true);
+  return () => { root.removeEventListener('beforeinput', handler as EventListener, true); root.removeEventListener('compositionend', composed as EventListener, true); };
 }

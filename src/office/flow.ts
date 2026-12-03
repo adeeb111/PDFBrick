@@ -208,32 +208,48 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
   let need: number[] = [], cut: Prim[][] = [], on: string[][] = [];
   // notes never take more than most of a page: the rest of a long note's list goes on to the next page's foot
   const most = contentH * 0.7;
+  /* which notes each page's foot holds: the notes carried over from the page before first, then its own, as many as
+     fit in the room it may take; the rest are carried on */
+  const share = (own: string[][]) => {
+    const feet: string[][] = []; let carry: string[] = [];
+    own.forEach(ids => {
+      const all = [...carry, ...ids]; carry = [];
+      let h = GAP; const here: string[] = [];
+      for (const n of all) { const bh = (box.get(n)?.h ?? 0) + 2; if (here.length && h + bh > most) { carry = all.slice(here.length); break; } here.push(n); h += bh; }
+      feet.push(here);
+    });
+    return { feet, carry };
+  };
   for (let round = 0; round < 40; round++) {
     cut = paginate(prims, start, i => contentH - (need[i] ?? 0));
     on = cut.map(pr => [...new Set(marks(pr).map(p => p.id.slice(5)))].filter(i => box.has(i)));
     // the room a page keeps for notes only grows from round to round, so a line whose note does not fit moves to the
     // next page with its note instead of going back and forth (and so the rounds come to an end)
-    const next = on.map((ids, i) => Math.min(most, Math.max(room(ids), need[i] ?? 0)));
+    const feet = share(on).feet;
+    const next = feet.map((ids, i) => Math.min(most, Math.max(room(ids), need[i] ?? 0)));
     if (next.length === need.length && next.every((v, i) => v === need[i])) break;
     need = next;
   }
   cut = strip(cut);
-  // each page's notes from the top of the room it kept; notes that do not fit go on to the next page's foot (before
-  // its own), and a note taller than the room is cut at the page's bottom margin rather than drawn over the text
-  let carry: string[] = [];
-  on.forEach((own, i) => {
-    const ids = [...carry, ...own]; carry = [];
+  // notes still carried after the last page of text: pages of their own, holding only notes
+  let { feet, carry } = share(on);
+  for (let guard = 0; carry.length && guard < 200; guard++) {
+    cut.push([]); on.push([]); need.push(0);
+    ({ feet, carry } = share(on));
+  }
+  // each page's notes from the top of the room it kept; a note taller than the room is cut at the page's bottom margin
+  // rather than drawn over the text
+  feet.forEach((ids, i) => {
     if (!ids.length) return;
-    const floor = paper.h - m - inset.b, top0 = floor - Math.min(most, Math.max(need[i] ?? 0, room(own))) + GAP;
+    const floor = paper.h - m - inset.b, top0 = floor - Math.min(most, Math.max(need[i] ?? 0, room(ids))) + GAP;
     let y = top0;
     cut[i].push({ t: 'rect', id, x: m, y: y - GAP / 2, w: 144, h: 0.5, r: 0, stroke: '#8E95A1', fill: '#8E95A1', sw: 0 });
-    ids.forEach((n, k) => {
+    for (const n of ids) {
       const b = box.get(n)!;
-      if (k && y + b.h > floor) { carry = ids.slice(k); return; }
-      if (carry.length) return;
-      cut[i].push(...b.pr.filter(p => (p as { y: number }).y - b.t + y <= floor + 2).map(p => ({ ...p, id, y: (p as { y: number }).y + y - b.t } as Prim)));
+      /* a note's heading is not one of the document's headings (contents, bookmarks) */
+      cut[i].push(...b.pr.filter(p => (p as { y: number }).y - b.t + y <= floor + 2).map(p => ({ ...p, id, y: (p as { y: number }).y + y - b.t, ...('outline' in p ? { outline: undefined } : {}) } as Prim)));
       y += b.h + 2;
-    });
+    }
   });
   return cut;
 }
@@ -292,7 +308,8 @@ async function headersAndFooters(cut: Prim[][], hf: HFSet, sizes: { w: number; h
     let prims = laid.frames.get(a.fid) ?? [];
     // a footer sits with its last line its distance above the page's bottom edge
     if (a.foot && prims.length) { const dy = sizes[a.i].h - (hf.bottom ?? m / 2) - Math.max(...prims.map(bottom)); prims = prims.map(p => ({ ...p, y: (p as { y: number }).y + dy } as Prim)); }
-    cut[a.i].push(...prims.map(p => ({ ...p, id } as Prim)));
+    /* a heading in a header is not one of the document's headings (contents, bookmarks) */
+    cut[a.i].push(...prims.map(p => ({ ...p, id, ...('outline' in p ? { outline: undefined } : {}) } as Prim)));
   }
 }
 

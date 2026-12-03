@@ -6150,5 +6150,9 @@
   "The table of contents is made when the document is saved.": "La table des matières est créée à l'enregistrement du document.",
   "Merge the selected cells into one, or unmerge them": "Fusionner les cellules sélectionnées en une seule, ou les séparer",
   "Select two or more cells to merge them.": "Sélectionnez au moins deux cellules pour les fusionner.",
-  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "Fusionné. Seule la valeur de la cellule en haut à gauche s'affiche ; les autres sont conservées et reviennent si vous séparez les cellules."
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "Fusionné. Seule la valeur de la cellule en haut à gauche s'affiche ; les autres sont conservées et reviennent si vous séparez les cellules.",
+  "tracked formatting changes": "modifications de mise en forme suivies",
+  "tracked table rows and paragraph breaks": "lignes de tableau et sauts de paragraphe suivis",
+  "the places of comments on footnotes": "l’emplacement des commentaires sur les notes de bas de page",
+  "text box positions (shown in line with the text)": "la position des zones de texte (affichées dans le texte)"
 }

@@ -5386,5 +5386,9 @@
   "The table of contents is made when the document is saved.": "保存文档时会生成目录。",
   "Merge the selected cells into one, or unmerge them": "将所选单元格合并为一个，或取消合并",
   "Select two or more cells to merge them.": "请选择两个或更多单元格进行合并。",
-  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "已合并。只显示左上角单元格的值；其他值会保留，取消合并后恢复。"
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "已合并。只显示左上角单元格的值；其他值会保留，取消合并后恢复。",
+  "tracked formatting changes": "修订中的格式更改",
+  "tracked table rows and paragraph breaks": "修订中的表格行和段落标记",
+  "the places of comments on footnotes": "脚注上批注的位置",
+  "text box positions (shown in line with the text)": "文本框的位置（显示为嵌入文字中）"
 }

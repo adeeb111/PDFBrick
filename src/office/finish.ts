@@ -22,6 +22,9 @@ export function menu(anchor: HTMLElement, html: string, pick: (k: string) => voi
   Object.assign(m.style, { position: 'fixed', left: `${Math.max(8, Math.min(r.left, innerWidth - 328))}px`, top: `${r.bottom + 4}px` });
   m.innerHTML = html;
   document.body.append(m);
+  // no room below the button (the ribbon at the foot of a phone's screen): the menu opens above it, inside the screen
+  const mh = m.getBoundingClientRect().height;
+  if (r.bottom + 4 + mh > innerHeight - 8) Object.assign(m.style, { top: `${Math.max(8, r.top - 4 - mh)}px`, maxHeight: `${innerHeight - 16}px`, overflowY: 'auto' });
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); anchor.focus({ preventScroll: true }); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };

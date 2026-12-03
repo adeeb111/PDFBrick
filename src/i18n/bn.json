@@ -5768,5 +5768,9 @@
   "The table of contents is made when the document is saved.": "ডকুমেন্ট সংরক্ষণের সময় সূচিপত্র তৈরি হয়।",
   "Merge the selected cells into one, or unmerge them": "বাছাই করা ঘরগুলো একটিতে একত্র করুন, বা আলাদা করুন",
   "Select two or more cells to merge them.": "একত্র করতে দুই বা তার বেশি ঘর বাছুন।",
-  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "একত্র হয়েছে। শুধু উপরের বাঁ ঘরের মান দেখায়; বাকিগুলো রাখা থাকে, আলাদা করলে ফিরে আসে।"
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "একত্র হয়েছে। শুধু উপরের বাঁ ঘরের মান দেখায়; বাকিগুলো রাখা থাকে, আলাদা করলে ফিরে আসে।",
+  "tracked formatting changes": "ট্র্যাক করা বিন্যাস পরিবর্তন",
+  "tracked table rows and paragraph breaks": "ট্র্যাক করা টেবিলের সারি ও অনুচ্ছেদ বিরতি",
+  "the places of comments on footnotes": "পাদটীকায় মন্তব্যের অবস্থান",
+  "text box positions (shown in line with the text)": "টেক্সট বক্সের অবস্থান (লেখার সারিতে দেখানো হয়)"
 }

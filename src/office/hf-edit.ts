@@ -24,6 +24,12 @@ export function hfHtml(text: string, align: string): string {
   const css = `${STYLES[0].css};margin:0;font-size:9px;color:#5B6270${align !== 'left' ? `;text-align:${align}` : ''}`;
   return text.split('\n').map(l => `<p data-style="normal" style="${css}">${esc(l).replace(/\{(page|pages)\}/g, (_m, f) => `<span data-field="${f}">#</span>`) || '<br>'}</p>`).join('');
 }
+/** A header's paragraphs set left, centre or right, nothing else about them changed. */
+export function realign(html: string, align: string): string {
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  for (const p of d.body.querySelectorAll<HTMLElement>('p,h1,h2,h3,li')) p.style.textAlign = align === 'left' ? '' : align;
+  return d.body.innerHTML;
+}
 const alignOf = (html = '') => /text-align:\s*(center|right)/.exec(html)?.[1] ?? (html ? 'left' : 'center');
 
 /** Asks for the header and footer: the new set (undefined when there are none), or null when cancelled or unchanged. */
@@ -47,7 +53,8 @@ export async function editHeaders(hf: HFSet | undefined, numbers = false): Promi
     // words not changed and the place not changed: the part stays exactly as it was (its formatting and pictures, its
     // place in the file)
     if (now === was && !placed) return;
-    const old = out[key], part: HFPart | undefined = now ? { html: hfHtml(now, al) } : undefined;
+    // only the place changed: the part keeps its pictures and formatting, its paragraphs set to the new place
+    const old = out[key], part: HFPart | undefined = now === was && old ? { html: realign(old.html, al) } : now ? { html: hfHtml(now, al) } : undefined;
     out[key] = part;
     // even pages show the same when they showed the same before; an even-page header of the file's own stays
     const ek = key === 'header' ? 'evenHeader' : 'evenFooter';
@@ -96,8 +103,10 @@ export async function editNotes(html: string, notes: DNoteText[]): Promise<{ not
 /** Asks for the document's comments: each one's words, whether it is resolved or deleted, a reply to it, and a new
  *  comment on the selected words (`selected`: the words, '' when nothing is selected). Null when cancelled. */
 export async function editComments(comments: DComment[], selected: string, who: string): Promise<{ comments: DComment[]; added?: DComment; deleted: string[] } | null> {
-  const tops = comments.filter(c => !c.parent);
-  const replies = (id: string) => comments.filter(c => c.parent === id);
+  const ids = new Set(comments.map(c => c.id));
+  /* a comment of its own, and every reply under it (a reply to a reply too); one whose comment is gone stands alone */
+  const tops = comments.filter(c => !c.parent || !ids.has(c.parent));
+  const replies = (id: string) => { const out: DComment[] = [], todo = [id]; while (todo.length) { const p = todo.shift()!; for (const c of comments) if (c.parent === p && !out.includes(c)) { out.push(c); todo.push(c.id); } } return out; };
   const shown = (c: DComment) => `${c.author || '?'}${c.date ? ` · ${c.date.slice(0, 10)}` : ''}`;
   const fields = tops.flatMap((c, i) => [
     { k: 'area' as const, id: `c${i}`, label: `${shown(c)}${replies(c.id).length ? ` — ${replies(c.id).map(r => `${r.author || '?'}: ${hfText(r.html).replace(/\n/g, ' ')}`).join(' / ')}` : ''}`, value: hfText(c.html), rows: 2, raw: true },
