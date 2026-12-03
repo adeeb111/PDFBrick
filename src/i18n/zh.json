@@ -5501,7 +5501,6 @@
   "Make PDFBrick my Office app": "将 PDFBrick 设为我的 Office 应用",
   "Presentation": "演示文稿",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "封面、议程、要点、数字、计划表和结束页",
-  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "演示文稿：点击任意文字即可修改；另存为 › PowerPoint 会保留为幻灯片。",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "保存回文件时会保留此处未编辑的内容：修订、批注、图表、数据透视表、动画和宏。SmartArt 可显示但不能编辑，数据透视表可刷新但不能在此新建，宏从不运行。",
   "Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.": "电脑上有 Office 或 LibreOffice 时使用它们；否则 PDFBrick 自行排版 .docx、.pptx 和 .xlsx。旧格式（.doc、.ppt、.xls）仍需要 Office。",
   "Change a Word, Excel or PowerPoint file": "修改 Word、Excel 或 PowerPoint 文件",
@@ -5513,5 +5512,6 @@
   "Present your slides": "演示你的幻灯片",
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "点击“演示”时，PowerPoint 幻灯片会保留切换效果和逐次单击出现的动画。",
   "Work on a file in a shared folder": "处理共享文件夹中的文件",
-  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "在 OneDrive、Dropbox 或 Google Drive 中：PDFBrick 会显示还有谁打开了文件以及文件何时更改。如果两次保存冲突，两份都会保留。"
+  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "在 OneDrive、Dropbox 或 Google Drive 中：PDFBrick 会显示还有谁打开了文件以及文件何时更改。如果两次保存冲突，两份都会保留。",
+  "{name} has charts or pictures; this PDF has its cells only.": "{name} 含有图表或图片；此 PDF 只包含其单元格。"
 }

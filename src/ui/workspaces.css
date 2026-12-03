@@ -393,6 +393,8 @@
 .ork-box.flowbox .ork-frame { min-height: 400px; }
 .ork-frame [data-break] { border-top: 1px dashed #8A93A0; padding-top: 4px; }
 .ork-frame [data-break]::before { content: "Page break"; display: block; font: 10px/1 "Noto Sans", sans-serif; color: #8A93A0; margin-bottom: 4px; }
+.ork-frame.laying [data-break] { border-top: 0; padding-top: 0; }
+.ork-frame.laying [data-break]::before { content: none; }
 .startrow { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .newmenu { z-index: 80; }
 

@@ -5881,7 +5881,6 @@
   "Make PDFBrick my Office app": "PDFBrick-কে আমার Office অ্যাপ করুন",
   "Presentation": "উপস্থাপনা",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "প্রচ্ছদ, আলোচ্যসূচি, মূল কথা, সংখ্যা, একটি পরিকল্পনা টেবিল ও শেষ স্লাইড",
-  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "উপস্থাপনা: বদলাতে যেকোনো লেখায় ক্লিক করুন; সেভ অ্যাজ › PowerPoint এটিকে স্লাইড হিসেবে রাখে।",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "ফাইলে আবার সেভ করলে এখানে সম্পাদনা না করা সবকিছু থাকে: ট্র্যাক করা পরিবর্তন, মন্তব্য, চার্ট, পিভট টেবিল, অ্যানিমেশন ও ম্যাক্রো। SmartArt দেখা যায় কিন্তু সম্পাদনা হয় না, পিভট টেবিল রিফ্রেশ হয় কিন্তু এখানে বানানো যায় না, আর ম্যাক্রো কখনো চলে না।",
   "Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.": "পিসিতে Office বা LibreOffice থাকলে সেটি ব্যবহার করে; না থাকলে PDFBrick নিজেই .docx, .pptx ও .xlsx সাজায়। পুরোনো ফরম্যাটে (.doc, .ppt, .xls) এখনো Office লাগে।",
   "Change a Word, Excel or PowerPoint file": "Word, Excel বা PowerPoint ফাইল বদলান",
@@ -5893,5 +5892,6 @@
   "Present your slides": "আপনার স্লাইড উপস্থাপন করুন",
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "প্রেজেন্ট করুন চাপলে PowerPoint-এর স্লাইড তাদের ট্রানজিশন আর ক্লিকে-ক্লিকে আসা অংশ ধরে রাখে।",
   "Work on a file in a shared folder": "শেয়ার করা ফোল্ডারের ফাইলে কাজ করুন",
-  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "OneDrive, Dropbox বা Google Drive-এ: আর কে ফাইলটি খুলে রেখেছে ও কখন বদলেছে PDFBrick তা জানায়। দুটি সেভ একসাথে হলে দুটোই রাখা হয়।"
+  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "OneDrive, Dropbox বা Google Drive-এ: আর কে ফাইলটি খুলে রেখেছে ও কখন বদলেছে PDFBrick তা জানায়। দুটি সেভ একসাথে হলে দুটোই রাখা হয়।",
+  "{name} has charts or pictures; this PDF has its cells only.": "{name}-এ চার্ট বা ছবি আছে; এই PDF-এ শুধু এর ঘরগুলো আছে।"
 }

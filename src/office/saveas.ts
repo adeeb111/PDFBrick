@@ -64,7 +64,7 @@ async function wordBytes(id: string): Promise<Uint8Array> {
     try { pages = (await F.documentOp(drawings.allPages(id), 'flatten', { w, h })).headingPages ?? []; } catch { /* without numbers: Word fills them in */ }
     html = F.contents(html, pages);
   }
-  const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments }, nameOf(id));
+  const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments }, nameOf(id));
   /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit */
   const orig = (await import('./origin')).packageOf(id);
   if (!orig) return fresh;

@@ -186,7 +186,8 @@ function budget() {
     [['Left after spending', B], [`=B${last + 3}-C${last + 1}`, { b: true, fmt: 'currency' }]],
   ], [170, 100, 100, 100], s => {
     s.freeze = true;
-    s.charts = [{ id: 'C1', type: 'bar', title: 'Planned and actual', range: { r: 0, c: 0, r2: cats.length, c2: 2 }, x: 500, y: 0, w: 440, h: 280 }];
+    s.charts = [{ id: 'C1', type: 'bar', title: 'Planned and actual', range: { r: 0, c: 0, r2: cats.length, c2: 2 }, x: 0, y: (cats.length + 6) * 24, w: 440, h: 280 }];
+    /* (below the table, so it prints within the page's width in Excel too) */
   });
 }
 
@@ -446,7 +447,7 @@ export async function useTemplate(which: TemplateId) {
   if (which === 'letter') { await nf.newDocument(undefined, letterHtml(), 'Letter.pdf'); toast(t('Letter. Click any line to change it.')); }
   if (which === 'meeting') { await nf.newDocument(undefined, meetingHtml(), 'Meeting notes.pdf'); toast(t('Meeting notes. Click any line to change it.')); }
   if (which === 'report') { await nf.newDocument(undefined, reportHtml(), 'Report.pdf'); toast(t('Report template: click any line to change it.')); }
-  if (which === 'presentation') { const { presentation } = await import('./templates-decks'); await nf.newPresentation(presentation(), { w: 960, h: 540 }, 'Presentation.pdf'); toast(t('Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.')); }
+  if (which === 'presentation') { const { presentation } = await import('./templates-decks'); await nf.newPresentation(presentation(), { w: 960, h: 540 }, 'Presentation.pdf'); }
   if (which === 'guide') await nf.newPresentation(guide(), { w: 960, h: 540 }, 'Guide.pdf');
   if (which === 'infographic') await nf.newPresentation(infographic(), { w: 595, h: 842 }, 'Infographic.pdf');
   if (which === 'clickable') { await nf.newPresentation(clickable(), { w: 960, h: 540 }, 'Clickable presentation.pdf'); toast(t('Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.')); }

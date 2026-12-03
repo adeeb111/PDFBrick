@@ -50,7 +50,7 @@ export interface DPic { id: string; x: number; y: number; w: number; h: number; 
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
 export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; /** a PowerPoint placeholder it stands for (title, body:1…), kept when saved back */ ph?: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
-  flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter'; /** the paper turned on its side */ landscape?: boolean; /** page colour (core/page-color.ts) */ bg?: string;
+  flow?: { margin: number; /** the top, right and bottom margins when they differ from the left one (pt) */ sides?: [number, number, number]; numbers?: boolean; paper?: 'a4' | 'letter'; /** the paper turned on its side */ landscape?: boolean; /** page colour (core/page-color.ts) */ bg?: string;
     /** headers and footers (a Word file's, or typed here) */ hf?: HFSet;
     /** footnotes and endnotes: their text, by the id their mark in the text carries (<sup data-fn="id">) */ notes?: DNoteText[];
     /** edits are recorded as tracked changes (Word's Track Changes) */ track?: boolean;
@@ -116,6 +116,7 @@ function cleanFlow(f: unknown): DFrame['flow'] {
   const o = f as Record<string, unknown>;
   return {
     margin: clamp(o.margin, 0, 200) ?? 72,
+    ...(Array.isArray(o.sides) && o.sides.length === 3 && o.sides.every(v => typeof v === 'number' && v >= 0 && v <= 300) ? { sides: o.sides as [number, number, number] } : {}),
     ...(typeof o.numbers === 'boolean' ? { numbers: o.numbers } : {}),
     ...(o.paper === 'a4' || o.paper === 'letter' ? { paper: o.paper } : {}),
     ...(typeof o.landscape === 'boolean' ? { landscape: o.landscape } : {}),

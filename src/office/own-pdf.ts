@@ -19,7 +19,8 @@ export async function ownPdf(name: string, bytes: Uint8Array): Promise<{ bytes: 
   const notes: string[] = [];
   if (/\.(docx|pptx|ppsx)$/i.test(name)) {
     const { officeLosses, pdfLossNote } = await import('./losses');
-    const lost = officeLosses(name.replace(/\.ppsx$/i, '.pptx'), bytes);
+    /* charts and SmartArt are drawn on the slides here (pptx-io), so they are not among what the PDF leaves out */
+    const lost = officeLosses(name.replace(/\.ppsx$/i, '.pptx'), bytes).filter(l => !/\.(pptx|ppsx)$/i.test(name) || (l !== t('charts') && l !== 'SmartArt'));
     if (lost.length) notes.push(pdfLossNote(name, lost));
   }
   return { bytes: await draw(name, bytes, notes), notes };
@@ -48,7 +49,13 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
     if (shown.length < p.slides.length) notes.push(tn(p.slides.length - shown.length, '{n} hidden slide was left out, as PowerPoint does.', '{n} hidden slides were left out, as PowerPoint does.'));
     const doc = await PDFDocument.create();
     shown.forEach(() => doc.addPage([p.size.w, p.size.h]));
-    return layOut(new Map(shown.map((s, i) => [i, s])), await doc.save(), 'flatten');
+    /* speaker notes are not printed with the slides (PowerPoint prints them only on notes pages) */
+    return layOut(new Map(shown.map((s, i) => [i, { ...s, notes: [] }])), await doc.save(), 'flatten');
+  }
+  if (/\.(xlsx|xlsm)$/i.test(name)) {
+    /* charts and pictures drawn in the workbook are not laid out here: said, not left out quietly */
+    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(bytes), drawn = Object.keys(z).filter(k => /^xl\/(charts\/chart|media\/)[^/]+$/i.test(k)).length;
+    if (drawn) notes.push(t('{name} has charts or pictures; this PDF has its cells only.', { name }));
   }
   if (/\.(xlsx|xlsm|csv|tsv)$/i.test(name)) return (await import('./sheet')).spreadsheetToPdf({ name, bytes });
   throw new Error(t('PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed'));

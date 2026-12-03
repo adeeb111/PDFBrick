@@ -6261,7 +6261,6 @@
   "Make PDFBrick my Office app": "Faire de PDFBrick mon application Office",
   "Presentation": "Présentation",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "Couverture, ordre du jour, points, chiffres, un tableau de plan et une diapositive de fin",
-  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "Présentation : cliquez sur un texte pour le modifier ; Enregistrer sous › PowerPoint la garde en diapositives.",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "L'enregistrement dans le fichier garde ce qui n'est pas modifié ici : modifications suivies, commentaires, graphiques, tableaux croisés dynamiques, animations et macros. Les SmartArt sont affichés mais pas modifiés, les tableaux croisés s'actualisent mais ne se créent pas ici, et les macros ne s'exécutent jamais.",
   "Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.": "Utilise Office ou LibreOffice s'ils sont sur le PC ; sinon PDFBrick met lui-même en page les .docx, .pptx et .xlsx. Les anciens formats (.doc, .ppt, .xls) demandent toujours Office.",
   "Change a Word, Excel or PowerPoint file": "Modifier un fichier Word, Excel ou PowerPoint",
@@ -6273,5 +6272,6 @@
   "Present your slides": "Présenter vos diapositives",
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "Les diapositives PowerPoint gardent leurs transitions et leurs apparitions clic par clic quand vous présentez.",
   "Work on a file in a shared folder": "Travailler sur un fichier d'un dossier partagé",
-  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "Dans OneDrive, Dropbox ou Google Drive : PDFBrick indique qui d'autre a ouvert le fichier et quand il a changé. Si deux enregistrements se croisent, les deux sont gardés."
+  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "Dans OneDrive, Dropbox ou Google Drive : PDFBrick indique qui d'autre a ouvert le fichier et quand il a changé. Si deux enregistrements se croisent, les deux sont gardés.",
+  "{name} has charts or pictures; this PDF has its cells only.": "{name} contient des graphiques ou des images ; ce PDF n'en a que les cellules."
 }

@@ -22,7 +22,7 @@ import { pivotGrid, placeFor } from './sheet-pivot';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
-import { t, tn } from '../i18n/i18n';
+import { t, tn, currentLang } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
 const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
@@ -1047,6 +1047,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (s.pivots?.length) { s.pivots = s.pivots.flatMap(pv => { const n = moveRef(pv.ref, mv); return n ? [{ ...pv, ref: n }] : []; }); if (!s.pivots.length) delete s.pivots; }
     for (const o of book) for (const pv of o.pivots ?? []) if (pv.source?.ref && (pv.source.sheet ?? o.name) === s.name) { const n = moveRef(pv.source.ref, mv); if (n) pv.source.ref = n; }
     if (s.print?.area) { const n = moveRef(s.print.area, mv); if (n && n.includes(':')) s.print.area = n; else delete s.print.area; }
+    /* the other print ranges, the repeated columns, the page breaks and row heights move with their rows and columns */
+    const nf = (n: number) => (d > 0 ? (n >= at ? n + 1 : n) : n > at ? n - 1 : n === at ? -1 : n);
+    if (s.print?.areas) { s.print.areas = s.print.areas.map(r => moveRef(r, mv)).filter((r): r is string => !!r && r.includes(':')); if (!s.print.areas.length) delete s.print.areas; }
+    if (s.print?.titleCols && !isRow) { const [a, b] = s.print.titleCols, na = nf(a) < 0 ? a : nf(a), nb = nf(b) < 0 ? b - 1 : nf(b); if (nb < na) delete s.print.titleCols; else s.print.titleCols = [na, nb]; }
+    const brk = (l: number[] | undefined) => { const v = (l ?? []).map(nf).filter(n => n > 0); return v.length ? v : undefined; };
+    if (s.print && isRow && s.print.breaks) { const v = brk(s.print.breaks); if (v) s.print.breaks = v; else delete s.print.breaks; }
+    if (s.print && !isRow && s.print.colBreaks) { const v = brk(s.print.colBreaks); if (v) s.print.colBreaks = v; else delete s.print.colBreaks; }
+    if (isRow && s.rowH?.length) { s.rowH = s.rowH.map(([r, h]) => [nf(r), h] as [number, number]).filter(([r]) => r >= 0); if (!s.rowH.length) delete s.rowH; }
     if (s.print?.titles && isRow) { const [a, b] = s.print.titles, f = (n: number) => (d > 0 ? (n >= at ? n + 1 : n) : n > at ? n - 1 : n); const na = f(a), nb = d < 0 && a === b && a === at ? -1 : f(b); if (nb < na) delete s.print.titles; else s.print.titles = [na, nb]; }
     if (s.tables?.length) { s.tables = s.tables.map(tb => ({ ...tb, ref: moveRef(tb.ref, [{ row: isRow, at, d: d as 1 | -1 }]) })).filter(tb => tb.ref.includes(':')); if (!s.tables.length) delete s.tables; }
     if (s.filter) { const n = moveRef(s.filter.ref, [{ row: isRow, at, d: d as 1 | -1 }]); if (!n) delete s.filter; else { if (!isRow && s.filter.cols) { const f0 = refBox(s.filter.ref)!; s.filter.cols = at > f0.c1 && at <= f0.c2 + (d > 0 ? 1 : 0) ? s.filter.cols.filter(x => d > 0 || f0.c1 + x.c !== at).map(x => ({ ...x, c: f0.c1 + x.c >= at ? x.c + d : x.c })).filter(x => x.c >= 0) : d < 0 && at === f0.c1 ? s.filter.cols.filter(x => x.c !== 0).map(x => ({ ...x, c: x.c - 1 })) : s.filter.cols; } s.filter.ref = n.includes(':') ? n : `${n}:${n}`; } }
@@ -1194,35 +1202,60 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
 
 async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
   const doc = await PDFDocument.create(), st = new Stamper(doc);
+  const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008], a3: [841.89, 1190.55] };
+  /* Excel's own: rows 15 pt, its default text (11 pt Calibri) as wide as 10 pt here, margins 0.7" and 0.75" */
+  const ROW = 15, TEXT = 10;
   for (const s of book) {
+    /* a hidden sheet is not printed, as in Excel */
+    if (s.hidden) continue;
     const { rows, cols } = used(s); if (!rows) continue;
-    // what prints: the print area (or every used cell), without hidden rows and columns
-    const pr = s.print, area = pr?.area ? refBox(pr.area) : null;
-    // (an area past the used cells stops at them: A1:F1048576 is not a million empty rows)
-    const R0 = area?.r1 ?? 0, R1 = Math.min(area ? area.r2 : rows - 1, rows - 1), C0 = area?.c1 ?? 0, C1 = Math.min(area ? area.c2 : cols - 1, cols - 1);
-    const hidR = new Set(s.hiddenRows ?? []), hidC = new Set(s.hiddenCols ?? []);
-    const rowList: number[] = []; for (let r = R0; r <= R1; r++) if (!hidR.has(r)) rowList.push(r);
-    const colList: number[] = []; for (let c = C0; c <= C1; c++) if (!hidC.has(c)) colList.push(c);
-    if (!rowList.length || !colList.length) continue;
-    const widths = colList.map(c => (s.colW.get(c) ?? DEF_W) * 0.75), total = widths.reduce((a, b) => a + b, 0);
+    const pr = s.print, hidR = new Set(s.hiddenRows ?? []), hidC = new Set(s.hiddenCols ?? []), rowH = new Map(s.rowH ?? []);
+    /* what prints: each range of the print area (each starts a page), or every used cell; an area past the used cells
+       stops at them (A1:F1048576 is not a million empty rows) */
+    const blocks = (pr?.area ? [pr.area, ...(pr.areas ?? [])] : ['']).map(ref => {
+      const area = ref ? refBox(ref) : null;
+      const R0 = area?.r1 ?? 0, R1 = Math.min(area ? area.r2 : rows - 1, rows - 1), C0 = area?.c1 ?? 0, C1 = Math.min(area ? area.c2 : cols - 1, cols - 1);
+      const rl: number[] = [], cl: number[] = [];
+      for (let r = R0; r <= R1; r++) if (!hidR.has(r)) rl.push(r);
+      for (let c = C0; c <= C1; c++) if (!hidC.has(c)) cl.push(c);
+      return { rl, cl };
+    }).filter(b => b.rl.length && b.cl.length);
+    if (!blocks.length) continue;
+    /* a column of no width of its own prints as Excel's default one (8.43 characters, 64 px), as the saved file does */
+    const wOf = (c: number) => (s.colW.get(c) ?? 64) * 0.75, hOf = (r: number) => rowH.get(r) ?? ROW;
+    const widest = Math.max(...blocks.map(b => b.cl.reduce((a, c) => a + wOf(c), 0)));
     // the page: as set for the sheet, else the paper of the person's region (Letter in the Americas, A4 elsewhere),
-    // turned when the columns are wider than it
-    const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008], a3: [841.89, 1190.55] };
-    const [pw, ph] = pr?.paper ? PAPERS[pr.paper] : paperSize(), land = pr?.land ?? (pr ? false : total > pw - 72);
+    // turned when the columns are wider than it and nothing was set
+    const [pw, ph] = pr?.paper ? PAPERS[pr.paper] : paperSize(), land = pr?.land ?? (pr ? false : widest > pw - 72);
     const [PW, PH] = land ? [ph, pw] : [pw, ph];
-    const mm = pr?.margins ? pr.margins.map(v => v * 72) : [36, 36, 36, 36], m = mm[0], top = mm[2], bottom = mm[3];
-    const usableW = PW - mm[0] - mm[1], usableH = PH - top - bottom - 20;
-    // the scale: as set (a percentage), fitted to so many pages, or shrunk to the page's width
-    let k = pr?.scale ? pr.scale / 100 : 1;
-    if (!pr?.scale || pr.fitW) k = Math.min(k, usableW / total);
-    if (pr?.fitH) k = Math.min(k, (usableH * pr.fitH) / (rowList.length * 18));
-    k = Math.min(k, usableW / total);
-    const rh = 18 * k, size = 9 * k, grid = pr ? !!pr.grid : true;
-    // rows printed at the top of every page: Excel's print titles, or the frozen first row
+    const mm = (pr?.margins ?? [0.7, 0.7, 0.75, 0.75]).map(v => v * 72), m = mm[0], top = mm[2], bottom = mm[3];
+    const usableW = PW - mm[0] - mm[1], usableH = PH - top - bottom, grid = pr ? !!pr.grid : true;
+    // rows and columns printed on every page: Excel's print titles, or the frozen first row
     // (they print on every page even when the print area starts below them, as in Excel)
-    const titles = pr?.titles ? Array.from({ length: Math.min(50, pr.titles[1] - pr.titles[0] + 1) }, (_, i) => pr.titles![0] + i).filter(r => !hidR.has(r)) : frozenRow(s) ? rowList.filter(r => r === 0) : [];
-    const body = rowList.filter(r => !titles.includes(r)), perPage = Math.max(1, Math.floor(usableH / rh));
-    const left = m + (pr?.center ? Math.max(0, (usableW - total * k) / 2) : 0);
+    const titleRows = pr?.titles ? Array.from({ length: Math.min(50, pr.titles[1] - pr.titles[0] + 1) }, (_, i) => pr.titles![0] + i).filter(r => !hidR.has(r)) : frozenRow(s) ? [0] : [];
+    const titleCols = pr?.titleCols ? Array.from({ length: Math.min(30, pr.titleCols[1] - pr.titleCols[0] + 1) }, (_, i) => pr.titleCols![0] + i).filter(c => !hidC.has(c)) : [];
+    const tW = titleCols.reduce((a, c) => a + wOf(c), 0), tH = titleRows.reduce((a, r) => a + hOf(r), 0);
+    // the scale: as set (a percentage), or fitted to so many pages wide and tall; never below Excel's 10%
+    let k = pr?.scale ? pr.scale / 100 : 1;
+    const allH = Math.max(...blocks.map(b => b.rl.filter(r => !titleRows.includes(r)).reduce((a, r) => a + hOf(r), 0)));
+    if (pr?.fitW) k = Math.min(k, (usableW * pr.fitW) / (widest + tW * (pr.fitW - 1)));
+    if (pr?.fitH) k = Math.min(k, (usableH * pr.fitH) / (allH + tH * pr.fitH));
+    k = Math.max(0.1, k);
+    /* the pages: columns split into bands as wide as the page, rows into pages as tall; Excel's order, down then over;
+       a page break set by hand starts a new page or band */
+    const split = <T,>(list: T[], size: (v: T) => number, room: number, breakAt: (v: T) => boolean) => {
+      const out: T[][] = []; let cur: T[] = [], used = 0;
+      for (const v of list) { const z = size(v); if (cur.length && (used + z > room || breakAt(v))) { out.push(cur); cur = []; used = 0; } cur.push(v); used += z; }
+      if (cur.length) out.push(cur);
+      return out;
+    };
+    const rb = new Set(pr?.breaks ?? []), cbk = new Set(pr?.colBreaks ?? []);
+    const pageList: { rs: number[]; cs: number[] }[] = [];
+    for (const b of blocks) {
+      const bands = split(b.cl.filter(c => !titleCols.includes(c)), wOf, Math.max(wOf(b.cl[0]), usableW / k - tW), c => cbk.has(c));
+      const downs = split(b.rl.filter(r => !titleRows.includes(r)), hOf, Math.max(ROW, usableH / k - tH), r => rb.has(r));
+      for (const band of bands.length ? bands : [[]]) for (const down of downs.length ? downs : [[]]) pageList.push({ rs: [...titleRows, ...down], cs: [...titleCols, ...band] });
+    }
     // conditional formatting and tables print as they show
     const looks = s.cf?.length ? cfLooks(s.cf, s.cells.keys(), (r, c) => (s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null), (f, r, c, r0, c0) => calc.evaluate(s.name, shiftFormula(`=${f}`, r - r0, c - c0), r, c)) : undefined;
     const tbs = (s.tables ?? []).map(tb => ({ tb, b: tBox(tb.ref)! })).filter(q => q.b);
@@ -1232,41 +1265,63 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
       if (q.tb.totals && r === q.b.r2) return { b: true };
       return q.tb.stripes !== false && (r - q.b.r1 - (q.tb.noHeader ? 0 : 1)) % 2 === 0 ? { fill: '#F3F5F8' } : {};
     };
+    /* merged cells print as one: the first cell holds the text over the whole range, the others are covered */
+    const merged = new Map<string, { r2: number; c2: number }>(), covered = new Set<string>();
+    for (const mref of (s.merges ?? []).slice(0, 20_000)) { const bx = refBox(mref); if (!bx) continue; merged.set(key(bx.r1, bx.c1), { r2: bx.r2, c2: bx.c2 }); for (let r = bx.r1; r <= Math.min(bx.r2, bx.r1 + 500); r++) for (let c = bx.c1; c <= Math.min(bx.c2, bx.c1 + 200); c++) if (r !== bx.r1 || c !== bx.c1) covered.add(key(r, c)); }
     const fillRect = (page: ReturnType<typeof doc.addPage>, hex: string, x: number, y: number, w: number, h: number) => { const n = parseInt(hex.slice(1, 7), 16); page.drawRectangle({ x, y, width: w, height: h, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); };
-    const pages: number[][] = [];
-    for (let i = 0; i < body.length || !pages.length;) { const room = Math.max(1, perPage - titles.length); pages.push([...titles, ...body.slice(i, i + room)]); i += room; }
-    for (const list of pages) {
-      const page = doc.addPage([PW, PH]);
-      // the standard font has no Chinese, Cyrillic or Arabic: a name it cannot write is left off, not the whole export
-      try { page.drawText(s.name, { x: m, y: PH - top + 8, size: 9, color: rgb(0.36, 0.38, 0.44) }); } catch { /* name not drawable in the standard font */ }
-      const stamps = [];
-      for (const [i, r] of list.entries()) {
-        let x = left; const yTop = top + 20 + i * rh;
-        for (const [ci, c] of colList.entries()) {
-          const w = widths[ci] * k, kk = key(r, c), sty = s.styles.get(kk), raw = s.cells.get(kk);
+    const size = TEXT * k, left0 = m + (pr?.center ? Math.max(0, (usableW - (tW + Math.max(...pageList.map(p => p.cs.reduce((a, c) => a + wOf(c), 0) - tW))) * k) / 2) : 0);
+    const when = new Date(), lang = currentLang();
+    for (const [pi, pg] of pageList.entries()) {
+      const page = doc.addPage([PW, PH]), stamps = [];
+      const xs: number[] = []; { let x = left0; for (const c of pg.cs) { xs.push(x); x += wOf(c) * k; } }
+      const ys: number[] = []; { let y = top; for (const r of pg.rs) { ys.push(y); y += hOf(r) * k; } }
+      const xi = new Map(pg.cs.map((c, i) => [c, i])), yi = new Map(pg.rs.map((r, i) => [r, i]));
+      for (const [ri, r] of pg.rs.entries()) {
+        const yTop = ys[ri], rh = hOf(r) * k;
+        for (const [ci, c] of pg.cs.entries()) {
+          const kk = key(r, c);
+          if (covered.has(kk)) continue;
+          /* a merged range spans the columns and rows of it on this page */
+          const mg = merged.get(kk);
+          let w = wOf(c) * k, h = rh;
+          if (mg) { w = 0; for (let cc = c; cc <= mg.c2; cc++) if (xi.has(cc)) w += wOf(cc) * k; h = 0; for (let rr = r; rr <= mg.r2; rr++) if (yi.has(rr)) h += hOf(rr) * k; }
+          const x = xs[ci], sty = s.styles.get(kk), raw = s.cells.get(kk);
           const cl = looks?.get(kk), tl = tableLook(r, c), fill = cl?.fill ?? sty?.fill ?? tl.fill;
-          if (fill) fillRect(page, fill, x, PH - yTop - rh, w, rh);
-          if (cl?.bar) fillRect(page, cl.barColor ?? '#638EC6', x + 1, PH - yTop - rh + 2, (w - 2) * cl.bar, rh - 4);
-          if (grid) page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
-          if (raw) {
-            const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
-            const max = Math.floor((w - 4) / (size * 0.55));
-            // a number is never cut (123456789012… would read as another number): it is drawn smaller to fit, and
-            // shown as #### when even that is too small, as spreadsheets do; text is cut with …
-            let cs = size;
-            if (txt.length > max && typeof v === 'number') { cs = size * Math.max(1, max) / txt.length; if (cs < size * 0.55) { txt = '#'.repeat(Math.max(1, max)); cs = size; } }
-            else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
-            const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
-            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size: cs, color: cl?.color ?? sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold: !!(sty?.b || cl?.b || tl.b), italic: !!(sty?.i || cl?.i) });
-          }
-          x += w;
+          if (fill) fillRect(page, fill, x, PH - yTop - h, w, h);
+          if (cl?.bar) fillRect(page, cl.barColor ?? '#638EC6', x + 1, PH - yTop - h + 2, (w - 2) * cl.bar, h - 4);
+          if (grid) page.drawRectangle({ x, y: PH - yTop - h, width: w, height: h, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
+          if (!raw) continue;
+          const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
+          const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
+          /* text runs on over the empty cells beside it, as in Excel (left-aligned: to the right) */
+          let room = w;
+          if (!mg && typeof v !== 'number' && al === 'left') for (let j = ci + 1; j < pg.cs.length; j++) { const nk = key(r, pg.cs[j]); if (s.cells.get(nk) || covered.has(nk) || merged.has(nk)) break; room += wOf(pg.cs[j]) * k; }
+          const max = Math.floor((room - 4) / (size * 0.55));
+          // a number is never cut (123456789012… would read as another number): it is drawn smaller to fit, and
+          // shown as #### when even that is too small, as spreadsheets do; text is cut with …
+          let cs = size;
+          if (txt.length > max && typeof v === 'number') { cs = size * Math.max(1, max) / txt.length; if (cs < size * 0.55) { txt = '#'.repeat(Math.max(1, max)); cs = size; } }
+          else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
+          stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + h / 2, size: cs, color: cl?.color ?? sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold: !!(sty?.b || cl?.b || tl.b), italic: !!(sty?.i || cl?.i) });
         }
+      }
+      /* the header and footer as Excel codes them: &L, &C and &R parts, &P page, &N pages, &A sheet, &D date, &T time */
+      const parts = (code: string | undefined) => {
+        const out: Record<'L' | 'C' | 'R', string> = { L: '', C: '', R: '' }; if (!code) return out;
+        let at: 'L' | 'C' | 'R' = 'C';
+        for (const bit of code.split(/(&[LCR])/)) { if (/^&[LCR]$/.test(bit)) { at = bit[1] as 'L' | 'C' | 'R'; continue; } out[at] += bit; }
+        for (const z of ['L', 'C', 'R'] as const) out[z] = out[z].replace(/&&/g, '\u0000').replace(/&P/g, String(pi + 1)).replace(/&N/g, String(pageList.length)).replace(/&A/g, s.name).replace(/&D/g, when.toLocaleDateString(lang)).replace(/&T/g, when.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })).replace(/&"[^"]*"|&\d+|&[BIUSEXYKFZG](?:[0-9A-F]{6})?/g, '').replace(/\u0000/g, '&').trim();
+        return out;
+      };
+      for (const [code, y] of [[pr?.head, 0.3 * 72 + 8], [pr?.foot, PH - 0.3 * 72 - 4]] as const) {
+        const p3 = parts(code);
+        for (const [z, x, anchor] of [['L', m, 'start'], ['C', PW / 2, 'middle'], ['R', PW - mm[1], 'end']] as const) if (p3[z]) stamps.push({ s: p3[z], x, y, size: 9, color: '#16181D', anchor });
       }
       await st.draw(page, stamps);
     }
   }
   // charts: one landscape page each, after the tables, read the same way as on the sheet (12.5% is 0.125)
-  for (const s of book) for (const ch of s.charts ?? []) {
+  for (const s of book) for (const ch of s.hidden ? [] : s.charts ?? []) {
     const cells: string[][] = [];
     for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : ''); cells.push(row); }
     const png = await chartPng(chartSvg(ch.type, chartData(cells, chartNum), ch.title, ch.w, ch.h), 3);

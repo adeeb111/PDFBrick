@@ -255,14 +255,15 @@ function sizeDocument() {
   const box = $('.editpage', root)!;
   box.querySelector('.pagelines')?.remove();
   if (!f) return;
-  const k = PT * state.zoom, m = f.flow!.margin, content = pageH - 2 * m;
+  /* (the page's top and bottom margins: the file's own when they differ from the left one) */
+  const k = PT * state.zoom, mt = f.flow!.sides?.[0] ?? f.flow!.margin, mb = f.flow!.sides?.[2] ?? f.flow!.margin, m = (mt + mb) / 2, content = pageH - mt - mb;
   const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f.id)}"] .ork-frame`);
   const h = Math.max(f.h, ed?.offsetHeight ?? 0), n = Math.max(1, Math.ceil((h + 1) / content));
   box.style.height = `${(2 * m + n * content) * k}px`;
   layer.style.height = `${2 * m + n * content}px`;
   const lines = document.createElement('div');
   lines.className = 'pagelines';
-  lines.innerHTML = Array.from({ length: n - 1 }, (_, i) => `<div style="top:${(m + (i + 1) * content) * k}px"><span>${esc(t('Page {n}', { n: i + 2 }))}</span></div>`).join('');
+  lines.innerHTML = Array.from({ length: n - 1 }, (_, i) => `<div style="top:${(mt + (i + 1) * content) * k}px"><span>${esc(t('Page {n}', { n: i + 2 }))}</span></div>`).join('');
   box.append(lines);
   $('.pg', root)!.textContent = tn(n, 'About {n} page', 'About {n} pages');
 }
@@ -773,9 +774,10 @@ function applyPop(kind: string, v: string) {
   if (kind === 'paper' || kind === 'margins') {
     change(q => {
       const f = flowFrame(q); if (!f) return;
-      if (kind === 'paper') f.flow!.paper = v as 'a4' | 'letter'; else f.flow!.margin = Number(v);
-      const [w] = flowSize(f.flow), m = f.flow!.margin;
-      f.x = m; f.y = m; f.w = w - 2 * m;
+      /* a margin chosen here is the same on every side */
+      if (kind === 'paper') f.flow!.paper = v as 'a4' | 'letter'; else { f.flow!.margin = Number(v); delete f.flow!.sides; }
+      const [w] = flowSize(f.flow), m = f.flow!.margin, sd = f.flow!.sides;
+      f.x = m; f.y = sd?.[0] ?? m; f.w = w - m - (sd?.[1] ?? m);
     });
     if (kind === 'paper') void commitDrawings(docId(), 'editable', true).then(() => loadPage()); else void loadPage();
     return;
