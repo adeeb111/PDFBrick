@@ -81,6 +81,8 @@ function switchMenu(from: HTMLElement) {
 }
 
 /** False when the file could not be read (said so already). */
+/* each Sheets window watches its workbook under its own key (two windows on one file are two watchers) */
+let sheetWindows = 0;
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet(sheetName(1))];
@@ -139,7 +141,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
   openWindows.add({ el, name: () => name, dirty: () => dirty });
   // an Excel file opened from disk is watched while its window is open (a change elsewhere, who else has it)
-  if (opts.origin) { const o = opts.origin; void import('./origin').then(O => O.share(`sheet:${o.path}`, o, () => el.isConnected)); }
+  if (opts.origin) { const o = opts.origin; void import('./origin').then(O => O.share(`sheet:${o.path}:${sheetWindows++}`, o, () => el.isConnected)); }
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Spreadsheet'));
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   /* undo and redo point along the line: they turn round in a right-to-left window */

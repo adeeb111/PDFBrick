@@ -1010,24 +1010,26 @@ pub fn file_stamp(path: String) -> Option<String> {
 /// long names (its first one or two letters give way to "~$"). Each name it may have.
 fn owner_paths(target: &Path) -> Vec<PathBuf> {
     let (Some(dir), Some(name)) = (target.parent(), target.file_name().and_then(|n| n.to_str())) else { return vec![] };
+    // Word shortens a long name: 7 letters before the dot lose 1, 8 or more lose 2 (~$arterly.docx beside
+    // Quarterly.docx); Excel and PowerPoint always use the whole name
+    let word = name.rsplit_once('.').is_some_and(|(_, e)| e.eq_ignore_ascii_case("docx") || e.eq_ignore_ascii_case("docm") || e.eq_ignore_ascii_case("doc"));
     let stem_len = name.rsplit_once('.').map(|(s, _)| s.chars().count()).unwrap_or(name.chars().count());
-    let skip = |k: usize| name.chars().skip(k).collect::<String>();
-    let mut out = vec![dir.join(format!("~${name}"))];
-    if stem_len >= 7 { out.push(dir.join(format!("~${}", skip(1)))); }
-    if stem_len >= 8 { out.push(dir.join(format!("~${}", skip(2)))); }
-    out
+    let skip = if !word { 0 } else if stem_len >= 8 { 2 } else if stem_len == 7 { 1 } else { 0 };
+    vec![dir.join(format!("~${}", name.chars().skip(skip).collect::<String>()))]
 }
-/// The person's name in an owner file: a length byte and that many letters (the Windows code page), with the name
-/// again in UTF-16 further on; the UTF-16 one is read when it is there.
+/// The person's name in an owner file: a length byte and that many bytes (the Windows code page), padded to 53, then
+/// the name again in UTF-16 at 54 with its own length (in UTF-16 units); the UTF-16 one is read when it is there.
 fn owner_name(b: &[u8]) -> Option<String> {
     if b.is_empty() { return None; }
+    if b.len() >= 56 {
+        let u = b[54] as usize;
+        if u > 0 && u <= 53 && b.len() >= 56 + u * 2 {
+            let w: Vec<u16> = b[56..56 + u * 2].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            if let Ok(s) = String::from_utf16(&w) { if !s.trim().is_empty() && !s.contains('\0') { return Some(s.trim().to_string()); } }
+        }
+    }
     let n = b[0] as usize;
     if n == 0 || n > 53 || b.len() < 1 + n { return None; }
-    // the UTF-16 copy starts at 54 (Office pads the first to 53 letters), after its own length (2 bytes)
-    if b.len() >= 56 + n * 2 {
-        let u: Vec<u16> = b[56..56 + n * 2].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-        if let Ok(s) = String::from_utf16(&u) { if !s.trim().is_empty() && !s.contains('\0') { return Some(s.trim().to_string()); } }
-    }
     let s: String = b[1..1 + n].iter().map(|&c| c as char).collect();
     let s = s.trim().to_string();
     if s.is_empty() { None } else { Some(s) }
@@ -1040,12 +1042,15 @@ pub fn file_owner(path: String) -> Option<String> {
 }
 /// An owner file as Office writes one, so people opening the file in Word, Excel or PowerPoint see who has it.
 fn owner_bytes(who: &str) -> Vec<u8> {
-    let who: String = who.chars().filter(|c| !c.is_control()).take(53).collect();
-    let ansi: Vec<u8> = who.chars().map(|c| if (c as u32) < 128 { c as u8 } else { b'?' }).collect();
+    // at most 53 UTF-16 units, never half a letter (an emoji is two)
+    let mut who_cut = String::new();
+    for c in who.chars().filter(|c| !c.is_control()) { if who_cut.encode_utf16().count() + c.len_utf16() > 53 { break; } who_cut.push(c); }
+    let who = who_cut;
+    let ansi: Vec<u8> = who.chars().take(53).map(|c| if (c as u32) < 128 { c as u8 } else { b'?' }).collect();
     let mut b = vec![0u8; 162];
     b[0] = ansi.len() as u8;
     b[1..1 + ansi.len()].copy_from_slice(&ansi);
-    let u: Vec<u16> = who.encode_utf16().take(53).collect();
+    let u: Vec<u16> = who.encode_utf16().collect();
     b[54] = u.len() as u8;
     for (i, ch) in u.iter().enumerate() { b[56 + i * 2..58 + i * 2].copy_from_slice(&ch.to_le_bytes()); }
     b
@@ -1061,15 +1066,37 @@ pub fn claim_file(path: String, who: String) -> bool {
     o.write(true).create_new(true);
     #[cfg(windows)]
     { use std::os::windows::fs::OpenOptionsExt; o.attributes(0x2); }
-    match o.open(&own) { Ok(mut f) => { use std::io::Write; f.write_all(&owner_bytes(&who)).is_ok() } Err(_) => false }
+    let bytes = owner_bytes(&who);
+    match o.open(&own) {
+        Ok(mut f) => {
+            use std::io::Write;
+            let ok = f.write_all(&bytes).is_ok();
+            if ok { CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).push((own, bytes)); }
+            ok
+        }
+        Err(_) => false,
+    }
 }
-/// Takes PDFBrick's owner file away again (only one it wrote: the name in it is checked).
+/// PDFBrick's owner files written in this run, taken away when it ends even if a window did not get to (release_all).
+static CLAIMED: Mutex<Vec<(PathBuf, Vec<u8>)>> = Mutex::new(Vec::new());
+/// Takes away every owner file this run wrote that is still there and still its own (when the app ends).
+pub fn release_all() {
+    for (p, b) in CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+        if std::fs::read(&p).ok().as_deref() == Some(b.as_slice()) { let _ = std::fs::remove_file(p); }
+    }
+}
+/// Takes PDFBrick's owner file away again (only one it wrote: the name in it is checked). A file deleted or renamed
+/// while open is no longer one PDFBrick may save to, but its owner file still goes when this run wrote it.
 #[tauri::command]
 pub fn release_file(path: String, who: String) {
-    let Some((target, _)) = may_save(Path::new(&path)) else { return };
-    if let Some(own) = owner_paths(&target).into_iter().next() {
-        if std::fs::read(&own).ok().as_deref() == Some(owner_bytes(&who).as_slice()) { let _ = std::fs::remove_file(own); }
-    }
+    let bytes = owner_bytes(&who);
+    let own = match may_save(Path::new(&path)) {
+        Some((target, _)) => owner_paths(&target).into_iter().next(),
+        None => owner_paths(Path::new(&path)).into_iter().next().filter(|o| CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(p, _)| p == o)),
+    };
+    let Some(own) = own else { return };
+    if std::fs::read(&own).ok().as_deref() == Some(bytes.as_slice()) { let _ = std::fs::remove_file(&own); }
+    CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).retain(|(p, b)| !(p == &own && b == &bytes));
 }
 /// Both saves kept: when the file was changed elsewhere, this work is written beside it under the name the page gives
 /// (a file name only, the same ending, never one that is there), and that file is then the one Save writes to.
@@ -1084,10 +1111,16 @@ pub async fn save_beside(request: Request<'_>) -> Result<String, String> {
     let dir = target.parent().ok_or("No folder.")?.to_path_buf();
     off_thread(move || {
         let (stem, ext) = name.rsplit_once('.').map(|(s, e)| (s.to_string(), e.to_string())).unwrap_or((name.clone(), String::new()));
-        let mut out = dir.join(&name);
-        for k in 2..1000 { if !out.exists() { break; } out = dir.join(format!("{stem} ({k}).{ext}")); }
-        if out.exists() { return Err("No free name beside the file.".into()); }
-        write_atomic(&out, &bytes)?;
+        // the name is taken as the file is made (create_new), so a file synced in meanwhile, or a second save at the
+        // same moment, is never written over
+        let mut out = None;
+        for k in 1..1000 {
+            let p = if k == 1 { dir.join(&name) } else { dir.join(format!("{stem} ({k}).{ext}")) };
+            if std::fs::OpenOptions::new().write(true).create_new(true).open(&p).is_ok() { out = Some(p); break; }
+        }
+        let out = out.ok_or("No free name beside the file.")?;
+        let _lock = SaveLock::take(&out)?;
+        if let Err(e) = write_atomic(&out, &bytes) { let _ = std::fs::remove_file(&out); return Err(e); }
         allow_save(&out);
         Ok(format!("{}\n{}", out.to_string_lossy(), token(stamp(&out))))
     }).await
@@ -1105,8 +1138,43 @@ mod cloud_tests {
     }
     #[test]
     fn word_owner_names() {
-        let p = owner_paths(Path::new("/x/Quarterly.docx")).into_iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect::<Vec<_>>();
-        assert_eq!(p, vec!["~$Quarterly.docx", "~$uarterly.docx", "~$arterly.docx"]);
-        assert_eq!(owner_paths(Path::new("/x/a.xlsx")).len(), 1);
+        let name = |p: &str| owner_paths(Path::new(p)).into_iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect::<Vec<_>>();
+        assert_eq!(name("/x/Quarterly.docx"), vec!["~$arterly.docx"]);
+        assert_eq!(name("/x/Reports.docx"), vec!["~$eports.docx"]);
+        assert_eq!(name("/x/Report.docx"), vec!["~$Report.docx"]);
+        /* Excel and PowerPoint keep the whole name */
+        assert_eq!(name("/x/Quarterly.xlsx"), vec!["~$Quarterly.xlsx"]);
+        assert_eq!(name("/x/Quarterly.pptx"), vec!["~$Quarterly.pptx"]);
+    }
+    #[test]
+    fn office_owner_names_in_other_scripts() {
+        /* Office's own: the code-page bytes padded with zeros, the UTF-16 name at 54 with its own length */
+        let mut b = vec![0u8; 162];
+        b[0] = 4; b[1..5].copy_from_slice(&[0xD5, 0xC5, 0xC8, 0xFD]);
+        let u: Vec<u16> = "张三".encode_utf16().collect();
+        b[54] = u.len() as u8;
+        for (i, c) in u.iter().enumerate() { b[56 + i * 2..58 + i * 2].copy_from_slice(&c.to_le_bytes()); }
+        assert_eq!(owner_name(&b), Some("张三".into()));
+        assert_eq!(owner_name(&owner_bytes("Sam 😀")), Some("Sam 😀".into()));
+        /* 53 UTF-16 units at most, never half an emoji */
+        let long = "😀".repeat(30);
+        let back = owner_name(&owner_bytes(&long)).unwrap();
+        assert_eq!(back, "😀".repeat(26));
+    }
+    #[test]
+    fn released_after_the_file_went() {
+        let dir = std::env::temp_dir().join(format!("pb-cloud-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join("Gone.xlsx");
+        std::fs::write(&f, b"PK").unwrap();
+        allow_save(&f);
+        let path = std::fs::canonicalize(&f).unwrap().to_string_lossy().to_string();
+        assert!(claim_file(path.clone(), "Sam".into()));
+        let own = dir.join("~$Gone.xlsx");
+        assert!(own.exists());
+        std::fs::remove_file(&f).unwrap();
+        release_file(path, "Sam".into());
+        assert!(!own.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

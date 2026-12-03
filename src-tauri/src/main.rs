@@ -84,7 +84,13 @@ fn main() {
         .build(tauri::generate_context!());
     match built {
         // a command-line run's browser data goes when the run ends (cli::remove_own_data)
-        Ok(app) => app.run(move |_, e| { if cli_run && matches!(e, tauri::RunEvent::Exit) { cli::remove_own_data(); } }),
+        Ok(app) => app.run(move |_, e| {
+            if matches!(e, tauri::RunEvent::Exit) {
+                // owner files (~$Report.docx) this run left beside shared files go, so Office users stop seeing it open
+                files::release_all();
+                if cli_run { cli::remove_own_data(); }
+            }
+        }),
         // a start that fails (most often WebView2 missing or broken) ends with a message and exit code 2, not a crash
         Err(e) => {
             cli::finish("", &format!("PDFBrick could not start: {e}. If this mentions WebView2, install the Microsoft Edge WebView2 Runtime and try again.
