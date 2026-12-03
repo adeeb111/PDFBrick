@@ -988,3 +988,117 @@ mod save_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+// ---------------------------------------------------------------- shared through a cloud folder (1.1 Part 6)
+/// The stamp a file opened here has on disk now, so the page can tell it was changed elsewhere (a cloud folder synced
+/// someone's save). Only for files the person opened (or saved) here.
+#[tauri::command]
+pub fn file_stamp(path: String) -> Option<String> {
+    let (target, _) = may_save(Path::new(&path))?;
+    Some(token(stamp(&target)))
+}
+
+/// The owner file Word, Excel and PowerPoint leave beside a file they have open ("~$Report.docx"): Word shortens
+/// long names (its first one or two letters give way to "~$"). Each name it may have.
+fn owner_paths(target: &Path) -> Vec<PathBuf> {
+    let (Some(dir), Some(name)) = (target.parent(), target.file_name().and_then(|n| n.to_str())) else { return vec![] };
+    let stem_len = name.rsplit_once('.').map(|(s, _)| s.chars().count()).unwrap_or(name.chars().count());
+    let skip = |k: usize| name.chars().skip(k).collect::<String>();
+    let mut out = vec![dir.join(format!("~${name}"))];
+    if stem_len >= 7 { out.push(dir.join(format!("~${}", skip(1)))); }
+    if stem_len >= 8 { out.push(dir.join(format!("~${}", skip(2)))); }
+    out
+}
+/// The person's name in an owner file: a length byte and that many letters (the Windows code page), with the name
+/// again in UTF-16 further on; the UTF-16 one is read when it is there.
+fn owner_name(b: &[u8]) -> Option<String> {
+    if b.is_empty() { return None; }
+    let n = b[0] as usize;
+    if n == 0 || n > 53 || b.len() < 1 + n { return None; }
+    // the UTF-16 copy starts at 54 (Office pads the first to 53 letters), after its own length (2 bytes)
+    if b.len() >= 56 + n * 2 {
+        let u: Vec<u16> = b[56..56 + n * 2].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        if let Ok(s) = String::from_utf16(&u) { if !s.trim().is_empty() && !s.contains('\0') { return Some(s.trim().to_string()); } }
+    }
+    let s: String = b[1..1 + n].iter().map(|&c| c as char).collect();
+    let s = s.trim().to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+/// Who else has the file open, as their Office program says (its owner file); None when nobody does.
+#[tauri::command]
+pub fn file_owner(path: String) -> Option<String> {
+    let (target, _) = may_save(Path::new(&path))?;
+    owner_paths(&target).into_iter().find_map(|p| std::fs::read(p).ok().filter(|b| b.len() < 4096).and_then(|b| owner_name(&b)))
+}
+/// An owner file as Office writes one, so people opening the file in Word, Excel or PowerPoint see who has it.
+fn owner_bytes(who: &str) -> Vec<u8> {
+    let who: String = who.chars().filter(|c| !c.is_control()).take(53).collect();
+    let ansi: Vec<u8> = who.chars().map(|c| if (c as u32) < 128 { c as u8 } else { b'?' }).collect();
+    let mut b = vec![0u8; 162];
+    b[0] = ansi.len() as u8;
+    b[1..1 + ansi.len()].copy_from_slice(&ansi);
+    let u: Vec<u16> = who.encode_utf16().take(53).collect();
+    b[54] = u.len() as u8;
+    for (i, ch) in u.iter().enumerate() { b[56 + i * 2..58 + i * 2].copy_from_slice(&ch.to_le_bytes()); }
+    b
+}
+/// Marks the file as open here (PDFBrick's own owner file, hidden as Office's are), unless someone else's is there.
+/// Returns whether it was written.
+#[tauri::command]
+pub fn claim_file(path: String, who: String) -> bool {
+    let Some((target, _)) = may_save(Path::new(&path)) else { return false };
+    let Some(own) = owner_paths(&target).into_iter().next() else { return false };
+    if owner_paths(&target).iter().any(|p| p.exists()) { return false; }
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(windows)]
+    { use std::os::windows::fs::OpenOptionsExt; o.attributes(0x2); }
+    match o.open(&own) { Ok(mut f) => { use std::io::Write; f.write_all(&owner_bytes(&who)).is_ok() } Err(_) => false }
+}
+/// Takes PDFBrick's owner file away again (only one it wrote: the name in it is checked).
+#[tauri::command]
+pub fn release_file(path: String, who: String) {
+    let Some((target, _)) = may_save(Path::new(&path)) else { return };
+    if let Some(own) = owner_paths(&target).into_iter().next() {
+        if std::fs::read(&own).ok().as_deref() == Some(owner_bytes(&who).as_slice()) { let _ = std::fs::remove_file(own); }
+    }
+}
+/// Both saves kept: when the file was changed elsewhere, this work is written beside it under the name the page gives
+/// (a file name only, the same ending, never one that is there), and that file is then the one Save writes to.
+#[tauri::command]
+pub async fn save_beside(request: Request<'_>) -> Result<String, String> {
+    let path = header_path(&request)?;
+    let (target, _) = may_save(&path).ok_or("That file was not opened in PDFBrick.")?;
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.ok_or("No name.")?;
+    if name.contains(['/', '\\', ':']) || name.starts_with('.') || ext_of(&name) != ext_of(&target.to_string_lossy()) { return Err("That name cannot be used.".into()); }
+    let ext = ext_of(&name);
+    let bytes = if ext == "pdf" { pdf_body(&request)? } else { zip_body(&request)? };
+    let dir = target.parent().ok_or("No folder.")?.to_path_buf();
+    off_thread(move || {
+        let (stem, ext) = name.rsplit_once('.').map(|(s, e)| (s.to_string(), e.to_string())).unwrap_or((name.clone(), String::new()));
+        let mut out = dir.join(&name);
+        for k in 2..1000 { if !out.exists() { break; } out = dir.join(format!("{stem} ({k}).{ext}")); }
+        if out.exists() { return Err("No free name beside the file.".into()); }
+        write_atomic(&out, &bytes)?;
+        allow_save(&out);
+        Ok(format!("{}\n{}", out.to_string_lossy(), token(stamp(&out))))
+    }).await
+}
+
+#[cfg(test)]
+mod cloud_tests {
+    use super::*;
+    #[test]
+    fn owner_file_round_trip() {
+        assert_eq!(owner_name(&owner_bytes("Sam Lee")), Some("Sam Lee".into()));
+        assert_eq!(owner_name(&owner_bytes("টন্ড্রা")), Some("টন্ড্রা".into()));
+        assert_eq!(owner_name(&[]), None);
+        assert_eq!(owner_name(&[60, b'a']), None);
+    }
+    #[test]
+    fn word_owner_names() {
+        let p = owner_paths(Path::new("/x/Quarterly.docx")).into_iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect::<Vec<_>>();
+        assert_eq!(p, vec!["~$Quarterly.docx", "~$uarterly.docx", "~$arterly.docx"]);
+        assert_eq!(owner_paths(Path::new("/x/a.xlsx")).len(), 1);
+    }
+}

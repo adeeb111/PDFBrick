@@ -101,6 +101,27 @@ export async function keepFile(name: string, bytes: Uint8Array, mime: string): P
   catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); return null; }
 }
 
+// ---------------------------------------------------------------- shared through a cloud folder
+/** The file's stamp on disk now (only for a file opened here); undefined outside the desktop app or when unknown. */
+export async function fileStamp(path: string): Promise<string | undefined> {
+  if (!isTauri()) return undefined;
+  try { return (await invoke<string | null>('file_stamp', { path })) ?? undefined; } catch { return undefined; }
+}
+/** Who has the file open in Word, Excel or PowerPoint (their owner file beside it), if anyone. */
+export async function fileOwner(path: string): Promise<string | undefined> {
+  if (!isTauri()) return undefined;
+  try { return (await invoke<string | null>('file_owner', { path })) ?? undefined; } catch { return undefined; }
+}
+/** Leaves PDFBrick's own owner file beside it (so Office users see who has it open), and takes it away again. */
+export async function claimFile(path: string, who: string): Promise<boolean> { if (!isTauri()) return false; try { return await invoke<boolean>('claim_file', { path, who }); } catch { return false; } }
+export async function releaseFile(path: string, who: string): Promise<void> { if (!isTauri()) return; try { await invoke('release_file', { path, who }); } catch { /* nothing to take away */ } }
+/** Writes the work beside the file, under `name` (made unique); returns the path written and its stamp. */
+export async function saveBeside(path: string, name: string, bytes: Uint8Array): Promise<{ path: string; stamp: string }> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const got = await invoke<string>('save_beside', bytes, { headers: { 'x-path': enc(path), 'x-name': enc(name) } });
+  const [p, st] = got.split('\n');
+  return { path: p, stamp: st };
+}
 /** A file's real full path (links, .. and mapped drives worked out), lower case, so two spellings of one file are
  *  known as one (a file the page may not read gets its spelled-out full path instead); null outside the desktop app. */
 export async function fileKey(path: string): Promise<string | null> {

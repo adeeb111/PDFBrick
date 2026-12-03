@@ -138,6 +138,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const el = document.createElement('div');
   for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
   openWindows.add({ el, name: () => name, dirty: () => dirty });
+  // an Excel file opened from disk is watched while its window is open (a change elsewhere, who else has it)
+  if (opts.origin) { const o = opts.origin; void import('./origin').then(O => O.share(`sheet:${o.path}`, o, () => el.isConnected)); }
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Spreadsheet'));
   const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   /* undo and redo point along the line: they turn round in a right-to-left window */
