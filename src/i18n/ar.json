@@ -7217,5 +7217,6 @@
   "The file open here is unchanged.": "الملف المفتوح هنا لم يتغير.",
   "The Detective found nothing else to report in the copy.": "لم يجد المحقق شيئًا آخر للإبلاغ عنه في النسخة.",
   "The points marked \"Still in the copy\" were not part of what you chose to remove.": "النقاط المعلّمة «ما زالت في النسخة» لم تكن مما اخترت إزالته.",
-  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: يُفتح في قارئات PDF، لكن PDFBrick لا يستطيع تعديله."
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: يُفتح في قارئات PDF، لكن PDFBrick لا يستطيع تعديله.",
+  "{what} (not shown here, kept when saved)": "{what} (لا يظهر هنا، ويُحفظ عند الحفظ)"
 }

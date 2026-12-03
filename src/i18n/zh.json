@@ -5327,5 +5327,6 @@
   "The file open here is unchanged.": "此处打开的文件没有改变。",
   "The Detective found nothing else to report in the copy.": "侦探在副本中没有发现其他需要报告的内容。",
   "The points marked \"Still in the copy\" were not part of what you chose to remove.": "标为“仍在副本中”的项目不在你选择删除的范围内。",
-  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}：可在 PDF 阅读器中打开，但 PDFBrick 无法编辑它。"
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}：可在 PDF 阅读器中打开，但 PDFBrick 无法编辑它。",
+  "{what} (not shown here, kept when saved)": "{what}（此处不显示，保存时保留）"
 }

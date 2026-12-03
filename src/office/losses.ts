@@ -63,6 +63,15 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   return out;
 }
 
+/** Of what officeLosses found, what saving into the same kind of file keeps (the original's parts are laid back
+ *  into what is saved: office/package.ts) and what is still lost. Word keeps headers and footers; Excel keeps
+ *  everything, since only the cells PDFBrick changed are written new. */
+export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
+  if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
+  if (/\.docx$/i.test(name)) { const keep = new Set([t('headers and footers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
+  return { lost: l, kept: [] };
+}
+
 // English keeps its "a, b and c"; other languages join the list their own way
 const list = (l: string[]) => currentLang() !== 'en' ? new Intl.ListFormat(currentLang(), { type: 'conjunction' }).format(l) : l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 /** UNCHECKED is kept in English as a marker, and said in the chosen language here. */

@@ -26,6 +26,9 @@ export interface Sheet {
   /** what the Excel file it came from held that PDFBrick does not keep (macros, merged cells…): asked about again
    *  before saving as .xlsx, also after the workbook has been kept in a project and reopened */
   lost?: string[];
+  /** rows and columns inserted or removed since the sheet was read from its Excel file, in order: saving back into
+   *  that file moves what sits beside the cells (merged cells, notes, pictures, tables) with them */
+  moves?: { row: boolean; at: number; d: 1 | -1 }[];
 }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
