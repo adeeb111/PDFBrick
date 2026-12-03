@@ -161,3 +161,54 @@ describe('4c sort and filter', () => {
     if (after >= 0) expect(x2.indexOf('<autoFilter')).toBeLessThan(after);
   });
 });
+
+describe('4d conditional formatting', () => {
+  it('reads the rules Sheets draws, with their looks; other kinds are left for the file', () => {
+    const s = readXlsx(load('cond-format.xlsx'))[0];
+    expect(s.cf!.map(r => r.type)).toEqual(['cellIs', 'colorScale', 'dataBar', 'expression', 'containsText']);
+    expect(s.cf![0]).toMatchObject({ ref: 'B2:B6', op: 'lessThan', f: ['50'], look: { fill: '#FFC7CE', color: '#9C0006' } });
+    expect(s.cf![3]).toMatchObject({ f: ['$B2>80'], look: { b: true } });
+  });
+  it('works the rules out: a value below, a scale, a bar, a formula, words', async () => {
+    const { cfLooks } = await import('../src/office/sheet-cf');
+    const { shiftFormula } = await import('../src/office/sheet-io');
+    const s = readXlsx(load('cond-format.xlsx'))[0];
+    const val = (r: number, c: number) => { const v = s.cells.get(`${r},${c}`); return v === undefined ? null : /^-?\d+$/.test(v) ? Number(v) : v; };
+    // the formula rule: $B2>80 moved to each row
+    const formula = (f: string, r: number, c: number, r0: number, c0: number) => { const g = /^\$B(\d+)>(\d+)$/.exec(shiftFormula(`=${f}`, r - r0, c - c0).slice(1)); return g ? (val(Number(g[1]) - 1, 1) as number) > Number(g[2]) : Number(f); };
+    const m = cfLooks(s.cf!, s.cells.keys(), val, formula);
+    expect(m.get('2,1')).toMatchObject({ fill: '#FFC7CE', color: '#9C0006' });
+    expect(m.get('1,1')!.fill).toBe('#63BE7B');
+    expect(m.get('1,3')!.bar).toBe(1);
+    expect(m.get('2,3')!.bar).toBeCloseTo(0.1);
+    expect(m.get('1,0')).toMatchObject({ b: true });
+    expect(m.get('2,0')?.b).toBeUndefined();
+    expect(m.get('2,2')).toMatchObject({ fill: '#FFEB9C' });
+  });
+  it('rules made here are written with their looks, and laid into the original after its own looks; icon sets stay', () => {
+    const o = load('cond-format.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    const fresh = writeXlsx(book, 'x');
+    expect(sheet1(fresh)).toContain('<conditionalFormatting sqref="B2:B6"><cfRule type="cellIs" dxfId="0" priority="1" operator="lessThan"><formula>50</formula></cfRule></conditionalFormatting>');
+    expect(strFromU8(safeUnzip(fresh)['xl/styles.xml'])).toMatch(/<dxfs count="3">/);
+    book[0].cf = [{ ref: 'B2:B6', type: 'cellIs', op: 'greaterThan', f: ['80'], look: { fill: '#C6EFCE', color: '#006100' } }, ...book[0].cf!];
+    const m = mergeXlsx(o, writeXlsx(book, 'x'), book), x = sheet1(m), st = strFromU8(safeUnzip(m)['xl/styles.xml']);
+    expect(st).toMatch(/<dxfs count="(\d+)">/);
+    expect(Number(/<dxfs count="(\d+)">/.exec(st)![1])).toBe(3 + 4);
+    const first = /<cfRule type="cellIs" dxfId="(\d+)" priority="1" operator="greaterThan">/.exec(x)!;
+    expect(Number(first[1])).toBeGreaterThanOrEqual(3);
+    expect(x).toContain('type="iconSet"');
+    const prios = [...x.matchAll(/priority="(\d+)"/g)].map(p => Number(p[1]));
+    expect(new Set(prios).size).toBe(prios.length);
+    expect(readXlsx(m)[0].cf![0]).toMatchObject({ op: 'greaterThan', look: { fill: '#C6EFCE' } });
+    // nothing changed: the original exactly
+    const same = readXlsx(o); same.forEach((b, i) => { b.from = i; });
+    expect(mergeXlsx(o, writeXlsx(same, 'x'), same)).toBe(o);
+  });
+  it('rules move with inserted rows and are checked when read from a project', async () => {
+    const { moveRules, cleanRule } = await import('../src/office/sheet-cf');
+    expect(moveRules([{ ref: 'B2:B6 D1', type: 'dataBar', bar: '#638EC6' }], true, 3, 1)[0].ref).toBe('B2:B7 D1');
+    expect(moveRules([{ ref: 'B2', type: 'dataBar', bar: '#638EC6' }], true, 1, -1)).toEqual([]);
+    expect(cleanRule({ ref: 'A1', type: 'cellIs', look: { fill: 'red;x' } })).toEqual({ ref: 'A1', type: 'cellIs', look: {} });
+    expect(cleanRule({ ref: 'A1:Z', type: 'cellIs' })).toBeNull();
+  });
+});
