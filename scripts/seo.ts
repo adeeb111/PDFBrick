@@ -259,7 +259,7 @@ ${tools.length ? `<h2>The tools in this guide</h2><ul class="grid">${tools.map(t
 }
 if (posts.length) add({
   path: 'blog/index.html', title: 'Blog: PDF jobs, done on your own device | PDFBrick', nav: '/blog/', lastmod: posts.map(p => p.reviewed).sort().pop()!,
-  description: 'Short, practical guides to everyday PDF jobs: compress for email, sign on a phone, make scans searchable, passwords, and keeping files private.',
+  description: 'Quick PDF jobs in your browser: merge files, fix page order, turn photos into PDFs, fill forms, sign, compress and keep files private.',
   jsonld: [crumbLd([['PDFBrick', SITE], ['Blog', SITE + 'blog/']]), { '@context': 'https://schema.org', '@type': 'Blog', name: 'PDFBrick Blog', url: SITE + 'blog/', blogPost: posts.map(p => ({ '@type': 'BlogPosting', headline: p.headline, url: SITE + `blog/${p.slug}.html`, datePublished: p.published })) }],
   body: `${crumbs([['PDFBrick', '/'], ['Blog']])}
 <h1>Blog</h1>
