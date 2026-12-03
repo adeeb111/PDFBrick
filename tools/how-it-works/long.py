@@ -95,3 +95,60 @@ art('pdf-to-images', 'PDF to images', 'How is a PDF page turned into a picture?'
   ('On your device', 'Rendering runs inside PDFBrick on your computer or phone. Nothing is uploaded.')],
  [('Read the page', 'Its drawing instructions'), ('Paint the dots', 'PDFium, at your dpi'), ('Encode', 'PNG, JPEG or WebP'), ('Save', 'One picture a page')],
  ['src/tools/convert/pdf-to-images.ts'])
+
+# ================================================================ batch 2
+art('pdf-to-excel', 'PDF to Excel', '', [
+  ('A PDF has no cells', 'Inside a PDF, a table is just text placed at spots, sometimes with lines drawn around it. There are no rows or cells to copy out.'),
+  ('Finding the table', 'PDFium hands over every piece of text with its position. PDFBrick sorts the pieces into lines, then looks for text that starts at the same places line after line, with wide gaps between. Those repeating starts are the columns, and each line becomes a row.'),
+  ('Three layouts', 'One sheet per table, all tables on one sheet one after another, or every line of text on its own row when the PDF has no real tables.'),
+  ('Excel or CSV', 'Save an Excel workbook, or CSV files (one per sheet, zipped when there are several).'),
+  ('On your device', 'The reading and the sheet are made on your computer or phone. A scanned PDF has no text yet: run Make searchable (OCR) first.')], [], [])
+art('images-to-pdf', 'Images to PDF', '', [
+  ('No quality lost', 'A JPEG goes into the PDF exactly as it is, not compressed again. A PNG does too. Other formats (WebP, GIF, BMP and others) are drawn by your browser first and stored as JPEG; an animated picture gives its first frame.'),
+  ('The right way up', 'Phones save photos sideways and note which way is up. PDFBrick reads that note and turns each page so the photo stands upright.'),
+  ('Your privacy', 'Photos carry hidden details: where they were taken, when, and the camera\'s serial number. Nobody sees them in a PDF, but they would travel with every copy, so PDFBrick leaves them out.'),
+  ('Page size', 'Each page can take its picture\'s own shape and size (from the dots per inch the picture records), or be A4 or Letter with a margin.'),
+  ('On your device', 'Everything runs on your computer or phone. iPhone HEIC photos need exporting as JPEG first.')], [], [])
+art('rotate', 'Rotate pages', '', [
+  ('A turn is one number', 'Every PDF page carries a number that says how it is turned: 0, 90, 180 or 270 degrees. Rotate changes that number and nothing else.'),
+  ('Nothing is redrawn', 'Text stays text and pictures keep every dot, so a rotated page looks exactly as sharp as before.'),
+  ('Turns add up', 'Turning a page a quarter clockwise twice makes it upside down. A page listed twice is still turned once.'),
+  ('On your device', 'It runs on your computer or phone, and Undo turns it back.')], [], [])
+art('remove-pages', 'Remove pages', '', [
+  ('Pages are entries in a list', 'A PDF keeps its pages in a list. Removing pages takes them out of that list.'),
+  ('What goes with them', 'A bookmark that opened a removed page would open nothing, so it goes; every other bookmark keeps pointing at its own page. Form fields that sat on a removed page are removed with it.'),
+  ('At least one page', 'A PDF must keep one page. To get rid of the whole file, close it instead.'),
+  ('On your device', 'It runs on your computer or phone, and Ctrl+Z brings the pages back.')], [], [])
+art('watermark', 'Add watermark', '', [
+  ('Drawn into the page', 'The watermark is added to each page\'s own drawing, see-through, the way the page\'s text is. It is not a comment or a sticker that a reader can hide.'),
+  ('Text or a logo', 'Type any text, in any language, or pick a PNG or JPEG logo. Set its size, colour and how see-through it is.'),
+  ('Where it goes', 'Diagonally across the middle, in the centre, tiled across the page, or along the top or bottom. Pages that are turned get it upright as you see them.'),
+  ('On your device', 'pdf-lib draws it on your computer or phone. Undo takes it away.')], [], [])
+art('unlock', 'Remove password', '', [
+  ('Two kinds of lock', 'An open password scrambles the whole file: without it, nothing can be read. A permissions lock lets anyone open the file but limits printing, copying or changes.'),
+  ('You need the password', 'PDFBrick cannot guess or break a password. You type it; PDFium uses it to unscramble the file and saves an unlocked copy, opened in a new tab.'),
+  ('Permissions only', 'If the file opens without a password but will not print or copy, leave the box empty: the copy has no limits.'),
+  ('On your device', 'The password never leaves your computer or phone, and PDFBrick does not keep it.')], [], [])
+art('crop', 'Crop PDF', '', [
+  ('A window onto the page', 'Every PDF page has a crop box: the part of the page that is shown and printed. Cropping makes that box smaller.'),
+  ('Hidden, not deleted', 'What is outside the box stays in the file. Anyone with the right tool can show it again. To remove something for good, use Redact.'),
+  ('Automatic', 'PDFium draws each page small and PDFBrick finds where the ink is. The crop box goes round it, with the space you choose kept around the content.'),
+  ('By margins', 'Or give the top, bottom, left and right margins in millimetres. A page that would be cropped to nothing is left as it is, and named.'),
+  ('On your device', 'It runs on your computer or phone, and Undo brings the edges back.')], [], [])
+art('fill-form', 'Fill in a form', '', [
+  ('Fields, not ink', 'A fillable PDF has form fields: boxes the file knows by name. Your answers go into those fields, so the form stays fillable and others can read the answers.'),
+  ('Worked out for you', 'Fields with a formula, such as a total, are calculated from your answers. Fields meant only for some cases appear when they apply.'),
+  ('Checked first', 'Answers that are needed, numbers and emails are checked before saving, and anything missing is pointed out.'),
+  ('Signature boxes', 'A signature field is signed, not typed into: use Sign. A PDF with no fields at all can get them with Form Studio.'),
+  ('On your device', 'Your answers stay on your computer or phone.')], [], [])
+art('compare', 'Compare two PDFs', '', [
+  ('Words, not pixels', 'PDFium reads the text of every page in both files. Comparing words means text that only moved, or changed font, is not counted as a change.'),
+  ('Pairing the pages', 'Pages are paired by how alike their words are, so a page added or removed in the middle does not make every later page look different.'),
+  ('Finding the changes', 'Within each pair, the shortest set of added and removed words is worked out (Myers\' method, the one many code tools use), and those words are marked.'),
+  ('Scans', 'A scan has no words to compare. Run Make searchable (OCR) on both files first.'),
+  ('On your device', 'Both files are read on your computer or phone.')], [], [])
+art('office-to-pdf', 'Word or PowerPoint to PDF', '', [
+  ('The best renderer is the original', 'Word and PowerPoint files have their own layout rules. The program that made the file draws it most faithfully, so PDFBrick asks Microsoft Office or LibreOffice on your PC to make the PDF.'),
+  ('Nothing fetched', 'Some files link to things elsewhere: a template on a server, a linked picture, a linked file. PDFBrick cuts those links first, so converting reaches out to nothing.'),
+  ('Many formats', 'Word, PowerPoint and Excel files (old and new), OpenDocument, RTF, text and CSV.'),
+  ('On your PC', 'This needs the PDFBrick Windows app and Office or LibreOffice installed. Both run offline; nothing is uploaded.')], [], [])

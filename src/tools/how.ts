@@ -693,5 +693,585 @@ export const HOW: Record<string, How> = {
   "code": [
    "src/tools/convert/pdf-to-images.ts"
   ]
+ },
+ "pdf-to-excel": {
+  "q": "How does a table in a PDF become cells?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 140\" role=\"img\" aria-label=\"Text that lines up in columns becomes rows and cells in a sheet.\" font-family=\"inherit\"><path d=\"M14 10 H142 L154 22 V114 H14 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M142 10 V22 H154\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"26\" y=\"34\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"600\">Item</text><text x=\"68\" y=\"34\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"600\">Qty</text><text x=\"110\" y=\"34\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"600\">Price</text><text x=\"26\" y=\"56\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">Paper</text><text x=\"68\" y=\"56\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">4</text><text x=\"110\" y=\"56\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">12.00</text><text x=\"26\" y=\"78\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">Ink</text><text x=\"68\" y=\"78\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">2</text><text x=\"110\" y=\"78\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">38.50</text><path d=\"M24 20 v74\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-dasharray=\"3 3\"/><path d=\"M66 20 v74\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-dasharray=\"3 3\"/><path d=\"M108 20 v74\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-dasharray=\"3 3\"/><text x=\"84\" y=\"130\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Columns line up</text><path d=\"M164 62 L190 62 M184.7 64.9 L190 62 L184.7 59.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"200\" y=\"22\" width=\"46\" height=\"24\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"223\" y=\"38\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">Item</text><rect x=\"246\" y=\"22\" width=\"46\" height=\"24\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"269\" y=\"38\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">Qty</text><rect x=\"292\" y=\"22\" width=\"46\" height=\"24\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"315\" y=\"38\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">Price</text><rect x=\"200\" y=\"46\" width=\"46\" height=\"24\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"223\" y=\"62\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"400\">Paper</text><rect x=\"246\" y=\"46\" width=\"46\" height=\"24\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"269\" y=\"62\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"400\">4</text><rect x=\"292\" y=\"46\" width=\"46\" height=\"24\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"315\" y=\"62\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"400\">12.00</text><rect x=\"200\" y=\"70\" width=\"46\" height=\"24\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"223\" y=\"86\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"400\">Ink</text><rect x=\"246\" y=\"70\" width=\"46\" height=\"24\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"269\" y=\"86\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"400\">2</text><rect x=\"292\" y=\"70\" width=\"46\" height=\"24\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".7\"/><text x=\"315\" y=\"86\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"400\">38.50</text><text x=\"269\" y=\"130\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">One cell each</text></svg>",
+    "A PDF only has text at spots. Lined-up text is a table."
+   ],
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 96\" role=\"img\" aria-label=\"Three ways to lay out the sheets.\" font-family=\"inherit\"><rect x=\"38\" y=\"10\" width=\"48\" height=\"40\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\"/><rect x=\"46\" y=\"16\" width=\"48\" height=\"40\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\"/><rect x=\"54\" y=\"22\" width=\"48\" height=\"40\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\"/><path d=\"M46 26 h32.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M46 33 h32.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M46 40 h19.2\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"66\" y=\"74\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">One sheet per table</text><text x=\"66\" y=\"88\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">default</text><rect x=\"154\" y=\"10\" width=\"48\" height=\"40\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\"/><path d=\"M162 26 h32.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M162 33 h32.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M162 40 h19.2\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"182\" y=\"74\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">All on one sheet</text><text x=\"182\" y=\"88\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">one after another</text><rect x=\"270\" y=\"10\" width=\"48\" height=\"40\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\"/><path d=\"M278 26 h32.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M278 33 h32.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M278 40 h19.2\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"298\" y=\"74\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">All text, by line</text><text x=\"298\" y=\"88\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">when no tables</text></svg>",
+    "Choose how the sheets are laid out."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"PDFium reads text → Find lined-up columns → Rows &amp; cells → .xlsx or CSV\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">PDFium</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">reads text</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Find lined-up</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">columns</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Rows &amp;</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">cells</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">.xlsx</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">or CSV</text></svg>",
+  "note": "No table found? Every line of text goes in instead.",
+  "more": [
+   [
+    "A PDF has no cells",
+    "Inside a PDF, a table is just text placed at spots, sometimes with lines drawn around it. There are no rows or cells to copy out."
+   ],
+   [
+    "Finding the table",
+    "PDFium hands over every piece of text with its position. PDFBrick sorts the pieces into lines, then looks for text that starts at the same places line after line, with wide gaps between. Those repeating starts are the columns, and each line becomes a row."
+   ],
+   [
+    "Three layouts",
+    "One sheet per table, all tables on one sheet one after another, or every line of text on its own row when the PDF has no real tables."
+   ],
+   [
+    "Excel or CSV",
+    "Save an Excel workbook, or CSV files (one per sheet, zipped when there are several)."
+   ],
+   [
+    "On your device",
+    "The reading and the sheet are made on your computer or phone. A scanned PDF has no text yet: run Make searchable (OCR) first."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "file",
+    "Makes a new file. The one open stays as it is."
+   ]
+  ],
+  "fail": [
+   [
+    "\"No text was found\"",
+    "The PDF is a scan. Run Make searchable (OCR) first."
+   ],
+   [
+    "\"No tables were found\"",
+    "Every line of text went in instead. Columns must line up to be read as a table."
+   ]
+  ],
+  "code": [
+   "src/tools/optimize/tables-to-excel.ts",
+   "src/rebuild/run.ts",
+   "src/rebuild/extract.ts",
+   "src/rebuild/xlsx.ts"
+  ]
+ },
+ "images-to-pdf": {
+  "q": "Does turning photos into a PDF make them worse?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 110\" role=\"img\" aria-label=\"JPEG and PNG go in as they are; other formats are drawn first; one picture per page.\" font-family=\"inherit\"><rect x=\"20\" y=\"18\" width=\"52\" height=\"40\" rx=\"3\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><path d=\"M23 55 L38.2 36.0 L48.6 46.0 L57.44 38.0 L69 55 Z\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><circle cx=\"60.56\" cy=\"29.200000000000003\" r=\"3.6\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><text x=\"46\" y=\"74\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">JPEG</text><text x=\"46\" y=\"88\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">goes in as it is</text><rect x=\"96\" y=\"18\" width=\"52\" height=\"40\" rx=\"3\" fill=\"var(--track,#EBEBF0)\" stroke=\"var(--muted,#636366)\" stroke-width=\"1\"/><path d=\"M99 55 L114.2 36.0 L124.6 46.0 L133.44 38.0 L145 55 Z\" fill=\"var(--muted,#636366)\" opacity=\".55\"/><circle cx=\"136.56\" cy=\"29.200000000000003\" r=\"3.6\" fill=\"var(--muted,#636366)\" opacity=\".55\"/><text x=\"122\" y=\"74\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">WebP, GIF…</text><text x=\"122\" y=\"88\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">drawn as JPEG</text><path d=\"M160 38 L190 38 M184.7 40.9 L190 38 L184.7 35.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M204 6 H248 L260 18 V80 H204 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M248 6 V18 H260\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><rect x=\"212\" y=\"18\" width=\"40\" height=\"30\" rx=\"3\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><path d=\"M215 45 L226.0 31.5 L234.0 39.0 L240.8 33.0 L249 45 Z\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><circle cx=\"243.2\" cy=\"26.4\" r=\"2.7\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><path d=\"M272 6 H316 L328 18 V80 H272 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M316 6 V18 H328\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><rect x=\"280\" y=\"22\" width=\"40\" height=\"44\" rx=\"3\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><path d=\"M283 63 L294.0 41.8 L302.0 52.8 L308.8 44.0 L317 63 Z\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><circle cx=\"311.2\" cy=\"34.32\" r=\"3.6\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><text x=\"266\" y=\"100\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">One page each</text></svg>",
+    "JPEG and PNG go in untouched. No quality lost."
+   ],
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 92\" role=\"img\" aria-label=\"Where, when and with what a photo was taken is left out of the PDF.\" font-family=\"inherit\"><rect x=\"24\" y=\"14\" width=\"60\" height=\"46\" rx=\"3\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><path d=\"M27 57 L45.0 34.7 L57.0 46.199999999999996 L67.19999999999999 37.0 L81 57 Z\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><circle cx=\"70.80000000000001\" cy=\"26.880000000000003\" r=\"4.1\" fill=\"var(--accent,#A6321F)\" opacity=\".55\"/><text x=\"150\" y=\"28\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">place</text><path d=\"M146 24 h39\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.6\"/><text x=\"150\" y=\"48\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">camera serial</text><path d=\"M146 44 h89\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.6\"/><text x=\"150\" y=\"68\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">time taken</text><path d=\"M146 64 h70\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.6\"/><text x=\"54\" y=\"80\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">your photo</text><text x=\"196\" y=\"80\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">left out of the PDF</text></svg>",
+    "Hidden photo details stay out of the PDF."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Read each picture → Turn it upright → Size the page → Write the PDF\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Read each</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">picture</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Turn it</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">upright</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Size</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the page</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Write</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the PDF</text></svg>",
+  "note": "Page size: each picture's own, A4 or Letter.",
+  "more": [
+   [
+    "No quality lost",
+    "A JPEG goes into the PDF exactly as it is, not compressed again. A PNG does too. Other formats (WebP, GIF, BMP and others) are drawn by your browser first and stored as JPEG; an animated picture gives its first frame."
+   ],
+   [
+    "The right way up",
+    "Phones save photos sideways and note which way is up. PDFBrick reads that note and turns each page so the photo stands upright."
+   ],
+   [
+    "Your privacy",
+    "Photos carry hidden details: where they were taken, when, and the camera's serial number. Nobody sees them in a PDF, but they would travel with every copy, so PDFBrick leaves them out."
+   ],
+   [
+    "Page size",
+    "Each page can take its picture's own shape and size (from the dots per inch the picture records), or be A4 or Letter with a margin."
+   ],
+   [
+    "On your device",
+    "Everything runs on your computer or phone. iPhone HEIC photos need exporting as JPEG first."
+   ]
+  ],
+  "run": [
+   [
+    "bar",
+    "Picture by picture: JPEG and PNG are copied, others drawn once."
+   ],
+   [
+    "file",
+    "Makes a new file. The one open stays as it is."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Could not be read\"",
+    "The picture is damaged or cut short. Open and re-save it, then try again."
+   ],
+   [
+    "iPhone photo refused",
+    "HEIC photos: export them as JPEG first."
+   ]
+  ],
+  "code": [
+   "src/tools/convert/images-to-pdf.ts"
+  ]
+ },
+ "rotate": {
+  "q": "Does rotating a PDF page redraw it?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 126\" role=\"img\" aria-label=\"Rotating changes one number on the page; nothing is redrawn.\" font-family=\"inherit\"><path d=\"M30 20 H78 L90 32 V98 H30 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M78 20 V32 H90\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M40 38 h40.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M40 45 h40.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M40 52 h40.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M40 59 h24.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"60\" y=\"116\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the page</text><rect x=\"120\" y=\"44\" width=\"96\" height=\"30\" rx=\"6\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\"/><text x=\"168\" y=\"64\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">Rotate: 90</text><text x=\"168\" y=\"92\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">one number changes</text><path d=\"M224 58 L248 58 M242.7 60.9 L248 58 L242.7 55.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><g transform=\"translate(300 60) rotate(90)\"><path d=\"M-39 -30 H27 L39 -18 V30 H-39 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M27 -30 V-18 H39\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/></g><g transform=\"translate(300 60) rotate(90)\"><path d=\"M-24 -14 h40.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-24 -7 h40.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-24 0 h40.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M-24 7 h24.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/></g><text x=\"300\" y=\"116\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">shown turned</text></svg>",
+    "No. One number on the page changes. Quality stays exact."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Pick pages → Change the turn → Done\" font-family=\"inherit\"><circle cx=\"60.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"60.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"60.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Pick</text><text x=\"60.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">pages</text><path d=\"M80.0 22 L160.0 22 M154.7 24.9 L160.0 22 L154.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"180.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"180.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"180.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Change the</text><text x=\"180.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">turn</text><path d=\"M200.0 22 L280.0 22 M274.7 24.9 L280.0 22 L274.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"300.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"300.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"300.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Done</text></svg>",
+  "note": "A page listed twice is still turned once.",
+  "more": [
+   [
+    "A turn is one number",
+    "Every PDF page carries a number that says how it is turned: 0, 90, 180 or 270 degrees. Rotate changes that number and nothing else."
+   ],
+   [
+    "Nothing is redrawn",
+    "Text stays text and pictures keep every dot, so a rotated page looks exactly as sharp as before."
+   ],
+   [
+    "Turns add up",
+    "Turning a page a quarter clockwise twice makes it upside down. A page listed twice is still turned once."
+   ],
+   [
+    "On your device",
+    "It runs on your computer or phone, and Undo turns it back."
+   ]
+  ],
+  "run": [
+   [
+    "check",
+    "Works on a copy. Your file changes only if the result opens cleanly."
+   ],
+   [
+    "bg",
+    "Instant: one number per page changes."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "Some pages did not turn",
+    "Only the pages listed turn. Check the Pages box."
+   ]
+  ],
+  "code": [
+   "src/tools/organize/rotate.ts",
+   "src/core/ops.ts"
+  ]
+ },
+ "remove-pages": {
+  "q": "When you delete a page, what else goes with it?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 98\" role=\"img\" aria-label=\"Pages 2 and 4 removed; bookmarks follow the pages that stay.\" font-family=\"inherit\"><path d=\"M18 14 H39.84 L46 20.16 V52 H18 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M39.84 14 V20.16 H46\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"32\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">1</text><path d=\"M52 14 H73.84 L80 20.16 V52 H52 Z\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M73.84 14 V20.16 H80\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><path d=\"M57 20 l18 26 M75 20 l-18 26\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><text x=\"66\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">2</text><path d=\"M86 14 H107.84 L114 20.16 V52 H86 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M107.84 14 V20.16 H114\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"100\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">3</text><path d=\"M120 14 H141.84 L148 20.16 V52 H120 Z\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M141.84 14 V20.16 H148\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><path d=\"M125 20 l18 26 M143 20 l-18 26\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><text x=\"134\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">4</text><path d=\"M154 14 H175.84 L182 20.16 V52 H154 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M175.84 14 V20.16 H182\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"168\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">5</text><path d=\"M196 34 L222 34 M216.7 36.9 L222 34 L216.7 31.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M234 14 H255.84 L262 20.16 V52 H234 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M255.84 14 V20.16 H262\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"248\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">1</text><path d=\"M268 14 H289.84 L296 20.16 V52 H268 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M289.84 14 V20.16 H296\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"282\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">3</text><path d=\"M302 14 H323.84 L330 20.16 V52 H302 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M323.84 14 V20.16 H330\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"316\" y=\"66\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">5</text><path d=\"M286 14 v12 l4 -3 l4 3 v-12 z\" fill=\"var(--accent,#A6321F)\"/><text x=\"180\" y=\"88\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Bookmarks follow the pages that stay</text></svg>",
+    "Bookmarks to a removed page go. The rest follow their pages."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Pick pages → Remove them → Tidy bookmarks → Fields on them go\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Pick</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">pages</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Remove</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">them</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Tidy</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">bookmarks</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Fields on</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">them go</text></svg>",
+  "note": "A PDF keeps at least one page.",
+  "more": [
+   [
+    "Pages are entries in a list",
+    "A PDF keeps its pages in a list. Removing pages takes them out of that list."
+   ],
+   [
+    "What goes with them",
+    "A bookmark that opened a removed page would open nothing, so it goes; every other bookmark keeps pointing at its own page. Form fields that sat on a removed page are removed with it."
+   ],
+   [
+    "At least one page",
+    "A PDF must keep one page. To get rid of the whole file, close it instead."
+   ],
+   [
+    "On your device",
+    "It runs on your computer or phone, and Ctrl+Z brings the pages back."
+   ]
+  ],
+  "run": [
+   [
+    "check",
+    "Works on a copy. Your file changes only if the result opens cleanly."
+   ],
+   [
+    "clock",
+    "Stops after 2 minutes so nothing hangs; your file stays as it was."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "\"At least one page\"",
+    "Keep one page, or close the file instead."
+   ],
+   [
+    "\"Could not be removed\"",
+    "A form field on those pages could not be taken out, so nothing was removed."
+   ]
+  ],
+  "code": [
+   "src/tools/organize/remove-pages.ts",
+   "src/core/ops.ts"
+  ]
+ },
+ "watermark": {
+  "q": "Can a watermark be peeled off?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 118\" role=\"img\" aria-label=\"Text or a logo, see-through, placed diagonally, centred or tiled.\" font-family=\"inherit\"><path d=\"M26 10 H78 L90 22 V94 H26 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M78 10 V22 H90\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M36 26 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M36 33 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M36 40 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M36 47 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M36 54 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M36 61 h26.4\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"58\" y=\"56\" font-size=\"11\" fill=\"var(--accent,#A6321F)\" opacity=\".55\" text-anchor=\"middle\" font-weight=\"700\" transform=\"rotate(-45 58 52)\">DRAFT</text><text x=\"58\" y=\"110\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Diagonal</text><path d=\"M138 10 H190 L202 22 V94 H138 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M190 10 V22 H202\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M148 26 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M148 33 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M148 40 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M148 47 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M148 54 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M148 61 h26.4\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text opacity=\".55\" x=\"170\" y=\"56\" font-size=\"11\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DRAFT</text><text x=\"170\" y=\"110\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Centre</text><path d=\"M250 10 H302 L314 22 V94 H250 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M302 10 V22 H314\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M260 26 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M260 33 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M260 40 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M260 47 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M260 54 h44.0\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M260 61 h26.4\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text opacity=\".45\" x=\"268\" y=\"32\" font-size=\"7\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DRAFT</text><text opacity=\".45\" x=\"296\" y=\"32\" font-size=\"7\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DRAFT</text><text opacity=\".45\" x=\"268\" y=\"56\" font-size=\"7\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DRAFT</text><text opacity=\".45\" x=\"296\" y=\"56\" font-size=\"7\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DRAFT</text><text opacity=\".45\" x=\"268\" y=\"80\" font-size=\"7\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DRAFT</text><text opacity=\".45\" x=\"296\" y=\"80\" font-size=\"7\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DRAFT</text><text x=\"282\" y=\"110\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Tiled</text></svg>",
+    "It is drawn into the page itself, see-through."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Text or logo → Set opacity → Place it → Draw on each page\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Text or</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">logo</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Set</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">opacity</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Place</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">it</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Draw on</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">each page</text></svg>",
+  "note": "Turned pages get it upright too.",
+  "more": [
+   [
+    "Drawn into the page",
+    "The watermark is added to each page's own drawing, see-through, the way the page's text is. It is not a comment or a sticker that a reader can hide."
+   ],
+   [
+    "Text or a logo",
+    "Type any text, in any language, or pick a PNG or JPEG logo. Set its size, colour and how see-through it is."
+   ],
+   [
+    "Where it goes",
+    "Diagonally across the middle, in the centre, tiled across the page, or along the top or bottom. Pages that are turned get it upright as you see them."
+   ],
+   [
+    "On your device",
+    "pdf-lib draws it on your computer or phone. Undo takes it away."
+   ]
+  ],
+  "run": [
+   [
+    "check",
+    "Works on a copy. Your file changes only if the result opens cleanly."
+   ],
+   [
+    "clock",
+    "Stops after 2 minutes so nothing hangs; your file stays as it was."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Type the watermark text first\"",
+    "The text box was empty."
+   ],
+   [
+    "Hard to see",
+    "Raise the opacity, or pick a darker colour."
+   ]
+  ],
+  "code": [
+   "src/tools/edit/watermark.ts"
+  ]
+ },
+ "unlock": {
+  "q": "Can a PDF password be removed without knowing it?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 128\" role=\"img\" aria-label=\"With its password, the file is decrypted into a new unlocked copy.\" font-family=\"inherit\"><path d=\"M22 14 H68 L80 26 V90 H22 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M68 14 V26 H80\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><text x=\"30\" y=\"34\" font-size=\"10\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"400\">x7#Q9f</text><text x=\"30\" y=\"48\" font-size=\"10\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"400\">k2@vL0</text><text x=\"30\" y=\"62\" font-size=\"10\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"400\">Zr8!mP</text><text x=\"30\" y=\"76\" font-size=\"10\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"400\">q4&amp;Tn</text><g transform=\"translate(51 96) scale(0.8)\"><path d=\"M-7 -2 v-5 a7 7 0 0 1 14 0 v5\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"2.4\"/><rect x=\"-10\" y=\"-2\" width=\"20\" height=\"15\" rx=\"3\" fill=\"var(--accent,#A6321F)\"/><circle cx=\"0\" cy=\"5\" r=\"2.2\" fill=\"var(--on-accent,#fff)\"/></g><text x=\"51\" y=\"118\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">locked</text><path d=\"M92 52 L124 52 M118.7 54.9 L124 52 L118.7 49.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"150\" cy=\"52\" r=\"8\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"2.4\"/><path d=\"M158 52 h20 m-6 0 v6 m-6 -6 v5\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><text x=\"160\" y=\"82\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">your password</text><path d=\"M196 52 L228 52 M222.7 54.9 L228 52 L222.7 49.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M240 14 H286 L298 26 V90 H240 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M286 14 V26 H298\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M250 34 h38.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M250 41 h38.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M250 48 h38.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M250 55 h22.8\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"269\" y=\"118\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">unlocked copy</text></svg>",
+    "No. You give the password; PDFBrick saves an unlocked copy."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Pick the file → Type its password → PDFium decrypts → Open the copy\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Pick</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the file</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Type its</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">password</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">PDFium</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">decrypts</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Open</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the copy</text></svg>",
+  "note": "Opens but cannot print or copy? Leave the box empty.",
+  "more": [
+   [
+    "Two kinds of lock",
+    "An open password scrambles the whole file: without it, nothing can be read. A permissions lock lets anyone open the file but limits printing, copying or changes."
+   ],
+   [
+    "You need the password",
+    "PDFBrick cannot guess or break a password. You type it; PDFium uses it to unscramble the file and saves an unlocked copy, opened in a new tab."
+   ],
+   [
+    "Permissions only",
+    "If the file opens without a password but will not print or copy, leave the box empty: the copy has no limits."
+   ],
+   [
+    "On your device",
+    "The password never leaves your computer or phone, and PDFBrick does not keep it."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "file",
+    "Opens an unlocked copy in a new tab. The locked file is not changed."
+   ]
+  ],
+  "fail": [
+   [
+    "Password did not open it",
+    "Check the password; capitals count."
+   ],
+   [
+    "\"Could not be read as a PDF\"",
+    "The file is damaged or not a PDF. Try Repair PDF."
+   ]
+  ],
+  "code": [
+   "src/tools/protect/unlock.ts"
+  ]
+ },
+ "crop": {
+  "q": "Does cropping a PDF delete what you cut?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 152\" role=\"img\" aria-label=\"Cropping sets a box that hides the edges; what is outside stays in the file.\" font-family=\"inherit\"><path d=\"M30 10 H110 L122 22 V126 H30 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M110 10 V22 H122\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M46 34 h60.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M46 41 h60.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M46 48 h60.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M46 55 h60.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M46 62 h60.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M46 69 h36.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><rect x=\"40\" y=\"24\" width=\"72\" height=\"80\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.6\" stroke-dasharray=\"5 3\"/><text x=\"76\" y=\"142\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">crop box</text><path d=\"M134 66 L162 66 M156.7 68.9 L162 66 L156.7 63.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"176\" y=\"24\" width=\"72\" height=\"80\" rx=\"2\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\"/><path d=\"M186 40 h52.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M186 47 h52.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M186 54 h52.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M186 61 h52.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M186 68 h52.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M186 75 h31.2\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"212\" y=\"142\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">what is shown</text><text x=\"268\" y=\"54\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">The edges are</text><text x=\"268\" y=\"70\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">hidden, not</text><text x=\"268\" y=\"86\" font-size=\"11\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"600\">deleted.</text></svg>",
+    "No: the edges are hidden, still in the file."
+   ],
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 120\" role=\"img\" aria-label=\"Automatic: the drawn area of each page sets the crop, plus a margin.\" font-family=\"inherit\"><path d=\"M30 10 H98 L110 22 V110 H30 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M98 10 V22 H110\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><rect x=\"44\" y=\"28\" width=\"52\" height=\"64\" fill=\"var(--accent-tint,#F6E9E4)\"/><path d=\"M48 38 h44.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M48 45 h44.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M48 52 h44.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M48 59 h44.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M48 66 h44.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M48 73 h26.4\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><rect x=\"30\" y=\"10\" width=\"80\" height=\"18\" fill=\"var(--track,#EBEBF0)\" opacity=\".9\"/><rect x=\"30\" y=\"92\" width=\"80\" height=\"18\" fill=\"var(--track,#EBEBF0)\" opacity=\".9\"/><text x=\"140\" y=\"40\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"600\">Trim white margins:</text><text x=\"140\" y=\"58\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">PDFium draws the page,</text><text x=\"140\" y=\"74\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">the ink sets the box,</text><text x=\"140\" y=\"90\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">plus the space you keep.</text></svg>",
+    "Automatic finds the ink on each page."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Margins or auto → Find the ink → Set the crop box\" font-family=\"inherit\"><circle cx=\"60.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"60.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"60.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Margins</text><text x=\"60.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">or auto</text><path d=\"M80.0 22 L160.0 22 M154.7 24.9 L160.0 22 L154.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"180.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"180.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"180.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Find the</text><text x=\"180.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">ink</text><path d=\"M200.0 22 L280.0 22 M274.7 24.9 L280.0 22 L274.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"300.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"300.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"300.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Set the</text><text x=\"300.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">crop box</text></svg>",
+  "note": "To remove what is outside for good, use Redact.",
+  "more": [
+   [
+    "A window onto the page",
+    "Every PDF page has a crop box: the part of the page that is shown and printed. Cropping makes that box smaller."
+   ],
+   [
+    "Hidden, not deleted",
+    "What is outside the box stays in the file. Anyone with the right tool can show it again. To remove something for good, use Redact."
+   ],
+   [
+    "Automatic",
+    "PDFium draws each page small and PDFBrick finds where the ink is. The crop box goes round it, with the space you choose kept around the content."
+   ],
+   [
+    "By margins",
+    "Or give the top, bottom, left and right margins in millimetres. A page that would be cropped to nothing is left as it is, and named."
+   ],
+   [
+    "On your device",
+    "It runs on your computer or phone, and Undo brings the edges back."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "check",
+    "Works on a copy. Your file changes only if the result opens cleanly."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "Nothing was cropped",
+    "The pages are blank, or the margins are larger than the page."
+   ],
+   [
+    "A page was left as it is",
+    "Those margins would crop it to nothing."
+   ]
+  ],
+  "code": [
+   "src/tools/edit/crop.ts"
+  ]
+ },
+ "fill-form": {
+  "q": "Why does a fillable PDF stay fillable after you save it?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 142\" role=\"img\" aria-label=\"Form fields filled in; worked-out fields calculated; answers checked before saving.\" font-family=\"inherit\"><path d=\"M20 8 H128 L140 20 V134 H20 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M128 8 V20 H140\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"30\" y=\"34\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">Name</text><rect x=\"68\" y=\"22\" width=\"62\" height=\"18\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".8\"/><text x=\"72\" y=\"35\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">Sam Lee</text><text x=\"30\" y=\"60\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">Hours</text><rect x=\"68\" y=\"48\" width=\"62\" height=\"18\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".8\"/><text x=\"72\" y=\"61\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">7.5</text><text x=\"30\" y=\"86\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">Rate</text><rect x=\"68\" y=\"74\" width=\"62\" height=\"18\" rx=\"3\" fill=\"var(--surface,#fff)\" stroke=\"var(--muted,#636366)\" stroke-width=\".8\"/><text x=\"72\" y=\"87\" font-size=\"10\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">40</text><text x=\"30\" y=\"112\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">Total</text><rect x=\"68\" y=\"100\" width=\"62\" height=\"18\" rx=\"3\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\".8\"/><text x=\"72\" y=\"113\" font-size=\"10\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"600\">300.00</text><text x=\"160\" y=\"40\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"600\">Worked out for you</text><text x=\"160\" y=\"56\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">Total = Hours × Rate</text><text x=\"160\" y=\"86\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"600\">Checked before saving</text><text x=\"160\" y=\"102\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">needed, numbers, emails</text></svg>",
+    "Answers go into the form fields, not on top of the page."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Read the fields → You answer → Work out &amp; check → Write into the form\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Read the</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">fields</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">You</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">answer</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Work out</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">&amp; check</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Write into</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the form</text></svg>",
+  "note": "Fields that apply only in some cases appear when they do.",
+  "more": [
+   [
+    "Fields, not ink",
+    "A fillable PDF has form fields: boxes the file knows by name. Your answers go into those fields, so the form stays fillable and others can read the answers."
+   ],
+   [
+    "Worked out for you",
+    "Fields with a formula, such as a total, are calculated from your answers. Fields meant only for some cases appear when they apply."
+   ],
+   [
+    "Checked first",
+    "Answers that are needed, numbers and emails are checked before saving, and anything missing is pointed out."
+   ],
+   [
+    "Signature boxes",
+    "A signature field is signed, not typed into: use Sign. A PDF with no fields at all can get them with Form Studio."
+   ],
+   [
+    "On your device",
+    "Your answers stay on your computer or phone."
+   ]
+  ],
+  "run": [
+   [
+    "check",
+    "Answers are checked before saving: needed ones, numbers and emails."
+   ],
+   [
+    "file",
+    "The form stays fillable after you save."
+   ]
+  ],
+  "fail": [
+   [
+    "\"No fields to fill in\"",
+    "Use Form Studio or Make a fillable form to add fields."
+   ],
+   [
+    "\"Only signature fields\"",
+    "Those are signed, not typed into: use Sign."
+   ]
+  ],
+  "code": [
+   "src/tools/edit/fill-form.ts",
+   "src/core/pages-tools.ts"
+  ]
+ },
+ "compare": {
+  "q": "How does a tool find what changed between two PDFs?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 122\" role=\"img\" aria-label=\"Text is compared word by word: changed words are marked.\" font-family=\"inherit\"><text x=\"18\" y=\"30\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"500\">Before</text><text x=\"74\" y=\"30\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">The fee is</text><rect x=\"147.0\" y=\"16\" width=\"27.799999999999997\" height=\"18\" rx=\"3\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\".8\"/><text x=\"150.0\" y=\"30\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"600\">$40</text><path d=\"M149.0 26 h22\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.4\"/><text x=\"179.8\" y=\"30\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">per month.</text><text x=\"18\" y=\"70\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"500\">After</text><text x=\"74\" y=\"70\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">The fee is</text><rect x=\"147.0\" y=\"56\" width=\"27.799999999999997\" height=\"18\" rx=\"3\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\".8\"/><text x=\"150.0\" y=\"70\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"600\">$45</text><text x=\"179.8\" y=\"70\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"400\">per month.</text><text x=\"180\" y=\"112\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Word by word, not pixel by pixel</text></svg>",
+    "Words, not pixels: moved text is not a change."
+   ],
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 124\" role=\"img\" aria-label=\"Pages are paired by their words, so an added page does not throw the rest off.\" font-family=\"inherit\"><text x=\"14\" y=\"34\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">Before</text><text x=\"14\" y=\"102\" font-size=\"10\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">After</text><path d=\"M54 12 H72.72 L78 17.28 V44 H54 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M72.72 12 V17.28 H78\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M84 12 H102.72 L108 17.28 V44 H84 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M102.72 12 V17.28 H108\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M114 12 H132.72 L138 17.28 V44 H114 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M132.72 12 V17.28 H138\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M144 12 H162.72 L168 17.28 V44 H144 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M162.72 12 V17.28 H168\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M54 80 H72.72 L78 85.28 V112 H54 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M72.72 80 V85.28 H78\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M84 80 H102.72 L108 85.28 V112 H84 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M102.72 80 V85.28 H108\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M114 80 H132.72 L138 85.28 V112 H114 Z\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M132.72 80 V85.28 H138\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><path d=\"M144 80 H162.72 L168 85.28 V112 H144 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M162.72 80 V85.28 H168\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M174 80 H192.72 L198 85.28 V112 H174 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M192.72 80 V85.28 H198\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M66 46 L66 78\" stroke=\"var(--muted,#636366)\" stroke-width=\"1\" stroke-dasharray=\"2 2\"/><path d=\"M96 46 L96 78\" stroke=\"var(--muted,#636366)\" stroke-width=\"1\" stroke-dasharray=\"2 2\"/><path d=\"M126 46 L156 78\" stroke=\"var(--muted,#636366)\" stroke-width=\"1\" stroke-dasharray=\"2 2\"/><path d=\"M156 46 L186 78\" stroke=\"var(--muted,#636366)\" stroke-width=\"1\" stroke-dasharray=\"2 2\"/><text x=\"222\" y=\"52\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"start\" font-weight=\"600\">A page was added;</text><text x=\"222\" y=\"68\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">the others still</text><text x=\"222\" y=\"84\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">find their pair.</text></svg>",
+    "Pages are paired, so an added page is found."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"PDFium reads text → Pair the pages → Compare words → Mark the changes\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">PDFium</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">reads text</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Pair the</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">pages</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Compare</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">words</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Mark the</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">changes</text></svg>",
+  "note": "Scans have no words: run OCR on both first.",
+  "more": [
+   [
+    "Words, not pixels",
+    "PDFium reads the text of every page in both files. Comparing words means text that only moved, or changed font, is not counted as a change."
+   ],
+   [
+    "Pairing the pages",
+    "Pages are paired by how alike their words are, so a page added or removed in the middle does not make every later page look different."
+   ],
+   [
+    "Finding the changes",
+    "Within each pair, the shortest set of added and removed words is worked out (Myers' method, the one many code tools use), and those words are marked."
+   ],
+   [
+    "Scans",
+    "A scan has no words to compare. Run Make searchable (OCR) on both files first."
+   ],
+   [
+    "On your device",
+    "Both files are read on your computer or phone."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "file",
+    "Reads both files; neither is changed."
+   ]
+  ],
+  "fail": [
+   [
+    "Every word marked changed",
+    "One file is a scan with no text. Run OCR on both."
+   ],
+   [
+    "\"Open the second PDF too\"",
+    "Open both files, or compare with an earlier version from Time Machine."
+   ]
+  ],
+  "code": [
+   "src/tools/protect/compare.ts",
+   "src/workspaces/inspect.ts",
+   "src/inspect/diff.ts"
+  ]
+ },
+ "office-to-pdf": {
+  "q": "Why does this tool need Word or LibreOffice?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 122\" role=\"img\" aria-label=\"Your own Word or LibreOffice makes the PDF, offline, on your PC.\" font-family=\"inherit\"><path d=\"M22 14 H68 L80 26 V90 H22 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M68 14 V26 H80\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"51\" y=\"60\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DOCX</text><text x=\"51\" y=\"112\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">your file</text><path d=\"M90 52 L116 52 M110.7 54.9 L116 52 L110.7 49.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"124\" y=\"22\" width=\"104\" height=\"60\" rx=\"8\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\"/><text x=\"176\" y=\"46\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">Word or</text><text x=\"176\" y=\"62\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">LibreOffice</text><text x=\"176\" y=\"112\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">already on your PC</text><path d=\"M236 52 L262 52 M256.7 54.9 L262 52 L256.7 49.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M272 14 H318 L330 26 V90 H272 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M318 14 V26 H330\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"301\" y=\"60\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">PDF</text><text x=\"301\" y=\"112\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">opens here</text></svg>",
+    "The program that made the file draws it best."
+   ],
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 126\" role=\"img\" aria-label=\"Links to things outside the file are cut first, so converting fetches nothing.\" font-family=\"inherit\"><path d=\"M30 14 H82 L94 26 V98 H30 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M82 14 V26 H94\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><path d=\"M40 30 h44.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M40 37 h44.0\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M40 44 h26.4\" stroke=\"var(--muted,#636366)\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"150\" y=\"32\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">template on a server</text><path d=\"M146 28 h130\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.6\"/><text x=\"150\" y=\"56\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">linked picture</text><path d=\"M146 52 h93\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.6\"/><text x=\"150\" y=\"80\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">linked file</text><path d=\"M146 76 h75\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.6\"/><text x=\"62\" y=\"116\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">before converting</text><text x=\"210\" y=\"116\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">links cut: nothing fetched</text></svg>",
+    "Outside links are cut first: nothing is fetched."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Cut outside links → Office makes the PDF → Open it here\" font-family=\"inherit\"><circle cx=\"60.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"60.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"60.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Cut outside</text><text x=\"60.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">links</text><path d=\"M80.0 22 L160.0 22 M154.7 24.9 L160.0 22 L154.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"180.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"180.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"180.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Office makes</text><text x=\"180.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the PDF</text><path d=\"M200.0 22 L280.0 22 M274.7 24.9 L280.0 22 L274.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"300.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"300.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"300.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Open</text><text x=\"300.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">it here</text></svg>",
+  "note": "Windows app only. Word, PowerPoint, Excel, RTF and more.",
+  "more": [
+   [
+    "The best renderer is the original",
+    "Word and PowerPoint files have their own layout rules. The program that made the file draws it most faithfully, so PDFBrick asks Microsoft Office or LibreOffice on your PC to make the PDF."
+   ],
+   [
+    "Nothing fetched",
+    "Some files link to things elsewhere: a template on a server, a linked picture, a linked file. PDFBrick cuts those links first, so converting reaches out to nothing."
+   ],
+   [
+    "Many formats",
+    "Word, PowerPoint and Excel files (old and new), OpenDocument, RTF, text and CSV."
+   ],
+   [
+    "On your PC",
+    "This needs the PDFBrick Windows app and Office or LibreOffice installed. Both run offline; nothing is uploaded."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "Office or LibreOffice works in the background, offline."
+   ],
+   [
+    "file",
+    "The PDF opens in a new tab. Your file is not changed."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Was not converted\"",
+    "Microsoft Office or LibreOffice must be installed on the PC."
+   ],
+   [
+    "Not on the website",
+    "It needs the PDFBrick Windows app, which uses Office on your PC."
+   ]
+  ],
+  "code": [
+   "src/tools/convert/office-to-pdf.ts"
+  ]
  }
 };

@@ -50,3 +50,38 @@ FAIL = {
                     ('"Cannot make WebP"', 'This browser cannot. Choose PNG or JPEG.'),
                     ('Zip is huge', '600 dpi makes very big pictures. 150 is enough for screens.')],
 }
+
+# ================================================================ batch 2
+RUN.update({
+  'pdf-to-excel': [PDFIUM_BG, NEWFILE],
+  'images-to-pdf': [('bar', 'Picture by picture: JPEG and PNG are copied, others drawn once.'), NEWFILE],
+  'rotate': [COPY, ('bg', 'Instant: one number per page changes.'), UNDO],
+  'remove-pages': [COPY, LIMIT, UNDO],
+  'watermark': [COPY, LIMIT, UNDO],
+  'unlock': [PDFIUM_BG, ('file', 'Opens an unlocked copy in a new tab. The locked file is not changed.')],
+  'crop': [PDFIUM_BG, COPY, UNDO],
+  'fill-form': [('check', 'Answers are checked before saving: needed ones, numbers and emails.'), ('file', 'The form stays fillable after you save.')],
+  'compare': [PDFIUM_BG, ('file', 'Reads both files; neither is changed.')],
+  'office-to-pdf': [('bg', 'Office or LibreOffice works in the background, offline.'), ('file', 'The PDF opens in a new tab. Your file is not changed.')],
+})
+FAIL.update({
+  'pdf-to-excel': [('"No text was found"', 'The PDF is a scan. Run Make searchable (OCR) first.'),
+                   ('"No tables were found"', 'Every line of text went in instead. Columns must line up to be read as a table.')],
+  'images-to-pdf': [('"Could not be read"', 'The picture is damaged or cut short. Open and re-save it, then try again.'),
+                    ('iPhone photo refused', 'HEIC photos: export them as JPEG first.')],
+  'rotate': [('Some pages did not turn', 'Only the pages listed turn. Check the Pages box.')],
+  'remove-pages': [('"At least one page"', 'Keep one page, or close the file instead.'),
+                   ('"Could not be removed"', 'A form field on those pages could not be taken out, so nothing was removed.')],
+  'watermark': [('"Type the watermark text first"', 'The text box was empty.'),
+                ('Hard to see', 'Raise the opacity, or pick a darker colour.')],
+  'unlock': [('Password did not open it', 'Check the password; capitals count.'),
+             ('"Could not be read as a PDF"', 'The file is damaged or not a PDF. Try Repair PDF.')],
+  'crop': [('Nothing was cropped', 'The pages are blank, or the margins are larger than the page.'),
+           ('A page was left as it is', 'Those margins would crop it to nothing.')],
+  'fill-form': [('"No fields to fill in"', 'Use Form Studio or Make a fillable form to add fields.'),
+                ('"Only signature fields"', 'Those are signed, not typed into: use Sign.')],
+  'compare': [('Every word marked changed', 'One file is a scan with no text. Run OCR on both.'),
+              ('"Open the second PDF too"', 'Open both files, or compare with an earlier version from Time Machine.')],
+  'office-to-pdf': [('"Was not converted"', 'Microsoft Office or LibreOffice must be installed on the PC.'),
+                    ('Not on the website', 'It needs the PDFBrick Windows app, which uses Office on your PC.')],
+})
