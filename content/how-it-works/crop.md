@@ -1,0 +1,43 @@
+---
+tool: crop
+title: How Crop PDF works
+question: Does cropping a PDF delete what you cut?
+checked_against: [src/tools/edit/crop.ts]
+---
+
+## Does cropping a PDF delete what you cut?
+
+<figure><svg class="how-fig" viewBox="0 0 360 152" role="img" aria-label="Cropping sets a box that hides the edges; what is outside stays in the file." font-family="inherit"><path d="M30 10 H110 L122 22 V126 H30 Z" fill="var(--surface,#fff)" stroke="var(--line,#E5E5EA)" stroke-width="1" stroke-linejoin="round"/><path d="M110 10 V22 H122" fill="none" stroke="var(--line,#E5E5EA)" stroke-width="1"/><path d="M46 34 h60.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M46 41 h60.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M46 48 h60.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M46 55 h60.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M46 62 h60.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M46 69 h36.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><rect x="40" y="24" width="72" height="80" fill="none" stroke="var(--accent,#A6321F)" stroke-width="1.6" stroke-dasharray="5 3"/><text x="76" y="142" font-size="11" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">crop box</text><path d="M134 66 L162 66 M156.7 68.9 L162 66 L156.7 63.1" fill="none" stroke="var(--muted,#636366)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="176" y="24" width="72" height="80" rx="2" fill="var(--surface,#fff)" stroke="var(--line,#E5E5EA)"/><path d="M186 40 h52.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M186 47 h52.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M186 54 h52.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M186 61 h52.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M186 68 h52.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M186 75 h31.2" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><text x="212" y="142" font-size="11" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">what is shown</text><text x="268" y="54" font-size="11" fill="var(--muted,#636366)" text-anchor="start" font-weight="400">The edges are</text><text x="268" y="70" font-size="11" fill="var(--muted,#636366)" text-anchor="start" font-weight="400">hidden, not</text><text x="268" y="86" font-size="11" fill="var(--accent,#A6321F)" text-anchor="start" font-weight="600">deleted.</text></svg><figcaption>No: the edges are hidden, still in the file.</figcaption></figure><figure><svg class="how-fig" viewBox="0 0 360 120" role="img" aria-label="Automatic: the drawn area of each page sets the crop, plus a margin." font-family="inherit"><path d="M30 10 H98 L110 22 V110 H30 Z" fill="var(--surface,#fff)" stroke="var(--line,#E5E5EA)" stroke-width="1" stroke-linejoin="round"/><path d="M98 10 V22 H110" fill="none" stroke="var(--line,#E5E5EA)" stroke-width="1"/><rect x="44" y="28" width="52" height="64" fill="var(--accent-tint,#F6E9E4)"/><path d="M48 38 h44.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M48 45 h44.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M48 52 h44.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M48 59 h44.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M48 66 h44.0" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><path d="M48 73 h26.4" stroke="var(--muted,#636366)" stroke-width="3" stroke-linecap="round"/><rect x="30" y="10" width="80" height="18" fill="var(--track,#EBEBF0)" opacity=".9"/><rect x="30" y="92" width="80" height="18" fill="var(--track,#EBEBF0)" opacity=".9"/><text x="140" y="40" font-size="12" fill="var(--text,#1D1D1F)" text-anchor="start" font-weight="600">Trim white margins:</text><text x="140" y="58" font-size="11" fill="var(--muted,#636366)" text-anchor="start" font-weight="400">PDFium draws the page,</text><text x="140" y="74" font-size="11" fill="var(--muted,#636366)" text-anchor="start" font-weight="400">the ink sets the box,</text><text x="140" y="90" font-size="11" fill="var(--muted,#636366)" text-anchor="start" font-weight="400">plus the space you keep.</text></svg><figcaption>Automatic finds the ink on each page.</figcaption></figure><figure><svg class="how-fig" viewBox="0 0 360 74" role="img" aria-label="Margins or auto → Find the ink → Set the crop box" font-family="inherit"><circle cx="60.0" cy="22" r="15" fill="var(--surface,#fff)" stroke="var(--accent,#A6321F)" stroke-width="1.5"/><text x="60.0" y="27" font-size="13" fill="var(--accent,#A6321F)" text-anchor="middle" font-weight="700">1</text><text x="60.0" y="55" font-size="12" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">Margins</text><text x="60.0" y="69" font-size="12" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">or auto</text><path d="M80.0 22 L160.0 22 M154.7 24.9 L160.0 22 L154.7 19.1" fill="none" stroke="var(--muted,#636366)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="180.0" cy="22" r="15" fill="var(--surface,#fff)" stroke="var(--accent,#A6321F)" stroke-width="1.5"/><text x="180.0" y="27" font-size="13" fill="var(--accent,#A6321F)" text-anchor="middle" font-weight="700">2</text><text x="180.0" y="55" font-size="12" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">Find the</text><text x="180.0" y="69" font-size="12" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">ink</text><path d="M200.0 22 L280.0 22 M274.7 24.9 L280.0 22 L274.7 19.1" fill="none" stroke="var(--muted,#636366)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="300.0" cy="22" r="15" fill="var(--accent,#A6321F)" stroke="var(--accent,#A6321F)" stroke-width="1.5"/><text x="300.0" y="27" font-size="13" fill="var(--on-accent,#fff)" text-anchor="middle" font-weight="700">3</text><text x="300.0" y="55" font-size="12" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">Set the</text><text x="300.0" y="69" font-size="12" fill="var(--text,#1D1D1F)" text-anchor="middle" font-weight="500">crop box</text></svg></figure><p class="note">To remove what is outside for good, use Redact.</p><figure class="dev"><svg class="how-fig" viewBox="0 0 360 48" role="img" aria-label="Runs on your device. Nothing is uploaded." font-family="inherit"><rect x="96" y="6" width="44" height="30" rx="4" fill="none" stroke="var(--muted,#636366)" stroke-width="1.6"/><path d="M88 40 h60" stroke="var(--muted,#636366)" stroke-width="1.8" stroke-linecap="round"/><rect x="156" y="6" width="20" height="34" rx="4" fill="none" stroke="var(--muted,#636366)" stroke-width="1.6"/><g transform="translate(204 22) scale(0.9)"><path d="M-7 -2 v-5 a7 7 0 0 1 14 0 v5" fill="none" stroke="var(--accent,#A6321F)" stroke-width="2.4"/><rect x="-10" y="-2" width="20" height="15" rx="3" fill="var(--accent,#A6321F)"/><circle cx="0" cy="5" r="2.2" fill="var(--on-accent,#fff)"/></g><path d="M234 30 v-16 M227 20 l7 -7 l7 7" fill="none" stroke="var(--muted,#636366)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M224 8 L246 34" stroke="var(--accent,#A6321F)" stroke-width="2" stroke-linecap="round"/></svg><figcaption>On your device. Nothing uploaded.</figcaption></figure>
+
+## While it runs
+
+- PDFium works in a background worker, so the window stays usable.
+- Works on a copy. Your file changes only if the result opens cleanly.
+- Undo (Ctrl+Z) takes it back.
+
+## If it fails
+
+- **Nothing was cropped**: The pages are blank, or the margins are larger than the page.
+- **A page was left as it is**: Those margins would crop it to nothing.
+
+## Read more
+
+### A window onto the page
+
+Every PDF page has a crop box: the part of the page that is shown and printed. Cropping makes that box smaller.
+
+### Hidden, not deleted
+
+What is outside the box stays in the file. Anyone with the right tool can show it again. To remove something for good, use Redact.
+
+### Automatic
+
+PDFium draws each page small and PDFBrick finds where the ink is. The crop box goes round it, with the space you choose kept around the content.
+
+### By margins
+
+Or give the top, bottom, left and right margins in millimetres. A page that would be cropped to nothing is left as it is, and named.
+
+### On your device
+
+It runs on your computer or phone, and Undo brings the edges back.

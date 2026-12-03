@@ -312,6 +312,246 @@ art('pdf-to-images', 'PDF to images', 'How is a PDF page turned into a picture?'
     ['src/tools/convert/pdf-to-images.ts'],
     'PNG keeps text sharpest. JPEG is smaller for photos.')
 
+
+# ================================================================ batch 2
+
+# ---------------------------------------------------------------- PDF to Excel
+def excel_find():
+    b = page(14, 10, 140, 104)
+    rows = [('Item', 'Qty', 'Price'), ('Paper', '4', '12.00'), ('Ink', '2', '38.50')]
+    for r, row in enumerate(rows):
+        for c, v in enumerate(row):
+            b += text(26 + c*42, 34 + r*22, v, 10, INK, 'start', 600 if r == 0 else 400)
+    for c in range(3): b += f'<path d="M{24 + c*42} 20 v74" stroke="{BRICK}" stroke-width="1" stroke-dasharray="3 3"/>'
+    b += text(84, 130, 'Columns line up', 11, INK, weight=500)
+    b += arrow(164, 62, 190, 62)
+    for r in range(3):
+        for c in range(3):
+            b += f'<rect x="{200 + c*46}" y="{22 + r*24}" width="46" height="24" fill="{TINT if r == 0 else CARD}" stroke="{INK2}" stroke-width=".7"/>'
+            b += text(223 + c*46, 38 + r*24, rows[r][c], 10, INK, weight=600 if r == 0 else 400)
+    b += text(269, 130, 'One cell each', 11, INK, weight=500)
+    return svg(140, b, 'Text that lines up in columns becomes rows and cells in a sheet.')
+
+def excel_sheets():
+    b = ''
+    for i, (name, tag) in enumerate([('One sheet per table', 'default'), ('All on one sheet', 'one after another'), ('All text, by line', 'when no tables')]):
+        x = 16 + i * 116
+        for k in range(3 if i == 0 else 1): b += f'<rect x="{x + 22 + k*8}" y="{10 + k*6}" width="48" height="40" rx="3" fill="{CARD}" stroke="{BRICK if i == 0 else LINE}"/>'
+        b += lines(x + 30, 26, 32, 3, color=LINE)
+        b += text(x + 50, 74, name, 11, INK, weight=500) + text(x + 50, 88, tag, 10, INK2)
+    return svg(96, b, 'Three ways to lay out the sheets.')
+
+art('pdf-to-excel', 'PDF to Excel', 'How does a table in a PDF become cells?',
+    [(excel_find(), 'A PDF only has text at spots. Lined-up text is a table.'),
+     (excel_sheets(), 'Choose how the sheets are laid out.')],
+    ['PDFium\nreads text', 'Find lined-up\ncolumns', 'Rows &\ncells', '.xlsx\nor CSV'],
+    ['src/tools/optimize/tables-to-excel.ts', 'src/rebuild/run.ts', 'src/rebuild/extract.ts', 'src/rebuild/xlsx.ts'],
+    'No table found? Every line of text goes in instead.')
+
+# ---------------------------------------------------------------- Images to PDF
+def images_in():
+    b = picture(20, 18, 52, 40) + text(46, 74, 'JPEG', 11, INK, weight=600) + text(46, 88, 'goes in as it is', 10, INK2)
+    b += picture(96, 18, 52, 40, CHIP, INK2) + text(122, 74, 'WebP, GIF…', 11, INK, weight=600) + text(122, 88, 'drawn as JPEG', 10, INK2)
+    b += arrow(160, 38, 190, 38)
+    b += page(204, 6, 56, 74) + picture(212, 18, 40, 30)
+    b += page(272, 6, 56, 74) + picture(280, 22, 40, 44)
+    b += text(266, 100, 'One page each', 11, INK, weight=500)
+    return svg(110, b, 'JPEG and PNG go in as they are; other formats are drawn first; one picture per page.')
+
+def images_private():
+    b = picture(24, 14, 60, 46)
+    for i, s in enumerate(['place', 'camera serial', 'time taken']):
+        y = 18 + i * 20
+        b += text(150, y + 10, s, 11, INK2, 'start') + f'<path d="M146 {y+6} h{len(s)*6.2+8:.0f}" stroke="{BRICK}" stroke-width="1.6"/>'
+    b += text(54, 80, 'your photo', 11, INK, weight=500) + text(196, 80, 'left out of the PDF', 11, INK, weight=500)
+    return svg(92, b, 'Where, when and with what a photo was taken is left out of the PDF.')
+
+art('images-to-pdf', 'Images to PDF', 'Does turning photos into a PDF make them worse?',
+    [(images_in(), 'JPEG and PNG go in untouched. No quality lost.'),
+     (images_private(), 'Hidden photo details stay out of the PDF.')],
+    ['Read each\npicture', 'Turn it\nupright', 'Size\nthe page', 'Write\nthe PDF'],
+    ['src/tools/convert/images-to-pdf.ts'],
+    "Page size: each picture's own, A4 or Letter.")
+
+# ---------------------------------------------------------------- Rotate
+def rotate_flag():
+    b = page(30, 20, 60, 78) + lines(40, 38, 40, 4, color=INK2)
+    b += text(60, 116, 'the page', 11, INK, weight=500)
+    b += f'<rect x="120" y="44" width="96" height="30" rx="6" fill="{TINT}" stroke="{BRICK}"/>' + text(168, 64, 'Rotate: 90', 12, BRICK, weight=700)
+    b += text(168, 92, 'one number changes', 11, INK2)
+    b += arrow(224, 58, 248, 58)
+    b += f'<g transform="translate(300 60) rotate(90)">' + page(-39, -30, 78, 60).replace('M', 'M', 1) + '</g>'
+    b += f'<g transform="translate(300 60) rotate(90)">' + lines(-24, -14, 40, 4, color=INK2) + '</g>'
+    b += text(300, 116, 'shown turned', 11, INK, weight=500)
+    return svg(126, b, 'Rotating changes one number on the page; nothing is redrawn.')
+
+art('rotate', 'Rotate pages', 'Does rotating a PDF page redraw it?',
+    [(rotate_flag(), 'No. One number on the page changes. Quality stays exact.')],
+    ['Pick\npages', 'Change the\nturn', 'Done'],
+    ['src/tools/organize/rotate.ts', 'src/core/ops.ts'],
+    'A page listed twice is still turned once.')
+
+# ---------------------------------------------------------------- Remove pages
+def remove_pages():
+    b = ''
+    for k in range(5):
+        x = 18 + k * 34; gone = k in (1, 3)
+        b += page(x, 14, 28, 38, TINT if gone else CARD, BRICK if gone else LINE)
+        if gone: b += f'<path d="M{x+5} 20 l18 26 M{x+23} 20 l-18 26" stroke="{BRICK}" stroke-width="1.8" stroke-linecap="round"/>'
+        b += text(x + 14, 66, str(k + 1), 10, INK2)
+    b += arrow(196, 34, 222, 34)
+    for k in range(3): b += page(234 + k*34, 14, 28, 38) + text(248 + k*34, 66, ['1', '3', '5'][k], 10, INK2)
+    # bookmark follows its page
+    b += f'<path d="M{234+34+18} 14 v12 l4 -3 l4 3 v-12 z" fill="{BRICK}"/>'
+    b += text(180, 88, 'Bookmarks follow the pages that stay', 11, INK, weight=500)
+    return svg(98, b, 'Pages 2 and 4 removed; bookmarks follow the pages that stay.')
+
+art('remove-pages', 'Remove pages', 'When you delete a page, what else goes with it?',
+    [(remove_pages(), 'Bookmarks to a removed page go. The rest follow their pages.')],
+    ['Pick\npages', 'Remove\nthem', 'Tidy\nbookmarks', 'Fields on\nthem go'],
+    ['src/tools/organize/remove-pages.ts', 'src/core/ops.ts'],
+    'A PDF keeps at least one page.')
+
+# ---------------------------------------------------------------- Watermark
+def watermark_place():
+    b = ''
+    for i, (name, kind) in enumerate([('Diagonal', 'diag'), ('Centre', 'mid'), ('Tiled', 'tile')]):
+        x = 26 + i * 112
+        b += page(x, 10, 64, 84) + lines(x + 10, 26, 44, 6, color=LINE)
+        if kind == 'diag': b += f'<text x="{x+32}" y="56" font-size="11" fill="{BRICK}" opacity=".55" text-anchor="middle" font-weight="700" transform="rotate(-45 {x+32} 52)">DRAFT</text>'
+        if kind == 'mid': b += text(x + 32, 56, 'DRAFT', 11, BRICK, weight=700).replace('<text', '<text opacity=".55"')
+        if kind == 'tile':
+            for r in range(3):
+                for c in range(2): b += text(x + 18 + c*28, 32 + r*24, 'DRAFT', 7, BRICK, weight=700).replace('<text', '<text opacity=".45"')
+        b += text(x + 32, 110, name, 11, INK, weight=500)
+    return svg(118, b, 'Text or a logo, see-through, placed diagonally, centred or tiled.')
+
+art('watermark', 'Add watermark', 'Can a watermark be peeled off?',
+    [(watermark_place(), 'It is drawn into the page itself, see-through.')],
+    ['Text or\nlogo', 'Set\nopacity', 'Place\nit', 'Draw on\neach page'],
+    ['src/tools/edit/watermark.ts'],
+    'Turned pages get it upright too.')
+
+# ---------------------------------------------------------------- Remove password
+def unlock_copy():
+    b = page(22, 14, 58, 76, CARD, BRICK)
+    for r in range(4): b += text(30, 34 + r*14, ['x7#Q9f', 'k2@vL0', 'Zr8!mP', 'q4&Tn'][r], 10, BRICK, 'start')
+    b += lock(51, 96, .8) + text(51, 118, 'locked', 11, INK, weight=500)
+    b += arrow(92, 52, 124, 52)
+    b += f'<circle cx="150" cy="52" r="8" fill="none" stroke="{BRICK}" stroke-width="2.4"/><path d="M158 52 h20 m-6 0 v6 m-6 -6 v5" stroke="{BRICK}" stroke-width="2.4" stroke-linecap="round"/>'
+    b += text(160, 82, 'your password', 11, INK2)
+    b += arrow(196, 52, 228, 52)
+    b += page(240, 14, 58, 76) + lines(250, 34, 38, 4, color=INK2) + text(269, 118, 'unlocked copy', 11, INK, weight=500)
+    return svg(128, b, 'With its password, the file is decrypted into a new unlocked copy.')
+
+art('unlock', 'Remove password', 'Can a PDF password be removed without knowing it?',
+    [(unlock_copy(), 'No. You give the password; PDFBrick saves an unlocked copy.')],
+    ['Pick\nthe file', 'Type its\npassword', 'PDFium\ndecrypts', 'Open\nthe copy'],
+    ['src/tools/protect/unlock.ts'],
+    'Opens but cannot print or copy? Leave the box empty.')
+
+# ---------------------------------------------------------------- Crop
+def crop_box():
+    b = page(30, 10, 92, 116) + lines(46, 34, 60, 6, color=INK2)
+    b += f'<rect x="40" y="24" width="72" height="80" fill="none" stroke="{BRICK}" stroke-width="1.6" stroke-dasharray="5 3"/>'
+    b += text(76, 142, 'crop box', 11, INK, weight=500)
+    b += arrow(134, 66, 162, 66)
+    b += f'<rect x="176" y="24" width="72" height="80" rx="2" fill="{CARD}" stroke="{LINE}"/>' + lines(186, 40, 52, 6, color=INK2)
+    b += text(212, 142, 'what is shown', 11, INK, weight=500)
+    b += text(268, 54, 'The edges are', 11, INK2, 'start') + text(268, 70, 'hidden, not', 11, INK2, 'start') + text(268, 86, 'deleted.', 11, BRICK, 'start', 600)
+    return svg(152, b, 'Cropping sets a box that hides the edges; what is outside stays in the file.')
+
+def crop_auto():
+    b = page(30, 10, 80, 100)
+    b += f'<rect x="44" y="28" width="52" height="64" fill="{TINT}"/>' + lines(48, 38, 44, 6, color=INK2)
+    for x, y, w, h in [(30, 10, 80, 18), (30, 92, 80, 18)]: b += f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{CHIP}" opacity=".9"/>'
+    b += text(140, 40, 'Trim white margins:', 12, INK, 'start', 600)
+    b += text(140, 58, 'PDFium draws the page,', 11, INK2, 'start') + text(140, 74, 'the ink sets the box,', 11, INK2, 'start') + text(140, 90, 'plus the space you keep.', 11, INK2, 'start')
+    return svg(120, b, 'Automatic: the drawn area of each page sets the crop, plus a margin.')
+
+art('crop', 'Crop PDF', 'Does cropping a PDF delete what you cut?',
+    [(crop_box(), 'No: the edges are hidden, still in the file.'),
+     (crop_auto(), 'Automatic finds the ink on each page.')],
+    ['Margins\nor auto', 'Find the\nink', 'Set the\ncrop box'],
+    ['src/tools/edit/crop.ts'],
+    'To remove what is outside for good, use Redact.')
+
+# ---------------------------------------------------------------- Fill in a form
+def form_fields():
+    b = page(20, 8, 120, 126)
+    for r, (lab, val) in enumerate([('Name', 'Sam Lee'), ('Hours', '7.5'), ('Rate', '40'), ('Total', '300.00')]):
+        y = 22 + r * 26
+        b += text(30, y + 12, lab, 10, INK2, 'start')
+        calc = lab == 'Total'
+        b += f'<rect x="68" y="{y}" width="62" height="18" rx="3" fill="{TINT if calc else CARD}" stroke="{BRICK if calc else INK2}" stroke-width=".8"/>' + text(72, y + 13, val, 10, BRICK if calc else INK, 'start', 600 if calc else 400)
+    b += text(160, 40, 'Worked out for you', 12, INK, 'start', 600) + text(160, 56, 'Total = Hours × Rate', 11, INK2, 'start')
+    b += text(160, 86, 'Checked before saving', 12, INK, 'start', 600) + text(160, 102, 'needed, numbers, emails', 11, INK2, 'start')
+    return svg(142, b, 'Form fields filled in; worked-out fields calculated; answers checked before saving.')
+
+art('fill-form', 'Fill in a form', 'Why does a fillable PDF stay fillable after you save it?',
+    [(form_fields(), 'Answers go into the form fields, not on top of the page.')],
+    ['Read the\nfields', 'You\nanswer', 'Work out\n& check', 'Write into\nthe form'],
+    ['src/tools/edit/fill-form.ts', 'src/core/pages-tools.ts'],
+    'Fields that apply only in some cases appear when they do.')
+
+# ---------------------------------------------------------------- Compare
+def compare_words():
+    b = ''
+    for i, (name, ws) in enumerate([('Before', [('The fee is', 0), ('$40', -1), ('per month.', 0)]), ('After', [('The fee is', 0), ('$45', 1), ('per month.', 0)])]):
+        y = 18 + i * 40
+        b += text(18, y + 12, name, 11, INK2, 'start', 500)
+        x = 74
+        for w, k in ws:
+            wd = len(w) * 6.6 + 8
+            if k: b += f'<rect x="{x-3}" y="{y-2}" width="{wd}" height="18" rx="3" fill="{TINT}" stroke="{BRICK}" stroke-width=".8"/>'
+            b += text(x, y + 12, w, 12, BRICK if k else INK, 'start', 600 if k else 400)
+            if k < 0: b += f'<path d="M{x-1} {y+8} h{wd-6:.0f}" stroke="{BRICK}" stroke-width="1.4"/>'
+            x += wd + 2
+    b += text(180, 112, 'Word by word, not pixel by pixel', 11, INK, weight=500)
+    return svg(122, b, 'Text is compared word by word: changed words are marked.')
+
+def compare_pages():
+    b = text(14, 34, 'Before', 10, INK2, 'start') + text(14, 102, 'After', 10, INK2, 'start')
+    for k in range(4): b += page(54 + k*30, 12, 24, 32)
+    for k in range(5):
+        new = k == 2
+        b += page(54 + k*30, 80, 24, 32, TINT if new else CARD, BRICK if new else LINE)
+    for k, j in [(0, 0), (1, 1), (2, 3), (3, 4)]: b += f'<path d="M{66+k*30} 46 L{66+j*30} 78" stroke="{INK2}" stroke-width="1" stroke-dasharray="2 2"/>'
+    b += text(222, 52, 'A page was added;', 11, INK, 'start', 600) + text(222, 68, 'the others still', 11, INK2, 'start') + text(222, 84, 'find their pair.', 11, INK2, 'start')
+    return svg(124, b, 'Pages are paired by their words, so an added page does not throw the rest off.')
+
+art('compare', 'Compare two PDFs', 'How does a tool find what changed between two PDFs?',
+    [(compare_words(), 'Words, not pixels: moved text is not a change.'),
+     (compare_pages(), 'Pages are paired, so an added page is found.')],
+    ['PDFium\nreads text', 'Pair the\npages', 'Compare\nwords', 'Mark the\nchanges'],
+    ['src/tools/protect/compare.ts', 'src/workspaces/inspect.ts', 'src/inspect/diff.ts'],
+    'Scans have no words: run OCR on both first.')
+
+# ---------------------------------------------------------------- Word or PowerPoint to PDF
+def office_convert():
+    b = page(22, 14, 58, 76) + text(51, 60, 'DOCX', 12, BRICK, weight=700) + text(51, 112, 'your file', 11, INK, weight=500)
+    b += arrow(90, 52, 116, 52)
+    b += f'<rect x="124" y="22" width="104" height="60" rx="8" fill="{TINT}" stroke="{BRICK}"/>' + text(176, 46, 'Word or', 11, INK, weight=600) + text(176, 62, 'LibreOffice', 11, INK, weight=600)
+    b += text(176, 112, 'already on your PC', 11, INK, weight=500)
+    b += arrow(236, 52, 262, 52)
+    b += page(272, 14, 58, 76) + text(301, 60, 'PDF', 12, BRICK, weight=700) + text(301, 112, 'opens here', 11, INK, weight=500)
+    return svg(122, b, 'Your own Word or LibreOffice makes the PDF, offline, on your PC.')
+
+def office_offline():
+    b = page(30, 14, 64, 84) + lines(40, 30, 44, 3, color=INK2)
+    for i, s in enumerate(['template on a server', 'linked picture', 'linked file']):
+        y = 22 + i * 24
+        b += text(150, y + 10, s, 11, INK2, 'start') + f'<path d="M146 {y+6} h{len(s)*6.1+8:.0f}" stroke="{BRICK}" stroke-width="1.6"/>'
+    b += text(62, 116, 'before converting', 11, INK, weight=500) + text(210, 116, 'links cut: nothing fetched', 11, INK, weight=500)
+    return svg(126, b, 'Links to things outside the file are cut first, so converting fetches nothing.')
+
+art('office-to-pdf', 'Word or PowerPoint to PDF', 'Why does this tool need Word or LibreOffice?',
+    [(office_convert(), 'The program that made the file draws it best.'),
+     (office_offline(), 'Outside links are cut first: nothing is fetched.')],
+    ['Cut outside\nlinks', 'Office makes\nthe PDF', 'Open\nit here'],
+    ['src/tools/convert/office-to-pdf.ts'],
+    'Windows app only. Word, PowerPoint, Excel, RTF and more.')
+
 # ---------------------------------------------------------------- Read more (website only): the longer text, folded
 import long as _long
 for _a in A:
