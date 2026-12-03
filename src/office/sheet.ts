@@ -16,6 +16,7 @@ import { readTable, csvSafe, type Table } from './delimited';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
 import type { Origin } from './origin';
+import { mergeXlsx } from './package';
 import { t, tn } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
@@ -75,7 +76,7 @@ function switchMenu(from: HTMLElement) {
 }
 
 /** False when the file could not be read (said so already). */
-export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin } = {}): boolean {
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet(sheetName(1))];
   if (!book.length) book = [newSheet(sheetName(1))];
@@ -527,6 +528,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (gone.size) { s.charts = s.charts!.filter(ch => !gone.has(ch)); toast(tn(gone.size, 'A chart drawn only from the removed cells was removed too. Undo brings it back.', '{n} charts drawn only from the removed cells were removed too. Undo brings them back.')); }
     // live items in the documents follow the move once this workbook is kept in the project
     noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
+    /* kept on the sheet (so Undo takes it back): saving into the Excel file moves its merged cells, notes and pictures */
+    s.moves = [...(s.moves ?? []), { row: isRow, at, d: d as 1 | -1 }];
     if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }
   }
   void import('../onboard/next').then(m => m.mountWorkbookNext(el.querySelector<HTMLElement>('.snext')!, wbId, name, c => act(c)));
@@ -576,7 +579,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
 
   /** The workbook as an Excel file (formulas kept, with their last values for readers that do not calculate). */
-  const xlsxBytes = () => writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; });
+  /* a workbook opened from an .xlsx is laid back into that file: cells not changed keep their exact XML, and what
+     PDFBrick does not edit (charts, pivot tables, comments, macros…) comes back as it was */
+  const pkg = opts.repack && file ? file.bytes : undefined;
+  const xlsxBytes = () => { const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
 
   async function saveBackXlsx() {
     const o = opts.origin!;

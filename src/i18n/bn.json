@@ -5705,5 +5705,6 @@
   "The file open here is unchanged.": "এখানে খোলা ফাইলটি বদলায়নি।",
   "The Detective found nothing else to report in the copy.": "ডিটেকটিভ কপিতে জানানোর মতো আর কিছু পায়নি।",
   "The points marked \"Still in the copy\" were not part of what you chose to remove.": "\"এখনও কপিতে\" চিহ্নিত বিষয়গুলো আপনি যা সরাতে বেছে নিয়েছিলেন তার অংশ ছিল না।",
-  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: এটি PDF রিডারে খোলে, কিন্তু PDFBrick এটি সম্পাদনা করতে পারে না।"
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: এটি PDF রিডারে খোলে, কিন্তু PDFBrick এটি সম্পাদনা করতে পারে না।",
+  "{what} (not shown here, kept when saved)": "{what} (এখানে দেখানো হয় না, সংরক্ষণের সময় রাখা হয়)"
 }

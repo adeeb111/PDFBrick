@@ -17,7 +17,14 @@ const at = new Map<string, Origin>();
 export const kindOf = (name: string): OfficeKind | null => (/\.docx$/i.test(name) ? 'docx' : /\.pptx$/i.test(name) ? 'pptx' : /\.xlsx$/i.test(name) ? 'xlsx' : null);
 export function rememberOrigin(key: string, o: Origin) { at.set(key, o); }
 export const originOf = (key: string) => at.get(key);
-export function forgetOrigin(key: string) { at.delete(key); }
+export function forgetOrigin(key: string) { at.delete(key); packages.delete(key); }
+
+/* the Word file a document was opened from, as it was read: saving lays the edited body back into it, so the parts
+   PDFBrick does not edit (headers, footers, settings, the theme…) come back as they were (office/package.ts).
+   Always the file as opened, never a later save: what is saved is worked out from it every time, so Undo stays right. */
+const packages = new Map<string, Uint8Array>();
+export function rememberPackage(key: string, bytes: Uint8Array) { packages.set(key, bytes); }
+export const packageOf = (key: string) => packages.get(key);
 
 export const MIME: Record<OfficeKind, string> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

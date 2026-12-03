@@ -41,6 +41,9 @@ export function parseSafeXml(text: string): Document {
   if (/<!ENTITY/i.test(text)) throw new Error(t('it declares its own XML entities, which PDFBrick does not read'));
   // an empty part reads as an empty document, as before; a part that is not well-formed (cut inside a tag, not XML at
   // all) is damage, said so, never an empty document or slide
+  // the declaration says nothing the parser needs (the text is already decoded), and some parsers refuse its
+  // single-quoted form, which files made by Python libraries and LibreOffice use
+  text = text.replace(/^\uFEFF?\s*<\?xml\b[^?]*\?>/, '');
   const doc = new DOMParser().parseFromString(text.trim() ? text : '<x/>', 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error(t('part of it is damaged (not well-formed XML)'));
   return doc;

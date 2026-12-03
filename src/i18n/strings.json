@@ -4563,6 +4563,7 @@
   "{v} runs backwards",
   "{was} was there already, so this was written as {now}",
   "{what} (kept in the original file only)",
+  "{what} (not shown here, kept when saved)",
   "{what} from {where}",
   "{what} took longer than {n} s and was abandoned; the file is unchanged.",
   "{what}: {files}, {books} and the story.",

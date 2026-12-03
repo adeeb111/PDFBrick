@@ -6083,5 +6083,6 @@
   "The file open here is unchanged.": "El archivo abierto aquí no ha cambiado.",
   "The Detective found nothing else to report in the copy.": "El Detective no encontró nada más que señalar en la copia.",
   "The points marked \"Still in the copy\" were not part of what you chose to remove.": "Los puntos marcados «Todavía en la copia» no formaban parte de lo que eligió quitar.",
-  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: se abre en lectores de PDF, pero PDFBrick no puede editarlo."
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: se abre en lectores de PDF, pero PDFBrick no puede editarlo.",
+  "{what} (not shown here, kept when saved)": "{what} (no se muestra aquí, se conserva al guardar)"
 }

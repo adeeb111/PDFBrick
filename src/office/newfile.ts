@@ -113,24 +113,29 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   /* the name the person picked: a .docm read as a Word file by its contents is still "x.docm" in every message and on
      its tab (SAFETY-5, OFFICE-3); f.name (as its format) only chooses the reader */
   const shown = f.shown ?? f.name;
-  const { officeLosses, lossNote, rememberLosses } = await import('./losses');
+  const { officeLosses, lossNote, rememberLosses, keptOnSave } = await import('./losses');
   // a .docx that is really something else is said so, before any reader is tried
   try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return; }
   // an empty file is said to be empty, as every other kind is, rather than opening as a blank sheet or document
   if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(t('{name} could not be opened: the file is empty.', { name: shown }), 'bad'); return; }
-  const lost = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
+  /* a .docx or .xlsx (by the name the person picked: a .docm or .xlsm is saved as a new file) is saved back into its
+     own package, which keeps more of it (office/package.ts) */
+  const found = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
+  const repack = /\.(docx|xlsx)$/i.test(shown) && /\.(docx|xlsx)$/i.test(f.name);
+  const { lost, kept } = repack ? keptOnSave(shown, found) : { lost: found, kept: [] as string[] };
   const P = await import('../formats/passport');
   const rep = P.newPassport({ ...f, name: shown }, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
   rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? t('A Write document') : /\.pptx$/i.test(f.name) ? t('Slides') : t('Sheets');
   if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? t('parts PDFBrick could not check') : t('{what} (kept in the original file only)', { what: x }))));
+  if (kept.length) rep.left.push(...kept.map(x => t('{what} (not shown here, kept when saved)', { what: x })));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
-  const { kindOf, rememberOrigin } = await import('./origin');
+  const { kindOf, rememberOrigin, rememberPackage } = await import('./origin');
   const kind = kindOf(f.name);
   /* a .docx or .pptx opened from disk is saved back into it by Ctrl+S (a .docm read as Word keeps its own name, so it
      never matches here and is saved as a new file) */
   const origin = f.path && kind && kindOf(f.path) === kind ? { path: f.path, stamp: f.stamp, kind, shown } : undefined;
-  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); } };
+  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && kind === 'docx') rememberPackage(id, f.bytes); } };
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');
@@ -163,7 +168,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       (await import('./losses')).rememberSheetLosses(f.bytes, lost);
       // a CSV or TSV is read in the reader worker: a big one shows its progress and can be stopped
       const table = /\.(csv|tsv)$/i.test(f.name) ? await inWorker('table', f) : undefined;
-      if (!(await import('./sheet')).openSheet(f, undefined, { table, origin: kind === 'xlsx' ? origin : undefined })) rep.failed = t('it could not be read');
+      if (!(await import('./sheet')).openSheet(f, undefined, { table, origin: kind === 'xlsx' ? origin : undefined, repack })) rep.failed = t('it could not be read');
     }
     // what the file had that is not kept is said once it has opened, never for a file that failed
     if (lost.length && !rep.failed) setTimeout(() => toast(lossNote(shown, lost), 'bad'), 400);
