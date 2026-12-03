@@ -1,0 +1,99 @@
+// Excel's pivot tables in Sheets (1.1 Part 4g): their cells show as Excel saved them; Refresh works them out again
+// from their source cells (row fields, column fields and values summed, counted, averaged…). Saved back into the
+// original, the pivot table and its cache stay Excel's own, marked to be refreshed when Excel opens the file.
+import type { El } from '../formats/xmlite';
+import { kids, all } from '../formats/xmlite';
+import { colIndex, colName, Err, type Val } from './formula';
+
+export type PivotFn = 'sum' | 'count' | 'average' | 'max' | 'min' | 'countNums' | 'product';
+export interface Pivot {
+  name: string;
+  /** where its cells are (Excel's location) */
+  ref: string;
+  /** the cells it is made from: a range on a sheet, or a table's or defined name */
+  source?: { sheet?: string; ref?: string; name?: string };
+  rows: string[]; cols: string[];
+  values: { field: string; fn: PivotFn; name: string }[];
+  /** its part (and its cache's) in the Excel file it was read from */
+  part?: string; cache?: string;
+  /** worked out again here: Excel refreshes it when it opens the file */
+  refreshed?: boolean;
+}
+const FNS = new Set<PivotFn>(['sum', 'count', 'average', 'max', 'min', 'countNums', 'product']);
+
+/** A pivot table's definition and its cache's (the fields' names, the source). */
+export function readPivot(def: El, cache: El | undefined, part: string, cachePart: string): Pivot | null {
+  const pt = all(def, 'pivotTableDefinition')[0] ?? def;
+  const loc = kids(pt, 'location')[0]?.attrs.ref ?? '';
+  if (!/^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/.test(loc)) return null;
+  const cd = cache ? all(cache, 'pivotCacheDefinition')[0] ?? cache : undefined;
+  const names = cd ? all(cd, 'cacheField').map(f => f.attrs.name ?? '') : [];
+  const field = (x: string | undefined) => { const n = Number(x); return Number.isInteger(n) && n >= 0 ? names[n] : undefined; };
+  const rows = kids(kids(pt, 'rowFields')[0], 'field').map(f => field(f.attrs.x)).filter((v): v is string => !!v);
+  const cols = kids(kids(pt, 'colFields')[0], 'field').map(f => field(f.attrs.x)).filter((v): v is string => !!v);
+  const values = kids(kids(pt, 'dataFields')[0], 'dataField').map(d => { const f = field(d.attrs.fld); if (!f) return null; const fn = (d.attrs.subtotal ?? 'sum') as PivotFn; return { field: f, fn: FNS.has(fn) ? fn : 'sum', name: (d.attrs.name ?? `Sum of ${f}`).slice(0, 255) }; }).filter((v): v is Pivot['values'][number] => !!v);
+  const ws = cd ? all(cd, 'worksheetSource')[0] : undefined;
+  const source = ws ? { ...(ws.attrs.sheet ? { sheet: ws.attrs.sheet } : {}), ...(ws.attrs.ref ? { ref: ws.attrs.ref.replace(/\$/g, '') } : {}), ...(ws.attrs.name ? { name: ws.attrs.name } : {}) } : undefined;
+  return { name: (pt.attrs.name ?? 'PivotTable').slice(0, 255), ref: loc, ...(source ? { source } : {}), rows, cols, values, part, cache: cachePart };
+}
+
+const text = (v: Val) => (v === null || v === undefined || v instanceof Err ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
+/** The pivot table's cells, worked out from its source (the first row naming the fields): a column for each row
+ *  field, then the values (for each item of the first column field, when there is one), and a grand total. */
+export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank: string }): Val[][] | string {
+  const head = (src[0] ?? []).map(v => text(v).trim().toLowerCase());
+  const at = (n: string) => head.indexOf(n.trim().toLowerCase());
+  const rf = p.rows.map(at), cf = p.cols.slice(0, 1).map(at), vf = p.values.map(v => ({ ...v, i: at(v.field) }));
+  const missing = [...p.rows, ...p.cols.slice(0, 1), ...p.values.map(v => v.field)].find(n => at(n) < 0);
+  if (missing !== undefined) return missing;
+  if (!vf.length) return '';
+  const data = src.slice(1).filter(r => r.some(v => text(v) !== ''));
+  const label = (v: Val) => (text(v) === '' ? labels.blank : v);
+  const keyOf = (r: Val[], idx: number[]) => JSON.stringify(idx.map(i => text(label(r[i]))));
+  const order = (a: Val, b: Val) => (typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' }));
+  const uniq = (idx: number[]) => { const m = new Map<string, Val[]>(); for (const r of data) { const k = keyOf(r, idx); if (!m.has(k)) m.set(k, idx.map(i => label(r[i]))); } return [...m.values()].sort((a, b) => { for (let i = 0; i < a.length; i++) { const d = order(a[i], b[i]); if (d) return d; } return 0; }); };
+  const rowKeys = rf.length ? uniq(rf) : [[]], colKeys = cf.length ? uniq(cf) : [[]];
+  const agg = (rows: Val[][], i: number, fn: PivotFn): Val => {
+    const vals = rows.map(r => r[i]), nums = vals.filter((v): v is number => typeof v === 'number');
+    switch (fn) {
+      case 'count': return vals.filter(v => text(v) !== '').length;
+      case 'countNums': return nums.length;
+      case 'average': return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : new Err('#DIV/0!');
+      case 'max': return nums.length ? Math.max(...nums) : 0;
+      case 'min': return nums.length ? Math.min(...nums) : 0;
+      case 'product': return nums.reduce((a, b) => a * b, 1);
+      default: return nums.reduce((a, b) => a + b, 0);
+    }
+  };
+  const pick = (rk: Val[] | null, ck: Val[] | null) => data.filter(r => (!rk || keyOf(r, rf) === JSON.stringify(rk.map(text))) && (!ck || keyOf(r, cf) === JSON.stringify(ck.map(text))));
+  const out: Val[][] = [];
+  // the heading rows: with a column field, its items over the values
+  const valueHead = (ck: Val[] | null) => vf.map(v => (ck && cf.length ? (vf.length > 1 ? `${text(ck[0])} - ${v.name}` : ck[0]) : v.name));
+  out.push([...p.rows.slice(0, rf.length), ...colKeys.flatMap(ck => valueHead(cf.length ? ck : null)), ...(cf.length ? vf.map(v => (vf.length > 1 ? `${labels.total} ${v.name}` : labels.total)) : [])]);
+  for (const rk of rowKeys) {
+    const rows = rf.length ? pick(rk, null) : data;
+    out.push([...rk, ...colKeys.flatMap(ck => vf.map(v => agg(cf.length ? rows.filter(r => keyOf(r, cf) === JSON.stringify(ck.map(text))) : rows, v.i, v.fn))), ...(cf.length ? vf.map(v => agg(rows, v.i, v.fn)) : [])]);
+  }
+  if (rf.length) out.push([labels.total, ...Array(Math.max(0, rf.length - 1)).fill(null), ...colKeys.flatMap(ck => vf.map(v => agg(cf.length ? pick(null, ck) : data, v.i, v.fn))), ...(cf.length ? vf.map(v => agg(data, v.i, v.fn)) : [])]);
+  return out;
+}
+
+/** The pivot table's place for a grid of cells: from its top-left cell, as many rows and columns as the grid. */
+export function placeFor(ref: string, rows: number, cols: number): string {
+  const m = /^([A-Z]{1,3})(\d+)/.exec(ref)!, c0 = colIndex(m[1]), r0 = Number(m[2]);
+  return `${m[1]}${r0}:${colName(c0 + Math.max(1, cols) - 1)}${r0 + Math.max(1, rows) - 1}`;
+}
+
+/** A pivot table from a project file, every field checked. */
+export function cleanPivot(raw: unknown): Pivot | null {
+  const p = raw as Record<string, unknown>;
+  if (!p || typeof p !== 'object' || typeof p.name !== 'string' || typeof p.ref !== 'string' || !/^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$/.test(p.ref)) return null;
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 50).map(x => x.slice(0, 255)) : []);
+  const values = Array.isArray(p.values) ? (p.values as Record<string, unknown>[]).filter(v => v && typeof v.field === 'string' && typeof v.name === 'string' && FNS.has(v.fn as PivotFn)).slice(0, 50).map(v => ({ field: (v.field as string).slice(0, 255), fn: v.fn as PivotFn, name: (v.name as string).slice(0, 255) })) : [];
+  const out: Pivot = { name: p.name.slice(0, 255), ref: p.ref, rows: strs(p.rows), cols: strs(p.cols), values };
+  const s = p.source as Record<string, unknown> | undefined;
+  if (s && typeof s === 'object') { out.source = {}; for (const k of ['sheet', 'ref', 'name'] as const) if (typeof s[k] === 'string') out.source[k] = (s[k] as string).slice(0, 255); }
+  for (const k of ['part', 'cache'] as const) if (typeof p[k] === 'string' && /^xl\/[\w./-]{1,200}\.xml$/.test(p[k] as string)) out[k] = p[k] as string;
+  if (p.refreshed === true) out.refreshed = true;
+  return out;
+}

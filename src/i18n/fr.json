@@ -6227,5 +6227,11 @@
   "These cells are already in a table.": "Ces cellules sont déjà dans un tableau.",
   "Total": "Total",
   "Total row": "Ligne de total",
-  "Unmerge the merged cells first: a table cannot hold them.": "Annulez d’abord la fusion des cellules : un tableau ne peut pas en contenir."
+  "Unmerge the merged cells first: a table cannot hold them.": "Annulez d’abord la fusion des cellules : un tableau ne peut pas en contenir.",
+  "(blank)": "(vide)",
+  "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "Impossible d’actualiser {names} : ses cellules sources ne sont pas dans le classeur, ou l’en-tête d’un champ a changé.",
+  "Grand Total": "Total général",
+  "Refresh pivot tables": "Actualiser les tableaux croisés dynamiques",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "{n} tableau croisé dynamique actualisé.|{n} tableaux croisés dynamiques actualisés.",
+  "Work them out again from their source cells": "Les recalculer à partir de leurs cellules sources"
 }

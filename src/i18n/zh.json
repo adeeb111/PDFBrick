@@ -5467,5 +5467,11 @@
   "These cells are already in a table.": "这些单元格已在表格中。",
   "Total": "合计",
   "Total row": "汇总行",
-  "Unmerge the merged cells first: a table cannot hold them.": "请先取消合并单元格：表格中不能包含合并单元格。"
+  "Unmerge the merged cells first: a table cannot hold them.": "请先取消合并单元格：表格中不能包含合并单元格。",
+  "(blank)": "（空白）",
+  "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "无法刷新 {names}：其源单元格不在工作簿中，或某个字段的标题已更改。",
+  "Grand Total": "总计",
+  "Refresh pivot tables": "刷新数据透视表",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "已刷新 {n} 个数据透视表。|已刷新 {n} 个数据透视表。",
+  "Work them out again from their source cells": "根据源单元格重新计算"
 }

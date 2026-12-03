@@ -6227,5 +6227,11 @@
   "These cells are already in a table.": "Estas celdas ya están en una tabla.",
   "Total": "Total",
   "Total row": "Fila de totales",
-  "Unmerge the merged cells first: a table cannot hold them.": "Separa primero las celdas combinadas: una tabla no puede contenerlas."
+  "Unmerge the merged cells first: a table cannot hold them.": "Separa primero las celdas combinadas: una tabla no puede contenerlas.",
+  "(blank)": "(vacío)",
+  "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "No se pudo actualizar {names}: sus celdas de origen no están en el libro, o cambió el encabezado de un campo.",
+  "Grand Total": "Total general",
+  "Refresh pivot tables": "Actualizar las tablas dinámicas",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "Se actualizó {n} tabla dinámica.|Se actualizaron {n} tablas dinámicas.",
+  "Work them out again from their source cells": "Volver a calcularlas a partir de sus celdas de origen"
 }
