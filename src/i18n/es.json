@@ -6214,5 +6214,18 @@
   "Type the choices, with a comma between them.": "Escribe las opciones, separadas por comas.",
   "Which": "Cuáles",
   "Whole numbers": "Números enteros",
-  "Yes, No, Maybe  or  =A1:A9  or  1": "Sí, No, Quizás  o  =A1:A9  o  1"
+  "Yes, No, Maybe  or  =A1:A9  or  1": "Sí, No, Quizás  o  =A1:A9  o  1",
+  "A named table with headings and banded rows; formulas can use its columns": "Una tabla con nombre, encabezados y filas en bandas; las fórmulas pueden usar sus columnas",
+  "Convert to a range": "Convertir en rango",
+  "Format as table": "Dar formato como tabla",
+  "Made {name}. Formulas can use its columns, such as ={name}[{column}].": "Se creó {name}. Las fórmulas pueden usar sus columnas, por ejemplo ={name}[{column}].",
+  "Remove the total row": "Quitar la fila de totales",
+  "Sums under the table's number columns": "Sumas bajo las columnas numéricas de la tabla",
+  "The cells stay as they are; formulas keep their values": "Las celdas quedan como están; las fórmulas conservan sus valores",
+  "The row under the table has something in it. Clear it first.": "La fila bajo la tabla tiene contenido. Vacíala primero.",
+  "The table ends with its data": "La tabla termina con sus datos",
+  "These cells are already in a table.": "Estas celdas ya están en una tabla.",
+  "Total": "Total",
+  "Total row": "Fila de totales",
+  "Unmerge the merged cells first: a table cannot hold them.": "Separa primero las celdas combinadas: una tabla no puede contenerlas."
 }

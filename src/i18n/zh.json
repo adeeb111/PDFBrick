@@ -5454,5 +5454,18 @@
   "Type the choices, with a comma between them.": "请输入选项，用逗号分隔。",
   "Which": "条件",
   "Whole numbers": "整数",
-  "Yes, No, Maybe  or  =A1:A9  or  1": "是, 否, 也许  或  =A1:A9  或  1"
+  "Yes, No, Maybe  or  =A1:A9  or  1": "是, 否, 也许  或  =A1:A9  或  1",
+  "A named table with headings and banded rows; formulas can use its columns": "带标题和镶边行的命名表格；公式可以使用其列",
+  "Convert to a range": "转换为区域",
+  "Format as table": "套用表格格式",
+  "Made {name}. Formulas can use its columns, such as ={name}[{column}].": "已创建 {name}。公式可以使用其列，例如 ={name}[{column}]。",
+  "Remove the total row": "删除汇总行",
+  "Sums under the table's number columns": "在表格的数字列下方求和",
+  "The cells stay as they are; formulas keep their values": "单元格保持不变；公式保留其值",
+  "The row under the table has something in it. Clear it first.": "表格下方的行中有内容，请先清除。",
+  "The table ends with its data": "表格以数据结尾",
+  "These cells are already in a table.": "这些单元格已在表格中。",
+  "Total": "合计",
+  "Total row": "汇总行",
+  "Unmerge the merged cells first: a table cannot hold them.": "请先取消合并单元格：表格中不能包含合并单元格。"
 }

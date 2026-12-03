@@ -82,6 +82,7 @@ function shift(book: Sheet[], s: Sheet, row: boolean, at: number, d: 1 | -1) {
   /* as Sheets does: rules move with their cells */
   if (s.cf) s.cf = moveRules(s.cf, row, at, d);
   if (s.valid) s.valid = moveRules(s.valid, row, at, d);
+  if (s.tables) s.tables = s.tables.map(t => ({ ...t, ref: moveRef(t.ref, [{ row, at, d }]) })).filter(t => t.ref.includes(':'));
   s.moves = [...(s.moves ?? []), { row, at, d }];
 }
 const sheetXml = (b: Uint8Array, n = 1) => strFromU8(safeUnzip(b)[`xl/worksheets/sheet${n}.xml`]);

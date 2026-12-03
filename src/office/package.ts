@@ -446,7 +446,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
   if (unchanged && !book.some(b => b.charts?.length)) return original;
 
   // which original sheet each sheet came from
@@ -493,7 +493,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
 
   const order: string[] = [], position = new Map<number, number>();
   /* sheets whose charts made in Sheets go into the file, once the original's charts have been fixed */
-  const drawTo: { part: string; fresh: string }[] = [];
+  const drawTo: { part: string; fresh: string }[] = [], tableTo: { part: string; fresh: string; sheet: Sheet }[] = [];
   let nextSheetId = Math.max(0, ...oSheets.map(s => s.id));
   const rNs = /\sxmlns:r\s*=/.test(/<workbook\b[^>]*>/.exec(wb)?.[0] ?? '') ? '' : ` xmlns:r="${R_NS}"`;
   book.forEach((sh, i) => {
@@ -503,8 +503,9 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
       // a sheet made in PDFBrick: its part as written, with its styles moved, under a name and id not taken
       let k = 0, part: string; do part = `xl/worksheets/sheetPB${++k}.xml`; while (out[part]);
       const rid = newId();
-      set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, restyle).replace(/<drawing\b[^>]*\/>/, ''));
+      set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, restyle).replace(/<drawing\b[^>]*\/>/, '').replace(/<tableParts\b[\s\S]*?<\/tableParts>/, ''));
       if (sh.charts?.length) drawTo.push({ part, fresh: fPartOf(f.rid) });
+      if (sh.tables?.length) tableTo.push({ part, fresh: fPartOf(f.rid), sheet: sh });
       keptRels.push({ id: rid, type: SHEET_REL, target: relative(wbPart, part), xml: relXml(rid, SHEET_REL, relative(wbPart, part)) });
       ct = addTypes(ct, [[part, SHEET_TYPE]], []);
       order.push(`<sheet name="${esc(f.name)}" sheetId="${++nextSheetId}"${sh.hidden ? ' state="hidden"' : ''}${rNs} r:id="${rid}"/>`);
@@ -516,8 +517,9 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     const fx = cfChanged ? fXml.replace(/(<cfRule\b[^>]*\sdxfId=")(\d+)"/g, (_w, a, n) => `${a}${Number(n) + addDxfs()}"`) : fXml;
     set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, restyle, ch, cfChanged));
     moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
-    fixTables(out, oPart, sh, sh.moves ?? []);
+    fixTables(out, oPart, sh, sh.moves ?? [], before);
     if (sh.charts?.length) drawTo.push({ part: oPart, fresh: fPartOf(f.rid) });
+    if (sh.tables?.some(t => !t.part)) tableTo.push({ part: oPart, fresh: fPartOf(f.rid), sheet: sh });
     let e = o.name === f.name ? o.xml : o.xml.replace(/\sname\s*=\s*("[^"]*"|'[^']*')/, ` name="${esc(f.name)}"`);
     if (!!sh.hidden !== !!before.hidden) e = e.replace(/\sstate\s*=\s*("[^"]*"|'[^']*')/, '').replace(/\s*\/>$/, sh.hidden ? ' state="hidden"/>' : '/>');
     position.set(oi, order.length);
@@ -537,6 +539,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     if (y !== x) set(out, name, y);
   }
   for (const d of drawTo) ct = chartsInto(out, F, d.part, d.fresh, ct);
+  for (const d of tableTo) ct = tablesInto(out, F, d.part, d.fresh, d.sheet, ct);
   // the workbook: its sheet list in the new order; defined names of a sheet follow it (or go with it)
   wb = wb.replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, `<sheets>${order.join('')}</sheets>`);
   wb = mergeNames(wb, txt(F, 'xl/workbook.xml'), position, book, was, ch);
@@ -828,7 +831,9 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   if (stable(moves.reduce((v, m) => moveRules(v, m.row, m.at, m.d), before.valid ?? [])) !== stable(now.valid ?? [])) xml = swapPart(xml, fXml, 'dataValidations');
   // the used range
   const dim = maxR ? `<dimension ref="A1${maxR > 1 || maxC > 0 ? `:${colName(maxC)}${maxR}` : ''}"/>` : '<dimension ref="A1"/>';
-  xml = /<dimension\b[^>]*\/>/.test(xml) ? xml.replace(/<dimension\b[^>]*\/>/, dim) : xml;
+  // (one written A1:A1 and A1 are the same range: the original's is kept)
+  const span = (x: string) => { const r = /ref="([^"]*)"/.exec(x)?.[1] ?? ''; return r.includes(':') ? r : `${r}:${r}`; };
+  xml = xml.replace(/<dimension\b[^>]*\/>/, d0 => (span(d0) === span(dim) ? d0 : dim));
   xml = mergeCols(xml, before, now, moves);
   // freezing panes changes only the pane: the view's other settings (right to left, gridlines, zoom) stay
   if (stable(before.split) !== stable(now.split) || !!before.freeze !== !!now.freeze) {
@@ -855,6 +860,36 @@ function swapPart(xml: string, fXml: string, tag: string): string {
   const end = /<\/sheetData>|<sheetData\b[^>]*\/>/.exec(xml), from = end ? end.index + end[0].length : 0;
   const tail = xml.slice(from), k = tail.search(new RegExp(`<(?:${after.join('|')})\\b|<\\/worksheet>`));
   return k < 0 ? xml : `${xml.slice(0, from + k)}${made}${xml.slice(from + k)}`;
+}
+
+/** Tables made here, laid into the original: each its own part (under a name and number not taken), linked from
+ *  the sheet and listed in its tableParts. */
+function tablesInto(out: Parts, F: Parts, part: string, fresh: string, sheet: Sheet, ct: string): string {
+  const fRels = rels(txt(F, relsOf(fresh))), fSheet = txt(F, fresh);
+  const fIds = [...fSheet.matchAll(/<tablePart\b[^>]*r:id="([^"]+)"/g)].map(m => m[1]);
+  const taken = new Set(Object.keys(out).map(n => n.toLowerCase()));
+  let topId = Math.max(0, ...Object.keys(out).filter(n => /^xl\/tables\/[^/]+\.xml$/i.test(n)).map(n => Number(/<table\b[^>]*?\sid="(\d+)"/.exec(txt(out, n))?.[1]) || 0));
+  const sRels = rels(txt(out, relsOf(part))), sids = new Set(sRels.map(r => r.id)), add: string[] = [], overrides: [string, string][] = [];
+  (sheet.tables ?? []).forEach((tb, k) => {
+    if (tb.part) return;
+    const rel = fRels.find(r => r.id === fIds[k]); if (!rel) return;
+    const src = resolve(fresh, rel.target);
+    let name: string, n = 0; do name = `xl/tables/tablePB${++n}.xml`; while (taken.has(name.toLowerCase())); taken.add(name.toLowerCase());
+    set(out, name, txt(F, src).replace(/(<table\b[^>]*?\sid=")\d+"/, `$1${++topId}"`));
+    overrides.push([name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml']);
+    let id: string, m = 0; do id = `rIdPBt${++m}`; while (sids.has(id)); sids.add(id);
+    sRels.push({ id, type: `${R_NS}/table`, target: relative(part, name), xml: relXml(id, `${R_NS}/table`, relative(part, name)) });
+    add.push(`<tablePart r:id="${id}"/>`);
+  });
+  if (!add.length) return ct;
+  set(out, relsOf(part), relsXml(sRels));
+  let sx = txt(out, part);
+  const rootR = /<(?:[\w-]+:)?worksheet\b[^>]*\sxmlns:r=/.test(sx) ? '' : ` xmlns:r="${R_NS}"`;
+  const list = add.map(x => (rootR ? x.replace('<tablePart ', `<tablePart${rootR} `) : x)).join('');
+  if (/<tableParts\b/.test(sx)) sx = sx.replace(/<tableParts\b[^>]*?(?:\/>|>([\s\S]*?)<\/tableParts>)/, (_w, inner = '') => { const all = `${inner}${list}`; return `<tableParts count="${(all.match(/<tablePart\b/g) ?? []).length}">${all}</tableParts>`; });
+  else { const at = sx.search(/<extLst\b|<\/worksheet>/); sx = `${sx.slice(0, at)}<tableParts count="${add.length}">${list}</tableParts>${sx.slice(at)}`; }
+  set(out, part, sx);
+  return addTypes(ct, overrides, []);
 }
 
 /** Conditional formatting made or changed here: the new file's rules first; the original's rules of kinds PDFBrick does
@@ -915,13 +950,15 @@ function mergeCols(xml: string, before: Sheet, now: Sheet, moves: Move[]): strin
 /** A table after rows and columns moved and its header cells changed: its range, a column for each of its columns
  *  (added or taken out with columns inserted or removed inside it), and column names that match the header cells and
  *  are all different (Excel repairs a table where they are not). A table whose cells were all removed goes. */
-function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[]) {
+function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], before?: Sheet) {
   const sheetRels = rels(txt(out, relsOf(sheetPart)));
   for (const r of sheetRels) {
     if (!ofType(r, 'table')) continue;
     const part = resolve(sheetPart, r.target); let t = txt(out, part); if (!t) continue;
     const ref = /<table\b[^>]*?\sref="([^"]*)"/.exec(t)?.[1]; if (!ref) continue;
-    const nref = moveRef(ref, moves);
+    // the table as Sheets has it now (by its part): taken off here, it goes; its cells and totals as they are now
+    const mt = sheet.tables ? sheet.tables.find(x => x.part === part) : undefined, known = !!before?.tables?.some(x => x.part) || !!sheet.tables?.some(x => x.part);
+    const nref = known && !mt ? '' : mt?.ref ?? moveRef(ref, moves);
     if (!nref) {
       // the table's cells are gone: so is the table
       delete out[part];
@@ -933,7 +970,19 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[]) {
       continue;
     }
     const o = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref), n = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(nref); if (!o || !n) continue;
+    if (mt && known) {
+      // a total row and the banding as set here
+      if (!!mt.totals !== /<table\b[^>]*\stotalsRowCount="[1-9]/.test(t)) t = t.replace(/\stotalsRow(Count|Shown)="[^"]*"/g, '').replace(/<table\b/, mt.totals ? '<table totalsRowCount="1"' : '<table totalsRowShown="0"');
+      if (mt.style && attr(/<tableStyleInfo\b[^>]*>/.exec(t)?.[0] ?? '', 'name') !== mt.style) t = t.replace(/(<tableStyleInfo\b[^>]*\sname=")[^"]*"/, `$1${esc(mt.style)}"`);
+      const striped = !/<tableStyleInfo\b[^>]*\sshowRowStripes="(0|false)"/.test(t);
+      if (striped !== (mt.stripes !== false)) t = t.replace(/(<tableStyleInfo\b[^>]*\sshowRowStripes=")[^"]*"/, `$1${mt.stripes === false ? 0 : 1}"`);
+    }
     t = t.replace(/(<(?:table|autoFilter|sortState)\b[^>]*?\sref=")([^"]*)"/g, (w, a, x) => { const m = moveRef(x, moves); return m ? `${a}${m}"` : w; });
+    if (mt && mt.ref !== moveRef(ref, moves)) {
+      // made bigger or smaller here: its cells, and its filter's (the total row left out)
+      const b = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(mt.ref)!;
+      t = t.replace(/(<table\b[^>]*?\sref=")[^"]*"/, `$1${mt.ref}"`).replace(/(<autoFilter\b[^>]*?\sref=")[^"]*"/, `$1${b[1]}${b[2]}:${b[3]}${Number(b[4]) - (mt.totals ? 1 : 0)}"`);
+    }
     const oc0 = colNum(o[1]), nc0 = colNum(n[1]), nc1 = colNum(n[3]);
     const cols = [...t.matchAll(/<tableColumn\b[^>]*?(?:\/>|>[\s\S]*?<\/tableColumn>)/g)].map(m => m[0]);
     let maxId = Math.max(0, ...cols.map(c => Number(attr(c, 'id')) || 0));
