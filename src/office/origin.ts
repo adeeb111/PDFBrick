@@ -9,7 +9,7 @@ import { t } from '../i18n/i18n';
 export type OfficeKind = 'docx' | 'pptx' | 'xlsx';
 export type Origin = { path: string; stamp?: string; kind: OfficeKind; shown: string;
   /* shared through a cloud folder: a change elsewhere already said (its stamp), and whether PDFBrick's owner file is there */
-  seen?: string; claimed?: boolean;
+  seen?: string; /** the owner file written for it (where, and the name in it) */ claim?: { path: string; who: string }; /** being saved now (its stamp changes on disk before the save returns) */ saving?: boolean;
   /* the answer to "save over it?" for a file PDFBrick does not keep everything of: asked once per open file */
   over?: boolean };
 
@@ -26,22 +26,51 @@ export function forgetOrigin(key: string) { const o = at.get(key); if (o) unshar
    open (Sheets' windows), `reload` opens the file again as it is now */
 const watched = new Map<string, { o: Origin; alive?: () => boolean }>();
 let timer = 0;
-const who = () => { try { return localStorage.getItem('pdfbrick.author')?.trim().slice(0, 53) || 'PDFBrick'; } catch { return 'PDFBrick'; } };
+/* owner files written here, by the file they are beside: the name in each and how many documents and windows use it */
+const claims = new Map<string, { who: string; count: number }>();
+/** The name owner files carry: the author set in Settings, at most 53 UTF-16 units (never half a letter). */
+const who = () => {
+  let name = 'PDFBrick';
+  try { name = localStorage.getItem('pdfbrick.author')?.trim() || 'PDFBrick'; } catch { /* the default */ }
+  let out = '';
+  for (const ch of name) { if (out.length + ch.length > 53) break; out += ch; }
+  return out;
+};
 /** Starts watching a file opened from disk: says who else has it open (their Office program's owner file), leaves
  *  PDFBrick's own beside it, and says when it changes on disk (someone's save, synced by the cloud folder). */
 export function share(key: string, o: Origin, alive?: () => boolean) {
+  const before = watched.get(key); if (before && before.o !== o) unshare(key, before.o);
   watched.set(key, { o, alive });
+  const still = () => watched.get(key)?.o === o;
   void (async () => {
     const n = await import('../app/native'); if (!n.isTauri()) return;
-    const other = await n.fileOwner(o.path);
-    if (other && other !== who()) toast(t('{name} is open in Office by {person}. Saves can cross: if they do, both are kept.', { name: o.shown, person: other }));
-    else o.claimed = await n.claimFile(o.path, who());
-    if (!timer) timer = window.setInterval(() => void check(), 5000);
+    const path = o.path, mine = claims.get(path);
+    /* the same file open here twice (a second window or tab): one owner file, kept until the last one closes */
+    if (mine) { mine.count++; o.claim = { path, who: mine.who }; }
+    else {
+      const other = await n.fileOwner(path);
+      if (!still()) return;
+      if (other) toast(t('{name} is open in Office by {person}. Saves can cross: if they do, both are kept.', { name: o.shown, person: other }));
+      else {
+        const me = who();
+        if (await n.claimFile(path, me)) {
+          /* closed while the owner file was being written: it goes again at once */
+          if (!still()) { void n.releaseFile(path, me); return; }
+          const c = claims.get(path);
+          if (c) c.count++; else claims.set(path, { who: me, count: 1 });
+          o.claim = { path, who: me };
+        }
+      }
+    }
+    if (!timer && watched.size) timer = window.setInterval(() => void check(), 5000);
   })();
 }
 function unshare(key: string, o: Origin) {
-  watched.delete(key);
-  if (o.claimed) void import('../app/native').then(n => n.releaseFile(o.path, who()));
+  if (watched.get(key)?.o === o) watched.delete(key);
+  /* the owner file written when it opened, under the name written then (a save as a copy moves o.path on) */
+  const c = o.claim; o.claim = undefined;
+  const left = c ? claims.get(c.path) : undefined;
+  if (c && left && --left.count <= 0) { claims.delete(c.path); void import('../app/native').then(n => n.releaseFile(c.path, c.who)); }
   if (!watched.size && timer) { clearInterval(timer); timer = 0; }
 }
 if (typeof addEventListener === 'function') addEventListener('beforeunload', () => { for (const [k, w] of watched) unshare(k, w.o); });
@@ -50,6 +79,8 @@ async function check() {
   const n = await import('../app/native');
   for (const [key, w] of [...watched]) {
     if (w.alive && !w.alive()) { unshare(key, w.o); continue; }
+    /* (its own save: the stamp on disk is new before the save returns) */
+    if (w.o.saving) continue;
     const now = await n.fileStamp(w.o.path);
     if (!now || !w.o.stamp || now === w.o.stamp || now === w.o.seen) continue;
     w.o.seen = now;
@@ -114,7 +145,8 @@ export const copyName = (o: Origin) => o.shown.replace(/(\.[^.]+)?$/, ` (PDFBric
 export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> {
   const n = await import('../app/native');
   try {
-    o.stamp = await n.saveToPath(o.path, bytes, false, o.stamp) ?? o.stamp;
+    o.saving = true;
+    try { o.stamp = await n.saveToPath(o.path, bytes, false, o.stamp) ?? o.stamp; } finally { o.saving = false; }
     toast(t('Saved to {path}.', { path: o.path }));
     return true;
   } catch (e) {
@@ -122,8 +154,14 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
     // writing there
     if (n.changedElsewhere(e)) {
       try {
-        const name = o.shown.replace(/(\.[^.]+)?$/, ` (${t("{person}'s copy", { person: who() })})$1`);
-        const got = await n.saveBeside(o.path, name, bytes), theirs = o.path;
+        /* (a name Windows takes: no < > : " / \\ | ? *, no dot or space at the end, not too long) */
+        const stem = o.shown.replace(/\.[^.]+$/, '').slice(0, 150), ext = /\.[^.]+$/.exec(o.shown)?.[0] ?? '';
+        const person = who().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '') || 'PDFBrick';
+        const name = `${stem} (${t("{person}'s copy", { person })})${ext}`;
+        o.saving = true;
+        let got: { path: string; stamp?: string };
+        try { got = await n.saveBeside(o.path, name, bytes); } finally { o.saving = false; }
+        const theirs = o.path;
         Object.assign(o, { path: got.path, stamp: got.stamp, shown: got.path.split(/[\\/]/).pop() ?? name, over: true });
         toast(t('Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.', { theirs: theirs.split(/[\\/]/).pop() ?? '', yours: o.shown }), 'ok', { label: t('Compare'), run: () => void compareBoth(theirs, got.path) });
         return true;
@@ -146,7 +184,9 @@ export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | 
   const dir = o.path.replace(/[\\/][^\\/]*$/, '');
   try {
     const got: { stamp?: string } = {};
-    const chosen = await n.saveAsPath(copyName(o), bytes, dir, o.kind, got);
+    o.saving = true;
+    let chosen: string | null | undefined;
+    try { chosen = await n.saveAsPath(copyName(o), bytes, dir, o.kind, got); } finally { o.saving = false; }
     if (!chosen) return false;
     /* from now on Ctrl+S saves into the copy: it was written by PDFBrick, so nothing more is lost by saving over it */
     Object.assign(o, { path: chosen, stamp: got.stamp, shown: chosen.split(/[\\/]/).pop() ?? o.shown, over: true });
