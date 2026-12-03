@@ -677,7 +677,6 @@
   "Check again": "الفحص مجددًا",
   "Check each digital signature: whether the file changed after signing, and who signed and issued it.": "افحص كل توقيع رقمي: هل تغيّر الملف بعد التوقيع، ومن وقّعه ومن أصدر شهادته.",
   "Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification.": "افحص المشكلات الشائعة التي تواجهها قارئات الشاشة: العلامات واللغة والعنوان والنص المعروض كصور والنص البديل وتسميات النماذج وترتيب التنقل والخطوط. ليس شهادة اعتماد.",
-  "Check it yourself": "تحقّق منه بنفسك",
   "Check signatures": "فحص التوقيعات",
   "Check the rest later": "تحقّق من الباقي لاحقًا",
   "Check these": "تحقّق من هذه",
@@ -4054,8 +4053,6 @@
   "The watched folder is inside the results folder. Pick folders side by side.": "المجلد المراقَب داخل مجلد النتائج. اختر مجلدين متجاورين.",
   "The waterfall shows the first {n} requests; the sheet has them all.": "يعرض الشلال أول {n} طلب؛ وتحتوي الورقة عليها كلها.",
   "The website": "الموقع الإلكتروني",
-  "The whole app is open source. Read the code that does this, or ask an AI assistant to read it and confirm nothing is sent.": "التطبيق كله مفتوح المصدر. اقرأ التعليمات البرمجية التي تفعل هذا، أو اطلب من مساعد ذكاء اصطناعي قراءتها والتأكد من عدم إرسال أي شيء.",
-  "The whole app is open source. Read the code, or ask an AI assistant to read it and confirm nothing is sent.": "التطبيق كله مفتوح المصدر. اقرأ التعليمات البرمجية، أو اطلب من مساعد ذكاء اصطناعي قراءتها والتأكد من عدم إرسال أي شيء.",
   "The whole file is already under that size.": "الملف كله أصغر من ذلك الحجم بالفعل.",
   "The words in {n} place|The words in {n} places": {
     "zero": "الكلمات في {n} موضع",
@@ -4430,7 +4427,6 @@
   "When to use it, checks, fix steps and who to call": "متى يُستخدم، والفحوصات، وخطوات الإصلاح، ومن يُتصل به",
   "Where": "المكان",
   "Where it is used": "أين يُستخدم",
-  "Where it runs": "أين يعمل",
   "Where numbers come from": "مصدر الأرقام",
   "Where this workbook's values and charts are used in your documents": "أين تُستخدم قيم هذا المصنف ومخططاته في مستنداتك",
   "Where you are": "أين أنت",
@@ -7218,5 +7214,7 @@
   "PDFBrick {version} is the newest.": "PDFBrick {version} هو أحدث إصدار.",
   "Could not check for updates. Are you online?": "تعذّر البحث عن تحديثات. هل أنت متصل بالإنترنت؟",
   "PDFBrick {version} is available.": "PDFBrick {version} متاح.",
-  "Get it": "احصل عليه"
+  "Get it": "احصل عليه",
+  "Read more": "اقرأ المزيد",
+  "On your device. Nothing uploaded.": "على جهازك. لا يُرفع أي شيء."
 }

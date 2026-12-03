@@ -1,0 +1,38 @@
+# Builds the "Learn how this tool works" drawings and text from short.py (pictures first) and long.py (Read more):
+#   src/tools/how.ts            the card in the app, PDFBrick Web and the website's tool pages
+#   content/how-it-works/*.md   the same articles for the website (search engines read the Read more text)
+# Run from the repository root:  python3 tools/how-it-works/build.py
+# Facts in the articles are checked against the code each one lists; change both together.
+import html, json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from short import A
+from figs import steps, device
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+e = html.escape
+
+out = {}
+for a in A:
+    out[a['id']] = {'q': a['q'], 'figs': [[fig, cap] for fig, cap in a['figs']], 'steps': steps(a['steps']),
+                    **({'note': a['note']} if a['note'] else {}), **({'more': [[h, p] for h, p in a['more']]} if a.get('more') else {}),
+                    'code': a['src']}
+ts = ('// Made by tools/how-it-works/build.py from short.py and long.py. Change those and run it again; edits here are lost.\n'
+      '// The pictures use the app\'s colour names (styles.css), so they follow the accent colour and dark mode.\n\n'
+      'export interface How {\n  /** the question the card opens with */\n  q: string;\n  /** drawings (inline SVG) with a one-line caption each */\n  figs: [svg: string, caption: string][];\n'
+      '  /** the numbered steps, drawn */\n  steps: string;\n  note?: string;\n  /** Read more: the longer text, folded */\n  more?: [heading: string, text: string][];\n'
+      '  /** the files that do it, from the repository root */\n  code: string[];\n}\n\n'
+      f'export const HOW: Record<string, How> = {json.dumps(out, ensure_ascii=False, indent=1)};\n')
+open(os.path.join(ROOT, 'src', 'tools', 'how.ts'), 'w').write(ts)
+
+md_dir = os.path.join(ROOT, 'content', 'how-it-works')
+os.makedirs(md_dir, exist_ok=True)
+for a in A:
+    parts = [f'<figure>{fig}<figcaption>{e(cap)}</figcaption></figure>' for fig, cap in a['figs']]
+    parts.append(f'<figure>{steps(a["steps"])}</figure>')
+    if a['note']: parts.append(f'<p class="note">{e(a["note"])}</p>')
+    parts.append(f'<figure class="dev">{device()}<figcaption>On your device. Nothing uploaded.</figcaption></figure>')
+    more = ''.join(f'\n### {h}\n\n{p}\n' for h, p in (a.get('more') or []))
+    open(os.path.join(md_dir, f"{a['id']}.md"), 'w').write(
+        f"---\ntool: {a['id']}\ntitle: How {a['title']} works\nquestion: {a['q']}\nchecked_against: [{', '.join(a['src'])}]\n---\n\n"
+        f"## {a['q']}\n\n{''.join(parts)}\n\n## Read more\n{more}")
+print(f'{len(A)} tools: src/tools/how.ts and content/how-it-works/')

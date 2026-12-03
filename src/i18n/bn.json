@@ -597,7 +597,6 @@
   "Check again": "আবার যাচাই করুন",
   "Check each digital signature: whether the file changed after signing, and who signed and issued it.": "প্রতিটি ডিজিটাল স্বাক্ষর যাচাই করুন: স্বাক্ষরের পরে ফাইলটি বদলেছে কি না, আর কে স্বাক্ষর ও ইস্যু করেছে।",
   "Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification.": "স্ক্রিন রিডারের সাধারণ সমস্যাগুলো যাচাই করুন: ট্যাগ, ভাষা, শিরোনাম, ছবি হিসেবে দেখানো টেক্সট, বিকল্প টেক্সট, ফর্মের লেবেল, ট্যাব ক্রম ও ফন্ট। এটি কোনো সার্টিফিকেশন নয়।",
-  "Check it yourself": "নিজে যাচাই করুন",
   "Check signatures": "স্বাক্ষর যাচাই করুন",
   "Check the rest later": "বাকিগুলো পরে যাচাই করুন",
   "Check these": "এগুলো যাচাই করুন",
@@ -3638,8 +3637,6 @@
   "The watched folder is inside the results folder. Pick folders side by side.": "নজরে রাখা ফোল্ডারটি ফলাফলের ফোল্ডারের ভেতরে। পাশাপাশি থাকা ফোল্ডার বেছে নিন।",
   "The waterfall shows the first {n} requests; the sheet has them all.": "ওয়াটারফল প্রথম {n}টি অনুরোধ দেখায়; শিটে সবগুলো আছে।",
   "The website": "ওয়েবসাইট",
-  "The whole app is open source. Read the code that does this, or ask an AI assistant to read it and confirm nothing is sent.": "পুরো অ্যাপটি ওপেন সোর্স। যে কোড এটি করে তা পড়ুন, অথবা একটি AI সহকারীকে তা পড়ে নিশ্চিত করতে বলুন যে কিছুই পাঠানো হয় না।",
-  "The whole app is open source. Read the code, or ask an AI assistant to read it and confirm nothing is sent.": "পুরো অ্যাপটি ওপেন সোর্স। কোডটি পড়ুন, অথবা একটি AI সহকারীকে তা পড়ে নিশ্চিত করতে বলুন যে কিছুই পাঠানো হয় না।",
   "The whole file is already under that size.": "পুরো ফাইলটি আগে থেকেই ওই আকারের কম।",
   "The words in {n} place|The words in {n} places": {
     "one": "{n}টি জায়গায় শব্দগুলো",
@@ -3978,7 +3975,6 @@
   "When to use it, checks, fix steps and who to call": "কখন ব্যবহার করবেন, যাচাই, সমাধানের ধাপ ও কাকে ফোন করবেন",
   "Where": "কোথায়",
   "Where it is used": "যেখানে ব্যবহৃত",
-  "Where it runs": "কোথায় চলে",
   "Where numbers come from": "সংখ্যাগুলো কোথা থেকে আসে",
   "Where this workbook's values and charts are used in your documents": "এই ওয়ার্কবুকের মান ও চার্ট আপনার ডকুমেন্টগুলোর কোথায় ব্যবহৃত",
   "Where you are": "আপনি কোথায় আছেন",
@@ -5706,5 +5702,7 @@
   "PDFBrick {version} is the newest.": "PDFBrick {version} সর্বশেষ সংস্করণ।",
   "Could not check for updates. Are you online?": "আপডেট খোঁজা যায়নি। আপনি কি অনলাইনে আছেন?",
   "PDFBrick {version} is available.": "PDFBrick {version} পাওয়া যাচ্ছে।",
-  "Get it": "নিন"
+  "Get it": "নিন",
+  "Read more": "আরও পড়ুন",
+  "On your device. Nothing uploaded.": "আপনার ডিভাইসেই। কিছুই আপলোড হয় না।"
 }
