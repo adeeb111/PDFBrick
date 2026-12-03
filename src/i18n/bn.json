@@ -5917,5 +5917,15 @@
   "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
     "one": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন EMF) {n}টি ছবি বাদ পড়েছে।",
     "other": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন EMF) {n}টি ছবি বাদ পড়েছে।"
-  }
+  },
+  "Across the top": "উপরে আড়াআড়ি",
+  "Average": "গড়",
+  "Down the side": "পাশে নিচের দিকে",
+  "Largest": "সবচেয়ে বড়",
+  "New pivot table": "নতুন পিভট টেবিল",
+  "Nothing": "কিছু না",
+  "Put the cursor in a table whose first row names each column (each name different), then try again.": "এমন একটি টেবিলে কার্সর রাখুন যার প্রথম সারি প্রতিটি কলামের নাম দেয় (প্রতিটি নাম আলাদা), তারপর আবার চেষ্টা করুন।",
+  "Smallest": "সবচেয়ে ছোট",
+  "Sum up the table round the cursor on a sheet of its own": "কার্সরের চারপাশের টেবিলটি আলাদা শিটে সারসংক্ষেপ করুন",
+  "Values": "মান"
 }

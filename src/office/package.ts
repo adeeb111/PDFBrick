@@ -511,6 +511,8 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const order: string[] = [], position = new Map<number, number>();
   /* sheets whose charts made in Sheets go into the file, once the original's charts have been fixed */
   const drawTo: { part: string; fresh: string }[] = [], tableTo: { part: string; fresh: string; sheet: Sheet }[] = [];
+  /* sheets with pivot tables made in Sheets: their definitions and caches go into the file */
+  const pivotTo: { part: string; fresh: string; sheet: Sheet }[] = [];
   let nextSheetId = Math.max(0, ...oSheets.map(s => s.id));
   const rNs = /\sxmlns:r\s*=/.test(/<workbook\b[^>]*>/.exec(wb)?.[0] ?? '') ? '' : ` xmlns:r="${R_NS}"`;
   book.forEach((sh, i) => {
@@ -523,6 +525,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
       set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, restyle).replace(/<drawing\b[^>]*\/>/, '').replace(/<tableParts\b[\s\S]*?<\/tableParts>/, ''));
       if (sh.charts?.length) drawTo.push({ part, fresh: fPartOf(f.rid) });
       if (sh.tables?.length) tableTo.push({ part, fresh: fPartOf(f.rid), sheet: sh });
+      if (sh.pivots?.some(pv => !pv.part)) pivotTo.push({ part, fresh: fPartOf(f.rid), sheet: sh });
       keptRels.push({ id: rid, type: SHEET_REL, target: relative(wbPart, part), xml: relXml(rid, SHEET_REL, relative(wbPart, part)) });
       ct = addTypes(ct, [[part, SHEET_TYPE]], []);
       order.push(`<sheet name="${esc(f.name)}" sheetId="${++nextSheetId}"${sh.hidden ? ' state="hidden"' : ''}${rNs} r:id="${rid}"/>`);
@@ -542,6 +545,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     }
     if (sh.charts?.length) drawTo.push({ part: oPart, fresh: fPartOf(f.rid) });
     if (sh.tables?.some(t => !t.part)) tableTo.push({ part: oPart, fresh: fPartOf(f.rid), sheet: sh });
+    if (sh.pivots?.some(pv => !pv.part)) pivotTo.push({ part: oPart, fresh: fPartOf(f.rid), sheet: sh });
     let e = o.name === f.name ? o.xml : o.xml.replace(/\sname\s*=\s*("[^"]*"|'[^']*')/, ` name="${esc(f.name)}"`);
     if (!!sh.hidden !== !!before.hidden) e = e.replace(/\sstate\s*=\s*("[^"]*"|'[^']*')/, '').replace(/\s*\/>$/, sh.hidden ? ' state="hidden"/>' : '/>');
     position.set(oi, order.length);
@@ -562,6 +566,45 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   }
   for (const d of drawTo) ct = chartsInto(out, F, d.part, d.fresh, ct);
   for (const d of tableTo) ct = tablesInto(out, F, d.part, d.fresh, d.sheet, ct);
+  /* pivot tables made in Sheets: each definition and its cache under names not taken, the sheet's relationship to
+     it, and its cache listed in the workbook under a cache id not taken */
+  if (pivotTo.length) {
+    const taken = new Set(Object.keys(out).map(n => n.toLowerCase()));
+    const free = (base: string) => { let k = 0, n: string; do n = `${base}PB${++k}.xml`; while (taken.has(n.toLowerCase())); taken.add(n.toLowerCase()); return n; };
+    let cacheId = Math.max(0, ...[...wb.matchAll(/<(?:[\w-]+:)?pivotCache\b[^>]*\scacheId="(\d+)"/g)].map(m => Number(m[1])));
+    const entries: string[] = [];
+    for (const d of pivotTo) {
+      const fRels = rels(txt(F, relsOf(d.fresh))), sRels = rels(txt(out, relsOf(d.part))), sIds = new Set(sRels.map(r => r.id));
+      d.sheet.pivots!.forEach((pv, k) => {
+        if (pv.part) return;
+        const fr = fRels.find(r => r.id === `rIdPv${k + 1}`); if (!fr) return;
+        const fTable = resolve(d.fresh, fr.target), fCacheRel = rels(txt(F, relsOf(fTable))).find(r => ofType(r, 'pivotCacheDefinition'));
+        if (!F[fTable] || !fCacheRel) return;
+        const fCache = resolve(fTable, fCacheRel.target), tPart = free('xl/pivotTables/pivotTable'), cPart = free('xl/pivotCache/pivotCacheDefinition');
+        const id = ++cacheId;
+        set(out, tPart, txt(F, fTable).replace(/\scacheId="\d+"/, ` cacheId="${id}"`));
+        out[cPart] = F[fCache];
+        set(out, relsOf(tPart), relsXml([{ id: 'rId1', type: `${R_NS}/pivotCacheDefinition`, target: relative(tPart, cPart), xml: relXml('rId1', `${R_NS}/pivotCacheDefinition`, relative(tPart, cPart)) }]));
+        let rid = 'rIdPBpv1'; for (let n = 1; sIds.has(rid); n++) rid = `rIdPBpv${n + 1}`; sIds.add(rid);
+        sRels.push({ id: rid, type: `${R_NS}/pivotTable`, target: relative(d.part, tPart), xml: relXml(rid, `${R_NS}/pivotTable`, relative(d.part, tPart)) });
+        const wid = newId();
+        keptRels.push({ id: wid, type: `${R_NS}/pivotCacheDefinition`, target: relative(wbPart, cPart), xml: relXml(wid, `${R_NS}/pivotCacheDefinition`, relative(wbPart, cPart)) });
+        entries.push(`<pivotCache cacheId="${id}" r:id="${wid}"/>`);
+        ct = addTypes(ct, [[tPart, 'application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml'], [cPart, 'application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml']], []);
+      });
+      set(out, relsOf(d.part), relsXml(sRels));
+    }
+    if (entries.length) {
+      const pfx = /<([\w-]+:)?workbook\b/.exec(wb)?.[1] ?? '';
+      if (/<(?:[\w-]+:)?pivotCaches\b[^>]*>/.test(wb)) wb = wb.replace(/(<\/(?:[\w-]+:)?pivotCaches>)/, `${entries.join('').replace(/<pivotCache\b/g, `<${pfx}pivotCache`)}$1`);
+      else {
+        /* its place: after the calculation settings and the views, before what Excel lists after it */
+        const block = `<${pfx}pivotCaches${rNs}>${entries.join('').replace(/<pivotCache\b/g, `<${pfx}pivotCache`)}</${pfx}pivotCaches>`;
+        const after = wb.search(/<(?:[\w-]+:)?(?:smartTagPr|smartTagTypes|webPublishing|fileRecoveryPr|webPublishObjects|extLst)\b|<\/(?:[\w-]+:)?workbook>/);
+        wb = `${wb.slice(0, after)}${block}${wb.slice(after)}`;
+      }
+    }
+  }
   // the workbook: its sheet list in the new order; defined names of a sheet follow it (or go with it)
   wb = wb.replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, `<sheets>${order.join('')}</sheets>`);
   wb = mergeNames(wb, txt(F, 'xl/workbook.xml'), position, book, was, ch);

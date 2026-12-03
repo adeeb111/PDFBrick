@@ -6302,5 +6302,15 @@
     "one": "{name}: se omite {n} imagen en un formato que este PDF no admite (como EMF).",
     "many": "{name}: se omiten {n} imágenes en un formato que este PDF no admite (como EMF).",
     "other": "{name}: se omiten {n} imágenes en un formato que este PDF no admite (como EMF)."
-  }
+  },
+  "Across the top": "En la parte superior",
+  "Average": "Promedio",
+  "Down the side": "En el lateral",
+  "Largest": "El mayor",
+  "New pivot table": "Nueva tabla dinámica",
+  "Nothing": "Nada",
+  "Put the cursor in a table whose first row names each column (each name different), then try again.": "Coloca el cursor en una tabla cuya primera fila nombre cada columna (cada nombre distinto) e inténtalo de nuevo.",
+  "Smallest": "El menor",
+  "Sum up the table round the cursor on a sheet of its own": "Resume la tabla alrededor del cursor en una hoja propia",
+  "Values": "Valores"
 }

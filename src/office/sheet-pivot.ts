@@ -101,3 +101,38 @@ export function cleanPivot(raw: unknown): Pivot | null {
   if (p.refreshed === true) out.refreshed = true;
   return out;
 }
+
+const xe = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** A pivot table made here, written as Excel's own: its definition and its cache's (fields, the items of the fields
+ *  it is laid out by, and where its source is). Excel works it out again when it opens the file (refreshOnLoad), so
+ *  the cache keeps no records. `src`: the source cells, the first row naming the fields. */
+export function pivotXml(p: Pivot, src: Val[][], cacheId: number): { table: string; cache: string } | null {
+  const heads = (src[0] ?? []).map(v => text(v).trim()), at = (n: string) => heads.findIndex(h => h.toLowerCase() === n.trim().toLowerCase());
+  const rf = p.rows.slice(0, 1).map(at), cf = p.cols.slice(0, 1).map(at), vf = p.values.slice(0, 1).map(v => ({ ...v, i: at(v.field) }));
+  if (!p.source?.ref || !rf.length || rf.some(i => i < 0) || cf.some(i => i < 0) || !vf.length || vf[0].i < 0 || heads.some(h => !h)) return null;
+  const data = src.slice(1).filter(r => r.some(v => text(v) !== ''));
+  /* a field's items as the table lists them: letter case aside, numbers first, then words, blanks last */
+  const items = (i: number) => {
+    const m = new Map<string, Val>(); for (const r of data) { const v = r[i], k = text(v).toLowerCase(); if (!m.has(k)) m.set(k, v); }
+    return [...m.values()].sort((a, b) => (text(a) === '' ? 1 : text(b) === '' ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' })));
+  };
+  const axis = new Map<number, Val[]>(); for (const i of [...rf, ...cf]) axis.set(i, items(i));
+  const item = (v: Val) => (text(v) === '' ? '<m/>' : typeof v === 'number' ? `<n v="${v}"/>` : `<s v="${xe(text(v))}"/>`);
+  const shared = (i: number) => {
+    const list = axis.get(i);
+    if (list) return `<sharedItems count="${list.length}">${list.map(item).join('')}</sharedItems>`;
+    const vals = data.map(r => r[i]), nums = vals.filter((v): v is number => typeof v === 'number'), words = vals.some(v => typeof v === 'string' && v !== '');
+    return nums.length && !words ? `<sharedItems containsSemiMixedTypes="0" containsString="0" containsNumber="1" minValue="${Math.min(...nums)}" maxValue="${Math.max(...nums)}"/>` : '<sharedItems/>';
+  };
+  const m = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(p.source.ref)!, sheet = p.source.sheet ?? '';
+  const cache = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" refreshOnLoad="1" saveData="0" createdVersion="3" refreshedVersion="3" minRefreshableVersion="3" recordCount="0"><cacheSource type="worksheet"><worksheetSource ref="${m[1]}${m[2]}:${m[3] ?? m[1]}${m[4] ?? m[2]}"${sheet ? ` sheet="${xe(sheet)}"` : ''}/></cacheSource><cacheFields count="${heads.length}">${heads.map((h, i) => `<cacheField name="${xe(h)}" numFmtId="0">${shared(i)}</cacheField>`).join('')}</cacheFields></pivotCacheDefinition>`;
+  const field = (i: number) => {
+    const list = axis.get(i), ax = rf.includes(i) ? 'axisRow' : cf.includes(i) ? 'axisCol' : '', data1 = vf.some(v => v.i === i);
+    return `<pivotField${ax ? ` axis="${ax}"` : ''}${data1 ? ' dataField="1"' : ''} showAll="0">${ax && list ? `<items count="${list.length + 1}">${list.map((_, k) => `<item x="${k}"/>`).join('')}<item t="default"/></items>` : ''}</pivotField>`;
+  };
+  const lines = (n: number) => `${Array.from({ length: n }, (_, k) => `<i>${k ? `<x v="${k}"/>` : '<x/>'}</i>`).join('')}<i t="grand"><x/></i>`;
+  const rows = axis.get(rf[0])!.length, cols = cf.length ? axis.get(cf[0])!.length : 0;
+  const fn = vf[0].fn === 'sum' ? '' : ` subtotal="${vf[0].fn}"`;
+  const table = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="${xe(p.name)}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="3" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="3" indent="0" outline="1" outlineData="1"><location ref="${p.ref}" firstHeaderRow="1" firstDataRow="${cols ? 2 : 1}" firstDataCol="1"/><pivotFields count="${heads.length}">${heads.map((_, i) => field(i)).join('')}</pivotFields><rowFields count="1"><field x="${rf[0]}"/></rowFields><rowItems count="${rows + 1}">${lines(rows)}</rowItems>${cols ? `<colFields count="1"><field x="${cf[0]}"/></colFields><colItems count="${cols + 1}">${lines(cols)}</colItems>` : '<colItems count="1"><i/></colItems>'}<dataFields count="1"><dataField name="${xe(vf[0].name)}" fld="${vf[0].i}"${fn} baseField="0" baseItem="0"/></dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>`;
+  return { table, cache };
+}

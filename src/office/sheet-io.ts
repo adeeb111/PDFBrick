@@ -2,14 +2,14 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, type NumFmt, type RefEnd } from './formula';
+import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, type NumFmt, type RefEnd, type Val } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 import type { Chart } from './chart';
 import { readValid, validXml, cleanValid, type Valid } from './sheet-valid';
-import { readPivot, cleanPivot, type Pivot } from './sheet-pivot';
+import { readPivot, cleanPivot, pivotXml, type Pivot } from './sheet-pivot';
 import { boxOf as tableBox, columns as tableColumns, tableXml, toFileStructured, validName, type Table } from './sheet-table';
 import { readDxfs, readRules, rulesXml, dxfXml, cleanRule, type CfRule, type CfLook } from './sheet-cf';
 
@@ -547,6 +547,9 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   /* every table of the workbook, for formulas naming one (written as Excel's file keeps them), and their ids */
   const allTables = sheets.flatMap(s => (s.tables ?? []).map(t => ({ sheet: s.name, t })));
   let tableId = 0;
+  /* pivot tables made here: each its definition and its cache's (Excel works them out again on opening) */
+  const pivotCaches: { id: number; rid: string; part: string }[] = [];
+  const cellValue = (sh: Sheet, r: number, c: number): Val => { const raw = sh.cells.get(key(r, c)); if (raw === undefined) return null; const v = values?.(sh, r, c); if (v !== undefined && v !== null) return v as Val; const n = Number(raw); return raw.trim() !== '' && Number.isFinite(n) ? n : raw.replace(/^'/, ''); };
   let cut = 0;
   sheets.forEach((s, i) => {
     const byRow = new Map<number, string[]>();
@@ -595,6 +598,17 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       files[`xl/tables/table${id}.xml`] = tableXml(tb, id, cols); tableParts.push(`table${id}`);
       sheetRels.push(`<Relationship Id="rIdTb${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table${id}.xml"/>`);
     });
+    (s.pivots ?? []).forEach((pv, k) => {
+      const srcSheet = sheets.find(o => o.name === (pv.source?.sheet ?? s.name)), box = pv.source?.ref ? tableBox(pv.source.ref.includes(':') ? pv.source.ref : `${pv.source.ref}:${pv.source.ref}`) : null;
+      if (!srcSheet || !box || (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) > 5_000_000) return;
+      const src: Val[][] = []; for (let r = box.r1; r <= Math.min(box.r2, box.r1 + 200_000); r++) { const row: Val[] = []; for (let c = box.c1; c <= box.c2; c++) row.push(cellValue(srcSheet, r, c)); src.push(row); }
+      const id = pivotCaches.length + 1, made = pivotXml({ ...pv, source: { ...pv.source, sheet: names[sheets.indexOf(srcSheet)] } }, src, id); if (!made) return;
+      const tp = `xl/pivotTables/pivotTable${i + 1}_${k + 1}.xml`, cp = `xl/pivotCache/pivotCacheDefinition${i + 1}_${k + 1}.xml`;
+      files[tp] = made.table; files[cp] = made.cache;
+      files[`xl/pivotTables/_rels/pivotTable${i + 1}_${k + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition${i + 1}_${k + 1}.xml"/></Relationships>`;
+      sheetRels.push(`<Relationship Id="rIdPv${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable${i + 1}_${k + 1}.xml"/>`);
+      pivotCaches.push({ id, rid: `rIdPc${id}`, part: cp });
+    });
     if (sheetRels.length) files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheetRels.join('')}</Relationships>`;
   });
   // styles: one font, fill and format entry per used style
@@ -617,13 +631,13 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
-  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
-  files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;
+  files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${pivotCaches.map(pc => `<Relationship Id="${pc.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="${pc.part.slice(3)}"/>`).join('')}</Relationships>`;
   writeNotes.length = 0;
   if (cut) writeNotes.push(tn(cut, '{n} cell longer than Excel\'s limit of 32,767 characters was cut to it in the Excel file.', '{n} cells longer than Excel\'s limit of 32,767 characters were cut to it in the Excel file.'));
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
-  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${charts.map(n => `<Override PartName="/xl/charts/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}${tableParts.map(n => `<Override PartName="/xl/tables/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('')}</Types>`;
+  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${charts.map(n => `<Override PartName="/xl/charts/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}${tableParts.map(n => `<Override PartName="/xl/tables/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('')}${Object.keys(files).filter(n => /^xl\/pivot(Tables\/pivotTable|Cache\/pivotCacheDefinition)[\w]+\.xml$/.test(n)).map(n => `<Override PartName="/${n}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${n.includes('pivotTables') ? 'pivotTable' : 'pivotCacheDefinition'}+xml"/>`).join('')}</Types>`;
   return zip(files);
 }
 

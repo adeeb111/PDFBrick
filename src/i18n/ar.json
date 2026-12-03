@@ -7457,5 +7457,15 @@
     "few": "{name}: {n} صور بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
     "many": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
     "other": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة."
-  }
+  },
+  "Across the top": "في الأعلى",
+  "Average": "المتوسط",
+  "Down the side": "على الجانب",
+  "Largest": "الأكبر",
+  "New pivot table": "جدول محوري جديد",
+  "Nothing": "لا شيء",
+  "Put the cursor in a table whose first row names each column (each name different), then try again.": "ضع المؤشر في جدول يسمّي صفه الأول كل عمود (كل اسم مختلف)، ثم حاول مجددًا.",
+  "Smallest": "الأصغر",
+  "Sum up the table round the cursor on a sheet of its own": "لخّص الجدول المحيط بالمؤشر في ورقة خاصة به",
+  "Values": "القيم"
 }

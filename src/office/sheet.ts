@@ -18,7 +18,7 @@ import { sheetLosses, okToSaveSheet } from './losses';
 import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
 import { validAt, allowed, choices, type Valid } from './sheet-valid';
-import { pivotGrid, placeFor } from './sheet-pivot';
+import { pivotGrid, placeFor, type Pivot } from './sheet-pivot';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
@@ -822,11 +822,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     dirty = true; draw();
   }
   // ---- pivot tables (office/sheet-pivot.ts): worked out again from their source cells
-  async function refreshPivots() {
+  async function refreshPivots(only?: Pivot, quiet = false) {
     freshValues();
     const problems: string[] = []; let n = 0;
-    commit();
+    if (!quiet) commit();
     for (const s of book) for (const pv of s.pivots ?? []) {
+      if (only && pv !== only) continue;
       // the source: a range on a sheet, or a table or a defined name standing for one
       let sn = pv.source?.sheet ?? s.name, ref = pv.source?.ref;
       if (!ref && pv.source?.name) {
@@ -853,10 +854,38 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       }));
       pv.ref = placeFor(pv.ref, grid.length, grid[0]?.length ?? 1); pv.refreshed = true; n++;
     }
-    if (!n) undo.pop();
+    if (!n && !quiet) undo.pop();
+    if (quiet) { if (n) { dirty = true; draw(); } return; }
     if (problems.length) toast(t('Could not refresh {names}: its source cells are not in the workbook, or a field\'s heading changed.', { names: problems.join(', ') }), 'bad');
     else toast(tn(n, 'Refreshed {n} pivot table.', 'Refreshed {n} pivot tables.'));
     if (n) { dirty = true; draw(); }
+  }
+  /** A new pivot table from the cells round the cursor (their first row naming the fields), on a sheet of its own:
+   *  one field down the side, one across if chosen, and one summed, counted or averaged. Saved as Excel's own. */
+  async function newPivot() {
+    const s = sheet(), g = range();
+    const b = g.r1 === g.r2 && g.c1 === g.c2 ? currentRegion(s, sel.r, sel.c, ROWS, COLS) : g;
+    const heads: string[] = []; for (let c = b.c1; c <= b.c2; c++) heads.push(String(s.cells.has(key(b.r1, c)) ? show(calc.value(s.name, b.r1, c)) : '').trim());
+    if (b.r2 <= b.r1 || heads.length < 2 || heads.some(h => !h) || new Set(heads.map(h => h.toLowerCase())).size !== heads.length) { toast(t('Put the cursor in a table whose first row names each column (each name different), then try again.')); return; }
+    const numeric = heads.find((_, i) => { for (let r = b.r1 + 1; r <= Math.min(b.r2, b.r1 + 50); r++) if (typeof calc.value(s.name, r, b.c1 + i) === 'number') return true; return false; }) ?? heads[heads.length - 1];
+    const opt = heads.map(h => [h, h] as [string, string]);
+    const v = await askForm(t('New pivot table'), [
+      { k: 'select', id: 'rows', label: t('Down the side'), value: heads[0], raw: true, options: opt },
+      { k: 'select', id: 'cols', label: t('Across the top'), value: '', raw: true, options: [['', t('Nothing')], ...opt] },
+      { k: 'select', id: 'val', label: t('Values'), value: numeric, raw: true, options: opt },
+      { k: 'select', id: 'fn', label: t('Worked out as'), value: 'sum', raw: true, options: [['sum', t('Sum')], ['count', t('Count')], ['average', t('Average')], ['max', t('Largest')], ['min', t('Smallest')]] },
+    ], t('Make'));
+    if (!v) return;
+    if (book.length >= MAX_SHEETS) { toast(t('A workbook can have up to {n} sheets.', { n: MAX_SHEETS }), 'bad'); return; }
+    commit();
+    /* Excel's names: "Sum of Sales" on a sheet "Pivot1", the table at A3 */
+    const word = ({ sum: 'Sum', count: 'Count', average: 'Average', max: 'Max', min: 'Min' } as Record<string, string>)[String(v.fn)] ?? 'Sum';
+    let k = 1; while (book.some(x => x.name.toLowerCase() === `pivot${k}`) || book.some(x => x.pivots?.some(p => p.name === `PivotTable${k}`))) k++;
+    const ps = newSheet(`Pivot${k}`), pv: Pivot = { name: `PivotTable${k}`, ref: 'A3', source: { sheet: s.name, ref: boxRef(b) }, rows: [String(v.rows)], cols: v.cols ? [String(v.cols)] : [], values: [{ field: String(v.val), fn: String(v.fn) as Pivot['values'][number]['fn'], name: `${word} of ${String(v.val)}` }] };
+    ps.pivots = [pv];
+    book.splice(cur + 1, 0, ps); cur += 1; sel = { r: 2, c: 0, r2: 2, c2: 0 };
+    await refreshPivots(pv, true);
+    dirty = true; draw(); grid.focus({ preventScroll: true });
   }
   /** Asks how the sheet prints (and is made into a PDF). */
   async function pageSetup() {
@@ -897,6 +926,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       ...(s.filter || !tableAt(sel.r, sel.c) ? [item('filter', s.filter ? t('Remove the filter') : t('Filter'), s.filter ? t('Every row shows again') : t('A button on each heading to choose the rows shown'))] : []),
       ...(tableAt(sel.r, sel.c) ? [item('total', tableAt(sel.r, sel.c)!.totals ? t('Remove the total row') : t('Total row'), tableAt(sel.r, sel.c)!.totals ? t('The table ends with its data') : t('Sums under the table\'s number columns')), item('untable', t('Convert to a range'), t('The cells stay as they are; formulas keep their values'))]
         : [item('table', t('Format as table'), t('A named table with headings and banded rows; formulas can use its columns'))]),
+      item('newpivot', t('New pivot table'), t('Sum up the table round the cursor on a sheet of its own')),
       ...(book.some(b => b.pivots?.length) ? [item('pivot', t('Refresh pivot tables'), t('Work them out again from their source cells'))] : []),
       item('print', t('Page setup'), t('Paper, way up, size, the cells printed and the rows on every page')),
       item('valid', t('Allowed values'), t('A list of choices, or numbers and dates in a range, for the selected cells')),
@@ -912,6 +942,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       else if (k === 'cf') void highlight();
       else if (k === 'valid') void allowedValues();
       else if (k === 'pivot') void refreshPivots();
+      else if (k === 'newpivot') void newPivot();
       else if (k === 'print') void pageSetup();
       else if (k === 'table') makeTable();
       else if (k === 'total') { const tb = tableAt(sel.r, sel.c); if (tb) totalRow(tb); }

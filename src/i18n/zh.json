@@ -5532,5 +5532,15 @@
   "From the file: kept as Excel has it": "来自文件：按 Excel 中的样子保留",
   "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
     "other": "{name}：{n} 张图片的格式（如 EMF）无法放入此 PDF，已略去。"
-  }
+  },
+  "Across the top": "横跨顶部",
+  "Average": "平均值",
+  "Down the side": "沿侧边向下",
+  "Largest": "最大值",
+  "New pivot table": "新建数据透视表",
+  "Nothing": "无",
+  "Put the cursor in a table whose first row names each column (each name different), then try again.": "请将光标放在首行为每列命名（名称各不相同）的表格中，然后重试。",
+  "Smallest": "最小值",
+  "Sum up the table round the cursor on a sheet of its own": "在单独的工作表中汇总光标所在的表格",
+  "Values": "值"
 }
