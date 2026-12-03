@@ -4573,7 +4573,6 @@
   "half page": "نصف صفحة",
   "header": "الرأس",
   "headers (cookies and sign-in tokens are never copied)": "الرؤوس (لا تُنسخ ملفات تعريف الارتباط ورموز تسجيل الدخول أبدًا)",
-  "headers and footers": "الرؤوس والتذييلات",
   "heading": "عنوان",
   "hidden text": "نص مخفي",
   "high": "عالية",
@@ -7223,5 +7222,29 @@
   "{name} is protected with a password. Open it in Office, remove the password, and convert it again.": "الملف {name} محمي بكلمة مرور. افتحه في Office وأزل كلمة المرور ثم حوّله مرة أخرى.",
   "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.": "يحتاج هذا النوع من الملفات إلى تطبيق PDFBrick لسطح المكتب مع Microsoft Office أو LibreOffice على الحاسوب: ينسّق PDFBrick ملفات ‎.docx و‎.pptx و‎.xlsx و‎.csv بنفسه، لكن ليس هذا النوع.",
   "neither was found on this PC": "لم يُعثر على أيٍّ منهما على هذا الحاسوب",
-  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "تعذّر على Office تحويل {name} ({why})، لذا نسّقه PDFBrick بدلًا منه؛ قد يبدو مختلفًا قليلًا."
+  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "تعذّر على Office تحويل {name} ({why})، لذا نسّقه PDFBrick بدلًا منه؛ قد يبدو مختلفًا قليلًا.",
+  "{name} has {things}, which this PDF leaves out.": "يحتوي {name} على {things}، ولا يتضمّنها هذا الملف PDF.",
+  "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.": "الملف {name} بمقاس ورق آخر ({w} × {h} مم)؛ هذا الملف PDF بمقاس {paper}.",
+  "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
+    "zero": "لا توجد شرائح ناقصة في {name}؛ يحتوي الملف PDF على الباقي.",
+    "one": "شريحة واحدة ناقصة من {name} (قد يكون تالفًا)؛ يحتوي الملف PDF على الباقي.",
+    "two": "شريحتان ناقصتان من {name} (قد يكون تالفًا)؛ يحتوي الملف PDF على الباقي.",
+    "few": "{n} شرائح ناقصة من {name} (قد يكون تالفًا)؛ يحتوي الملف PDF على الباقي.",
+    "many": "{n} شريحة ناقصة من {name} (قد يكون تالفًا)؛ يحتوي الملف PDF على الباقي.",
+    "other": "{n} شريحة ناقصة من {name} (قد يكون تالفًا)؛ يحتوي الملف PDF على الباقي."
+  },
+  "{n} hidden slide was left out, as PowerPoint does.|{n} hidden slides were left out, as PowerPoint does.": {
+    "zero": "لم تُحذف أي شريحة مخفية.",
+    "one": "حُذفت شريحة مخفية واحدة، كما يفعل PowerPoint.",
+    "two": "حُذفت شريحتان مخفيتان، كما يفعل PowerPoint.",
+    "few": "حُذفت {n} شرائح مخفية، كما يفعل PowerPoint.",
+    "many": "حُذفت {n} شريحة مخفية، كما يفعل PowerPoint.",
+    "other": "حُذفت {n} شريحة مخفية، كما يفعل PowerPoint."
+  },
+  "Headers and footers belong to documents: start one with New, Document.": "الرؤوس والتذييلات خاصة بالمستندات: أنشئ مستندًا من جديد، مستند.",
+  "Leave the first page without them": "اترك الصفحة الأولى بدونها",
+  "Center": "الوسط",
+  "Changing the words here replaces the formatting they have now.": "تغيير النص هنا يستبدل تنسيقه الحالي.",
+  "Place": "الموضع",
+  "Type {page} for the page number and {pages} for the number of pages.": "اكتب {page} لرقم الصفحة و{pages} لعدد الصفحات."
 }

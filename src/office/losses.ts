@@ -2,7 +2,6 @@ import { ask } from '../app/form';
 // What an Office file holds that PDFBrick's basic editors do not keep. Shown when the file
 // opens and again before it is saved back, so nothing is lost silently.
 import { unzipSync, strFromU8 } from 'fflate';
-import { isPageNumberPart } from './pagenum';
 import { t, currentLang } from '../i18n/i18n';
 
 // Keyed by the open document's id (two files of the same name keep their own warnings)
@@ -34,8 +33,6 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (has(/\/embeddings\//)) out.push(t('embedded files'));
   if (/\.docx$/i.test(name)) {
     if (inside(/^word\/document\.xml$/, /<w:(ins|del)\b/)) out.push(t('tracked changes'));
-    // a footer that only holds the page number comes back as page numbers
-    if (Object.entries(files).some(([n, b]) => /^word\/(header|footer)\d*\.xml$/.test(n) && !isPageNumberPart(strFromU8(b)) && /<w:t[\s>]|<w:drawing|<w:pict/.test(strFromU8(b))) || names.some(n => /^word\/(header|footer)\d*\.xml$/.test(n) && !files[n])) out.push(t('headers and footers'));
     if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push(t('text boxes'));
     if (has(/^word\/(footnotes|endnotes)\.xml$/) && inside(/^word\/document\.xml$/, /<w:(footnote|endnote)Reference\b/)) out.push(t('footnotes'));
     // hidden text is not shown (as in Word), so a copy saved here does not have it
@@ -64,11 +61,12 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
 }
 
 /** Of what officeLosses found, what saving into the same kind of file keeps (the original's parts are laid back
- *  into what is saved: office/package.ts) and what is still lost. Word keeps headers and footers; Excel keeps
- *  everything, since only the cells PDFBrick changed are written new. */
+ *  into what is saved: office/package.ts) and what is still lost. Excel keeps everything, since only the cells
+ *  PDFBrick changed are written new; Word (whose headers and footers PDFBrick now reads and writes) keeps its other parts
+ *  too, but what lives in the text itself (comments' places, tracked changes) is still lost. */
 export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
-  if (/\.docx$/i.test(name)) { const keep = new Set([t('headers and footers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
+  if (/\.docx$/i.test(name)) return { lost: l, kept: [] };
   return { lost: l, kept: [] };
 }
 
@@ -76,6 +74,8 @@ export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: s
 const list = (l: string[]) => currentLang() !== 'en' ? new Intl.ListFormat(currentLang(), { type: 'conjunction' }).format(l) : l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 /** UNCHECKED is kept in English as a marker, and said in the chosen language here. */
 export const lossWord = (x: string) => (x === UNCHECKED ? t('parts PDFBrick could not check') : x);
+/** What a PDF made from the file leaves out (Office to PDF). */
+export const pdfLossNote = (name: string, l: string[]) => t('{name} has {things}, which this PDF leaves out.', { name, things: list(l.map(lossWord)) });
 export const lossNote = (name: string, l: string[]) => t('{name} has {things}, which PDFBrick does not keep. They stay in your original file; a copy saved here will not have them.', { name, things: list(l.map(lossWord)) });
 
 // a spreadsheet is not an open document: its warning is kept with the very file it came from (two files of the same

@@ -4121,7 +4121,6 @@
   "half page": "অর্ধেক পৃষ্ঠা",
   "header": "হেডার",
   "headers (cookies and sign-in tokens are never copied)": "হেডার (কুকি ও সাইন-ইন টোকেন কখনো কপি হয় না)",
-  "headers and footers": "হেডার ও ফুটার",
   "heading": "শিরোনাম",
   "hidden text": "লুকানো টেক্সট",
   "high": "উচ্চ",
@@ -5711,5 +5710,21 @@
   "{name} is protected with a password. Open it in Office, remove the password, and convert it again.": "{name} পাসওয়ার্ড দিয়ে সুরক্ষিত। Office-এ খুলে পাসওয়ার্ড সরান, তারপর আবার রূপান্তর করুন।",
   "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.": "এই ধরনের ফাইলের জন্য PC-তে Microsoft Office বা LibreOffice সহ PDFBrick ডেস্কটপ অ্যাপ দরকার: PDFBrick নিজে .docx, .pptx, .xlsx ও .csv সাজায়, কিন্তু এই ধরন নয়।",
   "neither was found on this PC": "এই PC-তে কোনোটিই পাওয়া যায়নি",
-  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office {name} রূপান্তর করতে পারেনি ({why}), তাই PDFBrick নিজে সাজিয়েছে; একটু আলাদা দেখাতে পারে।"
+  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office {name} রূপান্তর করতে পারেনি ({why}), তাই PDFBrick নিজে সাজিয়েছে; একটু আলাদা দেখাতে পারে।",
+  "{name} has {things}, which this PDF leaves out.": "{name}-এ {things} আছে, যা এই PDF-এ নেই।",
+  "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.": "{name} অন্য মাপের কাগজে ({w} × {h} মিমি); এই PDF {paper} মাপে।",
+  "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
+    "one": "{name} থেকে {n}টি স্লাইড নেই (ফাইলটি ক্ষতিগ্রস্ত হতে পারে); বাকিগুলো PDF-এ আছে।",
+    "other": "{name} থেকে {n}টি স্লাইড নেই (ফাইলটি ক্ষতিগ্রস্ত হতে পারে); বাকিগুলো PDF-এ আছে।"
+  },
+  "{n} hidden slide was left out, as PowerPoint does.|{n} hidden slides were left out, as PowerPoint does.": {
+    "one": "{n}টি লুকানো স্লাইড বাদ দেওয়া হয়েছে, PowerPoint যেমন করে।",
+    "other": "{n}টি লুকানো স্লাইড বাদ দেওয়া হয়েছে, PowerPoint যেমন করে।"
+  },
+  "Headers and footers belong to documents: start one with New, Document.": "হেডার ও ফুটার ডকুমেন্টের জন্য: নতুন, ডকুমেন্ট দিয়ে একটি শুরু করুন।",
+  "Leave the first page without them": "প্রথম পৃষ্ঠায় এগুলো রাখবেন না",
+  "Center": "মাঝখানে",
+  "Changing the words here replaces the formatting they have now.": "এখানে লেখা বদলালে এর বর্তমান ফরম্যাটিং বদলে যাবে।",
+  "Place": "অবস্থান",
+  "Type {page} for the page number and {pages} for the number of pages.": "পৃষ্ঠা নম্বরের জন্য {page} আর মোট পৃষ্ঠার জন্য {pages} লিখুন।"
 }

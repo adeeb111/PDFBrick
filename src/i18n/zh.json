@@ -4008,7 +4008,6 @@
   "half page": "半页",
   "header": "页眉",
   "headers (cookies and sign-in tokens are never copied)": "标头（从不复制 Cookie 和登录令牌）",
-  "headers and footers": "页眉和页脚",
   "heading": "标题",
   "hidden text": "隐藏文字",
   "high": "高",
@@ -5333,5 +5332,19 @@
   "{name} is protected with a password. Open it in Office, remove the password, and convert it again.": "{name} 受密码保护。请在 Office 中打开并移除密码，然后再次转换。",
   "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.": "此类文件需要 PDFBrick 桌面应用以及电脑上的 Microsoft Office 或 LibreOffice：PDFBrick 可自行排版 .docx、.pptx、.xlsx 和 .csv，但不支持此类文件。",
   "neither was found on this PC": "此电脑上未找到其中任何一个",
-  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office 无法转换 {name}（{why}），因此改由 PDFBrick 排版；看起来可能略有不同。"
+  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office 无法转换 {name}（{why}），因此改由 PDFBrick 排版；看起来可能略有不同。",
+  "{name} has {things}, which this PDF leaves out.": "{name} 含有{things}，此 PDF 未包含这些内容。",
+  "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.": "{name} 使用其他纸张尺寸（{w} × {h} 毫米）；此 PDF 为 {paper} 尺寸。",
+  "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
+    "other": "{name} 中缺少 {n} 张幻灯片（文件可能已损坏）；PDF 包含其余部分。"
+  },
+  "{n} hidden slide was left out, as PowerPoint does.|{n} hidden slides were left out, as PowerPoint does.": {
+    "other": "已省略 {n} 张隐藏的幻灯片，与 PowerPoint 的做法相同。"
+  },
+  "Headers and footers belong to documents: start one with New, Document.": "页眉和页脚属于文档：请通过“新建 > 文档”创建一个。",
+  "Leave the first page without them": "首页不显示",
+  "Center": "居中",
+  "Changing the words here replaces the formatting they have now.": "在此更改文字会替换其现有格式。",
+  "Place": "位置",
+  "Type {page} for the page number and {pages} for the number of pages.": "输入 {page} 表示页码，输入 {pages} 表示总页数。"
 }

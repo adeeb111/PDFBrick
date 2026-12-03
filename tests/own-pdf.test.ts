@@ -35,6 +35,17 @@ describe('which engine makes the PDF', () => {
     expect(calls).toBe(0);
     await expect(toPdf('a.ppt', new Uint8Array())).rejects.toThrow(/desktop app/);
   });
+  it('desktop, Word fails on a file and LibreOffice is missing: Office is still asked next time', async () => {
+    desktop(); office = async () => { throw new Error('Word could not open the file; neither Microsoft Office nor LibreOffice was found on this PC'); };
+    const out = await toPdf('a.csv', new TextEncoder().encode('a,b\n'));
+    expect(out.note).toMatch(/Word could not open/);
+    expect(out.warn).toBe(true);
+    office = async () => new Uint8Array([7]);
+    expect((await toPdf('b.csv', new TextEncoder().encode('a,b\n'))).engine).toBe('office');
+  });
+  it('an empty file is said to be empty', async () => {
+    await expect(toPdf('a.csv', new Uint8Array())).rejects.toThrow(/empty/);
+  });
   it('desktop without Office: PDFBrick, and Office is not asked again', async () => {
     desktop(); office = async () => { throw new Error('a.csv was not converted: neither Microsoft Office nor LibreOffice was found on this PC.'); };
     const out = await toPdf('a.csv', new TextEncoder().encode('a,b\n1,2\n'));

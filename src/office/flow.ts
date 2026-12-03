@@ -2,7 +2,7 @@
 // put into the PDF it is laid out once and cut into pages at line boundaries, so text never
 // splits across a page edge. The editable body stays in the PDF, so PDFBrick reopens it as a document.
 import { PDFDocument, type PDFDict as PDFDictT } from 'pdf-lib';
-import type { DPage, DFrame } from '../draw/model';
+import { emptyPage, type DPage, type DFrame, type HFSet } from '../draw/model';
 import type { Prim } from '../draw/display';
 import type { Operation } from '../core/controller';
 import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
@@ -74,8 +74,10 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   const layout: TextLayout = await layoutPages(pages);
   const p0 = pages.get(0)!, f = flowFrame(p0)!, m = f.flow!.margin;
   const cut = paginate(layout.frames.get(f.id) ?? [], f.y, paper.h - 2 * m);
-  // page numbers are part of the art, so a later save replaces them instead of adding more
-  if (f.flow!.numbers) cut.forEach((pr, i) => pr.push({ t: 'text', id: f.id, x: paper.w / 2, y: paper.h - m / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
+  // headers and footers, then page numbers: part of the art, so a later save replaces them instead of adding more
+  const hf = f.flow!.hf;
+  if (hf) await headersAndFooters(cut, hf, paper, m, f.id);
+  if (f.flow!.numbers && !filled(hf?.footer?.html)) cut.forEach((pr, i) => pr.push({ t: 'text', id: f.id, x: paper.w / 2, y: paper.h - m / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
   layout.frames.set(f.id, cut[0]);
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
   return {
@@ -90,6 +92,41 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
       return linksAndBookmarks(saved, cut, paper.h, f.html);
     },
   };
+}
+
+/** Rich text with something in it (words or a picture), not only empty paragraphs. */
+const filled = (html?: string) => !!html && (/<img\b/i.test(html) || /data-field=/.test(html) || !!html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, ''));
+/** A header's or footer's text for one page: its page-number fields filled in. */
+export const fillFields = (html: string, page: number, pages: number) => html
+  .replace(/<span\b[^>]*data-field="page"[^>]*>[\s\S]*?<\/span>/g, String(page))
+  .replace(/<span\b[^>]*data-field="pages"[^>]*>[\s\S]*?<\/span>/g, String(pages));
+/** Which header and footer page i (0-based) has: the first page's, an even page's, or the usual ones. */
+export function hfFor(hf: HFSet, i: number) {
+  if (hf.titlePg && i === 0) return { header: hf.firstHeader, footer: hf.firstFooter };
+  if (hf.evenOdd && i % 2 === 1) return { header: hf.evenHeader, footer: hf.evenFooter };
+  return { header: hf.header, footer: hf.footer };
+}
+
+/** Draws each page's header in its top margin and its footer in its bottom margin, laid out across the text width. */
+async function headersAndFooters(cut: Prim[][], hf: HFSet, paper: { w: number; h: number }, m: number, id: string) {
+  const page = emptyPage(), at: { i: number; foot: boolean; fid: string }[] = [], n = cut.length;
+  cut.forEach((_, i) => {
+    const v = hfFor(hf, i);
+    for (const [part, foot] of [[v.header, false], [v.footer, true]] as const) {
+      if (!filled(part?.html)) continue;
+      const fid = `HF:${i}:${foot ? 'f' : 'h'}`;
+      at.push({ i, foot, fid });
+      page.frames.push({ id: fid, x: m, y: foot ? 0 : hf.top ?? m / 2, w: paper.w - 2 * m, h: 20, html: fillFields(part!.html, i + 1, n) });
+    }
+  });
+  if (!at.length) return;
+  const laid = await layoutPages(new Map([[0, page]]));
+  for (const a of at) {
+    let prims = laid.frames.get(a.fid) ?? [];
+    // a footer sits with its last line its distance above the page's bottom edge
+    if (a.foot && prims.length) { const dy = paper.h - (hf.bottom ?? m / 2) - Math.max(...prims.map(bottom)); prims = prims.map(p => ({ ...p, y: (p as { y: number }).y + dy } as Prim)); }
+    cut[a.i].push(...prims.map(p => ({ ...p, id } as Prim)));
+  }
 }
 
 /** The document's links (each <a href> a link over its words), its bookmarks (from the h1 to h3 headings) and its

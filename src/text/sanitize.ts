@@ -8,7 +8,7 @@ const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-d
   'text-align', 'line-height', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
   'border-top', 'border-bottom', 'border-left', 'border-right', 'border-collapse', 'width', 'vertical-align', 'letter-spacing', 'text-indent',
   'list-style-type', 'text-transform', 'white-space', 'font-variant-caps', 'font-variant', 'tab-size'];
-const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-shade', 'data-header', 'data-banded', 'colspan', 'rowspan', 'src', 'alt', 'width', 'dir', 'start']);
+const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-shade', 'data-header', 'data-banded', 'data-field', 'colspan', 'rowspan', 'src', 'alt', 'width', 'dir', 'start']);
 
 /** keepLinks: web and mail links stay (Word and Markdown); everywhere else (mail, the web, PDFs) they become text. */
 export function sanitizeHtml(html: string, keepLinks = false): string {

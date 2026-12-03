@@ -50,7 +50,16 @@ export interface DPic { id: string; x: number; y: number; w: number; h: number; 
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
 export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
-  flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter'; /** the paper turned on its side */ landscape?: boolean; /** page colour (core/page-color.ts) */ bg?: string } }
+  flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter'; /** the paper turned on its side */ landscape?: boolean; /** page colour (core/page-color.ts) */ bg?: string;
+    /** headers and footers (a Word file's, or typed here) */ hf?: HFSet } }
+/** A header's or footer's text as rich text, with fields for the page number (<span data-field="page">) and the number
+ *  of pages (data-field="pages"). `part`: the Word file part it was read from, written back as it was until it is
+ *  changed here (office/package.ts). */
+export interface HFPart { html: string; part?: string }
+/** A document's headers and footers: the usual ones, and those of the first page (titlePg) and of even pages (evenOdd).
+ *  top, bottom: their distance from the page's edge, in points. */
+export interface HFSet { titlePg?: boolean; evenOdd?: boolean; top?: number; bottom?: number; header?: HFPart; footer?: HFPart; firstHeader?: HFPart; firstFooter?: HFPart; evenHeader?: HFPart; evenFooter?: HFPart }
+export const HF_KEYS = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter'] as const;
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
 /** A drawing page; `title` names it as a sheet (Overview, Packet path…). */
@@ -101,7 +110,23 @@ function cleanFlow(f: unknown): DFrame['flow'] {
     ...(o.paper === 'a4' || o.paper === 'letter' ? { paper: o.paper } : {}),
     ...(typeof o.landscape === 'boolean' ? { landscape: o.landscape } : {}),
     ...(typeof o.bg === 'string' && HEX.test(o.bg) ? { bg: o.bg } : {}),
+    ...(cleanHf(o.hf) ? { hf: cleanHf(o.hf) } : {}),
   };
+}
+/** Headers and footers from a file: rich text cleaned and capped, a known part name, distances that fit a page. */
+function cleanHf(v: unknown): HFSet | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>, out: HFSet = {};
+  for (const k of HF_KEYS) {
+    const p = o[k] as { html?: unknown; part?: unknown } | undefined;
+    if (!p || typeof p !== 'object' || typeof p.html !== 'string' || p.html.length > 400_000) continue;
+    out[k] = { html: cleanFrameHtml(p.html), ...(typeof p.part === 'string' && /^word\/[\w.-]{1,64}\.xml$/.test(p.part) ? { part: p.part } : {}) };
+  }
+  if (o.titlePg === true) out.titlePg = true;
+  if (o.evenOdd === true) out.evenOdd = true;
+  const top = clamp(o.top, 0, 300), bottom = clamp(o.bottom, 0, 300);
+  if (top !== undefined) out.top = top; if (bottom !== undefined) out.bottom = bottom;
+  return HF_KEYS.some(k => out[k]) ? out : undefined;
 }
 
 /** Light validation of JSON read from a file, so a damaged or crafted drawing cannot break the editor or run anything:

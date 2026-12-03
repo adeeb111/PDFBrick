@@ -4234,7 +4234,6 @@
   "half page": "demi-page",
   "header": "en-tête",
   "headers (cookies and sign-in tokens are never copied)": "en-têtes (les cookies et jetons de connexion ne sont jamais copiés)",
-  "headers and footers": "en-têtes et pieds de page",
   "heading": "titre",
   "hidden text": "texte masqué",
   "high": "élevée",
@@ -6089,5 +6088,23 @@
   "{name} is protected with a password. Open it in Office, remove the password, and convert it again.": "{name} est protégé par un mot de passe. Ouvrez-le dans Office, retirez le mot de passe, puis convertissez-le de nouveau.",
   "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.": "Ce type de fichier nécessite l'application de bureau PDFBrick avec Microsoft Office ou LibreOffice sur le PC : PDFBrick met en page lui-même les fichiers .docx, .pptx, .xlsx et .csv, mais pas ce type.",
   "neither was found on this PC": "aucun des deux n'a été trouvé sur ce PC",
-  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office n'a pas pu convertir {name} ({why}) ; PDFBrick l'a donc mis en page lui-même, et le rendu peut différer un peu."
+  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office n'a pas pu convertir {name} ({why}) ; PDFBrick l'a donc mis en page lui-même, et le rendu peut différer un peu.",
+  "{name} has {things}, which this PDF leaves out.": "{name} contient {things}, que ce PDF ne reprend pas.",
+  "{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.": "{name} est sur un autre format de papier ({w} × {h} mm) ; ce PDF est au format {paper}.",
+  "{n} slide is missing from {name} (it may be damaged); the PDF has the rest.|{n} slides are missing from {name} (it may be damaged); the PDF has the rest.": {
+    "one": "{n} diapositive manque dans {name} (le fichier est peut-être endommagé) ; le PDF contient le reste.",
+    "many": "{n} diapositives manquent dans {name} (le fichier est peut-être endommagé) ; le PDF contient le reste.",
+    "other": "{n} diapositives manquent dans {name} (le fichier est peut-être endommagé) ; le PDF contient le reste."
+  },
+  "{n} hidden slide was left out, as PowerPoint does.|{n} hidden slides were left out, as PowerPoint does.": {
+    "one": "{n} diapositive masquée a été omise, comme le fait PowerPoint.",
+    "many": "{n} diapositives masquées ont été omises, comme le fait PowerPoint.",
+    "other": "{n} diapositives masquées ont été omises, comme le fait PowerPoint."
+  },
+  "Headers and footers belong to documents: start one with New, Document.": "Les en-têtes et pieds de page sont propres aux documents : créez-en un avec Nouveau, Document.",
+  "Leave the first page without them": "Ne pas les mettre sur la première page",
+  "Center": "Centre",
+  "Changing the words here replaces the formatting they have now.": "Modifier le texte ici remplace sa mise en forme actuelle.",
+  "Place": "Position",
+  "Type {page} for the page number and {pages} for the number of pages.": "Tapez {page} pour le numéro de page et {pages} pour le nombre de pages."
 }

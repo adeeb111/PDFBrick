@@ -29,6 +29,9 @@ export interface Sheet {
   /** rows and columns inserted or removed since the sheet was read from its Excel file, in order: saving back into
    *  that file moves what sits beside the cells (merged cells, notes, pictures, tables) with them */
   moves?: { row: boolean; at: number; d: 1 | -1 }[];
+  /** the sheet's place in the Excel file it was read from, so saving back finds its original part even after it was
+   *  renamed or other sheets were added or removed (none: a sheet made here) */
+  from?: number;
 }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];

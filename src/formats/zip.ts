@@ -43,8 +43,10 @@ export function parseSafeXml(text: string): Document {
   // all) is damage, said so, never an empty document or slide
   // the declaration says nothing the parser needs (the text is already decoded), and some parsers refuse its
   // single-quoted form, which files made by Python libraries and LibreOffice use
-  text = text.replace(/^\uFEFF?\s*<\?xml\b[^?]*\?>/, '');
-  const doc = new DOMParser().parseFromString(text.trim() ? text : '<x/>', 'application/xml');
+  const body = text.replace(/^\uFEFF?\s*<\?xml\b[^?]*\?>/, '');
+  /* a part that is only its declaration was cut short: damage, as any other part that is not well-formed */
+  if (text.trim() && !body.trim()) throw new Error(t('part of it is damaged (not well-formed XML)'));
+  const doc = new DOMParser().parseFromString(body.trim() ? body : '<x/>', 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error(t('part of it is damaged (not well-formed XML)'));
   return doc;
 }

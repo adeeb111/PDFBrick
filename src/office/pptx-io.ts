@@ -268,7 +268,7 @@ const xfrmOf = (el: Element) => { const pr = [...el.children].find(c => c.localN
 
 /** turns and crops: by picture id, made when the pictures are made into PNG (picturesToPng); hidden: slides hidden in
  *  the show; turned: text boxes that open upright. */
-export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; turns: Map<string, number>; crops: Map<string, [number, number, number, number]>; hidden: number; turned: number } {
+export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; turns: Map<string, number>; crops: Map<string, [number, number, number, number]>; hidden: number; turned: number; /** which slides are hidden (indexes in slides) */ hiddenAt: number[] } {
   const z = safeUnzip(bytes);
   if (!z['ppt/presentation.xml']) throw new Error(t('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file'));
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
@@ -291,6 +291,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   if (!ids.some(Boolean)) ids.splice(0, ids.length, ...[...read('ppt/presentation.xml').matchAll(/<(?:\w+:)?sldId\b[^>]*?\br:id="([^"]+)"/g)].map(m => m[1]));
   const slides: DPage[] = [];
   let missing = 0, unreadable = 0, hidden = 0, turned = 0;
+  const hiddenAt: number[] = [];
   const turns = new Map<string, number>(), crops = new Map<string, [number, number, number, number]>();
   for (const rid of ids) {
     // a slide listed but missing from the file is counted, not silently dropped or shown blank
@@ -322,7 +323,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const bgc = bgFill ? color(bgFill) : undefined;
     if (bgc) page.covers.push({ id: uid('CV:'), x: 0, y: 0, w: size.w, h: size.h, fill: bgc });
     // a slide the show skips (hidden in PowerPoint) is counted, so the opening note can say so
-    if (/^(0|false)$/.test(s.documentElement.getAttribute('show') ?? '')) hidden++;
+    if (/^(0|false)$/.test(s.documentElement.getAttribute('show') ?? '')) { hidden++; hiddenAt.push(slides.length); }
     // placeholders (title, body): what the slide does not set (place, size, text styles) comes from the matching
     // placeholder on the layout, then on the master
     const phOf = (el: Element) => { const ph = byLocal(el, 'nvPr')[0] ? [...byLocal(el, 'nvPr')[0].children].find(c => c.localName === 'ph') : undefined; return ph ? { type: ph.getAttribute('type') ?? 'body', idx: ph.getAttribute('idx') } : null; };
@@ -457,7 +458,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     }
     slides.push(page);
   }
-  return { size, slides, missing, unreadable, turns, crops, hidden, turned };
+  return { size, slides, missing, unreadable, turns, crops, hidden, turned, hiddenAt };
 }
 
 /** The theme's colours of the presentation being read (set by pptxToSlides). */
