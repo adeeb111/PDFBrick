@@ -7367,5 +7367,11 @@
   "These cells are already in a table.": "هذه الخلايا موجودة في جدول بالفعل.",
   "Total": "الإجمالي",
   "Total row": "صف الإجمالي",
-  "Unmerge the merged cells first: a table cannot hold them.": "ألغِ دمج الخلايا المدمجة أولًا: لا يمكن للجدول أن يحتويها."
+  "Unmerge the merged cells first: a table cannot hold them.": "ألغِ دمج الخلايا المدمجة أولًا: لا يمكن للجدول أن يحتويها.",
+  "(blank)": "(فارغ)",
+  "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "تعذّر تحديث {names}: خلايا المصدر ليست في المصنف، أو تغيّر عنوان أحد الحقول.",
+  "Grand Total": "الإجمالي الكلي",
+  "Refresh pivot tables": "تحديث الجداول المحورية",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "تم تحديث {n} جدول محوري.|تم تحديث {n} جداول محورية.",
+  "Work them out again from their source cells": "إعادة حسابها من خلايا مصدرها"
 }

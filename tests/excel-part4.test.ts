@@ -296,3 +296,32 @@ describe('4f tables', () => {
     expect(strFromU8(z['xl/worksheets/sheet1.xml'])).not.toContain('<tablePart');
   });
 });
+
+describe('4g pivot tables', () => {
+  it('reads a pivot table: its place, fields and source', () => {
+    const book = readXlsx(load('pivot.xlsx'));
+    expect(book[1].pivots).toEqual([{ name: 'PivotTable1', ref: 'A3:B7', source: { sheet: 'Data', ref: 'A1:C7' }, rows: ['Region'], cols: [], values: [{ field: 'Amount', fn: 'sum', name: 'Sum of Amount' }], part: 'xl/pivotTables/pivotTable1.xml', cache: 'xl/pivotCache/pivotCacheDefinition1.xml' }]);
+  });
+  it('works it out again from the source; with a column field, and other kinds of value', async () => {
+    const { pivotGrid } = await import('../src/office/sheet-pivot');
+    const src = [['Region', 'Rep', 'Amount'], ['East', 'Ann', 120], ['West', 'Bob', 80], ['East', 'Cy', 300], ['North', 'Di', 50], ['West', 'Ed', 210], ['East', 'Ann', 30]];
+    const L = { total: 'Grand Total', blank: '(blank)' };
+    expect(pivotGrid({ name: 'P', ref: 'A3', rows: ['Region'], cols: [], values: [{ field: 'Amount', fn: 'sum', name: 'Sum of Amount' }] }, src, L))
+      .toEqual([['Region', 'Sum of Amount'], ['East', 450], ['North', 50], ['West', 290], ['Grand Total', 790]]);
+    const g = pivotGrid({ name: 'P', ref: 'A3', rows: ['Region'], cols: ['Rep'], values: [{ field: 'Amount', fn: 'count', name: 'Count' }] }, src, L) as unknown[][];
+    expect(g[0]).toEqual(['Region', 'Ann', 'Bob', 'Cy', 'Di', 'Ed', 'Grand Total']);
+    expect(g[1]).toEqual(['East', 2, 0, 1, 0, 0, 3]);
+    expect(g.at(-1)).toEqual(['Grand Total', 2, 1, 1, 1, 1, 6]);
+    expect(pivotGrid({ name: 'P', ref: 'A3', rows: ['Zone'], cols: [], values: [] }, src, L)).toBe('Zone');
+  });
+  it('refreshed: saved back with its place and a refresh when Excel opens it; untouched otherwise', () => {
+    const o = load('pivot.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    const pv = book[1].pivots![0];
+    book[1].cells.set('3,1', '450'); book[1].cells.set('6,1', '790'); pv.refreshed = true; pv.ref = 'A3:B7';
+    const z = safeUnzip(mergeXlsx(o, writeXlsx(book, 'x'), book));
+    expect(strFromU8(z['xl/pivotCache/pivotCacheDefinition1.xml'])).toContain('<pivotCacheDefinition refreshOnLoad="1"');
+    expect(strFromU8(z['xl/pivotCache/pivotCacheRecords1.xml'])).toBe(strFromU8(safeUnzip(o)['xl/pivotCache/pivotCacheRecords1.xml']));
+    const same = readXlsx(o); same.forEach((b, i) => { b.from = i; });
+    expect(mergeXlsx(o, writeXlsx(same, 'x'), same)).toBe(o);
+  });
+});

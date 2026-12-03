@@ -9,6 +9,7 @@ import { t, tn, currentLang } from '../i18n/i18n';
 
 import type { Chart } from './chart';
 import { readValid, validXml, cleanValid, type Valid } from './sheet-valid';
+import { readPivot, cleanPivot, type Pivot } from './sheet-pivot';
 import { boxOf as tableBox, columns as tableColumns, tableXml, toFileStructured, validName, type Table } from './sheet-table';
 import { readDxfs, readRules, rulesXml, dxfXml, cleanRule, type CfRule, type CfLook } from './sheet-cf';
 
@@ -46,6 +47,8 @@ export interface Sheet {
   valid?: Valid[];
   /** Excel's tables on the sheet (office/sheet-table.ts) */
   tables?: Table[];
+  /** Excel's pivot tables on the sheet (office/sheet-pivot.ts): their cells are the sheet's own */
+  pivots?: Pivot[];
 }
 export interface Filter { ref: string; cols?: { c: number; vals: string[] }[] }
 export const key = (r: number, c: number) => `${r},${c}`;
@@ -332,6 +335,15 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         if (info && /^(0|false)$/.test(info.attrs.showRowStripes ?? '1')) tb.stripes = false;
         (s.tables ??= []).push(tb);
       }
+      // pivot tables: each one's definition and its cache's
+      for (const r of z[relPart] ? each(parseXml(strFromU8(z[relPart])), 'Relationship').filter(x => /\/pivotTable$/.test(x.attrs.Type ?? '')) : []) {
+        const pp = resolve(r.attrs.Target ?? ''); if (!z[pp]) continue;
+        const pdir = pp.slice(0, pp.lastIndexOf('/') + 1), prel = `${pdir}_rels/${pp.slice(pdir.length)}.rels`;
+        const ct = z[prel] ? each(parseXml(strFromU8(z[prel])), 'Relationship').find(x => /\/pivotCacheDefinition$/.test(x.attrs.Type ?? ''))?.attrs.Target : undefined;
+        const cp = ct ? (() => { const out = pdir.split('/').slice(0, -1); for (const q of ct.split('/')) { if (q === '..') out.pop(); else if (q !== '.') out.push(q); } return out.join('/'); })() : '';
+        const pv = readPivot(parseXml(strFromU8(z[pp])), cp && z[cp] ? parseXml(strFromU8(z[cp])) : undefined, pp, cp);
+        if (pv) (s.pivots ??= []).push(pv);
+      }
     }
     // AutoFilter: its range, and the values each filtered column shows (other kinds of filter keep the range only)
     const af = each(d, 'autoFilter')[0];
@@ -487,7 +499,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -519,6 +531,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
     const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);
     if (hr.length) s.hiddenRows = hr; if (hc.length) s.hiddenCols = hc;
     if (Array.isArray(x?.merges)) { const mg = (x.merges as unknown[]).filter((m): m is string => typeof m === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(m)).slice(0, 20_000); if (mg.length) s.merges = mg; }
+    if (Array.isArray(x?.pivots)) { const ok = (x.pivots as unknown[]).slice(0, 200).map(cleanPivot).filter((v): v is Pivot => !!v); if (ok.length) s.pivots = ok; }
     if (Array.isArray(x?.tables)) {
       const ok = (x.tables as Record<string, unknown>[]).slice(0, 500).filter(t => t && typeof t.name === 'string' && validName(t.name) && typeof t.ref === 'string' && !!tableBox(t.ref)).map(t => {
         const tb: Table = { name: (t.name as string).slice(0, 255), ref: t.ref as string };

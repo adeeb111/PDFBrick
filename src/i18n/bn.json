@@ -5847,5 +5847,11 @@
   "These cells are already in a table.": "এই ঘরগুলো আগেই একটি টেবিলে আছে।",
   "Total": "মোট",
   "Total row": "মোটের সারি",
-  "Unmerge the merged cells first: a table cannot hold them.": "আগে একত্রিত ঘর আলাদা করুন: টেবিলে এগুলো রাখা যায় না।"
+  "Unmerge the merged cells first: a table cannot hold them.": "আগে একত্রিত ঘর আলাদা করুন: টেবিলে এগুলো রাখা যায় না।",
+  "(blank)": "(ফাঁকা)",
+  "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "{names} রিফ্রেশ করা গেল না: এর উৎস ঘরগুলো ওয়ার্কবুকে নেই, বা কোনো ফিল্ডের শিরোনাম বদলেছে।",
+  "Grand Total": "সর্বমোট",
+  "Refresh pivot tables": "পিভট টেবিল রিফ্রেশ করুন",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।|{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।",
+  "Work them out again from their source cells": "উৎস ঘর থেকে আবার হিসাব করুন"
 }

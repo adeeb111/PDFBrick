@@ -18,6 +18,7 @@ import { sheetLosses, okToSaveSheet } from './losses';
 import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
 import { validAt, allowed, choices, type Valid } from './sheet-valid';
+import { pivotGrid, placeFor } from './sheet-pivot';
 import { structured, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
@@ -747,6 +748,39 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     s.tables = s.tables!.filter(x => x !== tb); if (!s.tables.length) delete s.tables;
     dirty = true; draw();
   }
+  // ---- pivot tables (office/sheet-pivot.ts): worked out again from their source cells
+  function refreshPivots() {
+    freshValues();
+    const problems: string[] = []; let n = 0;
+    commit();
+    for (const s of book) for (const pv of s.pivots ?? []) {
+      // the source: a range on a sheet, or a table or a defined name standing for one
+      let sn = pv.source?.sheet ?? s.name, ref = pv.source?.ref;
+      if (!ref && pv.source?.name) {
+        const nm = pv.source.name, tb = book.flatMap(b => (b.tables ?? []).map(x => ({ b, x }))).find(q => q.x.name.toLowerCase() === nm.toLowerCase());
+        if (tb) { sn = tb.b.name; ref = tb.x.ref; }
+        else { const to = s.names?.[nm.toUpperCase()]?.replace(/^=/, '').replace(/\$/g, ''); const m = to && /^(?:'((?:[^']|'')+)'|([^!]+))!([A-Z]+\d+:[A-Z]+\d+)$/.exec(to); if (m) { sn = m[1]?.replace(/''/g, "'") ?? m[2]; ref = m[3]; } }
+      }
+      const b = ref && refBox(ref.includes(':') ? ref : `${ref}:${ref}`), src = book.find(x => x.name === sn);
+      if (!b || !src) { problems.push(pv.name); continue; }
+      const rows = []; for (let r = b.r1; r <= Math.min(b.r2, b.r1 + 200_000); r++) { const row = []; for (let c = b.c1; c <= b.c2; c++) row.push(src.cells.get(key(r, c)) ? calc.value(sn, r, c) : null); rows.push(row); }
+      const grid = pivotGrid(pv, rows, { total: t('Grand Total'), blank: t('(blank)') });
+      if (typeof grid === 'string') { problems.push(pv.name); continue; }
+      // the old cells go, the new ones from the same top-left cell
+      const old = refBox(pv.ref.includes(':') ? pv.ref : `${pv.ref}:${pv.ref}`)!;
+      for (let r = old.r1; r <= old.r2; r++) for (let c = old.c1; c <= old.c2; c++) s.cells.delete(key(r, c));
+      grid.forEach((row, i) => row.forEach((v, j) => {
+        if (v === null || v === undefined || v === '') return;
+        const raw = typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : v instanceof Err ? v.code : /^[=+\-@']/.test(String(v)) || typeof literal(String(v)) === 'number' ? `'${v}` : String(v);
+        s.cells.set(key(old.r1 + i, old.c1 + j), raw);
+      }));
+      pv.ref = placeFor(pv.ref, grid.length, grid[0]?.length ?? 1); pv.refreshed = true; n++;
+    }
+    if (!n) undo.pop();
+    if (problems.length) toast(t('Could not refresh {names}: its source cells are not in the workbook, or a field\'s heading changed.', { names: problems.join(', ') }), 'bad');
+    else toast(tn(n, 'Refreshed {n} pivot table.', 'Refreshed {n} pivot tables.'));
+    if (n) { dirty = true; draw(); }
+  }
   function dataMenu() {
     const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
@@ -757,6 +791,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       ...(s.filter || !tableAt(sel.r, sel.c) ? [item('filter', s.filter ? t('Remove the filter') : t('Filter'), s.filter ? t('Every row shows again') : t('A button on each heading to choose the rows shown'))] : []),
       ...(tableAt(sel.r, sel.c) ? [item('total', tableAt(sel.r, sel.c)!.totals ? t('Remove the total row') : t('Total row'), tableAt(sel.r, sel.c)!.totals ? t('The table ends with its data') : t('Sums under the table\'s number columns')), item('untable', t('Convert to a range'), t('The cells stay as they are; formulas keep their values'))]
         : [item('table', t('Format as table'), t('A named table with headings and banded rows; formulas can use its columns'))]),
+      ...(book.some(b => b.pivots?.length) ? [item('pivot', t('Refresh pivot tables'), t('Work them out again from their source cells'))] : []),
       item('valid', t('Allowed values'), t('A list of choices, or numbers and dates in a range, for the selected cells')),
       item('cf', t('Highlight cells'), t('Colour the cells that meet a rule, or show colour scales and data bars')),
       ...(sheet().cf?.length ? [item('cfclear', t('Clear highlighting'), t('From the selected cells'))] : []),
@@ -767,6 +802,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       else if (k === 'filter') toggleFilter();
       else if (k === 'cf') void highlight();
       else if (k === 'valid') void allowedValues();
+      else if (k === 'pivot') refreshPivots();
       else if (k === 'table') makeTable();
       else if (k === 'total') { const tb = tableAt(sel.r, sel.c); if (tb) totalRow(tb); }
       else if (k === 'untable') { const tb = tableAt(sel.r, sel.c); if (tb) unTable(tb); }
@@ -916,6 +952,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (o.cf?.length) { o.cf = (o === s ? moveRules(o.cf, isRow, at, d as 1 | -1) : o.cf).map(fixF); if (!o.cf.length) delete o.cf; }
       if (o.valid?.length) { o.valid = (o === s ? moveRules(o.valid, isRow, at, d as 1 | -1) : o.valid).map(fixF); if (!o.valid.length) delete o.valid; }
     }
+    if (s.pivots?.length) s.pivots = s.pivots.map(pv => { const n = moveRef(pv.ref, [{ row: isRow, at, d: d as 1 | -1 }]); return n ? { ...pv, ref: n } : pv; });
     if (s.tables?.length) { s.tables = s.tables.map(tb => ({ ...tb, ref: moveRef(tb.ref, [{ row: isRow, at, d: d as 1 | -1 }]) })).filter(tb => tb.ref.includes(':')); if (!s.tables.length) delete s.tables; }
     if (s.filter) { const n = moveRef(s.filter.ref, [{ row: isRow, at, d: d as 1 | -1 }]); if (!n) delete s.filter; else { if (!isRow && s.filter.cols) { const f0 = refBox(s.filter.ref)!; s.filter.cols = s.filter.cols.map(x => ({ ...x, c: f0.c1 + x.c >= at ? x.c + d : x.c })).filter(x => x.c >= 0 && (d > 0 || f0.c1 + x.c !== at)); } s.filter.ref = n.includes(':') ? n : `${n}:${n}`; } }
     if (s.merges?.length) { s.merges = s.merges.map(m => moveRef(m, [{ row: isRow, at, d: d as 1 | -1 }])).filter(m => m.includes(':')); if (!s.merges.length) delete s.merges; }

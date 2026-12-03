@@ -446,7 +446,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable(s.pivots ?? null) === stable(was[i].pivots ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
   if (unchanged && !book.some(b => b.charts?.length)) return original;
 
   // which original sheet each sheet came from
@@ -518,6 +518,11 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, restyle, ch, cfChanged));
     moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
     fixTables(out, oPart, sh, sh.moves ?? [], before);
+    // pivot tables worked out again here: their place as now, and Excel refreshes them when it opens the file
+    for (const pv of sh.pivots ?? []) if (pv.refreshed && pv.part && out[pv.part]) {
+      set(out, pv.part, txt(out, pv.part).replace(/(<location\b[^>]*\sref=")[^"]*"/, `$1${pv.ref}"`));
+      if (pv.cache && out[pv.cache]) set(out, pv.cache, txt(out, pv.cache).replace(/\srefreshOnLoad="[^"]*"/, '').replace(/<pivotCacheDefinition\b/, '<pivotCacheDefinition refreshOnLoad="1"'));
+    }
     if (sh.charts?.length) drawTo.push({ part: oPart, fresh: fPartOf(f.rid) });
     if (sh.tables?.some(t => !t.part)) tableTo.push({ part: oPart, fresh: fPartOf(f.rid), sheet: sh });
     let e = o.name === f.name ? o.xml : o.xml.replace(/\sname\s*=\s*("[^"]*"|'[^']*')/, ` name="${esc(f.name)}"`);
