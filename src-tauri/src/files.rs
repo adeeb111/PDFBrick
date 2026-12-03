@@ -465,7 +465,7 @@ mod reader {
         e(o.set_value("PDFBrick.pdf", &""))?;
         let (k, _) = hkcu.create_subkey(CAPS).map_err(|e| e.to_string())?;
         e(k.set_value("ApplicationName", &"PDFBrick"))?;
-        e(k.set_value("ApplicationDescription", &"Read, edit, sign and convert PDFs, offline."))?;
+        e(k.set_value("ApplicationDescription", &"Read, edit, sign and convert PDFs, and open Word, Excel and PowerPoint files, offline."))?;
         e(k.set_value("ApplicationIcon", &format!("\"{exe}\",0")))?;
         let (f, _) = hkcu.create_subkey(format!(r"{CAPS}\FileAssociations")).map_err(|e| e.to_string())?;
         e(f.set_value(".pdf", &"PDFBrick.pdf"))?;
@@ -1101,7 +1101,7 @@ pub fn release_file(path: String, who: String) {
 /// Both saves kept: when the file was changed elsewhere, this work is written beside it under the name the page gives
 /// (a file name only, the same ending, never one that is there), and that file is then the one Save writes to.
 #[tauri::command]
-pub async fn save_beside(request: Request<'_>) -> Result<String, String> {
+pub async fn save_beside(app: tauri::AppHandle, request: Request<'_>) -> Result<String, String> {
     let path = header_path(&request)?;
     let (target, _) = may_save(&path).ok_or("That file was not opened in PDFBrick.")?;
     let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.ok_or("No name.")?;
@@ -1119,11 +1119,15 @@ pub async fn save_beside(request: Request<'_>) -> Result<String, String> {
             if std::fs::OpenOptions::new().write(true).create_new(true).open(&p).is_ok() { out = Some(p); break; }
         }
         let out = out.ok_or("No free name beside the file.")?;
-        let _lock = SaveLock::take(&out)?;
+        let _lock = match SaveLock::take(&out) { Ok(l) => l, Err(e) => { let _ = std::fs::remove_file(&out); return Err(e); } };
         if let Err(e) = write_atomic(&out, &bytes) { let _ = std::fs::remove_file(&out); return Err(e); }
         allow_save(&out);
-        Ok(format!("{}\n{}", out.to_string_lossy(), token(stamp(&out))))
-    }).await
+        Ok(out)
+    }).await.map(|out: PathBuf| {
+        // the copy can be opened again here (Compare, Open it as it is now, Recent), as a file chosen in Save as can
+        grant(&app, [out.clone()]);
+        format!("{}\n{}", out.to_string_lossy(), token(stamp(&out)))
+    })
 }
 
 #[cfg(test)]

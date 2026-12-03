@@ -110,6 +110,27 @@ Var PdfbrickCardWnd
   !insertmacro PDFBRICK_WAIT_FOR_APP "carry on installing"
 !macroend
 
+; After an install or update: Word, PowerPoint and Excel files already offered to PDFBrick get their own icons
+; (installed in filetypes; the app writes the same at each start, reader::file_icon in src-tauri/src/files.rs), and
+; Explorer is told, so it does not keep showing the old ones.
+!macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.docx" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.docx\DefaultIcon" "" '"$INSTDIR\filetypes\docx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.pptx" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.pptx\DefaultIcon" "" '"$INSTDIR\filetypes\pptx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.xlsx" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.xlsx\DefaultIcon" "" '"$INSTDIR\filetypes\xlsx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.xlsm" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.xlsm\DefaultIcon" "" '"$INSTDIR\filetypes\xlsx.ico",0'
+  Pop $0
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
 ; Removes the right-click menu entries PDFBrick added for this user.
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro PDFBRICK_WAIT_FOR_APP "carry on removing it"
@@ -127,6 +148,9 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\PDFBrick.xlsm"
   DeleteRegValue HKCU "Software\RegisteredApplications" "PDFBrick"
   DeleteRegKey HKCU "Software\PDFBrick\Capabilities"
+  DeleteRegKey /ifempty HKCU "Software\PDFBrick"
+  ; Explorer forgets the icons it showed for those files (SHCNE_ASSOCCHANGED)
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ; One line for every type the app adds a menu entry for (OPENS, COMBINES, CONVERTS in src-tauri/src/files.rs);
   ; the test the_uninstaller_removes_every_menu_entry checks this list against those.
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\PDFBrick.open"

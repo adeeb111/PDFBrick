@@ -7401,7 +7401,7 @@
   "Make PDFBrick my Office app": "اجعل PDFBrick تطبيق Office الخاص بي",
   "Presentation": "عرض تقديمي",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "غلاف وجدول أعمال ونقاط وأرقام وجدول خطة وشريحة ختامية",
-  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "عرض تقديمي: انقر أي نص لتغييره؛ حفظ باسم › PowerPoint يبقيه شرائح.",
+  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "عرض تقديمي: انقر أي نص لتغييره؛ «حفظ باسم ‹ PowerPoint» يبقيه شرائح.",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "الحفظ في الملف يُبقي ما لا يُحرَّر هنا: التغييرات المتعقَّبة والتعليقات والمخططات والجداول المحورية والحركات ووحدات الماكرو. يُعرض SmartArt ولا يُحرَّر، وتُحدَّث الجداول المحورية ولا تُنشأ هنا، ولا تُشغَّل وحدات الماكرو أبدًا.",
   "Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.": "يستخدم Office أو LibreOffice إن وُجدا على الجهاز؛ وإلا يُخرج PDFBrick ملفات ‎.docx و‎.pptx و‎.xlsx بنفسه. الصيغ الأقدم (‎.doc و‎.ppt و‎.xls) ما زالت تحتاج Office.",
   "Change a Word, Excel or PowerPoint file": "غيّر ملف Word أو Excel أو PowerPoint",
