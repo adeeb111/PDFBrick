@@ -7441,8 +7441,21 @@
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "تحتفظ شرائح PowerPoint بانتقالاتها وظهور عناصرها نقرة بنقرة عند العرض.",
   "Work on a file in a shared folder": "اعمل على ملف في مجلد مشترك",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "في OneDrive أو Dropbox أو Google Drive: يخبرك PDFBrick بمن فتح الملف أيضًا ومتى تغيّر. إذا تقاطع حفظان، يُحتفظ بكليهما.",
-  "{name} has charts or pictures; this PDF has its cells only.": "يحتوي {name} على مخططات أو صور؛ هذا الملف PDF فيه خلاياه فقط.",
   "Condition": "الشرط",
   "This text is on the slide master. Change it in PowerPoint.": "هذا النص في الشريحة الرئيسية. غيّره في PowerPoint.",
-  "PowerPoint keeps this as it is. Change it in PowerPoint.": "يحتفظ PowerPoint بهذا كما هو. غيّره في PowerPoint."
+  "PowerPoint keeps this as it is. Change it in PowerPoint.": "يحتفظ PowerPoint بهذا كما هو. غيّره في PowerPoint.",
+  "All borders": "كل الحدود",
+  "Outside borders": "الحدود الخارجية",
+  "Thick outside border": "حد خارجي سميك",
+  "Bottom border": "الحد السفلي",
+  "No border": "بلا حدود",
+  "From the file: kept as Excel has it": "من الملف: يُحفظ كما هو في Excel",
+  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
+    "zero": "{name}: لا صور مستبعدة.",
+    "one": "{name}: صورة واحدة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
+    "two": "{name}: صورتان بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدتان.",
+    "few": "{name}: {n} صور بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
+    "many": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة.",
+    "other": "{name}: {n} صورة بصيغة لا يحملها هذا الملف PDF (مثل EMF) مستبعدة."
+  }
 }

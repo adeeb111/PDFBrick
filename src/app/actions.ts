@@ -344,6 +344,11 @@ export async function saveActive(as = false): Promise<boolean> {
   if (!as && isTauri()) {
     if (originOf(id)) { const { saveBack } = await import('../office/saveas'); if (await saveBack(id)) { refresh('chrome', 'status'); return true; } if (originOf(id)) return false; }
   }
+  /* a Write document from no file (new, or a letter or report template) is a Word document: Ctrl+S saves it as one */
+  if (!as && !originOf(id)) {
+    const { flowFrame } = await import('../office/flow');
+    if (flowFrame(drawings.allPages(id).get(0))) { const { saveNewWord } = await import('../office/saveas'); const ok = await saveNewWord(id); if (ok) refresh('chrome', 'status'); return ok; }
+  }
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return false; }
   // there is an original file only when saving back to the file it came from

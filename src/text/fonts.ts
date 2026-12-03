@@ -18,6 +18,10 @@ const BUNDLED: Face[] = [
   B('Noto Sans Arabic', 'NotoSansArabic_400Regular'), B('Noto Sans Arabic', 'NotoSansArabic_700Bold', true),
   B('Noto Sans Devanagari', 'NotoSansDevanagari_400Regular'), B('Noto Sans Devanagari', 'NotoSansDevanagari_700Bold', true),
 ];
+/** Stand-ins with the same letter widths as Word's default fonts (Carlito for Calibri, Caladea for Cambria), used when
+ *  the PC does not have them: a Word file then runs to the same lines and pages as in Word. Fetched only when used. */
+const STAND_INS: Record<string, string> = { Calibri: 'Carlito', Cambria: 'Caladea' };
+const STAND_IN_FACES: Face[] = ['Carlito', 'Caladea'].flatMap(f => [B(f, `${f}-Regular`), B(f, `${f}-Bold`, true), B(f, `${f}-Italic`, false, true), B(f, `${f}-BoldItalic`, true, true)]);
 /** Fonts used only for the letters the others lack, fetched only when text needs them (Noto Sans SC is 10 MB):
  *  the browser through each face's unicode-range, the PDF writers through LAZY_RANGES. Not in the font menu.
  *  Noto Sans SC also has Japanese kana; Noto Sans KR is cut down to Hangul. vite.config.ts keeps these files out of
@@ -48,7 +52,10 @@ export function installFontFaces() {
   const range = (f: Face) => LAZY_RANGES[f.family]?.map(([a, b]) => `U+${a.toString(16)}-${b.toString(16)}`).join(',');
   /* a lazy face is fetched by the browser only for letters in its range, and shows the text in another font meanwhile */
   const css = [...BUNDLED, ...LAZY_FACES].map(f => `@font-face{font-family:"${f.family}";src:url("${f.url}") format("truetype");font-weight:${f.bold ? 700 : 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:${range(f) ? `swap;unicode-range:${range(f)}` : 'block'}}`).join('\n');
-  const st = document.createElement('style'); st.id = 'ork-fonts'; st.textContent = css; document.head.append(st);
+  /* Calibri and Cambria: the PC's own when the desktop app found them, else the stand-in with the same widths (the
+     web app always uses the stand-in, so the screen and the PDF agree: loadFace picks the same) */
+  const standIn = Object.entries(STAND_INS).flatMap(([fam, sub]) => STAND_IN_FACES.filter(f => f.family === sub).map(f => `@font-face{font-family:"${fam}";src:${isTauri() ? `local("${fam}${f.bold ? ' Bold' : ''}${f.italic ? ' Italic' : ''}"),` : ''}url("${f.url}") format("truetype");font-weight:${f.bold ? 700 : 400};font-style:${f.italic ? 'italic' : 'normal'};font-display:swap}`)).join('');
+  const st = document.createElement('style'); st.id = 'ork-fonts'; st.textContent = css + standIn; document.head.append(st);
 }
 
 const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -81,7 +88,8 @@ export function listFamilies(): Promise<FontFamily[]> {
 /** Word's default is Calibri; use it when the PC has it, otherwise Noto Sans. */
 export async function defaultFamily(): Promise<string> {
   const all = await listFamilies();
-  return ['Calibri', 'Aptos', 'Segoe UI', 'Arial'].find(n => all.some(f => f.family === n)) ?? 'Noto Sans';
+  /* (with no Calibri on the PC, Calibri is still the font named: its stand-in shows and embeds with Calibri's widths) */
+  return ['Calibri', 'Aptos', 'Segoe UI', 'Arial'].find(n => all.some(f => f.family === n)) ?? 'Calibri';
 }
 
 // ---------------------------------------------------------------- loading faces for embedding
@@ -98,7 +106,8 @@ export function loadFace(family: string, bold: boolean, italic: boolean): Promis
   const k = `${family}|${bold}|${italic}`;
   if (!cache.has(k)) cache.set(k, (async () => {
     const lazy = LAZY_FACES.filter(f => f.family === family);
-    const fam = (await listFamilies()).find(f => f.family === family) ?? (lazy.length ? { family, source: 'bundled' as const, faces: lazy } : undefined);
+    const sub = STAND_INS[family] ? STAND_IN_FACES.filter(f => f.family === STAND_INS[family]) : [];
+    const fam = (await listFamilies()).find(f => f.family === family) ?? (lazy.length ? { family, source: 'bundled' as const, faces: lazy } : sub.length ? { family, source: 'bundled' as const, faces: sub } : undefined);
     if (!fam) return null;
     const face = pickFace(fam, bold, italic);
     let bytes: Uint8Array;

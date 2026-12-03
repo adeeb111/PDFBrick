@@ -5521,8 +5521,16 @@
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "点击“演示”时，PowerPoint 幻灯片会保留切换效果和逐次单击出现的动画。",
   "Work on a file in a shared folder": "处理共享文件夹中的文件",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "在 OneDrive、Dropbox 或 Google Drive 中：PDFBrick 会显示还有谁打开了文件以及文件何时更改。如果两次保存冲突，两份都会保留。",
-  "{name} has charts or pictures; this PDF has its cells only.": "{name} 含有图表或图片；此 PDF 只包含其单元格。",
   "Condition": "条件",
   "This text is on the slide master. Change it in PowerPoint.": "此文字在幻灯片母版上。请在 PowerPoint 中修改。",
-  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint 会原样保留此内容。请在 PowerPoint 中修改。"
+  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint 会原样保留此内容。请在 PowerPoint 中修改。",
+  "All borders": "所有框线",
+  "Outside borders": "外侧框线",
+  "Thick outside border": "粗外侧框线",
+  "Bottom border": "下框线",
+  "No border": "无框线",
+  "From the file: kept as Excel has it": "来自文件：按 Excel 中的样子保留",
+  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
+    "other": "{name}：{n} 张图片的格式（如 EMF）无法放入此 PDF，已略去。"
+  }
 }

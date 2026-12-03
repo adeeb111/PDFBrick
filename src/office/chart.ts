@@ -1,6 +1,9 @@
 // Charts for Sheets: bar, line and pie, drawn as SVG from a range of cells. The same picture
 // shows on the sheet, goes into the PDF and becomes a brick for documents and slides.
 import { t, tn } from '../i18n/i18n';
+import { parseSafeXml } from '../formats/zip';
+
+const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
 
 export type ChartType = 'bar' | 'line' | 'pie';
 /** A blank cell is null: a line has a gap there and a bar is left out, never a made-up zero. */
@@ -126,4 +129,25 @@ export async function chartPng(svg: string, scale = 2): Promise<{ src: string; w
   const c = document.createElement('canvas'); c.width = w * scale; c.height = h * scale;
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
   return { src: c.toDataURL('image/png'), w, h };
+}
+
+/** An Office chart (a PowerPoint slide's or an Excel sheet's chart part) drawn by this chart engine: bar, line or pie, from the categories and
+ *  numbers saved in it. Null when it holds nothing to draw. */
+export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: string) => string[]): string | null {
+  let d: Document; try { d = parseSafeXml(src); } catch { return null; }
+  const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
+  const kindEl = [...plot.children].find(e => /Chart$/.test(e.localName)); if (!kindEl) return null;
+  const type = /^(pie|doughnut|pie3D)Chart$/.test(kindEl.localName) ? 'pie' : /^(line|line3D|area|area3D|scatter|radar)Chart$/.test(kindEl.localName) ? 'line' : 'bar';
+  /* (a chart with no values kept in it, as some programs save them, reads them from the cells its formula names) */
+  const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out;
+    if (!byLocal(e, 'pt').length && cellsOf) { const f = byLocal(e, 'f')[0]?.textContent; return f ? cellsOf(f).slice(0, 10000) : out; } /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */
+    for (const p of byLocal(e, 'pt')) { const i = Number(p.getAttribute('idx') ?? out.length); if (Number.isInteger(i) && i >= 0 && i < 10000) out[i] = byLocal(p, 'v')[0]?.textContent ?? ''; } return out; };
+  const sers = byLocal(kindEl, 'ser');
+  const labels = pts(sers[0] ? (byLocal(sers[0], 'cat')[0] ?? byLocal(sers[0], 'xVal')[0]) : undefined);
+  const nameOf = (sr: Element, i: number) => { const tx = byLocal(sr, 'tx')[0]; const v = tx ? byLocal(tx, 'v')[0]?.textContent : undefined; if (v) return v; const f = tx && cellsOf ? byLocal(tx, 'f')[0]?.textContent : undefined; return (f ? cellsOf!(f)[0] : '') || `Series ${i + 1}`; };
+  const series = sers.map((sr, i) => ({ name: nameOf(sr, i), values: pts(byLocal(sr, 'val')[0] ?? byLocal(sr, 'yVal')[0]).map(v => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))) }));
+  if (!series.some(x => x.values.some(v => v !== null))) return null;
+  const n = Math.max(labels.length, ...series.map(x => x.values.length));
+  const title = byLocal(byLocal(d, 'title')[0] ?? d.createElement('x'), 't').map(e => e.textContent ?? '').join('');
+  return chartSvg(type, { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) }, title, Math.max(80, W), Math.max(60, H));
 }

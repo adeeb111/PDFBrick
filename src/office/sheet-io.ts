@@ -13,7 +13,16 @@ import { readPivot, cleanPivot, type Pivot } from './sheet-pivot';
 import { boxOf as tableBox, columns as tableColumns, tableXml, toFileStructured, validName, type Table } from './sheet-table';
 import { readDxfs, readRules, rulesXml, dxfXml, cleanRule, type CfRule, type CfLook } from './sheet-cf';
 
-export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
+/** A chart or picture from the file, where it sits: its top-left cell and the offset into it, and its size (in
+ *  points) or the cell its bottom-right corner is in. `chart` is the chart part's XML; `img` a PNG or JPEG data URL. */
+export interface Art { r: number; c: number; dx: number; dy: number; w?: number; h?: number; to?: { r: number; c: number; dx: number; dy: number }; chart?: string; img?: string }
+
+/** One side of a cell's border: Excel's line style (thin, medium, thick, double, dashed, dotted, hair…) and colour. */
+export type Edge = { s: string; c?: string };
+export const EDGE_STYLES = ['thin', 'medium', 'thick', 'double', 'dashed', 'dotted', 'hair', 'mediumDashed', 'dashDot', 'mediumDashDot', 'dashDotDot', 'mediumDashDotDot', 'slantDashDot'] as const;
+export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string;
+  /** the cell's border, side by side (left, right, top, bottom) */
+  bd?: { l?: Edge; r?: Edge; t?: Edge; b?: Edge }; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
   /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
    *  the cell keeps the format it was read as (fmt), so saving does not change how Excel shows it */
   xl?: { code: string; fmt?: NumFmt } }
@@ -27,6 +36,9 @@ export interface Sheet {
   split?: { rows: number; cols: number };
   /** rows and columns hidden in Excel (0-based): written back hidden */
   hiddenRows?: number[]; hiddenCols?: number[];
+  /** charts and pictures drawn in the workbook (read only: shown and printed where Excel puts them; the file keeps
+   *  them as they are when saved back) */
+  art?: Art[];
   /** rows given their own height in the file (0-based row, points), for printing as Excel does */
   rowH?: [number, number][];
   /** what the Excel file it came from held that PDFBrick does not keep (macros, merged cells…): asked about again
@@ -237,6 +249,15 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   };
   const fonts = each(st, 'font').map(f => ({ b: kids(f, 'b').length > 0, i: kids(f, 'i').length > 0, color: colorOf(kids(f, 'color')[0]) }));
   const fills = each(st, 'fill').map(f => colorOf(each(f, 'fgColor')[0]));
+  /* borders: each side's line style and colour (start and end are left and right in a left-to-right sheet) */
+  const borders = each(st, 'border').map(b => {
+    const out: NonNullable<Style['bd']> = {};
+    for (const [k, names] of [['l', ['left', 'start']], ['r', ['right', 'end']], ['t', ['top']], ['b', ['bottom']]] as const) {
+      const e = names.map(n => kids(b, n)[0]).find(Boolean), sty = e?.attrs.style;
+      if (e && sty && (EDGE_STYLES as readonly string[]).includes(sty)) { const c = colorOf(kids(e, 'color')[0]); out[k] = c && c !== '000000' ? { s: sty, c: `#${c}` } : { s: sty }; }
+    }
+    return Object.keys(out).length ? out : undefined;
+  });
   const numFmts = new Map(each(st, 'numFmt').map(n => [n.attrs.numFmtId, n.attrs.formatCode ?? '']));
   /* the looks conditional formatting gives cells */
   const dxfs = readDxfs(st, colorOf);
@@ -257,6 +278,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (f?.b) s.b = true; if (f?.i) s.i = true;
     if (f?.color && f.color !== '000000') s.color = `#${f.color}`;
     if (fill && fill !== 'FFFFFF') s.fill = `#${fill}`;
+    const bd = borders[Number(xf.attrs.borderId ?? 0)]; if (bd) s.bd = bd;
     if (al === 'center' || al === 'right' || al === 'left') s.align = al;
     if (fmt) s.fmt = fmt;
     if (cur) s.cur = cur;
@@ -367,6 +389,26 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         if (info?.attrs.name) tb.style = info.attrs.name.slice(0, 60);
         if (info && /^(0|false)$/.test(info.attrs.showRowStripes ?? '1')) tb.stripes = false;
         (s.tables ??= []).push(tb);
+      }
+      // charts and pictures: each drawing's anchors (where it sits), with the chart part's XML or the picture itself
+      for (const r of z[relPart] ? each(parseXml(strFromU8(z[relPart])), 'Relationship').filter(x => /\/drawing$/.test(x.attrs.Type ?? '')) : []) {
+        const dp = resolve(r.attrs.Target ?? ''); if (!z[dp]) continue;
+        const ddir = dp.slice(0, dp.lastIndexOf('/') + 1), drel = `${ddir}_rels/${dp.slice(ddir.length)}.rels`;
+        const dRels = new Map((z[drel] ? each(parseXml(strFromU8(z[drel])), 'Relationship') : []).map(x => [x.attrs.Id ?? '', x.attrs.Target ?? '']));
+        const at = (to: string) => { if (to.startsWith('/')) return to.slice(1); const out = ddir.split('/').slice(0, -1); for (const q of to.split('/')) { if (q === '..') out.pop(); else if (q !== '.') out.push(q); } return out.join('/'); };
+        const dd = parseXml(strFromU8(z[dp])), pt = (v?: string) => (Number(v) || 0) / 12700;
+        const cell = (e?: El) => (e ? { r: Math.max(0, Number(kids(e, 'row')[0]?.text) || 0), c: Math.max(0, Number(kids(e, 'col')[0]?.text) || 0), dx: pt(kids(e, 'colOff')[0]?.text), dy: pt(kids(e, 'rowOff')[0]?.text) } : undefined);
+        for (const an of [...each(dd, 'twoCellAnchor'), ...each(dd, 'oneCellAnchor'), ...each(dd, 'absoluteAnchor')].slice(0, 200)) {
+          const from = cell(kids(an, 'from')[0]) ?? { r: 0, c: 0, dx: pt(kids(an, 'pos')[0]?.attrs.x), dy: pt(kids(an, 'pos')[0]?.attrs.y) }, to = cell(kids(an, 'to')[0]), ext = kids(an, 'ext')[0];
+          const a: Art = { ...from, ...(to ? { to } : { w: pt(ext?.attrs.cx), h: pt(ext?.attrs.cy) }) };
+          const ch = each(an, 'chart')[0]?.attrs.id, bl = each(an, 'blip')[0]?.attrs.embed;
+          if (ch && dRels.get(ch)) { const cp = at(dRels.get(ch)!); if (z[cp] && z[cp].length < 4_000_000) a.chart = strFromU8(z[cp]); }
+          else if (bl && dRels.get(bl)) {
+            const ip = at(dRels.get(bl)!), b = z[ip], kind = /\.png$/i.test(ip) ? 'png' : /\.jpe?g$/i.test(ip) ? 'jpeg' : '';
+            if (b && kind && b.length < 20_000_000) { let bin = ''; for (let i = 0; i < b.length; i += 32768) bin += String.fromCharCode(...b.subarray(i, i + 32768)); a.img = `data:image/${kind};base64,${btoa(bin)}`; }
+          }
+          if (a.chart || a.img) (s.art ??= []).push(a);
+        }
       }
       // pivot tables: each one's definition and its cache's
       for (const r of z[relPart] ? each(parseXml(strFromU8(z[relPart])), 'Relationship').filter(x => /\/pivotTable$/.test(x.attrs.Type ?? '')) : []) {
@@ -569,8 +611,11 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const numFmtsXml = curs.length + codes.length ? `<numFmts count="${curs.length + codes.length}">${[...curs.map(curFmt), ...codes].map((c, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(c)}"/>`).join('')}</numFmts>` : '';
   const fontsXml = st.map(s => `<font>${s.b ? '<b/>' : ''}${s.i ? '<i/>' : ''}<sz val="11"/>${s.color ? `<color rgb="FF${s.color.slice(1).toUpperCase()}"/>` : ''}<name val="Calibri"/></font>`).join('');
   const fillsXml = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + st.map(s => s.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill>` : '<fill><patternFill patternType="none"/></fill>').join('');
-  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
-  files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
+  /* a border per style (0 is none) */
+  const edge = (n: string, e?: Edge) => (e ? `<${n} style="${e.s}">${e.c ? `<color rgb="FF${e.c.slice(1).toUpperCase()}"/>` : '<color auto="1"/>'}</${n}>` : `<${n}/>`);
+  const bordersXml = '<border><left/><right/><top/><bottom/><diagonal/></border>' + st.map(s => `<border>${edge('left', s.bd?.l)}${edge('right', s.bd?.r)}${edge('top', s.bd?.t)}${edge('bottom', s.bd?.b)}<diagonal/></border>`).join('');
+  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
+  files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
@@ -603,6 +648,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
       if (st.b) ok.b = true; if (st.i) ok.i = true;
       if (/^#[0-9a-f]{6}$/i.test(String(st.color))) ok.color = st.color; if (/^#[0-9a-f]{6}$/i.test(String(st.fill))) ok.fill = st.fill;
       if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
+      if (st.bd && typeof st.bd === 'object') { const bd: NonNullable<Style['bd']> = {}; for (const k of ['l', 'r', 't', 'b'] as const) { const e = (st.bd as Record<string, { s?: unknown; c?: unknown }>)[k]; if (e && (EDGE_STYLES as readonly string[]).includes(String(e.s))) bd[k] = /^#[0-9a-f]{6}$/i.test(String(e.c)) ? { s: String(e.s), c: String(e.c) } : { s: String(e.s) }; } if (Object.keys(bd).length) ok.bd = bd; }
       if (typeof st.fmt === 'string' && /^[a-z]{1,12}$/.test(st.fmt)) ok.fmt = st.fmt;
       if (typeof st.cur === 'string' && /^[A-Z]{3}$/.test(st.cur)) ok.cur = st.cur;
       if (st.xl && typeof st.xl === 'object' && typeof st.xl.code === 'string' && st.xl.code.length <= 255) ok.xl = { code: st.xl.code, ...(typeof st.xl.fmt === 'string' && /^[a-z]{1,12}$/.test(st.xl.fmt) ? { fmt: st.xl.fmt } : {}) };

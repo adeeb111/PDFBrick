@@ -623,6 +623,7 @@ body { touch-action: pan-x pan-y; }
 .menu.bricks { min-width: 280px; } .brow { display: flex; align-items: center; } .brow > button[role=menuitem] { flex: 1; }
 .gcharts { position: absolute; inset-inline-start: 0; top: 0; width: 0; height: 0; }
 .chart { position: absolute; z-index: 3; border-radius: 6px; box-shadow: 0 0 0 1px var(--line-strong), 0 6px 18px -8px rgba(16,24,40,.25); background: #fff; cursor: move; touch-action: none; }
+.chart.art { cursor: default; pointer-events: none; box-shadow: none; border-radius: 0; background: transparent; }
 .chart > svg { display: block; width: 100%; height: 100%; border-radius: 6px; }
 .chartbar { position: absolute; top: -34px; inset-inline-end: 0; display: flex; opacity: 0; transition: opacity 150ms ease; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: default; }
 .chart:focus-within .chartbar, :root[data-touch="true"] .chartbar { opacity: 1; } @media (hover: hover) { .chart:hover .chartbar { opacity: 1; } }

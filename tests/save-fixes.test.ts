@@ -79,6 +79,20 @@ describe('flatten and undo (PT-015, PT-016)', () => {
     expect(controller.list().some(d => d.id === id)).toBe(true);
   });
 
+  it('a Write document from no file: Ctrl+S saves it as Word, then back into that .docx', async () => {
+    const id = await openAt('C:\\Docs\\Letter.pdf');
+    drawings.change(id, 0, p => { p.frames.push({ id: 'TF:letter', x: 72, y: 72, w: 468, h: 600, html: '<p>Dear Sam,</p>', flow: { margin: 72 } } as never); });
+    H.saveAsCalls.length = 0; H.saveAsAnswer = 'C:\\Docs\\Letter.docx';
+    expect(await saveActive()).toBe(true);
+    expect(H.saveAsCalls.map(c => [c.name, c.kind])).toEqual([['Letter.docx', 'docx']]);
+    const first = H.disk.get('c:\\docs\\letter.docx')!;
+    expect(first[0]).toBe(0x50);
+    drawings.change(id, 0, p => { p.frames[0].html = '<p>Dear Sam, again.</p>'; });
+    expect(await saveActive()).toBe(true);
+    expect(H.saveAsCalls).toHaveLength(1);
+    expect(H.disk.get('c:\\docs\\letter.docx')).not.toEqual(first);
+    H.saveAsAnswer = 'C:\\Docs\\chosen.pdf';
+  });
   it('pages removed or reordered: drawings go with their pages, and come back with Undo', async () => {
     const id = await openAt('C:\\Docs\\moved.pdf', 3);
     box(id, 'one', 0); box(id, 'three', 2);

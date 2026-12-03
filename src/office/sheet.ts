@@ -1,12 +1,12 @@
 import { ask, askText, askForm } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
-import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
+import { chartSvg, chartData, chartPng, chartFromXml, type Chart, type ChartType } from './chart';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
 import { unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
-import { newSheet, sheetName, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style } from './sheet-io';
+import { newSheet, sheetName, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -82,6 +82,24 @@ function switchMenu(from: HTMLElement) {
 
 /** False when the file could not be read (said so already). */
 /* each Sheets window watches its workbook under its own key (two windows on one file are two watchers) */
+/** The values a chart's formula names ('Sales'!$B$2:$B$4, or a range on its own sheet), as shown, row by row. */
+function refCells(book: Sheet[], calc: Calc, f: string, here: string): string[] {
+  const m = /^(?:'((?:[^']|'')+)'|([^!]+))?!?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(f.trim()); if (!m) return [];
+  const name = (m[1]?.replace(/''/g, "'") ?? m[2] ?? here), sh = book.find(x => x.name === name); if (!sh) return [];
+  const ci = (l: string) => [...l].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const r1 = Number(m[4]) - 1, c1 = ci(m[3]), r2 = m[6] ? Number(m[6]) - 1 : r1, c2 = m[5] ? ci(m[5]) : c1, out: string[] = [];
+  for (let r = r1; r <= Math.min(r2, r1 + 9999); r++) for (let c = c1; c <= Math.min(c2, c1 + 9999); c++) { const v = sh.cells.has(key(r, c)) ? calc.value(sh.name, r, c) : ''; out.push(v instanceof Err ? '' : String(v ?? '')); }
+  return out;
+}
+
+/** A cell's border as inset shadows (they take no room, so the text stays where it is): a thin line 1 px, medium 2,
+ *  thick and double 3; in a right-to-left sheet its left side is drawn on the right. */
+function edgesCss(bd: NonNullable<Style['bd']>, rtl: boolean): string {
+  const w = (e: Edge) => (/^(thick|double)$/.test(e.s) ? 3 : /^medium/.test(e.s) ? 2 : 1), sh: string[] = [];
+  const side = (e: Edge | undefined, dx: number, dy: number) => { if (e) sh.push(`inset ${dx * w(e)}px ${dy * w(e)}px 0 ${e.c ?? '#16181D'}`); };
+  side(bd.l, rtl ? -1 : 1, 0); side(bd.r, rtl ? 1 : -1, 0); side(bd.t, 0, 1); side(bd.b, 0, -1);
+  return sh.length ? `box-shadow:${sh.join(',')};` : '';
+}
 let sheetWindows = 0;
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
@@ -166,6 +184,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <button class="rb press" data-c="center" title="${esc(t('Centre'))}">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button>
         <button class="rb press" data-c="right" title="${esc(t('Align right'))}">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
       <div class="sgroup"><select data-c="fmt" aria-label="${esc(t('Number format'))}"><option value="general">${t('General')}</option><option value="number">${t('Number 1,234.56')}</option><option value="currency">${t('Currency $')}</option><option value="percent">${t('Percent %')}</option><option value="date">${t('Date')}</option><option value="time">${t('Time')}</option><option value="text">${t('Text')}</option></select>
+        <select data-c="borders" aria-label="${esc(t('Borders'))}"><option value="">${t('Borders')}</option><option value="all">${t('All borders')}</option><option value="outside">${t('Outside borders')}</option><option value="thick">${t('Thick outside border')}</option><option value="bottom">${t('Bottom border')}</option><option value="none">${t('No border')}</option></select>
         <button class="rb wide press" data-c="sum" title="${esc(t('AutoSum'))}">Σ ${t('Sum')}</button>
         <button class="rb wide press" data-c="live" title="${esc(t('A live value: put this cell on any page; it updates when the workbook changes (projects)'))}">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}${t('Live')}</button>
         <button class="rb wide press" data-c="chart" title="${esc(t('Chart the selected cells'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${t('Chart')}</button>
@@ -271,7 +290,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (covered.has(k) || (!raw && !st && !span && !cfl && !tf) || (hidSet.has(r) && !span)) continue;
       const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + rowY(r)}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},${cfl.barColor}99 ${Math.round(cfl.bar * 100)}%,transparent ${Math.round(cfl.bar * 100)}%);` : ''}">${esc(txt)}</div>`;
+      html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + rowY(r)}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},${cfl.barColor}99 ${Math.round(cfl.bar * 100)}%,transparent ${Math.round(cfl.bar * 100)}%);` : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${esc(txt)}</div>`;
     }
     // the filter's buttons, on its first row (a filtered column's button shows it)
     const fb = s.filter && refBox(s.filter.ref);
@@ -506,18 +525,26 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   let chartSig = '';
   const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) ? show(calc.value(sheet().name, r, c), calc.fmtAt(sheet().name, r, c)) : ''); out.push(row); } return out; };
   const svgOf = (ch: Chart) => chartSvg(ch.type, chartData(chartCells(ch), chartNum), ch.title, ch.w, ch.h);
+  /* the workbook's own charts and pictures, where Excel puts them (shown as they are; Excel keeps them on saving) */
+  const artHtml = () => (sheet().art ?? []).map(a => {
+    const x = colX(a.c) + a.dx / 0.75, y = rowY(a.r) + a.dy / 0.75;
+    const w = a.to ? colX(a.to.c) + a.to.dx / 0.75 - x : (a.w ?? 0) / 0.75, h = a.to ? rowY(a.to.r) + a.to.dy / 0.75 - y : (a.h ?? 0) / 0.75;
+    if (w < 4 || h < 4) return '';
+    const body = a.chart ? chartFromXml(a.chart, w, h, f => refCells(book, calc, f, sheet().name)) ?? '' : a.img ? `<img src="${esc(a.img)}" alt="" style="width:100%;height:100%;object-fit:fill">` : '';
+    return body ? `<div class="chart art" title="${esc(t('From the file: kept as Excel has it'))}" style="inset-inline-start:${HEAD_W + x}px;top:${ROW_H + y}px;width:${w}px;height:${h}px">${body}</div>` : '';
+  }).join('');
   function drawCharts() {
     const list = sheet().charts ?? [];
     // the charts and the cells they show decide what is drawn, so they are compared first, and the pictures are made
     // again only when one of them changed: making every chart's picture on each draw cost more than the check saved
-    const cells = list.map(chartCells), sig = JSON.stringify([list, cells]);
+    const cells = list.map(chartCells), sig = JSON.stringify([cur, list, cells, sheet().art?.length ?? 0, sheet().hiddenRows?.length ?? 0]);
     if (sig === chartSig) return;
     chartSig = sig;
     const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h));
 
     chartsEl.innerHTML = list.map((ch, i) => `<div class="chart" data-chart="${ch.id}" style="inset-inline-start:${HEAD_W + ch.x}px;top:${ROW_H + ch.y}px;width:${ch.w}px;height:${ch.h}px">${svgs[i]}
       <div class="chartbar" role="toolbar" aria-label="${esc(t('Chart'))}">${(['bar', 'line', 'pie'] as const).map(ct => `<button class="rb press" data-ct="${ct}" aria-pressed="${ch.type === ct}">${ct === 'bar' ? t('Bar') : ct === 'line' ? t('Line') : t('Pie')}</button>`).join('')}
-        <button class="rb press" data-ct="title" title="${esc(t('Chart title'))}">${t('Title')}</button><button class="rb press" data-ct="brick" title="${esc(t('Save as a brick to use in documents and slides'))}">${t('Brick')}</button><button class="rb press" data-ct="del" title="${esc(t('Delete chart'))}" aria-label="${esc(t('Delete chart'))}">×</button></div></div>`).join('');
+        <button class="rb press" data-ct="title" title="${esc(t('Chart title'))}">${t('Title')}</button><button class="rb press" data-ct="brick" title="${esc(t('Save as a brick to use in documents and slides'))}">${t('Brick')}</button><button class="rb press" data-ct="del" title="${esc(t('Delete chart'))}" aria-label="${esc(t('Delete chart'))}">×</button></div></div>`).join('') + artHtml();
   }
   chartsEl.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ct]'), box = (e.target as HTMLElement).closest<HTMLElement>('[data-chart]');
@@ -951,6 +978,21 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'nofill') return setStyle({ fill: undefined });
     else if (c === 'left' || c === 'center' || c === 'right') return setStyle({ align: c });
     else if (c === 'fmt') return setStyle({ fmt: v === 'general' ? undefined : v as Style['fmt'] });
+    else if (c === 'borders' && v) {
+      /* lines round the selected cells, as Excel's Borders menu puts them (the choice resets, ready for the next) */
+      (el.querySelector('[data-c="borders"]') as HTMLSelectElement).value = '';
+      commit();
+      const g = range(), line: Edge = { s: v === 'thick' ? 'thick' : 'thin' };
+      forRange((r, c) => {
+        const k = key(r, c), cur = { ...(sheet().styles.get(k) ?? {}) }, bd = v === 'none' ? {} : { ...(cur.bd ?? {}) };
+        if (v === 'all') Object.assign(bd, { l: line, r: line, t: line, b: line });
+        if (v === 'outside' || v === 'thick') { if (c === g.c1) bd.l = line; if (c === g.c2) bd.r = line; if (r === g.r1) bd.t = line; if (r === g.r2) bd.b = line; }
+        if (v === 'bottom' && r === g.r2) bd.b = line;
+        if (Object.keys(bd).length) cur.bd = bd; else delete cur.bd;
+        if (Object.keys(cur).length) sheet().styles.set(k, cur); else sheet().styles.delete(k);
+      });
+      dirty = true; draw(); grid.focus({ preventScroll: true }); return;
+    }
     // (the button freezes the top row: a column-only freeze from Excel is replaced by it)
     else if (c === 'data') { dataMenu(); return; }
     else if (c === 'merge') {
@@ -1220,7 +1262,9 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
        stops at them (A1:F1048576 is not a million empty rows) */
     const blocks = (pr?.area ? [pr.area, ...(pr.areas ?? [])] : ['']).map(ref => {
       const area = ref ? refBox(ref) : null;
-      const R0 = area?.r1 ?? 0, R1 = Math.min(area ? area.r2 : rows - 1, rows - 1), C0 = area?.c1 ?? 0, C1 = Math.min(area ? area.c2 : cols - 1, cols - 1);
+      /* with no print area, the charts and pictures count as used too (Excel prints the columns they sit over) */
+      const artR = Math.max(-1, ...(s.art ?? []).map(a => Math.min(5000, a.to?.r ?? a.r + Math.ceil((a.h ?? 0) / 15)))), artC = Math.max(-1, ...(s.art ?? []).map(a => Math.min(500, a.to?.c ?? a.c + Math.ceil((a.w ?? 0) / 48))));
+      const R0 = area?.r1 ?? 0, R1 = area ? Math.min(area.r2, rows - 1) : Math.max(rows - 1, artR), C0 = area?.c1 ?? 0, C1 = area ? Math.min(area.c2, cols - 1) : Math.max(cols - 1, artC);
       const rl: number[] = [], cl: number[] = [];
       for (let r = R0; r <= R1; r++) if (!hidR.has(r)) rl.push(r);
       for (let c = C0; c <= C1; c++) if (!hidC.has(c)) cl.push(c);
@@ -1296,6 +1340,17 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
           if (fill) fillRect(page, fill, x, PH - yTop - h, w, h);
           if (cl?.bar) fillRect(page, cl.barColor ?? '#638EC6', x + 1, PH - yTop - h + 2, (w - 2) * cl.bar, h - 4);
           if (grid) page.drawRectangle({ x, y: PH - yTop - h, width: w, height: h, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
+          /* the cell's own border, side by side, as Excel prints it (thin 0.5 pt, medium 1, thick 1.5, double two lines) */
+          if (sty?.bd) {
+            const yb = PH - yTop - h, yt = PH - yTop;
+            for (const [e, a, b2] of [[sty.bd.l, { x, y: yb }, { x, y: yt }], [sty.bd.r, { x: x + w, y: yb }, { x: x + w, y: yt }], [sty.bd.t, { x, y: yt }, { x: x + w, y: yt }], [sty.bd.b, { x, y: yb }, { x: x + w, y: yb }]] as const) {
+              if (!e) continue;
+              const n = parseInt((e.c ?? '#16181D').slice(1), 16), color = rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+              const thick = e.s === 'thick' ? 1.5 : /^medium/.test(e.s) ? 1 : e.s === 'hair' ? 0.25 : 0.5, dash = /dot/i.test(e.s) && !/dash/i.test(e.s) ? [1, 1.5] : /dash/i.test(e.s) ? [3, 2] : undefined;
+              if (e.s === 'double') { const v = a.x === b2.x; for (const o of [-0.8, 0.8]) page.drawLine({ start: v ? { x: a.x + o, y: a.y } : { x: a.x, y: a.y + o }, end: v ? { x: b2.x + o, y: b2.y } : { x: b2.x, y: b2.y + o }, thickness: 0.4, color }); }
+              else page.drawLine({ start: a, end: b2, thickness: thick, color, ...(dash ? { dashArray: dash } : {}) });
+            }
+          }
           if (!raw) continue;
           const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
           const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
@@ -1310,6 +1365,20 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
           else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
           stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + h / 2, size: cs, color: cl?.color ?? sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold: !!(sty?.b || cl?.b || tl.b), italic: !!(sty?.i || cl?.i) });
         }
+      }
+      /* the workbook's own charts and pictures, where Excel puts them: on the page that holds their top-left cell */
+      for (const a of s.art ?? []) {
+        const ci = xi.get(a.c), ri = yi.get(a.r); if (ci === undefined || ri === undefined) continue;
+        let w = a.w ?? 0, h = a.h ?? 0;
+        if (a.to) { w = -a.dx + a.to.dx; for (let c = a.c; c < a.to.c; c++) w += hidC.has(c) ? 0 : wOf(c); h = -a.dy + a.to.dy; for (let r = a.r; r < a.to.r; r++) h += hidR.has(r) ? 0 : hOf(r); }
+        if (w < 4 || h < 4) continue;
+        const x = xs[ci] + a.dx * k, yTop = ys[ri] + a.dy * k, W = w * k, H = h * k;
+        try {
+          let img;
+          if (a.chart) { const svg = chartFromXml(a.chart, w, h, f => refCells(book, calc, f, s.name)); if (!svg) continue; img = await doc.embedPng((await chartPng(svg, 3)).src); }
+          else if (a.img) { const bin = Uint8Array.from(atob(a.img.split(',')[1]), ch => ch.charCodeAt(0)); img = a.img.startsWith('data:image/png') ? await doc.embedPng(bin) : await doc.embedJpg(bin); }
+          if (img) page.drawImage(img, { x, y: PH - yTop - H, width: W, height: H });
+        } catch { /* a picture that cannot be read is left out, the rest prints */ }
       }
       /* the header and footer as Excel codes them: &L, &C and &R parts, &P page, &N pages, &A sheet, &D date, &T time */
       const parts = (code: string | undefined) => {

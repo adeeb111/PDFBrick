@@ -50,3 +50,31 @@ describe('Word margins', () => {
     expect(out).toMatch(/<w:pgMar w:top="2880" w:right="720" w:bottom="720" w:left="2160"/);
   });
 });
+
+describe('Excel cell borders', () => {
+  it('read from the file, written back, and kept through a save into the original', async () => {
+    const o = load('merged-form.xlsx'), book = readXlsx(o);
+    const withBd = [...book[0].styles.values()].filter(st => st.bd);
+    expect(withBd.length).toBeGreaterThan(0);
+    const back = readXlsx(writeXlsx(book, 'x'));
+    expect([...back[0].styles.values()].filter(st => st.bd).length).toBe(withBd.length);
+    /* a changed cell that had a border keeps it when saved into the original file */
+    const { mergeXlsx } = await import('../src/office/package');
+    const k = [...book[0].styles.entries()].find(([, st]) => st.bd)![0];
+    book[0].cells.set(k, 'Changed');
+    const merged = readXlsx(mergeXlsx(o, writeXlsx(book, 'x'), book));
+    expect(merged[0].styles.get(k)?.bd).toEqual(book[0].styles.get(k)!.bd);
+  });
+});
+
+describe('Excel charts and pictures drawn in the workbook', () => {
+  it('read with where they sit, and drawn by the chart engine', async () => {
+    const s = readXlsx(load('table-chart.xlsx')).find(x => x.art?.length)!;
+    const a = s.art![0];
+    expect(a.chart).toMatch(/chartSpace/);
+    expect(a.to ?? a.w).toBeTruthy();
+    const { chartFromXml } = await import('../src/office/chart');
+    expect(chartFromXml(a.chart!, 400, 240)).toBeNull();
+    expect(chartFromXml(a.chart!, 400, 240, f => (/B/.test(f) ? ['10', '20', '30'] : /A/.test(f) ? ['Jan', 'Feb', 'Mar'] : ['5', '6', '7']))).toMatch(/^<svg/);
+  });
+});

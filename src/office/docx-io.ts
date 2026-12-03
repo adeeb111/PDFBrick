@@ -450,6 +450,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const c = byLocal(e, 'srgbClr')[0]?.getAttribute('val') ?? byLocal(e, 'sysClr')[0]?.getAttribute('lastClr');
     if (c && /^(dk1|lt1|dk2|lt2|accent[1-6]|hlink|folHlink)$/.test(e.localName)) theme.set(e.localName, c);
   }
+  /* the theme's fonts: body (minor) and headings (major), for text set in "the theme's font" */
+  const themeFont: Record<string, string> = {};
+  if (z['word/theme/theme1.xml']) { const td = new DOMParser().parseFromString(new TextDecoder().decode(z['word/theme/theme1.xml']), 'application/xml'); for (const k of ['minorFont', 'majorFont']) { const f = byLocal(byLocal(td, k)[0] ?? td.createElement('x'), 'latin')[0]?.getAttribute('typeface'); if (f) themeFont[k] = f; } }
+  const fontOf = (rf: Element | null): string | null => { if (!rf) return null; const own = attr(rf, 'ascii') ?? attr(rf, 'hAnsi'); if (own) return own; const th = attr(rf, 'asciiTheme') ?? attr(rf, 'hAnsiTheme'); return th ? themeFont[/^major/.test(th) ? 'majorFont' : 'minorFont'] ?? null : null; };
+  /* the document's own defaults (docDefaults): its body font, and the spacing after each paragraph and between lines */
+  const dDef = byLocal(stylesX, 'docDefaults')[0], dRpr = dDef ? byLocal(dDef, 'rPrDefault')[0] : undefined, dPpr = dDef ? byLocal(dDef, 'pPrDefault')[0] : undefined;
+  const docFont = fontOf(dRpr ? byLocal(dRpr, 'rFonts')[0] ?? null : null) ?? themeFont.minorFont ?? null;
+  const dSp = dPpr ? byLocal(dPpr, 'spacing')[0] : undefined;
   const themeName = (n: string) => ({ text1: 'dk1', dark1: 'dk1', background1: 'lt1', light1: 'lt1', text2: 'dk2', dark2: 'dk2', background2: 'lt2', light2: 'lt2', hyperlink: 'hlink', followedHyperlink: 'folHlink' } as Record<string, string>)[n] ?? n;
   // numbering: numId → level → format, first number and number text; a list's own start (startOverride) wins
   type Lvl = { fmt: string; start: number; text: string };
@@ -547,9 +555,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         s += picture(rAttr(im, 'id'), w);
       }
     }
-    if (!s || !prs.length) return s;
+    if (!s || (!prs.length && !(docFont && docFont !== 'Calibri'))) return s;
     const st: string[] = [];
-    const fonts = get('rFonts'), font = attr(fonts, 'ascii') ?? attr(fonts, 'hAnsi');
+    /* (a run with no font of its own takes the document's, when that is not Write's own default, Calibri) */
+    const fonts = get('rFonts'), font = fontOf(fonts) ?? (docFont && docFont !== 'Calibri' ? docFont : null);
     // single quotes: the style attribute itself is in double quotes
     if (font) st.push(`font-family:'${font.replace(/['"\\<>;]/g, '')}', 'Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari'`);
     const sz = attr(get('sz'), 'val'); if (sz) st.push(`font-size:${Number(sz) / 2}px`);
@@ -653,7 +662,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     // the paragraph's own spacing and indents, over its style's (twentieths of a point)
     const sp = kid(pr, 'spacing'), ind = kid(pr, 'ind'), tw = (v: string | null) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) / 20 : null);
     const own: string[] = [];
-    const bf = tw(attr(sp, 'before')), af = tw(attr(sp, 'after')), ln = attr(sp, 'line'), rule = attr(sp, 'lineRule');
+    /* spacing not set on the paragraph comes from its style, then from the document's defaults (Word's own rule) */
+    const sSp = [...chain(psid)].map(id => kid(kid(styleEl.get(id), 'pPr'), 'spacing')).find(Boolean) ?? null;
+    const pick = (k: string) => attr(sp, k) ?? attr(sSp, k) ?? (dSp ? attr(dSp, k) : null);
+    const bf = tw(pick('before')), af = tw(pick('after')), ln = pick('line'), rule = attr(sp, 'lineRule') ?? attr(sSp, 'lineRule') ?? (dSp ? attr(dSp, 'lineRule') : null);
     if (bf !== null) own.push(`margin-top:${bf}px`); if (af !== null) own.push(`margin-bottom:${af}px`);
     if (ln && (!rule || rule === 'auto') && Number(ln) > 0) own.push(`line-height:${+(Number(ln) / 240).toFixed(2)}`);
     const left = tw(attr(ind, 'left') ?? attr(ind, 'start')), first = tw(attr(ind, 'firstLine')), hang = tw(attr(ind, 'hanging'));
