@@ -211,6 +211,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     marked.add(hid); const id = bmId++;
     return `<w:bookmarkStart w:id="${id}" w:name="${hid}"/>${content}<w:bookmarkEnd w:id="${id}"/>`;
   };
+  const onlyLists = (li: HTMLElement) => [...li.childNodes].every(n => (n.nodeType === 1 && /^(UL|OL)$/.test((n as HTMLElement).tagName)) || (n.nodeType === 3 && !(n.textContent ?? '').trim()));
   const item = (li: HTMLElement, level: number, list: { num: number }): string => {
     let out = '', first = true, pend: Node[] = [];
     const numPr = `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list.num}"/></w:numPr>`;
@@ -220,7 +221,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       const el = n as HTMLElement;
       if (n.nodeType !== 1 || !BLOCK.test(el.tagName)) { pend.push(n); continue; }
       flush(el.tagName === 'TABLE');
-      if (el.tagName === 'UL' || el.tagName === 'OL') { if (first) para(li, ''); out += listOf(el, level, list); }
+      /* an item that is only a list inside it (a level-2 heading in Word's outline numbering) gives no empty numbered
+         paragraph of its own: the inner list's first item is the next number down */
+      if (el.tagName === 'UL' || el.tagName === 'OL') { if (first && !onlyLists(li)) para(li, ''); first = false; out += listOf(el, level, list); }
       else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
       else if (hasBlock(el)) { if (first) para(li, ''); out += blocks(el); }
       else para(el, mark(el, runs(el, styleOf(el, styleOf(li, {})))));

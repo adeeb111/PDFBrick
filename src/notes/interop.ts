@@ -72,9 +72,13 @@ function pageOf(title: string, html: string, at?: number, plain = false): NPage 
   const d = new DOMParser().parseFromString(`<body>${dropHandlers(html)}</body>`, 'text/html');
   checklists(d.body);
   /* Write's print look (11 px text, blue headings) from a Word or Markdown reader is left out: a note looks like a note */
-  if (plain) for (const e of [...d.body.querySelectorAll<HTMLElement>('[style], [data-style], [data-pstyle], [data-tstyle], [data-shade]')]) {
-    for (const a of ['data-style', 'data-pstyle', 'data-tstyle', 'data-shade']) e.removeAttribute(a);
-    if (!/^(TABLE|TD|TH|IMG)$/.test(e.tagName)) e.removeAttribute('style');
+  /* (underline, highlight, alignment and a table's own look stay) */
+  if (plain) for (const e of [...d.body.querySelectorAll<HTMLElement>('[style], [data-style], [data-pstyle]')]) {
+    e.removeAttribute('data-style'); e.removeAttribute('data-pstyle');
+    for (const k of ['font-family', 'font-size', 'line-height', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', ...(/^H[1-6]$/.test(e.tagName) ? ['color', 'font-weight'] : [])]) e.style.removeProperty(k);
+    /* the reader's ink colour is the page's own: not kept */
+    if (/^(#16181d|rgb\(22, 24, 29\))$/i.test(e.style.color)) e.style.removeProperty('color');
+    if (!e.getAttribute('style')?.trim()) e.removeAttribute('style');
   }
   const clean = sanitizeHtml(d.body.innerHTML, true);
   return { ...newPage(title.replace(/\s+[0-9a-f]{32}$/i, '').slice(0, LIMITS.name)), html: clean || '<p><br></p>', ...(at && Number.isFinite(at) ? { at } : {}) };
@@ -129,7 +133,7 @@ export function fromEnex(text: string, name: string, files: Map<string, Uint8Arr
   }
   if (skipped) notes.push(t('{name}: some notes or attachments could not be read and were left out.', { name }));
   if (over) notes.push(t('A notebook holds up to {n} pages; the rest were left out.', { n: LIMITS.pages }));
-  return { id: uid('sc'), name: base(name).slice(0, LIMITS.name) || 'Evernote', pages: pages.length ? pages : [newPage()] };
+  return { id: uid('sc'), name: base(name).slice(0, LIMITS.name) || 'Evernote', pages: pages.length || over ? pages : [newPage()] };
 }
 
 // ---------------------------------------------------------------- Markdown, HTML, Keep, Word
@@ -180,7 +184,7 @@ const textHtml = (s: string) => s.split(/\r?\n/).map(l => `<p>${esc(l) || '<br>'
 /** A page's title from its first heading, when the text starts with one (it is then not said twice). */
 function titled(fallback: string, html: string): { title: string; html: string } {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html'), first = d.body.firstElementChild;
-  if (first?.tagName === 'H1' && (first.textContent ?? '').trim()) { const title = (first.textContent ?? '').trim(); first.remove(); return { title, html: d.body.innerHTML }; }
+  if (first?.tagName === 'H1' && (first.textContent ?? '').trim() && !first.querySelector('img')) { const title = (first.textContent ?? '').trim(); first.remove(); return { title, html: d.body.innerHTML }; }
   return { title: fallback, html };
 }
 async function onePage(name: string, bytes: Uint8Array, picture: (ref: string) => string | null, files: Map<string, Uint8Array>, attach?: (ref: string) => boolean): Promise<NPage | null> {
@@ -245,7 +249,7 @@ export async function importNotes(list: { name: string; bytes: Uint8Array }[], n
             const mine: { id: string; name: string; size: number }[] = [];
             const attach = (ref: string) => {
               const hit = resolve(dir, ref);
-              if (!hit || /\.(md|markdown|html?)$/i.test(hit) || z[hit].length > LIMITS.fileBytes || files.size >= LIMITS.files) return false;
+              if (!hit || /\.(md|markdown|html?|txt|json|docx|enex)$/i.test(hit) || z[hit].length > LIMITS.fileBytes || files.size >= LIMITS.files) return false;
               used.add(hit); const id = uid('nf'); files.set(id, z[hit]); mine.push({ id, name: hit.split('/').pop()!.slice(0, LIMITS.name), size: z[hit].length }); return true;
             };
             /* the top folder is the notebook; the folder under it is the section */
@@ -313,7 +317,7 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
     if (tag === 'BLOCKQUOTE') return `${[...e.children].map(c => block(c)).join('').trim().split('\n').map(l => `> ${l}`).join('\n')}\n\n`;
     if (tag === 'DIV' && [...e.children].some(c => /^(P|H[1-6]|UL|OL|TABLE|DIV|PRE|BLOCKQUOTE)$/.test(c.tagName))) return [...e.children].map(c => block(c, depth)).join('');
     /* a paragraph that starts like a heading, a quote or a list item is said to be text */
-    const text = inline(e).trim().replace(/^(#{1,6}\s|>|[-+*]\s|\d+[.)]\s)/, '\\$1');
+    const text = inline(e).trim().replace(/^(#{1,6}\s|>|[-+*]\s)/, '\\$1').replace(/^(\d+)([.)])(\s)/, '$1\\$2$3');
     return text ? `${text}\n\n` : '';
   };
   return [...d.body.children].map(e => block(e)).join('').replace(/\n{3,}/g, '\n\n').trim() + '\n';
@@ -373,8 +377,9 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
     for (const f of p.files ?? []) { const b = await file(f.id); if (!b) continue; const mime = fileMime(f.name); const media = d.createElement('en-media'); media.setAttribute('type', mime); media.setAttribute('hash', resource(b, mime, f.name)); d.body.append(media); }
     /* ENML is XHTML: written by the XML writer, every element closed */
     /* only what ENML allows stays on each element (Evernote turns down a note with anything else) */
-    const KEEP = new Set(['style', 'title', 'dir', 'lang', 'href', 'colspan', 'rowspan', 'start', 'type', 'hash', 'width', 'height', 'align', 'valign', 'border', 'cellpadding', 'cellspacing']);
-    for (const e of [d.body, ...d.body.querySelectorAll('*')]) for (const a of [...e.attributes]) if (!KEEP.has(a.name.toLowerCase()) || (a.name === 'href' && !/^(https?:|mailto:)/i.test(a.value))) e.removeAttribute(a.name);
+    const ANY = new Set(['style', 'title', 'dir', 'lang']);
+    const BY: Record<string, string[]> = { a: ['href'], td: ['colspan', 'rowspan', 'width', 'height', 'align', 'valign'], th: ['colspan', 'rowspan', 'width', 'height', 'align', 'valign'], table: ['width', 'border', 'cellpadding', 'cellspacing', 'align'], ol: ['start', 'type'], ul: ['type'], 'en-media': ['type', 'hash', 'width', 'height'], col: ['width'], colgroup: ['width'], hr: ['width'], pre: ['width'] };
+    for (const e of [...d.body.querySelectorAll('*')]) { const own = BY[e.tagName.toLowerCase()] ?? []; for (const a of [...e.attributes]) { const n = a.name.toLowerCase(); if (!(ANY.has(n) || own.includes(n)) || (n === 'href' && !/^(https?:|mailto:)/i.test(a.value))) e.removeAttribute(a.name); } }
     const xs = new XMLSerializer();
     const enml = `<en-note>${[...d.body.childNodes].map(c => xs.serializeToString(c)).join('').replace(/\sxmlns="[^"]*"/g, '')}</en-note>`.replace(/]]>/g, ']]&gt;');
     parts.push(`<note><title>${xmlEsc(pageTitle(p, i))}</title><content><![CDATA[<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">${enml}]]></content><created>${stamp(p.at)}</created><updated>${stamp(p.at)}</updated><tag>${xmlEsc(s.name.replace(/,/g, ' ').trim().slice(0, 100) || 'Notes')}</tag>${res.join('')}</note>`);

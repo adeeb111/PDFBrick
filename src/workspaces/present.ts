@@ -26,6 +26,8 @@ export const CHANNEL = 'pdfbrick-present';
 export function present(o: { docId: string; page: number; notes: boolean; presenter?: boolean; rehearse?: boolean }) {
   let page = o.page, notes = o.notes, laser = true, token = 0;
   const pv = !!(o.presenter || o.rehearse);
+  /* (in presenter view the slide is always drawn without the notes layer: it is what the audience sees) */
+  if (pv) notes = false;
   const el = document.createElement('div');
   el.className = pv ? 'present pv' : 'present';
   el.setAttribute('role', 'dialog');
@@ -35,7 +37,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   const btn = (k: string, label: string, title = label) => `<button class="secondary press" data-pv="${k}" title="${esc(title)}">${esc(label)}</button>`;
   el.innerHTML = pv ? `<div class="pv-main">${stageHtml}</div>
     <aside class="pv-side">
-      <div class="pv-top"><span class="pv-time" title="${esc(t('Time since the start'))}"></span><span class="pv-slide"></span><span class="spacer"></span><span class="pv-clock"></span></div>
+      <div class="pv-top"><span class="pv-time" dir="ltr" title="${esc(t('Time since the start'))}"></span><span class="pv-slide"></span><span class="spacer"></span><span class="pv-clock" dir="ltr"></span></div>
       <div class="pv-tbtns">${btn('pause', t('Pause'))}${btn('restart', t('Restart timer'))}</div>
       <div class="pv-next"><span class="pv-label">${esc(t('Next'))}</span><div class="pv-nstage"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div><span class="pv-end" hidden>${esc(t('End of the presentation'))}</span></div>
       <div class="pv-nhead"><span class="pv-label">${esc(t('Notes'))}</span><span class="spacer"></span>${btn('small', 'A−', t('Smaller notes'))}${btn('big', 'A+', t('Bigger notes'))}</div>
@@ -69,8 +71,8 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     step++;
     over.setAttribute('viewBox', svg.getAttribute('viewBox') ?? '');
     over.innerHTML = toSvg(toPrims(without(p, others), { notes: false, drawing: true }), new Set());
-    const done = () => { if (over.innerHTML) { svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; } };
-    void tell(); paintSide();
+    const done = () => { if (over.innerHTML) { svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; } void tell(); };
+    paintSide();
     if (b.effect === 'appear' || calm()) { done(); return; }
     const frames: Keyframe[] = b.effect === 'fly' ? [{ transform: from(b.dir === 'u' ? 'd' : b.dir === 'd' ? 'u' : b.dir === 'l' ? 'r' : 'l', '40%'), opacity: 0 }, { transform: 'none', opacity: 1 }]
       : b.effect === 'zoom' ? [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
@@ -101,6 +103,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set());
     over.innerHTML = '';
+    last = { key, W, H };
     const src = await renderer.page(key, page, k * (devicePixelRatio || 1));
     if (my === token) { img.src = src; void tell(); paintSide(); }
     return my;
@@ -120,19 +123,25 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     catch { return ''; }
   };
   /** The audience's window shows what is on the slide now (or black). */
+  let over_ = false;
   async function tell() {
-    if (!channel) return;
-    const my = token, data = img.src ? await asData(img.src) : '';
-    if (my !== token) return;
+    if (!channel || over_) return;
+    const my = token;
+    let src = img.src;
+    if (aud && last) { try { src = await renderer.page(last.key, page, Math.min(4, Math.min(aud.w / last.W, aud.h / last.H))); } catch { /* the presenter's picture */ } }
+    const data = src ? await asData(src) : '';
+    if (my !== token || over_) return;
     /* (written as XML, so the other window reads it as a picture: HTML's &nbsp; and the like are not XML) */
     channel.postMessage({ type: 'frame', img: data, svg: new XMLSerializer().serializeToString(svg), black, w: svg.viewBox.baseVal.width, h: svg.viewBox.baseVal.height });
   }
-  if (channel) channel.onmessage = e => { if ((e.data as { type?: string })?.type === 'hello') void tell(); };
+  /* the audience's screen size: its picture is drawn for that size, so text is sharp on a projector */
+  let aud: { w: number; h: number } | null = null, last: { key: string; W: number; H: number } | null = null;
+  if (channel) channel.onmessage = e => { const m = e.data as { type?: string; w?: unknown; h?: unknown }; if (m?.type === 'hello' || m?.type === 'size') { if (typeof m.w === 'number' && typeof m.h === 'number' && m.w > 0 && m.h > 0) aud = { w: Math.min(m.w, 8000), h: Math.min(m.h, 8000) }; void tell(); } };
   async function openAudience() {
     const N = await import('../app/native');
     if (N.isTauri()) { try { const { invoke } = await import('@tauri-apps/api/core'); await invoke('open_audience'); } catch { say(t('The audience window could not be opened.')); } return; }
     audienceWin = window.open(`${location.pathname}?audience=1`, 'pdfbrick-audience', 'popup,width=960,height=540');
-    if (!audienceWin) say(t('The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.'));
+    if (!audienceWin) void import('../app/dom').then(D => D.toast(t('The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.'), 'bad'));
   }
   /** The side: the next thing to come (the next build, or the next page), the notes, the count. */
   let sideToken = 0;
@@ -154,8 +163,9 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     void (async () => {
       const rev = controller.current(o.docId), base = await withoutArt(rev.bytes), key = base === rev.bytes ? o.docId : `${o.docId}#base`;
       const doc = await renderer.sync(key, rev.id, base), pg = doc.doc.pages[np]; if (!pg || my !== sideToken) return;
-      const W = pg.size.width, H = pg.size.height, w = nStage.clientWidth || 280, k = w / W;
-      Object.assign(nStage.style, { height: `${H * k}px` });
+      /* as wide as the side, and never taller than a third of the screen (a tall page is shown narrower) */
+      const W = pg.size.width, H = pg.size.height, side = el.querySelector<HTMLElement>('.pv-next')!.clientWidth || 280, k = Math.min(side / W, (innerHeight * 0.3) / H);
+      Object.assign(nStage.style, { width: `${W * k}px`, height: `${H * k}px` });
       nSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       nSvg.innerHTML = toSvg(toPrims(without(p, hide), { notes: false, drawing: true }), new Set());
       const src = await renderer.page(key, np, k * (devicePixelRatio || 1));
@@ -169,7 +179,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     el.querySelector('.pv-time')!.textContent = clock(run);
     const kept = drawings.page(o.docId, page).secs;
     el.querySelector('.pv-slide')!.textContent = t('This page {time}', { time: clock(now - slideStart) }) + (kept ? ` · ${t('rehearsed {time}', { time: clock(kept * 1000) })}` : '');
-    el.querySelector('.pv-clock')!.textContent = new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    el.querySelector('.pv-clock')!.textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
   };
   const ticker = pv ? window.setInterval(tick, 1000) : 0;
   /** The time on the page being left goes to that page (for Rehearse). */
@@ -202,7 +212,8 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     if (e.key === 'Escape') { e.preventDefault(); end(); return; }
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(1); }
     if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
-    if (e.key === 'Tab') { e.preventDefault(); notes = !notes; void show(); say(notes ? t('Notes shown') : t('Clean screen: notes hidden')); }
+    /* (in presenter view Tab moves between its buttons: the notes never go to the audience) */
+    if (e.key === 'Tab' && !pv) { e.preventDefault(); notes = !notes; void show(); say(notes ? t('Notes shown') : t('Clean screen: notes hidden')); }
     if (e.key.toLowerCase() === 'l') { laser = !laser; dot.hidden = !laser; say(laser ? t('Laser on') : t('Laser off')); }
     if (pv && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleBlack(); }
   };
@@ -217,9 +228,9 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     if (b) {
       const k = b.dataset.pv;
       if (k === 'next') go(1); else if (k === 'prev') go(-1); else if (k === 'end') end(); else if (k === 'black') toggleBlack(); else if (k === 'audience') void openAudience();
-      else if (k === 'small' || k === 'big') { const box = el.querySelector<HTMLElement>('.pv-notes')!, now = parseFloat(getComputedStyle(box).fontSize) || 18; box.style.fontSize = `${Math.max(12, Math.min(48, now + (k === 'big' ? 2 : -2)))}px`; }
-      else if (k === 'pause') { if (pausedAt) { paused += Date.now() - pausedAt; pausedAt = 0; b.textContent = t('Pause'); } else { pausedAt = Date.now(); b.textContent = t('Go on'); } tick(); }
-      else if (k === 'restart') { timerStart = Date.now(); paused = 0; pausedAt = 0; el.querySelector('[data-pv="pause"]')!.textContent = t('Pause'); tick(); }
+      else if (k === 'small' || k === 'big') { const box = el.querySelector<HTMLElement>('.pv-notes')!, now = parseFloat(box.style.fontSize) || 18; box.style.fontSize = `${Math.max(12, Math.min(48, now + (k === 'big' ? 2 : -2)))}px`; }
+      else if (k === 'pause') { if (pausedAt) { const gap = Date.now() - pausedAt; paused += gap; slideStart += gap; pausedAt = 0; b.textContent = t('Pause'); } else { pausedAt = Date.now(); b.textContent = t('Go on'); } tick(); }
+      else if (k === 'restart') { timerStart = Date.now(); paused = 0; pausedAt = 0; slideStart = timerStart; times.clear(); el.querySelector('[data-pv="pause"]')!.textContent = t('Pause'); tick(); }
       return;
     }
     /* in presenter view only the slide itself turns the page */
@@ -230,6 +241,9 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     /* (only a box already shown: one whose build has not come in yet cannot be clicked) */
     const link = shown().boxes.find(b => b.go && Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
     if (link) { jump(link.go! - 1); return; }
+    /* a link in a text box to a page (PowerPoint's jump to a slide) */
+    const a = (e.target as Element).closest?.('a[href^="#page="]');
+    if (a) { const n = Number(/^#page=(\d+)$/.exec(a.getAttribute('href') ?? '')?.[1]); if (n >= 1) { jump(n - 1); return; } }
     go(e.clientX > r.left + r.width / 3 ? 1 : -1);
   };
   const onResize = () => void show();
@@ -237,7 +251,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   function end() {
     clearTimeout(hudTimer);
     if (pv) {
-      leave(); clearInterval(ticker);
+      over_ = true; ++token; leave(); clearInterval(ticker);
       channel?.postMessage({ type: 'end' }); channel?.close();
       audienceWin?.close();
       void import('../app/native').then(async N => { if (N.isTauri()) { try { const { invoke } = await import('@tauri-apps/api/core'); await invoke('close_audience'); } catch { /* already closed */ } } });
@@ -271,6 +285,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     if (total < 2000) return;
     const { ask } = await import('../app/form');
     if (!(await ask(t('The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.', { time: clock(total) }), t('Keep')))) return;
-    for (const [i, ms] of times) if (ms >= 1000) drawings.change(o.docId, i, p => { p.secs = Math.round(ms / 1000); });
+    /* every page shown gets its time (one shown under a second loses an older one) */
+    drawings.changeMany(o.docId, [...times.keys()], (p, i) => { const s = Math.round((times.get(i) ?? 0) / 1000); if (s >= 1) p.secs = s; else delete p.secs; });
   }
 }

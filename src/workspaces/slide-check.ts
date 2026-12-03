@@ -2,25 +2,29 @@
 // from the back of a room, items nearly but not quite lined up, and text with too little contrast. Nearly lined-up
 // items can be lined up in one go; the rest is said, slide by slide.
 import type { DPage } from '../draw/model';
+import { INK } from '../draw/display';
 
 export type Issue = { page: number; kind: 'off' | 'small' | 'align' | 'contrast'; id: string; detail?: number };
 /** A slide's items as rectangles (left, top, width, height), with their text size and colours when they have them. */
-type Item = { id: string; kind: 'box' | 'frame' | 'pic'; l: number; t: number; w: number; h: number; sizes: number[]; colors: string[]; fill?: string };
+type Item = { id: string; kind: 'box' | 'frame' | 'pic'; l: number; t: number; w: number; h: number; sizes: number[]; colors: string[]; fill?: string; /** kept as PowerPoint wrote it, or locked: never moved */ fixed?: boolean };
 
 const SMALL = 12, NEAR = 4;
 
 function itemsOf(p: DPage): Item[] {
   const out: Item[] = [];
   const own = (l?: string, id?: string) => l !== 'notes' && !(id ?? '').startsWith('LY');
-  for (const b of p.boxes) if (own(b.layer, b.id)) out.push({ id: b.id, kind: 'box', l: b.x - b.w / 2, t: b.y - b.h / 2, w: b.w, h: b.h, sizes: b.text.trim() ? [b.fs ?? 14] : [], colors: b.text.trim() ? [b.color ?? '#16181D'] : [], fill: b.fill });
+  /* a box's words are drawn in ink at its own size or 11 (its colour is its outline's), on its fill or white */
+  for (const b of p.boxes) if (own(b.layer, b.id)) out.push({ id: b.id, kind: 'box', l: b.x - b.w / 2, t: b.y - b.h / 2, w: b.w, h: b.h, sizes: b.text.trim() ? [b.fs || 11] : [], colors: b.text.trim() ? [INK] : [], fill: b.fill && b.fill !== 'none' ? b.fill : '#FFFFFF', fixed: !!b.lock || b.id.startsWith('KP') });
   for (const f of p.frames) {
     if (!own(f.layer, f.id) || f.flow) continue;
     const text = f.html.replace(/<[^>]*>/g, '').trim();
-    const sizes = text ? [...f.html.matchAll(/font-size:\s*([\d.]+)px/g)].map(m => Number(m[1])).filter(n => n > 0) : [];
+    /* the sizes of words there are (an empty paragraph's size is not read) */
+    const d = new DOMParser().parseFromString(`<body>${f.html}</body>`, 'text/html');
+    const sizes = text ? [...d.body.querySelectorAll<HTMLElement>('[style*="font-size"]')].filter(e => (e.textContent ?? '').trim()).map(e => parseFloat(e.style.fontSize)).filter(n => n > 0) : [];
     const colors = text ? [...f.html.matchAll(/(?:^|[;"\s])color:\s*(#[0-9a-fA-F]{6})/g)].map(m => m[1]) : [];
-    out.push({ id: f.id, kind: 'frame', l: f.x, t: f.y, w: f.w, h: f.h, sizes: text && !sizes.length ? [14] : sizes, colors: text && !colors.length ? ['#16181D'] : colors, fill: f.fill });
+    out.push({ id: f.id, kind: 'frame', l: f.x, t: f.y, w: f.w, h: f.h, sizes: text && !sizes.length ? [14] : sizes, colors: text && !colors.length ? ['#16181D'] : colors, fill: f.fill, fixed: !!f.lock || f.id.startsWith('KP') });
   }
-  for (const q of p.pics) if (own(q.layer, q.id)) out.push({ id: q.id, kind: 'pic', l: q.x, t: q.y, w: q.w, h: q.h, sizes: [], colors: [] });
+  for (const q of p.pics) if (own(q.layer, q.id)) out.push({ id: q.id, kind: 'pic', l: q.x, t: q.y, w: q.w, h: q.h, sizes: [], colors: [], fixed: !!q.lock || q.id.startsWith('KP') });
   return out;
 }
 
@@ -39,14 +43,26 @@ export function checkSlides(pages: DPage[], size: (i: number) => { w: number; h:
       if (it.kind !== 'pic' && (it.l < -2 || it.t < -2 || it.l + it.w > W + 2 || it.t + it.h > H + 2)) out.push({ page: i, kind: 'off', id: it.id });
       const small = Math.min(...it.sizes);
       if (it.sizes.length && small < SMALL) out.push({ page: i, kind: 'small', id: it.id, detail: small });
-      const back = it.fill && HEX6.test(it.fill) ? it.fill : bg && HEX6.test(bg) ? bg : '#FFFFFF';
+      /* the colour behind the words: its own fill, or the top shape or picture under its middle, or the slide's */
+      const cx = it.l + it.w / 2, cy = it.t + it.h / 2, inside = (r: { l: number; t: number; w: number; h: number }) => cx >= r.l && cx <= r.l + r.w && cy >= r.t && cy <= r.t + r.h;
+      const under = [...p.covers.filter(c => !c.id.startsWith('CV:bg')).map(c => ({ l: c.x, t: c.y, w: c.w, h: c.h, fill: c.fill as string | undefined })), ...items.filter(o => o !== it && o.kind !== 'frame').map(o => ({ l: o.l, t: o.t, w: o.w, h: o.h, fill: o.kind === 'pic' ? 'pic' : o.fill }))].filter(inside).pop();
+      if (!(it.fill && HEX6.test(it.fill)) && under?.fill === 'pic') continue;
+      const back = it.fill && HEX6.test(it.fill) ? it.fill : under?.fill && HEX6.test(under.fill) ? under.fill : bg && HEX6.test(bg) ? bg : '#FFFFFF';
       const worst = it.colors.filter(c => HEX6.test(c)).map(c => contrast(c, back)).sort((a, b) => a - b)[0];
       if (worst !== undefined && worst < 3) out.push({ page: i, kind: 'contrast', id: it.id, detail: Math.round(worst * 10) / 10 });
     }
-    /* left edges a hair apart: one is lined up with the first of them */
+    /* left edges a hair apart: each group of them is lined up on one edge (the first that stays, or one kept as it is) */
+    const to = new Map<string, number>(), stays = new Set<string>();
     for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
-      const d = Math.abs(items[a].l - items[b].l);
-      if (d > 0.5 && d <= NEAR && !out.some(x => x.kind === 'align' && x.id === items[b].id)) out.push({ page: i, kind: 'align', id: items[b].id, detail: items[a].l });
+      const d = Math.abs((to.get(items[a].id) ?? items[a].l) - (to.get(items[b].id) ?? items[b].l));
+      /* the one moved is never one kept as PowerPoint wrote it or locked (it can be the one lined up with) */
+      if (d <= 0.1 || d > NEAR) continue;
+      let [keep, move] = items[b].fixed || (stays.has(items[b].id) && !stays.has(items[a].id)) ? [items[b], items[a]] : [items[a], items[b]];
+      if (to.has(keep.id) && !to.has(move.id) && !move.fixed) { /* the first already moves: this one goes to the same edge */ }
+      else if (to.has(move.id) || move.fixed) { if (keep.fixed || to.has(keep.id) || stays.has(keep.id)) continue; [keep, move] = [move, keep]; }
+      const edge = to.get(keep.id) ?? keep.l;
+      stays.add(keep.id); to.set(move.id, edge);
+      out.push({ page: i, kind: 'align', id: move.id, detail: edge });
     }
   });
   return out;

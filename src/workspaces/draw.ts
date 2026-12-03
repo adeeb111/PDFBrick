@@ -1294,6 +1294,6 @@ async function checkDeck() {
   const v = await askForm(t('Check slides'), [...issues.slice(0, 60).map(x => ({ k: 'note' as const, text: say(x) })), ...(issues.length > 60 ? [{ k: 'note' as const, text: tn(issues.length - 60, 'And {n} more.', 'And {n} more.') }] : [])],
     align.length ? tn(align.length, 'Line up {n} item', 'Line up {n} items') : t('Close'));
   if (!v || !align.length) return;
-  for (const i of new Set(align.map(x => x.page))) drawings.change(id, i, p => { C.lineUp(p, align.filter(x => x.page === i)); });
+  drawings.changeMany(id, [...new Set(align.map(x => x.page))], (p, i) => { C.lineUp(p, align.filter(x => x.page === i)); });
   toast(tn(align.length, '{n} item lined up.', '{n} items lined up.'));
 }
