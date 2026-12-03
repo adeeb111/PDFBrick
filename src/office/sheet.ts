@@ -622,7 +622,6 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const o = opts.origin!;
     calc.reset();
     const bytes = xlsxBytes();
-    if (book.some(b => b.charts?.length)) toast(t('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.'));
     if (!(await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost))) return;
     dirty = false;
     if (writeNotes.length) toast(writeNotes.join(' '), 'bad');
@@ -644,7 +643,6 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       calc.reset();
       if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
-      if (k === 'xlsx' && book.some(b => b.charts?.length)) toast(t('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.'));
       // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
       let where: string | null = null;
       const keep = async (n: string, b: Uint8Array, mime: string) => { where = await (await import('../app/native')).keepFile(n, b, mime); };
