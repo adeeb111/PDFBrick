@@ -28,14 +28,21 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
 }
 
 export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,.ppt,.pptx,.pps,.ppsx,.odp,.xls,.xlsx,.xlsm,.ods,.csv') {
-  // the conversion uses the Office or LibreOffice installed on the PC: say so before any file is picked
-  if (!('__TAURI_INTERNALS__' in window)) { ctx.toast(t('Converting Word, PowerPoint, Excel and web pages to PDF needs the PDFBrick desktop app, which uses the Office or LibreOffice on your PC.'), 'bad'); return; }
-  const files = await ctx.pickFiles(accept, true);
+  /* Office or LibreOffice on the PC makes the PDF where it is installed; without them (and in the web and phone apps)
+     PDFBrick lays out Word, PowerPoint and Excel files itself (office/own-pdf.ts) */
+  const desktop = '__TAURI_INTERNALS__' in window;
+  // web pages are only made into PDFs by Office (HTML to PDF runs this with its own list)
+  if (!desktop && /\.html?\b/.test(accept)) { ctx.toast(t('This one needs the PDFBrick Windows app, which uses Word or LibreOffice on your PC.'), 'bad'); return; }
+  const { toPdf } = await import('../../office/own-pdf');
+  const files = await ctx.pickFiles(desktop ? accept : '.docx,.pptx,.xlsx,.xlsm,.csv,.tsv', true);
   if (!files.length) return;
   for (const f of files) {
     ctx.toast(t('Converting {name}…', { name: f.name }));
-    try { await ctx.openAsNew(f.name.replace(/\.[^.]+$/, '.pdf'), await convertWithOffice(f.name, f.bytes)); }
-    catch (e) { ctx.toast((e as Error).message, 'bad'); }
+    try {
+      const out = await toPdf(f.name, f.bytes);
+      await ctx.openAsNew(f.name.replace(/\.[^.]+$/, '.pdf'), out.bytes);
+      if (out.note) ctx.toast(out.note, /could not|cannot|missing/.test(out.note) ? 'bad' : undefined);
+    } catch (e) { ctx.toast((e as Error).message, 'bad'); }
   }
 }
 

@@ -82,17 +82,16 @@ export const LEARN: Record<string, Learn> = {
     steps: [
       ['open', 'Your file', 'A Word, PowerPoint, Excel or web page file on your PC.'],
       ['shield', 'Made safe', 'A web page first loses scripts and outside links, so nothing is fetched while converting.'],
-      ['office', 'Office prints it', 'Microsoft Office (or LibreOffice) on your PC opens it and saves it as PDF itself.'],
+      ['office', 'It is drawn', 'Office (or LibreOffice) on your PC makes the PDF; without them, PDFBrick lays out Word, PowerPoint and Excel itself.'],
       ['pdf', 'Your PDF', 'The PDF opens in PDFBrick.'],
     ],
     method: [
       'Office (or LibreOffice when Office is not there) does the conversion, so the layout matches what you see in it.',
       'It is started hidden, with its macros switched off, and closed afterwards.',
-      'This is why it needs the Windows app: a browser cannot run Office.',
+      'Without them (and in the web and phone apps), PDFBrick lays out .docx, .pptx, .xlsx and .csv with Write, Slides and Sheets, and says so.',
     ],
-    expect: 'The PDF looks like the file does in Office. Without Office or LibreOffice installed, it cannot run.',
-    code: ['src/tools/convert/office-to-pdf.ts', 'src-tauri/src/office.rs'],
-    desktop: true,
+    expect: 'With Office, the PDF looks like the file does in Office. Laid out by PDFBrick, it can differ a little. Old .doc, .ppt and .xls files need Office.',
+    code: ['src/tools/convert/office-to-pdf.ts', 'src-tauri/src/office.rs', 'src/office/own-pdf.ts'],
   },
   'images-to-pdf': {
     steps: [

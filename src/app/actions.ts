@@ -741,7 +741,13 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: 
   for (const f of files) {
     const pdfName = f.name.replace(/\.[^.]+$/, '.pdf'), before = controller.list().length;
     try {
-      if (/\.(docx|pptx)$/i.test(f.name)) { const { openOffice } = await import('../office/newfile'); await openOffice(f); }
+      /* Word and PowerPoint: Office or LibreOffice on the PC lays them out; without them PDFBrick does (and says so) */
+      if (/\.(docx?|pptx?|ppsx?|odt|odp|rtf)$/i.test(f.name)) {
+        const { toPdf } = await import('../office/own-pdf');
+        const out = await toPdf(f.name, f.bytes);
+        markUnsaved(await openFiles([{ name: pdfName, bytes: out.bytes }]));
+        if (out.note) toast(out.note, /could not|cannot|missing/.test(out.note) ? 'bad' : undefined);
+      }
       else if (/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) { const { spreadsheetToPdf } = await import('../office/sheet'); markUnsaved(await openFiles([{ name: pdfName, bytes: await spreadsheetToPdf(f) }])); }
       else if (PICTURE.test(f.name)) { markUnsaved(await openFiles([{ name: pdfName, bytes: await picturesToPdf([f]) }])); }
       else await openFiles([f]);

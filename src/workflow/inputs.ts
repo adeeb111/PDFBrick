@@ -1,6 +1,6 @@
 // Workflow Studio takes any file in: each one becomes a PDF first, then the steps run on it. Pictures become pages,
 // workbooks and CSV become printed sheets, Word and PowerPoint go through Office or LibreOffice on the PC (desktop
-// app), and plain text (configs, logs, notes) becomes monospaced pages. Anything else is named in the log and skipped.
+// app) or, without them, through PDFBrick's own Write and Slides, and plain text (configs, logs, notes) becomes monospaced pages. Anything else is named in the log and skipped.
 import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFName, type PDFOperator } from 'pdf-lib';
 import type { EmbeddedFont as EF } from '../text/embed';
 import { t } from '../i18n/i18n';
@@ -21,7 +21,8 @@ export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ n
       return { name: pdfName, bytes: await d.save() };
     }
     if (SHEET.test(f.name)) return { name: pdfName, bytes: await (await import('../office/sheet')).spreadsheetToPdf(f) };
-    if (OFFICE.test(f.name)) return { name: pdfName, bytes: await (await import('../tools/convert/office-to-pdf')).convertWithOffice(f.name, f.bytes) };
+    /* Office or LibreOffice on the PC; PDFBrick itself for .docx and .pptx when neither is there */
+    if (OFFICE.test(f.name)) return { name: pdfName, bytes: (await (await import('../office/own-pdf')).toPdf(f.name, f.bytes)).bytes };
     // text by its name first, then by what it is: UTF-16 (with its byte-order mark) or the whole file valid UTF-8 with
     // no control bytes; anything else is not turned into a page of garbled characters
     const text = asText(f.bytes, TEXT.test(f.name));

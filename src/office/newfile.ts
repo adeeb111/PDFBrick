@@ -68,10 +68,23 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
   await openWithDrawings(name, await doc.save(), new Map(pages.map((p, i) => [i, p.page])), 'draw');
 }
 
+/** A Word file's text as Write's first page, on the file's own paper and orientation (a landscape Letter page is 792
+ *  wide) with its margin and page numbers: the page and the blank PDF under it. */
+export async function wordPages(html: string, page: { w: number; h: number; margin: number; numbers?: boolean }) {
+  const land = page.w > page.h, short = Math.min(page.w, page.h);
+  const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
+  const b = blankDocument(paper, html || undefined, land);
+  setUp(b.page, paper, page.margin, land, !!page.numbers);
+  return { page: b.page, pdf: await b.pdf, paper, land };
+}
+function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean) {
+  if (numbers) page.frames[0].flow!.numbers = true;
+  if (margin) { const f = page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
+}
+
 export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string) {
   const b = blankDocument(paper, html, landscape);
-  if (numbers) b.page.frames[0].flow!.numbers = true;
-  if (margin) { const f = b.page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
+  setUp(b.page, paper, margin, landscape, numbers);
   return openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
 }
 

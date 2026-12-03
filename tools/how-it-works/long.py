@@ -151,4 +151,5 @@ art('office-to-pdf', 'Word or PowerPoint to PDF', '', [
   ('The best renderer is the original', 'Word and PowerPoint files have their own layout rules. The program that made the file draws it most faithfully, so PDFBrick asks Microsoft Office or LibreOffice on your PC to make the PDF.'),
   ('Nothing fetched', 'Some files link to things elsewhere: a template on a server, a linked picture, a linked file. PDFBrick cuts those links first, so converting reaches out to nothing.'),
   ('Many formats', 'Word, PowerPoint and Excel files (old and new), OpenDocument, RTF, text and CSV.'),
-  ('On your PC', 'This needs the PDFBrick Windows app and Office or LibreOffice installed. Both run offline; nothing is uploaded.')], [], [])
+  ('Without Office', 'With no Office or LibreOffice on the PC, and in the web and phone apps, PDFBrick lays out .docx, .pptx, .xlsx and .csv files itself, with the same engines as Write, Slides and Sheets. It says so, since the layout can differ a little. Older formats (.doc, .ppt, .xls, OpenDocument, RTF) still need Office or LibreOffice.'),
+  ('On your device', 'Office, LibreOffice and PDFBrick all run offline; nothing is uploaded.')], [], [])
