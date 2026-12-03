@@ -137,6 +137,9 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
 
 /** Ctrl+S on a Word or PowerPoint file opened from disk: saves the work back into that file, in its own format
  *  (office/origin.ts decides over it or a copy). True when saved; the document is then marked saved. */
+/** A save that failed, in the person's language (the desktop app's own messages are translated too). */
+const notSaved = (e: unknown) => t('Not saved: {reason}', { reason: t(String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '').trim()) });
+
 /** Ctrl+S on a Write document that came from no file (new, or from a template): it is saved as Word. The desktop
  *  asks where the first time (Word or PDF, picked in the same dialog) and then saves back into that .docx; the
  *  browser downloads it. */
@@ -155,10 +158,10 @@ export async function saveNewWord(id: string): Promise<boolean> {
 async function saveChoosing(id: string, kind: 'docx' | 'pptx'): Promise<boolean> {
   const { pickSave } = await import('../app/native');
   const { originOf } = await import('./origin');
-  const from = originOf(id)?.path;
+  const from = originOf(id)?.path ?? (await import('../app/actions')).fileOf(id);
   let place: Place | null;
   try { place = await pickSave(`${nameOf(id)}.${kind}`, [kind, 'pdf'], from ? from.replace(/[\\/][^\\/]*$/, '') : undefined); }
-  catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
+  catch (e) { toast(notSaved(e), 'bad'); return false; }
   if (!place) return false;
   if (place.kind === 'pdf') return (await import('../app/actions')).savePdf(id, true, place);
   return saveOfficeAt(id, place);
@@ -169,23 +172,27 @@ async function saveChoosing(id: string, kind: 'docx' | 'pptx'): Promise<boolean>
 export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   const kind = place.kind === 'pptx' ? 'pptx' : 'docx';
   const { okToSave } = await import('./losses');
-  if (!(await okToSave(id, controller.get(id).name))) return false;
+  const { writePlace, forgetPlace } = await import('../app/native');
+  if (!(await okToSave(id, controller.get(id).name))) { void forgetPlace(place); return false; }
   const version = drawings.version(id), rev = controller.current(id);
   let bytes: Uint8Array, notes: string[] = [];
-  if (kind === 'docx') bytes = await wordBytes(id); else ({ bytes, notes } = await pptBytes(id));
-  const { writePlace } = await import('../app/native');
   const got: { stamp?: string } = {};
   let path: string;
-  try { path = await writePlace(place, bytes, got); }
-  catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
+  try {
+    if (kind === 'docx') bytes = await wordBytes(id); else ({ bytes, notes } = await pptBytes(id));
+    path = await writePlace(place, bytes, got);
+  } catch (e) { void forgetPlace(place); toast(notSaved(e), 'bad'); return false; }
   const shown = path.split(/[\\/]/).pop() ?? path;
-  const O = await import('./origin'), o = O.originOf(id);
-  /* the work now belongs to the file just written: an opened file's tab moves to it, a new one starts belonging to it */
-  if (o && o.kind === kind) Object.assign(o, { path, stamp: got.stamp, shown, over: true });
-  else O.rememberOrigin(id, { path, stamp: got.stamp, kind, shown });
+  const O = await import('./origin'), o = O.originOf(id), A = await import('../app/actions');
+  /* the work now belongs to the file just written: an opened file's tab moves to it (its owner file too), a new one
+     starts belonging to it; a PDF it was opened from or saved to is no longer its file */
+  if (o && o.kind === kind) O.moveOrigin(o, { path, stamp: got.stamp, shown, over: true });
+  else { if (o) O.forgetOrigin(id); O.rememberOrigin(id, { path, stamp: got.stamp, kind, shown }); }
+  A.leaveFile(id);
   const { shownNames } = await import('../app/state'); shownNames.set(id, shown);
   drawings.markSaved(id, version);
   if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
+  await A.savedElsewhere(id);
   toast([t('Saved to {path}.', { path }), ...notes].join(' '), notes.length ? 'bad' : undefined);
   return true;
 }

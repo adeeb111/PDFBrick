@@ -9,6 +9,8 @@ export function author(): string {
   try { return localStorage.getItem('pdfbrick.author')?.trim().slice(0, 60) || 'PDFBrick'; } catch { return 'PDFBrick'; }
 }
 const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+/** A tracked insertion's mark (the person and the time), for content put in other than by typing. */
+export const insertionMark = () => made('ins');
 const made = (tag: 'ins' | 'del') => {
   const e = document.createElement(tag);
   e.dataset.rev = '1'; e.dataset.author = author(); e.dataset.date = stamp();

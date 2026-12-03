@@ -4,16 +4,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const H = vi.hoisted(() => ({ answer: null as null | Record<string, unknown>, toasts: [] as string[] }));
 vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), askForm: async () => H.answer }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (m: string) => { H.toasts.push(m); } }));
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { contents } from '../src/office/flow';
 import { htmlToDocx, docxToHtml } from '../src/office/docx-io';
-import { headingsIn, fillNav, insertXref, saveBlock, readBlocks, putBlock, followRef } from '../src/office/write-nav';
+import { headingsIn, fillNav, insertXref, saveBlock, readBlocks, putBlock, followRef, freshenRefs, notePages } from '../src/office/write-nav';
 import { sanitizeHtml } from '../src/text/sanitize';
 
 const DOC = '<h1 data-hid="_Ref000000001">Intro</h1><p>See <span data-xref="_Ref000000001" data-show="text">x</span> on page <span data-xref="_Ref000000001" data-show="page">#</span>.</p><h2>Plan</h2><p>Body</p>';
 const page = { w: 612, h: 792, margin: 72 };
 
-beforeEach(() => { H.answer = null; H.toasts.length = 0; localStorage.clear(); document.body.innerHTML = ''; });
+/* happy-dom has no insertHTML: the HTML goes in at the selection, as the browser puts it */
+const insertAtSel = ((cmd: string, _u?: boolean, html?: string) => { if (cmd !== 'insertHTML') return false; const r = getSelection()!.getRangeAt(0); r.deleteContents(); const t = document.createElement('template'); t.innerHTML = html ?? ''; const last = t.content.lastChild; r.insertNode(t.content); if (last) { r.setStartAfter(last); r.collapse(true); } return true; }) as typeof document.execCommand;
+beforeEach(() => { H.answer = null; H.toasts.length = 0; localStorage.clear(); document.body.innerHTML = ''; document.execCommand = insertAtSel; });
 
 describe('cross-references', () => {
   it('are filled in from their heading: its words, or the page it is on', () => {
@@ -61,6 +63,53 @@ describe('cross-references', () => {
     expect(back).not.toContain('data-xref');
     expect(back).toContain('See Table 1');
   });
+  it('to a numbered heading keep its bookmark; one name is written once; ids stay clear of Word\'s own', () => {
+    const html = '<ol><li><h1 data-hid="_Ref000000001">Intro</h1></li></ol><h2 data-hid="_Ref000000001">Copy</h2><p><span data-xref="_Ref000000001" data-show="text">Intro</span></p>';
+    const xml = strFromU8(unzipSync(htmlToDocx(html, page, 'T'))['word/document.xml']);
+    expect(xml.match(/w:name="_Ref000000001"/g)).toHaveLength(1);
+    expect(xml).toMatch(/<w:bookmarkStart w:id="(\d+)" w:name="_Ref000000001"\/>/);
+    expect(Number(/<w:bookmarkStart w:id="(\d+)"/.exec(xml)![1])).toBeGreaterThanOrEqual(800000);
+    expect(docxToHtml(htmlToDocx(html, page, 'T')).html).toMatch(/data-xref="_Ref000000001"/);
+  });
+  it('from Word, to a heading\'s second bookmark point at the heading', () => {
+    const doc = htmlToDocx('<h1 data-hid="_Ref000000001">Intro</h1><p><span data-xref="_Ref000000001" data-show="page">2</span></p>', page, 'T');
+    const z = unzipSync(doc);
+    const xml = strFromU8(z['word/document.xml']).replace('<w:bookmarkEnd', '<w:bookmarkStart w:id="5" w:name="_Ref000000002"/><w:bookmarkEnd w:id="5"/><w:bookmarkEnd').replace('PAGEREF _Ref000000001', 'PAGEREF _Ref000000002');
+    const back = docxToHtml(zipSync({ ...z, 'word/document.xml': strToU8(xml) })).html;
+    expect(back).toMatch(/<span data-xref="_Ref000000001" data-show="page">2<\/span>/);
+  });
+  it('to a heading copied from another get a bookmark name of their own', async () => {
+    const ed = document.createElement('div'); ed.innerHTML = '<h1 data-hid="_Ref000000001">A</h1><h1 data-hid="_Ref000000001">B</h1><p>x</p>'; document.body.append(ed);
+    const r = document.createRange(); r.setStart(ed.querySelector('p')!.firstChild!, 1); r.collapse(true);
+    getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+    H.answer = { to: '1', show: 'text' };
+    expect(await insertXref(ed, () => undefined)).toBe(true);
+    const [a, b] = [...ed.querySelectorAll<HTMLElement>('h1')];
+    expect(b.dataset.hid).not.toBe(a.dataset.hid);
+    expect(ed.querySelector<HTMLElement>('span[data-xref]')!.dataset.xref).toBe(b.dataset.hid);
+  });
+  it('with Track my edits on, go in as a tracked insertion', async () => {
+    const ed = document.createElement('div'); ed.className = 'ork-frame'; ed.innerHTML = '<h1>One</h1><p>x</p>'; document.body.append(ed);
+    const r = document.createRange(); r.setStart(ed.querySelector('p')!.firstChild!, 1); r.collapse(true);
+    getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+    H.answer = { to: '0', show: 'text' };
+    expect(await insertXref(ed, () => undefined, true)).toBe(true);
+    expect(ed.querySelector('ins[data-rev] > span[data-xref]')?.textContent).toBe('One');
+  });
+  it('in the editor keep up with their heading, and a heading split with Enter keeps its name once', () => {
+    const ed = document.createElement('div');
+    ed.innerHTML = '<h2 data-hid="_Ref000000001"><br></h2><h2 data-hid="_Ref000000001">Appendix <span data-xref="_Ref000000001" data-show="text">old</span></h2><p><span data-xref="_Ref000000001" data-show="page">#</span><span data-xref="_Ref9" data-show="text">x</span></p>';
+    notePages(ed, [2]);
+    expect(freshenRefs(ed)).toBe(true);
+    const [a, b] = [...ed.querySelectorAll<HTMLElement>('h2')];
+    expect(a.dataset.hid).toBeUndefined();
+    expect(b.dataset.hid).toBe('_Ref000000001');
+    /* a heading referring to itself shows its own words once */
+    expect(b.querySelector('span')!.textContent).toBe('Appendix');
+    expect([...ed.querySelectorAll('p span')].map(x => x.textContent)).toEqual(['2', '(heading not found)']);
+    expect(freshenRefs(ed)).toBe(false);
+    expect(contents(ed.innerHTML)).toContain('data-show="text">Appendix</span>');
+  });
   it('need a heading to point at', async () => {
     const ed = document.createElement('div'); ed.innerHTML = '<p>No headings</p>';
     expect(await insertXref(ed, () => undefined)).toBe(false);
@@ -90,6 +139,12 @@ describe('text blocks', () => {
   it('keep the selection with its look, and put it back at a caret', async () => {
     const src = document.createElement('div'); src.innerHTML = '<p><b>Adeeb</b> Khan<span data-xref="_Ref1">Intro</span></p>'; document.body.append(src);
     const r = document.createRange(); r.selectNodeContents(src.querySelector('p')!);
+    /* a heading in a block is a new heading wherever it goes: no bookmark name */
+    const hsrc = document.createElement('div'); hsrc.innerHTML = '<h1 data-hid="_Ref000000001">Head</h1>'; document.body.append(hsrc);
+    const hr = document.createRange(); hr.selectNodeContents(hsrc);
+    H.answer = { name: 'Heading' }; await saveBlock(hr);
+    expect(readBlocks()[0].html).not.toContain('data-hid');
+    localStorage.clear();
     H.answer = { name: 'Signature' };
     await saveBlock(r);
     expect(readBlocks()).toEqual([{ name: 'Signature', html: '<b>Adeeb</b> KhanIntro' }]);

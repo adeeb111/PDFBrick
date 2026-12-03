@@ -5564,7 +5564,6 @@
   "Select some text first": "请先选择文字",
   "Select the text to keep first.": "请先选择要保存的文字。",
   "Text blocks: keep text you use often (a signature, an address) and put it in any document": "文本块：保存常用文字（签名、地址），插入任何文档",
-  "That is too much text for one block. Select less.": "一个文本块放不下这么多文字，请少选一些。",
   "The heading this points at is no longer in the document.": "所指向的标题已不在文档中。",
   "The heading's words": "标题文字",
   "The page it is on": "所在页码",
@@ -5573,5 +5572,98 @@
   "{n} block kept|{n} blocks kept": {
     "other": "已保存 {n} 个文本块"
   },
-  "“{name}” removed.": "已删除“{name}”。"
+  "“{name}” removed.": "已删除“{name}”。",
+  "A comma": "逗号",
+  "A new line": "换行",
+  "A semicolon": "分号",
+  "A space": "空格",
+  "Arrows from each cell the selected formula reads": "从所选公式读取的每个单元格画出箭头",
+  "Arrows to each formula on this sheet that reads the selected cell": "指向本表中读取所选单元格的每个公式的箭头",
+  "At a comma, space or other separator, into the columns to the right": "按逗号、空格或其他分隔符拆分到右侧各列",
+  "Between the values": "值之间",
+  "By changing cell": "可变单元格",
+  "Capital At The Start Of Each Word": "每个单词首字母大写",
+  "Cell with the formula": "含公式的单元格",
+  "Cells this formula uses": "此公式使用的单元格",
+  "Change": "更改",
+  "Clean text": "清理文本",
+  "Column {col}, rows {from} to {to}: each piece goes into the next column to the right.": "第 {col} 列，第 {from} 至 {to} 行：每一段放入右侧下一列。",
+  "Combine": "合并",
+  "Combine files": "合并文件",
+  "Comma": "逗号",
+  "Each file starts with a row naming its columns": "每个文件第一行是列名",
+  "Each row's values go into column {col}, as shown; the other columns are emptied.": "每行的值按显示内容放入 {col} 列，其他列被清空。",
+  "Extra spaces out, or UPPER, lower or Capital case": "去掉多余空格，或改为大写、小写、首字母大写",
+  "Formulas using this cell": "使用此单元格的公式",
+  "Goal Seek": "单变量求解",
+  "Hide formula arrows": "隐藏公式箭头",
+  "In the selected cells (or the table round the cursor). Formulas, numbers and dates stay as they are.": "作用于所选单元格（或光标所在表格）。公式、数字和日期保持不变。",
+  "Join": "合并",
+  "Join columns": "合并列",
+  "Merged cells are in the way. Unmerge them first.": "有合并单元格挡住了。请先取消合并。",
+  "No cell in that column has the separator.": "该列没有单元格含有此分隔符。",
+  "No duplicate rows were found.": "未找到重复行。",
+  "No formula on this sheet uses the selected cell.": "本表没有公式使用所选单元格。",
+  "No value was found that gives {target}.": "找不到能得到 {target} 的值。",
+  "Nothing needed changing.": "没有需要更改的内容。",
+  "Other separator": "其他分隔符",
+  "Other…": "其他…",
+  "PDFBrick tries values in the changing cell until the formula gives the result wanted.": "PDFBrick 会在可变单元格中尝试不同的值，直到公式得到想要的结果。",
+  "Pick up to 200 files at a time.": "每次最多选 200 个文件。",
+  "Put it in": "填入",
+  "Remove duplicates": "删除重复项",
+  "Remove extra spaces": "删除多余空格",
+  "Result wanted": "目标值",
+  "Rows from several CSV or Excel files on one new sheet": "将多个 CSV 或 Excel 文件的行放到一张新表上",
+  "Rows that repeat an earlier row, in the selection or the table": "在所选区域或表格中重复前面某行的行",
+  "Rows whose ticked columns match an earlier row are taken out; the rows below move up. Letter case and spaces at the ends do not count.": "勾选列与前面某行相同的行会被删除，下方的行上移。不区分大小写，忽略首尾空格。",
+  "Select the columns to join (two or more side by side).": "请选择要合并的列（两列或以上，相邻）。",
+  "Select the rows to check, or put the cursor in a table.": "请选择要检查的行，或将光标放在表格中。",
+  "Semicolon": "分号",
+  "Spaces": "空格",
+  "Split column": "拆分列",
+  "Tab": "制表符",
+  "Take the arrows off the grid": "移除网格上的箭头",
+  "The changing cell must hold a number, not a formula.": "可变单元格必须是数字，不能是公式。",
+  "The first cell must hold a formula.": "第一个单元格必须包含公式。",
+  "The first row names the columns": "第一行是列名",
+  "The result wanted must be a number.": "目标值必须是数字。",
+  "The selected cell has no formula. Pick a cell with one to see the cells it uses.": "所选单元格没有公式。请选一个有公式的单元格，查看它使用的单元格。",
+  "The selected columns' values into one, with a separator": "将所选各列的值合为一列，中间加分隔符",
+  "The value a cell needs for a formula to give the result you want": "让公式得到想要结果所需的单元格值",
+  "These files could not be read: {files}.": "无法读取这些文件：{files}。",
+  "These files name their columns differently, so their first row was kept as a row: {files}.": "这些文件的列名不同，因此其第一行作为普通行保留：{files}。",
+  "This formula uses no other cells.": "此公式未使用其他单元格。",
+  "Those files have no rows.": "这些文件没有行。",
+  "Tick at least one column.": "请至少勾选一列。",
+  "Together those files have more rows than a sheet can hold.": "这些文件合起来的行数超出一张表的容量。",
+  "Type the separator to split at.": "请输入拆分用的分隔符。",
+  "UPPER CASE": "全部大写",
+  "lower case": "全部小写",
+  "{cell} = {value} gives {target}. Put it in?": "{cell} = {value} 时结果为 {target}。要填入吗？",
+  "It also uses {n} cell or range on another sheet.|It also uses {n} cells or ranges on other sheets.": {
+    "other": "还使用了其他工作表上的 {n} 个单元格或区域。"
+  },
+  "The rows of {n} file go on a new sheet, each with the file it came from.|The rows of {n} files go on a new sheet, each with the file it came from.": {
+    "other": "{n} 个文件的行将放到新表上，每行注明来源文件。"
+  },
+  "{n} cell changed.|{n} cells changed.": {
+    "other": "已更改 {n} 个单元格。"
+  },
+  "{n} cell split.|{n} cells split.": {
+    "other": "已拆分 {n} 个单元格。"
+  },
+  "{n} duplicate row removed.|{n} duplicate rows removed.": {
+    "other": "已删除 {n} 个重复行。"
+  },
+  "{n} filled cell to the right would be written over. Split anyway?|{n} filled cells to the right would be written over. Split anyway?": {
+    "other": "右侧 {n} 个有内容的单元格将被覆盖。仍要拆分吗？"
+  },
+  "{n} row combined.|{n} rows combined.": {
+    "other": "已合并 {n} 行。"
+  },
+  "{n} row joined.|{n} rows joined.": {
+    "other": "已合并 {n} 行。"
+  },
+  "That is too much for one block (pictures count too). Select less.": "一个文本块放不下这么多（图片也计算在内）。请少选一些。"
 }

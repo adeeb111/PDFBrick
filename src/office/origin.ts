@@ -73,6 +73,14 @@ function unshare(key: string, o: Origin) {
   if (c && left && --left.count <= 0) { claims.delete(c.path); void import('../app/native').then(n => n.releaseFile(c.path, c.who)); }
   if (!watched.size && timer) { clearInterval(timer); timer = 0; }
 }
+/** The work now belongs to another file (Save as, or saved as a copy): the owner file moves from the old file to the
+ *  new one, and the new one is watched instead. */
+export function moveOrigin(o: Origin, to: Partial<Origin>) {
+  const key = [...watched].find(([, w]) => w.o === o)?.[0], alive = key ? watched.get(key)!.alive : undefined;
+  if (key) unshare(key, o);
+  Object.assign(o, to);
+  if (key) share(key, o, alive);
+}
 if (typeof addEventListener === 'function') addEventListener('beforeunload', () => { for (const [k, w] of watched) unshare(k, w.o); });
 async function check() {
   if (document.visibilityState !== 'visible') return;
@@ -193,7 +201,7 @@ export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | 
     try { chosen = await n.saveAsPath(copyName(o), bytes, dir, o.kind, got); } finally { o.saving = false; }
     if (!chosen) return false;
     /* from now on Ctrl+S saves into the copy: it was written by PDFBrick, so nothing more is lost by saving over it */
-    Object.assign(o, { path: chosen, stamp: got.stamp, shown: chosen.split(/[\\/]/).pop() ?? o.shown, over: true });
+    moveOrigin(o, { path: chosen, stamp: got.stamp, shown: chosen.split(/[\\/]/).pop() ?? o.shown, over: true });
     toast(t('Saved to {path}.', { path: chosen }));
     return true;
   } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }

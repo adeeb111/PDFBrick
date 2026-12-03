@@ -96,6 +96,10 @@ export async function pickSave(name: string, kinds: SaveKind[], dir?: string): P
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<Place | null>('pick_save', new Uint8Array(), { headers: { 'x-name': enc(name), 'x-kinds': kinds.join(','), ...(dir ? { 'x-dir': enc(dir) } : {}) } });
 }
+/** A place from pickSave that will not be filled (the person stopped, or the file could not be made). */
+export async function forgetPlace(place: Place): Promise<void> {
+  try { const { invoke } = await import('@tauri-apps/api/core'); await invoke('forget_pick', { token: place.token }); } catch { /* it expires anyway */ }
+}
 /** Writes the file for a place from pickSave (each place is used once). Returns the path written. */
 export async function writePlace(place: Place, bytes: Uint8Array, got?: { stamp?: string }): Promise<string> {
   const { invoke } = await import('@tauri-apps/api/core');
