@@ -299,6 +299,18 @@ export class Calc {
   private parsed = new Map<string, Node | Err>();
   constructor(private book: Book) {}
   reset() { this.cache.clear(); }
+  /** A formula (with its =) worked out as if it were in this cell, without keeping its answer (a rule's formula in
+   *  conditional formatting). */
+  evaluate(sheet: string, f: string, r: number, c: number): Val {
+    let n = this.parsed.get(f);
+    if (!n) { try { n = parse(f.replace(/^=/, '')); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(f, n); }
+    if (n instanceof Err) return n;
+    try {
+      let v = this.eval(n, sheet);
+      if (Array.isArray(v)) v = this.one(v as Val[][], n, sheet, r, c);
+      return v === null ? 0 : v;
+    } catch (e) { return e instanceof Err ? e : ERR.val; }
+  }
 
   value(sheet: string, r: number, c: number): Val {
     if (this.depth > 0) return this.cell(sheet, r, c);

@@ -8,6 +8,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
 import { readXlsx, key, shiftFormula, shiftRefs, type Sheet } from './sheet-io';
+import { moveRules } from './sheet-cf';
 import { mapRefs, renameRefs } from './formula';
 
 type Parts = Record<string, Uint8Array>;
@@ -445,7 +446,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
   if (unchanged && !book.some(b => b.charts?.length)) return original;
 
   // which original sheet each sheet came from
@@ -474,6 +475,20 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     keptRels.push({ id, type: `${R_NS}/styles`, target: relative(wbPart, name), xml: relXml(id, `${R_NS}/styles`, relative(wbPart, name)) });
     ct = addTypes(ct, [[name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml']], []);
   }
+  /* the new file's conditional-formatting looks, added once after the original's own (their number past them) */
+  let dxfOff: number | null = null;
+  const addDxfs = () => {
+    if (dxfOff !== null) return dxfOff;
+    if (!styles || !stPart) return (dxfOff = 0);
+    const fresh = /<dxfs\b[^>]*>([\s\S]*?)<\/dxfs>/.exec(txt(F, 'xl/styles.xml'))?.[1] ?? '';
+    let sx = txt(out, stPart);
+    const m = /<dxfs\b[^>]*>([\s\S]*?)<\/dxfs>|<dxfs\b[^>]*\/>/.exec(sx), have = m?.[1] ?? '', n = (have.match(/<dxf\b/g) ?? []).length;
+    const block = `<dxfs count="${n + (fresh.match(/<dxf\b/g) ?? []).length}">${have}${fresh}</dxfs>`;
+    if (m) sx = sx.replace(m[0], block);
+    else { const at = sx.search(/<(?:tableStyles|colors|extLst)\b|<\/styleSheet>/); sx = `${sx.slice(0, at)}${block}${sx.slice(at)}`; }
+    set(out, stPart, sx);
+    return (dxfOff = n);
+  };
   const restyle = (c: string) => (styles ? c.replace(/\ss="(\d+)"/, (_, i) => ` s="${styles.xf[Number(i)] ?? 0}"`) : c);
 
   const order: string[] = [], position = new Map<number, number>();
@@ -496,7 +511,10 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
       return;
     }
     const o = oSheets[oi], oPart = oPartOf(o.rid), before = was[oi];
-    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fXml, before, sh, restyle, ch));
+    // conditional formatting changed here: its looks are added to the original's (their numbers moved past its own)
+    const cfChanged = stable((sh.moves ?? []).reduce((r, m) => moveRules(r, m.row, m.at, m.d), before.cf ?? [])) !== stable(sh.cf ?? []);
+    const fx = cfChanged ? fXml.replace(/(<cfRule\b[^>]*\sdxfId=")(\d+)"/g, (_w, a, n) => `${a}${Number(n) + addDxfs()}"`) : fXml;
+    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, restyle, ch, cfChanged));
     moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
     fixTables(out, oPart, sh, sh.moves ?? []);
     if (sh.charts?.length) drawTo.push({ part: oPart, fresh: fPartOf(f.rid) });
@@ -733,7 +751,7 @@ function moveAround(out: Parts, sheetPart: string, moves: Move[], ch: Changes, h
 
 /** One sheet: unchanged cells keep their original XML, everything else in the sheet (merged cells, conditional
  *  formatting, validation, drawings, tables, page setup) stays; changed and new cells come from the new file. */
-function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes): string {
+function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes, cfChanged = false): string {
   const moves = now.moves ?? [], home = now.name;
   const O = cellsOf(oXml), F = cellsOf(fXml);
   const SHARED = /<f\b(?=[^>]*\bt="shared")[^>]*\bsi="(\d+)"/;
@@ -805,6 +823,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   // an AutoFilter put on, taken off or filtered differently: the new file's
   const movedFilter = before.filter ? { ...before.filter, ref: moveRef(before.filter.ref, moves) } : undefined;
   if (stable(movedFilter ?? null) !== stable(now.filter ?? null)) xml = swapPart(xml, fXml, 'autoFilter');
+  if (cfChanged) xml = mergeCf(xml, fXml);
   // the used range
   const dim = maxR ? `<dimension ref="A1${maxR > 1 || maxC > 0 ? `:${colName(maxC)}${maxR}` : ''}"/>` : '<dimension ref="A1"/>';
   xml = /<dimension\b[^>]*\/>/.test(xml) ? xml.replace(/<dimension\b[^>]*\/>/, dim) : xml;
@@ -834,6 +853,25 @@ function swapPart(xml: string, fXml: string, tag: string): string {
   const end = /<\/sheetData>|<sheetData\b[^>]*\/>/.exec(xml), from = end ? end.index + end[0].length : 0;
   const tail = xml.slice(from), k = tail.search(new RegExp(`<(?:${after.join('|')})\\b|<\\/worksheet>`));
   return k < 0 ? xml : `${xml.slice(0, from + k)}${made}${xml.slice(from + k)}`;
+}
+
+/** Conditional formatting made or changed here: the new file's rules first; the original's rules of kinds PDFBrick does
+ *  not draw (icon sets, dates) stay after them. */
+function mergeCf(xml: string, fXml: string): string {
+  const KN = /^(cellIs|containsText|notContainsText|beginsWith|endsWith|duplicateValues|uniqueValues|top10|aboveAverage|expression|colorScale|dataBar|containsBlanks|notContainsBlanks)$/;
+  const fresh = (fXml.match(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g) ?? []).join('');
+  let p = (fresh.match(/<cfRule\b/g) ?? []).length;
+  const kept: string[] = []; let first = -1;
+  xml = xml.replace(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g, (block, at: number) => {
+    if (first < 0) first = at;
+    const open = /^<conditionalFormatting\b[^>]*>/.exec(block)![0];
+    const rules = (block.match(/<cfRule\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/cfRule>)/g) ?? []).filter(r => !KN.test(attr(r, 'type') ?? '')).map(r => r.replace(/\spriority="\d+"/, ` priority="${++p}"`));
+    if (rules.length) kept.push(`${open}${rules.join('')}</conditionalFormatting>`);
+    return '';
+  });
+  const all = fresh + kept.join('');
+  if (first >= 0) return `${xml.slice(0, first)}${all}${xml.slice(first)}`;
+  return all ? swapPart(xml, all, 'conditionalFormatting') : xml;
 }
 
 /** Column widths and hidden columns: the original's <col> entries (with their styles, outline levels) kept, moved

@@ -1,4 +1,4 @@
-import { ask, askText } from '../app/form';
+import { ask, askText, askForm } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
 import { chartSvg, chartData, chartPng, type Chart, type ChartType } from './chart';
@@ -17,6 +17,7 @@ import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
 import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
+import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
@@ -234,6 +235,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     colsEl.innerHTML = Array.from({ length: c1 - c0 + 1 }, (_, k) => { const c = c0 + k; return `<div class="ch${c >= g.c1 && c <= g.c2 ? ' on' : ''}" style="inset-inline-start:${HEAD_W + colX(c)}px;width:${width(c)}px" data-col="${c}">${colName(c)}<i data-resize="${c}"></i></div>`; }).join('');
     rowsEl.style.cssText = `inset-inline-start:${left}px`;
     rowsEl.innerHTML = Array.from({ length: r1 - r0 + 1 }, (_, k) => { const r = r0 + k; if (hidSet.has(r)) return ''; return `<div class="rh${r >= g.r1 && r <= g.r2 ? ' on' : ''}${hidSet.has(r - 1) ? ' afterhid' : ''}" style="top:${ROW_H + rowY(r)}px" data-row="${r}">${r + 1}</div>`; }).join('');
+    const looks = cfFor(s);
     let html = '';
     /* a cell (and the box typed into) is placed by the page's side, not inset-inline-start: its own dir="auto" makes a
        number or a Latin word left-to-right, which would put it at the mirrored column in Arabic */
@@ -249,10 +251,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     for (const m of s.merges ?? []) { const b = mergeBox(m); if (b && (b.r1 < r0 || b.c1 < c0) && b.r2 >= r0 && b.c2 >= c0 && b.r1 <= r1 && b.c1 <= c1) extra.push([b.r1, b.c1]); }
     for (const [r, c] of [...extra, ...Array.from({ length: (r1 - r0 + 1) * (c1 - c0 + 1) }, (_, i) => [r0 + Math.floor(i / (c1 - c0 + 1)), c0 + (i % (c1 - c0 + 1))] as [number, number])]) {
       const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k), span = spans.get(k);
-      if (covered.has(k) || (!raw && !st && !span) || (hidSet.has(r) && !span)) continue;
+      const cfl = looks?.get(k);
+      if (covered.has(k) || (!raw && !st && !span && !cfl) || (hidSet.has(r) && !span)) continue;
       const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + rowY(r)}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
+      html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + rowY(r)}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},${cfl.barColor}99 ${Math.round(cfl.bar * 100)}%,transparent ${Math.round(cfl.bar * 100)}%);` : ''}">${esc(txt)}</div>`;
     }
     // the filter's buttons, on its first row (a filtered column's button shows it)
     const fb = s.filter && refBox(s.filter.ref);
@@ -488,6 +491,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; if (moved) { chartSig = ''; draw(); } };
   });
 
+  const stableJson = (v: unknown) => JSON.stringify(v);
   // ---- sorting and filtering (office/sheet-data.ts does the work)
   const cellValue = (r: number, c: number): unknown => { const s = sheet(); return s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null; };
   const shownText = (r: number, c: number) => { const s = sheet(), raw = s.cells.get(key(r, c)); if (!raw) return ''; const st = s.styles.get(key(r, c)); return show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c, st?.fmt), st?.cur); };
@@ -523,6 +527,72 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     dirty = true; draw();
   }
+  // conditional formatting: worked out once for each change to the cells or the rules
+  let cfSig = '', cfMap: Map<string, CfShown> | undefined;
+  function cfFor(s: Sheet): Map<string, CfShown> | undefined {
+    if (!s.cf?.length) return undefined;
+    const sig = `${workedFor}|${cur}|${JSON.stringify(s.cf)}`;
+    if (sig !== cfSig) {
+      cfSig = sig;
+      cfMap = cfLooks(s.cf, s.cells.keys(), (r, c) => (s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null), (f, r, c, r0, c0) => calc.evaluate(s.name, shiftFormula(`=${f}`, r - r0, c - c0), r, c));
+    }
+    return cfMap;
+  }
+  /** Asks for a rule and puts it on the selection. */
+  async function highlight() {
+    const g = range(), s = sheet();
+    const LOOKS: [string, string, CfRule['look']][] = [
+      ['red', t('Light red fill with dark red text'), { fill: '#FFC7CE', color: '#9C0006' }],
+      ['yellow', t('Yellow fill with dark yellow text'), { fill: '#FFEB9C', color: '#9C5700' }],
+      ['green', t('Green fill with dark green text'), { fill: '#C6EFCE', color: '#006100' }],
+      ['redtext', t('Red text'), { color: '#9C0006' }],
+      ['bold', t('Bold'), { b: true }],
+    ];
+    const v = await askForm(t('Highlight cells'), [
+      { k: 'select', id: 'kind', label: t('When'), value: 'gt', raw: true, options: [['gt', t('Greater than')], ['lt', t('Less than')], ['between', t('Between')], ['eq', t('Equal to')], ['text', t('Text that contains')], ['dup', t('Duplicate values')], ['top', t('Top values')], ['bottom', t('Bottom values')], ['above', t('Above average')], ['below', t('Below average')], ['formula', t('A formula is true')], ['scale', t('Colour scale')], ['bar', t('Data bars')]] },
+      { k: 'text', id: 'v1', label: t('Value'), value: '', placeholder: t('100, words, =B2*2, or how many'), raw: true },
+      { k: 'text', id: 'v2', label: t('Second value (for Between)'), value: '', raw: true },
+      { k: 'select', id: 'look', label: t('Look'), value: 'red', raw: true, options: LOOKS.map(l => [l[0], l[1]] as [string, string]) },
+    ], t('Apply'), t('On {range}', { range: refOf(g) }));
+    if (!v) return;
+    const kind = String(v.kind), v1 = String(v.v1 ?? '').trim(), v2 = String(v.v2 ?? '').trim(), look = LOOKS.find(l => l[0] === v.look)?.[2] ?? LOOKS[0][2];
+    const val = (x: string) => (x.startsWith('=') ? x.slice(1) : typeof literal(x) === 'number' ? String(literal(x)) : `"${x.replace(/"/g, '""')}"`);
+    const ref = refOf(g);
+    let rule: CfRule | null = null;
+    if (kind === 'gt' || kind === 'lt' || kind === 'eq') { if (!v1) { toast(t('Type the value to compare with.')); return; } rule = { ref, type: 'cellIs', op: kind === 'gt' ? 'greaterThan' : kind === 'lt' ? 'lessThan' : 'equal', f: [val(v1)], look }; }
+    else if (kind === 'between') { if (!v1 || !v2) { toast(t('Type both values.')); return; } rule = { ref, type: 'cellIs', op: 'between', f: [val(v1), val(v2)], look }; }
+    else if (kind === 'text') { if (!v1) { toast(t('Type the words to look for.')); return; } rule = { ref, type: 'containsText', text: v1.replace(/^=/, ''), look }; }
+    else if (kind === 'dup') rule = { ref, type: 'duplicateValues', look };
+    else if (kind === 'top' || kind === 'bottom') rule = { ref, type: 'top10', rank: Math.max(1, Math.min(1000, Math.round(Number(v1)) || 10)), ...(kind === 'bottom' ? { bottom: true } : {}), look };
+    else if (kind === 'above' || kind === 'below') rule = { ref, type: 'aboveAverage', ...(kind === 'below' ? { below: true } : {}), look };
+    else if (kind === 'formula') { if (!v1) { toast(t('Type the formula, such as =A1>100.')); return; } rule = { ref, type: 'expression', f: [v1.replace(/^=/, '')], look }; }
+    else if (kind === 'scale') rule = { ref, type: 'colorScale', scale: [{ t: 'min', color: '#F8696B' }, { t: 'percentile', v: '50', color: '#FFEB84' }, { t: 'max', color: '#63BE7B' }] };
+    else if (kind === 'bar') rule = { ref, type: 'dataBar', bar: '#638EC6' };
+    if (!rule) return;
+    commit();
+    (s.cf ??= []).unshift(rule);
+    dirty = true; draw();
+  }
+  /** Takes the rules off the selected cells (the rest of each rule's cells keep it). */
+  function clearHighlight() {
+    const g = range(), s = sheet();
+    if (!s.cf?.length) return;
+    const cut = (b: { r1: number; c1: number; r2: number; c2: number }) => {
+      if (b.r2 < g.r1 || b.r1 > g.r2 || b.c2 < g.c1 || b.c1 > g.c2) return [b];
+      const out = [];
+      if (b.r1 < g.r1) out.push({ ...b, r2: g.r1 - 1 });
+      if (b.r2 > g.r2) out.push({ ...b, r1: g.r2 + 1 });
+      const r1 = Math.max(b.r1, g.r1), r2 = Math.min(b.r2, g.r2);
+      if (b.c1 < g.c1) out.push({ r1, r2, c1: b.c1, c2: g.c1 - 1 });
+      if (b.c2 > g.c2) out.push({ r1, r2, c1: g.c2 + 1, c2: b.c2 });
+      return out;
+    };
+    const next = s.cf.map(r => ({ ...r, ref: boxesOf(r.ref).flatMap(cut).map(refOf).join(' ') })).filter(r => r.ref);
+    if (stableJson(next) === stableJson(s.cf)) { toast(t('No highlighting on the selected cells.')); return; }
+    commit();
+    if (next.length) s.cf = next; else delete s.cf;
+    dirty = true; draw();
+  }
   function dataMenu() {
     const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
@@ -531,11 +601,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       item('sortaz', t('Sort A to Z'), t('Smallest first, by the column the cursor is in')),
       item('sortza', t('Sort Z to A'), t('Largest first, by the column the cursor is in')),
       item('filter', s.filter ? t('Remove the filter') : t('Filter'), s.filter ? t('Every row shows again') : t('A button on each heading to choose the rows shown')),
+      item('cf', t('Highlight cells'), t('Colour the cells that meet a rule, or show colour scales and data bars')),
+      ...(sheet().cf?.length ? [item('cfclear', t('Clear highlighting'), t('From the selected cells'))] : []),
       ...(filtered ? [item('clearf', t('Show all rows of the filter'), t('The filter stays on'))] : []),
       ...(hidden ? [item('unhide', t('Show hidden rows'), tn(hidden, '{n} row hidden', '{n} rows hidden'))] : []),
     ].join(''), k => {
       if (k === 'sortaz' || k === 'sortza') sortBy(k === 'sortza');
       else if (k === 'filter') toggleFilter();
+      else if (k === 'cf') void highlight();
+      else if (k === 'cfclear') clearHighlight();
       else if (k === 'clearf') { commit(); delete sheet().filter!.cols; applyFilter(sheet(), shownText, ROWS); dirty = true; draw(); }
       else if (k === 'unhide') { commit(); const sh = sheet(); delete sh.hiddenRows; if (sh.filter) delete sh.filter.cols; dirty = true; draw(); }
     }));
@@ -675,6 +749,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // live items in the documents follow the move once this workbook is kept in the project
     noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
     // merged cells move with it (one left with a single cell is no merge)
+    if (s.cf?.length) { s.cf = moveRules(s.cf, isRow, at, d as 1 | -1); if (!s.cf.length) delete s.cf; }
     if (s.filter) { const n = moveRef(s.filter.ref, [{ row: isRow, at, d: d as 1 | -1 }]); if (!n) delete s.filter; else { if (!isRow && s.filter.cols) { const f0 = refBox(s.filter.ref)!; s.filter.cols = s.filter.cols.map(x => ({ ...x, c: f0.c1 + x.c >= at ? x.c + d : x.c })).filter(x => x.c >= 0 && (d > 0 || f0.c1 + x.c !== at)); } s.filter.ref = n.includes(':') ? n : `${n}:${n}`; } }
     if (s.merges?.length) { s.merges = s.merges.map(m => moveRef(m, [{ row: isRow, at, d: d as 1 | -1 }])).filter(m => m.includes(':')); if (!s.merges.length) delete s.merges; }
     /* kept on the sheet (so Undo takes it back): saving into the Excel file moves its merged cells, notes and pictures */
