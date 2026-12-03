@@ -5695,5 +5695,16 @@
   "A file of 100 MB opens in seconds, and the Font menu opens at once.": "১০০ MB-র একটি ফাইল কয়েক সেকেন্ডে খোলে, আর ফন্ট মেনু সঙ্গে সঙ্গে খোলে।",
   "Nothing to fold on this page": "এই পাতায় ভাঁজ করার মতো কিছু নেই",
   "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "PDFBrick শুধু আপনার বেছে নেওয়া ফাইলই পড়ে। রিড্যাক্ট বুকমার্ক, মন্তব্য, ফর্মের ঘর, নথির বৈশিষ্ট্য ও বিকল্প টেক্সটও পরিষ্কার করে, আর নিরাপদ এক্সপোর্ট লুকানো লেয়ার ও মিডিয়া সরিয়ে দেয়।",
-  "{name} (my version)": "{name} (আমার সংস্করণ)"
+  "{name} (my version)": "{name} (আমার সংস্করণ)",
+  "Save over {name}?": "{name}-এর উপরে সংরক্ষণ করবেন?",
+  "Save a copy": "একটি কপি সংরক্ষণ করুন",
+  "Save over it": "এর উপরে সংরক্ষণ করুন",
+  "{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.": "এখানে খোলার পরে অন্য একটি প্রোগ্রাম {name} বদলেছে, তাই এর উপরে সংরক্ষণ করা হয়নি। কোথায় সংরক্ষণ করবেন বেছে নিন।",
+  "{name} is no longer where it was opened from. Choose where to save.": "{name} যেখান থেকে খোলা হয়েছিল সেখানে আর নেই। কোথায় সংরক্ষণ করবেন বেছে নিন।",
+  "Check for updates": "আপডেট খুঁজুন",
+  "Checking for updates…": "আপডেট খোঁজা হচ্ছে…",
+  "PDFBrick {version} is the newest.": "PDFBrick {version} সর্বশেষ সংস্করণ।",
+  "Could not check for updates. Are you online?": "আপডেট খোঁজা যায়নি। আপনি কি অনলাইনে আছেন?",
+  "PDFBrick {version} is available.": "PDFBrick {version} পাওয়া যাচ্ছে।",
+  "Get it": "নিন"
 }

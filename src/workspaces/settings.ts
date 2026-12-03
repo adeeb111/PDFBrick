@@ -61,6 +61,7 @@ export function mountSettings(el: HTMLElement) {
     if (el.closest('[data-back]')) { state.workspace = 'home'; refresh('chrome', 'workspace', 'doc'); return; }
     if (el.closest('[data-report]')) { void import('../onboard/report').then(m => m.reportProblem()); return; }
     if (el.closest('[data-limits]')) { void import('../onboard/limits').then(m => m.openLimits()); return; }
+    if (el.closest('[data-update]')) { void import('../app/updates').then(m => m.checkForUpdates()); return; }
     if (el.closest('[data-news]')) { void import('../onboard/whatsnew').then(m => m.openNews()); return; }
     if (el.closest('[data-privacy]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
     if (el.closest('[data-reader]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
@@ -198,6 +199,6 @@ function draw() {
         ? t('PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ })
         /* a build from a branch says so: a tester build is never taken for the release (PB-R1-012) */
         : t('PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
-      <div class="about-line"><button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
+      <div class="about-line">${desktop() ? `<button class="lnk" data-update>${esc(t('Check for updates'))}</button>` : ''}<button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
 }

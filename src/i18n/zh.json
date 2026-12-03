@@ -5317,5 +5317,16 @@
   "A file of 100 MB opens in seconds, and the Font menu opens at once.": "100 MB 的文件几秒钟即可打开，字体菜单也会立即打开。",
   "Nothing to fold on this page": "此页面没有可折叠的内容",
   "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "PDFBrick 只读取你选择的文件。涂黑还会清理书签、批注、表单字段、文档属性和替代文字，安全导出会移除隐藏图层和媒体。",
-  "{name} (my version)": "{name}（我的版本）"
+  "{name} (my version)": "{name}（我的版本）",
+  "Save over {name}?": "覆盖保存 {name}？",
+  "Save a copy": "另存副本",
+  "Save over it": "覆盖保存",
+  "{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.": "{name} 在这里打开后被其他程序修改过，因此没有覆盖保存。请选择保存位置。",
+  "{name} is no longer where it was opened from. Choose where to save.": "{name} 已不在打开时的位置。请选择保存位置。",
+  "Check for updates": "检查更新",
+  "Checking for updates…": "正在检查更新…",
+  "PDFBrick {version} is the newest.": "PDFBrick {version} 已是最新版本。",
+  "Could not check for updates. Are you online?": "无法检查更新。您联网了吗？",
+  "PDFBrick {version} is available.": "PDFBrick {version} 现已推出。",
+  "Get it": "获取"
 }

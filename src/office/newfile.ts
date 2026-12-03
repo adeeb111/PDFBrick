@@ -108,7 +108,7 @@ async function inWorker<K extends ReaderId>(id: K, f: { name: string; bytes: Uin
 }
 
 /** Opens .docx / .pptx / .xlsx / .csv files in the matching PDFBrick editor. */
-export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: string }) {
+export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: string; /** where it is on disk (desktop app) */ path?: string; stamp?: string }) {
   const base = f.name.replace(/\.[^.]+$/, '');
   /* the name the person picked: a .docm read as a Word file by its contents is still "x.docm" in every message and on
      its tab (SAFETY-5, OFFICE-3); f.name (as its format) only chooses the reader */
@@ -125,7 +125,12 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? t('parts PDFBrick could not check') : t('{what} (kept in the original file only)', { what: x }))));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
-  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) rememberLosses(id, lost); };
+  const { kindOf, rememberOrigin } = await import('./origin');
+  const kind = kindOf(f.name);
+  /* a .docx or .pptx opened from disk is saved back into it by Ctrl+S (a .docm read as Word keeps its own name, so it
+     never matches here and is saved as a new file) */
+  const origin = f.path && kind && kindOf(f.path) === kind ? { path: f.path, stamp: f.stamp, kind, shown } : undefined;
+  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); } };
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');
@@ -158,7 +163,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       (await import('./losses')).rememberSheetLosses(f.bytes, lost);
       // a CSV or TSV is read in the reader worker: a big one shows its progress and can be stopped
       const table = /\.(csv|tsv)$/i.test(f.name) ? await inWorker('table', f) : undefined;
-      if (!(await import('./sheet')).openSheet(f, undefined, { table })) rep.failed = t('it could not be read');
+      if (!(await import('./sheet')).openSheet(f, undefined, { table, origin: kind === 'xlsx' ? origin : undefined })) rep.failed = t('it could not be read');
     }
     // what the file had that is not kept is said once it has opened, never for a file that failed
     if (lost.length && !rep.failed) setTimeout(() => toast(lossNote(shown, lost), 'bad'), 400);

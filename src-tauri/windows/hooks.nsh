@@ -116,6 +116,15 @@ Var PdfbrickCardWnd
   ; PDFBrick as a PDF reader (Open with, Default apps)
   DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFBrick.pdf"
   DeleteRegKey HKCU "Software\Classes\PDFBrick.pdf"
+  ; Word, PowerPoint and Excel files (BACKUP_OPENS in src-tauri/src/files.rs; checked by the_uninstaller_removes_every_open_with_entry)
+  DeleteRegValue HKCU "Software\Classes\.docx\OpenWithProgids" "PDFBrick.docx"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.docx"
+  DeleteRegValue HKCU "Software\Classes\.pptx\OpenWithProgids" "PDFBrick.pptx"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.pptx"
+  DeleteRegValue HKCU "Software\Classes\.xlsx\OpenWithProgids" "PDFBrick.xlsx"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.xlsx"
+  DeleteRegValue HKCU "Software\Classes\.xlsm\OpenWithProgids" "PDFBrick.xlsm"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.xlsm"
   DeleteRegValue HKCU "Software\RegisteredApplications" "PDFBrick"
   DeleteRegKey HKCU "Software\PDFBrick\Capabilities"
   ; One line for every type the app adds a menu entry for (OPENS, COMBINES, CONVERTS in src-tauri/src/files.rs);

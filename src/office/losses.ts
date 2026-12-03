@@ -82,6 +82,8 @@ export async function okToSaveSheet(l: string[] | undefined, shownName: string):
 
 /** key: the open document's id. */
 export function rememberLosses(key: string, l: string[]) { if (l.length) byDoc.set(key, l); else byDoc.delete(key); }
+/** What the open document's original Office file had that PDFBrick does not keep (none: undefined). */
+export const docLosses = (key: string) => byDoc.get(key);
 /** Before saving back to an Office format: true to go ahead. */
 export async function okToSave(key: string, shownName: string): Promise<boolean> {
   const l = byDoc.get(key);

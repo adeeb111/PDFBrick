@@ -11,7 +11,8 @@ export default defineConfig({
   base: './',
   // which exact build this is: the commit it was made from, so every bug report names it (tester builds all say the
   // same version until a release)
-  define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(build()) },
+  // the Microsoft Store's copy says so (Check for updates sends it to the Store, not the website)
+  define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(build()), __STORE_BUILD__: JSON.stringify(process.env.PDFBRICK_STORE === '1') },
   // PDFBrick Web: the list of the app's own files, so the offline cache can take them all on the first visit
   plugins: [{
     name: 'offline-list',

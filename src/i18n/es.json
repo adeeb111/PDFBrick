@@ -6073,5 +6073,16 @@
   "A file of 100 MB opens in seconds, and the Font menu opens at once.": "Un archivo de 100 MB se abre en segundos, y el menú Fuente se abre al instante.",
   "Nothing to fold on this page": "No hay nada que plegar en esta página",
   "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "PDFBrick solo lee los archivos que eliges. Censurar también limpia los marcadores, los comentarios, los campos de formulario, las propiedades del documento y el texto alternativo, y la Exportación segura quita las capas ocultas y los medios.",
-  "{name} (my version)": "{name} (mi versión)"
+  "{name} (my version)": "{name} (mi versión)",
+  "Save over {name}?": "¿Guardar sobre {name}?",
+  "Save a copy": "Guardar una copia",
+  "Save over it": "Guardar encima",
+  "{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.": "Otro programa cambió {name} después de abrirlo aquí, así que no se ha sobrescrito. Elija dónde guardar.",
+  "{name} is no longer where it was opened from. Choose where to save.": "{name} ya no está donde se abrió. Elija dónde guardar.",
+  "Check for updates": "Buscar actualizaciones",
+  "Checking for updates…": "Buscando actualizaciones…",
+  "PDFBrick {version} is the newest.": "PDFBrick {version} es la versión más reciente.",
+  "Could not check for updates. Are you online?": "No se pudieron buscar actualizaciones. ¿Tiene conexión?",
+  "PDFBrick {version} is available.": "PDFBrick {version} está disponible.",
+  "Get it": "Obtener"
 }

@@ -28,42 +28,16 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, controller.get(id).name))) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
-    const { htmlToDocx, picturesForWord } = await import('./docx-io');
-    const [w, h] = flowSize(flow.flow);
-    said(await keepFile(`${base()}.docx`, htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, base()), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
+    said(await keepFile(`${base()}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
     return;
   }
   if (kind === 'ppt') {
     const hasArt = [...pages.values()].some(p => !isEmpty(p));
     if (!hasArt || flow) return void runTool('pdf-to-ppt');
-    const { slidesToPptx, picturesToPng } = await import('./pptx-io');
-    const rev = controller.current(id), n = rev.pageCount;
-    // the PDF page itself (when it has content) becomes the slide's background picture
-    const bytes = await withoutArt(rev.bytes);
-    const out = await renderer.withDoc(bytes, async (e, doc) => {
-      const bgs: (Uint8Array | null)[] = [];
-      for (let i = 0; i < n; i++) {
-        const px = await renderer.pixels(e, doc, i, 0.25);
-        let ink = 0; for (let k = 0; k < px.data.length; k += 4) if (px.data[k] < 250 || px.data[k + 1] < 250 || px.data[k + 2] < 250) ink++;
-        if (ink < 4) { bgs.push(null); continue; }
-        const big = await renderer.pixels(e, doc, i, 2);
-        const c = new OffscreenCanvas(big.width, big.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(big.data), big.width, big.height), 0, 0);
-        bgs.push(new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.88 })).arrayBuffer()));
-      }
-      return bgs;
-    });
-    const sizes = renderer.get(id)?.doc.pages.map(p => p.size) ?? [], sz = sizes[0] ?? { width: 960, height: 540 };
-    // copies, so the pictures PowerPoint cannot take (GIF, WebP and others) are made PNG without changing the slides
-    const slides = Array.from({ length: n }, (_, i) => structuredClone(drawings.page(id, i)));
-    const lost = await picturesToPng(slides, new Map());
-    const where = await keepFile(`${base()}.pptx`, slidesToPptx(slides, { w: sz.width, h: sz.height }, base(), out), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-    // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
-    const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
-    const notes = [odd ? tn(odd, '{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide\'s size.', '{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide\'s size.') : '', lost ? tn(lost, '{n} picture could not be read and was left out.', '{n} pictures could not be read and were left out.') : ''].filter(Boolean);
-    said(where, t('PowerPoint file saved to your downloads.'), notes);
+    const { bytes, notes } = await pptBytes(id);
+    said(await keepFile(`${base()}.pptx`, bytes, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'), t('PowerPoint file saved to your downloads.'), notes);
     return;
-  }
-  if (flow) {
+  }  if (flow) {
     // tables in the document → one sheet each
     const d = new DOMParser().parseFromString(`<body>${flow.html}</body>`, 'text/html');
     const { buildXlsx, tableRows } = await import('../rebuild/xlsx');
@@ -73,4 +47,64 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     return;
   }
   void runTool('pdf-to-excel');
+}
+
+const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
+
+/** A Write document as a Word file. */
+async function wordBytes(id: string): Promise<Uint8Array> {
+  const flow = flowFrame(drawings.allPages(id).get(0))!;
+  const { htmlToDocx, picturesForWord } = await import('./docx-io');
+  const [w, h] = flowSize(flow.flow);
+  return htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, nameOf(id));
+}
+
+/** Slides as a PowerPoint file, with what the person should know about it (`notes`). */
+async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[] }> {
+  const { slidesToPptx, picturesToPng } = await import('./pptx-io');
+  const rev = controller.current(id), n = rev.pageCount;
+  // the PDF page itself (when it has content) becomes the slide's background picture
+  const bytes = await withoutArt(rev.bytes);
+  const out = await renderer.withDoc(bytes, async (e, doc) => {
+    const bgs: (Uint8Array | null)[] = [];
+    for (let i = 0; i < n; i++) {
+      const px = await renderer.pixels(e, doc, i, 0.25);
+      let ink = 0; for (let k = 0; k < px.data.length; k += 4) if (px.data[k] < 250 || px.data[k + 1] < 250 || px.data[k + 2] < 250) ink++;
+      if (ink < 4) { bgs.push(null); continue; }
+      const big = await renderer.pixels(e, doc, i, 2);
+      const c = new OffscreenCanvas(big.width, big.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(big.data), big.width, big.height), 0, 0);
+      bgs.push(new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.88 })).arrayBuffer()));
+    }
+    return bgs;
+  });
+  const sizes = renderer.get(id)?.doc.pages.map(p => p.size) ?? [], sz = sizes[0] ?? { width: 960, height: 540 };
+  // copies, so the pictures PowerPoint cannot take (GIF, WebP and others) are made PNG without changing the slides
+  const slides = Array.from({ length: n }, (_, i) => structuredClone(drawings.page(id, i)));
+  const lost = await picturesToPng(slides, new Map());
+  // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
+  const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
+  const notes = [odd ? tn(odd, '{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide\'s size.', '{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide\'s size.') : '', lost ? tn(lost, '{n} picture could not be read and was left out.', '{n} pictures could not be read and were left out.') : ''].filter(Boolean);
+  return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
+}
+
+/** Ctrl+S on a Word or PowerPoint file opened from disk: saves the work back into that file, in its own format
+ *  (office/origin.ts decides over it or a copy). True when saved; the document is then marked saved. */
+export async function saveBack(id: string): Promise<boolean> {
+  const { originOf, saveOffice, forgetOrigin } = await import('./origin');
+  const { docLosses } = await import('./losses');
+  const o = originOf(id);
+  if (!o) return false;
+  /* a document that was turned into something else (Write text removed, slides made a plain PDF) cannot go back */
+  const flow = flowFrame(drawings.allPages(id).get(0));
+  if (o.kind === 'docx' && !flow) { forgetOrigin(id); return false; }
+  const version = drawings.version(id), rev = controller.current(id);
+  let bytes: Uint8Array, notes: string[] = [];
+  if (o.kind === 'docx') bytes = await wordBytes(id);
+  else ({ bytes, notes } = await pptBytes(id));
+  if (!(await saveOffice(o, bytes, docLosses(id)))) return false;
+  /* saved as it was when the bytes were made: a change typed while it was writing stays unsaved */
+  drawings.markSaved(id, version);
+  if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
+  if (notes.length) toast(notes.join(' '), 'bad');
+  return true;
 }
