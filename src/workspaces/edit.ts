@@ -16,7 +16,7 @@ import * as W from '../text/word';
 import { replaceInPage, literal } from '../text/replace';
 import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
-import { t, tn } from '../i18n/i18n';
+import { t, tn, currentLang } from '../i18n/i18n';
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
@@ -285,7 +285,7 @@ function renderFrames() {
     if (!box) {
       box = document.createElement('div');
       box.className = 'ork-box'; box.dataset.id = f.id;
-      box.innerHTML = `<div class="grip" title="${esc(t('Drag to move. Click to select the box.'))}"></div><div class="ork-frame" contenteditable="true" spellcheck="true"></div><div class="wgrip" title="${esc(t('Drag to change the width'))}"></div>`;
+      box.innerHTML = `<div class="grip" title="${esc(t('Drag to move. Click to select the box.'))}"></div><div class="ork-frame" contenteditable="true" spellcheck="true" lang="${currentLang()}"></div><div class="wgrip" title="${esc(t('Drag to change the width'))}"></div>`;
       layer.append(box);
       wireFrame(box, f.id);
     }
@@ -499,12 +499,23 @@ function run(cmd: string) {
       F.menu(b, [
         item('comment', t('Comments'), nc ? tn(nc, '{n} comment: reply, resolve or delete; select words to add one', '{n} comments: reply, resolve or delete; select words to add one') : t('Select words in the text first, then add a comment on them')),
         item('notes', t('Footnotes and endnotes'), t('Add one where the cursor is, or change the ones there are')),
+        item('toc', t('Table of contents'), t('From the headings, with their page numbers; made again each time the document is saved')),
         item('track', on ? t('Stop tracking my edits') : t('Track my edits'), on ? t('Edits go in as they are') : t('Typing shows as an insertion, deleting as a deletion')),
         ...(n ? [item('accept', t('Accept at the cursor'), t('Keeps what was put in, drops what was taken out')), item('reject', t('Reject at the cursor'), t('The other way round')),
           item('acceptall', t('Accept all'), tn(n, '{n} change', '{n} changes')), item('rejectall', t('Reject all'), tn(n, '{n} change', '{n} changes'))] : []),
       ].join(''), k => {
         if (k === 'comment') { W.restoreSel(); run('comments'); return; }
         if (k === 'notes') { W.restoreSel(); run('notes'); return; }
+        if (k === 'toc') {
+          // after the paragraph the cursor is in (the contents are filled in when the document is laid out)
+          const fr = W.restoreSel() ?? W.activeFrame(), sel = getSelection();
+          if (!fr || fr.closest<HTMLElement>('.ork-box')?.dataset.id !== f0.id || !sel?.rangeCount) { toast(t('Click in the text where the contents go.')); return; }
+          const block = (sel.anchorNode?.nodeType === 1 ? sel.anchorNode as Element : sel.anchorNode?.parentElement)?.closest('p,h1,h2,h3,ul,ol,table,div[data-toc]');
+          const box = document.createElement('div'); box.dataset.toc = '1'; box.innerHTML = `<p>${esc(t('The table of contents is made when the document is saved.'))}</p>`;
+          if (block && fr.contains(block)) block.after(box); else fr.prepend(box);
+          fr.dispatchEvent(new Event('input', { bubbles: true })); after();
+          return;
+        }
         if (k === 'track') { drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.track = !on || undefined; }); toast(on ? t('Edits are no longer tracked.') : t('Your edits are tracked now: typing shows as an insertion, deleting as a deletion.')); return; }
         if (!ed) { toast(t('Click in the text first.')); return; }
         W.restoreSel();

@@ -4414,7 +4414,6 @@
   "switch to it": "cambiar a él",
   "tables": "tablas",
   "text": "texto",
-  "text boxes": "cuadros de texto",
   "text page": "página de texto",
   "the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio": "el paso Añadir contraseña no puede ejecutarse desde un archivo de flujo de trabajo: su contraseña nunca se guarda. Ejecuta este flujo de trabajo en el Estudio de flujos de trabajo",
   "the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it": "el paso Añadir contraseña necesita su contraseña: ejecuta este flujo de trabajo a mano una vez desde que se inició PDFBrick y escríbela",
@@ -6146,5 +6145,8 @@
     "other": "{n} comentarios: responde, resuelve o elimina; selecciona palabras para añadir uno"
   },
   "Review: comments, notes and tracked changes": "Revisar: comentarios, notas y control de cambios",
-  "Add one where the cursor is, or change the ones there are": "Añadir una donde está el cursor o cambiar las que hay"
+  "Add one where the cursor is, or change the ones there are": "Añadir una donde está el cursor o cambiar las que hay",
+  "From the headings, with their page numbers; made again each time the document is saved": "A partir de los títulos, con sus números de página; se rehace cada vez que se guarda el documento",
+  "Click in the text where the contents go.": "Haz clic en el texto donde va el índice.",
+  "The table of contents is made when the document is saved.": "El índice se crea al guardar el documento."
 }

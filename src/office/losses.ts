@@ -33,7 +33,6 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (!/\.docx$/i.test(name) && has(/comments\d*\.xml$|\/comments\//)) out.push(t('comments'));
   if (has(/\/embeddings\//)) out.push(t('embedded files'));
   if (/\.docx$/i.test(name)) {
-    if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push(t('text boxes'));
     // sections with headers of their own: PDFBrick keeps one set, the last section's
     const docXml = files['word/document.xml'] ? strFromU8(files['word/document.xml']) : '';
     const refSets = [...docXml.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].map(m => (m[0].match(/<w:(?:header|footer)Reference\b[^>]*>/g) ?? []).join(''));

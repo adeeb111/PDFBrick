@@ -4753,7 +4753,6 @@
   "switch to it": "الانتقال إليه",
   "tables": "الجداول",
   "text": "النص",
-  "text boxes": "مربعات النص",
   "text page": "صفحة نصية",
   "the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio": "لا يمكن تشغيل خطوة «إضافة كلمة مرور» من ملف سير عمل: لا تُحفظ كلمة مرورها أبدًا. شغّل سير العمل هذا في استوديو سير العمل",
   "the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it": "تحتاج خطوة «إضافة كلمة مرور» إلى كلمة مرورها: شغّل سير العمل هذا يدويًا مرة واحدة منذ بدء PDFBrick، واكتبها",
@@ -7292,5 +7291,8 @@
     "other": "{n} تعليق: ردّ أو احسم أو احذف؛ حدّد كلمات لإضافة تعليق"
   },
   "Review: comments, notes and tracked changes": "مراجعة: التعليقات والحواشي وتتبع التغييرات",
-  "Add one where the cursor is, or change the ones there are": "أضف واحدة عند المؤشر أو غيّر الموجودة"
+  "Add one where the cursor is, or change the ones there are": "أضف واحدة عند المؤشر أو غيّر الموجودة",
+  "From the headings, with their page numbers; made again each time the document is saved": "من العناوين مع أرقام صفحاتها؛ يُعاد إنشاؤه عند كل حفظ للمستند",
+  "Click in the text where the contents go.": "انقر في النص حيث يوضع جدول المحتويات.",
+  "The table of contents is made when the document is saved.": "يُنشأ جدول المحتويات عند حفظ المستند."
 }

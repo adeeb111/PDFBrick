@@ -4188,7 +4188,6 @@
   "switch to it": "切换到它",
   "tables": "表格",
   "text": "文字",
-  "text boxes": "文本框",
   "text page": "文字页",
   "the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio": "“添加密码”步骤无法从工作流文件运行：其密码从不保存。请在工作流工作室中运行此工作流",
   "the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it": "“添加密码”步骤需要其密码：请在 PDFBrick 启动后手动运行一次此工作流，并输入密码",
@@ -5382,5 +5381,8 @@
     "other": "{n} 条批注：可回复、解决或删除；选中文字可新增"
   },
   "Review: comments, notes and tracked changes": "审阅：批注、注释和修订",
-  "Add one where the cursor is, or change the ones there are": "在光标处添加，或修改已有的注释"
+  "Add one where the cursor is, or change the ones there are": "在光标处添加，或修改已有的注释",
+  "From the headings, with their page numbers; made again each time the document is saved": "根据标题生成，带页码；每次保存文档时重新生成",
+  "Click in the text where the contents go.": "请在文本中单击要放目录的位置。",
+  "The table of contents is made when the document is saved.": "保存文档时会生成目录。"
 }

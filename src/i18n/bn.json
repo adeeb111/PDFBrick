@@ -4301,7 +4301,6 @@
   "switch to it": "সেটিতে যান",
   "tables": "টেবিল",
   "text": "টেক্সট",
-  "text boxes": "টেক্সট বক্স",
   "text page": "টেক্সট পৃষ্ঠা",
   "the Add password step cannot run from a workflow file: its password is never saved. Run this workflow in Workflow Studio": "পাসওয়ার্ড যোগ করুন ধাপটি ওয়ার্কফ্লো ফাইল থেকে চলতে পারে না: এর পাসওয়ার্ড কখনো সংরক্ষণ করা হয় না। এই ওয়ার্কফ্লো ওয়ার্কফ্লো স্টুডিওতে চালান",
   "the Add password step needs its password: run this workflow by hand once since PDFBrick started, and type it": "পাসওয়ার্ড যোগ করুন ধাপের জন্য এর পাসওয়ার্ড লাগবে: PDFBrick চালু হওয়ার পর একবার এই ওয়ার্কফ্লো নিজে চালান এবং পাসওয়ার্ডটি টাইপ করুন",
@@ -5764,5 +5763,8 @@
     "other": "{n}টি মন্তব্য: উত্তর দিন, সমাধান করুন বা মুছুন; নতুনের জন্য শব্দ বেছে নিন"
   },
   "Review: comments, notes and tracked changes": "পর্যালোচনা: মন্তব্য, টীকা ও ট্র্যাক করা পরিবর্তন",
-  "Add one where the cursor is, or change the ones there are": "কার্সরের জায়গায় একটি যোগ করুন, বা যেগুলো আছে বদলান"
+  "Add one where the cursor is, or change the ones there are": "কার্সরের জায়গায় একটি যোগ করুন, বা যেগুলো আছে বদলান",
+  "From the headings, with their page numbers; made again each time the document is saved": "শিরোনাম থেকে, পৃষ্ঠা নম্বরসহ; ডকুমেন্ট সংরক্ষণের সময় প্রতিবার নতুন করে তৈরি হয়",
+  "Click in the text where the contents go.": "লেখার যেখানে সূচিপত্র যাবে সেখানে ক্লিক করুন।",
+  "The table of contents is made when the document is saved.": "ডকুমেন্ট সংরক্ষণের সময় সূচিপত্র তৈরি হয়।"
 }
