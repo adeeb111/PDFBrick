@@ -15,7 +15,8 @@ const s = (p: Record<string, Uint8Array>, n: string) => (p[n] ? strFromU8(p[n]) 
 const wellFormed = (b: Uint8Array) => { for (const [n, v] of Object.entries(safeUnzip(b))) if (/\.(xml|rels)$/.test(n)) parseSafeXml(strFromU8(v)); };
 /** Saves as Slides does: the pages written new, laid into the original, a page changed when `changed` says. */
 const save = (o: Uint8Array, pages: DPage[], changed: (p: DPage, i: number) => boolean) => {
-  const plain = pages.map(p => (p.slide ? { ...p, covers: p.covers.filter(c => !c.id.startsWith('CV:bg')) } : p));
+  const own = <T extends { id: string }>(l: T[]) => l.filter(x => !/^(LY|KP|CV:bg)/.test(x.id));
+  const plain = pages.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames), boxes: own(p.boxes), ink: own(p.ink) } : p));
   return mergePptx(o, slidesToPptx(plain, { w: 720, h: 540 }, 'x'), pages.map((p, i) => ({ slide: p.slide, changed: changed(p, i) })));
 };
 
@@ -95,5 +96,19 @@ describe('5c transitions and click builds', () => {
     const p = sanitizePage({ boxes: [], transition: { kind: 'push', dir: 'l', ms: 99999 }, builds: [{ ids: ['TF:a', 5], effect: 'fly' }, { ids: [], effect: 'explode' }] });
     expect(p.transition).toEqual({ kind: 'push', dir: 'l', ms: 5000 });
     expect(p.builds).toEqual([{ ids: ['TF:a'], effect: 'fly' }]);
+  });
+});
+
+describe('5d charts, SmartArt and video shown', () => {
+  it('a chart is drawn from the numbers saved with it, and not written again over PowerPoint\'s own', () => {
+    const o = load('review-deck.pptx'), { slides } = pptxToSlides(o);
+    const pic = slides[1].pics.find(p => p.id.startsWith('KP'))!;
+    expect(pic.src).toMatch(/^data:image\/svg\+xml;base64,/);
+    const svg = decodeURIComponent(escape(atob(pic.src.split(',')[1])));
+    expect(svg).toContain('Jan'); expect((svg.match(/<rect x=/g) ?? []).length).toBe(3);
+    expect(pic.lock).toBe(true);
+    const m = parts(save(o, slides, (_p, i) => i === 1)), x2 = s(m, 'ppt/slides/slide2.xml');
+    expect((x2.match(/<p:pic>/g) ?? []).length).toBe(0);
+    expect(x2).toMatch(/c:chart/);
   });
 });
