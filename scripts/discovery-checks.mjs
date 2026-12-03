@@ -1,3 +1,4 @@
+// Explicitly run with node --test; keep outside Vitest's *.test.* discovery.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentDate, normalizeContent } from './seo-dates.mjs';
