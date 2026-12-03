@@ -439,6 +439,14 @@ mod reader {
     const PROGID: &str = r"Software\Classes\PDFBrick.pdf";
     const CAPS: &str = r"Software\PDFBrick\Capabilities";
 
+    /// The icon Explorer shows for a Word, Excel or PowerPoint file when PDFBrick opens it: its own (installed beside
+    /// the program, in filetypes), else PDFBrick's.
+    fn file_icon(exe: &str, ext: &str) -> String {
+        let kind = match ext { "docx" => "docx", "pptx" => "pptx", _ => "xlsx" };
+        let ico = std::path::Path::new(exe).parent().map(|d| d.join("filetypes").join(format!("{kind}.ico")));
+        match ico { Some(p) if p.is_file() => format!("\"{}\",0", p.to_string_lossy()), _ => format!("\"{exe}\",0") }
+    }
+
     /// Offers PDFBrick as a PDF reader: Windows lists it in "Open with" and in Default apps. It does not take over
     /// .pdf; the person chooses it there (Windows asks them to). Word, PowerPoint and Excel files are offered the
     /// same way, so a PC without Office still has something to open them with (never made their default).
@@ -467,7 +475,7 @@ mod reader {
             e(p.set_value("", kind))?;
             e(p.set_value("FriendlyTypeName", kind))?;
             let (i, _) = hkcu.create_subkey(format!(r"Software\Classes\{id}\DefaultIcon")).map_err(|e| e.to_string())?;
-            e(i.set_value("", &format!("\"{exe}\",0")))?;
+            e(i.set_value("", &file_icon(&exe, ext)))?;
             let (c, _) = hkcu.create_subkey(format!(r"Software\Classes\{id}\shell\open\command")).map_err(|e| e.to_string())?;
             e(c.set_value("", &format!("\"{exe}\" \"%1\"")))?;
             let (o, _) = hkcu.create_subkey(format!(r"Software\Classes\.{ext}\OpenWithProgids")).map_err(|e| e.to_string())?;

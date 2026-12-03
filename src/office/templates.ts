@@ -31,6 +31,7 @@ export const TEMPLATES = [
   { id: 'cover-letter', group: 'Everyday', label: 'Cover letter', where: 'Write', hint: 'Why this job, what you bring, and a short close' },
   { id: 'certificate', group: 'Everyday', label: 'Certificate', where: 'Slides', hint: 'A landscape award with name, reason, date and signature lines' },
   { id: 'lesson', group: 'Everyday', label: 'Lesson plan', where: 'Write', hint: 'Goals, materials, timed steps and how to check learning' },
+  { id: 'presentation', group: 'Work', label: 'Presentation', where: 'Slides', hint: 'Cover, agenda, points, numbers, a plan table and a closing slide' },
   { id: 'report', group: 'Work', label: 'Report', where: 'Write', hint: 'Title, summary, findings table and next steps' },
   { id: 'guide', group: 'Work', label: 'Step-by-step guide', where: 'Slides', hint: 'Numbered steps with room for screenshots' },
   { id: 'infographic', group: 'Work', label: 'Infographic', where: 'Slides', hint: 'Big numbers, a chart spot and a timeline on one page' },
@@ -445,6 +446,7 @@ export async function useTemplate(which: TemplateId) {
   if (which === 'letter') { await nf.newDocument(undefined, letterHtml(), 'Letter.pdf'); toast(t('Letter. Click any line to change it.')); }
   if (which === 'meeting') { await nf.newDocument(undefined, meetingHtml(), 'Meeting notes.pdf'); toast(t('Meeting notes. Click any line to change it.')); }
   if (which === 'report') { await nf.newDocument(undefined, reportHtml(), 'Report.pdf'); toast(t('Report template: click any line to change it.')); }
+  if (which === 'presentation') { const { presentation } = await import('./templates-decks'); await nf.newPresentation(presentation(), { w: 960, h: 540 }, 'Presentation.pdf'); toast(t('Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.')); }
   if (which === 'guide') await nf.newPresentation(guide(), { w: 960, h: 540 }, 'Guide.pdf');
   if (which === 'infographic') await nf.newPresentation(infographic(), { w: 595, h: 842 }, 'Infographic.pdf');
   if (which === 'clickable') { await nf.newPresentation(clickable(), { w: 960, h: 540 }, 'Clickable presentation.pdf'); toast(t('Each box has Goes to page set (in Draw, select a box). Present, or save the PDF, and click them.')); }

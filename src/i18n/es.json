@@ -6254,9 +6254,14 @@
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "Son demasiadas opciones para escribirlas en la regla. Escríbelas en celdas e indica el rango, por ejemplo =Lists!$A$1:$A$40.",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} necesita más espacio: hay celdas al lado con contenido. ¿Reemplazarlas?",
   "Open it as it is now": "Abrirlo como está ahora",
-  "Open theirs": "Abrir el suyo",
   "Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.": "Alguien guardó {theirs} mientras estaba abierto aquí. Su versión se conserva tal cual; la tuya se guardó al lado como {yours}.",
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{person} tiene {name} abierto en Office. Los guardados pueden cruzarse: si pasa, se conservan los dos.",
   "{name} was changed on disk (someone saved it, or another program did).": "{name} cambió en el disco (alguien lo guardó, u otro programa).",
-  "{person}'s copy": "copia de {person}"
+  "{person}'s copy": "copia de {person}",
+  "Office app": "Aplicación de Office",
+  "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "Abrir archivos de Word, Excel y PowerPoint en PDFBrick con doble clic. Windows le pide elegirlo para cada tipo en Aplicaciones predeterminadas.",
+  "Make PDFBrick my Office app": "Hacer de PDFBrick mi aplicación de Office",
+  "Presentation": "Presentación",
+  "Cover, agenda, points, numbers, a plan table and a closing slide": "Portada, agenda, puntos, cifras, una tabla de plan y una diapositiva final",
+  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "Presentación: haga clic en un texto para cambiarlo; Guardar como › PowerPoint la mantiene como diapositivas."
 }

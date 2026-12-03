@@ -5494,9 +5494,14 @@
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "选项太多，无法写在规则中。请把它们输入到单元格中并给出区域，例如 =Lists!$A$1:$A$40。",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} 需要更多空间：旁边的单元格中有内容。要替换它们吗？",
   "Open it as it is now": "打开当前版本",
-  "Open theirs": "打开对方的版本",
   "Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.": "有人在此处打开 {theirs} 期间保存了它。对方的版本保持不变；你的版本已另存在旁边，名为 {yours}。",
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{person} 正在 Office 中打开 {name}。保存可能交叉：若发生，两个版本都会保留。",
   "{name} was changed on disk (someone saved it, or another program did).": "{name} 已在磁盘上更改（有人保存了它，或其他程序更改了它）。",
-  "{person}'s copy": "{person} 的副本"
+  "{person}'s copy": "{person} 的副本",
+  "Office app": "Office 应用",
+  "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "双击时在 PDFBrick 中打开 Word、Excel 和 PowerPoint 文件。Windows 会让你在“默认应用”中为每种类型选择它。",
+  "Make PDFBrick my Office app": "将 PDFBrick 设为我的 Office 应用",
+  "Presentation": "演示文稿",
+  "Cover, agenda, points, numbers, a plan table and a closing slide": "封面、议程、要点、数字、计划表和结束页",
+  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "演示文稿：点击任意文字即可修改；另存为 › PowerPoint 会保留为幻灯片。"
 }

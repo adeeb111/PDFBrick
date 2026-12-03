@@ -5874,9 +5874,14 @@
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "নিয়মে লেখার জন্য পছন্দ অনেক বেশি। সেগুলো ঘরে লিখে পরিসরটি দিন, যেমন =Lists!$A$1:$A$40।",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name}-এর আরও জায়গা দরকার: পাশের ঘরগুলোতে কিছু আছে। সেগুলো বদলাবেন?",
   "Open it as it is now": "এখন যেমন আছে তেমন খুলুন",
-  "Open theirs": "তাদেরটি খুলুন",
   "Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.": "এখানে খোলা থাকার সময় কেউ {theirs} সেভ করেছেন। তাদেরটি যেমন আছে থাকে; আপনারটি পাশে {yours} নামে সেভ হয়েছে।",
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{person} Office-এ {name} খুলে রেখেছেন। সেভ একে অপরকে ছাপিয়ে যেতে পারে: তা হলে দুটিই রাখা হবে।",
   "{name} was changed on disk (someone saved it, or another program did).": "{name} ডিস্কে বদলেছে (কেউ সেভ করেছেন, বা অন্য কোনো প্রোগ্রাম)।",
-  "{person}'s copy": "{person}-এর কপি"
+  "{person}'s copy": "{person}-এর কপি",
+  "Office app": "Office অ্যাপ",
+  "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "ডাবল-ক্লিক করলে Word, Excel ও PowerPoint ফাইল PDFBrick-এ খুলুন। Windows ডিফল্ট অ্যাপে প্রতিটি ধরনের জন্য এটি বেছে নিতে বলে।",
+  "Make PDFBrick my Office app": "PDFBrick-কে আমার Office অ্যাপ করুন",
+  "Presentation": "উপস্থাপনা",
+  "Cover, agenda, points, numbers, a plan table and a closing slide": "প্রচ্ছদ, আলোচ্যসূচি, মূল কথা, সংখ্যা, একটি পরিকল্পনা টেবিল ও শেষ স্লাইড",
+  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "উপস্থাপনা: বদলাতে যেকোনো লেখায় ক্লিক করুন; সেভ অ্যাজ › PowerPoint এটিকে স্লাইড হিসেবে রাখে।"
 }

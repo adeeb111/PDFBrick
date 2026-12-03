@@ -64,6 +64,8 @@ export function mountSettings(el: HTMLElement) {
     if (el.closest('[data-update]')) { void import('../app/updates').then(m => m.checkForUpdates()); return; }
     if (el.closest('[data-news]')) { void import('../onboard/whatsnew').then(m => m.openNews()); return; }
     if (el.closest('[data-privacy]')) { void import('../onboard/privacy').then(m => m.showPrivacy()); return; }
+    /* (the same Default apps page: it lists .docx, .xlsx and .pptx beside .pdf) */
+    if (el.closest('[data-office-app]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
     if (el.closest('[data-reader]')) { void import('../app/native').then(m => m.pdfReader(true)); return; }
     if (el.closest('[data-learn]')) { void import('../onboard/lessons').then(m => m.openLessons()); return; }
     if (el.closest('[data-folders]')) { void import('../search/folders').then(m => m.openFolderSearch()); return; }
@@ -172,7 +174,7 @@ function draw() {
 
       <h1 class="packs-h" id="set-opening">${esc(t('Opening and saving'))}</h1>
       <div class="grid2">${seg(opt('openPdf'))}${seg(opt('suggestions'))}
-        ${desktop() ? `${seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div>` : ''}</div>
+        ${desktop() ? `${seg(opt('explorerMenu'))}<div><p class="lbl">${esc(t('PDF reader'))}</p><p class="hint">${esc(t('Open PDFs in PDFBrick when you double-click them. Windows asks you to choose it in Default apps.'))}</p><button class="secondary press" data-reader>${esc(t('Make PDFBrick my PDF reader'))}</button></div><div><p class="lbl">${esc(t('Office app'))}</p><p class="hint">${esc(t('Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.'))}</p><button class="secondary press" data-office-app>${esc(t('Make PDFBrick my Office app'))}</button></div>` : ''}</div>
 
       <h1 class="packs-h" id="set-search">${esc(t('Search'))}</h1>
       ${desktop() ? `<div><p class="lbl">${esc(t('Folders to search'))}</p><p class="hint">${esc(t('{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.', { key: 'Ctrl+Shift+F' }))}</p><button class="secondary press" data-folders>${esc(t('Open folder search'))}</button></div>`
