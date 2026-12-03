@@ -1753,13 +1753,28 @@ body.solo .resultcard { display: none; }
 .hw-dev > span { flex: 1; }
 .hw-dev a { display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; color: var(--accent-text); text-decoration: none; font-weight: 500; white-space: nowrap; }
 .hw-dev a svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.hw-more { margin-top: 12px; }
-.hw-more summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px; color: var(--accent-text); font-weight: 500; font-size: 14px; }
-.hw-more summary::-webkit-details-marker { display: none; }
-.hw-more summary svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; transition: transform 200ms var(--ease-out); }
-.hw-more[open] summary svg { transform: rotate(180deg); }
-.hw-more h3 { font-size: 15px; margin: 14px 0 2px; }
-.hw-more p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; max-width: 65ch; }
+/* the folded rows: While it runs, If it fails, Read more (more can be added; each opens in place) */
+.hw-folds { margin-top: 14px; border-top: 1px solid var(--line); }
+.hw-fold { border-bottom: 1px solid var(--line); }
+.hw-fold summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 2px; font-weight: 500; font-size: 14px; }
+.hw-fold summary::-webkit-details-marker { display: none; }
+.hw-fold summary span { flex: 1; }
+.hw-fold summary > svg:last-child { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; transition: transform 200ms var(--ease-out); }
+.hw-fold[open] summary > svg:last-child { transform: rotate(180deg); }
+.hw-i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hw-fold summary .hw-i { color: var(--accent-text); }
+.hw-fail summary .hw-i { color: var(--warn, var(--accent-text)); }
+.hw-in { padding: 0 2px 14px; }
+.hw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hw-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; }
+.hw-list .hw-i { color: var(--muted); margin-top: 1px; }
+.hw-fails { margin: 0; display: grid; gap: 2px 0; }
+.hw-fails dt { font-weight: 600; font-size: 14px; margin-top: 8px; }
+.hw-fails dt:first-child { margin-top: 0; }
+.hw-fails dd { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.hw-in h3 { font-size: 15px; margin: 14px 0 2px; }
+.hw-in h3:first-child { margin-top: 0; }
+.hw-in p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; max-width: 65ch; }
 .hw-body .lt-flow { margin-top: 12px; }
 .hw-body > h3 { font-size: 14px; margin: 18px 0 6px; }
 .hw-grab { display: none; }

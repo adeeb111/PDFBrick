@@ -6082,5 +6082,7 @@
   "PDFBrick {version} is available.": "PDFBrick {version} est disponible.",
   "Get it": "L'obtenir",
   "Read more": "Lire la suite",
-  "On your device. Nothing uploaded.": "Sur votre appareil. Rien n'est envoyé."
+  "On your device. Nothing uploaded.": "Sur votre appareil. Rien n'est envoyé.",
+  "While it runs": "Pendant le travail",
+  "If it fails": "En cas d'échec"
 }

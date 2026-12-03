@@ -11,6 +11,10 @@ export interface How {
   note?: string;
   /** Read more: the longer text, folded */
   more?: [heading: string, text: string][];
+  /** While it runs: [icon, line]; icons are bg, bar, check, clock, undo, file and stop */
+  run: [icon: string, line: string][];
+  /** If it fails: [what the person sees, what it means and what to do] */
+  fail: [problem: string, fix: string][];
   /** the files that do it, from the repository root */
   code: string[];
 }
@@ -52,6 +56,38 @@ export const HOW: Record<string, How> = {
     "All of this runs inside PDFBrick on your computer or phone. The file is never uploaded, and the result shows the size before and after so you can see what was saved."
    ]
   ],
+  "run": [
+   [
+    "check",
+    "Works on a copy. Your file changes only if the result opens cleanly."
+   ],
+   [
+    "bar",
+    "Goes picture by picture, and stops between pictures if time runs out."
+   ],
+   [
+    "clock",
+    "Stops after 2 minutes so nothing hangs; your file stays as it was."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Already compact\"",
+    "Nothing more to save. Strong saves more by making pictures softer."
+   ],
+   [
+    "Only a little smaller",
+    "Most of the weight is text and fonts, or print (CMYK) and masked pictures, which are left alone."
+   ],
+   [
+    "Stopped after 2 minutes",
+    "A very large file: split it, then compress the parts."
+   ]
+  ],
   "code": [
    "src/tools/optimize/compress.ts"
   ]
@@ -86,6 +122,30 @@ export const HOW: Record<string, How> = {
    [
     "On your device",
     "The files are read and joined on your computer or phone. Nothing is uploaded, and Undo takes the merge back."
+   ]
+  ],
+  "run": [
+   [
+    "check",
+    "Works on a copy. Your file changes only if the result opens cleanly."
+   ],
+   [
+    "clock",
+    "Stops after 2 minutes so nothing hangs; your file stays as it was."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Protected\"",
+    "Open that file in PDFBrick, save a copy with Save as, and merge the copy."
+   ],
+   [
+    "\"Could not be read\"",
+    "The file is damaged. Try Repair PDF on it first."
    ]
   ],
   "code": [
@@ -127,6 +187,34 @@ export const HOW: Record<string, How> = {
    [
     "On your device",
     "Every part is made on your computer or phone and saved together in one zip. Nothing is uploaded."
+   ]
+  ],
+  "run": [
+   [
+    "file",
+    "Makes a new file. The one open stays as it is."
+   ],
+   [
+    "bar",
+    "Under a size: each try is a real file, measured, not a guess."
+   ],
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Still over the size\"",
+    "One page alone is bigger than the limit. Compress PDF can shrink it."
+   ],
+   [
+    "\"No blank separator pages\"",
+    "A separator must be almost empty (under 0.3% ink) and have no text."
+   ],
+   [
+    "\"Only one file\"",
+    "The whole file is already under the size, or the page count is too high."
    ]
   ],
   "code": [
@@ -175,6 +263,38 @@ export const HOW: Record<string, How> = {
     "Both engines run inside PDFBrick on your computer or phone. A page takes a few seconds, and nothing is uploaded."
    ]
   ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "bar",
+    "A bar shows the page it is reading, with Stop. About 2–6 seconds a page."
+   ],
+   [
+    "stop",
+    "Stop works mid-page: nothing is changed."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "\"No text was found\"",
+    "Check the language chosen; a faint or tiny scan reads badly. Rescan at 300 dpi."
+   ],
+   [
+    "Pages skipped",
+    "They already have text. Untick \"Skip pages that already have any text\" to read them anyway."
+   ],
+   [
+    "Odd letters",
+    "Unsure words are dropped, but a poor scan still misreads some. A sharper scan helps most."
+   ]
+  ],
   "code": [
    "src/tools/optimize/ocr.ts"
   ]
@@ -217,6 +337,34 @@ export const HOW: Record<string, How> = {
    [
     "On your device",
     "The whole rebuild runs on your computer or phone. Scanned pages have no text to read, so run Make searchable (OCR) first."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "bar",
+    "A long file shows which page it is reading."
+   ],
+   [
+    "file",
+    "Makes a new file. The one open stays as it is."
+   ]
+  ],
+  "fail": [
+   [
+    "Empty Word file",
+    "The PDF is a scan with no text. Run Make searchable (OCR) first."
+   ],
+   [
+    "Layout moved",
+    "Choose \"Looks like the PDF\": everything stays in place, still editable."
+   ],
+   [
+    "Table came out as lines",
+    "Columns that do not line up read as paragraphs. Try PDF to Excel for tables."
    ]
   ],
   "code": [
@@ -265,6 +413,30 @@ export const HOW: Record<string, How> = {
     "The search, the removal and the check all run on your computer or phone. Nothing is uploaded."
    ]
   ],
+  "run": [
+   [
+    "check",
+    "Removes, then searches the result again for what you marked."
+   ],
+   [
+    "file",
+    "Your file changes only if that search finds nothing."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "\"The check found text\"",
+    "Nothing was changed. Tick Strongest: marked pages become pictures."
+   ],
+   [
+    "A word was not found",
+    "Words split over lines or hyphenated are missed by search. Drag a box over them."
+   ]
+  ],
   "code": [
    "src/workspaces/redact.ts",
    "src/secure/redact.ts"
@@ -306,6 +478,26 @@ export const HOW: Record<string, How> = {
     "The password never leaves your computer or phone, and PDFBrick does not keep it. Write it down: nobody can open the file without it."
    ]
   ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "file",
+    "Saves a new protected copy. The open file stays unlocked so you can keep working."
+   ]
+  ],
+  "fail": [
+   [
+    "Password refused",
+    "Use 6 characters or more, and no more than 127 bytes (about 42 Chinese or Bengali letters)."
+   ],
+   [
+    "\"Encryption failed\"",
+    "The file may be damaged. Try Repair PDF, then add the password again."
+   ]
+  ],
   "code": [
    "src/tools/protect/protect.ts"
   ]
@@ -343,6 +535,26 @@ export const HOW: Record<string, How> = {
    [
     "On your device",
     "Your signature is drawn, kept and placed on your computer or phone. It is never uploaded."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "Nothing heavy: the signature is trimmed and placed as a picture."
+   ],
+   [
+    "file",
+    "It goes into the file when you save."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Sign in the box first\"",
+    "Draw or type your name before placing it."
+   ],
+   [
+    "\"Open the PDF to sign first\"",
+    "Sign places the signature on the page in view, so a PDF must be open."
    ]
   ],
   "code": [
@@ -386,6 +598,30 @@ export const HOW: Record<string, How> = {
     "pdf-lib adds the numbers on your computer or phone. Nothing is uploaded, and Undo takes them off again."
    ]
   ],
+  "run": [
+   [
+    "check",
+    "Works on a copy. Your file changes only if the result opens cleanly."
+   ],
+   [
+    "clock",
+    "Stops after 2 minutes so nothing hangs; your file stays as it was."
+   ],
+   [
+    "undo",
+    "Undo (Ctrl+Z) takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "Number covers text",
+    "Pick another position, or more distance from the edge."
+   ],
+   [
+    "Total looks wrong",
+    "It counts from your first number to the last page. Leave the cover out and start at 1."
+   ]
+  ],
   "code": [
    "src/tools/edit/page-numbers.ts"
   ]
@@ -424,6 +660,34 @@ export const HOW: Record<string, How> = {
    [
     "On your device",
     "Rendering runs inside PDFBrick on your computer or phone. Nothing is uploaded."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "PDFium works in a background worker, so the window stays usable."
+   ],
+   [
+    "bar",
+    "One page at a time, saved together in one zip."
+   ],
+   [
+    "file",
+    "Makes a new file. The one open stays as it is."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Page is too large\"",
+    "That page is too big a picture at this resolution. Choose a lower dpi."
+   ],
+   [
+    "\"Cannot make WebP\"",
+    "This browser cannot. Choose PNG or JPEG."
+   ],
+   [
+    "Zip is huge",
+    "600 dpi makes very big pictures. 150 is enough for screens."
    ]
   ],
   "code": [

@@ -5704,5 +5704,7 @@
   "PDFBrick {version} is available.": "PDFBrick {version} পাওয়া যাচ্ছে।",
   "Get it": "নিন",
   "Read more": "আরও পড়ুন",
-  "On your device. Nothing uploaded.": "আপনার ডিভাইসেই। কিছুই আপলোড হয় না।"
+  "On your device. Nothing uploaded.": "আপনার ডিভাইসেই। কিছুই আপলোড হয় না।",
+  "While it runs": "চলার সময়",
+  "If it fails": "ব্যর্থ হলে"
 }

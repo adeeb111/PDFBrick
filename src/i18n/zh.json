@@ -5326,5 +5326,7 @@
   "PDFBrick {version} is available.": "PDFBrick {version} 现已推出。",
   "Get it": "获取",
   "Read more": "阅读更多",
-  "On your device. Nothing uploaded.": "在您的设备上运行。不上传任何内容。"
+  "On your device. Nothing uploaded.": "在您的设备上运行。不上传任何内容。",
+  "While it runs": "运行时",
+  "If it fails": "如果失败"
 }

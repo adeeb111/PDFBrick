@@ -18,13 +18,33 @@ const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L
 /** A phone-sized window: the card is a sheet from the bottom, as the stylesheet draws it. */
 const PHONE = '(max-width: 600px)';
 
+/** Small line icons for While it runs and the folded rows (24 × 24, drawn with the text colour). */
+const ICON: Record<string, string> = {
+  bg: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  bar: '<rect x="3" y="9" width="18" height="6" rx="3"/><path d="M6 12h7"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',
+  stop: '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  run: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  fail: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5h.01"/>',
+  more: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',
+};
+const icon = (k: string) => `<svg class="hw-i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ICON.check}</svg>`;
+/** A folded row: an icon, its name and a chevron; opens in place. More rows can be added without changing the card. */
+const fold = (kind: string, label: string, inner: string) =>
+  `<details class="hw-fold hw-${kind}"><summary>${icon(kind)}<span>${esc(label)}</span>${CHEVRON}</summary><div class="hw-in">${inner}</div></details>`;
+
 /** The card for the tools with drawings. */
 function drawn(h: import('../tools/how').How) {
   const figs = h.figs.map(([svg, cap]) => `<figure>${svg}<figcaption>${esc(cap)}</figcaption></figure>`).join('');
-  const more = h.more?.length
-    ? `<details class="hw-more"><summary>${esc(t('Read more'))}${CHEVRON}</summary>${h.more.map(([head, text]) => `<h3>${esc(head)}</h3><p>${esc(text)}</p>`).join('')}${codeLinks(h.code)}</details>`
-    : '';
-  return `${figs}<figure class="hw-steps">${h.steps}</figure>${h.note ? `<p class="hw-note">${esc(h.note)}</p>` : ''}${device(t('On your device. Nothing uploaded.'), h.code[0])}${more}`;
+  const folds = [
+    h.run.length ? fold('run', t('While it runs'), `<ul class="hw-list">${h.run.map(([k, line]) => `<li>${icon(k)}<span>${esc(line)}</span></li>`).join('')}</ul>`) : '',
+    h.fail.length ? fold('fail', t('If it fails'), `<dl class="hw-fails">${h.fail.map(([what, fix]) => `<dt>${esc(what)}</dt><dd>${esc(fix)}</dd>`).join('')}</dl>`) : '',
+    h.more?.length ? fold('more', t('Read more'), `${h.more.map(([head, text]) => `<h3>${esc(head)}</h3><p>${esc(text)}</p>`).join('')}${codeLinks(h.code)}`) : '',
+  ].join('');
+  return `${figs}<figure class="hw-steps">${h.steps}</figure>${h.note ? `<p class="hw-note">${esc(h.note)}</p>` : ''}${device(t('On your device. Nothing uploaded.'), h.code[0])}${folds ? `<div class="hw-folds">${folds}</div>` : ''}`;
 }
 
 /** The card for a tool whose drawings are not made yet: its tools/learn.ts text, as before, in the same card. */

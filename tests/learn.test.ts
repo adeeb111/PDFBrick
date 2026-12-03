@@ -38,5 +38,13 @@ describe('Learn how this tool works', () => {
   it('drawings use the app colour names, not fixed colours, so they follow the accent and dark mode', () => {
     for (const [id, h] of Object.entries(HOW)) for (const [svg] of h.figs) expect(svg.includes('var(--accent'), id).toBe(true);
   });
+  it('every drawn card says what happens while it runs and what a failure most likely means, briefly', () => {
+    const icons = new Set(['bg', 'bar', 'check', 'clock', 'undo', 'file', 'stop']);
+    for (const [id, h] of Object.entries(HOW)) {
+      expect(h.run.length, id).toBeGreaterThan(0);
+      expect(h.fail.length, id).toBeGreaterThan(0);
+      for (const [k, line] of h.run) { expect(icons.has(k), `${id}: ${k}`).toBe(true); expect(line.length, `${id}: ${line}`).toBeLessThanOrEqual(110); }
+      for (const [what, fix] of h.fail) { expect(what.length, `${id}: ${what}`).toBeLessThanOrEqual(32); expect(fix.length, `${id}: ${fix}`).toBeLessThanOrEqual(120); }
+    }
+  });
 });
-
