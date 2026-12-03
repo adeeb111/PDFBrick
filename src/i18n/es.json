@@ -617,7 +617,6 @@
   "Check again": "Comprobar de nuevo",
   "Check each digital signature: whether the file changed after signing, and who signed and issued it.": "Comprueba cada firma digital: si el archivo cambió después de firmarse, y quién lo firmó y emitió.",
   "Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification.": "Busca problemas habituales para los lectores de pantalla: etiquetas, idioma, título, texto mostrado como imagen, texto alternativo, etiquetas de formulario, orden de tabulación y fuentes. No es una certificación.",
-  "Check it yourself": "Compruébalo tú",
   "Check signatures": "Comprobar firmas",
   "Check the rest later": "Comprobar el resto más tarde",
   "Check these": "Comprobar estos",
@@ -3742,8 +3741,6 @@
   "The watched folder is inside the results folder. Pick folders side by side.": "La carpeta vigilada está dentro de la carpeta de resultados. Elige carpetas una al lado de la otra.",
   "The waterfall shows the first {n} requests; the sheet has them all.": "La cascada muestra las primeras {n} solicitudes; la hoja las tiene todas.",
   "The website": "El sitio web",
-  "The whole app is open source. Read the code that does this, or ask an AI assistant to read it and confirm nothing is sent.": "Toda la aplicación es de código abierto. Lee el código que hace esto, o pide a un asistente de IA que lo lea y confirme que no se envía nada.",
-  "The whole app is open source. Read the code, or ask an AI assistant to read it and confirm nothing is sent.": "Toda la aplicación es de código abierto. Lee el código, o pide a un asistente de IA que lo lea y confirme que no se envía nada.",
   "The whole file is already under that size.": "Todo el archivo ya está por debajo de ese tamaño.",
   "The words in {n} place|The words in {n} places": {
     "one": "Las palabras en {n} lugar",
@@ -4091,7 +4088,6 @@
   "When to use it, checks, fix steps and who to call": "Cuándo usarlo, comprobaciones, pasos para solucionarlo y a quién llamar",
   "Where": "Dónde",
   "Where it is used": "Dónde se usa",
-  "Where it runs": "Dónde se ejecuta",
   "Where numbers come from": "De dónde salen los números",
   "Where this workbook's values and charts are used in your documents": "Dónde se usan los valores y gráficos de este libro en tus documentos",
   "Where you are": "Dónde estás",
@@ -6084,5 +6080,7 @@
   "PDFBrick {version} is the newest.": "PDFBrick {version} es la versión más reciente.",
   "Could not check for updates. Are you online?": "No se pudieron buscar actualizaciones. ¿Tiene conexión?",
   "PDFBrick {version} is available.": "PDFBrick {version} está disponible.",
-  "Get it": "Obtener"
+  "Get it": "Obtener",
+  "Read more": "Leer más",
+  "On your device. Nothing uploaded.": "En su dispositivo. No se sube nada."
 }

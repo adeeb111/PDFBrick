@@ -1,6 +1,8 @@
-// The "Learn how this tool works" window: a picture of the steps, each step in a short line, the method by name, where
-// it runs, what to expect, and the code that does it. Same window on the website's tool pages, in PDFBrick Web and
-// in the Windows app. The words live in tools/learn.ts.
+// The "Learn how this tool works" card: the same card on the website's tool pages, in PDFBrick Web and in the Windows
+// app. Pictures first: a question, two drawings with a line each, the steps, where it runs, and the longer text folded
+// under Read more (search engines read it; people mostly don't need it). The drawings and their words come from
+// tools/how.ts (made by tools/how-it-works/build.py); a tool without them yet shows its tools/learn.ts text in the same
+// card. On a phone the card is a sheet from the bottom: swipe it down, or tap outside, to close.
 import { esc } from '../app/dom';
 import { lead } from '../ui/rows';
 import { TOOLS } from '../tools/registry';
@@ -9,31 +11,68 @@ import { LEARN, SOURCE } from '../tools/learn';
 import { t } from '../i18n/i18n';
 
 const ARROW = '<svg class="lt-arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>';
+const CODE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>';
+const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+/** A phone-sized window: the card is a sheet from the bottom, as the stylesheet draws it. */
+const PHONE = '(max-width: 600px)';
 
-export function showLearn(id: string) {
-  const tool = TOOLS.find(x => x.id === id); if (!tool) return;
-  document.querySelector('.learndlg')?.closest('.dialog-wrap')?.remove();
-  const L = LEARN[id], about = ABOUT[id] ?? '';
-  const desktopOnly = L?.desktop;
-  const where = desktopOnly
+/** The card for the tools with drawings. */
+function drawn(h: import('../tools/how').How) {
+  const figs = h.figs.map(([svg, cap]) => `<figure>${svg}<figcaption>${esc(cap)}</figcaption></figure>`).join('');
+  const more = h.more?.length
+    ? `<details class="hw-more"><summary>${esc(t('Read more'))}${CHEVRON}</summary>${h.more.map(([head, text]) => `<h3>${esc(head)}</h3><p>${esc(text)}</p>`).join('')}${codeLinks(h.code)}</details>`
+    : '';
+  return `${figs}<figure class="hw-steps">${h.steps}</figure>${h.note ? `<p class="hw-note">${esc(h.note)}</p>` : ''}${device(t('On your device. Nothing uploaded.'), h.code[0])}${more}`;
+}
+
+/** The card for a tool whose drawings are not made yet: its tools/learn.ts text, as before, in the same card. */
+function written(id: string) {
+  const L = LEARN[id], about = ABOUT[id] ?? '', code = L?.code ?? [];
+  const where = L?.desktop
     ? t('In the PDFBrick Windows app, on your PC. Nothing is sent anywhere.')
     : t('In this browser (or the Windows app), on your own device: JavaScript and WebAssembly. Your file is never uploaded.');
-  const code = L?.code ?? [];
-  const wrap = document.createElement('div');
-  wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog learndlg" role="dialog" aria-modal="true" aria-labelledby="lt-h">
-    <h2 id="lt-h">${esc(t('How {tool} works', { tool: tool.label }))}</h2>
-    ${about ? `<p class="lt-lede">${esc(about)}</p>` : ''}
+  return `${about ? `<p class="lt-lede">${esc(about)}</p>` : ''}
     ${L ? `<div class="lt-flow" role="img" aria-label="${esc(L.steps.map(s => s[1]).join(', then '))}">${L.steps.map((s, i) => `${i ? ARROW : ''}<div class="lt-node">${lead(s[0])}<span>${esc(s[1])}</span></div>`).join('')}</div>
     <ol class="lt-steps">${L.steps.map(s => `<li>${lead(s[0])}<div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></li>`).join('')}</ol>
     <h3>${esc(t('The method'))}</h3><ul class="lt-list">${L.method.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
     <h3>${esc(t('What to expect'))}</h3><p class="lt-p">${esc(L.expect)}</p>` : ''}
-    <h3>${esc(t('Where it runs'))}</h3><p class="lt-where">${lead('shield')}<span>${esc(where)}</span></p>
-    <h3>${esc(t('Check it yourself'))}</h3><p class="lt-p">${esc(code.length ? t('The whole app is open source. Read the code that does this, or ask an AI assistant to read it and confirm nothing is sent.') : t('The whole app is open source. Read the code, or ask an AI assistant to read it and confirm nothing is sent.'))}</p>
-    <p class="lt-code">${code.length ? code.map(c => `<a href="${SOURCE}${c}" target="_blank" rel="noopener">${lead('code')}<span>${esc(c)}</span></a>`).join('') : `<a href="${SOURCE}src/tools" target="_blank" rel="noopener">${lead('code')}<span>src/tools</span></a>`}</p>
-    <div class="row"><span class="grow"></span><button class="primary press" data-x>${esc(t('Close'))}</button></div></div>`;
+    ${device(where, code[0] ?? 'src/tools')}${code.length > 1 ? codeLinks(code) : ''}`;
+}
+
+/** Where it runs, with a link to the code that does it. */
+function device(words: string, first: string) {
+  return `<p class="hw-dev">${SHIELD}<span>${esc(words)}</span><a href="${SOURCE}${first}" target="_blank" rel="noopener">${CODE}<span>${esc(t('Code'))}</span></a></p>`;
+}
+function codeLinks(code: string[]) {
+  return `<p class="lt-code">${code.map(c => `<a href="${SOURCE}${c}" target="_blank" rel="noopener">${lead('code')}<span>${esc(c)}</span></a>`).join('')}</p>`;
+}
+
+export async function showLearn(id: string) {
+  const tool = TOOLS.find(x => x.id === id); if (!tool) return;
+  document.querySelector('.hw-wrap')?.remove();
+  const h = (await import('../tools/how')).HOW[id];
+  const back = document.activeElement as HTMLElement | null;
+  const wrap = document.createElement('div');
+  wrap.className = 'hw-wrap';
+  wrap.dataset.state = 'closed';
+  wrap.innerHTML = `<div class="hw-card" role="dialog" aria-modal="true" aria-labelledby="hw-h"><div class="hw-grab" aria-hidden="true"></div>
+    <div class="hw-head"><h2 id="hw-h">${esc(h?.q ?? t('How {tool} works', { tool: tool.label }))}</h2><button class="hw-x press" data-x aria-label="${esc(t('Close'))}">${X}</button></div>
+    <div class="hw-body">${h ? drawn(h) : written(id)}</div></div>`;
   document.body.append(wrap);
-  const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
+  /* two frames: the closed state is drawn first, so the change to open is a transition (interruptible, not a keyframe) */
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (wrap.dataset.state === 'closed') wrap.dataset.state = 'open'; }));
+  const card = wrap.querySelector<HTMLElement>('.hw-card')!;
+  const close = () => {
+    if (wrap.dataset.state === 'closing') return;
+    wrap.dataset.state = 'closing';
+    card.style.transform = '';
+    removeEventListener('keydown', keys, true);
+    /* gone once the close has played (150 to 200 ms; at once with reduced motion) */
+    setTimeout(() => wrap.remove(), 220);
+    back?.focus({ preventScroll: true });
+  };
   const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
   addEventListener('keydown', keys, true);
   wrap.addEventListener('click', e => {
@@ -43,6 +82,34 @@ export function showLearn(id: string) {
     const a = el.closest<HTMLAnchorElement>('a[href]');
     if (a) { e.preventDefault(); e.stopPropagation(); void import('./report').then(m => m.openLink(a.href)); }
   }, true);
-  // focus goes to Close for the keyboard, without scrolling the page to it: it opens at the top
+  swipeToClose(card, close);
+  // focus goes to Close for the keyboard, without scrolling the card: it opens at the top
   wrap.querySelector<HTMLButtonElement>('[data-x]')?.focus({ preventScroll: true });
+}
+
+/** On a phone the sheet follows a finger on its grabber or title: a quick flick down is enough, a long drag past a
+ *  quarter of its height too; dragged up it meets friction instead of a wall. */
+function swipeToClose(card: HTMLElement, close: () => void) {
+  let y0 = 0, t0 = 0, dy = 0, on = false;
+  const down = (e: PointerEvent) => {
+    if (on || !matchMedia(PHONE).matches || (e.target as HTMLElement).closest('[data-x]')) return;
+    on = true; y0 = e.clientY; t0 = performance.now(); dy = 0;
+    card.classList.add('dragging');
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const move = (e: PointerEvent) => {
+    if (!on) return;
+    dy = e.clientY - y0;
+    card.style.transform = `translateY(${dy > 0 ? dy : -Math.sqrt(-dy) * 2}px)`;
+  };
+  const up = () => {
+    if (!on) return;
+    on = false; card.classList.remove('dragging');
+    const speed = Math.abs(dy) / Math.max(1, performance.now() - t0);
+    if (dy > card.offsetHeight * 0.25 || (dy > 10 && speed > 0.11)) close(); else card.style.transform = '';
+  };
+  for (const el of card.querySelectorAll<HTMLElement>('.hw-grab, .hw-head')) {
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
 }

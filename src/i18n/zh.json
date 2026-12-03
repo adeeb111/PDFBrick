@@ -577,7 +577,6 @@
   "Check again": "再次检查",
   "Check each digital signature: whether the file changed after signing, and who signed and issued it.": "检查每个数字签名：签名后文件是否被更改，以及签名者和颁发者是谁。",
   "Check for common problems screen readers have: tags, language, title, text shown as pictures, alt text, form labels, tab order and fonts. Not a certification.": "检查屏幕阅读器常遇到的问题：标签、语言、标题、以图片显示的文字、替代文字、表单标签、Tab 键顺序和字体。这不是认证。",
-  "Check it yourself": "自行检查",
   "Check signatures": "检查签名",
   "Check the rest later": "稍后检查其余部分",
   "Check these": "检查这些",
@@ -3534,8 +3533,6 @@
   "The watched folder is inside the results folder. Pick folders side by side.": "被监视的文件夹位于结果文件夹内。请选择并列的文件夹。",
   "The waterfall shows the first {n} requests; the sheet has them all.": "瀑布图显示前 {n} 个请求；工作表中包含全部请求。",
   "The website": "网站",
-  "The whole app is open source. Read the code that does this, or ask an AI assistant to read it and confirm nothing is sent.": "整个应用都是开源的。你可以阅读执行此操作的代码，或请 AI 助手阅读代码，确认没有发送任何内容。",
-  "The whole app is open source. Read the code, or ask an AI assistant to read it and confirm nothing is sent.": "整个应用都是开源的。你可以阅读代码，或请 AI 助手阅读代码，确认没有发送任何内容。",
   "The whole file is already under that size.": "整个文件已小于该大小。",
   "The words in {n} place|The words in {n} places": {
     "other": "{n} 处的这些词"
@@ -3865,7 +3862,6 @@
   "When to use it, checks, fix steps and who to call": "何时使用、检查项、修复步骤和联系人",
   "Where": "位置",
   "Where it is used": "使用位置",
-  "Where it runs": "运行位置",
   "Where numbers come from": "数字来源",
   "Where this workbook's values and charts are used in your documents": "此工作簿的数值和图表在你的文档中的使用位置",
   "Where you are": "当前位置",
@@ -5328,5 +5324,7 @@
   "PDFBrick {version} is the newest.": "PDFBrick {version} 已是最新版本。",
   "Could not check for updates. Are you online?": "无法检查更新。您联网了吗？",
   "PDFBrick {version} is available.": "PDFBrick {version} 现已推出。",
-  "Get it": "获取"
+  "Get it": "获取",
+  "Read more": "阅读更多",
+  "On your device. Nothing uploaded.": "在您的设备上运行。不上传任何内容。"
 }

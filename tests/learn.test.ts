@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { LEARN } from '../src/tools/learn';
+import { HOW } from '../src/tools/how';
 
 // the registry needs a browser to load, so its tool ids are read from its text
 const IDS = new Set([...readFileSync('src/tools/registry.ts', 'utf8').matchAll(/id: '([a-z0-9-]+)'/g)].map(m => m[1]));
@@ -17,4 +18,25 @@ describe('Learn how this tool works', () => {
       expect(l.steps.length, id).toBeLessThanOrEqual(6);
     }
   });
+
+  // the drawn cards (src/tools/how.ts, made by tools/how-it-works/build.py): pictures first, few words
+  it('every drawn card belongs to a real tool and names files that exist', () => {
+    for (const [id, h] of Object.entries(HOW)) {
+      expect(IDS.has(id), id).toBe(true);
+      expect(h.code.length, id).toBeGreaterThan(0);
+      for (const c of h.code) expect(existsSync(c), `${id}: ${c}`).toBe(true);
+    }
+  });
+  it('a drawn card stays short: a question, two or three drawings, one line each', () => {
+    for (const [id, h] of Object.entries(HOW)) {
+      expect(h.q.endsWith('?'), id).toBe(true);
+      expect(h.figs.length, id).toBeGreaterThanOrEqual(1);
+      expect(h.figs.length, id).toBeLessThanOrEqual(3);
+      for (const [svg, cap] of h.figs) { expect(svg.startsWith('<svg') && svg.includes('aria-label='), id).toBe(true); expect(cap.split(' ').length, `${id}: ${cap}`).toBeLessThanOrEqual(12); }
+    }
+  });
+  it('drawings use the app colour names, not fixed colours, so they follow the accent and dark mode', () => {
+    for (const [id, h] of Object.entries(HOW)) for (const [svg] of h.figs) expect(svg.includes('var(--accent'), id).toBe(true);
+  });
 });
+

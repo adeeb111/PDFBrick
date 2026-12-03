@@ -1704,10 +1704,7 @@ body.solo .resultcard { display: none; }
 .phsave[hidden] { display: none !important; }
 
 /* ---- "Learn how this tool works": the steps as a picture, then each in a short line, the method, the code */
-.learndlg { width: min(620px, 94vw); max-height: 88vh; overflow-y: auto; }
 /* the window is a flex column that may scroll: nothing in it is squeezed to fit */
-.learndlg > * { flex: none; }
-.learndlg h3 { font-size: 14px; margin: 18px 0 6px; }
 .lt-lede { color: var(--muted); margin: 0 0 14px; }
 .lt-flow { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; row-gap: 12px; column-gap: 4px; overflow-x: auto; padding: 12px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--hover, rgba(0,0,0,.03)); scrollbar-width: thin; }
 .lt-node { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; text-align: center; font-size: 11.5px; font-weight: 600; line-height: 1.25; }
@@ -1729,6 +1726,59 @@ body.solo .resultcard { display: none; }
 @media (hover: hover) { .lt-code a:hover span { text-decoration: underline; } }
 .lt-code .ri.ri { width: 26px; height: 26px; border-radius: 7px; }
 .lt-code .ri .ico { width: 15px; height: 15px; }
+
+/* Learn how this tool works (onboard/learn-tool.ts): a card, pictures first. Opened now and then, so it moves: on a
+   desktop it fades and grows a little from the centre (it is not anchored to its link), on a phone it is a sheet that
+   slides up. Closing is quicker than opening. Above a tool's own dialog, which can open it. */
+.hw-wrap { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; background: rgba(16,18,22,.35); transition: opacity 200ms var(--ease-out); }
+.hw-wrap[data-state="closed"], .hw-wrap[data-state="closing"] { opacity: 0; }
+.hw-wrap[data-state="closing"] { transition-duration: 150ms; }
+.hw-card { width: min(440px, 94vw); max-height: min(86vh, 820px); display: flex; flex-direction: column; background: var(--surface); color: var(--text); border-radius: 16px; overflow: hidden;
+  box-shadow: 0 2px 6px rgba(16,24,40,.08), 0 24px 60px -12px rgba(16,24,40,.30); transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out); }
+.hw-wrap[data-state="closed"] .hw-card { transform: scale(.96); opacity: 0; }
+.hw-wrap[data-state="closing"] .hw-card { transform: scale(.98); opacity: 0; transition-duration: 150ms; }
+.hw-head { display: flex; align-items: flex-start; gap: 8px; padding: 18px 14px 6px 20px; padding-inline: 20px 14px; }
+.hw-head h2 { flex: 1; margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.01em; text-wrap: balance; }
+.hw-x { flex: none; width: 32px; height: 32px; margin-top: -2px; border: 0; border-radius: 999px; background: var(--track); color: var(--muted); display: grid; place-items: center; }
+.hw-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+@media (hover: hover) and (pointer: fine) { .hw-x:hover { color: var(--text); } }
+.hw-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; font-size: 14px; }
+.hw-body figure { margin: 16px 0 0; }
+.hw-body figcaption { text-align: center; font-size: 14px; font-weight: 500; margin-top: 4px; }
+.hw-body .how-fig { display: block; width: 100%; height: auto; }
+.hw-steps { padding-top: 14px; border-top: 1px solid var(--line); }
+.hw-note { margin: 8px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
+.hw-dev { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 13px; }
+.hw-dev > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--good); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.hw-dev > span { flex: 1; }
+.hw-dev a { display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; color: var(--accent-text); text-decoration: none; font-weight: 500; white-space: nowrap; }
+.hw-dev a svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.hw-more { margin-top: 12px; }
+.hw-more summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px; color: var(--accent-text); font-weight: 500; font-size: 14px; }
+.hw-more summary::-webkit-details-marker { display: none; }
+.hw-more summary svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; transition: transform 200ms var(--ease-out); }
+.hw-more[open] summary svg { transform: rotate(180deg); }
+.hw-more h3 { font-size: 15px; margin: 14px 0 2px; }
+.hw-more p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; max-width: 65ch; }
+.hw-body .lt-flow { margin-top: 12px; }
+.hw-body > h3 { font-size: 14px; margin: 18px 0 6px; }
+.hw-grab { display: none; }
+/* phones: a sheet from the bottom with a grabber; swipe down or tap outside to close */
+@media (max-width: 600px) {
+  .hw-wrap { align-items: flex-end; }
+  .hw-card { width: 100%; max-height: 92vh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); transition: transform 320ms var(--ease-drawer); }
+  .hw-wrap[data-state="closed"] .hw-card { transform: translateY(100%); opacity: 1; }
+  .hw-wrap[data-state="closing"] .hw-card { transform: translateY(100%); opacity: 1; transition: transform 200ms var(--ease-out); }
+  .hw-card.dragging { transition: none; }
+  .hw-grab { display: block; flex: none; width: 36px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: var(--line-strong, var(--line)); }
+  .hw-head { padding-top: 10px; touch-action: none; }
+  .hw-x { width: 44px; height: 44px; margin-block-start: -6px; margin-inline-end: -6px; }
+}
+/* reduced motion: it fades, nothing slides or grows */
+@media (prefers-reduced-motion: reduce) {
+  .hw-card, .hw-wrap[data-state] .hw-card { transform: none !important; transition: opacity 150ms ease !important; }
+  .hw-wrap[data-state="closed"] .hw-card, .hw-wrap[data-state="closing"] .hw-card { opacity: 0 !important; }
+}
 .learnlink, .toolstart .linkbtn { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .toolstart .ts-head .linkbtn { margin-top: 4px; }
 .sp-learn { margin: -16px 0 24px; }
