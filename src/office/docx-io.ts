@@ -56,6 +56,9 @@ export async function picturesForWord(html: string): Promise<string> {
 export const HF_FILE: Record<(typeof HF_KEYS)[number], string> = { header: 'header1.xml', footer: 'footer1.xml', firstHeader: 'header2.xml', firstFooter: 'footer2.xml', evenHeader: 'header3.xml', evenFooter: 'footer3.xml' };
 const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:${del ? 'delInstrText' : 'instrText'} xml:space="preserve"> ${instr} </w:${del ? 'delInstrText' : 'instrText'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:${del ? 'delText' : 't'}>${show}</w:${del ? 'delText' : 't'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>`;
 
+/** The empty paragraph a table needs after it: only before another table (two would join) or at the end (a cell
+ *  ends with a paragraph); otherwise the paragraph after it is the one there, so saving again adds none. */
+const sep = (el: Element) => { const nx = el.nextElementSibling; return !nx || nx.tagName === 'TABLE' ? '<w:p/>' : ''; };
 export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] }, title: string): Uint8Array {
   /* the text's width: between the left margin and the right one */
   const textWidth = page.w - page.margin - (page.sides?.[1] ?? page.margin);
@@ -170,7 +173,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   // indents, alignment. num: the list numbering; fallback: the style when the element names none; indent: a left
   // indent (points) when the element has none of its own
   const ppr = (el: HTMLElement, num = '', fallback = '', indent = 0) => {
-    const st = el.style, s = (el.dataset.style ? HEAD[el.dataset.style] : '') || (el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '') || fallback;
+    /* (a body paragraph read from a style of the file's own goes back with that style) */
+    const kept = (!el.dataset.style || el.dataset.style === 'normal') && el.dataset.pstyle && /^[\w-]{1,80}$/.test(el.dataset.pstyle) ? el.dataset.pstyle : '';
+    const st = el.style, s = kept || (el.dataset.style ? HEAD[el.dataset.style] : '') || (el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '') || fallback;
     // a right-to-left paragraph: Word's right and left are its end and start, so text set right needs no alignment
     const rtl = (el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl';
     const jc = rtl ? ({ center: 'center', justify: 'both', left: 'right' } as Record<string, string>)[st.textAlign] : ({ center: 'center', right: 'right', justify: 'both' } as Record<string, string>)[st.textAlign];
@@ -205,7 +210,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (n.nodeType !== 1 || !BLOCK.test(el.tagName)) { pend.push(n); continue; }
       flush(el.tagName === 'TABLE');
       if (el.tagName === 'UL' || el.tagName === 'OL') { if (first) para(li, ''); out += listOf(el, level, list); }
-      else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + '<w:p/>';
+      else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
       else if (hasBlock(el)) { if (first) para(li, ''); out += blocks(el); }
       else para(el, runs(el, styleOf(el, styleOf(li, {}))));
     }
@@ -238,7 +243,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       else if (t === 'DIV' && el.dataset.txbx) out += textBox(el);
       else if (t === 'UL' || t === 'OL') out += listOf(el, level, list);
       else if (t === 'LI') out += item(el, level, list ?? { num: 1 });
-      else if (t === 'TABLE') out += table(el as HTMLTableElement) + '<w:p/>';
+      else if (t === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
       else if (hasBlock(el)) out += blocks(el, level, list, t === 'BLOCKQUOTE' ? 'Quote' : dflt);
       else out += `<w:p>${ppr(el, '', t === 'BLOCKQUOTE' ? 'Quote' : dflt)}${runs(el, styleOf(el, {}))}</w:p>`;
     }
@@ -293,7 +298,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       take();
       return `<w:tr>${out}</w:tr>`;
     }).join('');
-    return `<w:tbl><w:tblPr><w:tblW w:w="${TW(W)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${colW.map(w => `<w:gridCol w:w="${TW(w)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
+    return `<w:tbl><w:tblPr>${t.dataset.tstyle && /^[\w-]{1,80}$/.test(t.dataset.tstyle) ? `<w:tblStyle w:val="${t.dataset.tstyle}"/>` : ''}<w:tblW w:w="${TW(W)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${colW.map(w => `<w:gridCol w:w="${TW(w)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
   };
   // sections: each one's page size, the first's settings marked where the headers' references go
   const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
@@ -656,7 +661,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const style = css(sid) + (align ? `;text-align:${align}` : '') + (own.length ? `;${own.join(';')}` : '');
     const sectMark = pendingSect && !numPr ? ` data-sect="${pendingSect}"` : '';
     if (sectMark) pendingSect = '';
-    const html = `<${tag} data-style="${sid}"${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
+    /* a style of the file's own that Write shows as body text (Contents heading, a house style) is kept by name, so
+       saving writes it back instead of plain body text */
+    const own2 = sid === 'normal' && psid && psid !== 'Normal' && /^[\w-]{1,80}$/.test(psid) ? ` data-pstyle="${psid}"` : '';
+    const html = `<${tag} data-style="${sid}"${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
     if (!numPr || !numId || numId === '0') return { html };
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
     if (numLvls.get(numId)?.[Math.min(8, lvl)]?.fmt === 'none') return { html };
@@ -681,7 +689,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     // the column widths Word set (tblGrid), as shares of the table on its first row, so narrow columns stay narrow
     const tg = kid(t, 'tblGrid'), grid = (tg ? kids(tg, 'gridCol') : []).map(g => Number(attr(g, 'w')) || 0), gsum = grid.reduce((a, b) => a + b, 0);
     const widthOf = (col: number, span: number) => (gsum ? `;width:${+((grid.slice(col, col + span).reduce((a, b) => a + b, 0) / gsum) * 100).toFixed(2)}%` : '');
-    return `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr>${row.map(({ tc, pr, col, span, cont }) => {
+    /* the file's own table style, kept by name (its borders and shading come back in Word) */
+    const ts = attr(kid(kid(t, 'tblPr'), 'tblStyle'), 'val');
+    return `<table data-style="grid"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       // the empty space before or after a short row: an empty cell with no border
       if (!tc) return `<td${span > 1 ? ` colspan="${span}"` : ''} style="padding:2px 5px${ri === 0 ? widthOf(col, span) : ''}"><br></td>`;
@@ -731,7 +741,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           else if (!open.length) pageBreak();
           while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}>`; if (!first) out += '<li>'; }
           out += `<li>${r.html}`;
-        } else { close(0); brk = false; out += r.html; }
+        } else {
+          close(0); brk = false;
+          /* a paragraph holding only text boxes is not a paragraph of its own (the boxes go after it); keeping it
+             would add an empty line each time the file is saved here and read again */
+          const bare = pendingBoxes.length && !/data-break|<img\b/.test(r.html) && !r.html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s|\u200b/g, '');
+          if (!bare) out += r.html;
+        }
         if (pendingBoxes.length) { close(0); out += pendingBoxes.join(''); pendingBoxes = []; }
         if (breaksAfter.has(c)) brk = true;
         if (sectAfter.has(c)) pendingSect = sectAfter.get(c)!;

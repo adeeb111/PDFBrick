@@ -336,7 +336,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     /* a link in text: a web or mail address as it is; a jump to another slide as #page=N (its place in this deck) */
     const linkOf = (rid: string, action: string): string | null => {
       const t = rels.get(rid); if (!t) return null;
-      if (/hlinksldjump/.test(action) || /slide\d*\.xml$/i.test(t)) { const sp = t.startsWith('/') ? t.slice(1) : `ppt/slides/${t.split('/').pop()}`, n = slideOrder.indexOf(sp); return n >= 0 ? `#page=${n + 1}` : null; }
+      if (/hlinksldjump/.test(action) || /(^|\/)slide(PB)?\d+\.xml$/i.test(t)) { const sp = t.startsWith('/') ? t.slice(1) : `ppt/slides/${t.split('/').pop()}`, n = slideOrder.indexOf(sp); return n >= 0 ? `#page=${n + 1}` : null; }
       return /^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(t) ? t : null;
     };
     const color = (el: Element | null) => { const v = el ? colourOf(el) : null; return v ? `#${v}` : undefined; };
@@ -500,7 +500,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             const ri = first(el, 'relIds'), dm = ri ? ri.getAttributeNS(R, 'dm') || ri.getAttribute('r:dm') : null, dmT = dm ? rels.get(dm) : null;
             const dmPath = dmT ? (dmT.startsWith('/') ? dmT.slice(1) : `ppt/${dmT.replace(/^\.\.\//, '')}`) : '';
             const ext = dmPath && z[dmPath] ? [...xml(dmPath).getElementsByTagName('*')].find(e => e.localName === 'dataModelExt')?.getAttribute('relId') : null;
-            const dp = (ext ? rels.get(ext) : undefined) ?? [...rels.values()].find(tt => /diagrams\/drawing\d*\.xml$/.test(tt));
+            const dp = (ext ? rels.get(ext) : undefined) ?? [...rels.values()].find(tt => /diagrams\/drawing(PB)?\d*\.xml$/.test(tt));
             const dpath = dp ? (dp.startsWith('/') ? dp.slice(1) : `ppt/${dp.replace(/^\.\.\//, '')}`) : '';
             const dtree = dpath && z[dpath] ? [...xml(dpath).getElementsByTagName('*')].find(e => e.localName === 'spTree') : undefined;
             if (dtree) for (const sp of dtree.children) walkOne(sp, (a, b) => [px + a, py + b], k);
@@ -546,7 +546,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     if (shows(s)) { if (shows(layout)) decorate(master, masterPath); decorate(layout, layoutPath); }
     if (tree) walk(tree, (a, b) => [a, b], [1, 1]);
     // the speaker notes come back as a sticky note (the notes layer)
-    const notesPart = [...rels.values()].find(t => /notesSlide\d*\.xml$/.test(t));
+    const notesPart = [...rels.values()].find(t => /notesSlide(PB)?\d+\.xml$/.test(t));
     if (notesPart) {
       const np = notesPart.startsWith('/') ? notesPart.slice(1) : `ppt/${notesPart.replace(/^\.\.\//, '')}`;
       const body = z[np] ? byLocal(xml(np), 'sp').find(sp => byLocal(sp, 'ph').some(ph => ph.getAttribute('type') === 'body')) : undefined;

@@ -5906,5 +5906,7 @@
   "Work on a file in a shared folder": "শেয়ার করা ফোল্ডারের ফাইলে কাজ করুন",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "OneDrive, Dropbox বা Google Drive-এ: আর কে ফাইলটি খুলে রেখেছে ও কখন বদলেছে PDFBrick তা জানায়। দুটি সেভ একসাথে হলে দুটোই রাখা হয়।",
   "{name} has charts or pictures; this PDF has its cells only.": "{name}-এ চার্ট বা ছবি আছে; এই PDF-এ শুধু এর ঘরগুলো আছে।",
-  "Condition": "শর্ত"
+  "Condition": "শর্ত",
+  "This text is on the slide master. Change it in PowerPoint.": "এই লেখাটি স্লাইড মাস্টারে আছে। PowerPoint-এ বদলান।",
+  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint এটি যেমন আছে তেমন রাখে। PowerPoint-এ বদলান।"
 }

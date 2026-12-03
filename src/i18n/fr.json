@@ -6290,5 +6290,7 @@
   "Work on a file in a shared folder": "Travailler sur un fichier d'un dossier partagé",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "Dans OneDrive, Dropbox ou Google Drive : PDFBrick indique qui d'autre a ouvert le fichier et quand il a changé. Si deux enregistrements se croisent, les deux sont gardés.",
   "{name} has charts or pictures; this PDF has its cells only.": "{name} contient des graphiques ou des images ; ce PDF n'en a que les cellules.",
-  "Condition": "Condition"
+  "Condition": "Condition",
+  "This text is on the slide master. Change it in PowerPoint.": "Ce texte est sur le masque des diapositives. Modifiez-le dans PowerPoint.",
+  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint garde ceci tel quel. Modifiez-le dans PowerPoint."
 }

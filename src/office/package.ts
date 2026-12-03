@@ -133,8 +133,14 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   /* a part of the new file put into the package under a name not taken (whatever its letter case), with the parts it
      points at (a header's pictures) copied the same way; returns its name */
   const copied = new Map<string, string>();
+  const same = (a: Uint8Array, b: Uint8Array) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
   const copy = (src: string, wanted: string): string => {
     if (copied.has(src)) return copied.get(src)!;
+    /* a picture the file already has, byte for byte, is that part again: saving twice never adds a copy */
+    if (IMAGE_TYPES[src.split('.').pop()!.toLowerCase()] && F[src]) {
+      const had = Object.keys(O).find(k => /^word\/media\//i.test(k) && same(O[k], F[src]));
+      if (had) { copied.set(src, had); return had; }
+    }
     let name = wanted;
     for (let k = 1; lower.has(name.toLowerCase()); k++) { const dot = wanted.lastIndexOf('.'); name = `${wanted.slice(0, dot)}-pb${k}${wanted.slice(dot)}`; }
     lower.add(name.toLowerCase()); copied.set(src, name);
@@ -232,6 +238,17 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   for (let i = keepRels.length - 1; i >= 0; i--) if (gone.test(keepRels[i].type) && !rename.has(keepRels[i].id) && oRels.includes(keepRels[i])) {
     const part = resolve(main, keepRels[i].target);
     delete out[part]; delete out[relsOf(part)]; ct = dropType(ct, part); keepRels.splice(i, 1);
+  }
+  /* pictures the text no longer shows: their relationships go, and their parts when nothing else points at them */
+  {
+    const used = new Set([...body.matchAll(/\br:(?:id|embed|link|pict)="([^"]+)"/g)].map(m => m[1]));
+    for (let i = keepRels.length - 1; i >= 0; i--) {
+      const r = keepRels[i]; if (!ofType(r, 'image') || r.mode === 'External' || used.has(r.id)) continue;
+      keepRels.splice(i, 1);
+      const part = resolve(main, r.target);
+      const elsewhere = keepRels.some(k => k.mode !== 'External' && resolve(main, k.target) === part) || Object.keys(out).some(n => n.endsWith('.rels') && n !== relPart && rels(txt(out, n)).some(k => k.mode !== 'External' && resolve(n.replace(/_rels\/([^/]+)\.rels$/, '$1'), k.target) === part));
+      if (!elsewhere) { delete out[part]; ct = dropType(ct, part); }
+    }
   }
   const stripComments = (x: string) => x.replace(/<w:commentRange(?:Start|End)\b[^>]*\/>/g, '').replace(/<w:r\b(?:(?!<\/w:r>)[\s\S])*?<w:commentReference\b[^>]*\/>(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/g, '').replace(/<w:commentReference\b[^>]*\/>/g, '');
   const cleanKept = () => {
@@ -1104,7 +1121,20 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
   const layouts = Object.keys(O).filter(n => /^ppt\/slideLayouts\/[^/]+\.xml$/i.test(n));
   const firstLayout = [...origSlides.keys()].map(p => rels(txt(O, relsOf(p))).find(r => ofType(r, 'slideLayout'))).find(Boolean);
   const blank = layouts.find(n => /<(?:[\w-]+:)?sldLayout\b[^>]*\stype="blank"/.test(txt(O, n))) ?? (firstLayout ? resolve([...origSlides.keys()][0], firstLayout.target) : layouts[0]);
-  const notesMaster = Object.keys(O).find(n => /^ppt\/notesMasters\/[^/]+\.xml$/i.test(n));
+  let notesMaster = Object.keys(O).find(n => /^ppt\/notesMasters\/[^/]+\.xml$/i.test(n));
+  /* a deck with no notes master gets the new file's (and its theme) when notes are added here, so they are kept */
+  const needMaster = () => {
+    if (notesMaster || !F['ppt/notesMasters/notesMaster1.xml']) return notesMaster;
+    const nm = free('ppt/notesMasters/notesMaster', 'xml'), th = free('ppt/theme/theme', 'xml');
+    out[nm] = F['ppt/notesMasters/notesMaster1.xml']; out[th] = F['ppt/theme/theme2.xml'] ?? F['ppt/theme/theme1.xml'];
+    set(out, relsOf(nm), relsXml([{ id: 'rId1', type: `${R_NS}/theme`, target: relative(nm, th), xml: relXml('rId1', `${R_NS}/theme`, relative(nm, th)) }]));
+    overrides.push([nm, 'application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml'], [th, 'application/vnd.openxmlformats-officedocument.theme+xml']);
+    const rid = newRid(); keptRels.push({ id: rid, type: `${R_NS}/notesMaster`, target: relative(presPart, nm), xml: relXml(rid, `${R_NS}/notesMaster`, relative(presPart, nm)) });
+    /* its place in the presentation: right after the slide masters */
+    pres = pres.replace(/(<\/(?:[\w-]+:)?sldMasterIdLst>)/, m => `${m}<${prefix}notesMasterIdLst><${prefix}notesMasterId ${rp}:id="${rid}"/></${prefix}notesMasterIdLst>`);
+    notesMaster = nm;
+    return nm;
+  };
 
   // first: where each page's slide goes (its original part, or a new one), so jumps between slides find them
   const used = new Set<string>();
@@ -1135,10 +1165,10 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
           void p; return `${open}${keep}${fresh}${close}`;
         })));
       }
-    } else if (fNotes && notesMaster) {
+    } else if (fNotes && needMaster()) {
       const name = free('ppt/notesSlides/notesSlide', 'xml'), id = take();
       set(out, name, fnx);
-      set(out, relsOf(name), relsXml([{ id: 'rId1', type: `${R_NS}/notesMaster`, target: relative(name, notesMaster), xml: relXml('rId1', `${R_NS}/notesMaster`, relative(name, notesMaster)) }, { id: 'rId2', type: `${R_NS}/slide`, target: relative(name, part), xml: relXml('rId2', `${R_NS}/slide`, relative(name, part)) }]));
+      set(out, relsOf(name), relsXml([{ id: 'rId1', type: `${R_NS}/notesMaster`, target: relative(name, notesMaster!), xml: relXml('rId1', `${R_NS}/notesMaster`, relative(name, notesMaster!)) }, { id: 'rId2', type: `${R_NS}/slide`, target: relative(name, part), xml: relXml('rId2', `${R_NS}/slide`, relative(name, part)) }]));
       finalRels.push({ id, type: `${R_NS}/notesSlide`, target: relative(part, name), xml: relXml(id, `${R_NS}/notesSlide`, relative(part, name)) });
       overrides.push([name, 'application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml']);
     }
