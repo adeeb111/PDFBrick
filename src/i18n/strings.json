@@ -107,6 +107,7 @@
   "A named table with headings and banded rows; formulas can use its columns",
   "A new line",
   "A notebook holds up to {n} pages; the rest were left out.",
+  "A notebook holds up to {n} sections; the rest were left out.",
   "A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows",
   "A page counts as blank when ink covers less than",
   "A pattern (advanced)",

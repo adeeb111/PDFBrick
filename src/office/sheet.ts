@@ -21,7 +21,7 @@ import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor, type Pivot } from './sheet-pivot';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
-import { removeDuplicates, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf, sameSheet, type TextChange } from './sheet-clean';
+import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf, sameSheet, type TextChange } from './sheet-clean';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
@@ -957,8 +957,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const workBlock = () => { const g = range(); return g.r1 === g.r2 && g.c1 === g.c2 ? currentRegion(sheet(), sel.r, sel.c, ROWS, COLS) : g; };
   /** A change that turned out to change nothing: the step it kept for Undo goes, and the window is as it was. */
   let before: { dirty: boolean; redo: string[][] } | null = null;
-  const step = () => { before = { dirty, redo: [...redo] }; commit(); };
-  const noStep = () => { undo.pop(); if (before) { dirty = before.dirty; redo.push(...before.redo); } before = null; };
+  let undoWas: string[][] = [];
+  const step = () => { before = { dirty, redo: [...redo] }; undoWas = [...undo]; commit(); };
+  const noStep = () => { undo.length = 0; undo.push(...undoWas); if (before) { dirty = before.dirty; redo.push(...before.redo); } before = null; };
   async function dedupe() {
     const s = sheet(), blk = block(), u = used(s);
     /* (a whole column selected stops at the last filled row) */
@@ -981,6 +982,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     /* a table ends where its rows now end, its total row (left out of the check) moved up under them */
     const tb = tableAt(b.r1, b.c1), tbb = tb && tBox(tb.ref);
     if (tb && tbb && tbb.c1 === b.c1 && tbb.c2 === b.c2) {
+      if (tb.totals) followRow(book, s, tbb.r2, tbb.r2 - n, tbb.c1, tbb.c2);
       if (tb.totals) for (let c = tbb.c1; c <= tbb.c2; c++) { const k = key(tbb.r2, c), to = key(tbb.r2 - n, c), raw = s.cells.get(k), st = s.styles.get(k); s.cells.delete(k); s.styles.delete(k); if (raw !== undefined) s.cells.set(to, raw); if (st !== undefined) s.styles.set(to, st); }
       tb.ref = boxRef({ ...tbb, r2: tbb.r2 - n });
     }

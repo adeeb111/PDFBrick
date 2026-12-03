@@ -6190,5 +6190,6 @@
   "{n} item lined up.|{n} items lined up.": {
     "one": "{n}টি অংশ সারিবদ্ধ হয়েছে।",
     "other": "{n}টি অংশ সারিবদ্ধ হয়েছে।"
-  }
+  },
+  "A notebook holds up to {n} sections; the rest were left out.": "একটি নোটবুকে সর্বোচ্চ {n}টি অংশ থাকে; বাকিগুলো বাদ গেছে।"
 }

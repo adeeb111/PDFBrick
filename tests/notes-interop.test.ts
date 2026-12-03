@@ -113,3 +113,50 @@ describe('going out', () => {
     expect(toMarkdown('<ul><li>a<ul><li>b</li></ul></li></ul><ol><li>x</li><li>y</li></ol>', () => '')).toBe('- a\n  - b\n\n1. x\n2. y\n');
   });
 });
+
+describe('tester findings (Part 10)', () => {
+  it('a % in a picture name, CRLF front matter, linked files kept on the page, the title from the first heading', async () => {
+    const zip = zipSync({
+      'Vault/Work/Plan.md': strToU8('---\r\ntitle: x\r\n---\r\n# Big plan\r\n\r\nSee [the deck](deck.pdf) and ![](50% off.png)\r\n'),
+      'Vault/Work/deck.pdf': strToU8('%PDF-1.4'),
+      'Vault/Work/Other.md': strToU8('Second page'),
+    });
+    const got = await importNotes([{ name: 'export.zip', bytes: zip }], 'export');
+    if (typeof got === 'string') throw new Error(got);
+    expect(got.notebook.name).toBe('Vault');
+    const ps = pagesOf(got.notebook);
+    const plan = ps.find(p => p.title === 'Big plan')!;
+    expect(plan.html).not.toContain('title: x');
+    expect(plan.html).toContain('See the deck');
+    expect(plan.files).toEqual(['deck.pdf']);
+    expect(ps.map(p => p.title).sort()).toEqual(['Big plan', 'Other']);
+    /* Markdown's print look is left out */
+    expect(plan.html).not.toMatch(/style=|data-style/);
+  });
+  it('two Evernote exports of the same name are both kept, events in them never run', async () => {
+    const enex = (title: string) => strToU8(`<en-export><note><title>${title}</title><content><![CDATA[<en-note><div>x<img src="x" onerror="window.__p=1"/></div></en-note>]]></content></note></en-export>`);
+    const got = await importNotes([{ name: 'a.zip', bytes: zipSync({ 'export.enex': enex('One') }) }, { name: 'b.zip', bytes: zipSync({ 'export.enex': enex('Two') }) }], 'x');
+    if (typeof got === 'string') throw new Error(got);
+    expect(pagesOf(got.notebook).map(p => p.title)).toEqual(['One', 'Two']);
+    expect((window as unknown as { __p?: number }).__p).toBeUndefined();
+  });
+  it('Notion to-dos keep their ticks; a JSON that is not a Keep note keeps its HTML twin', async () => {
+    const zip = zipSync({
+      'N/Tasks.html': strToU8('<html><body><ul class="to-do-list"><li><div class="checkbox checkbox-on"></div><span>Done</span></li><li><div class="checkbox checkbox-off"></div><span>Open</span></li></ul></body></html>'),
+      'N/data.json': strToU8('{"a":1}'), 'N/data.html': strToU8('<html><body><p>Data page</p></body></html>'),
+    });
+    const got = await importNotes([{ name: 'n.zip', bytes: zip }], 'n');
+    if (typeof got === 'string') throw new Error(got);
+    const ps = pagesOf(got.notebook);
+    expect(ps.find(p => p.title === 'Tasks')!.html).toMatch(/<ul data-check="1"><li data-check="1"><span>Done<\/span><\/li><li data-check="0"><span>Open<\/span><\/li><\/ul>/);
+    expect(ps.some(p => p.html.includes('Data page'))).toBe(true);
+  });
+  it('Evernote export keeps only what ENML allows, and Markdown keeps text that looks like markup as text', async () => {
+    const nb: Notebook = { id: 'n', name: 'W', at: 1, sections: [{ id: 's', name: 'A, B', pages: [{ id: 'p', title: 'T', at: 1, html: '<p data-style="normal" data-pstyle="x" style="color:red">Hi</p><p># not a heading &lt;tag&gt;</p>', files: [{ id: 'f', name: 'r.pdf', size: 1 }] }] }] };
+    const text = strFromU8(await exportEnex(nb, async () => strToU8('%PD')));
+    expect(text).not.toMatch(/data-(style|pstyle)/);
+    expect(text).toContain('<tag>A  B</tag>');
+    expect(text).toContain('type="application/pdf"');
+    expect(toMarkdown(nb.sections[0].pages[0].html, () => '')).toContain('\\# not a heading &lt;tag&gt;');
+  });
+});

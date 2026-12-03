@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { newSheet, key, type Sheet } from '../src/office/sheet-io';
 import { Calc } from '../src/office/formula';
-import { removeDuplicates, changeText, splitText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf } from '../src/office/sheet-clean';
+import { removeDuplicates, followRow, changeText, splitText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf } from '../src/office/sheet-clean';
 
 function sheetOf(rows: string[][], name = 'S'): Sheet {
   const s = newSheet(name);
@@ -33,6 +33,12 @@ describe('remove duplicates', () => {
     expect(removeDuplicates(s, { r1: 0, c1: 0, r2: 3, c2: 2 }, true, (r, cc) => c.value('S', r, cc), [0, 1], [s, o])).toBe(1);
     expect(grid(s, 5, 3)).toEqual([['Item', 'Qty', 'Cost'], ['a', '10', '=B2*E1'], ['b', '20', '=B3*E1'], ['', '', ''], ['', '=SUM(B2:B3)', '']]);
     expect(grid(o, 1, 2)).toEqual([['=S!B3', '=#REF!']]);
+  });
+  it('a range running past the box keeps its rows below', () => {
+    const s = sheetOf([['a'], ['b'], ['c'], ['a'], ['b'], ['6'], ['7'], ['=SUM(A4:A7)'], ['=SUM(A5:A7)']]);
+    removeDuplicates(s, { r1: 0, c1: 0, r2: 4, c2: 0 }, false, (r, c) => s.cells.get(key(r, c)) ?? '');
+    expect(s.cells.get(key(7, 0))).toBe('=SUM(A4:A7)');
+    expect(s.cells.get(key(8, 0))).toBe('=SUM(A4:A7)');
   });
   it('leaves empty rows, and stops only at merged cells in its own columns', () => {
     const s = sheetOf([['a'], [''], [''], ['a']]);
@@ -123,5 +129,14 @@ describe('formula arrows', () => {
   it('the formulas that read a cell (whole columns, and the sheet named in any letter case, too)', () => {
     const s = sheetOf([['1', '=A1*2', '=SUM(A1:A3)', '=B1', '=SUM(A:A)', '=s!A1']]);
     expect(readersOf([s], 'S', 'S', 0, 0)).toEqual([{ sheet: 'S', r: 0, c: 1 }, { sheet: 'S', r: 0, c: 2 }, { sheet: 'S', r: 0, c: 4 }, { sheet: 'S', r: 0, c: 5 }]);
+  });
+});
+
+describe('a row moved whole', () => {
+  it('takes the references to it along', () => {
+    const s = sheetOf([['1'], ['2'], ['=SUM(A1:A2)'], ['=A3']]), o = sheetOf([['=S!A3']], 'O');
+    followRow([s, o], s, 2, 1, 0, 0);
+    expect(s.cells.get(key(3, 0))).toBe('=A2');
+    expect(o.cells.get(key(0, 0))).toBe('=S!A2');
   });
 });
