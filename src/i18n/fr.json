@@ -6148,5 +6148,8 @@
   "Add one where the cursor is, or change the ones there are": "En ajouter une à l'emplacement du curseur, ou modifier celles qui existent",
   "From the headings, with their page numbers; made again each time the document is saved": "À partir des titres, avec leurs numéros de page ; refaite à chaque enregistrement du document",
   "Click in the text where the contents go.": "Cliquez dans le texte, à l'endroit où va la table des matières.",
-  "The table of contents is made when the document is saved.": "La table des matières est créée à l'enregistrement du document."
+  "The table of contents is made when the document is saved.": "La table des matières est créée à l'enregistrement du document.",
+  "Merge the selected cells into one, or unmerge them": "Fusionner les cellules sélectionnées en une seule, ou les séparer",
+  "Select two or more cells to merge them.": "Sélectionnez au moins deux cellules pour les fusionner.",
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "Fusionné. Seule la valeur de la cellule en haut à gauche s'affiche ; les autres sont conservées et reviennent si vous séparez les cellules."
 }

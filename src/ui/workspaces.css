@@ -432,6 +432,8 @@
 .ch i { position: absolute; inset-inline-end: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
 .cell { position: absolute; height: 24px; padding: 0 4px; border-inline-end: 1px solid #EEF0F3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .cell.err { color: #E5484D; }
+/* a merged cell covers the grid lines of the cells under it */
+.cell.merged { background: #fff; z-index: 1; border-bottom: 1px solid #EEF0F3; }
 .cell.frozen { z-index: 2; background: #fff; border-bottom: 2px solid #B8C0CC; }
 .gsel { position: absolute; z-index: 2; border: 2px solid #A6321F; background: rgb(166 50 31 / .06); pointer-events: none; }
 .cedit { position: absolute; z-index: 4; height: 24px; padding: 0 3px; border: 2px solid #A6321F; background: #fff; color: #16181D; font: inherit; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }

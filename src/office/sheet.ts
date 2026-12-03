@@ -16,7 +16,7 @@ import { readTable, csvSafe, type Table } from './delimited';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
 import type { Origin } from './origin';
-import { mergeXlsx } from './package';
+import { mergeXlsx, moveRef } from './package';
 import { t, tn } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
@@ -157,6 +157,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <div class="sgroup">
         <button class="rb wide press" data-c="rowins" title="${esc(t('Insert row above'))}">+ ${t('Row')}</button><button class="rb wide press" data-c="colins" title="${esc(t('Insert column left'))}">+ ${t('Column')}</button>
         <button class="rb wide press" data-c="rowdel" title="${esc(t('Delete row'))}">− ${t('Row')}</button><button class="rb wide press" data-c="coldel" title="${esc(t('Delete column'))}">− ${t('Column')}</button>
+        <button class="rb wide press" data-c="merge" title="${esc(t('Merge the selected cells into one, or unmerge them'))}">${t('Merge')}</button>
         <button class="rb wide press" data-c="freeze" title="${esc(t('Freeze the top row'))}">${t('Freeze top row')}</button></div>
       </div>
       <div class="spacer"></div>
@@ -203,6 +204,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const sig = `${changes}|${ids.join(',')}|${book.map(s => s.name).join('\u0000')}`;
     if (sig !== workedFor) { workedFor = sig; calc.reset(); }
   }
+  /** A merged range's rows and columns (0-based). */
+  const mergeBox = (m: string) => { const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!x) return null; const cn = (q: string) => [...q].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1; return { r1: Number(x[2]) - 1, c1: cn(x[1]), r2: Number(x[4]) - 1, c2: cn(x[3]) }; };
   function draw() {
     freshValues();
     colXs = []; /* widths may have changed; recounted once ROWS/COLS are known */
@@ -223,12 +226,22 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     let html = '';
     /* a cell (and the box typed into) is placed by the page's side, not inset-inline-start: its own dir="auto" makes a
        number or a Latin word left-to-right, which would put it at the mirrored column in Arabic */
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k);
-      if (!raw && !st) continue;
+    // merged cells: drawn as their top-left cell, as wide and tall as the range; the cells under it are not drawn
+    const covered = new Set<string>(), spans = new Map<string, { w: number; h: number }>();
+    for (const m of s.merges ?? []) {
+      const b = mergeBox(m); if (!b || b.r2 < r0 || b.r1 > r1 || b.c2 < c0 || b.c1 > c1) continue;
+      for (let r = Math.max(b.r1, r0); r <= Math.min(b.r2, r1); r++) for (let c = Math.max(b.c1, c0); c <= Math.min(b.c2, c1); c++) if (r !== b.r1 || c !== b.c1) covered.add(key(r, c));
+      spans.set(key(b.r1, b.c1), { w: colX(b.c2 + 1) - colX(b.c1), h: (b.r2 - b.r1 + 1) * ROW_H });
+    }
+    // a merge whose top-left cell is scrolled out of view is still drawn from it
+    const extra: [number, number][] = [];
+    for (const m of s.merges ?? []) { const b = mergeBox(m); if (b && (b.r1 < r0 || b.c1 < c0) && b.r2 >= r0 && b.c2 >= c0 && b.r1 <= r1 && b.c1 <= c1) extra.push([b.r1, b.c1]); }
+    for (const [r, c] of [...extra, ...Array.from({ length: (r1 - r0 + 1) * (c1 - c0 + 1) }, (_, i) => [r0 + Math.floor(i / (c1 - c0 + 1)), c0 + (i % (c1 - c0 + 1))] as [number, number])]) {
+      const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k), span = spans.get(k);
+      if (covered.has(k) || (!raw && !st && !span)) continue;
       const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      html += `<div class="cell${v instanceof Err ? ' err' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${width(c)}px;text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
+      html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + r * ROW_H}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${st?.b ? 'font-weight:700;' : ''}${st?.i ? 'font-style:italic;' : ''}${st?.color ? `color:${st.color};` : ''}${st?.fill ? `background:${st.fill};` : ''}">${esc(txt)}</div>`;
     }
     cellsEl.innerHTML = html;
     if (frozenRow(s)) {
@@ -237,7 +250,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? defaultAlign(v, v instanceof Err, rtl)}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
       cellsEl.insertAdjacentHTML('beforeend', fr);
     }
-    Object.assign(selEl.style, { insetInlineStart: `${HEAD_W + colX(g.c1)}px`, top: `${ROW_H + g.r1 * ROW_H}px`, width: `${colX(g.c2 + 1) - colX(g.c1)}px`, height: `${(g.r2 - g.r1 + 1) * ROW_H}px` });
+    // a single cell inside a merge selects the whole merged cell, as Excel shows it
+    const inMerge = g.r1 === g.r2 && g.c1 === g.c2 ? (s.merges ?? []).map(mergeBox).find(b => b && g.r1 >= b.r1 && g.r1 <= b.r2 && g.c1 >= b.c1 && g.c1 <= b.c2) : null;
+    const sb = inMerge ?? g;
+    Object.assign(selEl.style, { insetInlineStart: `${HEAD_W + colX(sb.c1)}px`, top: `${ROW_H + sb.r1 * ROW_H}px`, width: `${colX(sb.c2 + 1) - colX(sb.c1)}px`, height: `${(sb.r2 - sb.r1 + 1) * ROW_H}px` });
     fref.textContent = g.r1 === g.r2 && g.c1 === g.c2 ? addr(sel.r, sel.c) : `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
     if (document.activeElement !== finput) finput.value = s.cells.get(key(sel.r, sel.c)) ?? '';
     finput.dir = entryDir(finput.value);
@@ -464,6 +480,18 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'left' || c === 'center' || c === 'right') return setStyle({ align: c });
     else if (c === 'fmt') return setStyle({ fmt: v === 'general' ? undefined : v as Style['fmt'] });
     // (the button freezes the top row: a column-only freeze from Excel is replaced by it)
+    else if (c === 'merge') {
+      // the selection becomes one cell (merges it overlaps are taken out); the very same range again unmerges it
+      const g = range(), sh = sheet(), ref = `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`, list = sh.merges ?? [];
+      const overlaps = (m: string) => { const b = mergeBox(m); return !!b && b.r1 <= g.r2 && b.r2 >= g.r1 && b.c1 <= g.c2 && b.c2 >= g.c1; };
+      if (g.r1 === g.r2 && g.c1 === g.c2 && !list.some(overlaps)) { toast(t('Select two or more cells to merge them.')); return; }
+      commit();
+      const had = list.some(m => m === ref) || (g.r1 === g.r2 && g.c1 === g.c2);
+      const rest = list.filter(m => !overlaps(m));
+      sh.merges = had ? rest : [...rest, ref];
+      if (!sh.merges.length) delete sh.merges;
+      if (!had && [...Array(g.r2 - g.r1 + 1)].some((_, i) => [...Array(g.c2 - g.c1 + 1)].some((__, j) => (i || j) && sh.cells.get(key(g.r1 + i, g.c1 + j))))) toast(t('Merged. Only the top-left cell\'s value shows; the others are kept and come back when unmerged.'));
+    }
     else if (c === 'freeze') { commit(); const on = !frozenRow(sheet()); sheet().freeze = on; sheet().split = undefined; }
     else if (c === 'sum') {
       // sums the numbers directly above (or to the left of) the cell, like Excel's AutoSum
@@ -528,6 +556,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (gone.size) { s.charts = s.charts!.filter(ch => !gone.has(ch)); toast(tn(gone.size, 'A chart drawn only from the removed cells was removed too. Undo brings it back.', '{n} charts drawn only from the removed cells were removed too. Undo brings them back.')); }
     // live items in the documents follow the move once this workbook is kept in the project
     noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
+    // merged cells move with it (one left with a single cell is no merge)
+    if (s.merges?.length) { s.merges = s.merges.map(m => moveRef(m, [{ row: isRow, at, d: d as 1 | -1 }])).filter(m => m.includes(':')); if (!s.merges.length) delete s.merges; }
     /* kept on the sheet (so Undo takes it back): saving into the Excel file moves its merged cells, notes and pictures */
     s.moves = [...(s.moves ?? []), { row: isRow, at, d: d as 1 | -1 }];
     if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }

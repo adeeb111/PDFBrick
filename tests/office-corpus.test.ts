@@ -77,6 +77,7 @@ function shift(book: Sheet[], s: Sheet, row: boolean, at: number, d: 1 | -1) {
   for (const o of book) if (o !== s) for (const [k, v] of o.cells) if (v.startsWith('=')) o.cells.set(k, fix(v, o.name));
   for (const o of book) if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = fix(`=${v}`, o.name).slice(1);
   if (!row) { const w = new Map<number, number>(); for (const [c, v] of s.colW) { if (d < 0 && c === at) continue; w.set(c >= at + (d < 0 ? 1 : 0) ? c + d : c, v); } s.colW = w; }
+  if (s.merges?.length) s.merges = s.merges.map(m => moveRef(m, [{ row, at, d }])).filter(m => m.includes(':'));
   s.moves = [...(s.moves ?? []), { row, at, d }];
 }
 const sheetXml = (b: Uint8Array, n = 1) => strFromU8(safeUnzip(b)[`xl/worksheets/sheet${n}.xml`]);
