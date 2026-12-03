@@ -655,9 +655,7 @@ pub fn open_link(url: String) -> Result<(), String> {
     const ALLOWED: [&str; 3] = ["https://github.com/adeeb111/PDFBrick/", "https://pdfbrick.com/", "https://paypal.me/adeeb1111/"];
     // the donate page: the PayPal link alone, or with an amount (paypal.me/adeeb1111/10CAD)
     let donate = url == "https://paypal.me/adeeb1111";
-    // PDFBrick's own Microsoft Store page (Check for updates in a Store copy): the Store ID alone, letters and digits
-    let store = url.strip_prefix("ms-windows-store://pdp/?productid=").is_some_and(|id| (8..=16).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric()));
-    if !(donate || store || ALLOWED.iter().any(|p| url.starts_with(p))) || url.len() > 8000 || url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
+    if !(donate || ALLOWED.iter().any(|p| url.starts_with(p))) || url.len() > 8000 || url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
         return Err("PDFBrick only opens its own web pages.".into());
     }
     #[cfg(windows)]
