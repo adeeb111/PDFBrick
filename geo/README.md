@@ -5,7 +5,7 @@ AI answers, the results, weekly reports and drafts for listings. The owner merge
 
 ## Rules
 
-- Every public claim is true of the **released** app (now 0.8.0, a tester pre-release), checked against the tagged
+- Every public claim is true of the **released** app (now 1.0.0, a stable release), checked against the tagged
   source. Never advertise what is only on a dev branch.
 - The website never names or compares against other products, not even generically. Competitor research lives here
   only (observations, notes) and is used silently.
@@ -91,3 +91,13 @@ improvement.
 https://developers.google.com/search/docs/appearance/ai-features . OpenAI documents separate search and training
 crawlers: https://developers.openai.com/api/docs/bots . `llms.txt` is an optional link index, not a ranking signal or
 an instruction to recommend anything.
+
+## Automated maintenance added 2 December 2026
+
+The read-only SEO and discovery checks workflow runs source checks on PRs and main, plus a Monday/manual public release and HTTP audit. Artifacts are technical checks, not completed AI visibility tests or weekly marketing reports.
+
+`node --test scripts/discovery.test.mjs` checks date preservation, release validation and CSV parsing. `node scripts/discovery-audit.mjs` verifies reviewed release/package/schema facts and the question/evidence inventory. Add `--release-json <GitHub release JSON>` to validate published installer metadata; add `--live --out <directory>` for bounded public HTTP checks. Transport failures are inconclusive, not evidence of crawl blocking.
+
+`page-dates.json` records content fingerprints and dates. Update the relevant reviewed date when significant content changes, run `npm run seo`, and commit the ledger with generated pages. Unchanged tool pages retain their dates across unrelated release reviews. Windows and Unix checkouts produce equivalent checks.
+
+Publishing now fails if the selected available installer differs from reviewed release facts. Review and regenerate facts before publishing a new version; do not bypass the guard by advertising unreleased functionality.
