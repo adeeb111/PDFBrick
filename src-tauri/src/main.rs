@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod cli;
+mod audience;
 mod files;
 mod index;
 mod watch;
@@ -69,6 +70,8 @@ fn main() {
         })
         // Files dropped on the window are the person's choice: the page may read them.
         .on_window_event(|w, e| {
+            // the audience's window goes with the main one (it would keep the app running on the projector)
+            if matches!(e, tauri::WindowEvent::Destroyed) && w.label() == "main" { use tauri::Manager; audience::close_audience(w.app_handle().clone()); }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
                 use tauri::Manager;
                 files::grant(w.app_handle(), paths.iter().cloned());
@@ -80,7 +83,7 @@ fn main() {
                 files::grant(w.app_handle(), paths.iter().cloned());
             }
         })
-        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done])
+        .invoke_handler(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, audience::open_audience, audience::close_audience, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done])
         .build(tauri::generate_context!());
     match built {
         // a command-line run's browser data goes when the run ends (cli::remove_own_data)

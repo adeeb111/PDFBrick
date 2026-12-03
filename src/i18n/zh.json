@@ -2513,7 +2513,6 @@
   "Preparing…": "正在准备…",
   "Present": "演示",
   "Present it": "开始演示",
-  "Present this page (Tab hides notes, arrows change page, Esc ends)": "演示此页（Tab 隐藏备注，方向键翻页，Esc 结束）",
   "Presentation opened. Edit text here, shapes in Draw; Present is in Draw.": "演示文稿已打开。在这里编辑文字，在绘图中编辑形状；“演示”在绘图中。",
   "Presentation opened. Tap a text box to edit it.": "演示文稿已打开。轻点文本框即可编辑。",
   "Presenting": "正在演示",
@@ -5745,5 +5744,51 @@
   "{name}: some notes or attachments could not be read and were left out.": "{name}：部分笔记或附件无法读取，已略过。",
   "{n} page came in, as the notebook {name}.|{n} pages came in, as the notebook {name}.": {
     "other": "已导入 {n} 页，作为笔记本 {name}。"
+  },
+  "Arrows change page · {b} black screen · {esc} ends": "方向键翻页 · {b} 黑屏 · {esc} 结束",
+  "Audience window": "观众窗口",
+  "Bigger notes": "放大备注",
+  "Black screen": "黑屏",
+  "Black screen (B)": "黑屏 (B)",
+  "Check slides": "检查幻灯片",
+  "End (Esc)": "结束 (Esc)",
+  "End of the presentation": "演示结束",
+  "From this page": "从本页开始",
+  "Full screen; Tab hides notes, arrows change page, Esc ends": "全屏；Tab 隐藏备注，方向键翻页，Esc 结束",
+  "Next": "下一个",
+  "No notes for this page. Notes added in Draw (or speaker notes from PowerPoint) show here.": "此页没有备注。在“绘图”中添加的备注（或 PowerPoint 的演讲者备注）会显示在这里。",
+  "Nothing to fix: no text off a slide or too small, nothing nearly lined up, every text easy to read.": "无需修改：没有超出幻灯片或过小的文字，没有几乎对齐的项目，所有文字都易读。",
+  "Open the audience window again, for the projector or second screen": "再次打开观众窗口，用于投影仪或第二块屏幕",
+  "PDFBrick audience": "PDFBrick 观众",
+  "Page {n}: an item is nearly, not quite, lined up with another.": "第 {n} 页：有一项与另一项几乎对齐，但不完全对齐。",
+  "Page {n}: an item runs off the slide.": "第 {n} 页：有一项超出了幻灯片。",
+  "Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).": "第 {n} 页：{size} 磅的文字在会场后排难以看清（12 磅或以上更好）。",
+  "Page {n}: text with too little contrast ({ratio} to 1; 3 or more reads well).": "第 {n} 页：文字对比度太低（{ratio}:1；3 或以上更易读）。",
+  "Present: full screen, presenter view with notes and timer, rehearse, check slides": "演示：全屏、带备注和计时的演讲者视图、排练、检查幻灯片",
+  "Presenter view": "演讲者视图",
+  "Presenter view that keeps how long each page took": "记录每页用时的演讲者视图",
+  "Rehearse": "排练",
+  "Restart timer": "重新计时",
+  "Smaller notes": "缩小备注",
+  "Text off the slide or too small, items nearly lined up, colours hard to read": "文字超出幻灯片或过小、项目几乎对齐、颜色难以看清",
+  "The audience sees a black screen": "观众看到黑屏",
+  "The audience sees the slide again": "观众重新看到幻灯片",
+  "The audience window could not be opened.": "无法打开观众窗口。",
+  "The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.": "浏览器阻止了观众窗口：请允许此页面弹出窗口，然后点“观众窗口”。",
+  "The presentation has ended.": "演示已结束。",
+  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.": "排练用时 {time}。保存每页用时吗？下次演讲者视图会显示。",
+  "This page {time}": "本页 {time}",
+  "Time since the start": "已用时间",
+  "Waiting for the presentation… Double-click for full screen.": "等待演示开始… 双击进入全屏。",
+  "You see the next page, your notes and the time; the audience sees only the slide": "你能看到下一页、备注和时间；观众只看到幻灯片",
+  "rehearsed {time}": "排练 {time}",
+  "And {n} more.|And {n} more.": {
+    "other": "还有 {n} 个。"
+  },
+  "Line up {n} item|Line up {n} items": {
+    "other": "对齐 {n} 项"
+  },
+  "{n} item lined up.|{n} items lined up.": {
+    "other": "已对齐 {n} 项。"
   }
 }

@@ -70,7 +70,7 @@ export const HF_KEYS = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenH
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
 /** A drawing page; `title` names it as a sheet (Overview, Packet path…). */
-export interface DPage { /** the PowerPoint slide (its part in the file it was read from) this page was made from */ slide?: string; /** how Present brings the page in */ transition?: Transition; /** what Present shows click by click: the items each click brings in */ builds?: Build[]; title?: string; legend?: { x: number; y: number }; boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
+export interface DPage { /** the PowerPoint slide (its part in the file it was read from) this page was made from */ slide?: string; /** how long the page was shown when the talk was rehearsed, in seconds */ secs?: number; /** how Present brings the page in */ transition?: Transition; /** what Present shows click by click: the items each click brings in */ builds?: Build[]; title?: string; legend?: { x: number; y: number }; boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
 
 export type TransitionKind = 'fade' | 'push' | 'wipe' | 'cover' | 'split' | 'zoom' | 'cut';
 export interface Transition { kind: TransitionKind; dir?: 'l' | 'r' | 'u' | 'd'; ms?: number }
@@ -161,6 +161,7 @@ export function sanitizePage(raw: unknown): DPage {
     ...(() => { const tr = r.transition as Record<string, unknown> | undefined; return tr && typeof tr === 'object' && ['fade', 'push', 'wipe', 'cover', 'split', 'zoom', 'cut'].includes(tr.kind as string) ? { transition: { kind: tr.kind as TransitionKind, ...(['l', 'r', 'u', 'd'].includes(tr.dir as string) ? { dir: tr.dir as 'l' } : {}), ...(num(tr.ms) ? { ms: clamp(tr.ms, 0, 5000) } : {}) } } : {}; })(),
     ...(Array.isArray(r.builds) ? { builds: (r.builds as Record<string, unknown>[]).slice(0, 200).filter(b => b && Array.isArray(b.ids) && ['appear', 'fade', 'fly', 'zoom'].includes(b.effect as string)).map(b => ({ ids: (b.ids as unknown[]).filter((i): i is string => typeof i === 'string').slice(0, 200).map(i => i.slice(0, 80)), effect: b.effect as 'fade', ...(['l', 'r', 'u', 'd'].includes(b.dir as string) ? { dir: b.dir as 'l' } : {}) })) } : {}),
     ...(typeof r.slide === 'string' && /^ppt\/slides\/[\w.-]{1,80}\.xml$/.test(r.slide) ? { slide: r.slide } : {}),
+    ...(typeof r.secs === 'number' && Number.isFinite(r.secs) && r.secs > 0 && r.secs < 86400 ? { secs: Math.round(r.secs) } : {}),
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
     // a page jump is a whole page number (1.5 would point at no page and break putting the drawing into the PDF)
     // fill 'none' (a see-through shape) is kept as well as a colour

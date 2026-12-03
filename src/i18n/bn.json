@@ -2588,7 +2588,6 @@
   "Preparing…": "প্রস্তুত হচ্ছে…",
   "Present": "প্রেজেন্ট করুন",
   "Present it": "এটি প্রেজেন্ট করুন",
-  "Present this page (Tab hides notes, arrows change page, Esc ends)": "এই পৃষ্ঠাটি প্রেজেন্ট করুন (Tab নোট লুকায়, তীর কী পৃষ্ঠা বদলায়, Esc শেষ করে)",
   "Presentation opened. Edit text here, shapes in Draw; Present is in Draw.": "প্রেজেন্টেশন খোলা হয়েছে। টেক্সট এখানে সম্পাদনা করুন, আকারগুলো ড্রয়িং-এ; প্রেজেন্ট করুন ড্রয়িং-এ আছে।",
   "Presentation opened. Tap a text box to edit it.": "প্রেজেন্টেশন খোলা হয়েছে। সম্পাদনা করতে একটি টেক্সট বক্সে ট্যাপ করুন।",
   "Presenting": "প্রেজেন্ট করা হচ্ছে",
@@ -6142,5 +6141,54 @@
   "{n} page came in, as the notebook {name}.|{n} pages came in, as the notebook {name}.": {
     "one": "{n}টি পৃষ্ঠা এসেছে, {name} নোটবুক হিসেবে।",
     "other": "{n}টি পৃষ্ঠা এসেছে, {name} নোটবুক হিসেবে।"
+  },
+  "Arrows change page · {b} black screen · {esc} ends": "তীর: পৃষ্ঠা বদল · {b} কালো স্ক্রিন · {esc} শেষ",
+  "Audience window": "দর্শকের উইন্ডো",
+  "Bigger notes": "বড় নোট",
+  "Black screen": "কালো স্ক্রিন",
+  "Black screen (B)": "কালো স্ক্রিন (B)",
+  "Check slides": "স্লাইড যাচাই",
+  "End (Esc)": "শেষ (Esc)",
+  "End of the presentation": "উপস্থাপনার শেষ",
+  "From this page": "এই পৃষ্ঠা থেকে",
+  "Full screen; Tab hides notes, arrows change page, Esc ends": "পূর্ণ স্ক্রিন; Tab নোট লুকায়, তীর পৃষ্ঠা বদলায়, Esc শেষ করে",
+  "Next": "পরের",
+  "No notes for this page. Notes added in Draw (or speaker notes from PowerPoint) show here.": "এই পৃষ্ঠার জন্য নোট নেই। Draw-এ যোগ করা নোট (বা PowerPoint-এর স্পিকার নোট) এখানে দেখায়।",
+  "Nothing to fix: no text off a slide or too small, nothing nearly lined up, every text easy to read.": "ঠিক করার কিছু নেই: কোনো লেখা স্লাইডের বাইরে বা খুব ছোট নয়, প্রায়-সারিবদ্ধ কিছু নেই, সব লেখা সহজে পড়া যায়।",
+  "Open the audience window again, for the projector or second screen": "প্রজেক্টর বা দ্বিতীয় স্ক্রিনের জন্য দর্শকের উইন্ডো আবার খুলুন",
+  "PDFBrick audience": "PDFBrick দর্শক",
+  "Page {n}: an item is nearly, not quite, lined up with another.": "পৃষ্ঠা {n}: একটি অংশ অন্যটির সাথে প্রায়, পুরোপুরি নয়, সারিবদ্ধ।",
+  "Page {n}: an item runs off the slide.": "পৃষ্ঠা {n}: একটি অংশ স্লাইডের বাইরে চলে গেছে।",
+  "Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).": "পৃষ্ঠা {n}: {size} pt লেখা ঘরের পেছন থেকে পড়া কঠিন (১২ বা বেশি ভালো)।",
+  "Page {n}: text with too little contrast ({ratio} to 1; 3 or more reads well).": "পৃষ্ঠা {n}: লেখার কনট্রাস্ট খুব কম ({ratio}:1; ৩ বা বেশি ভালো পড়া যায়)।",
+  "Present: full screen, presenter view with notes and timer, rehearse, check slides": "উপস্থাপনা: পূর্ণ স্ক্রিন, নোট ও টাইমারসহ প্রেজেন্টার ভিউ, মহড়া, স্লাইড যাচাই",
+  "Presenter view": "প্রেজেন্টার ভিউ",
+  "Presenter view that keeps how long each page took": "প্রতিটি পৃষ্ঠার সময় রাখে এমন প্রেজেন্টার ভিউ",
+  "Rehearse": "মহড়া",
+  "Restart timer": "টাইমার আবার শুরু",
+  "Smaller notes": "ছোট নোট",
+  "Text off the slide or too small, items nearly lined up, colours hard to read": "স্লাইডের বাইরে বা খুব ছোট লেখা, প্রায়-সারিবদ্ধ অংশ, পড়তে কঠিন রং",
+  "The audience sees a black screen": "দর্শকরা কালো স্ক্রিন দেখছেন",
+  "The audience sees the slide again": "দর্শকরা আবার স্লাইড দেখছেন",
+  "The audience window could not be opened.": "দর্শকের উইন্ডো খোলা যায়নি।",
+  "The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.": "ব্রাউজার দর্শকের উইন্ডো আটকে দিয়েছে: এই পৃষ্ঠার জন্য পপ-আপ চালু করুন, তারপর দর্শকের উইন্ডো চাপুন।",
+  "The presentation has ended.": "উপস্থাপনা শেষ হয়েছে।",
+  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.": "মহড়ায় {time} লেগেছে। প্রতিটি পৃষ্ঠার সময় রাখবেন? পরের বার প্রেজেন্টার ভিউ দেখাবে।",
+  "This page {time}": "এই পৃষ্ঠা {time}",
+  "Time since the start": "শুরু থেকে সময়",
+  "Waiting for the presentation… Double-click for full screen.": "উপস্থাপনার অপেক্ষায়… পূর্ণ স্ক্রিনের জন্য ডাবল-ক্লিক করুন।",
+  "You see the next page, your notes and the time; the audience sees only the slide": "আপনি পরের পৃষ্ঠা, নোট ও সময় দেখেন; দর্শকরা শুধু স্লাইড দেখেন",
+  "rehearsed {time}": "মহড়ায় {time}",
+  "And {n} more.|And {n} more.": {
+    "one": "আরও {n}টি।",
+    "other": "আরও {n}টি।"
+  },
+  "Line up {n} item|Line up {n} items": {
+    "one": "{n}টি অংশ সারিবদ্ধ করুন",
+    "other": "{n}টি অংশ সারিবদ্ধ করুন"
+  },
+  "{n} item lined up.|{n} items lined up.": {
+    "one": "{n}টি অংশ সারিবদ্ধ হয়েছে।",
+    "other": "{n}টি অংশ সারিবদ্ধ হয়েছে।"
   }
 }
