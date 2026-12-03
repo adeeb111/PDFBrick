@@ -14,8 +14,8 @@ for Windows. There are two places to get it:
 1. Download `PDFBrick-Setup.exe` (unzip `pdfbrick-windows` first for a tester build).
 2. Check it: in PowerShell, `Get-FileHash PDFBrick-Setup.exe` must show the same SHA-256 as the first word of
    `PDFBrick-Setup.exe.sha256`.
-3. Double-click it. It installs for your user only. The installer is not signed yet, so Windows may say the publisher
-   is unknown: choose **More info**, then **Run anyway**.
+3. Double-click it. It installs for your user only. Tester builds are not signed (releases are), so Windows may say
+   the publisher is unknown: choose **More info**, then **Run anyway**.
 4. Windows 10 and 11 already have WebView2. If it is missing, the installer adds it for your user.
 
 There is no portable ZIP. The `benchmarks` artifact next to `pdfbrick-windows` has that build's speed and memory
@@ -34,6 +34,10 @@ fonts, Office to PDF and the phone link are not available.
 | Paper to Data | Photograph a receipt in euros or taka: amounts show € or ৳. A receipt whose items do not add up is marked. |
 | 5G core captures | Open a capture with PFCP (UDP 8805) and SBI (HTTP/2 on 7777, 8000 or 8080): session establishment with SEIDs, rules and causes; SBI requests with their service, the reply status and the key JSON fields. |
 | Projects | Save a project with several documents (the window stays usable while it packs), reopen it. Open a damaged `.brick`: it lists what cannot be read and Cancel changes nothing. |
+| Saving (1.1) | Run PDF to Word: the app asks where to save; the message names the folder. Press **Open**, change a word, Ctrl+S: the .docx in that folder changes. Cancel the dialog: "Not saved." |
+| Office files (1.1) | Double-click a .docx and choose PDFBrick in Windows' list. Edit, Ctrl+S: it saves back into the .docx. One with comments asks first, Save a copy the default. Change the file in Word meanwhile: the save asks, never overwrites. |
+| Updates (1.1) | Settings › About › Check for updates: online it says the newest version (or Get it); offline it says so. |
+| Learn cards (1.1) | On a tool's page, Learn how this tool works: pictures, steps, While it runs, If it fails. On a phone it is a sheet: swipe down. Try dark mode and another accent colour. |
 | Everything else | New documents, sheets and slides; Edit, Draw, Tools, Inspect, Present, the phone link, recovery after closing PDFBrick by force. |
 
 ## Automatic checks

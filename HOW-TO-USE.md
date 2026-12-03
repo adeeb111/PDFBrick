@@ -1,6 +1,6 @@
 # How to use PDFBrick
 
-*Everything you can do, screen by screen, in short steps. Version 1.0.0.*
+*Everything you can do, screen by screen, in short steps. Version 1.0.0, with what 1.1 adds.*
 
 ## The idea
 
@@ -69,6 +69,10 @@ Diagrams, network maps and sketches, on a blank page or on top of a PDF.
 1. Open the file.
 2. Pick the tool (or type its name in Search).
 3. Check the settings and choose **Run**. The result becomes a new revision; Undo takes it back.
+4. A tool that makes a file: the Windows app asks where to save it; a browser downloads it. **Open** opens it here.
+
+**Learn how this tool works** on each tool's page: a picture of what happens, the steps, what runs while it works,
+and what to do if it fails.
 
 Each tool also has its own page on the website, with what it does and how.
 
@@ -86,8 +90,10 @@ Each tool also has its own page on the website, with what it does and how.
 | Sheets | Excel (.xlsx), CSV | Lists, budgets, formulas, charts |
 | Slides | PowerPoint (.pptx) | Simple decks |
 
-When an Office file holds something these editors do not keep, PDFBrick tells you when it opens and again before you
-save.
+**Ctrl+S** saves back into the Word, PowerPoint or Excel file you opened (Windows app). If that file holds something
+these editors do not keep, PDFBrick says so when it opens, and the first save offers **Save a copy** instead.
+
+No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in Windows' list.
 
 ## Studios
 
@@ -137,14 +143,16 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 - Your files never leave your device.
 - No account, no ads, no cookies, no analytics.
-- The Windows app makes no network calls of its own. PDFBrick Web fetches OCR data once per language the first time
-  you read text from a scan.
+- The Windows app makes no network calls of its own. **Check for updates** asks GitHub for the newest version only
+  when you press it. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
 
 ## Quick answers
 
 **Is it free?** Yes, and open source (Apache-2.0).
 
 **Do I need Microsoft Office?** No. Only Word and web pages *to* PDF use Office or LibreOffice, in the Windows app.
+
+**How do I update?** Settings → About → **Check for updates**. A newer version opens pdfbrick.com to download it.
 
 **Mac or Linux?** Use PDFBrick Web; it works offline after the first visit.
 
