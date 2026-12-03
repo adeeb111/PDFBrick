@@ -3996,7 +3996,6 @@
   "even only": "仅偶数页",
   "find": "查找",
   "footer": "页脚",
-  "footnotes": "脚注",
   "form answers": "表单答案",
   "attached files": "附件",
   "names of attached files": "附件的名称",
@@ -5346,5 +5345,12 @@
   "Center": "居中",
   "Changing the words here replaces the formatting they have now.": "在此更改文字会替换其现有格式。",
   "Place": "位置",
-  "Type {page} for the page number and {pages} for the number of pages.": "输入 {page} 表示页码，输入 {pages} 表示总页数。"
+  "Type {page} for the page number and {pages} for the number of pages.": "输入 {page} 表示页码，输入 {pages} 表示总页数。",
+  "Footnotes and endnotes": "脚注和尾注",
+  "New note at the cursor": "在光标处新建注释",
+  "A footnote is printed at the foot of its page, an endnote after the text. Deleting its number from the text deletes the note.": "脚注印在所在页的底部，尾注印在正文之后。从正文中删除其编号即可删除该注释。",
+  "Footnote {n}": "脚注 {n}",
+  "Endnote {n}": "尾注 {n}",
+  "Put it at the end of the document (endnote)": "放在文档末尾（尾注）",
+  "Footnotes belong to documents: start one with New, Document.": "脚注属于文档：请通过“新建 > 文档”创建一个。"
 }

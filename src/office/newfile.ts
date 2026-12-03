@@ -8,7 +8,7 @@ import { toast, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
-import type { DPage, HFSet } from '../draw/model';
+import type { DPage, HFSet, DNoteText } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
 import { t, tn } from '../i18n/i18n';
 
@@ -71,22 +71,23 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
 
 /** A Word file's text as Write's first page, on the file's own paper and orientation (a landscape Letter page is 792
  *  wide) with its margin and page numbers: the page and the blank PDF under it. */
-export async function wordPages(html: string, page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet }) {
+export async function wordPages(html: string, page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[] }) {
   const land = page.w > page.h, short = Math.min(page.w, page.h);
   const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
   const b = blankDocument(paper, html || undefined, land);
-  setUp(b.page, paper, page.margin, land, !!page.numbers, page.hf);
+  setUp(b.page, paper, page.margin, land, !!page.numbers, page.hf, page.notes);
   return { page: b.page, pdf: await b.pdf, paper, land };
 }
-function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet) {
+function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet, notes?: DNoteText[]) {
   if (numbers) page.frames[0].flow!.numbers = true;
   if (hf) page.frames[0].flow!.hf = hf;
+  if (notes?.length) page.frames[0].flow!.notes = notes;
   if (margin) { const f = page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet) {
+export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet, notes?: DNoteText[]) {
   const b = blankDocument(paper, html, landscape);
-  setUp(b.page, paper, margin, landscape, numbers, hf);
+  setUp(b.page, paper, margin, landscape, numbers, hf, notes);
   return openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
 }
 
@@ -159,7 +160,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown, d.page.hf).then(keep);
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown, d.page.hf, d.page.notes).then(keep);
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`, undefined, false, false, shown);

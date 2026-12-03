@@ -102,6 +102,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="${esc(t('Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)'))}">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}${esc(t('Format'))}</button>
           <button class="tool press" data-cmd="picture" title="${esc(t('Insert a picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}${esc(t('Picture'))}</button>
           <button class="tool press" data-cmd="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
+          <button class="tool press" data-cmd="notes" title="${esc(t('Footnotes and endnotes'))}">${ic('<path d="M5 5h14M5 9h14M5 13h9"/><path d="M5 18h6"/><path d="M15 15.5h3v4"/>')}${esc(t('Note'))}</button>
           <button class="tool press" data-cmd="mark" aria-haspopup="menu" title="${esc(t('Confidential, Internal only, Draft and more across every page; or a watermark, stamp, header or footer'))}">${ic('<path d="M5 19 19 5"/><path d="M4 9V5h4M20 15v4h-4"/>')}${esc(t('Mark'))}</button>
           <button class="tool press" data-cmd="pagecolor" aria-haspopup="menu" title="${esc(t('A soft colour on every page; Print can leave it out'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M5 15h14"/>')}${esc(t('Colour'))}</button>
           <button class="tool press" data-cmd="pdftext" data-state="pick" title="${esc(t('Click text on the page to change it'))}">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}${esc(t('Edit PDF text'))}</button>
@@ -483,6 +484,20 @@ function run(cmd: string) {
   if (cmd === 'pdftext') { pickText = !pickText; setPressed('pdftext', pickText); if (pickText) void showPickable(); else $('.picklayer', root)!.hidden = true; return; }
   if (cmd === 'undo' || cmd === 'redo') {
     if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
+    return;
+  }
+  if (cmd === 'notes') {
+    const f0 = flowFrame(drawings.allPages(docId()).get(0));
+    if (!f0) { toast(t('Footnotes belong to documents: start one with New, Document.')); return; }
+    W.saveSel();
+    void import('../office/hf-edit').then(async m => {
+      const live = W.activeFrame()?.innerHTML ?? f0.html;
+      const got = await m.editNotes(live, f0.flow!.notes ?? []);
+      if (!got) return;
+      drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.notes = [...got.notes, ...(got.added ? [got.added] : [])]; });
+      // the new note's number goes where the cursor was; Write numbers it when the document is laid out
+      if (got.added && (W.restoreSel() || W.activeFrame())) { W.insertHtml(`<sup data-fn="${got.added.id}">*</sup>`); after(); }
+    });
     return;
   }
   if (cmd === 'hdrftr') {

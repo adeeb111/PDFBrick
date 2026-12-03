@@ -34,7 +34,6 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (/\.docx$/i.test(name)) {
     if (inside(/^word\/document\.xml$/, /<w:(ins|del)\b/)) out.push(t('tracked changes'));
     if (inside(/^word\/document\.xml$/, /<w:txbxContent\b/)) out.push(t('text boxes'));
-    if (has(/^word\/(footnotes|endnotes)\.xml$/) && inside(/^word\/document\.xml$/, /<w:(footnote|endnote)Reference\b/)) out.push(t('footnotes'));
     // hidden text is not shown (as in Word), so a copy saved here does not have it
     if (inside(/^word\/document\.xml$/, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
     // sections of another paper size or orientation: the document opens at the first section's size

@@ -58,6 +58,7 @@ function pack(parts: Parts): Uint8Array {
 }
 
 // ================================================================ Word
+const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const NS_ATTR = /\sxmlns(?::[\w.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/g;
 /** The original's root element, with any namespace the new body uses that it does not declare added. */
 function rootWith(orig: string, fresh: string) {
@@ -128,6 +129,29 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     })));
     return name;
   };
+  /* the new notes laid into the original notes part: its separator notes stay, its other notes are replaced by the
+     text's notes as they are now (renumbered after the separators' ids), their pictures and links added to its
+     relationships; `noteIds` maps the new file's ids to the ones used, for the marks in the body */
+  const noteIds = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
+  const notesInto = (kind: 'footnote' | 'endnote', oPart: string, fPart: string) => {
+    const have = txt(O, oPart), fresh = txt(F, fPart);
+    const seps = [...have.matchAll(new RegExp(`<w:${kind}\\b[^>]*\\bw:type="(?:separator|continuationSeparator|continuationNotice)"[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => m[0]);
+    let next = Math.max(0, ...seps.map(x => Number(attr(x, 'w:id')) || 0)) + 1;
+    const oR = rels(txt(O, relsOf(oPart))), fR = rels(txt(F, relsOf(fPart))), rn = new Map<string, string>(), add: Rel[] = [];
+    const taken = new Set(oR.map(x => x.id));
+    for (const x of fR) {
+      let id: string, k = 0; do id = `rIdPBn${++k}`; while (taken.has(id)); taken.add(id); rn.set(x.id, id);
+      if (x.mode === 'External') add.push({ ...x, id, xml: relXml(id, x.type, x.target, x.mode) });
+      else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
+    }
+    const items = [...fresh.matchAll(new RegExp(`<w:${kind}\\b(?![^>]*\\bw:type=)[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => {
+      const id = String(next++); noteIds[kind].set(attr(m[0], 'w:id') ?? '', id);
+      return m[0].replace(/\bw:id="[^"]*"/, `w:id="${id}"`).replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
+    });
+    const root = new RegExp(`<w:${kind}s\\b[^>]*>`).exec(have)?.[0] ?? `<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`;
+    set(out, oPart, `${XML_DECL}${rootWith(root, new RegExp(`<w:${kind}s\\b[^>]*>`).exec(fresh)?.[0] ?? '')}${seps.join('')}${items.join('')}</w:${kind}s>`);
+    if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
+  };
   const rename = new Map<string, string>();
   const oByPart = (part: string) => oRels.find(r => r.mode !== 'External' && resolve(main, r.target) === part);
   for (const r of fRels) {
@@ -136,13 +160,19 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     // a header or footer not changed here: the original's part, as it was
     const kept = src && keep[src] && O[keep[src]] ? oByPart(keep[src]) : undefined;
     if (kept) { rename.set(r.id, kept.id); continue; }
+    // footnotes and endnotes: one part of each per document, so the notes go into the original's own
+    const noteKind = ofType(r, 'footnotes') ? 'footnote' : ofType(r, 'endnotes') ? 'endnote' : '';
+    const oNotes = noteKind ? oRels.find(x => ofType(x, `${noteKind}s`)) : undefined;
+    if (noteKind && oNotes) { notesInto(noteKind, resolve(main, oNotes.target), src); continue; }
     const id = nextId(); rename.set(r.id, id);
     if (r.mode === 'External') { keepRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
     const name = copy(src, resolve(main, r.target));
     if (ofType(r, 'header') || ofType(r, 'footer')) newTypes.push([name, `application/vnd.openxmlformats-officedocument.wordprocessingml.${ofType(r, 'header') ? 'header' : 'footer'}+xml`]);
+    if (noteKind) newTypes.push([name, `application/vnd.openxmlformats-officedocument.wordprocessingml.${noteKind}s+xml`]);
     keepRels.push({ ...r, id, target: relative(main, name), xml: relXml(id, r.type, relative(main, name)) });
   }
   body = body.replace(/\b(r:(?:id|embed|link|pict))="([^"]+)"/g, (m, a, id) => (rename.has(id) ? `${a}="${rename.get(id)}"` : m));
+  body = body.replace(/(<w:(footnote|endnote)Reference\b[^>]*\bw:id=")([^"]*)(")/g, (w, a, k: 'footnote' | 'endnote', id, b) => (noteIds[k].has(id) ? `${a}${noteIds[k].get(id)}${b}` : w));
   // drawing ids are unique across the document's parts (Word repairs a file where two are the same)
   const maxDoc = Math.max(0, ...Object.entries(O).filter(([k]) => /^word\/.*\.xml$/.test(k) && k !== main).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
   if (maxDoc) body = body.replace(/(<(?:wp:docPr|pic:cNvPr)\b[^>]*\bid=")(\d+)"/g, (_, a, i) => `${a}${Number(i) + maxDoc}"`);

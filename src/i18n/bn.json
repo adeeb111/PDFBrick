@@ -4109,7 +4109,6 @@
   "even only": "শুধু জোড়",
   "find": "খুঁজুন",
   "footer": "ফুটার",
-  "footnotes": "পাদটীকা",
   "form answers": "ফর্মের উত্তর",
   "attached files": "সংযুক্ত ফাইল",
   "names of attached files": "সংযুক্ত ফাইলের নাম",
@@ -5726,5 +5725,12 @@
   "Center": "মাঝখানে",
   "Changing the words here replaces the formatting they have now.": "এখানে লেখা বদলালে এর বর্তমান ফরম্যাটিং বদলে যাবে।",
   "Place": "অবস্থান",
-  "Type {page} for the page number and {pages} for the number of pages.": "পৃষ্ঠা নম্বরের জন্য {page} আর মোট পৃষ্ঠার জন্য {pages} লিখুন।"
+  "Type {page} for the page number and {pages} for the number of pages.": "পৃষ্ঠা নম্বরের জন্য {page} আর মোট পৃষ্ঠার জন্য {pages} লিখুন।",
+  "Footnotes and endnotes": "পাদটীকা ও প্রান্তটীকা",
+  "New note at the cursor": "কার্সরের জায়গায় নতুন টীকা",
+  "A footnote is printed at the foot of its page, an endnote after the text. Deleting its number from the text deletes the note.": "পাদটীকা তার পৃষ্ঠার নিচে ছাপা হয়, প্রান্তটীকা লেখার শেষে। লেখা থেকে এর নম্বর মুছলে টীকাটিও মুছে যায়।",
+  "Footnote {n}": "পাদটীকা {n}",
+  "Endnote {n}": "প্রান্তটীকা {n}",
+  "Put it at the end of the document (endnote)": "ডকুমেন্টের শেষে রাখুন (প্রান্তটীকা)",
+  "Footnotes belong to documents: start one with New, Document.": "পাদটীকা ডকুমেন্টের জন্য: নতুন, ডকুমেন্ট দিয়ে একটি শুরু করুন।"
 }

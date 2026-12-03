@@ -4561,7 +4561,6 @@
   "even only": "الزوجية فقط",
   "find": "بحث",
   "footer": "التذييل",
-  "footnotes": "الحواشي السفلية",
   "form answers": "إجابات النموذج",
   "attached files": "الملفات المرفقة",
   "names of attached files": "أسماء الملفات المرفقة",
@@ -7246,5 +7245,12 @@
   "Center": "الوسط",
   "Changing the words here replaces the formatting they have now.": "تغيير النص هنا يستبدل تنسيقه الحالي.",
   "Place": "الموضع",
-  "Type {page} for the page number and {pages} for the number of pages.": "اكتب {page} لرقم الصفحة و{pages} لعدد الصفحات."
+  "Type {page} for the page number and {pages} for the number of pages.": "اكتب {page} لرقم الصفحة و{pages} لعدد الصفحات.",
+  "Footnotes and endnotes": "الحواشي السفلية والختامية",
+  "New note at the cursor": "حاشية جديدة عند المؤشر",
+  "A footnote is printed at the foot of its page, an endnote after the text. Deleting its number from the text deletes the note.": "تُطبع الحاشية السفلية أسفل صفحتها، والحاشية الختامية بعد النص. حذف رقمها من النص يحذف الحاشية.",
+  "Footnote {n}": "الحاشية السفلية {n}",
+  "Endnote {n}": "الحاشية الختامية {n}",
+  "Put it at the end of the document (endnote)": "ضعها في نهاية المستند (حاشية ختامية)",
+  "Footnotes belong to documents: start one with New, Document.": "الحواشي خاصة بالمستندات: أنشئ مستندًا من جديد، مستند."
 }

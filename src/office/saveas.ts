@@ -56,7 +56,7 @@ async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
   const { htmlToDocx, picturesForWord } = await import('./docx-io');
   const [w, h] = flowSize(flow.flow);
-  const fresh = htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers, hf: flow.flow!.hf }, nameOf(id));
+  const fresh = htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes }, nameOf(id));
   /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit */
   const orig = (await import('./origin')).packageOf(id);
   if (!orig) return fresh;

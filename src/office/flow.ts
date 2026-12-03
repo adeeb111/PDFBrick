@@ -2,7 +2,7 @@
 // put into the PDF it is laid out once and cut into pages at line boundaries, so text never
 // splits across a page edge. The editable body stays in the PDF, so PDFBrick reopens it as a document.
 import { PDFDocument, type PDFDict as PDFDictT } from 'pdf-lib';
-import { emptyPage, type DPage, type DFrame, type HFSet } from '../draw/model';
+import { emptyPage, type DPage, type DFrame, type HFSet, type DNoteText } from '../draw/model';
 import type { Prim } from '../draw/display';
 import type { Operation } from '../core/controller';
 import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
@@ -29,20 +29,22 @@ const top = (p: Prim) => (p.t === 'run' ? p.y - p.size * 0.95 : 'y' in p ? (p as
 const bottom = (p: Prim) => (p.t === 'run' ? p.y + p.size * 0.3 : p.t === 'rect' || p.t === 'image' ? p.y + p.h : top(p));
 
 /** Cuts a laid-out body into pages: returns per page the primitives moved into place. */
-export function paginate(prims: Prim[], start: number, contentH: number): Prim[][] {
+export function paginate(prims: Prim[], start: number, contentH: number | ((page: number) => number)): Prim[][] {
+  // the text's height on each page (less on a page with footnotes)
+  const H = typeof contentH === 'number' ? () => contentH : (i: number) => Math.max(36, contentH(i)), full = H(0);
   const forced = prims.filter(p => p.id === '__break').map(p => (p as { y: number }).y).sort((a, b) => a - b);
   prims = prims.filter(p => p.id !== '__break');
   // a picture taller than a page is shrunk to fit one (it cannot be split), and pictures count as lines: a page
   // ends before a picture that does not fit on it, rather than cutting the picture off
-  prims = prims.map(p => (p.t === 'image' && p.h > contentH ? { ...p, w: p.w * (contentH / p.h), h: contentH } : p));
+  prims = prims.map(p => (p.t === 'image' && p.h > full ? { ...p, w: p.w * (full / p.h), h: full } : p));
   const lines = prims.filter(p => p.t === 'run' || p.t === 'image').map(p => ({ t: top(p), b: bottom(p) })).sort((a, b) => a.t - b.t);
   const end = Math.max(start, ...prims.map(bottom));
   const breaks = [start];
-  while (breaks[breaks.length - 1] + contentH < end - 0.5 || forced.some(y => y > breaks[breaks.length - 1] + 1 && y < end)) {
-    const s = breaks[breaks.length - 1];
-    const f = forced.find(y => y > s + 1 && y < s + contentH);
+  while (breaks[breaks.length - 1] + H(breaks.length - 1) < end - 0.5 || forced.some(y => y > breaks[breaks.length - 1] + 1 && y < end)) {
+    const s = breaks[breaks.length - 1], h = H(breaks.length - 1);
+    const f = forced.find(y => y > s + 1 && y < s + h);
     if (f !== undefined) { breaks.push(f); continue; }
-    const limit = s + contentH;
+    const limit = s + h;
     // last line that fits completely; a line taller than a page is cut where it must be
     const fit = lines.filter(l => l.t >= s - 0.5 && l.b <= limit).map(l => l.b);
     const nextTop = lines.find(l => l.t > (fit.length ? Math.max(...fit) : limit) - 0.5)?.t;
@@ -71,9 +73,12 @@ export function paginate(prims: Prim[], start: number, contentH: number): Prim[]
 
 /** The operation that writes a flowing document into the PDF: as many pages as it needs. */
 export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }): Promise<Operation> {
-  const layout: TextLayout = await layoutPages(pages);
   const p0 = pages.get(0)!, f = flowFrame(p0)!, m = f.flow!.margin;
-  const cut = paginate(layout.frames.get(f.id) ?? [], f.y, paper.h - 2 * m);
+  // the text as it is laid out: note marks numbered in order, endnotes after the text
+  const notes = withNotes(f.html, f.flow!.notes ?? []);
+  const shown = notes.html === f.html ? pages : new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: p.frames.map(x => (x.id === f.id ? { ...x, html: notes.html } : x)) }]));
+  const layout: TextLayout = await layoutPages(shown);
+  const cut = await footnotes(layout.frames.get(f.id) ?? [], notes.foot, f.y, paper, m, f.id);
   // headers and footers, then page numbers: part of the art, so a later save replaces them instead of adding more
   const hf = f.flow!.hf;
   if (hf) await headersAndFooters(cut, hf, paper, m, f.id);
@@ -92,6 +97,67 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
       return linksAndBookmarks(saved, cut, paper.h, f.html);
     },
   };
+}
+
+/** The text with its note marks numbered (footnotes and endnotes each from 1, in the order they come) and its endnotes
+ *  after it; `foot`: the footnotes the text refers to, in order, with their numbers. */
+export function withNotes(html: string, notes: DNoteText[]): { html: string; foot: { id: string; n: number; html: string }[] } {
+  if (!notes.length || !/data-fn=/.test(html)) return { html, foot: [] };
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html'), byId = new Map(notes.map(n => [n.id, n]));
+  const foot: { id: string; n: number; html: string }[] = [], end: { n: number; html: string }[] = [], seen = new Map<string, number>();
+  for (const sup of d.body.querySelectorAll<HTMLElement>('sup[data-fn]')) {
+    const n = byId.get(sup.dataset.fn ?? ''); if (!n) continue;
+    const list = n.end ? end : foot;
+    let num = seen.get(n.id);
+    if (num === undefined) { num = list.length + 1; seen.set(n.id, num); (list as { id?: string; n: number; html: string }[]).push({ id: n.id, n: num, html: n.html }); }
+    sup.textContent = String(num);
+  }
+  let out = d.body.innerHTML;
+  if (end.length) out += `<p data-style="normal" style="margin:18px 0 6px;width:30%;border-top:0.75px solid #8E95A1"><br></p>${end.map(e => noteHtml(e.html, e.n, 10)).join('')}`;
+  return { html: out, foot };
+}
+/** A note's text with its number before it, in small type. */
+const noteHtml = (html: string, n: number, size: number) => {
+  const small = html.replace(/font-size:\s*[\d.]+px/g, `font-size:${size}px`);
+  const marked = small.replace(/^(\s*<(p|h[1-6]|li|div)\b[^>]*>)/, `$1<sup>${n}</sup> `);
+  return marked === small ? `<p style="font-size:${size}px;margin:0"><sup>${n}</sup> ${small}</p>` : marked;
+};
+
+/** The body cut into pages with each page's footnotes at its foot: a page with notes holds less text, so the cut is
+ *  made again until every note is on the page of its mark (a few rounds at most). */
+async function footnotes(prims: Prim[], foot: { id: string; n: number; html: string }[], start: number, paper: { w: number; h: number }, m: number, id: string): Promise<Prim[][]> {
+  const contentH = paper.h - 2 * m, marks = (pr: Prim[]) => pr.filter(p => p.id.startsWith('__fn:'));
+  const strip = (pages: Prim[][]) => pages.map(pr => pr.filter(p => !p.id.startsWith('__fn:')));
+  if (!foot.length) return strip(paginate(prims, start, contentH));
+  // each note laid out once, across the text's width
+  const page = emptyPage();
+  foot.forEach(n => page.frames.push({ id: `FN:${n.id}`, x: m, y: 0, w: paper.w - 2 * m, h: 20, html: noteHtml(n.html, n.n, 9) }));
+  const laid = await layoutPages(new Map([[0, page]]));
+  const box = new Map(foot.map(n => {
+    // measured by its words and pictures (not by the empty space a paragraph's margin leaves after it)
+    const pr = laid.frames.get(`FN:${n.id}`) ?? [], ink = pr.filter(p => p.t === 'run' || p.t === 'image');
+    const t = ink.length ? Math.min(...ink.map(top)) : 0, b = ink.length ? Math.max(...ink.map(bottom)) : 0;
+    return [n.id, { pr, t, h: Math.max(0, b - t) }];
+  }));
+  const GAP = 12, room = (ids: string[]) => (ids.length ? GAP + ids.reduce((a, i) => a + (box.get(i)?.h ?? 0) + 2, 0) : 0);
+  let need: number[] = [], cut: Prim[][] = [], on: string[][] = [];
+  for (let round = 0; round < 5; round++) {
+    cut = paginate(prims, start, i => contentH - (need[i] ?? 0));
+    on = cut.map(pr => [...new Set(marks(pr).map(p => p.id.slice(5)))].filter(i => box.has(i)));
+    // the room a page keeps for notes only grows from round to round, so a line whose note does not fit moves to the
+    // next page with its note instead of going back and forth
+    const next = on.map((ids, i) => Math.max(room(ids), need[i] ?? 0));
+    if (next.length === need.length && next.every((v, i) => v === need[i])) break;
+    need = next;
+  }
+  cut = strip(cut);
+  on.forEach((ids, i) => {
+    if (!ids.length) return;
+    let y = paper.h - m - room(ids) + GAP;
+    cut[i].push({ t: 'rect', id, x: m, y: y - GAP / 2, w: 144, h: 0.5, r: 0, stroke: '#8E95A1', fill: '#8E95A1', sw: 0 });
+    for (const n of ids) { const b = box.get(n)!; cut[i].push(...b.pr.map(p => ({ ...p, id, y: (p as { y: number }).y + y - b.t } as Prim))); y += b.h + 2; }
+  });
+  return cut;
 }
 
 /** Rich text with something in it (words or a picture), not only empty paragraphs. */
