@@ -2659,7 +2659,6 @@
   "Proposal": "প্রস্তাব",
   "Protect and share": "সুরক্ষা ও শেয়ার",
   "Protect: a password to open it, and whether printing and copying are allowed": "সুরক্ষা: খোলার জন্য পাসওয়ার্ড, আর প্রিন্ট ও কপি করার অনুমতি আছে কি না",
-  "Protected copy saved to your downloads. The file open here is unchanged.": "সুরক্ষিত কপি আপনার ডাউনলোডে সংরক্ষিত হয়েছে। এখানে খোলা ফাইলটি অপরিবর্তিত।",
   "Protection relay": "সুরক্ষা রিলে",
   "Protocol": "প্রোটোকল",
   "Pseudowire (circuit emulation)": "সিউডোওয়্যার (সার্কিট এমুলেশন)",
@@ -3017,14 +3016,11 @@
   "Saved signature cleared.": "সংরক্ষিত স্বাক্ষর মুছে ফেলা হয়েছে।",
   "Saved the picture in {look}.": "{look} চেহারায় ছবিটি সংরক্ষিত হয়েছে।",
   "Saved to your downloads.": "আপনার ডাউনলোডে সংরক্ষিত হয়েছে।",
-  "Saved to your downloads. The Detective found nothing else to report in the copy.": "আপনার ডাউনলোডে সংরক্ষিত হয়েছে। ডিটেকটিভ কপিতে জানানোর মতো আর কিছু পায়নি।",
-  "Saved to your downloads. The points marked \"Still in the copy\" were not part of what you chose to remove.": "আপনার ডাউনলোডে সংরক্ষিত হয়েছে। \"এখনও কপিতে আছে\" চিহ্নিত বিষয়গুলো আপনি যা সরাতে বেছেছিলেন তার অংশ ছিল না।",
   "Saved to {path}.": "{path}-এ সংরক্ষিত হয়েছে।",
   "Saved workflows": "সংরক্ষিত ওয়ার্কফ্লো",
   "Saved workflows cleared.": "সংরক্ষিত ওয়ার্কফ্লো মুছে ফেলা হয়েছে।",
   "Saved {date}": "সংরক্ষিত {date}",
   "Saved {file} and its script. Keep them together; run the script in PowerShell.": "{file} ও এর স্ক্রিপ্ট সংরক্ষিত হয়েছে। এগুলো একসঙ্গে রাখুন; স্ক্রিপ্টটি PowerShell-এ চালান।",
-  "Saved {file} to your downloads.": "{file} আপনার ডাউনলোডে সংরক্ষিত হয়েছে।",
   "Saved {n} CSV file.|Saved {n} CSV files.": {
     "one": "{n}টি CSV ফাইল সংরক্ষিত হয়েছে।",
     "other": "{n}টি CSV ফাইল সংরক্ষিত হয়েছে।"
@@ -4442,7 +4438,6 @@
     "other": "{files}: PDFBrick এ ধরনের ফাইল খোলে না।"
   },
   "{fonts}: the printer gets a stand-in font, so lines may wrap or look different.": "{fonts}: প্রিন্টার একটি বিকল্প ফন্ট পায়, তাই লাইনগুলো অন্যভাবে ভাঙতে বা আলাদা দেখাতে পারে।",
-  "{format} file saved to your downloads.": "{format} ফাইলটি আপনার ডাউনলোডে সংরক্ষিত হয়েছে।",
   "{from} to {to}": "{from} থেকে {to}",
   "{key} finds words in the PDFs, Word, Excel and text files in folders you choose. Their words are kept on this PC only. Add or remove folders and update the index there.": "{key} আপনার বাছা ফোল্ডারের PDF, Word, Excel ও টেক্সট ফাইলে শব্দ খোঁজে। সেগুলোর শব্দ শুধু এই পিসিতে রাখা হয়। সেখানে ফোল্ডার যোগ করুন বা সরান এবং ইনডেক্স আপডেট করুন।",
   "{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.|{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.": {
@@ -4583,7 +4578,6 @@
   "{name} · page {n}": "{name} · পৃষ্ঠা {n}",
   "{name}, page {n}": "{name}, পৃষ্ঠা {n}",
   "{name}: PDF/A note: {note}": "{name}: PDF/A নোট: {note}",
-  "{name}: a repaired copy was saved to your downloads. It opens in PDF readers, but PDFBrick cannot edit it.": "{name}: একটি মেরামত করা কপি আপনার ডাউনলোডে সংরক্ষিত হয়েছে। এটি PDF রিডারে খোলে, কিন্তু PDFBrick এটি সম্পাদনা করতে পারে না।",
   "{name}: click any text to change it; paste a picture onto a photo spot.": "{name}: বদলাতে যেকোনো টেক্সটে ক্লিক করুন; ছবির জায়গায় একটি ছবি পেস্ট করুন।",
   "{name}: made into {pdf}": "{name}: {pdf}-এ রূপান্তরিত",
   "{name}: not everything came in ({notes}).": "{name}: সবকিছু আসেনি ({notes})।",
@@ -5706,5 +5700,10 @@
   "Read more": "আরও পড়ুন",
   "On your device. Nothing uploaded.": "আপনার ডিভাইসেই। কিছুই আপলোড হয় না।",
   "While it runs": "চলার সময়",
-  "If it fails": "ব্যর্থ হলে"
+  "If it fails": "ব্যর্থ হলে",
+  "Not saved.": "সংরক্ষণ করা হয়নি।",
+  "The file open here is unchanged.": "এখানে খোলা ফাইলটি বদলায়নি।",
+  "The Detective found nothing else to report in the copy.": "ডিটেকটিভ কপিতে জানানোর মতো আর কিছু পায়নি।",
+  "The points marked \"Still in the copy\" were not part of what you chose to remove.": "\"এখনও কপিতে\" চিহ্নিত বিষয়গুলো আপনি যা সরাতে বেছে নিয়েছিলেন তার অংশ ছিল না।",
+  "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: এটি PDF রিডারে খোলে, কিন্তু PDFBrick এটি সম্পাদনা করতে পারে না।"
 }

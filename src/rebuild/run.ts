@@ -44,7 +44,8 @@ export async function rebuild(ctx: ToolContext, target: 'word' | 'ppt') {
   const out = isPpt ? buildPptx(d, mode, title, orig, backgrounds) : buildDocx(d, mode, title, orig, backgrounds);
   // through the tool's own hand-over: a command-line or Terminal run collects it there (never a Save dialog)
   ctx.download(`${title}.${isPpt ? 'pptx' : 'docx'}`, out, isPpt ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  ctx.toast(t('{format} file saved to your downloads.', { format: isPpt ? 'PowerPoint' : 'Word' }));
+  /* where it went is said for every saved file (actions.ts context) */
+  ctx.toast('');
 }
 
 export async function tablesToExcel(ctx: ToolContext) {

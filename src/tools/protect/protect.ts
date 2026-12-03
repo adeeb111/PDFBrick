@@ -52,5 +52,5 @@ export async function run(ctx: ToolContext) {
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
   });
   ctx.download(`${baseName(ctx.docName())}-protected.pdf`, out);
-  ctx.toast(t('Protected copy saved to your downloads. The file open here is unchanged.'));
+  ctx.toast(t('The file open here is unchanged.'));
 }

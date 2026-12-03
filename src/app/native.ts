@@ -79,7 +79,7 @@ export const missingFile = (e: unknown) => String((e as Error)?.message ?? e).st
 
 /** The native Save as dialog, opening in `dir` when given. Returns the chosen path, or null when the person cancelled.
  *  `kind` 'brick' saves a project file instead of a PDF. */
-export type SaveKind = 'pdf' | 'brick' | 'docx' | 'pptx' | 'xlsx' | 'csv';
+export type SaveKind = 'pdf' | 'brick' | 'docx' | 'pptx' | 'xlsx' | 'csv' | 'zip' | 'file';
 export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, kind: SaveKind = 'pdf', got?: { stamp?: string }): Promise<string | null> {
   const { invoke } = await import('@tauri-apps/api/core');
   const tk = got ? ticket() : '';
@@ -94,7 +94,8 @@ export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, 
 export async function keepFile(name: string, bytes: Uint8Array, mime: string): Promise<string | 'download' | null> {
   if (!isTauri()) { (await import('./dom')).download(name, bytes, mime); return 'download'; }
   const ext = (name.split('.').pop() ?? '').toLowerCase();
-  const kind: SaveKind = (['pdf', 'docx', 'pptx', 'xlsx', 'csv'] as const).find(k => k === ext) ?? 'pdf';
+  /* a picture, Markdown, text or an attachment taken out of a PDF keeps its own ending ('file') */
+  const kind: SaveKind = (['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'zip'] as const).find(k => k === ext) ?? 'file';
   // a failure (no right to that folder, the name taken) is said here, never left silent
   try { return await saveAsPath(name, bytes, undefined, kind); }
   catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); return null; }

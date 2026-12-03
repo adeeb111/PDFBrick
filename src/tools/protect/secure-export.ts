@@ -28,5 +28,5 @@ export async function run(ctx: ToolContext) {
   // check the copy like the PDF Detective would
   const left = (await investigate(out, ctx.renderer)).flatMap(s => s.findings.filter(f => f.level !== 'ok').map(f => [t('Still in the copy'), `${s.title}: ${f.title}`]));
   ctx.download(`${baseName(ctx.docName())}-clean.pdf`, out);
-  await ctx.report(t('Secure Export'), ['', t('What')], [...removed.map(r => [t('Removed'), r]), ...left], left.length ? t('Saved to your downloads. The points marked "Still in the copy" were not part of what you chose to remove.') : t('Saved to your downloads. The Detective found nothing else to report in the copy.'));
+  await ctx.report(t('Secure Export'), ['', t('What')], [...removed.map(r => [t('Removed'), r]), ...left], left.length ? t('The points marked "Still in the copy" were not part of what you chose to remove.') : t('The Detective found nothing else to report in the copy.'));
 }
