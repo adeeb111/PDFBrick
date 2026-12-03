@@ -323,12 +323,32 @@
     "hash": "d63bf371a8a54ea217ecee3cd3fba56bc685766d6576722b98735ed592912ca2",
     "lastmod": "2026-12-02"
   },
+  "blog/fill-pdf-form-in-browser.html": {
+    "hash": "d635cd6afb454a482026d16f02a2520373eeb16a5228532939f27daa0fa25d09",
+    "lastmod": "2026-12-02"
+  },
+  "blog/fix-pdf-page-order-and-rotation.html": {
+    "hash": "cff53dffef940e1a543fe8e735417a234308eca6af55c0a4c6f116c96d52224a",
+    "lastmod": "2026-12-02"
+  },
   "blog/keep-a-private-pdf-private.html": {
     "hash": "2d7243b664205733c9971d178c7d30b3623d72f65ac148df13e4f43785fa6bdb",
     "lastmod": "2026-12-02"
   },
   "blog/make-scanned-pdf-searchable.html": {
     "hash": "dffb85765a4128847c0865356c746646796bf3258bacdfaf8f707ad95f7258e1",
+    "lastmod": "2026-12-02"
+  },
+  "blog/merge-pdfs-in-browser.html": {
+    "hash": "9842e45326afa551920992c75e9a9b3631c9381ba74df5b6da3db1dfe73dc30b",
+    "lastmod": "2026-12-02"
+  },
+  "blog/photos-to-pdf-in-browser.html": {
+    "hash": "10503f69a7a5daa7557ff7236cfb0cdb8fabfa97f936be4c7b6c0f8e79ac6acd",
+    "lastmod": "2026-12-02"
+  },
+  "blog/quick-pdf-edits-in-browser.html": {
+    "hash": "51477f9336855bbc9150dae954273201ec279485c0b834ee7ce0aec737f624c9",
     "lastmod": "2026-12-02"
   },
   "blog/remove-password-from-pdf.html": {
@@ -340,7 +360,7 @@
     "lastmod": "2026-12-02"
   },
   "blog/index.html": {
-    "hash": "70db1ea56c926d150c8b493efedc8fa73c5fd6b45a0a6f52e3a16d8055d5b837",
+    "hash": "6d30ccbda9cd2a445998228ffe0397a2e72593d85ebf6dfa41980c941df8b590",
     "lastmod": "2026-12-02"
   },
   "how-to-use.html": {
