@@ -7207,5 +7207,16 @@
   "A file of 100 MB opens in seconds, and the Font menu opens at once.": "يُفتح ملف بحجم 100 ميغابايت في ثوانٍ، وتُفتح قائمة الخط فورًا.",
   "Nothing to fold on this page": "لا يوجد ما يُطوى في هذه الصفحة",
   "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "لا يقرأ PDFBrick إلا الملفات التي تختارها. ويُنظّف الحجب أيضًا الإشارات المرجعية والتعليقات وحقول النماذج وخصائص المستند والنص البديل، ويُزيل التصدير الآمن الطبقات المخفية والوسائط.",
-  "{name} (my version)": "{name} (نسختي)"
+  "{name} (my version)": "{name} (نسختي)",
+  "Save over {name}?": "هل تريد الحفظ فوق {name}؟",
+  "Save a copy": "حفظ نسخة",
+  "Save over it": "الحفظ فوقه",
+  "{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.": "غيّر برنامج آخر {name} بعد فتحه هنا، لذلك لم يُحفظ فوقه. اختر مكان الحفظ.",
+  "{name} is no longer where it was opened from. Choose where to save.": "لم يعد {name} في المكان الذي فُتح منه. اختر مكان الحفظ.",
+  "Check for updates": "البحث عن تحديثات",
+  "Checking for updates…": "جارٍ البحث عن تحديثات…",
+  "PDFBrick {version} is the newest.": "PDFBrick {version} هو أحدث إصدار.",
+  "Could not check for updates. Are you online?": "تعذّر البحث عن تحديثات. هل أنت متصل بالإنترنت؟",
+  "PDFBrick {version} is available.": "PDFBrick {version} متاح.",
+  "Get it": "احصل عليه"
 }

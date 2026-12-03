@@ -1,4 +1,5 @@
 import { state, controller, renderer, refresh, saveUi, shownName, shownNames } from './state';
+import { originOf, forgetOrigin } from '../office/origin';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
 import { askForm, ask, askUnsaved, setFormTool } from './form';
@@ -48,7 +49,8 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     const open = openAt(key);
     if (open) { state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
-    if (isOfficeName(f.name)) { await openOffice(f); continue; }
+    /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
+    if (isOfficeName(f.name)) { await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f); continue; }
     if (/\.vsdx$/i.test(f.name)) {
       try {
         const { readVsdx, visioNotes } = await import('../draw/visio');
@@ -206,6 +208,7 @@ export async function closeDoc(id: string, force = false) {
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
   savedAt.delete(id); shownNames.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
+  forgetOrigin(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   await removeCopy(id);
@@ -336,6 +339,11 @@ function looksPdf(b: Uint8Array): boolean { return new TextDecoder('latin1').dec
 export async function saveActive(as = false): Promise<boolean> {
   const id = state.activeDoc;
   if (!id) return false;
+  /* a Word or PowerPoint file opened from disk is saved back into it, as Word or PowerPoint (Ctrl+Shift+S still makes a
+     PDF); it falls through to a PDF only when the work can no longer be one (office/saveas.ts saveBack) */
+  if (!as && isTauri()) {
+    if (originOf(id)) { const { saveBack } = await import('../office/saveas'); if (await saveBack(id)) { refresh('chrome', 'status'); return true; } if (originOf(id)) return false; }
+  }
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return false; }
   // there is an original file only when saving back to the file it came from
@@ -411,10 +419,24 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
   });
 }
 
+/** Files a tool saves that PDFBrick can open again: its "saved" message offers Open for them. */
+const REOPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|md|markdown|json|png|jpe?g)$/i;
+
 function context(toolId?: string): ToolContext {
+  /* the one file this run saved, until its "saved" message has offered to open it (a zip or several files: none) */
+  let made: { name: string; bytes: Uint8Array } | null = null, saved = 0;
+  const keep = (name: string, bytes: Uint8Array) => { saved++; made = saved === 1 && REOPENS.test(name) ? { name, bytes } : null; };
   return {
     controller, docId: state.activeDoc, selection: state.selection, currentPage: state.currentPage,
-    pickPdfs, askNumber, download, toast, pickFiles, saveFiles, report, renderer,
+    pickPdfs, askNumber, pickFiles, report, renderer,
+    download(name, bytes, type) { keep(name, bytes); download(name, bytes, type); },
+    async saveFiles(files, zipName) { if (files.length === 1) keep(files[0].name, files[0].bytes); else saved += 2; await saveFiles(files, zipName); },
+    /* the first ordinary message after the file was saved (the tool's "saved to your downloads") gets an Open button */
+    toast(message, kind) {
+      const f = kind === 'bad' ? null : made;
+      if (f) made = null;
+      toast(message, kind, f ? { label: t('Open'), run: () => void openFiles([f]) } : undefined);
+    },
     // with the Terminal open, a window's settings are also shown as the command that does the same (learn by doing)
     async form(title, fields, ok, intro) {
       const v = await askForm(title, fields, ok, intro);

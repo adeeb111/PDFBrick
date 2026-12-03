@@ -49,7 +49,9 @@ jobs:
       # the same app as the release: its checks run again on the same code before anything is signed
       - run: npm run typecheck
       - run: npm test
+      # the Store's copy knows it is one: Check for updates sends it to the Store listing
       - run: npx tauri build --no-bundle
+        env: { PDFBRICK_STORE: '1' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: pdfbrick-app

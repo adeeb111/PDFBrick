@@ -100,6 +100,9 @@ impl Drop for SaveLock {
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "har", "graphml", "gexf"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
+/// Office files PDFBrick is offered for in Windows' "Open with" (for a PC without Office), with the name Windows shows.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook")];
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
@@ -428,11 +431,14 @@ mod reader {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
 
+    use super::BACKUP_OPENS;
+
     const PROGID: &str = r"Software\Classes\PDFBrick.pdf";
     const CAPS: &str = r"Software\PDFBrick\Capabilities";
 
     /// Offers PDFBrick as a PDF reader: Windows lists it in "Open with" and in Default apps. It does not take over
-    /// .pdf; the person chooses it there (Windows asks them to).
+    /// .pdf; the person chooses it there (Windows asks them to). Word, PowerPoint and Excel files are offered the
+    /// same way, so a PC without Office still has something to open them with (never made their default).
     pub fn register() -> Result<(), String> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().to_string();
@@ -452,6 +458,19 @@ mod reader {
         e(k.set_value("ApplicationIcon", &format!("\"{exe}\",0")))?;
         let (f, _) = hkcu.create_subkey(format!(r"{CAPS}\FileAssociations")).map_err(|e| e.to_string())?;
         e(f.set_value(".pdf", &"PDFBrick.pdf"))?;
+        for (ext, kind) in BACKUP_OPENS {
+            let id = format!("PDFBrick.{ext}");
+            let (p, _) = hkcu.create_subkey(format!(r"Software\Classes\{id}")).map_err(|e| e.to_string())?;
+            e(p.set_value("", kind))?;
+            e(p.set_value("FriendlyTypeName", kind))?;
+            let (i, _) = hkcu.create_subkey(format!(r"Software\Classes\{id}\DefaultIcon")).map_err(|e| e.to_string())?;
+            e(i.set_value("", &format!("\"{exe}\",0")))?;
+            let (c, _) = hkcu.create_subkey(format!(r"Software\Classes\{id}\shell\open\command")).map_err(|e| e.to_string())?;
+            e(c.set_value("", &format!("\"{exe}\" \"%1\"")))?;
+            let (o, _) = hkcu.create_subkey(format!(r"Software\Classes\.{ext}\OpenWithProgids")).map_err(|e| e.to_string())?;
+            e(o.set_value(&id, &""))?;
+            e(f.set_value(format!(".{ext}"), &id))?;
+        }
         let (r, _) = hkcu.create_subkey(r"Software\RegisteredApplications").map_err(|e| e.to_string())?;
         e(r.set_value("PDFBrick", &CAPS))?;
         Ok(())
@@ -583,6 +602,18 @@ mod tests {
         assert!(missing.is_empty(), "add to NSIS_HOOK_PREUNINSTALL in windows/hooks.nsh:\n{}", missing.iter().map(|m| format!("  {m}")).collect::<Vec<_>>().join("\n"));
     }
 
+    /// The uninstaller also takes PDFBrick out of "Open with" for every Office type it was offered for.
+    #[test]
+    fn the_uninstaller_removes_every_open_with_entry() {
+        let nsh = include_str!("../windows/hooks.nsh");
+        for (ext, _) in BACKUP_OPENS {
+            for want in [format!(r#"DeleteRegValue HKCU "Software\Classes\.{ext}\OpenWithProgids" "PDFBrick.{ext}""#), format!(r#"DeleteRegKey HKCU "Software\Classes\PDFBrick.{ext}""#)] {
+                assert!(nsh.lines().any(|l| l.trim() == want), "add to NSIS_HOOK_PREUNINSTALL in windows/hooks.nsh:\n  {want}");
+            }
+            assert!(OPENS.contains(ext), "{ext} is offered in Open with but the app does not open it");
+        }
+    }
+
     #[test]
     fn refuses_other_types() {
         assert!(!opens(&ext_of("C:\\Windows\\system.ini")));
@@ -624,7 +655,9 @@ pub fn open_link(url: String) -> Result<(), String> {
     const ALLOWED: [&str; 3] = ["https://github.com/adeeb111/PDFBrick/", "https://pdfbrick.com/", "https://paypal.me/adeeb1111/"];
     // the donate page: the PayPal link alone, or with an amount (paypal.me/adeeb1111/10CAD)
     let donate = url == "https://paypal.me/adeeb1111";
-    if !(donate || ALLOWED.iter().any(|p| url.starts_with(p))) || url.len() > 8000 || url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
+    // PDFBrick's own Microsoft Store page (Check for updates in a Store copy): the Store ID alone, letters and digits
+    let store = url.strip_prefix("ms-windows-store://pdp/?productid=").is_some_and(|id| (8..=16).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric()));
+    if !(donate || store || ALLOWED.iter().any(|p| url.starts_with(p))) || url.len() > 8000 || url.chars().any(|c| c.is_control() || c == '"' || c == ' ') {
         return Err("PDFBrick only opens its own web pages.".into());
     }
     #[cfg(windows)]

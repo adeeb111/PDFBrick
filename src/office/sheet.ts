@@ -15,6 +15,7 @@ import { backCrumb } from '../app/nav';
 import { readTable, csvSafe, type Table } from './delimited';
 import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
+import type { Origin } from './origin';
 import { t, tn } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
 
@@ -74,7 +75,7 @@ function switchMenu(from: HTMLElement) {
 }
 
 /** False when the file could not be read (said so already). */
-export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table } = {}): boolean {
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet(sheetName(1))];
   if (!book.length) book = [newSheet(sheetName(1))];
@@ -336,6 +337,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     draw();
   }
   grid.addEventListener('keydown', e => {
+    /* Ctrl+S on a workbook opened from an .xlsx saves back into that file (as Excel), not a PDF of the page behind */
+    if (opts.origin && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); void saveBackXlsx(); return; }
     if (editing) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key;
     const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -572,6 +575,19 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     });
   }
 
+  /** The workbook as an Excel file (formulas kept, with their last values for readers that do not calculate). */
+  const xlsxBytes = () => writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; });
+
+  async function saveBackXlsx() {
+    const o = opts.origin!;
+    calc.reset();
+    const bytes = xlsxBytes();
+    if (book.some(b => b.charts?.length)) toast(t('Charts are not written into Excel files. They are kept in the PDF and in PDFBrick projects.'));
+    if (!(await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost))) return;
+    dirty = false;
+    if (writeNotes.length) toast(writeNotes.join(' '), 'bad');
+  }
+
   function saveMenu() {
     document.querySelector('.newmenu')?.remove();
     const m = document.createElement('div'); m.className = 'menu newmenu';
@@ -592,7 +608,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
       let where: string | null = null;
       const keep = async (n: string, b: Uint8Array, mime: string) => { where = await (await import('../app/native')).keepFile(n, b, mime); };
-      if (k === 'xlsx') await keep(`${name}.xlsx`, writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (k === 'xlsx') await keep(`${name}.xlsx`, xlsxBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
       if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run

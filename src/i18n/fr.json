@@ -6073,5 +6073,16 @@
   "A file of 100 MB opens in seconds, and the Font menu opens at once.": "Un fichier de 100 Mo s'ouvre en quelques secondes, et le menu Police s'ouvre aussitôt.",
   "Nothing to fold on this page": "Rien à plier sur cette page",
   "PDFBrick reads only the files you choose. Redact also cleans bookmarks, comments, form fields, document properties and alternate text, and Secure Export removes hidden layers and media.": "PDFBrick ne lit que les fichiers que vous choisissez. Caviarder nettoie aussi les signets, les commentaires, les champs de formulaire, les propriétés du document et le texte de remplacement, et l'Exportation sécurisée supprime les calques masqués et les médias.",
-  "{name} (my version)": "{name} (ma version)"
+  "{name} (my version)": "{name} (ma version)",
+  "Save over {name}?": "Enregistrer par-dessus {name} ?",
+  "Save a copy": "Enregistrer une copie",
+  "Save over it": "Enregistrer par-dessus",
+  "{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.": "{name} a été modifié par un autre programme après son ouverture ici ; il n'a donc pas été remplacé. Choisissez où enregistrer.",
+  "{name} is no longer where it was opened from. Choose where to save.": "{name} n'est plus à l'endroit d'où il a été ouvert. Choisissez où enregistrer.",
+  "Check for updates": "Rechercher des mises à jour",
+  "Checking for updates…": "Recherche de mises à jour…",
+  "PDFBrick {version} is the newest.": "PDFBrick {version} est la version la plus récente.",
+  "Could not check for updates. Are you online?": "Impossible de rechercher des mises à jour. Êtes-vous en ligne ?",
+  "PDFBrick {version} is available.": "PDFBrick {version} est disponible.",
+  "Get it": "L'obtenir"
 }

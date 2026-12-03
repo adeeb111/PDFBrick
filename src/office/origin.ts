@@ -1,0 +1,77 @@
+// Word, PowerPoint and Excel files opened from disk in the desktop app: where each came from, so Ctrl+S saves the work
+// back into that file (as Word, PowerPoint or Excel) instead of making a PDF. This is what lets PDFBrick stand in on a
+// PC without Office: open the file, change it, save, and it is still the same .docx. Kept light (the app's start
+// imports it): the dialog and the loss notes load only when a save needs them.
+
+import { toast } from '../app/dom';
+import { t } from '../i18n/i18n';
+
+export type OfficeKind = 'docx' | 'pptx' | 'xlsx';
+export type Origin = { path: string; stamp?: string; kind: OfficeKind; shown: string;
+  /* the answer to "save over it?" for a file PDFBrick does not keep everything of: asked once per open file */
+  over?: boolean };
+
+/** key: the open document's id (Write, Slides) or the workbook's id (Sheets). */
+const at = new Map<string, Origin>();
+
+export const kindOf = (name: string): OfficeKind | null => (/\.docx$/i.test(name) ? 'docx' : /\.pptx$/i.test(name) ? 'pptx' : /\.xlsx$/i.test(name) ? 'xlsx' : null);
+export function rememberOrigin(key: string, o: Origin) { at.set(key, o); }
+export const originOf = (key: string) => at.get(key);
+export function forgetOrigin(key: string) { at.delete(key); }
+
+export const MIME: Record<OfficeKind, string> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+
+/** Where Save goes: 'over' the original file, 'copy' (Save as, next to it), or null when the person cancelled. When
+ *  PDFBrick keeps everything in the file it is always 'over'; when it does not (`lost`: comments, tracked changes…),
+ *  the person is asked once, and Save a copy is the safe default. */
+export async function whereToSave(o: Origin, lost: string[] | undefined): Promise<'over' | 'copy' | null> {
+  if (!lost?.length) return 'over';
+  if (o.over !== undefined) return o.over ? 'over' : 'copy';
+  const [{ askForm }, { lossNote }] = await Promise.all([import('../app/form'), import('./losses')]);
+  const v = await askForm(t('Save over {name}?', { name: o.shown }), [], t('Save a copy'), lossNote(o.shown, lost), { also: t('Save over it') });
+  if (!v) return null;
+  o.over = !!v.also;
+  return o.over ? 'over' : 'copy';
+}
+
+/** The copy's suggested name: "Report (PDFBrick).docx" beside "Report.docx". */
+export const copyName = (o: Origin) => o.shown.replace(/(\.[^.]+)?$/, ` (PDFBrick).${o.kind}`);
+
+/** Writes `bytes` over the original file. True when written; false when it could not be (said, and the caller then
+ *  offers Save as): the file was changed by another program, moved or deleted since it was opened. */
+export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> {
+  const n = await import('../app/native');
+  try {
+    o.stamp = await n.saveToPath(o.path, bytes, false, o.stamp) ?? o.stamp;
+    toast(t('Saved to {path}.', { path: o.path }));
+    return true;
+  } catch (e) {
+    toast(n.changedElsewhere(e) ? t('{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.', { name: o.shown })
+      : n.missingFile(e) ? t('{name} is no longer where it was opened from. Choose where to save.', { name: o.shown })
+      : t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad');
+    return false;
+  }
+}
+
+/** Saves `bytes` as the file the work came from: over it, or as a copy beside it (the Save as dialog, in its folder).
+ *  True when saved. */
+export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | undefined): Promise<boolean> {
+  const where = await whereToSave(o, lost);
+  if (!where) return false;
+  if (where === 'over' && await writeBack(o, bytes)) return true;
+  const n = await import('../app/native');
+  const dir = o.path.replace(/[\\/][^\\/]*$/, '');
+  try {
+    const got: { stamp?: string } = {};
+    const chosen = await n.saveAsPath(copyName(o), bytes, dir, o.kind, got);
+    if (!chosen) return false;
+    /* from now on Ctrl+S saves into the copy: it was written by PDFBrick, so nothing more is lost by saving over it */
+    Object.assign(o, { path: chosen, stamp: got.stamp, shown: chosen.split(/[\\/]/).pop() ?? o.shown, over: true });
+    toast(t('Saved to {path}.', { path: chosen }));
+    return true;
+  } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
+}
