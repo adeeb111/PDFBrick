@@ -52,9 +52,10 @@ export interface DFrame { id: string; x: number; y: number; w: number; h: number
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
   flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter'; /** the paper turned on its side */ landscape?: boolean; /** page colour (core/page-color.ts) */ bg?: string;
     /** headers and footers (a Word file's, or typed here) */ hf?: HFSet;
-    /** footnotes and endnotes: their text, by the id their mark in the text carries (<sup data-fn="id">) */ notes?: DNoteText[] } }
+    /** footnotes and endnotes: their text, by the id their mark in the text carries (<sup data-fn="id">) */ notes?: DNoteText[];
+    /** edits are recorded as tracked changes (Word's Track Changes) */ track?: boolean } }
 /** A footnote's or endnote's text (rich text). */
-export interface DNoteText { id: string; html: string; end?: boolean }
+export interface DNoteText { id: string; html: string; end?: boolean; /** its id in the Word file it was read from, while unchanged */ orig?: string }
 /** A header's or footer's text as rich text, with fields for the page number (<span data-field="page">) and the number
  *  of pages (data-field="pages"). `part`: the Word file part it was read from, written back as it was until it is
  *  changed here (office/package.ts). */
@@ -114,7 +115,8 @@ function cleanFlow(f: unknown): DFrame['flow'] {
     ...(typeof o.landscape === 'boolean' ? { landscape: o.landscape } : {}),
     ...(typeof o.bg === 'string' && HEX.test(o.bg) ? { bg: o.bg } : {}),
     ...(cleanHf(o.hf) ? { hf: cleanHf(o.hf) } : {}),
-    ...(Array.isArray(o.notes) ? { notes: (o.notes as unknown[]).slice(0, 5000).filter((n): n is DNoteText => !!n && typeof n === 'object' && typeof (n as DNoteText).id === 'string' && /^[fe]?[\w-]{1,40}$/.test((n as DNoteText).id) && typeof (n as DNoteText).html === 'string' && (n as DNoteText).html.length < 200_000).map(n => ({ id: n.id, html: cleanFrameHtml(n.html), ...(n.end ? { end: true } : {}) })) } : {}),
+    ...(o.track === true ? { track: true } : {}),
+    ...(Array.isArray(o.notes) ? { notes: (o.notes as unknown[]).slice(0, 5000).filter((n): n is DNoteText => !!n && typeof n === 'object' && typeof (n as DNoteText).id === 'string' && /^[fe]?[\w-]{1,40}$/.test((n as DNoteText).id) && typeof (n as DNoteText).html === 'string' && (n as DNoteText).html.length < 200_000).map(n => ({ id: n.id, html: cleanFrameHtml(n.html), ...(n.end ? { end: true } : {}), ...(typeof n.orig === 'string' && /^\d{1,9}$/.test(n.orig) ? { orig: n.orig } : {}) })) } : {}),
   };
 }
 /** Headers and footers from a file: rich text cleaned and capped, a known part name, distances that fit a page. */

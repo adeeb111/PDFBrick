@@ -28,6 +28,8 @@ const firstFont = (f: string) => {
   const names = f.split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
   return names.find(n => !(n.toLowerCase() in GENERIC)) ?? GENERIC[names[0]?.toLowerCase() ?? ''] ?? '';
 };
+/** How tracked changes look on the page: an insertion underlined, a deletion struck through, both in one colour. */
+export const REV_INS = 'color:#B42318;text-decoration-line:underline', REV_DEL = 'color:#B42318;text-decoration-line:line-through';
 const HEAD: Record<string, string> = { title: 'Title', subtitle: 'Subtitle', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', quote: 'Quote', intense: 'IntenseQuote', code: 'Code', nospacing: 'NoSpacing' };
 
 // ---------------------------------------------------------------- HTML → .docx
@@ -52,7 +54,7 @@ export async function picturesForWord(html: string): Promise<string> {
 export const HF_FILE: Record<(typeof HF_KEYS)[number], string> = { header: 'header1.xml', footer: 'footer1.xml', firstHeader: 'header2.xml', firstFooter: 'footer2.xml', evenHeader: 'header3.xml', evenFooter: 'footer3.xml' };
 const FIELD_RUN = (instr: string, show: string, rp: string) => `<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:t>${show}</w:t></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>`;
 
-export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[] }, title: string): Uint8Array {
+export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean }, title: string): Uint8Array {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const links: { rid: string; url: string }[] = [];
   const restarts: { id: number; abs: number; lvl: number; start: number }[] = [];
@@ -61,8 +63,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const hfMedia: typeof media = [];
   /* footnotes and endnotes by their id, and those the text refers to, in order (Word's ids 1, 2…) */
   const noteText = new Map((page.notes ?? []).map(n => [n.id, n])), usedFoot: DNoteText[] = [], usedEnd: DNoteText[] = [];
-  let pid = 1;
-  type R = { b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
+  let pid = 1, revId = 1, inBody = true;
+  type R = { del?: boolean; b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
   const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
@@ -87,12 +89,21 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     let out = '';
     for (const n of node.childNodes) {
       // a tab character goes back to Word as a real tab (Word lines it up on its tab stops)
-      if (n.nodeType === 3) { const t = (n as Text).data; if (t) out += `<w:r>${rpr(r)}${t.split('\t').map(part => (part ? `<w:t xml:space="preserve">${x(part)}</w:t>` : '')).join('<w:tab/>')}</w:r>`; continue; }
+      if (n.nodeType === 3) { const t = (n as Text).data, tt = r.del ? 'w:delText' : 'w:t'; if (t) out += `<w:r>${rpr(r)}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`; continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement;
       if (el.tagName === 'BR') { out += '<w:r><w:br/></w:r>'; continue; }
       if (el.tagName === 'IMG') { out += image(el as HTMLImageElement); continue; }
+      // a tracked change: Word's own insertion or deletion, with its author and date (the colour shown is not written)
+      if ((el.tagName === 'INS' || el.tagName === 'DEL') && el.dataset.rev) {
+        const kind = el.tagName === 'INS' ? 'ins' : 'del', base: R = { ...r, ...(kind === 'del' ? { del: true } : {}) };
+        const plain = { ...styleOf(el, base) }; delete plain.color; delete plain.u; delete plain.s;
+        const who = el.dataset.author || 'PDFBrick', when = el.dataset.date && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(el.dataset.date) ? el.dataset.date : new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+        out += `<w:${kind} w:id="${revId++}" w:author="${x(who)}" w:date="${when}">${runs(el, { ...base, color: r.color, u: r.u, s: r.s, ...('b' in plain ? { b: plain.b } : {}), ...('i' in plain ? { i: plain.i } : {}) })}</w:${kind}>`;
+        continue;
+      }
       // a footnote's or endnote's mark: Word numbers it itself
+      if (el.dataset.fn && el.tagName === 'SUP' && !inBody) continue;
       if (el.dataset.fn && el.tagName === 'SUP') {
         const n = noteText.get(el.dataset.fn);
         if (n) { const list = n.end ? usedEnd : usedFoot; if (!list.includes(n)) list.push(n); const kind = n.end ? 'endnote' : 'footnote'; out += `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Reference w:id="${list.indexOf(n) + 1}"/></w:r>`; }
@@ -233,6 +244,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     return xml;
   };
   const body0 = blocks(doc.body) || '<w:p/>';
+  /* note marks belong to the body: one in a header or a note is left out (it would point at no note) */
+  inBody = false;
   // headers and footers: each its own part, with its own pictures and links
   const hf = page.hf ?? {}, hfParts: { key: (typeof HF_KEYS)[number]; file: string; xml: string; rels: string }[] = [];
   for (const k of HF_KEYS) {
@@ -281,16 +294,17 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const fmts = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
   const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   const files: Record<string, string | Uint8Array> = {
-    '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${numFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}${hfParts.map(p => `<Override PartName="/word/${p.file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.file.startsWith('header') ? 'header' : 'footer'}+xml"/>`).join('')}${hf.evenOdd ? '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' : ''}${noteParts.map(n => `<Override PartName="/word/${n.kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${n.kind}s+xml"/>`).join('')}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+    '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${numFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}${hfParts.map(p => `<Override PartName="/word/${p.file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.file.startsWith('header') ? 'header' : 'footer'}+xml"/>`).join('')}${hf.evenOdd || page.track ? '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' : ''}${noteParts.map(n => `<Override PartName="/word/${n.kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${n.kind}s+xml"/>`).join('')}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     'docProps/core.xml': coreProps(title),
     'word/document.xml': `${XML}<w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`,
     'word/styles.xml': styles, 'word/numbering.xml': numbering,
-    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${numFooter ? '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${hfParts.map(p => `<Relationship Id="rIdHF_${p.key}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${p.file.startsWith('header') ? 'header' : 'footer'}" Target="${p.file}"/>`).join('')}${hf.evenOdd ? '<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : ''}${noteParts.map(n => `<Relationship Id="rIdNotes_${n.kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${n.kind}s" Target="${n.kind}s.xml"/>`).join('')}${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${links.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>`,
+    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${numFooter ? '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${hfParts.map(p => `<Relationship Id="rIdHF_${p.key}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${p.file.startsWith('header') ? 'header' : 'footer'}" Target="${p.file}"/>`).join('')}${hf.evenOdd || page.track ? '<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : ''}${noteParts.map(n => `<Relationship Id="rIdNotes_${n.kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${n.kind}s" Target="${n.kind}s.xml"/>`).join('')}${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${links.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>`,
   };
   for (const p of hfParts) { files[`word/${p.file}`] = `${XML}<w:${p.file.startsWith('header') ? 'hdr' : 'ftr'} ${NS}>${p.xml}</w:${p.file.startsWith('header') ? 'hdr' : 'ftr'}>`; files[`word/_rels/${p.file}.rels`] = p.rels; }
   for (const n of noteParts) { files[`word/${n.kind}s.xml`] = `${XML}<w:${n.kind}s ${NS}>${n.xml}</w:${n.kind}s>`; files[`word/_rels/${n.kind}s.xml.rels`] = n.rels; }
-  if (hf.evenOdd) files['word/settings.xml'] = `${XML}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:evenAndOddHeaders/></w:settings>`;
+  // the schema's order: trackRevisions comes before evenAndOddHeaders
+  if (hf.evenOdd || page.track) files['word/settings.xml'] = `${XML}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${page.track ? '<w:trackRevisions/>' : ''}${hf.evenOdd ? '<w:evenAndOddHeaders/>' : ''}</w:settings>`;
   for (const m of hfMedia) files[`word/media/${m.name}`] = m.bytes;
   if (numFooter) files['word/footer1.xml'] = `${XML}<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
   for (const m of media) files[`word/media/${m.name}`] = m.bytes;
@@ -298,7 +312,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
 }
 
 // ---------------------------------------------------------------- .docx → HTML
-export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[] } }
+export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean } }
 
 // symbol fonts: the characters they show for their codes (the common ticks, boxes, bullets, arrows and Greek letters)
 const WINGDINGS: Record<number, string> = { 0x6C: '\u25CF', 0x6E: '\u25A0', 0x6F: '\u25A1', 0x71: '\u2751', 0x76: '\u2756', 0xA1: '\u25CB', 0xA7: '\u25AA', 0xA8: '\u25FB', 0xD8: '\u27A2', 0xE0: '\u2192', 0xE8: '\u2794', 0xFB: '\u2718', 0xFC: '\u2714', 0xFD: '\u2612', 0xFE: '\u2611' };
@@ -389,7 +403,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (on('vanish')) return '';
     let s = '';
     for (const c of r.children) {
-      if (c.localName === 't') s += esc(c.textContent ?? '');
+      if (c.localName === 't' || c.localName === 'delText') s += esc(c.textContent ?? '');
       // a tab stays a tab (kept as written, four spaces wide), not a fixed space
       else if (c.localName === 'tab') s += '<span style="white-space:pre">\t</span>';
       else if (c.localName === 'br') s += attr(c, 'type') === 'page' ? '' : '<br>';
@@ -468,7 +482,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         out += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${text}</a>` : text;
       }
       else if (n === 'sdt') { const content = kid(c, 'sdtContent'); if (content) out += inlineHtml(content, inherited); }
-      else if (/^(ins|smartTag|fldSimple|dir|bdo|moveTo|customXml)$/.test(n)) out += inlineHtml(c, inherited);
+      // tracked changes: what was put in and what was taken out, with who and when (Accept or Reject in Write)
+      else if (/^(ins|moveTo|del|moveFrom)$/.test(n)) {
+        const inner = inlineHtml(c, inherited); if (!inner) continue;
+        const tag = /^(ins|moveTo)$/.test(n) ? 'ins' : 'del', who = attr(c, 'author') ?? '', when = attr(c, 'date') ?? '';
+        out += `<${tag} data-rev="1"${who ? ` data-author="${esc(who).replace(/"/g, '&quot;')}"` : ''}${when ? ` data-date="${esc(when).replace(/"/g, '&quot;')}"` : ''} style="${tag === 'ins' ? REV_INS : REV_DEL}">${inner}</${tag}>`;
+      }
+      else if (/^(smartTag|fldSimple|dir|bdo|customXml)$/.test(n)) out += inlineHtml(c, inherited);
     }
     return out;
   };
@@ -589,9 +609,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const most = Number.isFinite(w) && Number.isFinite(h) ? Math.min(w, h) / 3 : 144;
   const tw20 = (v: string | null) => (v !== null && Number.isFinite(Number(v)) ? Math.max(0, Math.min(300, Number(v) / 20)) : null);
   const bodyRel = rel, mainHtml = sanitizeHtml(body ? bodyHtml(body) : '', true);
+  /* a page break at the very end of the body never carries into a header or note read after it */
+  const fresh = () => { breakNext = false; pendingSect = ''; counters.clear(); };
   // headers and footers, as the first section has them: the usual ones, the first page's and the even pages'
   const partOf = (r: Element | undefined) => { const tg = r ? bodyRel.get(rAttr(r, 'id') ?? '') : undefined; return tg ? (tg.startsWith('/') ? tg.slice(1) : `word/${tg.replace(/^\.?\//, '')}`) : null; };
-  const refOf = (kind: 'header' | 'footer', type: string) => (sect ? kids(sect, `${kind}Reference`) : []).find(r => (attr(r, 'type') ?? 'default') === type);
+  // the last section's (the body's own, which covers the most of a document with a cover section before it)
+  const hfSect = sects[sects.length - 1] ?? null;
+  const refOf = (kind: 'header' | 'footer', type: string) => (hfSect ? kids(hfSect, `${kind}Reference`) : []).find(r => (attr(r, 'type') ?? 'default') === type);
   const hf: HFSet = {};
   let numbers = false;
   for (const k of HF_KEYS) {
@@ -599,7 +623,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const part = partOf(refOf(kind, type)); if (!part || !z[part]) continue;
     const root = xml(part).documentElement;
     const name = part.split('/').pop()!, folder = part.slice(0, part.length - name.length);
-    rel = relsOf(xml(`${folder}_rels/${name}.rels`));
+    rel = relsOf(xml(`${folder}_rels/${name}.rels`)); fresh();
     let html: string;
     try { html = sanitizeHtml(bodyHtml(root), true); } finally { rel = bodyRel; }
     // a footer that only holds the page number (no other words) is PDFBrick's page numbers
@@ -607,6 +631,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (k === 'footer' && !words && /data-field="page"/.test(html) && isPageNumberPart(read(part))) { numbers = true; continue; }
     hf[k] = { html, part };
   }
+  // Word's Track Changes switched on in the file
+  const trackEl = byLocal(xml('word/settings.xml'), 'trackRevisions')[0], track = !!trackEl && !/^(0|false|off)$/.test(attr(trackEl, 'val') ?? '');
   // the notes' text, from footnotes.xml and endnotes.xml (with their own pictures and links)
   const notes: DNoteText[] = [];
   for (const kind of ['footnote', 'endnote'] as const) {
@@ -617,14 +643,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const els = new Map(byLocal(xml(part), kind).map(e => [attr(e, 'id') ?? '', e]));
     const name = part.split('/').pop()!, folder = part.slice(0, part.length - name.length);
     rel = relsOf(xml(`${folder}_rels/${name}.rels`));
-    try { for (const id of ids) { const e = els.get(id.slice(1)); if (e) notes.push({ id, html: sanitizeHtml(bodyHtml(e), true), ...(kind === 'endnote' ? { end: true } : {}) }); } } finally { rel = bodyRel; }
+    try { for (const id of ids) { const e = els.get(id.slice(1)); fresh(); if (e) notes.push({ id, html: sanitizeHtml(bodyHtml(e), true), ...(kind === 'endnote' ? { end: true } : {}), orig: id.slice(1) }); } } finally { rel = bodyRel; }
   }
   if (HF_KEYS.some(k => hf[k])) {
-    if (sect && kid(sect, 'titlePg') && attr(kid(sect, 'titlePg'), 'val') !== '0' && attr(kid(sect, 'titlePg'), 'val') !== 'false') hf.titlePg = true;
+    if (hfSect && kid(hfSect, 'titlePg') && attr(kid(hfSect, 'titlePg'), 'val') !== '0' && attr(kid(hfSect, 'titlePg'), 'val') !== 'false') hf.titlePg = true;
     const even = byLocal(xml('word/settings.xml'), 'evenAndOddHeaders')[0];
     if (even && attr(even, 'val') !== '0' && attr(even, 'val') !== 'false') hf.evenOdd = true;
     const top = tw20(attr(mar, 'header')), bottom = tw20(attr(mar, 'footer'));
     if (top !== null) hf.top = top; if (bottom !== null) hf.bottom = bottom;
   }
-  return { html: mainHtml, page: { w, h, margin: Math.max(18, Math.min(most, margin)), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}) } };
+  return { html: mainHtml, page: { w, h, margin: Math.max(18, Math.min(most, margin)), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}) } };
 }

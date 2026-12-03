@@ -141,6 +141,7 @@ export function mountEdit(el: HTMLElement) {
       <div class="rgroup ctx" data-g="page" hidden>
         <div class="rrow">
           <button class="rb wide press" data-pop="paper" title="${esc(t('Paper size'))}">${ic('<path d="M6 3h9l4 4v14H6z"/>')}${esc(t('Size'))}</button>
+          <button class="rb wide press" data-cmd="changes" aria-haspopup="menu" title="${esc(t('Tracked changes: record your edits, accept or reject them'))}">${ic('<path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M14 20h6"/>')}${esc(t('Changes'))}</button>
           <button class="rb wide press" data-pop="margins" title="${esc(t('Margins'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="1"/><rect x="8" y="7" width="8" height="10" stroke-dasharray="2 2"/>')}${esc(t('Margins'))}</button>
         </div>
         <div class="rrow">
@@ -169,6 +170,8 @@ export function mountEdit(el: HTMLElement) {
     <div class="pop" hidden></div>`;
   layer = $('.frames', root)!;
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
+  // with Track my edits on, typing and deleting in the document's text go in as tracked changes
+  { const l = layer; void import('../office/track').then(T => T.trackEdits(l, () => !!state.activeDoc && !!flowFrame(drawings.page(docId(), 0))?.flow?.track)); }
   wireRibbon();
   wirePhoneTop(root, ((d) => d ? shownName(d) : t('Document'))(controller.list().find(d => d.id === docId())), p => {
     if (p === 'undo' || p === 'redo') { run(p); return; }
@@ -486,9 +489,34 @@ function run(cmd: string) {
     if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
     return;
   }
+  if (cmd === 'changes') {
+    const b = root.querySelector<HTMLElement>('[data-cmd="changes"]')!, f0 = flowFrame(drawings.allPages(docId()).get(0));
+    if (!f0) { toast(t('Tracked changes belong to documents: start one with New, Document.')); return; }
+    W.saveSel();
+    void Promise.all([import('../office/finish'), import('../office/track')]).then(([F, T]) => {
+      const ed = layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f0.id)}"] .ork-frame`);
+      const on = !!f0.flow!.track, n = ed ? T.count(ed) : (f0.html.match(/<(ins|del)\b[^>]*data-rev/g) ?? []).length;
+      const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
+      F.menu(b, [
+        item('track', on ? t('Stop tracking my edits') : t('Track my edits'), on ? t('Edits go in as they are') : t('Typing shows as an insertion, deleting as a deletion')),
+        ...(n ? [item('accept', t('Accept at the cursor'), t('Keeps what was put in, drops what was taken out')), item('reject', t('Reject at the cursor'), t('The other way round')),
+          item('acceptall', t('Accept all'), tn(n, '{n} change', '{n} changes')), item('rejectall', t('Reject all'), tn(n, '{n} change', '{n} changes'))] : []),
+      ].join(''), k => {
+        if (k === 'track') { drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.track = !on || undefined; }); toast(on ? t('Edits are no longer tracked.') : t('Your edits are tracked now: typing shows as an insertion, deleting as a deletion.')); return; }
+        if (!ed) { toast(t('Click in the text first.')); return; }
+        W.restoreSel();
+        const done = T.decide(ed, k.startsWith('accept'), k.endsWith('all'));
+        toast(done ? tn(done, '{n} change decided.', '{n} changes decided.') : t('There is no change at the cursor.'));
+        after();
+      });
+    });
+    return;
+  }
   if (cmd === 'notes') {
     const f0 = flowFrame(drawings.allPages(docId()).get(0));
     if (!f0) { toast(t('Footnotes belong to documents: start one with New, Document.')); return; }
+    // the note's number goes where the cursor is in the document's text (not in a text box, not nowhere)
+    if (W.activeFrame()?.closest<HTMLElement>('.ork-box')?.dataset.id !== f0.id) { toast(t('Click in the text where the note goes.')); return; }
     W.saveSel();
     void import('../office/hf-edit').then(async m => {
       const live = W.activeFrame()?.innerHTML ?? f0.html;
@@ -496,7 +524,17 @@ function run(cmd: string) {
       if (!got) return;
       drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.notes = [...got.notes, ...(got.added ? [got.added] : [])]; });
       // the new note's number goes where the cursor was; Write numbers it when the document is laid out
-      if (got.added && (W.restoreSel() || W.activeFrame())) { W.insertHtml(`<sup data-fn="${got.added.id}">*</sup>`); after(); }
+      // put in as an element (the editor's insertHTML can turn a <sup> into a styled span and drop its data)
+      if (got.added && (W.restoreSel() || W.activeFrame())) {
+        const sel = getSelection();
+        if (sel?.rangeCount) {
+          const r = sel.getRangeAt(0); r.collapse(false);
+          const sup = document.createElement('sup'); sup.dataset.fn = got.added.id; sup.textContent = '*';
+          r.insertNode(sup); r.setStartAfter(sup); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+          W.activeFrame()?.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        after();
+      }
     });
     return;
   }

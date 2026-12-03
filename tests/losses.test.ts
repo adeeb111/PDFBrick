@@ -5,9 +5,10 @@ import { UNCHECKED, officeLosses } from '../src/office/losses';
 const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
 
 describe('Office content PDFBrick does not keep', () => {
-  it('finds comments, tracked changes and charts in Word files', () => {
+  /* 1.1: tracked changes are read, shown and written back, so they are no longer reported */
+  it('finds comments and charts in Word files', () => {
     const f = zip({ 'word/document.xml': '<w:body><w:ins w:id="1"><w:r><w:t>new</w:t></w:r></w:ins></w:body>', 'word/comments.xml': '<x/>', 'word/charts/chart1.xml': '<c/>' });
-    expect(officeLosses('a.docx', f)).toEqual(['charts', 'comments', 'tracked changes']);
+    expect(officeLosses('a.docx', f)).toEqual(['charts', 'comments']);
   });
   it('says nothing for a plain file', () => {
     expect(officeLosses('a.docx', zip({ 'word/document.xml': '<w:body><w:p/></w:body>' }))).toEqual([]);

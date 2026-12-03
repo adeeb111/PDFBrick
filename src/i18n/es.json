@@ -4487,7 +4487,6 @@
   "this sheet's values": "los valores de esta hoja",
   "to sign, stamp or merge it": "para firmarlo, sellarlo o combinarlo",
   "total": "total",
-  "tracked changes": "control de cambios",
   "two-sided": "a doble cara",
   "under a minute": "menos de un minuto",
   "undirected": "no dirigido",
@@ -6111,5 +6110,29 @@
   "Footnote {n}": "Nota al pie {n}",
   "Endnote {n}": "Nota final {n}",
   "Put it at the end of the document (endnote)": "Ponerla al final del documento (nota final)",
-  "Footnotes belong to documents: start one with New, Document.": "Las notas al pie son de los documentos: crea uno con Nuevo, Documento."
+  "Footnotes belong to documents: start one with New, Document.": "Las notas al pie son de los documentos: crea uno con Nuevo, Documento.",
+  "Click in the text first.": "Haz clic primero en el texto.",
+  "Edits are no longer tracked.": "Los cambios ya no se registran.",
+  "Reject at the cursor": "Rechazar en el cursor",
+  "Stop tracking my edits": "Dejar de registrar mis cambios",
+  "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "Tus cambios se registran ahora: lo que escribes aparece como inserción y lo que borras, como eliminación.",
+  "The other way round": "Al revés",
+  "Reject all": "Rechazar todo",
+  "Changes": "Cambios",
+  "Accept all": "Aceptar todo",
+  "There is no change at the cursor.": "No hay ningún cambio en el cursor.",
+  "Keeps what was put in, drops what was taken out": "Conserva lo añadido y quita lo eliminado",
+  "Track my edits": "Registrar mis cambios",
+  "Tracked changes: record your edits, accept or reject them": "Control de cambios: registra tus cambios, acéptalos o recházalos",
+  "Tracked changes belong to documents: start one with New, Document.": "El control de cambios es de los documentos: crea uno con Nuevo, Documento.",
+  "Typing shows as an insertion, deleting as a deletion": "Lo que escribes aparece como inserción y lo que borras, como eliminación",
+  "Edits go in as they are": "Los cambios se aplican tal cual",
+  "Accept at the cursor": "Aceptar en el cursor",
+  "{n} change decided.|{n} changes decided.": {
+    "one": "{n} cambio resuelto.",
+    "many": "{n} cambios resueltos.",
+    "other": "{n} cambios resueltos."
+  },
+  "Click in the text where the note goes.": "Haz clic en el texto donde va la nota.",
+  "headers that differ between sections": "encabezados distintos según la sección"
 }

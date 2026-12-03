@@ -12,8 +12,10 @@ const FIELD = /<span\b[^>]*data-field="(page|pages)"[^>]*>[\s\S]*?<\/span>/g;
 export function hfText(html = ''): string {
   if (!html) return '';
   const d = new DOMParser().parseFromString(`<body>${html.replace(FIELD, (_m, f) => `{${f}}`)}</body>`, 'text/html');
-  const lines = [...d.body.querySelectorAll('p,h1,h2,h3,li,td')].filter(e => !e.querySelector('p,h1,h2,h3,li,td')).map(e => (e.textContent ?? '').trim());
-  return (lines.length ? lines : [(d.body.textContent ?? '').trim()]).join('\n').replace(/\n+$/, '');
+  // a line break inside a paragraph is a line too
+  d.body.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
+  const lines = [...d.body.querySelectorAll('p,h1,h2,h3,li,td')].filter(e => !e.querySelector('p,h1,h2,h3,li,td')).map(e => (e.textContent ?? '').replace(/\s+$/, ''));
+  return (lines.length ? lines : [(d.body.textContent ?? '').replace(/\s+$/, '')]).join('\n').replace(/\n+$/, '');
 }
 /** Formatting the plain lines cannot keep: pictures, tables, several fonts or colours. */
 const rich = (html = '') => /<(img|table)\b/i.test(html) || (html.match(/font-family|color:|font-weight:7|font-style:italic/g) ?? []).length > 1;
@@ -28,24 +30,27 @@ const alignOf = (html = '') => /text-align:\s*(center|right)/.exec(html)?.[1] ??
 export async function editHeaders(hf: HFSet | undefined): Promise<HFSet | undefined | null> {
   const h = hfText(hf?.header?.html), f = hfText(hf?.footer?.html);
   const kept = rich(hf?.header?.html) || rich(hf?.footer?.html);
+  const startAlign = alignOf(hf?.footer?.html || hf?.header?.html);
   const hint = [t('Type {page} for the page number and {pages} for the number of pages.', { page: '{page}', pages: '{pages}' }), kept ? t('Changing the words here replaces the formatting they have now.') : ''].filter(Boolean).join(' ');
   /* raw: the labels are already in the chosen language */
   const v = await askForm(t('Header and footer'), [
     { k: 'area', id: 'h', label: t('Header'), value: h, rows: 2, raw: true },
     { k: 'area', id: 'f', label: t('Footer'), value: f, rows: 2, raw: true },
-    { k: 'select', id: 'al', label: t('Place'), value: alignOf(hf?.footer?.html || hf?.header?.html), options: [['left', t('Left')], ['center', t('Center')], ['right', t('Right')]], raw: true },
+    { k: 'select', id: 'al', label: t('Place'), value: startAlign, options: [['left', t('Left')], ['center', t('Center')], ['right', t('Right')]], raw: true },
     { k: 'check', id: 'first', label: t('Leave the first page without them'), value: !!hf?.titlePg && !hf.firstHeader && !hf.firstFooter, raw: true },
   ], t('Apply'), hint);
   if (!v) return null;
   const nh = String(v.h ?? '').replace(/\r/g, '').trimEnd(), nf = String(v.f ?? '').replace(/\r/g, '').trimEnd(), al = String(v.al), first = !!v.first;
-  const out: HFSet = { ...(hf ?? {}) };
+  const out: HFSet = { ...(hf ?? {}) }, placed = al !== startAlign;
   const put = (key: 'header' | 'footer', was: string, now: string) => {
-    // words not changed and the same place: the part stays exactly as it was (its formatting, its place in the file)
-    if (now === was && alignOf(out[key]?.html) === al) return;
-    const part: HFPart | undefined = now ? { html: hfHtml(now, al) } : undefined;
+    // words not changed and the place not changed: the part stays exactly as it was (its formatting and pictures, its
+    // place in the file)
+    if (now === was && !placed) return;
+    const old = out[key], part: HFPart | undefined = now ? { html: hfHtml(now, al) } : undefined;
     out[key] = part;
-    // even pages show the same, unless the file gave them their own and they were not changed
-    if (out.evenOdd) out[key === 'header' ? 'evenHeader' : 'evenFooter'] = part;
+    // even pages show the same when they showed the same before; an even-page header of the file's own stays
+    const ek = key === 'header' ? 'evenHeader' : 'evenFooter';
+    if (out.evenOdd && (!out[ek] || out[ek]!.html === old?.html)) out[ek] = part;
   };
   put('header', h, nh); put('footer', f, nf);
   if (first) { out.titlePg = true; delete out.firstHeader; delete out.firstFooter; }
@@ -78,7 +83,10 @@ export async function editNotes(html: string, notes: DNoteText[]): Promise<{ not
   const out = notes.map(n => {
     const i = list.findIndex(o => o.note === n); if (i < 0) return n;
     const now = String(v[`n${i}`] ?? '').replace(/\r/g, '').trimEnd();
-    return now === hfText(n.html) ? n : { ...n, html: para(now) };
+    // a changed note is written new; an unchanged one keeps its place in the file (orig)
+    if (now === hfText(n.html)) return n;
+    const { orig: _o, ...rest } = n; void _o;
+    return { ...rest, html: para(now) };
   });
   const add = String(v.add ?? '').replace(/\r/g, '').trim();
   return { notes: out, ...(add ? { added: { id: `${v.end ? 'e' : 'f'}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, html: para(add), ...(v.end ? { end: true } : {}) } } : {}) };

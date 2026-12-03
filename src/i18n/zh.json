@@ -4261,7 +4261,6 @@
   "this sheet's values": "此工作表的值",
   "to sign, stamp or merge it": "以便签名、盖章或合并",
   "total": "总计",
-  "tracked changes": "修订记录",
   "two-sided": "双面",
   "under a minute": "不到一分钟",
   "undirected": "无向",
@@ -5351,5 +5350,27 @@
   "Footnote {n}": "脚注 {n}",
   "Endnote {n}": "尾注 {n}",
   "Put it at the end of the document (endnote)": "放在文档末尾（尾注）",
-  "Footnotes belong to documents: start one with New, Document.": "脚注属于文档：请通过“新建 > 文档”创建一个。"
+  "Footnotes belong to documents: start one with New, Document.": "脚注属于文档：请通过“新建 > 文档”创建一个。",
+  "Click in the text first.": "请先在文本中单击。",
+  "Edits are no longer tracked.": "不再跟踪编辑。",
+  "Reject at the cursor": "拒绝光标处的修订",
+  "Stop tracking my edits": "停止跟踪我的编辑",
+  "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "现在会跟踪您的编辑：输入显示为插入，删除显示为删除。",
+  "The other way round": "反之",
+  "Reject all": "全部拒绝",
+  "Changes": "修订",
+  "Accept all": "全部接受",
+  "There is no change at the cursor.": "光标处没有修订。",
+  "Keeps what was put in, drops what was taken out": "保留插入的内容，去掉删除的内容",
+  "Track my edits": "跟踪我的编辑",
+  "Tracked changes: record your edits, accept or reject them": "修订：记录您的编辑，接受或拒绝",
+  "Tracked changes belong to documents: start one with New, Document.": "修订属于文档：请通过“新建 > 文档”创建一个。",
+  "Typing shows as an insertion, deleting as a deletion": "输入显示为插入，删除显示为删除",
+  "Edits go in as they are": "编辑直接生效",
+  "Accept at the cursor": "接受光标处的修订",
+  "{n} change decided.|{n} changes decided.": {
+    "other": "已处理 {n} 处修订。"
+  },
+  "Click in the text where the note goes.": "请在文本中单击要放注释的位置。",
+  "headers that differ between sections": "各节不同的页眉"
 }

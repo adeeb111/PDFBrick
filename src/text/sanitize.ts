@@ -1,14 +1,14 @@
 // Rich text that goes into text boxes (typed, pasted from Word/Excel/web, or read from a PDF)
 // is cleaned to a small, safe set of tags and styles. No scripts, events or remote images. Web and mail links are kept
 // as links so they survive Word and Markdown, but they are never followed inside PDFBrick (see main.ts).
-const TAGS = new Set(['P', 'H1', 'H2', 'H3', 'DIV', 'SPAN', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'SUB', 'SUP', 'BR',
+const TAGS = new Set(['P', 'H1', 'H2', 'H3', 'DIV', 'SPAN', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'INS', 'SUB', 'SUP', 'BR',
   'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'BLOCKQUOTE', 'PRE', 'CODE', 'IMG', 'FONT', 'COL', 'COLGROUP', 'A']);
 const DROP_WITH_CONTENT = new Set(['SCRIPT', 'STYLE', 'TITLE', 'META', 'LINK', 'HEAD', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'XML', 'O:P']);
 const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration-line', 'text-decoration', 'color', 'background-color',
   'text-align', 'line-height', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
   'border-top', 'border-bottom', 'border-left', 'border-right', 'border-collapse', 'width', 'vertical-align', 'letter-spacing', 'text-indent',
   'list-style-type', 'text-transform', 'white-space', 'font-variant-caps', 'font-variant', 'tab-size'];
-const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-shade', 'data-header', 'data-banded', 'data-field', 'data-fn', 'data-sect', 'colspan', 'rowspan', 'src', 'alt', 'width', 'dir', 'start']);
+const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-shade', 'data-header', 'data-banded', 'data-field', 'data-fn', 'data-sect', 'data-rev', 'data-author', 'data-date', 'colspan', 'rowspan', 'src', 'alt', 'width', 'dir', 'start']);
 
 /** keepLinks: web and mail links stay (Word and Markdown); everywhere else (mail, the web, PDFs) they become text. */
 export function sanitizeHtml(html: string, keepLinks = false): string {
