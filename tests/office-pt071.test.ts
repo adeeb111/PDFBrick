@@ -114,8 +114,9 @@ describe('Word lists', () => {
       + '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>');
     const r = docxToHtml(b);
     expect(r.page.w).toBeLessThan(r.page.h);
-    expect(r.html).toMatch(/<p data-style="normal" data-break="1"[^>]*>Landscape text/);
-    expect(officeLosses('a.docx', b)).toContain('sections with another page size or orientation');
+    expect(r.html).toMatch(/<p data-style="normal" data-break="1" data-sect="a4-land"[^>]*>Landscape text/);
+    /* 1.1: a section on other paper is laid out on its own paper and written back, so nothing is said lost */
+    expect(officeLosses('a.docx', b)).not.toContain('sections with another page size or orientation');
   });
 });
 
