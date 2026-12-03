@@ -806,16 +806,9 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     }).await
 }
 
-/// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
-/// The dialog opens in the folder the page suggests (x-dir: where a restored crash copy came from). With x-kind
-/// "brick" it saves a project file (a zip) instead of a PDF.
-#[tauri::command]
-pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    // what is saved: a PDF (the default), a project, or an Office file or CSV exported from Write, Slides or Sheets
-    // (those once went quietly to Downloads: PB-R1-004). Each is checked to be what its name says before it is written
-    let kind = request.headers().get("x-kind").and_then(|v| v.to_str().ok()).unwrap_or("pdf").to_string();
-    let (ext, label) = match kind.as_str() {
+/// What each kind of file is called in the Save as dialog, and its ending ("*": a file a tool made keeps its own).
+fn kind_label(kind: &str) -> (&'static str, &'static str) {
+    match kind {
         "brick" => ("brick", "PDFBrick project"),
         "docx" => ("docx", "Word document"),
         "pptx" => ("pptx", "PowerPoint presentation"),
@@ -825,24 +818,21 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
         // any other file a tool makes (a picture, Markdown, text, an attachment taken out of a PDF): its own ending
         "file" => ("*", "File"),
         _ => ("pdf", "PDF"),
-    };
-    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{ext}"));
-    let own = ext_of(&name);
-    let ext: String = if ext == "*" {
-        if own.is_empty() || own.len() > 10 || !own.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("That file has no usable ending, so nothing was saved.".into()); }
-        own
-    } else { ext.to_string() };
-    let bytes = match ext.as_str() {
-        "pdf" => pdf_body(&request)?,
-        "brick" | "docx" | "pptx" | "xlsx" | "zip" => zip_body(&request)?,
-        _ => body_bytes(&request)?,
-    };
-    let dir = request.headers().get("x-dir").and_then(|v| v.to_str().ok()).map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
-    let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext.as_str()]);
-    if let Some(d) = dir { dialog = dialog.set_directory(d); }
-    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
-    let mut path = chosen.into_path().map_err(|e| e.to_string())?;
-    // added, not swapped: set_extension made "Report v1.2" into "Report v1.pdf"
+    }
+}
+
+/// The bytes the page sent, checked to be what the ending says before anything is written.
+fn body_for(ext: &str, request: &Request<'_>) -> Result<Vec<u8>, String> {
+    match ext {
+        "pdf" => pdf_body(request),
+        "brick" | "docx" | "pptx" | "xlsx" | "zip" => zip_body(request),
+        _ => body_bytes(request),
+    }
+}
+
+/// The path the dialog gave, with the ending added when the name typed had none (added, not swapped:
+/// set_extension made "Report v1.2" into "Report v1.pdf").
+fn with_ending(mut path: PathBuf, ext: &str) -> Result<PathBuf, String> {
     if ext_of(&path.to_string_lossy()) != ext {
         let mut s = path.into_os_string();
         s.push(format!(".{ext}"));
@@ -853,15 +843,105 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
             return Err(format!("{shown} already exists, so nothing was saved. Use Save as again and choose another name."));
         }
     }
-    let ticket = request.headers().get("x-ticket").and_then(|v| v.to_str().ok()).map(str::to_string);
+    Ok(path)
+}
+
+/// Writes a file to a path the person chose in the dialog, then lets the app read and save it later.
+async fn write_chosen(app: &tauri::AppHandle, path: PathBuf, ext: String, bytes: Vec<u8>, ticket: Option<String>) -> Result<String, String> {
     let path = off_thread(move || {
         let _lock = SaveLock::take(&path)?;
         write_atomic(&path, &bytes)?;
         if SAVES_IN_PLACE.contains(&ext.as_str()) { allow_save(&path); keep_ticket(ticket, stamp(&path)); }
         Ok(path)
     }).await?;
-    grant(&app, [path.clone()]);
-    Ok(Some(path.to_string_lossy().to_string()))
+    grant(app, [path.clone()]);
+    Ok(path.to_string_lossy().to_string())
+}
+
+fn header<'a>(request: &'a Request<'_>, name: &str) -> Option<&'a str> {
+    request.headers().get(name).and_then(|v| v.to_str().ok())
+}
+
+/// Save as: the person picks where (the dialog is opened here, so the page never names a path); returns that path.
+/// The dialog opens in the folder the page suggests (x-dir: where a restored crash copy came from). With x-kind
+/// "brick" it saves a project file (a zip) instead of a PDF.
+#[tauri::command]
+pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    // what is saved: a PDF (the default), a project, or an Office file or CSV exported from Write, Slides or Sheets
+    // (those once went quietly to Downloads: PB-R1-004). Each is checked to be what its name says before it is written
+    let kind = header(&request, "x-kind").unwrap_or("pdf").to_string();
+    let (ext, label) = kind_label(&kind);
+    let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{ext}"));
+    let own = ext_of(&name);
+    let ext: String = if ext == "*" {
+        if own.is_empty() || own.len() > 10 || !own.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("That file has no usable ending, so nothing was saved.".into()); }
+        own
+    } else { ext.to_string() };
+    let bytes = body_for(&ext, &request)?;
+    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
+    let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext.as_str()]);
+    if let Some(d) = dir { dialog = dialog.set_directory(d); }
+    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
+    let path = with_ending(chosen.into_path().map_err(|e| e.to_string())?, &ext)?;
+    let ticket = header(&request, "x-ticket").map(str::to_string);
+    write_chosen(&app, path, ext, bytes, ticket).await.map(Some)
+}
+
+/// Places picked in a Save as dialog that offered more than one type, waiting for their file: by the one-time token
+/// handed to the page. The page never names a path; it can only fill the place the person chose.
+struct Pick { path: PathBuf, ext: String, at: std::time::Instant }
+static PICKS: Mutex<Option<HashMap<String, Pick>>> = Mutex::new(None);
+
+/// The type a chosen name is saved as: its own ending when that is one of the types offered, else the first offered.
+fn kind_from_name(path: &str, kinds: &[String]) -> String {
+    let own = ext_of(path);
+    kinds.iter().find(|k| kind_label(k).0 == own).cloned().unwrap_or_else(|| kinds[0].clone())
+}
+
+/// Save as with every type the work can be (a Write document as Word or PDF; a deck as PowerPoint or PDF; a workbook as
+/// Excel, PDF or CSV): the person picks the place and the type together, and only then does the page make the file
+/// (save_picked). x-kinds: the types, the suggested one first. Returns {token, kind, path}, or null when cancelled.
+#[tauri::command]
+pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Option<serde_json::Value>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let kinds: Vec<String> = header(&request, "x-kinds").unwrap_or("pdf").split(',').map(str::trim)
+        .filter(|k| !k.is_empty() && *k != "file").map(str::to_string).take(6).collect();
+    if kinds.is_empty() { return Err("Nothing to save as.".into()); }
+    let first = kind_label(&kinds[0]).0;
+    let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{first}"));
+    let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
+    let mut dialog = app.dialog().file().set_file_name(&name);
+    // the suggested type first: Windows shows the first filter and adds its ending; changing the type changes the ending
+    for k in &kinds { let (e, l) = kind_label(k); dialog = dialog.add_filter(l, &[e]); }
+    if let Some(d) = dir { dialog = dialog.set_directory(d); }
+    let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
+    let chosen = chosen.into_path().map_err(|e| e.to_string())?;
+    let kind = kind_from_name(&chosen.to_string_lossy(), &kinds);
+    let ext = kind_label(&kind).0.to_string();
+    let path = with_ending(chosen, &ext)?;
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seed = std::collections::hash_map::RandomState::new();
+    let tok = format!("{:x}{:x}", std::hash::BuildHasher::hash_one(&seed, N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)), std::process::id());
+    {
+        let mut g = PICKS.lock().unwrap_or_else(|e| e.into_inner());
+        let m = g.get_or_insert_with(HashMap::new);
+        /* a place picked and never filled (the file could not be made) is forgotten after an hour */
+        m.retain(|_, p| p.at.elapsed() < std::time::Duration::from_secs(3600));
+        m.insert(tok.clone(), Pick { path: path.clone(), ext, at: std::time::Instant::now() });
+    }
+    Ok(Some(serde_json::json!({ "token": tok, "kind": kind, "path": path.to_string_lossy() })))
+}
+
+/// Writes the file for a place picked with pick_save (x-pick: its token, used once). The bytes must be the type chosen.
+#[tauri::command]
+pub async fn save_picked(app: tauri::AppHandle, request: Request<'_>) -> Result<String, String> {
+    let tok = header(&request, "x-pick").ok_or("Nothing was picked, so nothing was saved.")?;
+    let pick = PICKS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(tok))
+        .ok_or("That place was already used or has expired. Use Save as again.")?;
+    let bytes = body_for(&pick.ext, &request)?;
+    let ticket = header(&request, "x-ticket").map(str::to_string);
+    write_chosen(&app, pick.path, pick.ext, bytes, ticket).await
 }
 
 /// A project file: a zip, so it starts with a zip's local header.
@@ -881,6 +961,17 @@ mod save_tests {
     fn decodes_percent_paths() {
         assert_eq!(percent_decode("C%3A%5CUsers%5Cme%5CR%C3%A9sum%C3%A9.pdf").unwrap(), "C:\\Users\\me\\Résumé.pdf");
         assert!(percent_decode("%ZZ").is_err());
+    }
+
+    #[test]
+    fn a_picked_name_saves_as_the_type_its_ending_says() {
+        let k = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(kind_from_name("C:\\a\\Report.pdf", &k(&["docx", "pdf"])), "pdf");
+        assert_eq!(kind_from_name("C:\\a\\Report.DOCX", &k(&["docx", "pdf"])), "docx");
+        // no ending, or one not offered: the suggested type (its ending is then added)
+        assert_eq!(kind_from_name("C:\\a\\Report", &k(&["docx", "pdf"])), "docx");
+        assert_eq!(kind_from_name("C:\\a\\Report v1.2", &k(&["pptx", "pdf"])), "pptx");
+        assert_eq!(kind_from_name("/a/b.csv", &k(&["xlsx", "pdf", "csv"])), "csv");
     }
 
     #[test]

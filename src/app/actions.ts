@@ -1,4 +1,4 @@
-import { state, controller, renderer, refresh, saveUi, shownName, shownNames } from './state';
+import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks } from './state';
 import { originOf, forgetOrigin } from '../office/origin';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
@@ -13,7 +13,7 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
+import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, pickSave, writePlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { t, tn } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
@@ -207,7 +207,7 @@ export async function closeDoc(id: string, force = false) {
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); shownNames.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
+  savedAt.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
   forgetOrigin(id);
   await renderer.close(id);
   await renderer.close(`${id}#base`);
@@ -264,12 +264,12 @@ const downloadWriter: AtomicWriter = {
 
 /** Desktop writer: back to the file it came from, or Save as when there is none (or when asked). `wrote` gets the
  *  path written. */
-function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): AtomicWriter {
+function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, place?: Place): AtomicWriter {
   return {
     async writeAtomic(name, bytes, check) {
       const copy = bytes.slice();
       await check(copy);
-      const path = as ? undefined : savedAt.get(docId);
+      const path = as || place ? undefined : savedAt.get(docId);
       let mine: string | undefined;
       if (path) {
         try { const st = await saveToPath(path, copy, false, stamps.get(docId)); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
@@ -292,7 +292,8 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }): At
       }
       const from = path ?? recoveredFrom.get(docId);
       const got: { stamp?: string } = {};
-      const chosen = await saveAsPath(mine ?? name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
+      /* the place was picked already when the Save as offered other types too (saveActive) */
+      const chosen = place ? await writePlace(place, copy, got) : await saveAsPath(mine ?? name, copy, from ? from.replace(/[\\/][^\\/]*$/, '') : undefined, 'pdf', got);
       if (!chosen) throw new SaveCancelled();
       wrote.path = chosen;
       // the file is written; the tab may have been closed while the dialog was open
@@ -345,15 +346,45 @@ export async function saveActive(as = false): Promise<boolean> {
     if (originOf(id)) { const { saveBack } = await import('../office/saveas'); if (await saveBack(id)) { refresh('chrome', 'status'); return true; } if (originOf(id)) return false; }
   }
   /* a Write document from no file (new, or a letter or report template) is a Word document: Ctrl+S saves it as one */
-  if (!as && !originOf(id)) {
+  /* (one opened from a PDF of its own is saved back into that PDF) */
+  if (!as && !originOf(id) && !savedAt.has(id)) {
     const { flowFrame } = await import('../office/flow');
     if (flowFrame(drawings.allPages(id).get(0))) { const { saveNewWord } = await import('../office/saveas'); const ok = await saveNewWord(id); if (ok) refresh('chrome', 'status'); return ok; }
   }
+  /* Save as in the desktop app offers every type the work can be, as Word does: a Write document as Word or PDF, a
+     deck as PowerPoint or PDF. The place and type are picked first; the file is made for the type chosen */
+  let place: Place | undefined;
+  /* (Ctrl+S on work with no file of its own asks too) */
+  if (isTauri() && (as || (!savedAt.has(id) && !originOf(id)))) {
+    const other = await officeKindOf(id);
+    if (other) {
+      const from = savedAt.get(id) ?? originOf(id)?.path ?? recoveredFrom.get(id);
+      const p = await pickSave(`${controller.get(id).name.replace(/\.[^.]+$/, '')}.pdf`, ['pdf', other], from ? from.replace(/[\\/][^\\/]*$/, '') : undefined).catch(e => { toast(saveFailed(e, false), 'bad'); return null; });
+      if (!p) return false;
+      if (p.kind !== 'pdf') { const ok = await (await import('../office/saveas')).saveOfficeAt(id, p); if (ok) refresh('chrome', 'status'); return ok; }
+      place = p;
+    }
+  }
+  return savePdf(id, as, place);
+}
+
+/** Word when the tab is a Write document, PowerPoint when it is a deck (from a PowerPoint file or made as one here); else
+ *  null: a plain PDF is saved as a PDF only. */
+export async function officeKindOf(id: string): Promise<'docx' | 'pptx' | null> {
+  const { flowFrame } = await import('../office/flow');
+  if (flowFrame(drawings.allPages(id).get(0))) return 'docx';
+  if (originOf(id)?.kind === 'pptx' || decks.has(id)) return 'pptx';
+  for (const p of drawings.allPages(id).values()) if (p.slide) return 'pptx';
+  return null;
+}
+
+/** Saves the tab as a PDF: over its own file, or where the person picks (`place`: picked already). */
+export async function savePdf(id: string, as: boolean, place?: Place): Promise<boolean> {
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return false; }
   // there is an original file only when saving back to the file it came from
-  const original = !as && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
-  const writer = isTauri() ? desktopWriter(id, as, wrote) : downloadWriter;
+  const original = !as && !place && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
+  const writer = isTauri() ? desktopWriter(id, as, wrote, place) : downloadWriter;
   try {
     await controller.save(id, writer);
     // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy. The

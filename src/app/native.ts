@@ -88,6 +88,22 @@ export async function saveAsPath(name: string, bytes: Uint8Array, dir?: string, 
   return chosen;
 }
 
+/** A place and type picked in a Save as dialog that offered more than one type (pickSave): the file is made after. */
+export type Place = { token: string; kind: SaveKind; path: string };
+/** Save as with every type this work can be saved as, the suggested one first: the person picks the place and the type
+ *  in one dialog, as Word does. Null when they cancelled. Nothing is written until writePlace. */
+export async function pickSave(name: string, kinds: SaveKind[], dir?: string): Promise<Place | null> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<Place | null>('pick_save', new Uint8Array(), { headers: { 'x-name': enc(name), 'x-kinds': kinds.join(','), ...(dir ? { 'x-dir': enc(dir) } : {}) } });
+}
+/** Writes the file for a place from pickSave (each place is used once). Returns the path written. */
+export async function writePlace(place: Place, bytes: Uint8Array, got?: { stamp?: string }): Promise<string> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const tk = got ? ticket() : '';
+  const path = await invoke<string>('save_picked', bytes, { headers: { 'x-pick': place.token, ...(tk ? { 'x-ticket': tk } : {}) } });
+  if (got) got.stamp = await takeStamp(tk);
+  return path;
+}
 /** A file made here (Save as Word, PowerPoint, Excel or CSV, a converted copy): in the desktop app the person picks where
  *  it goes, as for a PDF; in a browser it is downloaded. These once went quietly to Downloads with no word (PB-R1-004).
  *  Returns the path written, 'download', or null when the person cancelled. */
