@@ -6214,5 +6214,18 @@
   "Type the choices, with a comma between them.": "Saisissez les choix, séparés par une virgule.",
   "Which": "Lesquelles",
   "Whole numbers": "Nombres entiers",
-  "Yes, No, Maybe  or  =A1:A9  or  1": "Oui, Non, Peut-être  ou  =A1:A9  ou  1"
+  "Yes, No, Maybe  or  =A1:A9  or  1": "Oui, Non, Peut-être  ou  =A1:A9  ou  1",
+  "A named table with headings and banded rows; formulas can use its columns": "Un tableau nommé avec en-têtes et lignes en bandes ; les formules peuvent utiliser ses colonnes",
+  "Convert to a range": "Convertir en plage",
+  "Format as table": "Mettre sous forme de tableau",
+  "Made {name}. Formulas can use its columns, such as ={name}[{column}].": "{name} créé. Les formules peuvent utiliser ses colonnes, par exemple ={name}[{column}].",
+  "Remove the total row": "Retirer la ligne de total",
+  "Sums under the table's number columns": "Des sommes sous les colonnes de nombres du tableau",
+  "The cells stay as they are; formulas keep their values": "Les cellules restent telles quelles ; les formules gardent leurs valeurs",
+  "The row under the table has something in it. Clear it first.": "La ligne sous le tableau n’est pas vide. Videz-la d’abord.",
+  "The table ends with its data": "Le tableau se termine avec ses données",
+  "These cells are already in a table.": "Ces cellules sont déjà dans un tableau.",
+  "Total": "Total",
+  "Total row": "Ligne de total",
+  "Unmerge the merged cells first: a table cannot hold them.": "Annulez d’abord la fusion des cellules : un tableau ne peut pas en contenir."
 }

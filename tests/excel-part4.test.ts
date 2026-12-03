@@ -244,3 +244,55 @@ describe('4e data validation', () => {
     expect(sheet1(mergeXlsx(o, writeXlsx(book, 'x'), book))).not.toContain('<dataValidation');
   });
 });
+
+describe('4f tables', () => {
+  const calcOf = async (book: ReturnType<typeof readXlsx>) => {
+    const { Calc } = await import('../src/office/formula');
+    const { structured } = await import('../src/office/sheet-table');
+    const raw = (s: string, r: number, c: number) => book.find(b => b.name === s)?.cells.get(`${r},${c}`) ?? '';
+    return new Calc({ raw, sheets: () => book.map(b => b.name), plain: (f, sn, r, c) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, raw) });
+  };
+  it('reads a table, and works out formulas that name its parts', async () => {
+    const book = readXlsx(load('orders-table.xlsx'));
+    expect(book[0].tables).toMatchObject([{ name: 'Orders', ref: 'A1:D4', style: 'TableStyleMedium9', cols: ['Item', 'Qty', 'Price', 'Line'] }]);
+    const calc = await calcOf(book);
+    expect(calc.value('Orders', 1, 3)).toBe(4.5);
+    expect(calc.value('Orders', 1, 5)).toBe(4.5 + 8 + 10);
+    expect(calc.value('Orders', 1, 6)).toBe(16);
+    expect(calc.value('Orders', 1, 7)).toBe('Price');
+    expect(calc.value('Report', 0, 0)).toBe(10);
+  });
+  it('[@Column] inside the table is this row\'s cell, written to the file as [#This Row]', async () => {
+    const { structured, toFileStructured } = await import('../src/office/sheet-table');
+    const tables = [{ sheet: 'S', t: { name: 'T1', ref: 'B2:D5' } }], cell = (_s: string, r: number, c: number) => (r === 1 ? ['', 'Name', 'Qty', 'Price'][c] : '');
+    expect(structured('=[@Qty]*[@[Price]]', tables, { sheet: 'S', r: 3, c: 3 }, cell)).toBe('=$C$4*$D$4');
+    expect(structured('=SUM(T1[[#Headers],[Qty]:[Price]])', tables, { sheet: 'X', r: 0, c: 0 }, cell)).toBe("=SUM(S!$C$2:$D$2)");
+    expect(structured('=T1[Nope]', tables, { sheet: 'S', r: 0, c: 0 }, cell)).toBe('=#REF!');
+    expect(structured('="[@Qty]"&[1]Sheet!A1', tables, { sheet: 'S', r: 3, c: 3 }, cell)).toBe('="[@Qty]"&[1]Sheet!A1');
+    expect(toFileStructured('=[@Qty]+T1[@Price]', tables, { sheet: 'S', r: 3, c: 3 })).toBe('=T1[[#This Row],[Qty]]+T1[[#This Row],[Price]]');
+  });
+  it('a table made here is written with its part, and laid into the original', () => {
+    const o = load('budget.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    book[0].tables = [{ name: 'Budget1', ref: 'A1:E5' }];
+    const fresh = safeUnzip(writeXlsx(book, 'x'));
+    expect(strFromU8(fresh['xl/tables/table1.xml'])).toContain('<tableColumn id="1" name="Item"/>');
+    expect(strFromU8(fresh['xl/worksheets/sheet1.xml'])).toMatch(/<tableParts count="1"><tablePart [^>]*r:id="rIdTb1"\/><\/tableParts><\/worksheet>$/);
+    const m = mergeXlsx(o, writeXlsx(book, 'x'), book), z = safeUnzip(m);
+    const tp = Object.keys(z).find(n => /^xl\/tables\//.test(n))!;
+    expect(strFromU8(z[tp])).toContain('ref="A1:E5"');
+    expect(strFromU8(z['[Content_Types].xml'])).toContain(`/${tp}`);
+    expect(sheet1(m)).toMatch(/<tableParts count="1"><tablePart [^>]*r:id="[^"]+"\/><\/tableParts>/);
+    expect(readXlsx(m)[0].tables![0]).toMatchObject({ name: 'Budget1', ref: 'A1:E5' });
+  });
+  it('the original\'s table grows, gets a total row, or goes', () => {
+    const o = load('orders-table.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    const t = book[0].tables![0];
+    book[0].cells.set('4,0', 'Cap'); book[0].cells.set('5,0', 'Total'); t.ref = 'A1:D6'; t.totals = true;
+    let z = safeUnzip(mergeXlsx(o, writeXlsx(book, 'x'), book)), x = strFromU8(z[t.part!]);
+    expect(x).toContain('ref="A1:D6"'); expect(x).toMatch(/<autoFilter ref="A1:D5"/); expect(x).toContain('totalsRowCount="1"');
+    delete book[0].tables;
+    z = safeUnzip(mergeXlsx(o, writeXlsx(book, 'x'), book));
+    expect(z[t.part!]).toBeUndefined();
+    expect(strFromU8(z['xl/worksheets/sheet1.xml'])).not.toContain('<tablePart');
+  });
+});

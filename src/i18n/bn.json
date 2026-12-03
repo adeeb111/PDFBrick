@@ -5834,5 +5834,18 @@
   "Type the choices, with a comma between them.": "পছন্দগুলো লিখুন, মাঝে কমা দিয়ে।",
   "Which": "কোনগুলো",
   "Whole numbers": "পূর্ণ সংখ্যা",
-  "Yes, No, Maybe  or  =A1:A9  or  1": "হ্যাঁ, না, হয়তো  বা  =A1:A9  বা  1"
+  "Yes, No, Maybe  or  =A1:A9  or  1": "হ্যাঁ, না, হয়তো  বা  =A1:A9  বা  1",
+  "A named table with headings and banded rows; formulas can use its columns": "শিরোনাম ও ডোরাকাটা সারিসহ নামযুক্ত টেবিল; সূত্র এর কলাম ব্যবহার করতে পারে",
+  "Convert to a range": "সাধারণ ঘরে রূপান্তর",
+  "Format as table": "টেবিল হিসেবে সাজান",
+  "Made {name}. Formulas can use its columns, such as ={name}[{column}].": "{name} তৈরি হয়েছে। সূত্র এর কলাম ব্যবহার করতে পারে, যেমন ={name}[{column}]।",
+  "Remove the total row": "মোটের সারি সরান",
+  "Sums under the table's number columns": "টেবিলের সংখ্যার কলামের নিচে যোগফল",
+  "The cells stay as they are; formulas keep their values": "ঘরগুলো যেমন আছে থাকে; সূত্র তাদের মান রাখে",
+  "The row under the table has something in it. Clear it first.": "টেবিলের নিচের সারিতে কিছু আছে। আগে সেটি মুছুন।",
+  "The table ends with its data": "টেবিল তার ডেটা দিয়েই শেষ হয়",
+  "These cells are already in a table.": "এই ঘরগুলো আগেই একটি টেবিলে আছে।",
+  "Total": "মোট",
+  "Total row": "মোটের সারি",
+  "Unmerge the merged cells first: a table cannot hold them.": "আগে একত্রিত ঘর আলাদা করুন: টেবিলে এগুলো রাখা যায় না।"
 }

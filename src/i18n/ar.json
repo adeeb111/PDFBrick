@@ -7354,5 +7354,18 @@
   "Type the choices, with a comma between them.": "اكتب الخيارات مع فاصلة بينها.",
   "Which": "أيّها",
   "Whole numbers": "أعداد صحيحة",
-  "Yes, No, Maybe  or  =A1:A9  or  1": "نعم، لا، ربما  أو  ‎=A1:A9  أو  1"
+  "Yes, No, Maybe  or  =A1:A9  or  1": "نعم، لا، ربما  أو  ‎=A1:A9  أو  1",
+  "A named table with headings and banded rows; formulas can use its columns": "جدول مسمّى بعناوين وصفوف متناوبة؛ يمكن للصيغ استخدام أعمدته",
+  "Convert to a range": "تحويل إلى نطاق",
+  "Format as table": "تنسيق كجدول",
+  "Made {name}. Formulas can use its columns, such as ={name}[{column}].": "أُنشئ {name}. يمكن للصيغ استخدام أعمدته، مثل ‎={name}[{column}].",
+  "Remove the total row": "إزالة صف الإجمالي",
+  "Sums under the table's number columns": "مجاميع تحت أعمدة الأرقام في الجدول",
+  "The cells stay as they are; formulas keep their values": "تبقى الخلايا كما هي؛ وتحتفظ الصيغ بقيمها",
+  "The row under the table has something in it. Clear it first.": "الصف أسفل الجدول ليس فارغًا. امسحه أولًا.",
+  "The table ends with its data": "ينتهي الجدول ببياناته",
+  "These cells are already in a table.": "هذه الخلايا موجودة في جدول بالفعل.",
+  "Total": "الإجمالي",
+  "Total row": "صف الإجمالي",
+  "Unmerge the merged cells first: a table cannot hold them.": "ألغِ دمج الخلايا المدمجة أولًا: لا يمكن للجدول أن يحتويها."
 }

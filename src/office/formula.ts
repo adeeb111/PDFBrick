@@ -13,6 +13,9 @@ export interface Book {
   sheets(): string[];
   /** How far a sheet's cells reach, for whole-column and whole-row ranges (A:A, 2:2); 2000 × 200 when not given. */
   extent?(sheet: string): { rows: number; cols: number };
+  /** a formula with the structured references in it (SalesTable[Amount], [@Amount]) turned into the cells they
+   *  stand for, as worked out at this cell (office/sheet-table.ts); none: such references are not read */
+  plain?(f: string, sheet: string, r: number, c: number): string;
   /** true when the cell is formatted as Text: its raw input is shown as typed (00123 stays 00123) */
   text?(sheet: string, r: number, c: number): boolean;
   /** Excel's defined names usable from a sheet: name (upper case) → what it stands for (Sheet1!$A$1:$A$9, 0.2) */
@@ -302,6 +305,7 @@ export class Calc {
   /** A formula (with its =) worked out as if it were in this cell, without keeping its answer (a rule's formula in
    *  conditional formatting). */
   evaluate(sheet: string, f: string, r: number, c: number): Val {
+    if (this.book.plain && f.includes('[')) f = this.book.plain(f.startsWith('=') ? f : `=${f}`, sheet, r, c);
     let n = this.parsed.get(f);
     if (!n) { try { n = parse(f.replace(/^=/, '')); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(f, n); }
     if (n instanceof Err) return n;
@@ -349,8 +353,9 @@ export class Calc {
     this.busy.add(key); this.depth++;
     let v: Val;
     try {
-      let n = this.parsed.get(raw);
-      if (!n) { try { n = parse(raw.slice(1)); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(raw, n); }
+      const src = this.book.plain && raw.includes('[') ? this.book.plain(raw, sheet, r, c) : raw;
+      let n = this.parsed.get(src);
+      if (!n) { try { n = parse(src.slice(1)); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(src, n); }
       v = n instanceof Err ? n : this.eval(n, sheet);
       if (Array.isArray(v)) v = this.one(v as Val[][], n as Node, sheet, r, c);
       // a formula that points at an empty cell shows 0, as in Excel

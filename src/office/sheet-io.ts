@@ -9,6 +9,7 @@ import { t, tn, currentLang } from '../i18n/i18n';
 
 import type { Chart } from './chart';
 import { readValid, validXml, cleanValid, type Valid } from './sheet-valid';
+import { boxOf as tableBox, columns as tableColumns, tableXml, toFileStructured, validName, type Table } from './sheet-table';
 import { readDxfs, readRules, rulesXml, dxfXml, cleanRule, type CfRule, type CfLook } from './sheet-cf';
 
 export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
@@ -43,6 +44,8 @@ export interface Sheet {
   cf?: CfRule[];
   /** data validation: what may be typed in which cells (office/sheet-valid.ts) */
   valid?: Valid[];
+  /** Excel's tables on the sheet (office/sheet-table.ts) */
+  tables?: Table[];
 }
 export interface Filter { ref: string; cols?: { c: number; vals: string[] }[] }
 export const key = (r: number, c: number) => `${r},${c}`;
@@ -312,6 +315,24 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // conditional formatting (rules of kinds not drawn here stay in the file when it is saved back)
     { const ws = kids(d, 'worksheet')[0] ?? d, got = readRules(ws, dxfs, colorOf); if (got.rules.length) s.cf = got.rules.slice(0, 2000).map(r => (r.f ? { ...r, f: r.f.map(fromFileFormula) } : r)); }
     { const ws = kids(d, 'worksheet')[0] ?? d, v = readValid(ws, fromFileFormula); if (v.length) s.valid = v; }
+    // tables: each one's part, from the sheet's relationships
+    if (z[part]) {
+      const dir = part.slice(0, part.lastIndexOf('/') + 1), relPart = `${dir}_rels/${part.slice(dir.length)}.rels`;
+      const resolve = (to: string) => { if (to.startsWith('/')) return to.slice(1); const out = dir.split('/').slice(0, -1); for (const q of to.split('/')) { if (q === '..') out.pop(); else if (q !== '.') out.push(q); } return out.join('/'); };
+      for (const r of z[relPart] ? each(parseXml(strFromU8(z[relPart])), 'Relationship').filter(x => /\/table$/.test(x.attrs.Type ?? '')) : []) {
+        const tp = resolve(r.attrs.Target ?? ''), te = z[tp] ? each(parseXml(strFromU8(z[tp])), 'table')[0] : undefined;
+        if (!te || !/^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(te.attrs.ref ?? '')) continue;
+        const name = te.attrs.displayName ?? te.attrs.name ?? '';
+        if (!validName(name)) continue;
+        const info = each(te, 'tableStyleInfo')[0];
+        const tb: Table = { name, ref: te.attrs.ref!, part: tp, cols: each(te, 'tableColumn').map(c => c.attrs.name ?? '').slice(0, MAX_COLS) };
+        if (te.attrs.headerRowCount === '0') tb.noHeader = true;
+        if (Number(te.attrs.totalsRowCount) > 0) tb.totals = true;
+        if (info?.attrs.name) tb.style = info.attrs.name.slice(0, 60);
+        if (info && /^(0|false)$/.test(info.attrs.showRowStripes ?? '1')) tb.stripes = false;
+        (s.tables ??= []).push(tb);
+      }
+    }
     // AutoFilter: its range, and the values each filtered column shows (other kinds of filter keep the range only)
     const af = each(d, 'autoFilter')[0];
     if (af && /^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/.test(af.attrs.ref ?? '')) {
@@ -345,6 +366,8 @@ function paneXml(split?: { rows: number; cols: number }) {
   const pane = rows && cols ? 'bottomRight' : rows ? 'bottomLeft' : 'topRight';
   return `<pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${col(cols)}${rows + 1}" activePane="${pane}" state="frozen"/>`;
 }
+/** Whether a range meets one of the sheet's tables (a table has its own filter; the sheet's cannot sit on it). */
+export const overlapsTable = (s: Sheet, ref: string) => { const a = tableBox(ref.includes(':') ? ref : `${ref}:${ref}`); return !!a && (s.tables ?? []).some(t => { const b = tableBox(t.ref); return !!b && a.r1 <= b.r2 && a.r2 >= b.r1 && a.c1 <= b.c2 && a.c2 >= b.c1; }); };
 /** A sheet's AutoFilter as Excel writes it. */
 export function filterXml(f: Filter): string {
   const cols = (f.cols ?? []).filter(c => c.vals.length).sort((a, b) => a.c - b.c);
@@ -381,10 +404,15 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const styleKeys: string[] = [''];
   const styleId = (s?: Style) => { if (!s) return 0; const k = JSON.stringify(s); let i = styleKeys.indexOf(k); if (i < 0) { styleKeys.push(k); i = styleKeys.length - 1; } return i; };
   const files: Record<string, string> = {};
-  const drawings: number[] = [], charts: string[] = [], dxfs: CfLook[] = [];
+  const drawings: number[] = [], charts: string[] = [], dxfs: CfLook[] = [], tableParts: string[] = [];
+  /* every table of the workbook, for formulas naming one (written as Excel's file keeps them), and their ids */
+  const allTables = sheets.flatMap(s => (s.tables ?? []).map(t => ({ sheet: s.name, t })));
+  let tableId = 0;
   let cut = 0;
   sheets.forEach((s, i) => {
     const byRow = new Map<number, string[]>();
+    /* a table's headings are text in Excel (a heading 2024 is the words "2024") */
+    const heads = new Set((s.tables ?? []).filter(t => !t.noHeader).flatMap(t => { const b = tableBox(t.ref); return b ? Array.from({ length: b.c2 - b.c1 + 1 }, (_, k) => key(b.r1, b.c1 + k)) : []; }));
     // only the cells that exist, in order: a lone cell far down the sheet costs one cell, not the whole rectangle
     const keys = [...new Set([...s.cells.keys(), ...s.styles.keys()])].map(unkey).filter(([r, c]) => r < MAX_ROWS && c < MAX_COLS).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (const [r, c] of keys) {
@@ -393,14 +421,14 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       // percentage; 2024-01-31 → a date), not as text
       // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept, and so does a
       // whole number of more than 15 digits, such as a card or parcel number: Excel keeps 15 and loses the rest)
-      const lv = raw && !raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
+      const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
       const tf = typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined, auto: Style | undefined = tf ? { fmt: tf } : undefined;
       const st = auto ? { ...s.styles.get(k), ...auto } : s.styles.get(k), sid = styleId(st);
       if (!raw && !sid) continue;
       const ref = `${colName(c)}${r + 1}`, sa = sid ? ` s="${sid}"` : '';
       let cell: string;
       // text that starts with = in a cell formatted as Text stays text (an imported payee "=Acme" is never a formula)
-      if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(fileFormula(raw.slice(1)))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
+      if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(fileFormula(toFileStructured(raw, allTables, { sheet: s.name, r, c }).slice(1)))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
       else if (typeof lv === 'number') cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
       /* TRUE and FALSE in a cell formatted as Text stay text (review PB-03) */
       else if (st?.fmt !== 'text' && /^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
@@ -413,15 +441,22 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}</worksheet>`;
-    // the sheet's charts: a drawing holding them, each its own chart part
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}</worksheet>`;
+    // the sheet's charts: a drawing holding them, each its own chart part; its tables, each its own part
+    const sheetRels: string[] = [];
     if (s.charts?.length) {
       drawings.push(i);
-      files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdDr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${i + 1}.xml"/></Relationships>`;
+      sheetRels.push(`<Relationship Id="rIdDr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${i + 1}.xml"/>`);
       files[`xl/drawings/drawing${i + 1}.xml`] = drawingXml(s.charts, k => `rIdCh${k + 1}`);
       files[`xl/drawings/_rels/drawing${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${s.charts.map((_, k) => `<Relationship Id="rIdCh${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${i + 1}_${k + 1}.xml"/>`).join('')}</Relationships>`;
       s.charts.forEach((ch, k) => { files[`xl/charts/chart${i + 1}_${k + 1}.xml`] = chartXml(s, ch, names[i], (r, c) => values?.(s, r, c)); charts.push(`chart${i + 1}_${k + 1}`); });
     }
+    (s.tables ?? []).forEach((tb, k) => {
+      const id = ++tableId, cols = tableColumns(tb, (r, c) => s.cells.get(key(r, c)) ?? '');
+      files[`xl/tables/table${id}.xml`] = tableXml(tb, id, cols); tableParts.push(`table${id}`);
+      sheetRels.push(`<Relationship Id="rIdTb${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table${id}.xml"/>`);
+    });
+    if (sheetRels.length) files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheetRels.join('')}</Relationships>`;
   });
   // styles: one font, fill and format entry per used style
   const st = styleKeys.map(k => (k ? JSON.parse(k) as Style : {}));
@@ -446,13 +481,13 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   if (cut) writeNotes.push(tn(cut, '{n} cell longer than Excel\'s limit of 32,767 characters was cut to it in the Excel file.', '{n} cells longer than Excel\'s limit of 32,767 characters were cut to it in the Excel file.'));
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
-  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${charts.map(n => `<Override PartName="/xl/charts/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}</Types>`;
+  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${charts.map(n => `<Override PartName="/xl/charts/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}${tableParts.map(n => `<Override PartName="/xl/tables/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('')}</Types>`;
   return zip(files);
 }
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -484,6 +519,17 @@ export function bookFromJson(raw: unknown): Sheet[] {
     const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);
     if (hr.length) s.hiddenRows = hr; if (hc.length) s.hiddenCols = hc;
     if (Array.isArray(x?.merges)) { const mg = (x.merges as unknown[]).filter((m): m is string => typeof m === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(m)).slice(0, 20_000); if (mg.length) s.merges = mg; }
+    if (Array.isArray(x?.tables)) {
+      const ok = (x.tables as Record<string, unknown>[]).slice(0, 500).filter(t => t && typeof t.name === 'string' && validName(t.name) && typeof t.ref === 'string' && !!tableBox(t.ref)).map(t => {
+        const tb: Table = { name: (t.name as string).slice(0, 255), ref: t.ref as string };
+        if (t.noHeader === true) tb.noHeader = true; if (t.totals === true) tb.totals = true; if (t.stripes === false) tb.stripes = false;
+        if (typeof t.style === 'string' && /^[\w ]{1,60}$/.test(t.style)) tb.style = t.style;
+        if (typeof t.part === 'string' && /^xl\/[\w./-]{1,200}\.xml$/.test(t.part)) tb.part = t.part;
+        if (Array.isArray(t.cols)) tb.cols = (t.cols as unknown[]).filter((c): c is string => typeof c === 'string').slice(0, MAX_COLS).map(c => c.slice(0, 255));
+        return tb;
+      });
+      if (ok.length) s.tables = ok;
+    }
     if (Array.isArray(x?.valid)) { const ok = (x.valid as unknown[]).slice(0, 2000).map(cleanValid).filter((v): v is Valid => !!v); if (ok.length) s.valid = ok; }
     if (Array.isArray(x?.cf)) { const ok = (x.cf as unknown[]).slice(0, 2000).map(cleanRule).filter((r): r is CfRule => !!r); if (ok.length) s.cf = ok; }
     const fl = x?.filter as { ref?: unknown; cols?: unknown } | undefined;
