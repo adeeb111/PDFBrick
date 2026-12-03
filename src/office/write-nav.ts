@@ -95,17 +95,28 @@ export async function insertXref(ed: HTMLElement, restore: () => void, tracked =
   /* the page is known once the document is laid out (at the next save or print); until then the last one known */
   span.textContent = span.dataset.show === 'page' ? String(lastPages.get(h.dataset.hid!) ?? '#') : words(h);
   /* put in as the editor's own step, so Undo takes it out; with Track my edits on, as a tracked insertion */
+  /* (put in as an ordinary piece of text, and made one piece after: a piece that cannot be typed in would split the
+     paragraph at its end) */
+  span.removeAttribute('contenteditable'); span.dataset.just = '1';
   let html = span.outerHTML;
   if (tracked) { const ins = (await import('./track')).insertionMark(); ins.innerHTML = html; html = ins.outerHTML; }
   document.execCommand('insertHTML', false, html);
+  const put = ed.querySelector<HTMLElement>('span[data-just]');
   lockRefs(ed);
+  /* the caret after it, so typing goes on after the reference */
+  if (put) {
+    delete put.dataset.just;
+    const after = (put.parentElement?.tagName === 'INS' && put.parentElement.dataset.rev ? put.parentElement : put);
+    const r = document.createRange(); r.setStartAfter(after); r.collapse(true);
+    const s2 = getSelection(); s2?.removeAllRanges(); s2?.addRange(r);
+  }
   ed.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }
 
 /** Each heading's page as last laid out (by its bookmark name), so references show their page before the next save. */
 const lastPages = new Map<string, number>();
-export function notePages(ed: HTMLElement, pages: number[]) { headingsIn(ed).forEach((h, i) => { if (h.dataset.hid && pages[i]) lastPages.set(h.dataset.hid, pages[i]); }); }
+export function notePages(pages: Map<string, number>) { for (const [hid, n] of pages) lastPages.set(hid, n); }
 
 /** Brings the references shown in the editor up to date (the heading's words, its last known page), and keeps each
  *  bookmark name on one heading: a heading split with Enter copies it, and the name stays with the part with words. */

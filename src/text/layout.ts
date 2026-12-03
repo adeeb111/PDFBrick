@@ -110,8 +110,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       const hd = el.closest('h1, h2, h3');
       // the first word of a heading carries it (once), with its whole text as the bookmark's title
       const mark = (w: number) => {
-        const o: { href?: string; w?: number; outline?: { level: number; title: string } } = href ? { href, w } : {};
-        if (hd && !headed.has(hd)) { headed.add(hd); const title = (hd.textContent ?? '').replace(/\s+/g, ' ').trim(); if (title) o.outline = { level: Number(hd.tagName[1]), title: title.slice(0, 200) }; }
+        const o: { href?: string; w?: number; outline?: { level: number; title: string; hid?: string } } = href ? { href, w } : {};
+        if (hd && !headed.has(hd)) { headed.add(hd); const title = (hd.textContent ?? '').replace(/\s+/g, ' ').trim(); if (title) o.outline = { level: Number(hd.tagName[1]), title: title.slice(0, 200), ...((hd as HTMLElement).dataset.hid ? { hid: (hd as HTMLElement).dataset.hid } : {}) }; }
         return o;
       };
       for (const s of seg.segment(text)) {

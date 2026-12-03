@@ -2,43 +2,61 @@
 // changing case, splitting and joining columns, putting several files' rows on one sheet, Goal Seek, and the cells
 // a formula reads (or that read a cell) for the formula arrows. The work on the cells is here, apart from the grid,
 // so it can be tested on its own; office/sheet.ts draws the menus and asks.
-import { key, unkey, shiftFormula, type Sheet } from './sheet-io';
-import { mapRefs, type Val } from './formula';
+import { key, unkey, type Sheet } from './sheet-io';
+import { mapRefs, colIndex, type Val } from './formula';
 import type { Box } from './sheet-data';
 
 const isFormula = (raw: string | undefined) => !!raw && raw.startsWith('=');
 
-/** Moves a row's cells and formatting within the columns of a box (a formula moved keeps working on its own row). */
-function moveRow(s: Sheet, b: Box, from: number, to: number) {
-  for (let c = b.c1; c <= b.c2; c++) {
-    const kf = key(from, c), kt = key(to, c), raw = s.cells.get(kf), st = s.styles.get(kf);
-    if (raw === undefined) s.cells.delete(kt); else s.cells.set(kt, isFormula(raw) && to !== from ? shiftFormula(raw, to - from, 0) : raw);
-    if (st === undefined) s.styles.delete(kt); else s.styles.set(kt, st);
-  }
-}
-function clearRow(s: Sheet, b: Box, r: number) { for (let c = b.c1; c <= b.c2; c++) { s.cells.delete(key(r, c)); s.styles.delete(key(r, c)); } }
 
 /** The text a value is compared by: the same shown value is the same, letter case and spaces at the ends aside, as
  *  Excel's Remove Duplicates does (1 and "1" are the same; dates are their day numbers). */
 const sameKey = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'string' ? v.trim().toLowerCase() : String(v));
 
 /** Removes rows whose values in `cols` (all the box's columns when none) match an earlier row's; the rows below move
- *  up and the box's last rows are emptied. The header row, when there is one, stays. Returns how many went, or
- *  'merged' when merged cells are in the way. */
-export function removeDuplicates(s: Sheet, b: Box, header: boolean, value: (r: number, c: number) => unknown, cols?: number[]): number | 'merged' {
+ *  up and the box's last rows are emptied. The header row, when there is one, stays, and so do empty rows. Formulas
+ *  keep pointing at the same cells, as when Excel deletes rows: a reference to a row that moved follows it, and one to
+ *  a row taken out becomes #REF! (`others`: the workbook's other sheets, whose references to this one follow too).
+ *  Returns how many went, or 'merged' when merged cells are in the way. */
+export function removeDuplicates(s: Sheet, b: Box, header: boolean, value: (r: number, c: number) => unknown, cols?: number[], others: Sheet[] = []): number | 'merged' {
   const from = b.r1 + (header ? 1 : 0);
-  if ((s.merges ?? []).some(m => { const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!x) return false; const r1 = Number(x[2]) - 1, r2 = Number(x[4]) - 1; return r2 >= from && r1 <= b.r2; })) return 'merged';
+  if ((s.merges ?? []).some(m => { const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!x) return false; const r1 = Number(x[2]) - 1, r2 = Number(x[4]) - 1, c1 = colIndex(x[1]), c2 = colIndex(x[3]); return r2 >= from && r1 <= b.r2 && c2 >= b.c1 && c1 <= b.c2; })) return 'merged';
   const use = cols?.length ? cols.filter(c => c >= b.c1 && c <= b.c2) : Array.from({ length: b.c2 - b.c1 + 1 }, (_, k) => b.c1 + k);
   const seen = new Set<string>(), keep: number[] = [];
   for (let r = from; r <= b.r2; r++) {
-    const k = use.map(c => sameKey(value(r, c))).join('\u0000');
+    const vals = use.map(c => sameKey(value(r, c)));
+    /* an empty row is never a duplicate: it stays where it is */
+    if (vals.every(v => v === '')) { keep.push(r); continue; }
+    const k = vals.join('\u0000');
     if (seen.has(k)) continue;
     seen.add(k); keep.push(r);
   }
   const gone = b.r2 - from + 1 - keep.length;
   if (!gone) return 0;
-  keep.forEach((r, i) => { if (r !== from + i) moveRow(s, b, r, from + i); });
-  for (let r = from + keep.length; r <= b.r2; r++) clearRow(s, b, r);
+  /* the box's rows taken out and put back in their new places, as they are (references are dealt with below) */
+  const rows = keep.map(r => { const out: { raw?: string; st?: ReturnType<Sheet['styles']['get']> }[] = []; for (let c = b.c1; c <= b.c2; c++) out.push({ raw: s.cells.get(key(r, c)), st: s.styles.get(key(r, c)) }); return out; });
+  for (let r = from; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) { s.cells.delete(key(r, c)); s.styles.delete(key(r, c)); }
+  rows.forEach((row, i) => row.forEach((x, k) => { const kk = key(from + i, b.c1 + k); if (x.raw !== undefined) s.cells.set(kk, x.raw); if (x.st !== undefined) s.styles.set(kk, x.st); }));
+  /* each reference into the box's moved rows follows its row */
+  const newOf = new Map(keep.map((r, i) => [r, from + i]));
+  const inBox = (c: number) => c >= b.c1 && c <= b.c2;
+  const moved = (r: number) => r >= from && r <= b.r2;
+  const after = (r: number) => { for (const k of keep) if (k >= r) return newOf.get(k)!; return null; };
+  const before = (r: number) => { let out: number | null = null; for (const k of keep) { if (k > r) break; out = newOf.get(k)!; } return out; };
+  const fix = (f: string, here: boolean) => mapRefs(f, x => {
+    if (x.kind !== 'cell' || x.sheet2 !== undefined) return undefined;
+    if (x.sheet !== undefined ? x.sheet.toLowerCase() !== s.name.toLowerCase() : !here) return undefined;
+    const a = x.a, z = x.b ?? x.a;
+    if (!inBox(a.c) || !inBox(z.c)) return undefined;
+    if (!x.b) { if (!moved(a.r)) return undefined; const n = newOf.get(a.r); return n === undefined ? '#REF!' : { ...x, a: { ...a, r: n } }; }
+    const lo = Math.min(a.r, z.r), hi = Math.max(a.r, z.r);
+    if (hi < from || lo > b.r2) return undefined;
+    const n1 = moved(lo) ? after(lo) : lo, n2 = moved(hi) ? before(hi) : hi;
+    if (n1 === null || n2 === null || n1 > n2) return '#REF!';
+    return { ...x, a: { ...a, r: a.r <= z.r ? n1 : n2 }, b: { ...z, r: a.r <= z.r ? n2 : n1 } };
+  });
+  for (const [k, raw] of s.cells) if (isFormula(raw)) { const f = fix(raw, true); if (f !== raw) s.cells.set(k, f); }
+  for (const o of others) if (o !== s) for (const [k, raw] of o.cells) if (isFormula(raw)) { const f = fix(raw, false); if (f !== raw) o.cells.set(k, f); }
   return gone;
 }
 
@@ -49,11 +67,13 @@ export function changeText(s: Sheet, b: Box, how: TextChange, lang?: string): nu
   for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) {
     const k = key(r, c), raw = s.cells.get(k);
     if (!raw || isFormula(raw) || raw.startsWith("'") && how !== 'trim') continue;
-    const out = how === 'trim' ? raw.replace(/[\s ]+/g, ' ').trim()
-      : how === 'upper' ? raw.toLocaleUpperCase(lang)
+    /* (Excel's TRIM: spaces only; the lines of a cell with several stay) */
+    const out = how === 'trim' ? raw.split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n').trim()
+      /* (ß stays ß in capitals, as Excel's UPPER keeps it: SS could not be made small again) */
+      : how === 'upper' ? raw.replace(/ß/g, '\uE000').toLocaleUpperCase(lang).replace(/\uE000/g, 'ß')
       : how === 'lower' ? raw.toLocaleLowerCase(lang)
       /* each word's first letter capital, the rest small (Excel's PROPER) */
-      : raw.toLocaleLowerCase(lang).replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (_m, a: string, l: string) => a + l.toLocaleUpperCase(lang));
+      : raw.toLocaleLowerCase(lang).replace(/(^|[^\p{L}\p{M}\p{N}'’])(\p{L})/gu, (_m, a: string, l: string) => a + l.toLocaleUpperCase(lang));
     if (out === raw) continue;
     if (out === '') s.cells.delete(k); else s.cells.set(k, out);
     n++;
@@ -80,7 +100,8 @@ export function splitText(text: string, sep: string): string[] {
 export function splitPlan(s: Sheet, c: number, r1: number, r2: number, sep: string): { width: number; covers: number } {
   let width = 1, covers = 0;
   for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (raw && !isFormula(raw)) width = Math.max(width, splitText(raw, sep).length); }
-  for (let r = r1; r <= r2; r++) for (let k = 1; k < width; k++) if ((s.cells.get(key(r, c + k)) ?? '') !== '') covers++;
+  /* only the rows that split write to the right, and each only as far as its own pieces go */
+  for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (!raw || isFormula(raw)) continue; const n = Math.min(width, splitText(raw, sep).length); if (n < 2) continue; for (let k = 1; k < n; k++) if ((s.cells.get(key(r, c + k)) ?? '') !== '') covers++; }
   return { width: Math.min(width, 1000), covers };
 }
 
@@ -126,7 +147,12 @@ export function combineTables(files: { name: string; rows: string[][] }[], heade
     if (header) {
       if (!head) { head = rows[0]; out.push([...head, from]); body = rows.slice(1); }
       else if (norm(rows[0]) === norm(head)) body = rows.slice(1);
-      else odd.push(f.name);
+      else {
+        /* the same columns in another order are put in the first file's order */
+        const at = head.map(h => rows[0].findIndex(x => x.trim().toLowerCase() === h.trim().toLowerCase()));
+        if (rows[0].length === head.length && at.every(i => i >= 0) && new Set(at).size === at.length) body = rows.slice(1).map(r => at.map(i => r[i] ?? ''));
+        else odd.push(f.name);
+      }
     }
     for (const r of body) out.push([...r, f.name]);
   }
@@ -152,13 +178,21 @@ export function goalSeek(result: (x: number) => Val, target: number, start: numb
     if (!Number.isFinite(x2) || Math.abs(x2) > 1e15) break;
     x0 = x1; y0 = y1; x1 = x2; y1 = f(x1);
   }
-  /* a range where the result crosses the target, widened from the start, then halved */
-  let lo = Number.isFinite(start) ? start : 0, hi = lo, ylo = f(lo), yhi = ylo, step = Math.max(1, Math.abs(lo));
-  for (let i = 0; i < 60 && !(Number.isFinite(ylo) && Number.isFinite(yhi) && Math.sign(ylo) !== Math.sign(yhi)); i++) {
-    lo -= step; hi += step; step *= 2; ylo = f(lo); yhi = f(hi);
-    if (Math.abs(lo) > 1e15) return null;
+  /* a range where the result crosses the target: values tried along each side of the start (closely towards 0, then
+     further and further out), and the first two neighbours whose results lie either side of it; then halved */
+  const s0 = Number.isFinite(start) ? start : 0, mag = Math.max(1, Math.abs(s0)), xs = new Set<number>([s0]);
+  for (let i = 1; i <= 40; i++) { xs.add(s0 - (s0 || 1) * i / 40); xs.add(s0 + (s0 || 1) * i / 40); }
+  for (let i = 1; i <= 50; i++) { xs.add(s0 + mag * 2 ** i); xs.add(s0 - mag * 2 ** i); }
+  const tried = [...xs].sort((a, b) => Math.abs(a - s0) - Math.abs(b - s0)).map(x => ({ x, y: f(x) })).sort((a, b) => a.x - b.x);
+  let lo = NaN, hi = NaN, ylo = NaN, best = Infinity;
+  for (let i = 0; i + 1 < tried.length; i++) {
+    const a = tried[i], b = tried[i + 1];
+    if (!Number.isFinite(a.y) || !Number.isFinite(b.y) || Math.sign(a.y) === Math.sign(b.y)) continue;
+    /* (a jump across a pole, as 1/x at 0, is no answer: the nearer to the start the better) */
+    const d = Math.min(Math.abs(a.x - s0), Math.abs(b.x - s0));
+    if (d < best) { best = d; lo = a.x; hi = b.x; ylo = a.y; }
   }
-  if (!(Number.isFinite(ylo) && Number.isFinite(yhi)) || Math.sign(ylo) === Math.sign(yhi)) return null;
+  if (!Number.isFinite(lo)) return null;
   for (let i = 0; i < 200; i++) {
     const mid = (lo + hi) / 2, ym = f(mid);
     if (!Number.isFinite(ym)) return null;
@@ -170,18 +204,24 @@ export function goalSeek(result: (x: number) => Val, target: number, start: numb
 
 export type Area = { sheet?: string; r1: number; c1: number; r2: number; c2: number };
 /** The cells and ranges a formula reads (whole columns and rows are left out: they are not drawn). */
-export function readsOf(f: string): Area[] {
+export function readsOf(f: string, whole = false): Area[] {
   const out: Area[] = [];
   if (!f.startsWith('=')) return out;
   mapRefs(f, x => {
+    const sh = x.sheet ? { sheet: x.sheet } : {};
     if (x.kind === 'cell') {
       const b = x.b ?? x.a;
-      out.push({ ...(x.sheet ? { sheet: x.sheet } : {}), r1: Math.min(x.a.r, b.r), c1: Math.min(x.a.c, b.c), r2: Math.max(x.a.r, b.r), c2: Math.max(x.a.c, b.c) });
+      out.push({ ...sh, r1: Math.min(x.a.r, b.r), c1: Math.min(x.a.c, b.c), r2: Math.max(x.a.r, b.r), c2: Math.max(x.a.c, b.c) });
     }
+    /* whole columns (A:A) and rows (3:5), when asked: they read every cell in them */
+    else if (whole && x.kind === 'col') out.push({ ...sh, r1: 0, r2: 1_048_575, c1: Math.min(x.a.c, x.b!.c), c2: Math.max(x.a.c, x.b!.c) });
+    else if (whole && x.kind === 'row') out.push({ ...sh, c1: 0, c2: 16_383, r1: Math.min(x.a.r, x.b!.r), r2: Math.max(x.a.r, x.b!.r) });
     return undefined;
   });
   return out;
 }
+/** Whether a reference's sheet is this sheet (written with no sheet, or its name in any letter case). */
+export const sameSheet = (a: Area, here: string) => !a.sheet || a.sheet.toLowerCase() === here.toLowerCase();
 
 /** The cells on `here` whose formulas read cell (r, c) of `sheet` (at most `max`). */
 export function readersOf(book: Sheet[], here: string, sheet: string, r: number, c: number, max = 200): { sheet: string; r: number; c: number }[] {
@@ -190,7 +230,7 @@ export function readersOf(book: Sheet[], here: string, sheet: string, r: number,
     if (s.name !== here) continue;
     for (const [k, raw] of s.cells) {
       if (!isFormula(raw)) continue;
-      if (readsOf(raw).some(a => (a.sheet ?? s.name) === sheet && r >= a.r1 && r <= a.r2 && c >= a.c1 && c <= a.c2)) {
+      if (readsOf(raw, true).some(a => (a.sheet ?? s.name).toLowerCase() === sheet.toLowerCase() && r >= a.r1 && r <= a.r2 && c >= a.c1 && c <= a.c2)) {
         const [rr, cc] = unkey(k);
         out.push({ sheet: s.name, r: rr, c: cc });
         if (out.length >= max) return out;

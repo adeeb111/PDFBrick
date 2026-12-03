@@ -21,7 +21,7 @@ import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor, type Pivot } from './sheet-pivot';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
-import { removeDuplicates, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf, type TextChange } from './sheet-clean';
+import { removeDuplicates, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf, sameSheet, type TextChange } from './sheet-clean';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
@@ -140,7 +140,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   let checks = 0;
   /** The formula arrows shown: the cells a cell's formula reads ('in'), or the formulas that read it ('out'). Any change
    *  takes them away, as in Excel. */
-  let arrows: { r: number; c: number; dir: 'in' | 'out' } | null = null;
+  let arrows: { r: number; c: number; dir: 'in' | 'out'; readers?: { r: number; c: number }[] } | null = null;
   const commit = () => {
     arrows = null;
     undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true;
@@ -932,11 +932,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const here = mid(arrows.r, arrows.c);
     if (arrows.dir === 'in') {
       for (const a of readsOf(s.cells.get(key(arrows.r, arrows.c)) ?? '')) {
-        if (a.sheet && a.sheet !== s.name) continue;
+        if (!sameSheet(a, s.name)) continue;
         if (a.r1 !== a.r2 || a.c1 !== a.c2) { const x1 = X(HEAD_W + colX(a.c1)), x2 = X(HEAD_W + colX(a.c2 + 1)); parts.push(`<rect x="${Math.min(x1, x2)}" y="${ROW_H + rowY(a.r1)}" width="${Math.abs(x2 - x1)}" height="${rowY(a.r2 + 1) - rowY(a.r1)}"/>`); }
         line(mid(a.r1, a.c1), here);
       }
-    } else for (const x of readersOf(book, s.name, s.name, arrows.r, arrows.c)) line(here, mid(x.r, x.c));
+    } else for (const x of arrows.readers ?? []) line(here, mid(x.r, x.c));
     return `<svg class="farrows" aria-hidden="true" style="width:${tw}px;height:${H + ROW_H}px"><defs><marker id="sarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>${parts.join('')}</svg>`;
   }
   /** Shows the cells the selected cell's formula reads, or the formulas that read it. */
@@ -944,18 +944,28 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const s = sheet(), raw = s.cells.get(key(sel.r, sel.c)) ?? '';
     if (dir === 'in') {
       if (!raw.startsWith('=')) { toast(t('The selected cell has no formula. Pick a cell with one to see the cells it uses.')); return; }
-      const reads = readsOf(raw), away = reads.filter(a => a.sheet && a.sheet !== s.name).length;
+      const reads = readsOf(raw), away = reads.filter(a => !sameSheet(a, s.name)).length;
       if (!reads.length) { toast(t('This formula uses no other cells.')); return; }
       if (away) toast(tn(away, 'It also uses {n} cell or range on another sheet.', 'It also uses {n} cells or ranges on other sheets.'));
-    } else if (!readersOf(book, s.name, s.name, sel.r, sel.c, 1).length) { toast(t('No formula on this sheet uses the selected cell.')); return; }
-    arrows = { r: sel.r, c: sel.c, dir }; draw();
+    }
+    /* the formulas reading it are found once, not at every redraw */
+    const readers = dir === 'out' ? readersOf(book, s.name, s.name, sel.r, sel.c) : undefined;
+    if (readers && !readers.length) { toast(t('No formula on this sheet uses the selected cell.')); return; }
+    arrows = { r: sel.r, c: sel.c, dir, readers }; draw();
   }
   /** The block the cleaning works on: the selection, or the table round the cursor when one cell is selected. */
   const workBlock = () => { const g = range(); return g.r1 === g.r2 && g.c1 === g.c2 ? currentRegion(sheet(), sel.r, sel.c, ROWS, COLS) : g; };
+  /** A change that turned out to change nothing: the step it kept for Undo goes, and the window is as it was. */
+  let before: { dirty: boolean; redo: string[][] } | null = null;
+  const step = () => { before = { dirty, redo: [...redo] }; commit(); };
+  const noStep = () => { undo.pop(); if (before) { dirty = before.dirty; redo.push(...before.redo); } before = null; };
   async function dedupe() {
-    const s = sheet(), b = workBlock();
+    const s = sheet(), blk = block(), u = used(s);
+    /* (a whole column selected stops at the last filled row) */
+    const b = { ...blk.b, r2: Math.min(blk.b.r2, Math.max(blk.b.r1, u.rows - 1)) };
     if (b.r2 <= b.r1) { toast(t('Select the rows to check, or put the cursor in a table.')); return; }
-    const head = hasHeader(s, b, cellValue);
+    if ((s.hiddenRows ?? []).some(r => r >= b.r1 && r <= b.r2)) { toast(t('Some of these rows are hidden or filtered out. Show all rows first, so nothing hidden is taken out.'), 'bad'); return; }
+    const head = blk.header;
     const names = Array.from({ length: b.c2 - b.c1 + 1 }, (_, k) => (head ? shownText(b.r1, b.c1 + k).trim() : '') || colName(b.c1 + k));
     const v = await askForm(t('Remove duplicates'), [
       { k: 'check', id: 'head', label: t('The first row names the columns'), value: head },
@@ -964,18 +974,24 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!v) return;
     const cols = names.map((_, k) => (v[`c${k}`] ? b.c1 + k : -1)).filter(c => c >= 0);
     if (!cols.length) { toast(t('Tick at least one column.')); return; }
-    freshValues(); commit();
-    const n = removeDuplicates(s, b, !!v.head, cellValue, cols);
-    if (n === 'merged') { undo.pop(); toast(t('Merged cells are in the way. Unmerge them first.'), 'bad'); return; }
-    if (!n) { undo.pop(); toast(t('No duplicate rows were found.')); return; }
+    freshValues(); step();
+    const n = removeDuplicates(s, b, !!v.head, cellValue, cols, book);
+    if (n === 'merged') { noStep(); toast(t('Merged cells are in the way. Unmerge them first.'), 'bad'); return; }
+    if (!n) { noStep(); toast(t('No duplicate rows were found.')); return; }
+    /* a table ends where its rows now end, its total row (left out of the check) moved up under them */
+    const tb = tableAt(b.r1, b.c1), tbb = tb && tBox(tb.ref);
+    if (tb && tbb && tbb.c1 === b.c1 && tbb.c2 === b.c2) {
+      if (tb.totals) for (let c = tbb.c1; c <= tbb.c2; c++) { const k = key(tbb.r2, c), to = key(tbb.r2 - n, c), raw = s.cells.get(k), st = s.styles.get(k); s.cells.delete(k); s.styles.delete(k); if (raw !== undefined) s.cells.set(to, raw); if (st !== undefined) s.styles.set(to, st); }
+      tb.ref = boxRef({ ...tbb, r2: tbb.r2 - n });
+    }
     dirty = true; draw(); toast(tn(n, '{n} duplicate row removed.', '{n} duplicate rows removed.'));
   }
   async function cleanText() {
     const v = await askForm(t('Clean text'), [{ k: 'select', id: 'how', label: t('Change'), value: 'trim', raw: true, options: [['trim', t('Remove extra spaces')], ['upper', t('UPPER CASE')], ['lower', t('lower case')], ['proper', t('Capital At The Start Of Each Word')]] }], t('Apply'), t('In the selected cells (or the table round the cursor). Formulas, numbers and dates stay as they are.'));
     if (!v) return;
-    commit();
+    step();
     const n = changeText(sheet(), workBlock(), String(v.how) as TextChange, currentLang());
-    if (!n) { undo.pop(); toast(t('Nothing needed changing.')); return; }
+    if (!n) { noStep(); toast(t('Nothing needed changing.')); return; }
     dirty = true; draw(); toast(tn(n, '{n} cell changed.', '{n} cells changed.'));
   }
   async function splitCol() {
@@ -989,6 +1005,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!sep) { toast(t('Type the separator to split at.')); return; }
     const plan = splitPlan(sheet(), c, b.r1, b.r2, sep);
     if (plan.width < 2) { toast(t('No cell in that column has the separator.')); return; }
+    if ((sheet().merges ?? []).map(mergeBox).some(m => m && m.r2 >= b.r1 && m.r1 <= b.r2 && m.c2 >= c && m.c1 <= c + plan.width - 1)) { toast(t('Merged cells are in the way. Unmerge them first.'), 'bad'); return; }
     if (plan.covers && !(await ask(tn(plan.covers, '{n} filled cell to the right would be written over. Split anyway?', '{n} filled cells to the right would be written over. Split anyway?'), t('Split')))) return;
     commit();
     const n = splitColumn(sheet(), c, b.r1, b.r2, sep);
@@ -1010,14 +1027,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (files.length > 200) { toast(t('Pick up to 200 files at a time.'), 'bad'); return; }
     const v = await askForm(t('Combine files'), [{ k: 'check', id: 'head', label: t('Each file starts with a row naming its columns'), value: true }], t('Combine'), tn(files.length, 'The rows of {n} file go on a new sheet, each with the file it came from.', 'The rows of {n} files go on a new sheet, each with the file it came from.'));
     if (!v) return;
-    const tables: { name: string; rows: string[][] }[] = [], bad: string[] = [];
+    const tables: { name: string; rows: string[][] }[] = [], bad: string[] = [], firstOnly: string[] = [], cut: string[] = [];
     for (const f of files) {
       try {
         if (/\.xls[xm]$/i.test(f.name)) {
-          const sh = readXlsx(f.bytes)[0]; if (!sh) continue;
+          const all = readXlsx(f.bytes), sh = all[0]; if (!sh) continue;
+          if (all.length > 1) firstOnly.push(f.name);
           const c2 = new Calc({ raw: (_n, r, c) => sh.cells.get(key(r, c)) ?? '', sheets: () => [sh.name], text: () => false });
           const u = used(sh), rows: string[][] = [];
-          for (let r = 0; r < Math.min(u.rows, 200_000); r++) { const row: string[] = []; for (let c = 0; c < u.cols; c++) { const val = sh.cells.has(key(r, c)) ? c2.value(sh.name, r, c) : ''; row.push(val instanceof Err ? '' : show(val as Val, sh.styles.get(key(r, c))?.fmt === 'date' ? 'date' : 'general')); } rows.push(row); }
+          if (u.rows > 200_000) cut.push(f.name);
+          /* numbers whole (1/3 stays 0.333…, not ten digits), dates as dates */
+          for (let r = 0; r < Math.min(u.rows, 200_000); r++) { const row: string[] = []; for (let c = 0; c < u.cols; c++) { const val = sh.cells.has(key(r, c)) ? c2.value(sh.name, r, c) : ''; row.push(val instanceof Err ? '' : typeof val === 'number' && sh.styles.get(key(r, c))?.fmt !== 'date' ? String(val) : show(val as Val, sh.styles.get(key(r, c))?.fmt === 'date' ? 'date' : 'general')); } rows.push(row); }
           tables.push({ name: f.name, rows });
         } else tables.push({ name: f.name, rows: readTable(f.bytes, f.name).rows });
       } catch { bad.push(f.name); }
@@ -1029,13 +1049,16 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     commit();
     let k = 1; while (book.some(x => x.name.toLowerCase() === (k === 1 ? 'combined' : `combined${k}`))) k++;
     const ns = newSheet(k === 1 ? 'Combined' : `Combined${k}`);
-    rows.forEach((row, r) => row.forEach((x, c) => { if (x !== '') ns.cells.set(key(r, c), x); }));
+    /* what was text in the files stays text: =SUM(A1) or -x from a CSV is never made a live formula */
+    rows.forEach((row, r) => row.forEach((x, c) => { if (x === '') return; ns.cells.set(key(r, c), x); if (/^[=+\-@]/.test(x) && typeof literal(x) !== 'number') ns.styles.set(key(r, c), { fmt: 'text' }); }));
     book.splice(cur + 1, 0, ns); cur += 1; sel = { r: 0, c: 0, r2: 0, c2: 0 };
     dirty = true; draw(); grid.focus({ preventScroll: true });
     const notes = [tn(rows.length - (v.head ? 1 : 0), '{n} row combined.', '{n} rows combined.')];
     if (odd.length) notes.push(t('These files name their columns differently, so their first row was kept as a row: {files}.', { files: odd.join(', ') }));
     if (bad.length) notes.push(t('These files could not be read: {files}.', { files: bad.join(', ') }));
-    toast(notes.join(' '), odd.length || bad.length ? 'bad' : undefined);
+    if (firstOnly.length) notes.push(t('Only the first sheet of these workbooks was used: {files}.', { files: firstOnly.join(', ') }));
+    if (cut.length) notes.push(t('Only the first 200,000 rows of these files were used: {files}.', { files: cut.join(', ') }));
+    toast(notes.join(' '), odd.length || bad.length || firstOnly.length || cut.length ? 'bad' : undefined);
   }
   async function seekGoal() {
     const s = sheet(), here = s.cells.get(key(sel.r, sel.c)) ?? '';
@@ -1308,7 +1331,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
   el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || t('Spreadsheet'); });
-  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); grid.focus({ preventScroll: true }); /* so Ctrl+Z and the arrows work at once (PB-R1-010) */ } if (b.dataset.c) act(b.dataset.c); });
+  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); arrows = null; sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); grid.focus({ preventScroll: true }); /* so Ctrl+Z and the arrows work at once (PB-R1-010) */ } if (b.dataset.c) act(b.dataset.c); });
   el.querySelector('footer')!.addEventListener('dblclick', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return;
     const i = Number(b.dataset.sheet), n = (await askText(t('Sheet name'), book[i].name))?.trim();

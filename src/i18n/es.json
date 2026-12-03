@@ -6454,7 +6454,6 @@
     "other": "{n} filas unidas."
   },
   "That is too much for one block (pictures count too). Select less.": "Es demasiado para un bloque (las imágenes también cuentan). Selecciona menos.",
-  ".bricknote, made here or on another computer": ".bricknote, creado aquí o en otro ordenador",
   ".bricknote: the notebook and its files, to move or back up": ".bricknote: el cuaderno y sus archivos, para moverlo o hacer copia",
   "Checklist: click a box to tick it": "Lista de tareas: haz clic en una casilla para marcarla",
   "Close Notes": "Cerrar Notas",
@@ -6481,7 +6480,6 @@
   "Notes keeps notebooks of pages on this computer as you type: checklists, tables, pictures, drawing, and files kept with a page. Save as a file moves a notebook to another PC.": "Notas guarda tus cuadernos en este ordenador mientras escribes: listas, tablas, imágenes, dibujo y archivos con una página. Guardar como archivo lleva un cuaderno a otro PC.",
   "Notes that keep themselves": "Notas que se guardan solas",
   "Open Notes": "Abrir Notas",
-  "Open a notebook file": "Abrir un archivo de cuaderno",
   "Open in PDFBrick": "Abrir en PDFBrick",
   "Open this page as a Write document, to save it as Word or PDF": "Abrir esta página como documento de Write, para guardarla como Word o PDF",
   "Open, save a copy or remove": "Abrir, guardar una copia o quitar",
@@ -6518,5 +6516,28 @@
     "one": "{n} página encontrada",
     "many": "{n} páginas encontradas",
     "other": "{n} páginas encontradas"
+  },
+  ".enex: Evernote, Joplin and OneNote's importer read it": ".enex: lo leen Evernote, Joplin y el importador de OneNote",
+  ".zip of folders and .md files: Obsidian, Notion, Joplin and others open it": ".zip de carpetas y archivos .md: lo abren Obsidian, Notion, Joplin y otros",
+  "A notebook holds up to {n} pages; the rest were left out.": "Un cuaderno tiene como máximo {n} páginas; el resto se dejó fuera.",
+  "From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown": "Desde PDFBrick, Evernote, OneNote (como Word), Notion, Obsidian, Joplin, Google Keep, Markdown",
+  "Import notes": "Importar notas",
+  "Imported": "Importado",
+  "Imported notes": "Notas importadas",
+  "No notes came in: {reason}.": "No se importó ninguna nota: {reason}.",
+  "Only the first 200,000 rows of these files were used: {files}.": "Solo se usaron las primeras 200.000 filas de estos archivos: {files}.",
+  "Only the first sheet of these workbooks was used: {files}.": "Solo se usó la primera hoja de estos libros: {files}.",
+  "Save as Markdown": "Guardar como Markdown",
+  "Save for Evernote": "Guardar para Evernote",
+  "Some of these rows are hidden or filtered out. Show all rows first, so nothing hidden is taken out.": "Algunas filas están ocultas o filtradas. Muestra primero todas las filas para no quitar nada oculto.",
+  "it is not an Evernote export": "no es una exportación de Evernote",
+  "no notes were found in those files": "no se encontraron notas en esos archivos",
+  "those files are too big to import at once (512 MB at most)": "esos archivos son demasiado grandes para importarlos a la vez (512 MB como máximo)",
+  "{name}: OneNote's own files cannot be read. In OneNote, use File ▸ Export ▸ Word document or PDF, then import those.": "{name}: los archivos propios de OneNote no se pueden leer. En OneNote, usa Archivo ▸ Exportar ▸ Documento de Word o PDF, y luego impórtalos.",
+  "{name}: some notes or attachments could not be read and were left out.": "{name}: algunas notas o adjuntos no se pudieron leer y se dejaron fuera.",
+  "{n} page came in, as the notebook {name}.|{n} pages came in, as the notebook {name}.": {
+    "one": "Se importó {n} página, como el cuaderno {name}.",
+    "many": "Se importaron {n} páginas, como el cuaderno {name}.",
+    "other": "Se importaron {n} páginas, como el cuaderno {name}."
   }
 }
