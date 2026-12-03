@@ -1029,3 +1029,146 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
     set(out, part, t);
   }
 }
+
+// ================================================================ PowerPoint
+/** The new PowerPoint file (from slidesToPptx, a slide per page) laid into the original one. A slide not changed here
+ *  stays the original's own part, exactly (its animations, sounds, charts and all); a changed one keeps its layout,
+ *  background, transition and speaker-notes part, gets the new shapes, and keeps the original objects PDFBrick does
+ *  not read (charts, SmartArt, video, sound, embedded objects) where they were; animations of a changed slide go
+ *  (they name shapes that are no longer there). A new slide uses the original's blank layout. Slides taken out here
+ *  leave the file, with their notes. Masters, layouts, the theme and everything else stay. */
+export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean }[]): Uint8Array {
+  const O = safeUnzip(original), F = safeUnzip(fresh);
+  const top = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
+  const presPart = top ? resolve('', top.target) : 'ppt/presentation.xml';
+  if (!O[presPart] || !F['ppt/presentation.xml']) return fresh;
+  const out: Parts = { ...O };
+  let ct = txt(O, '[Content_Types].xml');
+  const pRelsPart = relsOf(presPart), pRels = rels(txt(O, pRelsPart)), keptRels = [...pRels];
+  let pres = txt(O, presPart);
+  const prefix = /<([\w-]+:)?presentation\b/.exec(pres)?.[1] ?? '';
+  const sldIds = [...pres.matchAll(/<(?:[\w-]+:)?sldId\b[^>]*\/>/g)].map(m => ({ xml: m[0], rid: attr(m[0], 'r:id') ?? '', id: Number(attr(m[0], 'id')) || 0 }));
+  const partOf = (rid: string) => { const r = pRels.find(x => x.id === rid); return r ? resolve(presPart, r.target) : ''; };
+  const origSlides = new Map(sldIds.map(s => [partOf(s.rid), s]).filter(([p]) => !!p && !!O[p as string]) as [string, typeof sldIds[number]][]);
+  const taken = new Set(Object.keys(out).map(n => n.toLowerCase()));
+  const free = (base: string, ext: string) => { let n = 0, name: string; do name = `${base}PB${++n}.${ext}`; while (taken.has(name.toLowerCase())); taken.add(name.toLowerCase()); return name; };
+  const ridTaken = new Set(pRels.map(r => r.id));
+  const newRid = () => { let n = 0, id: string; do id = `rIdPB${++n}`; while (ridTaken.has(id)); ridTaken.add(id); return id; };
+  let maxId = Math.max(255, ...sldIds.map(s => s.id));
+  // the layout a new slide uses: the original's blank one, else the one its first slide uses
+  const layouts = Object.keys(O).filter(n => /^ppt\/slideLayouts\/[^/]+\.xml$/i.test(n));
+  const firstLayout = [...origSlides.keys()].map(p => rels(txt(O, relsOf(p))).find(r => ofType(r, 'slideLayout'))).find(Boolean);
+  const blank = layouts.find(n => /<(?:[\w-]+:)?sldLayout\b[^>]*\stype="blank"/.test(txt(O, n))) ?? (firstLayout ? resolve([...origSlides.keys()][0], firstLayout.target) : layouts[0]);
+  const notesMaster = Object.keys(O).find(n => /^ppt\/notesMasters\/[^/]+\.xml$/i.test(n));
+
+  // first: where each page's slide goes (its original part, or a new one), so jumps between slides find them
+  const used = new Set<string>();
+  const plan = pages.map(pg => {
+    const o = pg.slide && origSlides.has(pg.slide) && !used.has(pg.slide) ? pg.slide : undefined;
+    if (o) used.add(o);
+    return { orig: o, part: o ?? free('ppt/slides/slide', 'xml'), keep: !!o && !pg.changed };
+  });
+  const order: string[] = [], overrides: [string, string][] = [];
+  const SLIDE_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml';
+  plan.forEach((pl, i) => {
+    if (pl.keep) { order.push(origSlides.get(pl.orig!)!.xml); return; }
+    const fPart = `ppt/slides/slide${i + 1}.xml`, fx = txt(F, fPart), fRels = rels(txt(F, relsOf(fPart)));
+    const base = pl.orig ? txt(O, pl.orig) : '';
+    const oRels = pl.orig ? rels(txt(O, relsOf(pl.orig))) : [];
+    // the original's objects PDFBrick does not read, kept where they were (with what they point at)
+    const kept: string[] = [];
+    const tree = (x: string) => /<((?:[\w-]+:)?)spTree\b[^>]*>([\s\S]*)<\/\1spTree>/.exec(x);
+    if (base) {
+      const inner = tree(base)?.[2] ?? '';
+      // the tree's own children, each whole (by counting their opening and closing tags)
+      const kids: string[] = [];
+      for (let k = 0; k < inner.length;) {
+        const m = /<([\w-]+:)?([\w-]+)\b[^>]*?(\/?)>/g; m.lastIndex = k; const s0 = m.exec(inner); if (!s0) break;
+        const name = `${s0[1] ?? ''}${s0[2]}`;
+        if (s0[3]) { kids.push(inner.slice(s0.index, m.lastIndex)); k = m.lastIndex; continue; }
+        let depth = 1; const re = new RegExp(`<(/?)${name.replace(/[-:]/g, c => `\\${c}`)}\\b[^>]*?(/?)>`, 'g'); re.lastIndex = m.lastIndex;
+        let end = inner.length;
+        for (let t = re.exec(inner); t; t = re.exec(inner)) { if (t[2]) continue; depth += t[1] ? -1 : 1; if (!depth) { end = re.lastIndex; break; } }
+        kids.push(inner.slice(s0.index, end)); k = end;
+      }
+      for (const el of kids) {
+        const n = /^<(?:[\w-]+:)?([\w-]+)/.exec(el)?.[1] ?? '';
+        const unread = (n === 'graphicFrame' && !/<(?:[\w-]+:)?tbl\b/.test(el)) || (n === 'pic' && /<(?:[\w-]+:)?(videoFile|audioFile|wavAudioFile|quickTimeFile)\b|<p14:media\b/.test(el)) || n === 'AlternateContent' || n === 'contentPart';
+        if (unread) kept.push(el);
+      }
+    }
+    // their ids above the new shapes' (each shape's id is the slide's own)
+    let top = Math.max(1, ...[...fx.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)].map(m => Number(m[1])));
+    const keptXml = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")\d+"/g, (_w, a) => `${a}${++top}"`)).join('');
+    const keptIds = new Set(kept.flatMap(el => [...el.matchAll(/\sr:(?:id|embed|link|dm|lo|qs|cs|pict)="([^"]+)"/g)].map(m => m[1])));
+    // relationships: the layout, the notes and what the kept objects use from the original; the new shapes' own
+    const relIds = new Set<string>(), finalRels: Rel[] = [];
+    // (a relationship the old shapes used goes with them; the rest stay: the layout, notes, comments, tags…)
+    const shapeRel = /\/(image|hyperlink|media|video|audio|chart|oleObject|package|slide|diagram\w*|ink|control)$/;
+    for (const r of oRels) if (!shapeRel.test(r.type) || keptIds.has(r.id)) { finalRels.push(r); relIds.add(r.id); }
+    const rn = new Map<string, string>();
+    const take = () => { let n = 0, id: string; do id = `rIdPBs${++n}`; while (relIds.has(id)); relIds.add(id); return id; };
+    for (const r of fRels) {
+      if (ofType(r, 'slideLayout')) { if (!pl.orig && blank) { const id = take(); rn.set(r.id, id); finalRels.push({ id, type: r.type, target: relative(pl.part, blank), xml: relXml(id, r.type, relative(pl.part, blank)) }); } continue; }
+      if (ofType(r, 'notesSlide')) continue;
+      const id = take(); rn.set(r.id, id);
+      if (r.mode === 'External') { finalRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
+      if (ofType(r, 'slide')) { const k = Number(/slide(\d+)\.xml$/.exec(r.target)?.[1]) - 1, to = plan[k]?.part; if (to) finalRels.push({ id, type: r.type, target: relative(pl.part, to), xml: relXml(id, r.type, relative(pl.part, to)) }); continue; }
+      // a picture: copied under a name not taken
+      const src = resolve(fPart, r.target), ext = src.split('.').pop() ?? 'png', name = free('ppt/media/image', ext);
+      out[name] = F[src];
+      if (IMAGE_TYPES[ext]) ct = addTypes(ct, [], [[ext, IMAGE_TYPES[ext]]]);
+      finalRels.push({ id, type: r.type, target: relative(pl.part, name), xml: relXml(id, r.type, relative(pl.part, name)) });
+    }
+    const freshTree = (tree(fx)?.[2] ?? '').replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
+    if (base) {
+      // the original slide with its shapes replaced (its background, transition and colour mapping stay)
+      const t0 = tree(base)!;
+      let sx = base.replace(t0[0], `<${t0[1]}spTree>${freshTree.replace(/<\/?p:/g, m => m.replace('p:', t0[1]))}${keptXml}</${t0[1]}spTree>`);
+      sx = sx.replace(/<((?:[\w-]+:)?)timing\b[\s\S]*?<\/\1timing>/, '');
+      if (!new RegExp(`xmlns:a=`).test(/<(?:[\w-]+:)?sld\b[^>]*>/.exec(sx)?.[0] ?? '')) sx = sx.replace(/<((?:[\w-]+:)?)sld\b/, `<$1sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`);
+      if (!/xmlns:r=/.test(/<(?:[\w-]+:)?sld\b[^>]*>/.exec(sx)?.[0] ?? '')) sx = sx.replace(/<((?:[\w-]+:)?)sld\b/, `<$1sld xmlns:r="${R_NS}"`);
+      set(out, pl.part, sx);
+    } else {
+      set(out, pl.part, fx.replace(tree(fx)![0], `<p:spTree>${freshTree}</p:spTree>`));
+      overrides.push([pl.part, SLIDE_TYPE]);
+    }
+    // speaker notes: the original's notes part with its words as they are now, or the new file's when it had none
+    const fNotes = fRels.find(r => ofType(r, 'notesSlide')), oNotes = finalRels.find(r => ofType(r, 'notesSlide'));
+    const paras = (x: string) => { const body = [...x.matchAll(/<(?:[\w-]+:)?sp\b[\s\S]*?<\/(?:[\w-]+:)?sp>/g)].map(m => m[0]).find(sp => /<(?:[\w-]+:)?ph\b[^>]*\stype="body"/.test(sp)); return body ? (/<((?:[\w-]+:)?)txBody\b[^>]*>([\s\S]*?)<\/\1txBody>/.exec(body)?.[2] ?? '') : ''; };
+    const words = (x: string) => [...paras(x).matchAll(/<(?:[\w-]+:)?t>([^<]*)<\/(?:[\w-]+:)?t>/g)].map(m => unesc(m[1])).join('');
+    const fnx = fNotes ? txt(F, resolve(fPart, fNotes.target)) : '';
+    if (oNotes) {
+      const np = resolve(pl.part, oNotes.target), nx = txt(out, np);
+      if (words(nx) !== words(fnx)) {
+        const fresh = (paras(fnx).match(/<a:p\b[\s\S]*?<\/a:p>|<a:p\/>/g) ?? []).join('') || '<a:p/>';
+        const body = [...nx.matchAll(/<(?:[\w-]+:)?sp\b[\s\S]*?<\/(?:[\w-]+:)?sp>/g)].map(m => m[0]).find(sp => /<(?:[\w-]+:)?ph\b[^>]*\stype="body"/.test(sp));
+        if (body) set(out, np, nx.replace(body, body.replace(/(<((?:[\w-]+:)?)txBody\b[^>]*>)([\s\S]*?)(<\/\2txBody>)/, (_w, open, p, inner, close) => {
+          const keep = (/^\s*<(?:[\w-]+:)?bodyPr\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?bodyPr>)/.exec(inner)?.[0] ?? '<a:bodyPr/>') + (/<(?:[\w-]+:)?lstStyle\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?lstStyle>)/.exec(inner)?.[0] ?? '');
+          void p; return `${open}${keep}${fresh}${close}`;
+        })));
+      }
+    } else if (fNotes && notesMaster) {
+      const name = free('ppt/notesSlides/notesSlide', 'xml'), id = take();
+      set(out, name, fnx);
+      set(out, relsOf(name), relsXml([{ id: 'rId1', type: `${R_NS}/notesMaster`, target: relative(name, notesMaster), xml: relXml('rId1', `${R_NS}/notesMaster`, relative(name, notesMaster)) }, { id: 'rId2', type: `${R_NS}/slide`, target: relative(name, pl.part), xml: relXml('rId2', `${R_NS}/slide`, relative(name, pl.part)) }]));
+      finalRels.push({ id, type: `${R_NS}/notesSlide`, target: relative(pl.part, name), xml: relXml(id, `${R_NS}/notesSlide`, relative(pl.part, name)) });
+      overrides.push([name, 'application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml']);
+    }
+    set(out, relsOf(pl.part), relsXml(finalRels));
+    if (pl.orig) order.push(origSlides.get(pl.orig)!.xml);
+    else { const rid = newRid(); keptRels.push({ id: rid, type: `${R_NS}/slide`, target: relative(presPart, pl.part), xml: relXml(rid, `${R_NS}/slide`, relative(presPart, pl.part)) }); order.push(`<${prefix}sldId id="${++maxId}" r:id="${rid}"/>`); }
+  });
+  // slides taken out here: their parts and notes go
+  for (const [part, s] of origSlides) {
+    if (used.has(part)) continue;
+    const notes = rels(txt(O, relsOf(part))).filter(r => ofType(r, 'notesSlide')).map(r => resolve(part, r.target));
+    for (const p of [part, ...notes]) { delete out[p]; delete out[relsOf(p)]; ct = dropType(ct, p); }
+    const at = keptRels.findIndex(r => r.id === s.rid); if (at >= 0) keptRels.splice(at, 1);
+  }
+  pres = pres.replace(/<((?:[\w-]+:)?)sldIdLst\b[^>]*>[\s\S]*?<\/\1sldIdLst>|<(?:[\w-]+:)?sldIdLst\b[^>]*\/>/, `<${prefix}sldIdLst>${order.join('')}</${prefix}sldIdLst>`);
+  set(out, presPart, pres);
+  set(out, pRelsPart, relsXml(keptRels));
+  set(out, '[Content_Types].xml', addTypes(ct, overrides, []));
+  return pack(out);
+}

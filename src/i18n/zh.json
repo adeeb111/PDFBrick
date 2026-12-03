@@ -5488,5 +5488,6 @@
   "Type the cells as a range, such as A1:F40.": "请以区域形式输入单元格，例如 A1:F40。",
   "Type the rows as a number, or two numbers such as 1:2.": "请将行输入为一个数字，或两个数字如 1:2。",
   "Way up": "方向",
-  "{n}%": "{n}%"
+  "{n}%": "{n}%",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "此处更改的 {n} 张幻灯片上的动画已被去掉。|此处更改的 {n} 张幻灯片上的动画已被去掉。"
 }

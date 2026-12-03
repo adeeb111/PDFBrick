@@ -140,7 +140,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
      own package, which keeps more of it (office/package.ts) */
   const found = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
   /* a file with macros named .docx or .xlsx (a .docm or .xlsm renamed) is not: a .docx with macros inside is refused */
-  const repack = /\.(docx|xlsx)$/i.test(shown) && /\.(docx|xlsx)$/i.test(f.name) && !found.includes(t('macros'));
+  const repack = /\.(docx|xlsx|pptx)$/i.test(shown) && /\.(docx|xlsx|pptx)$/i.test(f.name) && !found.includes(t('macros'));
   const { lost, kept } = repack ? keptOnSave(shown, found) : { lost: found, kept: [] as string[] };
   const P = await import('../formats/passport');
   const rep = P.newPassport({ ...f, name: shown }, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
@@ -154,7 +154,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   /* a .docx or .pptx opened from disk is saved back into it by Ctrl+S (a .docm read as Word keeps its own name, so it
      never matches here and is saved as a new file) */
   const origin = f.path && kind && kindOf(f.path) === kind ? { path: f.path, stamp: f.stamp, kind, shown } : undefined;
-  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && kind === 'docx') rememberPackage(id, f.bytes); } };
+  const keep = (id?: string) => { if (id && controller.list().some(d => d.id === id)) { rememberLosses(id, lost); if (origin && kind !== 'xlsx') rememberOrigin(id, origin); if (repack && (kind === 'docx' || kind === 'pptx')) rememberPackage(id, f.bytes); if (repack && kind === 'pptx') void import('../draw/store').then(({ drawings }) => { const n = controller.current(id).pageCount; (async () => { const { rememberSlides } = await import('./origin'); rememberSlides(id, Array.from({ length: n }, (_, i) => drawings.page(id, i))); })(); }); } };
   try {
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');

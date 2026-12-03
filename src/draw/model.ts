@@ -48,7 +48,7 @@ export interface DTable { id: string; x: number; y: number; cols: number[]; rows
 /** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
 export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
-export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
+export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; /** a PowerPoint placeholder it stands for (title, body:1…), kept when saved back */ ph?: string; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
   flow?: { margin: number; numbers?: boolean; paper?: 'a4' | 'letter'; /** the paper turned on its side */ landscape?: boolean; /** page colour (core/page-color.ts) */ bg?: string;
     /** headers and footers (a Word file's, or typed here) */ hf?: HFSet;
@@ -70,8 +70,11 @@ export const HF_KEYS = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenH
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
 /** A drawing page; `title` names it as a sheet (Overview, Packet path…). */
-export interface DPage { title?: string; legend?: { x: number; y: number }; boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
+export interface DPage { /** the PowerPoint slide (its part in the file it was read from) this page was made from */ slide?: string; /** how Present brings the page in */ transition?: Transition; /** what Present shows click by click: the items each click brings in */ builds?: Build[]; title?: string; legend?: { x: number; y: number }; boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
 
+export type TransitionKind = 'fade' | 'push' | 'wipe' | 'cover' | 'split' | 'zoom' | 'cut';
+export interface Transition { kind: TransitionKind; dir?: 'l' | 'r' | 'u' | 'd'; ms?: number }
+export interface Build { ids: string[]; effect: 'appear' | 'fade' | 'fly' | 'zoom'; dir?: 'l' | 'r' | 'u' | 'd' }
 export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 
 let seq = 0;
@@ -154,6 +157,9 @@ export function sanitizePage(raw: unknown): DPage {
   const ids = new Set(boxes.map(b => b.id));
   return {
     ...(typeof r.title === 'string' && r.title.trim() ? { title: r.title.slice(0, 60) } : {}),
+    ...(() => { const tr = r.transition as Record<string, unknown> | undefined; return tr && typeof tr === 'object' && ['fade', 'push', 'wipe', 'cover', 'split', 'zoom', 'cut'].includes(tr.kind as string) ? { transition: { kind: tr.kind as TransitionKind, ...(['l', 'r', 'u', 'd'].includes(tr.dir as string) ? { dir: tr.dir as 'l' } : {}), ...(num(tr.ms) ? { ms: clamp(tr.ms, 0, 5000) } : {}) } } : {}; })(),
+    ...(Array.isArray(r.builds) ? { builds: (r.builds as Record<string, unknown>[]).slice(0, 200).filter(b => b && Array.isArray(b.ids) && ['appear', 'fade', 'fly', 'zoom'].includes(b.effect as string)).map(b => ({ ids: (b.ids as unknown[]).filter((i): i is string => typeof i === 'string').slice(0, 200).map(i => i.slice(0, 80)), effect: b.effect as 'fade', ...(['l', 'r', 'u', 'd'].includes(b.dir as string) ? { dir: b.dir as 'l' } : {}) })) } : {}),
+    ...(typeof r.slide === 'string' && /^ppt\/slides\/[\w.-]{1,80}\.xml$/.test(r.slide) ? { slide: r.slide } : {}),
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
     // a page jump is a whole page number (1.5 would point at no page and break putting the drawing into the PDF)
     // fill 'none' (a see-through shape) is kept as well as a colour
@@ -167,7 +173,7 @@ export function sanitizePage(raw: unknown): DPage {
       return cleanOrigin(size({ ...t, cols, rows: t.rows.slice(0, TABLE_MAX_ROWS).map(r => { const row = (Array.isArray(r) ? r : []).slice(0, cols.length).map(c => String(c ?? '')); while (row.length < cols.length) row.push(''); return row; }), header: !!t.header }));
     }),
     pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin),
-    frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20, flow: cleanFlow(f.flow) }, 'fill', 'border')),
+    frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20, flow: cleanFlow(f.flow), ph: typeof f.ph === 'string' && /^[a-zA-Z]{1,20}(:\d{1,10})?$/.test(f.ph) ? f.ph : undefined }, 'fill', 'border')),
     covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h)).map(c => ({ ...c, fill: HEX.test(c.fill) ? c.fill : '#FFFFFF' })),
     ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => colour({ ...k, dash: k.dash === 'dash' || k.dash === 'dot' ? k.dash : undefined, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) }, 'fill')),
   };

@@ -71,6 +71,9 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
 export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
   if (/\.docx$/i.test(name)) return { lost: l, kept: [] };
+  // PowerPoint: slides not changed here stay the file's own (animations, video, charts, SmartArt and all); what a
+  // changed slide loses is said when it is saved
+  if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };
   return { lost: l, kept: [] };
 }
 

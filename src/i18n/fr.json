@@ -6248,5 +6248,6 @@
   "Type the cells as a range, such as A1:F40.": "Saisissez les cellules sous forme de plage, par exemple A1:F40.",
   "Type the rows as a number, or two numbers such as 1:2.": "Saisissez les lignes sous forme d’un nombre, ou de deux nombres comme 1:2.",
   "Way up": "Orientation",
-  "{n}%": "{n} %"
+  "{n}%": "{n} %",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "Les animations de {n} diapositive modifiée ici ont été retirées.|Les animations de {n} diapositives modifiées ici ont été retirées."
 }
