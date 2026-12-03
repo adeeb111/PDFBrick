@@ -2,6 +2,27 @@
 
 Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
+## 1.1.0 (not released yet)
+
+### Saving
+- Windows app: every file a tool makes goes through Save as and is written to the folder chosen, never quietly to
+  Downloads; the message says where, and **Open** opens that file, so Ctrl+S saves back into it
+- Ctrl+S on a Word, PowerPoint or Excel file opened from disk saves back into it in its own format; when PDFBrick
+  would drop parts of the file, it asks once, with Save a copy as the default; a file changed elsewhere is never
+  written over
+- Windows offers PDFBrick in Open with for .docx, .pptx, .xlsx and .xlsm (never made the default); uninstalling
+  removes it
+- After a tool saves one file PDFBrick opens, the message has **Open**
+
+### Learn how this tool works
+- A card for each of the 79 tools: a question, a drawing, the steps, While it runs, If it fails and Read more, each
+  line checked against the tool's code; follows the accent colour and dark mode; a sheet on phones
+
+### Updates and privacy
+- Settings › About › **Check for updates**: one look at the newest GitHub release, only when pressed; every copy,
+  the Store's included, downloads the new version from pdfbrick.com
+- Privacy page: the update check, and the Store installer served through Cloudflare
+
 ## 1.0.0 (2026-12-02)
 
 The first stable release. Three rounds of release testing of 0.8.0 (first-time-user and senior testing on Windows, the
