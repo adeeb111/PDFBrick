@@ -7,6 +7,7 @@ import html, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from short import A
+import batch3  # the rest of the tools: adds to A, RUN and FAIL
 from figs import steps, device
 from runfail import RUN, FAIL
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
