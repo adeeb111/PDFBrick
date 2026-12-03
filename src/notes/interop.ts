@@ -4,7 +4,8 @@
 // that Obsidian, Notion and Joplin open) and as Evernote's .enex (which Evernote, Joplin and OneNote's importer read).
 // Everything coming in is untrusted: it is cleaned, and its size is checked before it is read.
 import { strToU8, strFromU8, zipSync } from 'fflate';
-import { sanitizeHtml } from '../text/sanitize';
+import { sanitizeHtml, dropHandlers } from '../text/sanitize';
+import { parseSafeXml } from '../formats/zip';
 import { safeUnzip } from '../formats/zip';
 import { t } from '../i18n/i18n';
 import { newPage, uid, LIMITS, type Notebook, type NSection, type NPage } from './store';
@@ -47,7 +48,12 @@ const keepsInPage = (mime: string) => mime === 'image/png' || mime === 'image/jp
 
 /** Checklists as the page keeps them: a list whose items start with ☐/☑ (or [ ]/[x]) marks, or Evernote's own. */
 function checklists(root: ParentNode) {
-  for (const ul of [...root.querySelectorAll<HTMLElement>('ul')]) {
+  /* Notion's to-dos: a list with a ticked or empty box in each item */
+  for (const ul of [...root.querySelectorAll<HTMLElement>('ul.to-do-list')]) {
+    ul.setAttribute('data-check', '1');
+    for (const li of [...ul.children] as HTMLElement[]) { li.setAttribute('data-check', li.querySelector('.checkbox-on') ? '1' : '0'); li.querySelectorAll('.checkbox').forEach(x => x.remove()); }
+  }
+  for (const ul of [...root.querySelectorAll<HTMLElement>('ul:not([data-check])')]) {
     const lis = [...ul.children].filter(c => c.tagName === 'LI') as HTMLElement[];
     if (!lis.length) continue;
     const mark = (li: HTMLElement) => /^\s*(☐|☑|☒|\[ \]|\[[xX]\])\s*/.exec(li.textContent ?? '');
@@ -62,27 +68,34 @@ function checklists(root: ParentNode) {
   }
 }
 
-function pageOf(title: string, html: string, at?: number): NPage {
-  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+function pageOf(title: string, html: string, at?: number, plain = false): NPage {
+  const d = new DOMParser().parseFromString(`<body>${dropHandlers(html)}</body>`, 'text/html');
   checklists(d.body);
+  /* Write's print look (11 px text, blue headings) from a Word or Markdown reader is left out: a note looks like a note */
+  if (plain) for (const e of [...d.body.querySelectorAll<HTMLElement>('[style], [data-style], [data-pstyle], [data-tstyle], [data-shade]')]) {
+    for (const a of ['data-style', 'data-pstyle', 'data-tstyle', 'data-shade']) e.removeAttribute(a);
+    if (!/^(TABLE|TD|TH|IMG)$/.test(e.tagName)) e.removeAttribute('style');
+  }
   const clean = sanitizeHtml(d.body.innerHTML, true);
-  return { ...newPage(title.slice(0, LIMITS.name)), html: clean.length > LIMITS.html ? sanitizeHtml(clean.slice(0, LIMITS.html), true) : clean || '<p><br></p>', ...(at && Number.isFinite(at) ? { at } : {}) };
+  return { ...newPage(title.replace(/\s+[0-9a-f]{32}$/i, '').slice(0, LIMITS.name)), html: clean || '<p><br></p>', ...(at && Number.isFinite(at) ? { at } : {}) };
 }
 
 // ---------------------------------------------------------------- Evernote .enex
 const enDate = (s: string | null | undefined) => { const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(s ?? ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : undefined; };
 const b64 = (s: string) => { const bin = atob(s.replace(/\s+/g, '')); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
 
-export function fromEnex(text: string, name: string, files: Map<string, Uint8Array>, notes: string[]): NSection {
+export function fromEnex(text: string, name: string, files: Map<string, Uint8Array>, notes: string[], room = LIMITS.pages): NSection {
   /* (each note's text written out of its CDATA section as plain escaped text: the same XML, read the same everywhere) */
   const plain = text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_m, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
-  const x = new DOMParser().parseFromString(plain, 'text/xml');
-  if (x.querySelector('parsererror') || !x.querySelector('en-export')) throw new Error(t('it is not an Evernote export'));
+  const x = parseSafeXml(plain);
+  if (!x.querySelector('en-export')) throw new Error(t('it is not an Evernote export'));
   const pages: NPage[] = [];
   let skipped = 0;
+  let over = 0;
   for (const n of [...x.getElementsByTagName('note')]) {
-    if (pages.length >= LIMITS.pages) { skipped++; continue; }
+    if (pages.length >= room) { over++; continue; }
     const title = n.getElementsByTagName('title')[0]?.textContent ?? '';
+    const shownIn = new Set<string>();
     const res = new Map<string, { bytes: Uint8Array; mime: string; name: string }>(), kept: { id: string; name: string; size: number }[] = [];
     for (const r of [...n.getElementsByTagName('resource')]) {
       try {
@@ -93,34 +106,41 @@ export function fromEnex(text: string, name: string, files: Map<string, Uint8Arr
     }
     /* the note's own text: XHTML inside, its pictures named by their MD5 */
     const content = n.getElementsByTagName('content')[0]?.textContent ?? '';
-    const enml = new DOMParser().parseFromString(content.replace(/<!DOCTYPE[^>]*>/i, ''), 'text/xml');
-    const body = document.createElement('div');
+    let enml: Document;
+    try { enml = parseSafeXml(content.replace(/<!DOCTYPE[^>]*>/i, '')); } catch { skipped++; continue; }
+    /* the note is read in a document of its own: nothing in it loads or runs while it is cleaned */
+    const own = new DOMParser().parseFromString('<body><div></div></body>', 'text/html'), body = own.body.firstElementChild as HTMLElement;
     const root = enml.querySelector('en-note');
     /* (XML's <en-todo/> closed in place, as HTML would not read it: the words after it would go inside) */
-    if (root) body.innerHTML = new XMLSerializer().serializeToString(root).replace(/^<en-note[^>]*>|<\/en-note>$/g, '').replace(/\sxmlns="[^"]*"/g, '').replace(/<(?!(?:br|hr|img|input|col|area|wbr)\b)([a-zA-Z][\w-]*)(\s[^<>]*?)?\s*\/>/g, '<$1$2></$1>');
+    if (root) body.innerHTML = dropHandlers(new XMLSerializer().serializeToString(root).replace(/^<en-note[^>]*>|<\/en-note>$/g, '').replace(/\sxmlns="[^"]*"/g, '').replace(/<(?!(?:br|hr|img|input|col|area|wbr)\b)([a-zA-Z][\w-]*)(\s[^<>]*?)?\s*\/>/g, '<$1$2></$1>'));
     for (const m of [...body.querySelectorAll('en-media')]) {
       const r = res.get(m.getAttribute('hash') ?? '');
-      if (r && keepsInPage(r.mime) && r.bytes.length < 20 * 1024 * 1024) { const img = document.createElement('img'); img.src = dataUrl(r.bytes, r.mime); img.alt = r.name; m.replaceWith(img); res.delete(m.getAttribute('hash')!); }
+      if (r && keepsInPage(r.mime) && r.bytes.length < 20 * 1024 * 1024) { const img = own.createElement('img'); img.src = dataUrl(r.bytes, r.mime); img.alt = r.name; m.replaceWith(img); shownIn.add(m.getAttribute('hash')!); }
       else m.remove();
     }
     /* Evernote's older to-dos: a box at the start of a line */
     const todoLines = [...body.querySelectorAll('en-todo')].map(td => { const line = td.closest('div, p') ?? td.parentElement; const on = td.getAttribute('checked') === 'true'; td.replaceWith(on ? '☑ ' : '☐ '); return line; }).filter(Boolean) as Element[];
-    for (const line of todoLines) { if (!line.parentNode || line.tagName === 'LI') continue; const li = document.createElement('li'); li.innerHTML = line.innerHTML; const prev = line.previousElementSibling; if (prev?.tagName === 'UL' && prev.hasAttribute('data-todo')) { prev.append(li); line.remove(); } else { const ul = document.createElement('ul'); ul.setAttribute('data-todo', '1'); ul.append(li); line.replaceWith(ul); } }
+    for (const line of todoLines) { if (!line.parentNode || line.tagName === 'LI') continue; const li = own.createElement('li'); li.innerHTML = line.innerHTML; const prev = line.previousElementSibling; if (prev?.tagName === 'UL' && prev.hasAttribute('data-todo')) { prev.append(li); line.remove(); } else { const ul = own.createElement('ul'); ul.setAttribute('data-todo', '1'); ul.append(li); line.replaceWith(ul); } }
     body.querySelectorAll('ul[data-todo]').forEach(u => u.removeAttribute('data-todo'));
-    for (const [, r] of res) { if (r.bytes.length > LIMITS.fileBytes) { skipped++; continue; } const id = uid('nf'); files.set(id, r.bytes); kept.push({ id, name: r.name.replace(/[\\/]/g, '_').slice(0, LIMITS.name), size: r.bytes.length }); }
+    for (const [h, r] of res) { if (shownIn.has(h)) continue; if (r.bytes.length > LIMITS.fileBytes) { skipped++; continue; } const id = uid('nf'); files.set(id, r.bytes); kept.push({ id, name: r.name.replace(/[\\/]/g, '_').slice(0, LIMITS.name), size: r.bytes.length }); }
     const p = pageOf(title, body.innerHTML, enDate(n.getElementsByTagName('updated')[0]?.textContent) ?? enDate(n.getElementsByTagName('created')[0]?.textContent));
     if (kept.length) p.files = kept;
     pages.push(p);
   }
   if (skipped) notes.push(t('{name}: some notes or attachments could not be read and were left out.', { name }));
+  if (over) notes.push(t('A notebook holds up to {n} pages; the rest were left out.', { n: LIMITS.pages }));
   return { id: uid('sc'), name: base(name).slice(0, LIMITS.name) || 'Evernote', pages: pages.length ? pages : [newPage()] };
 }
 
 // ---------------------------------------------------------------- Markdown, HTML, Keep, Word
 /** Markdown with its local pictures (relative links, or Obsidian's ![[name]]) put into the page. */
-async function fromMarkdown(md: string, picture: (ref: string) => string | null): Promise<string> {
+const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+async function fromMarkdown(md: string, picture: (ref: string) => string | null, attach?: (ref: string) => boolean): Promise<string> {
   const pics: string[] = [];
-  const keep = (ref: string, alt: string) => { const url = picture(decodeURIComponent(ref.split(/[?#]/)[0])); if (!url) return alt ? `*${alt}*` : ''; pics.push(`<img src="${url}" alt="${esc(alt)}">`); return `PBPIC${pics.length - 1}PBPIC`; };
+  md = md.replace(/\r\n?/g, '\n');
+  /* links to files kept beside the page (a PDF, a sheet) become the page's own files; the link stays its words */
+  if (attach) md = md.replace(/(?<!!)\[([^\]]*)\]\(<?([^)\s>]+)>?\)/g, (all, words: string, ref: string) => (!/^[a-z][\w+.-]*:|^#/i.test(ref) && attach(decode(ref.split(/[?#]/)[0])) ? words : all));
+  const keep = (ref: string, alt: string) => { const url = picture(decode(ref.split(/[?#]/)[0])); if (!url) return alt ? `*${alt}*` : ''; pics.push(`<img src="${url}" alt="${esc(alt)}">`); return `PBPIC${pics.length - 1}PBPIC`; };
   md = md.replace(/!\[([^\]]*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g, (_m, alt: string, ref: string) => keep(ref, alt))
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_m, ref: string) => keep(ref, ''))
     /* front matter (Joplin, Obsidian, Bear): not text */
@@ -135,7 +155,7 @@ async function fromMarkdown(md: string, picture: (ref: string) => string | null)
 /** An HTML page's body (Notion, OneNote saved as a web page, any exporter) with its local pictures. */
 function fromHtml(html: string, picture: (ref: string) => string | null): { title: string; html: string } {
   const d = new DOMParser().parseFromString(html, 'text/html');
-  for (const img of [...d.querySelectorAll('img')]) { const url = picture(decodeURIComponent((img.getAttribute('src') ?? '').split(/[?#]/)[0])); if (url) img.setAttribute('src', url); else img.replaceWith(img.getAttribute('alt') ?? ''); }
+  for (const img of [...d.querySelectorAll('img')]) { const url = picture(decode((img.getAttribute('src') ?? '').split(/[?#]/)[0])); if (url) img.setAttribute('src', url); else img.replaceWith(img.getAttribute('alt') ?? ''); }
   /* a title the page shows on its own (Notion's) is the page's title, not its first line */
   const h = d.querySelector('header h1, h1.page-title') ?? null, title = (d.title || h?.textContent || '').trim();
   h?.remove();
@@ -143,27 +163,35 @@ function fromHtml(html: string, picture: (ref: string) => string | null): { titl
 }
 
 /** Google Keep (Takeout): a note as JSON, its list items as a checklist. */
-function fromKeep(json: unknown): { title: string; html: string; at?: number } | null {
-  const k = json as { title?: unknown; textContent?: unknown; listContent?: { text?: unknown; isChecked?: unknown }[]; userEditedTimestampUsec?: unknown; isTrashed?: unknown };
+function fromKeep(json: unknown, picture: (ref: string) => string | null = () => null): { title: string; html: string; at?: number } | null {
+  const k = json as { title?: unknown; textContent?: unknown; listContent?: { text?: unknown; isChecked?: unknown }[]; userEditedTimestampUsec?: unknown; isTrashed?: unknown; attachments?: { filePath?: unknown }[] };
   if (!k || typeof k !== 'object' || (k.textContent === undefined && !Array.isArray(k.listContent)) || k.isTrashed === true) return null;
   const text = typeof k.textContent === 'string' ? k.textContent.split('\n').map(l => `<p>${esc(l) || '<br>'}</p>`).join('') : '';
   const list = Array.isArray(k.listContent) ? `<ul data-check="1">${k.listContent.map(i => `<li data-check="${i.isChecked ? 1 : 0}">${esc(String(i.text ?? ''))}</li>`).join('')}</ul>` : '';
   const at = typeof k.userEditedTimestampUsec === 'number' ? Math.round(k.userEditedTimestampUsec / 1000) : undefined;
-  return { title: typeof k.title === 'string' ? k.title : '', html: text + list, at };
+  /* the note's pictures, in the note */
+  const pics = (Array.isArray(k.attachments) ? k.attachments : []).map(a => (typeof a?.filePath === 'string' ? picture(a.filePath) : null)).filter(Boolean).map(u => `<p><img src="${u}" alt=""></p>`).join('');
+  return { title: typeof k.title === 'string' ? k.title : '', html: text + list + pics, at };
 }
 
 const textHtml = (s: string) => s.split(/\r?\n/).map(l => `<p>${esc(l) || '<br>'}</p>`).join('');
 
 /** One file as a page (or, for a picture or any other file, kept on a page of its own). */
-async function onePage(name: string, bytes: Uint8Array, picture: (ref: string) => string | null, files: Map<string, Uint8Array>): Promise<NPage | null> {
+/** A page's title from its first heading, when the text starts with one (it is then not said twice). */
+function titled(fallback: string, html: string): { title: string; html: string } {
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html'), first = d.body.firstElementChild;
+  if (first?.tagName === 'H1' && (first.textContent ?? '').trim()) { const title = (first.textContent ?? '').trim(); first.remove(); return { title, html: d.body.innerHTML }; }
+  return { title: fallback, html };
+}
+async function onePage(name: string, bytes: Uint8Array, picture: (ref: string) => string | null, files: Map<string, Uint8Array>, attach?: (ref: string) => boolean): Promise<NPage | null> {
   const ext = (/\.([^.]+)$/.exec(name)?.[1] ?? '').toLowerCase();
   const text = () => strFromU8(bytes).replace(/^﻿/, '');
-  if (ext === 'md' || ext === 'markdown') return pageOf(base(name), await fromMarkdown(text(), picture));
+  if (ext === 'md' || ext === 'markdown') { const tt = titled(base(name), await fromMarkdown(text(), picture, attach)); return pageOf(tt.title, tt.html, undefined, true); }
   if (ext === 'html' || ext === 'htm') { const h = fromHtml(text(), picture); return pageOf(h.title || base(name), h.html); }
   if (ext === 'txt') return pageOf(base(name), textHtml(text()));
-  if (ext === 'json') { try { const k = fromKeep(JSON.parse(text())); return k ? pageOf(k.title || base(name), k.html, k.at) : null; } catch { return null; } }
-  if (ext === 'docx') { const { docxToHtml } = await import('../office/docx-io'); return pageOf(base(name), docxToHtml(bytes).html); }
-  if (bytes.length > LIMITS.fileBytes) return null;
+  if (ext === 'json') { try { const k = fromKeep(JSON.parse(text()), picture); return k ? pageOf(k.title || base(name), k.html, k.at) : null; } catch { return null; } }
+  if (ext === 'docx') { const { docxToHtml } = await import('../office/docx-io'); return pageOf(base(name), docxToHtml(bytes).html, undefined, true); }
+  if (bytes.length > LIMITS.fileBytes || files.size >= LIMITS.files) return null;
   /* anything else (a PDF, a sheet, a picture) is kept as a file on a page named after it */
   const id = uid('nf'); files.set(id, bytes);
   const p = pageOf(base(name), IMG.test(name) && keepsInPage(mimeOf(name)) && bytes.length < 20 * 1024 * 1024 ? `<p><img src="${dataUrl(bytes, mimeOf(name))}" alt="${esc(name)}"></p>` : '<p><br></p>');
@@ -178,44 +206,69 @@ export async function importNotes(list: { name: string; bytes: Uint8Array }[], n
   const sectionFor = (name: string) => { let s = sections.get(name); if (!s) { s = { id: uid('sc'), name: name.slice(0, LIMITS.name) || t('Imported'), pages: [] }; sections.set(name, s); } return s; };
   const total = list.reduce((n, f) => n + f.bytes.length, 0);
   if (total > MAX_IN) return t('those files are too big to import at once (512 MB at most)');
-  let pages = 0, refused = 0;
-  const add = (sec: string, p: NPage | null) => { if (!p) return; if (pages >= LIMITS.pages) { refused++; return; } pages++; sectionFor(sec).pages.push(p); };
+  let pages = 0, refused = 0, top: string | null | undefined;
+  const room = () => LIMITS.pages - pages;
+  /* a page past the limit is left out with its files: they are taken back out of what will be kept */
+  const add = (sec: string, p: NPage | null) => { if (!p) return; if (pages >= LIMITS.pages) { refused++; for (const f of p.files ?? []) files.delete(f.id); return; } pages++; sectionFor(sec).pages.push(p); };
+  const enex = (text: string, name: string) => { const s = fromEnex(text, name, files, notes, room()); pages += s.pages.length; sections.set(`enex:${uid('x')}`, s); };
+  const failed = (name: string, e: unknown) => notes.push(t('{name} could not be read: {reason}.', { name, reason: String((e as Error)?.message ?? e).replace(/\.$/, '') }));
   for (const f of list) {
     const lower = f.name.toLowerCase();
     try {
       if (/\.(one|onepkg|onetoc2)$/.test(lower)) { notes.push(t('{name}: OneNote\'s own files cannot be read. In OneNote, use File ▸ Export ▸ Word document or PDF, then import those.', { name: f.name })); continue; }
-      if (lower.endsWith('.enex')) { const s = fromEnex(strFromU8(f.bytes), f.name, files, notes); sections.set(`enex:${f.name}`, s); pages += s.pages.length; continue; }
+      if (lower.endsWith('.enex')) { enex(strFromU8(f.bytes), f.name); continue; }
       if (lower.endsWith('.zip')) {
         const z = safeUnzip(f.bytes);
-        const names = Object.keys(z).filter(n => !n.endsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(n));
-        /* a Keep note comes as JSON and HTML: the JSON is read, its HTML twin is not */
-        const twins = new Set(names.filter(n => /\.json$/i.test(n)).map(n => n.replace(/\.json$/i, '.html').toLowerCase()));
-        const used = new Set<string>();
+        /* what exporters add that is not a note: Keep's label list and its archive page, a vault's settings */
+        const names = Object.keys(z).filter(n => !n.endsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(n) && !/(^|\/)(Labels\.txt|archive_browser\.html)$/i.test(n));
+        /* a zip holding one folder is that folder's notebook: it is named after it */
+        const tops = new Set(names.map(n => (n.includes('/') ? n.split('/')[0] : '')));
+        if (tops.size === 1 && !tops.has('') && top === undefined) top = [...tops][0]; else top = null;
+        const used = new Set<string>(), keepNotes = new Set<string>();
+        const resolve = (dir: string, ref: string) => {
+          const want = (dir ? `${dir}/${ref}` : ref).split('/').reduce<string[]>((a, part) => (part === '..' ? a.slice(0, -1) : part === '.' || !part ? a : [...a, part]), []).join('/');
+          return z[want] ? want : names.find(x => x.split('/').pop() === ref.split('/').pop());
+        };
+        /* Keep's notes come as JSON with an HTML twin: the twin is left out only when its JSON is a Keep note */
+        for (const n of names.filter(x => /\.json$/i.test(x))) { try { if (fromKeep(JSON.parse(strFromU8(z[n])))) keepNotes.add(n.replace(/\.json$/i, '.html').toLowerCase()); } catch { /* not Keep */ } }
         for (const n of names) {
-          if (twins.has(n.toLowerCase()) || /\.enex$/i.test(n)) { if (/\.enex$/i.test(n)) { const s = fromEnex(strFromU8(z[n]), n, files, notes); sections.set(`enex:${n}`, s); } continue; }
-          const dir = n.includes('/') ? n.slice(0, n.lastIndexOf('/')) : '';
-          const picture = (ref: string) => {
-            const want = (dir ? `${dir}/${ref}` : ref).split('/').reduce<string[]>((a, part) => (part === '..' ? a.slice(0, -1) : part === '.' || !part ? a : [...a, part]), []).join('/');
-            const hit = z[want] ? want : names.find(x => x.split('/').pop() === ref.split('/').pop());
-            if (!hit || !IMG.test(hit) || !keepsInPage(mimeOf(hit)) || z[hit].length > 20 * 1024 * 1024) return null;
-            used.add(hit); return dataUrl(z[hit], mimeOf(hit));
-          };
-          if (!/\.(md|markdown|html?|txt|json|docx)$/i.test(n)) continue;
-          /* the top folder is the notebook; the folder under it is the section */
-          const parts = dir.split('/').filter(Boolean), sec = parts.length > 1 ? parts[1] : parts[0] ?? base(f.name);
-          add(sec, await onePage(n, z[n], picture, files));
+          if (keepNotes.has(n.toLowerCase())) continue;
+          try {
+            if (/\.enex$/i.test(n)) { enex(strFromU8(z[n]), n); continue; }
+            if (!/\.(md|markdown|html?|txt|json|docx)$/i.test(n)) continue;
+            const dir = n.includes('/') ? n.slice(0, n.lastIndexOf('/')) : '';
+            const picture = (ref: string) => {
+              const hit = resolve(dir, ref);
+              if (!hit || !IMG.test(hit) || !keepsInPage(mimeOf(hit)) || z[hit].length > 20 * 1024 * 1024) return null;
+              used.add(hit); return dataUrl(z[hit], mimeOf(hit));
+            };
+            const mine: { id: string; name: string; size: number }[] = [];
+            const attach = (ref: string) => {
+              const hit = resolve(dir, ref);
+              if (!hit || /\.(md|markdown|html?)$/i.test(hit) || z[hit].length > LIMITS.fileBytes || files.size >= LIMITS.files) return false;
+              used.add(hit); const id = uid('nf'); files.set(id, z[hit]); mine.push({ id, name: hit.split('/').pop()!.slice(0, LIMITS.name), size: z[hit].length }); return true;
+            };
+            /* the top folder is the notebook; the folder under it is the section */
+            const parts = dir.split('/').filter(Boolean), sec = parts.length > 1 ? parts[1] : parts[0] ?? base(f.name);
+            const p = await onePage(n, z[n], picture, files, attach);
+            if (p && mine.length) p.files = [...(p.files ?? []), ...mine];
+            add(sec, p);
+          } catch (e) { failed(n, e); }
         }
         /* files no page used (PDFs, sheets, pictures not shown in a note) are kept, each on a page of its own */
-        for (const n of names) if (!used.has(n) && !/\.(md|markdown|html?|txt|json|docx|enex)$/i.test(n)) { const parts = n.split('/'); add(parts.length > 2 ? parts[1] : t('Files'), await onePage(n, z[n], () => null, files)); }
+        for (const n of names) if (!used.has(n) && !/\.(md|markdown|html?|txt|json|docx|enex)$/i.test(n)) { try { const parts = n.split('/'); add(parts.length > 2 ? parts[1] : t('Files'), await onePage(n, z[n], () => null, files)); } catch (e) { failed(n, e); } }
         continue;
       }
+      top = null;
       add(t('Imported'), await onePage(f.name, f.bytes, () => null, files));
-    } catch (e) { notes.push(t('{name} could not be read: {reason}.', { name: f.name, reason: String((e as Error)?.message ?? e) })); }
+    } catch (e) { failed(f.name, e); }
   }
   if (refused) notes.push(t('A notebook holds up to {n} pages; the rest were left out.', { n: LIMITS.pages }));
-  const secs = [...sections.values()].filter(s => s.pages.length).slice(0, LIMITS.sections);
+  const all = [...sections.values()].filter(s => s.pages.length);
+  if (all.length > LIMITS.sections) { notes.push(t('A notebook holds up to {n} sections; the rest were left out.', { n: LIMITS.sections })); for (const s of all.slice(LIMITS.sections)) for (const p of s.pages) for (const x of p.files ?? []) files.delete(x.id); }
+  const secs = all.slice(0, LIMITS.sections);
   if (!secs.length) return notes[0] ?? t('no notes were found in those files');
-  return { notebook: { id: uid('nb'), name: notebookName.slice(0, LIMITS.name) || t('Imported notes'), at: Date.now(), sections: secs }, files, notes };
+  return { notebook: { id: uid('nb'), name: (top || notebookName).slice(0, LIMITS.name) || t('Imported notes'), at: Date.now(), sections: secs }, files, notes };
 }
 
 // ---------------------------------------------------------------- going out
@@ -223,7 +276,8 @@ export async function importNotes(list: { name: string; bytes: Uint8Array }[], n
 export function toMarkdown(html: string, picture: (dataUrl: string) => string): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const inline = (n: Node): string => {
-    if (n.nodeType === 3) return (n.textContent ?? '').replace(/([\\*_`[\]])/g, '\\$1').replace(/\s+/g, ' ');
+    /* (text as text: Markdown's own marks and HTML's angle brackets are written so they show as typed) */
+    if (n.nodeType === 3) return (n.textContent ?? '').replace(/([\\*_`[\]])/g, '\\$1').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\s+/g, ' ');
     if (n.nodeType !== 1) return '';
     const e = n as HTMLElement, inner = () => [...e.childNodes].map(inline).join('');
     switch (e.tagName) {
@@ -250,7 +304,7 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       }).join('') + (depth ? '' : '\n');
     }
     if (tag === 'TABLE') {
-      const rows = [...e.querySelectorAll('tr')].map(r => [...r.children].map(c => inline(c).trim().replace(/\|/g, '\\|')));
+      const rows = [...e.querySelectorAll('tr')].map(r => [...r.children].map(c => inline(c).trim().replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')));
       if (!rows.length) return '';
       const w = Math.max(...rows.map(r => r.length)), pad = (r: string[]) => `| ${[...r, ...Array(w - r.length).fill('')].join(' | ')} |`;
       return `${pad(rows[0])}\n|${' --- |'.repeat(w)}\n${rows.slice(1).map(pad).join('\n')}\n\n`;
@@ -258,12 +312,15 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
     if (tag === 'PRE') return `\`\`\`\n${e.textContent ?? ''}\n\`\`\`\n\n`;
     if (tag === 'BLOCKQUOTE') return `${[...e.children].map(c => block(c)).join('').trim().split('\n').map(l => `> ${l}`).join('\n')}\n\n`;
     if (tag === 'DIV' && [...e.children].some(c => /^(P|H[1-6]|UL|OL|TABLE|DIV|PRE|BLOCKQUOTE)$/.test(c.tagName))) return [...e.children].map(c => block(c, depth)).join('');
-    const text = inline(e).trim();
+    /* a paragraph that starts like a heading, a quote or a list item is said to be text */
+    const text = inline(e).trim().replace(/^(#{1,6}\s|>|[-+*]\s|\d+[.)]\s)/, '\\$1');
     return text ? `${text}\n\n` : '';
   };
   return [...d.body.children].map(e => block(e)).join('').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
+/** A kept file's type by its ending, as Evernote shows it. */
+const fileMime = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', csv: 'text/csv', zip: 'application/zip' } as Record<string, string>)[(/\.([^.]+)$/.exec(n)?.[1] ?? '').toLowerCase()] ?? 'application/octet-stream';
 const safeName = (s: string, fallback: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '').trim().slice(0, 120) || fallback;
 const pageTitle = (p: NPage, i: number) => p.title.trim() || `${t('Untitled page')} ${i + 1}`;
 
@@ -302,7 +359,8 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
   const parts: string[] = [];
   for (const s of nb.sections) for (const [i, p] of s.pages.entries()) {
     const res: string[] = [];
-    const resource = (bytes: Uint8Array, mime: string, name: string) => { res.push(`<resource><data encoding="base64">${enc(bytes)}</data><mime>${xmlEsc(mime)}</mime><resource-attributes><file-name>${xmlEsc(name)}</file-name></resource-attributes></resource>`); return md5(bytes); };
+    const hashes = new Set<string>();
+    const resource = (bytes: Uint8Array, mime: string, name: string) => { const h = md5(bytes); if (hashes.has(h)) return h; hashes.add(h); res.push(`<resource><data encoding="base64">${enc(bytes)}</data><mime>${xmlEsc(mime)}</mime><resource-attributes><file-name>${xmlEsc(name)}</file-name></resource-attributes></resource>`); return h; };
     const d = new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html');
     for (const img of [...d.querySelectorAll('img')]) {
       const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/.exec(img.getAttribute('src') ?? ''); if (!m) { img.remove(); continue; }
@@ -312,11 +370,14 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
     }
     /* checklists as Evernote's own */
     for (const ul of [...d.querySelectorAll('ul[data-check]')]) { ul.removeAttribute('data-check'); ul.setAttribute('style', '--en-todo:true;'); for (const li of [...ul.children]) { li.setAttribute('style', `--en-checked:${li.getAttribute('data-check') === '1'};`); li.removeAttribute('data-check'); } }
-    for (const f of p.files ?? []) { const b = await file(f.id); if (!b) continue; const media = d.createElement('en-media'); media.setAttribute('type', 'application/octet-stream'); media.setAttribute('hash', resource(b, 'application/octet-stream', f.name)); d.body.append(media); }
+    for (const f of p.files ?? []) { const b = await file(f.id); if (!b) continue; const mime = fileMime(f.name); const media = d.createElement('en-media'); media.setAttribute('type', mime); media.setAttribute('hash', resource(b, mime, f.name)); d.body.append(media); }
     /* ENML is XHTML: written by the XML writer, every element closed */
+    /* only what ENML allows stays on each element (Evernote turns down a note with anything else) */
+    const KEEP = new Set(['style', 'title', 'dir', 'lang', 'href', 'colspan', 'rowspan', 'start', 'type', 'hash', 'width', 'height', 'align', 'valign', 'border', 'cellpadding', 'cellspacing']);
+    for (const e of [d.body, ...d.body.querySelectorAll('*')]) for (const a of [...e.attributes]) if (!KEEP.has(a.name.toLowerCase()) || (a.name === 'href' && !/^(https?:|mailto:)/i.test(a.value))) e.removeAttribute(a.name);
     const xs = new XMLSerializer();
     const enml = `<en-note>${[...d.body.childNodes].map(c => xs.serializeToString(c)).join('').replace(/\sxmlns="[^"]*"/g, '')}</en-note>`.replace(/]]>/g, ']]&gt;');
-    parts.push(`<note><title>${xmlEsc(pageTitle(p, i))}</title><content><![CDATA[<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">${enml}]]></content><created>${stamp(p.at)}</created><updated>${stamp(p.at)}</updated><tag>${xmlEsc(s.name)}</tag>${res.join('')}</note>`);
+    parts.push(`<note><title>${xmlEsc(pageTitle(p, i))}</title><content><![CDATA[<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">${enml}]]></content><created>${stamp(p.at)}</created><updated>${stamp(p.at)}</updated><tag>${xmlEsc(s.name.replace(/,/g, ' ').trim().slice(0, 100) || 'Notes')}</tag>${res.join('')}</note>`);
   }
   return strToU8(`<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">\n<en-export export-date="${stamp(Date.now())}" application="PDFBrick" version="1">${parts.join('')}</en-export>\n`);
 }

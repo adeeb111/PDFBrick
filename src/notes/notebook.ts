@@ -24,8 +24,15 @@ const pageName = (p: NPage) => p.title.trim() || (p.html.replace(/<[^>]*>/g, ' '
 /** For tests: where notebooks are kept. */
 export function useBackend(b: Backend) { be = b; }
 
-/** Opens BrickNote with the notebook last worked on (a first notebook is made when there is none). */
-export async function openNotes(id?: string): Promise<void> {
+/** Opens BrickNote with the notebook last worked on (a first notebook is made when there is none). Two opens at once
+ *  (a double-click) are one. */
+let opening: Promise<void> | null = null;
+export function openNotes(id?: string): Promise<void> {
+  if (opening) return opening.then(() => (id && el ? openNotes(id) : undefined));
+  opening = openNow(id).finally(() => { opening = null; });
+  return opening;
+}
+async function openNow(id?: string): Promise<void> {
   if (el) { if (id && id !== nb.id) { flush(); const b = books.find(x => x.id === id); if (b) { nb = b; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); } } Q<HTMLElement>('.nb-ed').focus(); return; }
   be ??= idbBackend();
   try { books = await be.books(); } catch { toast(t('Notes could not be read on this computer (its storage for PDFBrick is not available).'), 'bad'); return; }
@@ -79,15 +86,27 @@ export async function openNotes(id?: string): Promise<void> {
       </main>
     </div>`;
   document.body.append(el);
+  /* the rest of the window is out of reach while Notes is open (the keyboard stays in Notes) */
+  for (const c of [...document.body.children]) if (c !== el && !(c as HTMLElement).inert && !c.matches('.toast, .toasts, dialog, .dialog-wrap')) { (c as HTMLElement).inert = true; madeInert.push(c as HTMLElement); }
   wire();
   fillBooks(); show();
   Q<HTMLElement>('.nb-ed').focus();
 }
 
+const madeInert: HTMLElement[] = [];
+/* typing not kept yet is kept when the window is hidden, reloaded or closed */
+if (typeof addEventListener === 'function') {
+  addEventListener('pagehide', () => { if (saveTimer) flush(); });
+  addEventListener('beforeunload', () => { if (saveTimer) flush(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveTimer) flush(); });
+}
+/** Closes Notes (what was typed is kept), as when a file is opened over it. */
+export function closeNotes() { close(); }
 function close() {
   if (!el) return;
   flush();
   el.remove(); el = null;
+  for (const c of madeInert.splice(0)) c.inert = false;
   /* the start screen's Notes row shows the notebooks as they are now */
   const row = document.querySelector<HTMLElement>('.cnotes'); if (row) void notesRow(row);
 }
@@ -100,7 +119,7 @@ function flush() {
   window.clearTimeout(saveTimer); saveTimer = 0;
   const ed = Q<HTMLElement>('.nb-ed'), title = Q<HTMLInputElement>('.nb-title').value;
   const html = sanitizeHtml(ed.innerHTML, true);
-  if (html !== page.html || title !== page.title) { page.html = html; page.title = title; page.at = Date.now(); }
+  if (html !== page.html || title !== page.title) { const named = title !== page.title; page.html = html; page.title = title; page.at = Date.now(); if (named && !Q<HTMLInputElement>('[data-f="find"]').value) fillLists(); }
   void keep();
 }
 async function keep() {
@@ -210,7 +229,8 @@ async function asPicture(bytes: Uint8Array): Promise<string | null> {
     const k = Math.min(1, 1600 / bmp.width), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
     c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    /* a photo (JPEG, WebP) stays a JPEG; a drawing or a screenshot (PNG, GIF) a PNG */
+    const isJpeg = (bytes[0] === 0xff && bytes[1] === 0xd8) || (bytes[0] === 0x52 && bytes[8] === 0x57 && bytes[9] === 0x45);
     return c.toDataURL(isJpeg ? 'image/jpeg' : 'image/png', 0.88);
   } catch { return null; }
 }
@@ -296,16 +316,16 @@ async function bookAction(k: string) {
 export async function importNotebook(name: string, bytes: Uint8Array, open = true): Promise<boolean> {
   be ??= idbBackend();
   const got = unpackNotebook(bytes);
-  if (typeof got === 'string') { toast(t('{name} could not be opened as a notebook: {reason}.', { name, reason: got === 'not a notebook' ? t('it is not a notebook file') : t('it is damaged') }), 'bad'); return false; }
+  if (typeof got === 'string') { toast(t('{name} could not be opened as a notebook: {reason}.', { name, reason: got === 'not a notebook' ? t('it is not a notebook file') : got === 'damaged' ? t('it is damaged') : got.replace(/\.$/, '') }), 'bad'); return false; }
   try {
     for (const [id, b] of got.files) await be.putFile(id, b);
     await be.putBook(got.notebook);
   } catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return false; }
   if (got.missing) toast(tn(got.missing, '{n} file kept in that notebook was missing or too big, and was left out.', '{n} files kept in that notebook were missing or too big, and were left out.'), 'bad');
-  if (!el && open) await openNotes();
-  if (el) {
+  if (!el && open) await openNotes(got.notebook.id);
+  else if (el) {
     flush();
-    books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0];
+    books = books.filter(b => b.id !== got.notebook.id); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0];
     fillBooks(); show();
   }
   toast(t('Notebook {name} opened.', { name: got.notebook.name }));
@@ -328,11 +348,11 @@ export async function importFromApps(given?: { name: string; bytes: Uint8Array }
   const X = await import('./interop');
   const name = rest.length === 1 ? rest[0].name.replace(/\.[^.]+$/, '') : t('Imported notes');
   const got = await X.importNotes(rest, name);
-  if (typeof got === 'string') { toast(t('No notes came in: {reason}.', { reason: got }), 'bad'); return any; }
+  if (typeof got === 'string') { toast(t('No notes came in: {reason}.', { reason: got.replace(/\.$/, '') }), 'bad'); return any; }
   try { for (const [id, b] of got.files) await be.putFile(id, b); await be.putBook(got.notebook); }
   catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return any; }
   const n = got.notebook.sections.reduce((a, s2) => a + s2.pages.length, 0);
-  if (el) { flush(); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); }
+  if (el) { flush(); books = books.filter(b => b.id !== got.notebook.id); books.unshift(got.notebook); nb = got.notebook; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); }
   else await openNotes(got.notebook.id);
   toast([tn(n, '{n} page came in, as the notebook {name}.', '{n} pages came in, as the notebook {name}.', { name: got.notebook.name }), ...got.notes].join(' '), got.notes.length ? 'bad' : undefined);
   return true;
@@ -362,7 +382,9 @@ async function toWrite() {
   const nf = await import('../office/newfile');
   const head = page.title.trim() ? `<h1>${esc(page.title.trim())}</h1>` : '';
   /* checklists go as lists with a ticked or empty box before each item */
-  const body = page.html.replace(/<li data-check="(1|0)">/g, (_m, on: string) => `<li>${on === '1' ? '☑' : '☐'} `).replace(/ data-check="1"/g, '');
+  const d = new DOMParser().parseFromString(`<body>${page.html}</body>`, 'text/html');
+  for (const ul of [...d.querySelectorAll('ul[data-check]')]) ul.replaceWith(...[...ul.children].map(li => { const p = d.createElement('p'); p.innerHTML = `${li.getAttribute('data-check') === '1' ? '☑' : '☐'} ${li.innerHTML}`; return p; }));
+  const body = d.body.innerHTML;
   close();
   await nf.newDocument(undefined, sanitizeHtml(head + body, true), `${(page.title.trim() || t('Note')).replace(/[\\/:*?"<>|]/g, '_')}.pdf`);
 }
@@ -388,8 +410,9 @@ function wire() {
     if (c) { inkColor = c; root.querySelectorAll('[data-ink]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.ink === c))); if (pen !== 'pen') setPen('pen'); return; }
     const f = tg.closest<HTMLElement>('[data-file]'); if (f) { void fileMenu(f); return; }
   });
+  /* (the first click draws the list again, so the double-click is known by the list it lands in: the section shown) */
   root.addEventListener('dblclick', e => {
-    const s = (e.target as HTMLElement).closest<HTMLElement>('[data-sec]'); if (!s) return;
+    const s = (e.target as HTMLElement).closest<HTMLElement>('[data-list="sections"]'); if (!s) return;
     void (async () => { const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), sec.name))?.trim().slice(0, LIMITS.name); if (!name) return; sec.name = name; await keep(); fillLists(); })();
   });
   /* the toolbar keeps the selection in the page */
@@ -416,7 +439,7 @@ function wire() {
     const html = e.clipboardData?.getData('text/html'); if (!html) return;
     e.preventDefault(); document.execCommand('insertHTML', false, sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, ''), true));
   });
-  root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .menu')) close(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .finishmenu')) close(); });
   wireInk();
   window.addEventListener('resize', () => { if (el) drawInk(); });
 }

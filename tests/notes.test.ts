@@ -48,6 +48,16 @@ describe('notebooks as data', () => {
     expect([...got.files.get(f.id)!]).toEqual([1, 2, 3]);
     expect(got.missing).toBe(0);
   });
+  it('a backup with many files, and a very long page, comes back whole', async () => {
+    const be = memoryBackend(), nb = book();
+    nb.sections[0].pages[0].files = Array.from({ length: 300 }, (_, i) => ({ id: `nf${i}`, name: `f${i}.pdf`, size: 1 }));
+    nb.sections[0].pages[1].html = `<p>${'x'.repeat(25_000_000)}</p>`;
+    for (let i = 0; i < 300; i++) await be.putFile(`nf${i}`, new Uint8Array([i % 256]));
+    const got = unpackNotebook(await packNotebook(nb, id => be.file(id)));
+    if (typeof got === 'string') throw new Error(got);
+    expect(got.files.size).toBe(300);
+    expect(got.notebook.sections[0].pages[1].html.length).toBeGreaterThan(25_000_000);
+  });
   it('say what is wrong with a file that is not a notebook', () => {
     expect(unpackNotebook(new Uint8Array([1, 2, 3]))).toBeTypeOf('string');
     expect(unpackNotebook(zipSync({ 'bricknote.json': strToU8('{"mark":"other"}') }))).toBe('not a notebook');
@@ -89,6 +99,12 @@ describe('BrickNote', () => {
     expect(document.querySelector('.noteapp')).toBeNull();
   });
 
+  it('opened twice at once is one window and one first notebook', async () => {
+    const be = memoryBackend(); useBackend(be);
+    await Promise.all([openNotes(), openNotes()]);
+    expect(document.querySelectorAll('.noteapp')).toHaveLength(1);
+    expect(await be.books()).toHaveLength(1);
+  });
   it('ticks a checklist item when its box is clicked', async () => {
     const be = memoryBackend(); await be.putBook(book()); useBackend(be);
     await openNotes();
@@ -130,7 +146,7 @@ describe('BrickNote', () => {
     const be = memoryBackend(); await be.putBook(book()); useBackend(be);
     await openNotes();
     document.querySelector<HTMLElement>('[data-a="write"]')!.click(); await wait(20);
-    expect(H.opened[0]).toMatch(/^Weekly meeting\.pdf\|<h1>Weekly meeting<\/h1><h1>Action items<\/h1><ul><li>☑ Review documents<\/li><li>☐ Send summary<\/li><\/ul>$/);
+    expect(H.opened[0]).toMatch(/^Weekly meeting\.pdf\|<h1>Weekly meeting<\/h1><h1>Action items<\/h1><p>☑ Review documents<\/p><p>☐ Send summary<\/p>$/);
     expect(document.querySelector('.noteapp')).toBeNull();
   });
 

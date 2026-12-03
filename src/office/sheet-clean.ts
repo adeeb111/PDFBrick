@@ -51,13 +51,30 @@ export function removeDuplicates(s: Sheet, b: Box, header: boolean, value: (r: n
     if (!x.b) { if (!moved(a.r)) return undefined; const n = newOf.get(a.r); return n === undefined ? '#REF!' : { ...x, a: { ...a, r: n } }; }
     const lo = Math.min(a.r, z.r), hi = Math.max(a.r, z.r);
     if (hi < from || lo > b.r2) return undefined;
-    const n1 = moved(lo) ? after(lo) : lo, n2 = moved(hi) ? before(hi) : hi;
+    /* an end in a row taken out goes to the nearest row kept inside the range (past the box: the box's new end) */
+    const n1 = moved(lo) ? after(lo) ?? (hi > b.r2 ? from + keep.length : null) : lo, n2 = moved(hi) ? before(hi) ?? (lo < from ? from - 1 : null) : hi;
     if (n1 === null || n2 === null || n1 > n2) return '#REF!';
     return { ...x, a: { ...a, r: a.r <= z.r ? n1 : n2 }, b: { ...z, r: a.r <= z.r ? n2 : n1 } };
   });
   for (const [k, raw] of s.cells) if (isFormula(raw)) { const f = fix(raw, true); if (f !== raw) s.cells.set(k, f); }
   for (const o of others) if (o !== s) for (const [k, raw] of o.cells) if (isFormula(raw)) { const f = fix(raw, false); if (f !== raw) o.cells.set(k, f); }
   return gone;
+}
+
+/** References to cells of one row (columns c1 to c2) of a sheet, from any sheet's formulas, made to point at another
+ *  row: a row moved as a whole (a table's total row after Remove duplicates). */
+export function followRow(book: Sheet[], s: Sheet, from: number, to: number, c1: number, c2: number) {
+  for (const o of book) for (const [k, raw] of o.cells) {
+    if (!isFormula(raw)) continue;
+    const f = mapRefs(raw, x => {
+      if (x.kind !== 'cell' || x.sheet2 !== undefined) return undefined;
+      if (x.sheet !== undefined ? x.sheet.toLowerCase() !== s.name.toLowerCase() : o !== s) return undefined;
+      const at = (e: typeof x.a) => (e.r === from && e.c >= c1 && e.c <= c2 ? { ...e, r: to } : e);
+      const a = at(x.a), b = x.b && at(x.b);
+      return a === x.a && b === x.b ? undefined : { ...x, a, ...(b ? { b } : {}) };
+    });
+    if (f !== raw) o.cells.set(k, f);
+  }
 }
 
 export type TextChange = 'trim' | 'upper' | 'lower' | 'proper';

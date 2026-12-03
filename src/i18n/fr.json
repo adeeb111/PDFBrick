@@ -6590,5 +6590,6 @@
     "one": "{n} élément aligné.",
     "many": "{n} éléments alignés.",
     "other": "{n} éléments alignés."
-  }
+  },
+  "A notebook holds up to {n} sections; the rest were left out.": "Un bloc-notes contient au plus {n} sections ; le reste a été laissé de côté."
 }

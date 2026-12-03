@@ -6590,5 +6590,6 @@
     "one": "{n} elemento alineado.",
     "many": "{n} elementos alineados.",
     "other": "{n} elementos alineados."
-  }
+  },
+  "A notebook holds up to {n} sections; the rest were left out.": "Un cuaderno tiene como máximo {n} secciones; el resto se dejó fuera."
 }
