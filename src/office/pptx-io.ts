@@ -32,11 +32,11 @@ function htmlParas(html: string, tables?: { el: HTMLTableElement; before: number
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const paras: string[] = [];
   let height = 0;
-  type St = { b?: boolean; i?: boolean; u?: boolean; size?: number; color?: string; font?: string; rid?: string };
+  type St = { b?: boolean; i?: boolean; u?: boolean; size?: number; color?: string; font?: string; rid?: string; jump?: boolean };
   const runs = (nodes: Iterable<Node>, st: St): string => {
     let out = '';
     for (const n of nodes) {
-      if (n.nodeType === 3) { const t = (n as Text).data; if (t) out += `<a:r><a:rPr lang="en-US"${st.size ? ` sz="${Math.round(st.size * 100)}"` : ''} b="${st.b ? 1 : 0}" i="${st.i ? 1 : 0}"${st.u ? ' u="sng"' : ''} dirty="0">${st.color ? `<a:solidFill><a:srgbClr val="${st.color}"/></a:solidFill>` : ''}${st.font ? `<a:latin typeface="${x(st.font)}"/><a:cs typeface="${x(st.font)}"/>` : ''}${st.rid ? `<a:hlinkClick r:id="${st.rid}"/>` : ''}</a:rPr><a:t>${x(t)}</a:t></a:r>`; continue; }
+      if (n.nodeType === 3) { const t = (n as Text).data; if (t) out += `<a:r><a:rPr lang="en-US"${st.size ? ` sz="${Math.round(st.size * 100)}"` : ''} b="${st.b ? 1 : 0}" i="${st.i ? 1 : 0}"${st.u ? ' u="sng"' : ''} dirty="0">${st.color ? `<a:solidFill><a:srgbClr val="${st.color}"/></a:solidFill>` : ''}${st.font ? `<a:latin typeface="${x(st.font)}"/><a:cs typeface="${x(st.font)}"/>` : ''}${st.rid ? `<a:hlinkClick r:id="${st.rid}"${st.jump ? ' action="ppaction://hlinksldjump"' : ''}/>` : ''}</a:rPr><a:t>${x(t)}</a:t></a:r>`; continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement, s = el.style, t = el.tagName;
       if (t === 'BR') { out += '<a:br/>'; continue; }
@@ -44,8 +44,9 @@ function htmlParas(html: string, tables?: { el: HTMLTableElement; before: number
       if (BLOCKS.test(t)) continue;
       // a web or mail link stays a link in PowerPoint
       const href = t === 'A' ? el.getAttribute('href') ?? '' : '';
-      const rid = link && /^(https?:|mailto:)/i.test(href) ? link(href) : st.rid;
-      out += runs(el.childNodes, { rid, b: st.b || t === 'B' || t === 'STRONG' || parseInt(s.fontWeight) >= 600, i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), size: s.fontSize ? fontPt(s.fontSize, st.size) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
+      /* (a jump to another slide too: #page=3) */
+      const mine = !!link && (/^(https?:|mailto:)/i.test(href) || /^#page=\d+$/.test(href)), rid = mine ? link!(href) || undefined : st.rid, jump = mine ? href.startsWith('#') && !!rid : st.jump;
+      out += runs(el.childNodes, { rid, jump, b: st.b || t === 'B' || t === 'STRONG' || parseInt(s.fontWeight) >= 600, i: st.i || t === 'I' || t === 'EM' || s.fontStyle === 'italic', u: st.u || t === 'U' || /underline/.test(s.textDecorationLine), size: s.fontSize ? fontPt(s.fontSize, st.size) : st.size, color: rgbHex(s.color) || st.color, font: s.fontFamily ? s.fontFamily.split(',')[0].replace(/["']/g, '').trim() : st.font });
     }
     return out;
   };
@@ -207,10 +208,14 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       }
     }
     /* a placeholder read from PowerPoint stays one (a title stays the slide's title) */
-    const phXml = (f: DFrame) => { const m = f.ph ? /^([a-zA-Z]+)(?::(\d+))?$/.exec(f.ph) : null; return m ? `<p:ph type="${m[1]}"${m[2] ? ` idx="${m[2]}"` : ''}/>` : ''; };
+    const phXml = (f: DFrame) => { const m = f.ph ? /^([a-zA-Z]+)(?::(\d+))?$/.exec(f.ph) : null; return m ? `<p:ph${m[1] === 'obj' ? '' : ` type="${m[1]}"`}${m[2] ? ` idx="${m[2]}"` : ''}/>` : ''; };
     const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="${f.ph ? 'Placeholder' : 'Text'}"/><p:cNvSpPr${f.ph ? '><a:spLocks noGrp="1"/></p:cNvSpPr>' : ' txBox="1"/>'}<p:nvPr>${phXml(f)}</p:nvPr></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
     // a table inside a text frame goes out as a real PowerPoint table, below whatever text comes before it
-    const link = (url: string) => { const rid = `rIdH${rels.length}`; rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`); return rid; };
+    const link = (url: string) => {
+      const rid = `rIdH${rels.length}`, go = /^#page=(\d+)$/.exec(url);
+      if (go) { const n = Number(go[1]); if (n < 1 || n > pages.length) return ''; rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${n}.xml"/>`); return rid; }
+      rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`); return rid;
+    };
     const frame = (f: DFrame) => {
       const tables: { el: HTMLTableElement; before: number }[] = [], paras = htmlParas(f.html, tables, link);
       if (!tables.length) return textFrame(f, paras);
@@ -282,7 +287,11 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   const z = safeUnzip(bytes);
   if (!z['ppt/presentation.xml']) throw new Error(t('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file'));
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
-  const xml = (p: string) => parseSafeXml(read(p) || '<x/>');
+  /* each part read once (a master's or layout's for every slide that uses it) */
+  const parsed = new Map<string, Document>();
+  const xml = (p: string) => { let d = parsed.get(p); if (!d) { d = parseSafeXml(read(p) || '<x/>'); parsed.set(p, d); } return d; };
+  /* each picture made once: a master's logo on 200 slides is one picture, not 200 copies */
+  const pictures = new Map<string, string | null>();
   const pres = xml('ppt/presentation.xml'), prels = xml('ppt/_rels/presentation.xml.rels');
   const sz = pres.getElementsByTagName('p:sldSz')[0] ?? [...pres.getElementsByTagName('*')].find(e => e.localName === 'sldSz');
   const size = { w: Number(sz?.getAttribute('cx') ?? 12192000) / 12700, h: Number(sz?.getAttribute('cy') ?? 6858000) / 12700 };
@@ -296,9 +305,12 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   }
   const relMap = (doc: Document) => new Map([...doc.getElementsByTagName('Relationship')].map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
   const pr = relMap(prels);
-  const ids = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId').map(e => e.getAttributeNS(R, 'id') || e.getAttribute('r:id'));
+  /* the slides in order: sldIdLst's own (a section list names them too, by id only) */
+  const ids = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId' && e.parentElement?.localName === 'sldIdLst').map(e => e.getAttributeNS(R, 'id') || e.getAttribute('r:id'));
   // the slide order straight from the text too: some XML parsers drop prefixed attributes such as r:id
-  if (!ids.some(Boolean)) ids.splice(0, ids.length, ...[...read('ppt/presentation.xml').matchAll(/<(?:\w+:)?sldId\b[^>]*?\br:id="([^"]+)"/g)].map(m => m[1]));
+  if (!ids.some(Boolean)) ids.splice(0, ids.length, ...[...(/<(?:\w+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sldIdLst>/.exec(read('ppt/presentation.xml'))?.[1] ?? '').matchAll(/<(?:\w+:)?sldId\b[^>]*?\br:id="([^"]+)"/g)].map(m => m[1]));
+  /* the slide parts in the order they are shown (for links between slides) */
+  const slideOrder = ids.map(rid => { const t = pr.get(rid ?? ''); return t ? (t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\//, '')}`) : ''; }).filter(p => p && z[p]);
   const slides: DPage[] = [];
   let missing = 0, unreadable = 0, hidden = 0, turned = 0;
   const hiddenAt: number[] = [];
@@ -319,8 +331,14 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     let skipPh = false;
     // PNG and JPEG are used as they are; GIF, BMP, WebP and SVG are carried along and turned into PNG afterwards
     // (picturesToPng); pictures a browser cannot read (EMF, WMF, TIFF) are counted as left out
-    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (!d || !kind) { if (d) unreadable++; return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); return `data:image/${kind};base64,${btoa(b)}`; };
+    const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; if (pictures.has(p)) return pictures.get(p)!; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (!d || !kind) { if (d) unreadable++; pictures.set(p, null); return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); const url = `data:image/${kind};base64,${btoa(b)}`; pictures.set(p, url); return url; };
     const first = (el: Element, name: string) => byLocal(el, name)[0] ?? null;
+    /* a link in text: a web or mail address as it is; a jump to another slide as #page=N (its place in this deck) */
+    const linkOf = (rid: string, action: string): string | null => {
+      const t = rels.get(rid); if (!t) return null;
+      if (/hlinksldjump/.test(action) || /slide\d*\.xml$/i.test(t)) { const sp = t.startsWith('/') ? t.slice(1) : `ppt/slides/${t.split('/').pop()}`, n = slideOrder.indexOf(sp); return n >= 0 ? `#page=${n + 1}` : null; }
+      return /^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(t) ? t : null;
+    };
     const color = (el: Element | null) => { const v = el ? colourOf(el) : null; return v ? `#${v}` : undefined; };
     // background colour
     // (a slide with no background of its own has its layout's, or else its master's)
@@ -342,7 +360,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     if (/^(0|false)$/.test(s.documentElement.getAttribute('show') ?? '')) { hidden++; hiddenAt.push(slides.length); }
     // placeholders (title, body): what the slide does not set (place, size, text styles) comes from the matching
     // placeholder on the layout, then on the master
-    const phOf = (el: Element) => { const ph = byLocal(el, 'nvPr')[0] ? [...byLocal(el, 'nvPr')[0].children].find(c => c.localName === 'ph') : undefined; return ph ? { type: ph.getAttribute('type') ?? 'body', idx: ph.getAttribute('idx') } : null; };
+    const phOf = (el: Element) => { const ph = byLocal(el, 'nvPr')[0] ? [...byLocal(el, 'nvPr')[0].children].find(c => c.localName === 'ph') : undefined; return ph ? { type: ph.getAttribute('type') ?? 'body', idx: ph.getAttribute('idx'), own: ph.getAttribute('type') ?? 'obj' } : null; };
     const kind = (t: string) => (/^(title|ctrTitle)$/.test(t) ? 'title' : /^(body|obj|subTitle)$/.test(t) ? 'body' : t);
     const phIn = (d: Document | null, ph: { type: string; idx: string | null }, byIdx: boolean) => {
       if (!d) return null;
@@ -367,9 +385,17 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
         try { walkOne(el, tx, k); } finally { if (parent === tree) note(el, before); }
       }
     };
+    /* items read from what saving back keeps as PowerPoint wrote it (a group holding a chart, an equation): shown and
+       locked, never written again, so they are neither lost nor doubled */
+    const asKept = (fn: () => void) => {
+      const lists = [page.pics, page.frames, page.covers, page.boxes, page.ink] as { id: string; lock?: boolean }[][], at = lists.map(l => l.length);
+      fn();
+      lists.forEach((l, i) => { for (const it of l.slice(at[i])) { if (!it.id.startsWith('KP')) it.id = `KP${it.id}`; if (i < 2) it.lock = true; } });
+    };
     const walkOne = (el: Element, tx: (X: number, Y: number) => [number, number], k: [number, number]) => {
       {
         const ln = el.localName;
+        if ((ln === 'AlternateContent' || ln === 'grpSp') && !el.hasAttribute('data-kept') && keptWhole(el, rels)) { el.setAttribute('data-kept', '1'); try { asKept(() => walkOne(el, tx, k)); } finally { el.removeAttribute('data-kept'); } return; }
         // the layout's and master's placeholders are the slide's to fill: only their other shapes are drawn
         if (skipPh && (ln === 'sp' || ln === 'pic') && phOf(el)) return;
         // content PowerPoint wraps for newer versions (a text box holding an equation): read as the newer version wrote it
@@ -419,7 +445,11 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           // text styles: the shape's own list styles, then its placeholder's on the layout and on the master, then the
           // master's title or body text style
           const styles = [lstOf(el), ...(ph ? [lstOf(phIn(layout, ph, true)), lstOf(phIn(master, ph, false)), txStyle(pht)] : [])].filter((e): e is Element => !!e);
-          const html = tb ? txHtml(tb, ph && /title/i.test(pht) ? (pht === 'subTitle' ? 24 : 36) : 18, styles) : '';
+          let html = tb ? txHtml(tb, ph && /title/i.test(pht) ? (pht === 'subTitle' ? 24 : 36) : 18, styles, linkOf) : '';
+          /* a link on the whole shape (click it to go to a slide or a page) becomes a link over its words */
+          const shl = byLocal(el, 'cNvPr')[0] ? [...byLocal(el, 'cNvPr')[0].children].find(c => c.localName === 'hlinkClick') : undefined;
+          const shref = shl ? linkOf(shl.getAttributeNS(R, 'id') || shl.getAttribute('r:id') || '', shl.getAttribute('action') ?? '') : null;
+          if (shref && html && !/<a\b/.test(html)) html = html.replace(/(<(p|li)\b[^>]*>)([\s\S]*?)(?=<\/\2>|<ul|<ol)/g, (w, open, _t, inner) => (inner && inner !== '<br>' ? `${open}<a href="${shref.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">${inner}</a>` : w));
           // a turned text box opens upright (text boxes here cannot be turned); the opening note says how many
           if (html && Number(xf?.getAttribute('rot') ?? 0) % 21600000) turned++;
           const geom = spPr ? first(spPr, 'prstGeom')?.getAttribute('prst') : null;
@@ -455,7 +485,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             return;
           }
           if (bgColor && !html.replace(/<[^>]+>/g, '').trim()) { page.covers.push({ id: uid('CV:'), x: px, y: py, w: W, h: H, fill: bgColor }); return; }
-          if (html) page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(ph ? { ph: `${ph.type}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}) });
+          if (html) page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(ph ? { ph: `${ph.own}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}) });
         } else if (ln === 'graphicFrame' && !first(el, 'tbl')) {
           // a chart, drawn by Sheets' chart engine from the numbers PowerPoint saved with it; SmartArt, drawn from the
           // shapes PowerPoint saved for it. Both are shown as they are (marked, so saving back keeps PowerPoint's own)
@@ -466,7 +496,11 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             const svg = z[cp] ? chartFromXml(read(cp), W, H) : null;
             if (svg) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` });
           } else if (first(el, 'relIds')) {
-            const dp = [...rels.values()].find(tt => /diagrams\/drawing\d*\.xml$/.test(tt));
+            /* this frame's own drawing: its data part names it (dataModelExt relId); else the slide's first */
+            const ri = first(el, 'relIds'), dm = ri ? ri.getAttributeNS(R, 'dm') || ri.getAttribute('r:dm') : null, dmT = dm ? rels.get(dm) : null;
+            const dmPath = dmT ? (dmT.startsWith('/') ? dmT.slice(1) : `ppt/${dmT.replace(/^\.\.\//, '')}`) : '';
+            const ext = dmPath && z[dmPath] ? [...xml(dmPath).getElementsByTagName('*')].find(e => e.localName === 'dataModelExt')?.getAttribute('relId') : null;
+            const dp = (ext ? rels.get(ext) : undefined) ?? [...rels.values()].find(tt => /diagrams\/drawing\d*\.xml$/.test(tt));
             const dpath = dp ? (dp.startsWith('/') ? dp.slice(1) : `ppt/${dp.replace(/^\.\.\//, '')}`) : '';
             const dtree = dpath && z[dpath] ? [...xml(dpath).getElementsByTagName('*')].find(e => e.localName === 'spTree') : undefined;
             if (dtree) for (const sp of dtree.children) walkOne(sp, (a, b) => [px + a, py + b], k);
@@ -553,6 +587,23 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   return { size, slides, missing, unreadable, turns, crops, hidden, turned, hiddenAt };
 }
 
+/** What saving back keeps whole, as PowerPoint wrote it (package.ts keeps the same): content wrapped for newer
+ *  versions, and a group holding something PDFBrick does not write (a chart, SmartArt, video or sound, ink, a picture
+ *  it cannot read or one only linked). `rels`: the slide's relationships (id to target). */
+export function keptWhole(el: Element, rels: Map<string, string>): boolean {
+  if (el.localName === 'AlternateContent') return true;
+  for (const d of el.getElementsByTagName('*')) {
+    const n = d.localName;
+    if (n === 'AlternateContent' || n === 'contentPart' || (n === 'graphicFrame' && !byLocal(d, 'tbl').length)) return true;
+    if (n === 'videoFile' || n === 'audioFile' || n === 'wavAudioFile' || n === 'quickTimeFile' || n === 'media') return true;
+    if (n === 'blip') {
+      const e = d.getAttributeNS(R, 'embed') || d.getAttribute('r:embed'), t = e ? rels.get(e) ?? '' : '';
+      if (!e || !/\.(png|jpe?g|gif|bmp|webp|svg)$/i.test(t)) return true;
+    }
+  }
+  return false;
+}
+
 /** A PowerPoint chart (its part's XML) drawn by Sheets' chart engine: bar, line or pie, from the categories and
  *  numbers saved in it. Null when it holds nothing to draw. */
 function chartFromXml(src: string, W: number, H: number): string | null {
@@ -560,7 +611,8 @@ function chartFromXml(src: string, W: number, H: number): string | null {
   const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
   const kindEl = [...plot.children].find(e => /Chart$/.test(e.localName)); if (!kindEl) return null;
   const type = /^(pie|doughnut|pie3D)Chart$/.test(kindEl.localName) ? 'pie' : /^(line|line3D|area|area3D|scatter|radar)Chart$/.test(kindEl.localName) ? 'line' : 'bar';
-  const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out; for (const p of byLocal(e, 'pt')) out[Number(p.getAttribute('idx') ?? out.length)] = byLocal(p, 'v')[0]?.textContent ?? ''; return out; };
+  const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out; /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */
+    for (const p of byLocal(e, 'pt')) { const i = Number(p.getAttribute('idx') ?? out.length); if (Number.isInteger(i) && i >= 0 && i < 10000) out[i] = byLocal(p, 'v')[0]?.textContent ?? ''; } return out; };
   const sers = byLocal(kindEl, 'ser');
   const labels = pts(sers[0] ? (byLocal(sers[0], 'cat')[0] ?? byLocal(sers[0], 'xVal')[0]) : undefined);
   const series = sers.map((sr, i) => ({ name: byLocal(byLocal(sr, 'tx')[0] ?? sr, 'v')[0]?.textContent ?? `Series ${i + 1}`, values: pts(byLocal(sr, 'val')[0] ?? byLocal(sr, 'yVal')[0]).map(v => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))) }));
@@ -605,7 +657,7 @@ function colourOf(el: Element): string | null {
 /** A text body as HTML. defaultSize: the size when nothing sets one; styles: list styles to take what a paragraph
  *  does not set (bullets, sizes, alignment, indents) by its level, nearest first (the shape's, its placeholder's on the
  *  layout and master, the master's text style). */
-function txHtml(tb: Element, defaultSize = 18, styles: Element[] = []): string {
+function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: (rid: string, action: string) => string | null): string {
   const kid = (el: Element | null | undefined, n: string) => (el ? [...el.children].find(c => c.localName === n) ?? null : null);
   const esc = (t: string) => t.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]!));
   // text PowerPoint shrank to fit its box (shrink text on overflow) keeps that smaller size and spacing, so it still fits
@@ -631,7 +683,10 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = []): string {
       if (rpr?.getAttribute('u') && rpr.getAttribute('u') !== 'none') st.push('text-decoration-line:underline');
       const col = rpr ? colourOf(rpr) : null; if (col) st.push(`color:#${col}`);
       const font = (rpr ? byLocal(rpr, 'latin')[0] : undefined)?.getAttribute('typeface'); if (font && !font.startsWith('+')) st.push(`font-family:${cssStack(font)}`);
-      inner += st.length ? `<span style="${st.join(';')}">${esc(t)}</span>` : esc(t);
+      /* a link (a web page, or a jump to another slide) stays one */
+      const hl = rpr ? kid(rpr, 'hlinkClick') : null, hr = hl && linkOf ? linkOf(hl.getAttributeNS(R, 'id') || hl.getAttribute('r:id') || '', hl.getAttribute('action') ?? '') : null;
+      const runHtml = st.length ? `<span style="${st.join(';')}">${esc(t)}</span>` : esc(t);
+      inner += hr ? `<a href="${esc(hr).replace(/"/g, '&quot;')}">${runHtml}</a>` : runHtml;
     }
     const end = kid(p, 'endParaRPr')?.getAttribute('sz');
     const size = +((end && !inner ? Number(end) / 100 : baseSz ? Number(baseSz) / 100 : defaultSize) * scale).toFixed(2);
@@ -656,7 +711,7 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = []): string {
     html += it.html;
   }
   while (open.length) close();
-  return sanitizeHtml(html);
+  return sanitizeHtml(html, true);  /* links kept: web and mail, and jumps to other slides */
 }
 
 /**

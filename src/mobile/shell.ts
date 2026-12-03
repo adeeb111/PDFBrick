@@ -474,13 +474,16 @@ function pagesSheet() {
       /* a change refused (a second tap while the first still runs, a damaged page) is said, not lost */
       try {
         if (k === 'rotate') await controller.apply(id, ops.rotate(list, 90));
-        if (k === 'delete') { await controller.apply(id, ops.deletePages(list)); picked = new Set(); }
+        /* drawings and text boxes move with their pages */
+        const { movePages } = await import('../draw/commit');
+        const moving = async (op: import('../core/controller').Operation) => movePages(id, op, op.pageMap!);
+        if (k === 'delete') { await moving(ops.deletePages(list)); picked = new Set(); }
         if (k === 'up' || k === 'down') {
           // the picked pages move one place together, keeping their order
           const order = Array.from({ length: n }, (_, i) => i), step = k === 'up' ? -1 : 1;
           const seq = k === 'up' ? list : [...list].reverse();
           for (const i of seq) { const at = order.indexOf(i), to = at + step; if (to < 0 || to >= n || picked.has(order[to])) continue; [order[at], order[to]] = [order[to], order[at]]; }
-          await controller.apply(id, ops.reorder(order, t('Moved pages')));
+          await moving(ops.reorder(order, t('Moved pages')));
           picked = new Set(list.map(i => order.indexOf(i)));
         }
       } catch (err) { (await import('../app/dom')).toast(t('Not done: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad'); }

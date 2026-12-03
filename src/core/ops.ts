@@ -46,6 +46,7 @@ export function rotate(indexes: number[], by: 90 | 180 | 270): Operation {
 export function deletePages(indexes: number[]): Operation {
   return {
     kind: 'delete-pages',
+    pageMap: n => { const gone = new Set(indexes); let k = 0; return [...Array(n).keys()].map(i => (gone.has(i) ? -1 : k++)); },
     label: pages(indexes).length === 1 ? t('Deleted page {n}', { n: pages(indexes)[0] + 1 }) : t('Deleted {n} pages', { n: pages(indexes).length }),
     async run(bytes, signal) {
       const doc = await load(bytes, signal);
@@ -92,6 +93,7 @@ export function reorder(order: number[], label = t('Reordered pages')): Operatio
   return {
     kind: 'reorder',
     label,
+    pageMap: n => { const m = Array<number>(n).fill(-1); order.forEach((old, at) => { if (old >= 0 && old < n) m[old] = at; }); return m; },
     async run(bytes, signal) {
       const doc = await load(bytes, signal);
       const n = doc.getPageCount();

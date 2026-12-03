@@ -1,3 +1,4 @@
+import type { Operation } from '../../core/controller';
 import type { ToolContext } from '../types';
 import { t } from '../../i18n/i18n';
 
@@ -29,4 +30,12 @@ export function whyNotOpened(e: unknown): { password: boolean; why: string } {
   if (code === 2) return { password: false, why: t('the file could not be read') };
   if (code === 5) return { password: false, why: t('it is locked in a way PDFBrick cannot open') };
   return { password: false, why: msg };
+}
+
+/** Applies a change that only removes or reorders pages: drawings and text boxes go with their pages (still
+ *  editable) rather than being flattened first. */
+export async function applyPages(ctx: ToolContext, docId: string, op: Operation) {
+  if (!op.pageMap) { await ctx.controller.apply(docId, op); return; }
+  const { movePages } = await import('../../draw/commit');
+  await movePages(docId, op, op.pageMap);
 }

@@ -31,8 +31,12 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = (dir: string | undefined, d = '100%') => (dir === 'r' ? `translateX(-${d})` : dir === 'u' ? `translateY(${d})` : dir === 'd' ? `translateY(-${d})` : `translateX(${d})`);
   /** The next click's items come in, with their effect (fade, fly in, zoom; appear is at once). */
+  /* the build still coming in: a quick second click ends it at once (its items stay) before the next one starts */
+  let running: Animation | null = null;
+  const settle = () => { if (!running) return; running.onfinish = null; running.cancel(); running = null; svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; };
   function reveal() {
     const b = builds()[step]; if (!b) return;
+    settle();
     const p = drawings.page(o.docId, page), only = new Set(b.ids), others = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id).filter(id => !only.has(id)));
     step++;
     over.setAttribute('viewBox', svg.getAttribute('viewBox') ?? '');
@@ -41,7 +45,8 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
     if (b.effect === 'appear' || calm()) { done(); return; }
     const frames: Keyframe[] = b.effect === 'fly' ? [{ transform: from(b.dir === 'u' ? 'd' : b.dir === 'd' ? 'u' : b.dir === 'l' ? 'r' : 'l', '40%'), opacity: 0 }, { transform: 'none', opacity: 1 }]
       : b.effect === 'zoom' ? [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
-    over.animate(frames, { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }).onfinish = done;
+    running = over.animate(frames, { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    running.onfinish = () => { running = null; done(); };
   }
   /** The page coming in with the transition it was given in PowerPoint. */
   function arrive() {
@@ -55,7 +60,8 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
     stage.animate(frames, { duration: ms, easing });
   }
 
-  async function show() {
+  async function show(): Promise<number> {
+    if (running) { running.onfinish = null; running.cancel(); running = null; }
     const my = ++token, rev = controller.current(o.docId), base = await withoutArt(rev.bytes);
     const key = base === rev.bytes ? o.docId : `${o.docId}#base`;   /* no drawn art: the file's own copy in the renderer */
     const doc = await renderer.sync(key, rev.id, base);
@@ -68,6 +74,7 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
     over.innerHTML = '';
     const src = await renderer.page(key, page, k * (devicePixelRatio || 1));
     if (my === token) img.src = src;
+    return my;
   }
 
   const go = (d: number) => {
@@ -79,7 +86,15 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
     page = next;
     // going back shows a page as it ended; going forward starts it with nothing of its builds yet
     step = d < 0 ? builds().length : 0;
-    void show().then(() => { if (d > 0) arrive(); });
+    /* (only for the page still in view: a quicker click may have moved on meanwhile) */
+    void show().then(my => { if (d > 0 && my === token) arrive(); });
+    say(t('Page {n} of {total}', { n: page + 1, total: n }));
+  };
+  /** A link straight to a page: that page from its start, whatever builds are still to come here. */
+  const jump = (to: number) => {
+    const n = controller.current(o.docId).pageCount; if (to < 0 || to >= n || to === page) return;
+    page = to; step = 0;
+    void show().then(my => { if (my === token) arrive(); });
     say(t('Page {n} of {total}', { n: page + 1, total: n }));
   };
   const onKey = (e: KeyboardEvent) => {
@@ -99,8 +114,9 @@ export function present(o: { docId: string; page: number; notes: boolean }) {
     // a box that links to a page goes there; anywhere else turns the page
     const r = stage.getBoundingClientRect(), vb = svg.viewBox.baseVal;
     const x = ((e.clientX - r.left) / r.width) * vb.width, y = ((e.clientY - r.top) / r.height) * vb.height;
-    const link = drawings.page(o.docId, page).boxes.find(b => b.go && Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
-    if (link) { go(link.go! - 1 - page); return; }
+    /* (only a box already shown: one whose build has not come in yet cannot be clicked) */
+    const link = shown().boxes.find(b => b.go && Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2);
+    if (link) { jump(link.go! - 1); return; }
     go(e.clientX > innerWidth / 3 ? 1 : -1);
   };
   const onResize = () => void show();

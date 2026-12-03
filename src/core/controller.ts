@@ -14,6 +14,9 @@ export interface Operation {
   /** Pure transform: old bytes in, new bytes out. Must not mutate its input. `signal` is aborted when the change
    *  runs past its time limit: a long change checks it (stopIfAborted) between pages or pictures and stops. */
   run(bytes: Uint8Array, signal?: AbortSignal): Promise<Uint8Array>;
+  /** For a change that only removes or reorders pages: where each page goes (`[old] = new`, or -1 when removed), from
+   *  the page count before it. Drawings then move with their pages instead of being flattened first. */
+  pageMap?: (count: number) => number[];
 }
 
 export interface Revision {

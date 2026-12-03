@@ -8,7 +8,7 @@ import { saveDrawingsOp } from './pdf';
 import { layoutPages } from '../text/layout';
 import { flowFrame, documentOp, flowSize } from '../office/flow';
 import { emptyPage, isEmpty, type DPage } from './model';
-import type { Revision } from '../core/controller';
+import type { Operation, Revision } from '../core/controller';
 
 // Flattening removes the editable drawings. Undo goes back to the page before flattening, so the drawings are
 // kept here against that revision and come back with it (and leave again on Redo), with the unsaved mark they had.
@@ -19,6 +19,9 @@ const flattened = new Map<number, string>(); /* revision id after flattening -> 
 const lateDrawn = new Map<number, Map<number, DPage>>();
 // An editable commit: undoing it takes the drawings out of the PDF, so they count as not put in again
 const putIn = new Map<number, string>(), notIn = new Map<number, string>();
+/* Pages moved or removed with their drawings kept (a slide deck): the drawings as they were before and after, by
+   revision, so Undo and Redo bring back the drawings that belong to those pages */
+const moved = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean }>();
 let watching = false;
 function watchUndo() {
   if (watching) return;
@@ -26,12 +29,15 @@ function watchUndo() {
   controller.on(e => {
     if (e.type === 'closed') {
       for (const [k, v] of beforeFlatten) if (v.docId === e.docId) { v.rev.keep = false; beforeFlatten.delete(k); }
+      for (const [k, v] of moved) if (v.docId === e.docId) moved.delete(k);
       for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === e.docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); }
       return;
     }
     if (e.type !== 'changed') return;
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
-    if (back?.docId === e.docId) { drawings.load(e.docId, withLate(back.pages, back.late), back.history); if (back.dirty || back.late?.size) drawings.markUnsaved(e.docId); }
+    const mv = moved.get(rev);
+    if (mv?.docId === e.docId) { drawings.load(e.docId, new Map([...mv.pages].map(([i, p]) => [i, structuredClone(p)])), mv.history); if (mv.dirty) drawings.markUnsaved(e.docId); else drawings.markSaved(e.docId); }
+    else if (back?.docId === e.docId) { drawings.load(e.docId, withLate(back.pages, back.late), back.history); if (back.dirty || back.late?.size) drawings.markUnsaved(e.docId); }
     else if (flattened.get(rev) === e.docId) { const late = lateDrawn.get(rev); drawings.load(e.docId, new Map(late ?? [])); if (late?.size) drawings.markUnsaved(e.docId); }
     else if (notIn.get(rev) === e.docId) drawings.markUnsaved(e.docId);
     else if (putIn.get(rev) === e.docId) drawings.markSaved(e.docId);
@@ -69,6 +75,22 @@ function notFlattened(was: Map<number, DPage>, now: Map<number, DPage>): Map<num
     if (!isEmpty(left)) out.set(i, left);
   }
   return out;
+}
+
+/** Removes or reorders pages and keeps their drawings with them (`map(pageCount)[old] = new` or -1), instead of
+ *  flattening them first; Undo and Redo bring back the drawings that went with each revision. */
+export async function movePages(docId: string, op: Operation, map: (count: number) => number[]): Promise<void> {
+  watchUndo();
+  const snap = () => ({ docId, pages: new Map([...drawings.allPages(docId)].map(([i, p]) => [i, structuredClone(p)])), history: drawings.history(docId), dirty: drawings.isDirty(docId) });
+  const before = controller.current(docId), was = snap();
+  await controller.apply(docId, op);
+  const after = controller.current(docId);
+  if (after.id === before.id) return;
+  drawings.remap(docId, map(before.pageCount));
+  moved.set(before.id, was);
+  /* the pages moved, so the drawings count as changed until saved */
+  drawings.markUnsaved(docId);
+  moved.set(after.id, snap());
 }
 
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {

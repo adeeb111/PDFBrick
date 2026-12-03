@@ -44,7 +44,7 @@ vi.mock('../src/app/unlock', async orig => {
 import { PDFDocument } from 'pdf-lib';
 import { zipSync, strToU8 } from 'fflate';
 import { drawings } from '../src/draw/store';
-import { rotate, reorder } from '../src/core/ops';
+import { rotate, reorder, deletePages } from '../src/core/ops';
 import { controller, state, unsavedElsewhere } from '../src/app/state';
 import { DocumentController } from '../src/core/controller';
 import { checkRecovery, restoreRecovered, discardRecovered, clearCrashCopies, wireController, saveActive, openFiles, closeDoc, runTool, dropCopies } from '../src/app/actions';
@@ -79,6 +79,24 @@ describe('flatten and undo (PT-015, PT-016)', () => {
     expect(controller.list().some(d => d.id === id)).toBe(true);
   });
 
+  it('pages removed or reordered: drawings go with their pages, and come back with Undo', async () => {
+    const id = await openAt('C:\\Docs\\moved.pdf', 3);
+    box(id, 'one', 0); box(id, 'three', 2);
+    await runTool('', reorder([2, 0, 1], 'Moved page 3'));
+    expect(drawings.page(id, 0).boxes.map(b => b.text)).toEqual(['three']);
+    expect(drawings.page(id, 1).boxes.map(b => b.text)).toEqual(['one']);
+    await runTool('', deletePages([0]));
+    expect(controller.current(id).pageCount).toBe(2);
+    expect(drawings.page(id, 0).boxes.map(b => b.text)).toEqual(['one']);
+    expect(boxes(id)).toBe(1);
+    controller.undo(id);
+    expect(drawings.page(id, 0).boxes.map(b => b.text)).toEqual(['three']);
+    controller.undo(id);
+    expect(drawings.page(id, 0).boxes.map(b => b.text)).toEqual(['one']);
+    expect(drawings.page(id, 2).boxes.map(b => b.text)).toEqual(['three']);
+    controller.redo(id);
+    expect(drawings.page(id, 0).boxes.map(b => b.text)).toEqual(['three']);
+  });
   it('the revision a flatten keeps the drawing against survives a tight undo budget', async () => {
     const id = await openAt('C:\\Docs\\large.pdf', 2);
     await controller.apply(id, rotate([1], 90));
@@ -88,8 +106,8 @@ describe('flatten and undo (PT-015, PT-016)', () => {
     try {
       await runTool('', reorder([1, 0], 'Moved page 2'));
       while (controller.undo(id)) { /* all the way back */ }
-      // back past the flatten, the drawing is there again
-      expect(controller.get(id).revisions.some(r => r.keep)).toBe(true);
+      // a reorder now moves the drawing with its page (1.1 Part 5): nothing flattened, and undo keeps it
+      expect(boxes(id)).toBe(1);
       let found = false;
       for (;;) { if (boxes(id) === 1) { found = true; break; } if (!controller.redo(id)) break; }
       expect(found).toBe(true);

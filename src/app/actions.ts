@@ -482,7 +482,14 @@ function hasDrawings(docId: string | null) {
 
 export async function runTool(id: string, op?: Operation) {
   try {
-    if ((PAGE_SHAPE_TOOLS.has(id) || op?.kind === 'reorder') && hasDrawings(state.activeDoc)) {
+    if (op?.pageMap && state.activeDoc && hasDrawings(state.activeDoc)) {
+      /* pages only removed or reordered: the drawings go with their pages, still editable (a slide deck keeps its
+         slides' own text, charts and notes for saving back) */
+      const { movePages } = await import('../draw/commit');
+      await movePages(state.activeDoc, op, op.pageMap);
+      return;
+    }
+    if (PAGE_SHAPE_TOOLS.has(id) && !['remove-pages', 'reverse'].includes(id) && hasDrawings(state.activeDoc)) {
       // drawings are kept per page, so they are flattened first or they would end up on the wrong pages
       const label = toolById(id)?.label ?? t('This tool');
       const go = await askForm(t('{tool} needs the drawings flattened', { tool: label }), [], t('Flatten and continue'),
