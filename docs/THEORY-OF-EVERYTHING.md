@@ -202,7 +202,8 @@ right-click menu.
 - PDF to Word rebuilds the text; complex layouts can come out different from the original.
 - OCR reads clean, straight scans best; handwriting and very small print may come out wrong.
 - A drawn signature is a picture. For a signature that proves who signed, use a certificate.
-- The Windows installer is not code-signed yet, so Windows may warn that the publisher is unknown.
+- The Windows installer is code-signed (Open Source Developer MdAhasanul Adeeb Khan, certificate by Certum); while it is
+  new, Windows SmartScreen may still ask once before it runs.
 
 ## 9. Build and release
 

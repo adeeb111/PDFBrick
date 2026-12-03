@@ -19,7 +19,7 @@
     {"text": "Learn how each everyday tool works: the method, the numbers it uses and links to its code.", "url": "https://pdfbrick.com/theory-of-everything.html", "link": "Read how it works"}
   ],
   "limitations": [
-    "This is a tester pre-release. The Windows installer is not code-signed yet, so Windows may warn that the publisher is unknown.",
+    "The Windows installer is code-signed (Open Source Developer MdAhasanul Adeeb Khan, certificate by Certum); while it is new, Windows SmartScreen may still ask once before it runs.",
     "Word and web page to PDF (Office to PDF, HTML to PDF) need the Windows app; the browser version cannot run them.",
     "In PDFBrick Web, reading text from scans (OCR) needs the internet once per language, to fetch that language's data; the Windows app has it built in.",
     "The desktop app is for Windows only. On a Mac, Linux or a phone, use PDFBrick Web.",

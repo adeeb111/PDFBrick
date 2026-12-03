@@ -17,8 +17,9 @@ You can use PDFBrick two ways:
 
 ## First start
 
-1. **Windows**: download `PDFBrick-Setup.exe` and double-click it. It installs for you only. If Windows says the
-   publisher is unknown, choose **More info**, then **Run anyway**.
+1. **Windows**: download `PDFBrick-Setup.exe` and double-click it. It installs for you only. It is signed by
+   Open Source Developer MdAhasanul Adeeb Khan; while PDFBrick is new, Windows may still ask once: choose **More info**,
+   then **Run anyway**.
 2. **Browser**: open pdfbrick.com/app. To keep it like an app, use your browser's **Install** or **Add to Home Screen**.
 3. On the start screen, choose **Open** or drop files on the window. Or pick a tile to start something new.
 

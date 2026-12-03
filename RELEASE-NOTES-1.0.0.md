@@ -1,7 +1,7 @@
 PDFBrick 1.0 for Windows 10 and 11. Installs per user, no admin rights needed. Replaces 0.8.0.
 
-Download `PDFBrick-Setup.exe`. Windows may warn that the publisher is unknown, because the installer is not
-code-signed yet: choose More info, then Run anyway.
+Download `PDFBrick-Setup.exe`. It is signed by Open Source Developer MdAhasanul Adeeb Khan. While PDFBrick is
+new, Windows may still ask once: choose More info, then Run anyway.
 
 ## New in 1.0
 - Chinese, Japanese, Korean and symbols (✓) in PDFs you make and in filled forms
