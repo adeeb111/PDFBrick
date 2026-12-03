@@ -354,6 +354,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const styleKeys: string[] = [''];
   const styleId = (s?: Style) => { if (!s) return 0; const k = JSON.stringify(s); let i = styleKeys.indexOf(k); if (i < 0) { styleKeys.push(k); i = styleKeys.length - 1; } return i; };
   const files: Record<string, string> = {};
+  const drawings: number[] = [], charts: string[] = [];
   let cut = 0;
   sheets.forEach((s, i) => {
     const byRow = new Map<number, string[]>();
@@ -385,7 +386,15 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}</worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}</worksheet>`;
+    // the sheet's charts: a drawing holding them, each its own chart part
+    if (s.charts?.length) {
+      drawings.push(i);
+      files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdDr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${i + 1}.xml"/></Relationships>`;
+      files[`xl/drawings/drawing${i + 1}.xml`] = drawingXml(s.charts, k => `rIdCh${k + 1}`);
+      files[`xl/drawings/_rels/drawing${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${s.charts.map((_, k) => `<Relationship Id="rIdCh${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${i + 1}_${k + 1}.xml"/>`).join('')}</Relationships>`;
+      s.charts.forEach((ch, k) => { files[`xl/charts/chart${i + 1}_${k + 1}.xml`] = chartXml(s, ch, names[i], (r, c) => values?.(s, r, c)); charts.push(`chart${i + 1}_${k + 1}`); });
+    }
   });
   // styles: one font, fill and format entry per used style
   const st = styleKeys.map(k => (k ? JSON.parse(k) as Style : {}));
@@ -410,7 +419,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   if (cut) writeNotes.push(tn(cut, '{n} cell longer than Excel\'s limit of 32,767 characters was cut to it in the Excel file.', '{n} cells longer than Excel\'s limit of 32,767 characters were cut to it in the Excel file.'));
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
-  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
+  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${charts.map(n => `<Override PartName="/xl/charts/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}</Types>`;
   return zip(files);
 }
 
@@ -465,4 +474,42 @@ export function bookFromJson(raw: unknown): Sheet[] {
     }));
     return s;
   });
+}
+
+// ---------------------------------------------------------------- Sheets' charts as Excel charts
+const CHART_COLORS = ['A6321F', '3F6E95', '3B7A57', 'B7791F', '6B5CA5', '5B6270'];
+/** A sheet's name as a formula writes it (quoted when it must be). */
+const sheetRef = (n: string) => (/^[A-Za-z_][\w.]*$/.test(n) && !/^[A-Za-z]{1,3}\d+$/.test(n) ? n : `'${n.replace(/'/g, "''")}'`);
+/** An Excel chart (chartSpace) drawn from a sheet's cells, as Sheets draws it: when the first row is words it names
+ *  the series, when the first column is words it labels the points, each other column is a series. Excel and
+ *  LibreOffice read the values from the cells when they open the file. */
+export function chartXml(s: Sheet, ch: Chart, sheetName = s.name, value?: (r: number, c: number) => unknown): string {
+  const g = ch.range, isNum = (v: string | undefined) => !v || /^=/.test(v) || (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))));
+  const head = Array.from({ length: g.c2 - g.c + 1 }, (_, k) => s.cells.get(key(g.r, g.c + k))).some((v, k) => (k > 0 || g.c2 === g.c) && v && !isNum(v));
+  const labels = Array.from({ length: g.r2 - g.r + 1 }, (_, k) => s.cells.get(key(g.r + k, g.c))).some((v, k) => (k > 0 || !head) && v && !isNum(v));
+  const r0 = g.r + (head ? 1 : 0), c0 = g.c + (labels ? 1 : 0), name = sheetRef(sheetName), A = (r: number, c: number) => `$${colName(c)}$${r + 1}`;
+  // the values as they stand when saved go with the chart, so a program that shows it before working the cells out
+  // (or never does, as a preview) still draws it
+  const shown = (r: number, c: number) => { const raw = s.cells.get(key(r, c)) ?? ''; if (raw.startsWith('=')) { const v = value?.(r, c); return v == null ? '' : String(v); } return raw.startsWith("'") ? raw.slice(1) : raw; };
+  const num = (r: number, c: number) => { const v = shown(r, c).replace(/[,$€£\s]/g, ''), n = v.endsWith('%') ? Number(v.slice(0, -1)) / 100 : Number(v); return v !== '' && isFinite(n) ? n : null; };
+  const rows = Array.from({ length: Math.max(0, g.r2 - r0 + 1) }, (_, k) => r0 + k);
+  const strCache = (list: string[]) => `<c:strCache><c:ptCount val="${list.length}"/>${list.map((v, k) => `<c:pt idx="${k}"><c:v>${x(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+  const numCache = (c: number) => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${rows.length}"/>${rows.map((r, k) => { const n = num(r, c); return n == null ? '' : `<c:pt idx="${k}"><c:v>${n}</c:v></c:pt>`; }).join('')}</c:numCache>`;
+  const rich = (text: string) => `<c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx>`;
+  const series = Array.from({ length: Math.max(0, g.c2 - c0 + 1) }, (_, k) => {
+    const c = c0 + k, fill = CHART_COLORS[k % CHART_COLORS.length];
+    const look = ch.type === 'line' ? `<c:spPr><a:ln w="22225"><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>` : ch.type === 'pie' ? '' : `<c:spPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>`;
+    return `<c:ser><c:idx val="${k}"/><c:order val="${k}"/>${head ? `<c:tx><c:strRef><c:f>${x(`${name}!${A(g.r, c)}`)}</c:f>${strCache([shown(g.r, c)])}</c:strRef></c:tx>` : ''}${look}${ch.type === 'pie' ? rows.map((_, p) => `<c:dPt><c:idx val="${p}"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="${CHART_COLORS[p % CHART_COLORS.length]}"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`).join('') : ''}${labels ? `<c:cat><c:strRef><c:f>${x(`${name}!${A(r0, g.c)}:${A(g.r2, g.c)}`)}</c:f>${strCache(rows.map(r => shown(r, g.c)))}</c:strRef></c:cat>` : ''}<c:val><c:numRef><c:f>${x(`${name}!${A(r0, c)}:${A(g.r2, c)}`)}</c:f>${numCache(c)}</c:numRef></c:val>${ch.type === 'line' ? '<c:smooth val="0"/>' : ''}</c:ser>`;
+  }).join('');
+  const axes = '<c:axId val="510001"/><c:axId val="510002"/>';
+  const plot = ch.type === 'pie' ? `<c:pieChart><c:varyColors val="1"/>${series}<c:firstSliceAng val="0"/></c:pieChart>`
+    : ch.type === 'line' ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/>${axes}</c:lineChart>`
+    : `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="80"/>${axes}</c:barChart>`;
+  const ax = ch.type === 'pie' ? '' : '<c:catAx><c:axId val="510001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="510002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx><c:valAx><c:axId val="510002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E4E7EC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="510001"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>';
+  return `${XML}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>${ch.title ? `<c:title>${rich(ch.title)}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` : '<c:autoTitleDeleted val="1"/>'}<c:plotArea><c:layout/>${plot}${ax}</c:plotArea>${series.split('<c:ser>').length > 2 || ch.type === 'pie' ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+}
+/** A sheet's charts placed where Sheets shows them (pixels from the top-left of the cells, as EMU). */
+export function drawingXml(charts: Chart[], rid: (i: number) => string): string {
+  const E = (px: number) => Math.round(Math.max(0, px) * 9525);
+  return `${XML}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${charts.map((ch, i) => `<xdr:absoluteAnchor><xdr:pos x="${E(ch.x)}" y="${E(ch.y)}"/><xdr:ext cx="${E(ch.w)}" cy="${E(ch.h)}"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${rid(i)}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor>`).join('')}</xdr:wsDr>`;
 }

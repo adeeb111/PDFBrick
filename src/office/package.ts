@@ -429,7 +429,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
 
   // nothing changed at all: the original file exactly
   const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
-  if (unchanged) return original;
+  if (unchanged && !book.some(b => b.charts?.length)) return original;
 
   // which original sheet each sheet came from
   const usedO = new Set<number>(), fromOf: number[] = [];
@@ -460,6 +460,8 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const restyle = (c: string) => (styles ? c.replace(/\ss="(\d+)"/, (_, i) => ` s="${styles.xf[Number(i)] ?? 0}"`) : c);
 
   const order: string[] = [], position = new Map<number, number>();
+  /* sheets whose charts made in Sheets go into the file, once the original's charts have been fixed */
+  const drawTo: { part: string; fresh: string }[] = [];
   let nextSheetId = Math.max(0, ...oSheets.map(s => s.id));
   const rNs = /\sxmlns:r\s*=/.test(/<workbook\b[^>]*>/.exec(wb)?.[0] ?? '') ? '' : ` xmlns:r="${R_NS}"`;
   book.forEach((sh, i) => {
@@ -469,7 +471,8 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
       // a sheet made in PDFBrick: its part as written, with its styles moved, under a name and id not taken
       let k = 0, part: string; do part = `xl/worksheets/sheetPB${++k}.xml`; while (out[part]);
       const rid = newId();
-      set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, restyle));
+      set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, restyle).replace(/<drawing\b[^>]*\/>/, ''));
+      if (sh.charts?.length) drawTo.push({ part, fresh: fPartOf(f.rid) });
       keptRels.push({ id: rid, type: SHEET_REL, target: relative(wbPart, part), xml: relXml(rid, SHEET_REL, relative(wbPart, part)) });
       ct = addTypes(ct, [[part, SHEET_TYPE]], []);
       order.push(`<sheet name="${esc(f.name)}" sheetId="${++nextSheetId}"${sh.hidden ? ' state="hidden"' : ''}${rNs} r:id="${rid}"/>`);
@@ -479,6 +482,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fXml, before, sh, restyle, ch));
     moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
     fixTables(out, oPart, sh, sh.moves ?? []);
+    if (sh.charts?.length) drawTo.push({ part: oPart, fresh: fPartOf(f.rid) });
     let e = o.name === f.name ? o.xml : o.xml.replace(/\sname\s*=\s*("[^"]*"|'[^']*')/, ` name="${esc(f.name)}"`);
     if (!!sh.hidden !== !!before.hidden) e = e.replace(/\sstate\s*=\s*("[^"]*"|'[^']*')/, '').replace(/\s*\/>$/, sh.hidden ? ' state="hidden"/>' : '/>');
     position.set(oi, order.length);
@@ -497,6 +501,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     const x = txt(out, name), y = x.replace(/(<(?:[\w-]+:)?f>)([^<]*)(<\/(?:[\w-]+:)?f>)/g, (_w, a, f, b) => `${a}${fixXml(f, undefined, ch)}${b}`);
     if (y !== x) set(out, name, y);
   }
+  for (const d of drawTo) ct = chartsInto(out, F, d.part, d.fresh, ct);
   // the workbook: its sheet list in the new order; defined names of a sheet follow it (or go with it)
   wb = wb.replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, `<sheets>${order.join('')}</sheets>`);
   wb = mergeNames(wb, txt(F, 'xl/workbook.xml'), position, book, was, ch);
@@ -516,6 +521,59 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   set(out, '[Content_Types].xml', ct);
   return pack(out);
 }
+
+/** The charts made in Sheets for a sheet, laid into the file: into the sheet's own drawing when it has one (its
+ *  pictures and Excel's charts stay as they are), or into a drawing of their own. Returns the content types. */
+function chartsInto(out: Parts, F: Parts, part: string, fresh: string, ct: string): string {
+  const fDr = rels(txt(F, relsOf(fresh))).find(r => ofType(r, 'drawing'));
+  if (!fDr) return ct;
+  const fDrPart = resolve(fresh, fDr.target), fDrRels = rels(txt(F, relsOf(fDrPart)));
+  const taken = new Set(Object.keys(out).map(n => n.toLowerCase()));
+  const free = (base: string) => { let k = 0, n: string; do n = `${base}PB${++k}.xml`; while (taken.has(n.toLowerCase())); taken.add(n.toLowerCase()); return n; };
+  const sRels = rels(txt(out, relsOf(part))), oDr = sRels.find(r => ofType(r, 'drawing'));
+  const drPart = oDr ? resolve(part, oDr.target) : free('xl/drawings/drawing');
+  const dRels = oDr ? rels(txt(out, relsOf(drPart))) : [];
+  const ids = new Set(dRels.map(r => r.id));
+  const newId = () => { let n = 0, id: string; do id = `rIdPB${++n}`; while (ids.has(id)); ids.add(id); return id; };
+  const overrides: [string, string][] = [];
+  // each chart part under a name not taken, with a relationship from the drawing
+  const ridMap = new Map<string, string>();
+  for (const r of fDrRels) {
+    if (!ofType(r, 'chart')) continue;
+    const name = free('xl/charts/chart'), id = newId();
+    out[name] = F[resolve(fDrPart, r.target)];
+    overrides.push([name, 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml']);
+    dRels.push({ id, type: r.type, target: relative(drPart, name), xml: relXml(id, r.type, relative(drPart, name)) });
+    ridMap.set(r.id, id);
+  }
+  let anchors = /<xdr:wsDr\b[^>]*>([\s\S]*)<\/xdr:wsDr>/.exec(txt(F, fDrPart))?.[1] ?? '';
+  anchors = anchors.replace(/\sr:id="([^"]*)"/g, (m, id) => (ridMap.has(id) ? ` r:id="${ridMap.get(id)}"` : m));
+  if (oDr && out[drPart]) {
+    // into the sheet's drawing: after what is there, with shape ids not used yet, in the drawing's own prefixes
+    const x = txt(out, drPart), root = /<((?:[\w-]+:)?)wsDr\b[^>]*>/.exec(x);
+    if (!root) return ct;
+    let top = Math.max(0, ...[...x.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)].map(m => Number(m[1])));
+    anchors = anchors.replace(/(<xdr:cNvPr\b[^>]*\sid=")\d+"/g, (_m, a) => `${a}${++top}"`)
+      .replace(/<xdr:absoluteAnchor>/g, `<xdr:absoluteAnchor xmlns:xdr="${XDR_NS}" xmlns:a="${A_NS}">`);
+    const end = x.lastIndexOf(`</${root[1]}wsDr>`);
+    set(out, drPart, x.slice(0, end) + anchors + x.slice(end));
+  } else {
+    set(out, drPart, txt(F, fDrPart).replace(/<xdr:wsDr\b([^>]*)>[\s\S]*<\/xdr:wsDr>/, (_m, a) => `<xdr:wsDr${a}>${anchors}</xdr:wsDr>`));
+    overrides.push([drPart, 'application/vnd.openxmlformats-officedocument.drawing+xml']);
+    // the sheet points at it, in the schema's place (before what must come after a drawing)
+    const sids = new Set(sRels.map(r => r.id)); let n = 0, id: string; do id = `rIdPB${++n}`; while (sids.has(id));
+    sRels.push({ id, type: `${R_NS}/drawing`, target: relative(part, drPart), xml: relXml(id, `${R_NS}/drawing`, relative(part, drPart)) });
+    set(out, relsOf(part), relsXml(sRels));
+    const sx = txt(out, part), pre = /<((?:[\w-]+:)?)worksheet\b/.exec(sx)?.[1] ?? '';
+    const tag = `<${pre}drawing xmlns:r="${R_NS}" r:id="${id}"/>`;
+    const after = sx.search(new RegExp(`<${pre}(legacyDrawing|legacyDrawingHF|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\\b`));
+    const at = after >= 0 ? after : sx.lastIndexOf(`</${pre}worksheet>`);
+    set(out, part, sx.slice(0, at) + tag + sx.slice(at));
+  }
+  set(out, relsOf(drPart), relsXml(dRels));
+  return addTypes(ct, overrides, []);
+}
+const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing', A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 
 /** Excel's defined names after sheets were renamed, moved, added or removed, or rows and columns moved. Names
  *  PDFBrick reads (its own model keeps them right) are written as PDFBrick has them, under the name as the file wrote
