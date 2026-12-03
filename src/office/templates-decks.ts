@@ -125,6 +125,17 @@ const mediaKit = () => [
   closing('Work with me', 'Email · website'),
 ];
 
+/** A plain presentation for any subject (the Templates list's general deck): a cover, an agenda, a points slide with
+ *  room for a picture, big numbers, a table and a closing slide. */
+export const presentation = () => [
+  cover('Presentation title', 'Your name · date'),
+  points('Agenda', ['First topic', 'Second topic', 'Third topic', 'Questions']),
+  points('First topic', ['The main point in one line', 'Why it matters', 'What it means for us'], 'Picture: paste with Ctrl+V'),
+  numbers('In numbers', [['0', 'what this counts'], ['0%', 'what this measures'], ['0', 'what this counts']]),
+  tableSlide('Plan', [['Step', 'Who', 'When'], ['', '', ''], ['', '', ''], ['', '', '']], [460, 180, 180]),
+  closing('Thank you', 'Questions · contact'),
+];
+
 export const DECK_TEMPLATES = [
   { id: 'pir-deck', pack: 'packNetwork', group: 'Network and operations', label: 'Post-incident review', hint: 'Slides: what happened, impact, timeline, root cause, actions', make: open(pir, 'Post-incident review.pdf') },
   { id: 'net-design', pack: 'packNetwork', group: 'Network and operations', label: 'Network design review', hint: 'Slides: today, proposed topology, equipment and cost, rollout', make: open(netDesign, 'Network design review.pdf') },

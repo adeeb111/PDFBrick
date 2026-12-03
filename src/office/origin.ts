@@ -56,6 +56,13 @@ async function check() {
     toast(t('{name} was changed on disk (someone saved it, or another program did).', { name: w.o.shown }), 'ok', { label: t('Open it as it is now'), run: () => void reopen(w.o.path) });
   }
 }
+/** Both kept: their file and this copy side by side in Compare files, theirs as the base. */
+async function compareBoth(theirs: string, yours: string) {
+  const n = await import('../app/native'), files = await n.readPaths([theirs, yours]);
+  if (files.length < 2) { toast(t('{name} could not be read.', { name: theirs.split(/[\\/]/).pop() ?? theirs }), 'bad'); return; }
+  await (await import('../workspaces/compare-files')).compareThese(files);
+  (await import('../workspaces/inspect')).openTab('files');
+}
 async function reopen(path: string) {
   const n = await import('../app/native'), files = await n.readPaths([path]);
   if (files.length) await (await import('../app/actions')).openFiles(files);
@@ -118,7 +125,7 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
         const name = o.shown.replace(/(\.[^.]+)?$/, ` (${t("{person}'s copy", { person: who() })})$1`);
         const got = await n.saveBeside(o.path, name, bytes), theirs = o.path;
         Object.assign(o, { path: got.path, stamp: got.stamp, shown: got.path.split(/[\\/]/).pop() ?? name, over: true });
-        toast(t('Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.', { theirs: theirs.split(/[\\/]/).pop() ?? '', yours: o.shown }), 'ok', { label: t('Open theirs'), run: () => void reopen(theirs) });
+        toast(t('Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.', { theirs: theirs.split(/[\\/]/).pop() ?? '', yours: o.shown }), 'ok', { label: t('Compare'), run: () => void compareBoth(theirs, got.path) });
         return true;
       } catch { /* not possible here: Save as below */ }
     }

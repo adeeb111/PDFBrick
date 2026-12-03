@@ -51,6 +51,12 @@ export async function fileCanon(name: string, bytes: Uint8Array, withPositions =
   return capped(new TextDecoder().decode(bytes).replace(/\n$/, '').split(/\r?\n/));
 }
 
+/** Starts Compare files with these files (the first is the base), as when they were picked by hand. */
+export async function compareThese(list: { name: string; bytes: Uint8Array }[]) {
+  files = await Promise.all(list.slice(0, MAX_FILES).map(async f => ({ ...f, ...(await fileCanon(f.name, f.bytes)) })));
+  base = 0; pick = 1; at = -1; expanded.clear();
+}
+
 export function mountFiles(body: HTMLElement) {
   if (!files.length) { empty(body); return; }
   view(body);

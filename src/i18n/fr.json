@@ -6254,9 +6254,14 @@
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "Trop de choix pour les écrire dans la règle. Saisissez-les dans des cellules et indiquez la plage, par exemple =Lists!$A$1:$A$40.",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} a besoin de plus de place : des cellules voisines ne sont pas vides. Les remplacer ?",
   "Open it as it is now": "L’ouvrir tel qu’il est maintenant",
-  "Open theirs": "Ouvrir le leur",
   "Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.": "Quelqu’un a enregistré {theirs} pendant qu’il était ouvert ici. Sa version est gardée telle quelle ; la vôtre a été enregistrée à côté sous le nom {yours}.",
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{name} est ouvert dans Office par {person}. Les enregistrements peuvent se croiser : dans ce cas, les deux sont gardés.",
   "{name} was changed on disk (someone saved it, or another program did).": "{name} a été modifié sur le disque (quelqu’un l’a enregistré, ou un autre programme).",
-  "{person}'s copy": "copie de {person}"
+  "{person}'s copy": "copie de {person}",
+  "Office app": "Application Office",
+  "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "Ouvrir les fichiers Word, Excel et PowerPoint dans PDFBrick d'un double-clic. Windows vous demande de le choisir pour chaque type dans Applications par défaut.",
+  "Make PDFBrick my Office app": "Faire de PDFBrick mon application Office",
+  "Presentation": "Présentation",
+  "Cover, agenda, points, numbers, a plan table and a closing slide": "Couverture, ordre du jour, points, chiffres, un tableau de plan et une diapositive de fin",
+  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "Présentation : cliquez sur un texte pour le modifier ; Enregistrer sous › PowerPoint la garde en diapositives."
 }
