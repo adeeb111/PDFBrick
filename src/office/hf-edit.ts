@@ -5,7 +5,7 @@ import { askForm } from '../app/form';
 import { esc } from '../app/dom';
 import { STYLES } from '../text/word';
 import { t } from '../i18n/i18n';
-import type { HFPart, HFSet, DNoteText } from '../draw/model';
+import type { HFPart, HFSet, DNoteText, DComment } from '../draw/model';
 
 const FIELD = /<span\b[^>]*data-field="(page|pages)"[^>]*>[\s\S]*?<\/span>/g;
 /** A header's words, a line per paragraph, its fields as {page} and {pages}. */
@@ -27,7 +27,7 @@ export function hfHtml(text: string, align: string): string {
 const alignOf = (html = '') => /text-align:\s*(center|right)/.exec(html)?.[1] ?? (html ? 'left' : 'center');
 
 /** Asks for the header and footer: the new set (undefined when there are none), or null when cancelled or unchanged. */
-export async function editHeaders(hf: HFSet | undefined): Promise<HFSet | undefined | null> {
+export async function editHeaders(hf: HFSet | undefined, numbers = false): Promise<{ hf: HFSet | undefined; numbers: boolean } | null> {
   const h = hfText(hf?.header?.html), f = hfText(hf?.footer?.html);
   const kept = rich(hf?.header?.html) || rich(hf?.footer?.html);
   const startAlign = alignOf(hf?.footer?.html || hf?.header?.html);
@@ -38,6 +38,7 @@ export async function editHeaders(hf: HFSet | undefined): Promise<HFSet | undefi
     { k: 'area', id: 'f', label: t('Footer'), value: f, rows: 2, raw: true },
     { k: 'select', id: 'al', label: t('Place'), value: startAlign, options: [['left', t('Left')], ['center', t('Center')], ['right', t('Right')]], raw: true },
     { k: 'check', id: 'first', label: t('Leave the first page without them'), value: !!hf?.titlePg && !hf.firstHeader && !hf.firstFooter, raw: true },
+    { k: 'check', id: 'pn', label: t('Page numbers at the bottom'), value: numbers, raw: true },
   ], t('Apply'), hint);
   if (!v) return null;
   const nh = String(v.h ?? '').replace(/\r/g, '').trimEnd(), nf = String(v.f ?? '').replace(/\r/g, '').trimEnd(), al = String(v.al), first = !!v.first;
@@ -56,7 +57,7 @@ export async function editHeaders(hf: HFSet | undefined): Promise<HFSet | undefi
   if (first) { out.titlePg = true; delete out.firstHeader; delete out.firstFooter; }
   else if (hf?.titlePg && !hf.firstHeader && !hf.firstFooter) delete out.titlePg;
   const any = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter'].some(k => (out as Record<string, unknown>)[k]);
-  return any ? out : undefined;
+  return { hf: any ? out : undefined, numbers: !!v.pn };
 }
 
 /** The notes as they are numbered in the text (footnotes and endnotes each from 1). */
@@ -90,4 +91,36 @@ export async function editNotes(html: string, notes: DNoteText[]): Promise<{ not
   });
   const add = String(v.add ?? '').replace(/\r/g, '').trim();
   return { notes: out, ...(add ? { added: { id: `${v.end ? 'e' : 'f'}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, html: para(add), ...(v.end ? { end: true } : {}) } } : {}) };
+}
+
+/** Asks for the document's comments: each one's words, whether it is resolved or deleted, a reply to it, and a new
+ *  comment on the selected words (`selected`: the words, '' when nothing is selected). Null when cancelled. */
+export async function editComments(comments: DComment[], selected: string, who: string): Promise<{ comments: DComment[]; added?: DComment; deleted: string[] } | null> {
+  const tops = comments.filter(c => !c.parent);
+  const replies = (id: string) => comments.filter(c => c.parent === id);
+  const shown = (c: DComment) => `${c.author || '?'}${c.date ? ` · ${c.date.slice(0, 10)}` : ''}`;
+  const fields = tops.flatMap((c, i) => [
+    { k: 'area' as const, id: `c${i}`, label: `${shown(c)}${replies(c.id).length ? ` — ${replies(c.id).map(r => `${r.author || '?'}: ${hfText(r.html).replace(/\n/g, ' ')}`).join(' / ')}` : ''}`, value: hfText(c.html), rows: 2, raw: true },
+    { k: 'text' as const, id: `r${i}`, label: t('Reply'), value: '', raw: true },
+    { k: 'check' as const, id: `d${i}`, label: t('Resolved'), value: !!c.done, raw: true },
+    { k: 'check' as const, id: `x${i}`, label: t('Delete this comment'), value: false, raw: true },
+  ]);
+  const v = await askForm(t('Comments'), [
+    ...fields,
+    ...(selected ? [{ k: 'area' as const, id: 'add', label: t('New comment on “{words}”', { words: selected.length > 40 ? `${selected.slice(0, 40)}…` : selected }), value: '', rows: 2, raw: true }] : []),
+  ], t('Apply'), tops.length || selected ? '' : t('Select words in the text, then press Comments to comment on them.'));
+  if (!v) return null;
+  const para = (text: string) => text.split('\n').map(l => `<p data-style="normal" style="${STYLES[0].css};margin:0">${esc(l) || '<br>'}</p>`).join('');
+  const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z'), uid = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const deleted: string[] = [], out: DComment[] = [];
+  tops.forEach((c, i) => {
+    if (v[`x${i}`]) { deleted.push(c.id); return; }
+    const words = String(v[`c${i}`] ?? '').replace(/\r/g, '').trimEnd();
+    out.push({ ...c, ...(words !== hfText(c.html) ? { html: para(words) } : {}), ...(v[`d${i}`] ? { done: true } : { done: undefined }) });
+    out.push(...replies(c.id));
+    const reply = String(v[`r${i}`] ?? '').trim();
+    if (reply) out.push({ id: uid(), author: who, date: now, html: para(reply), parent: c.id });
+  });
+  const add = String(v.add ?? '').replace(/\r/g, '').trim();
+  return { comments: out.map(c => (c.done ? c : (({ done: _d, ...rest }) => rest)(c))), deleted, ...(add ? { added: { id: uid(), author: who, date: now, html: para(add) } } : {}) };
 }

@@ -2104,7 +2104,6 @@
   },
   "Numbering": "নম্বর দেওয়া",
   "Numbering format": "নম্বরের ফরম্যাট",
-  "Numbers": "সংখ্যা",
   "Numbers run across the ticked files, in tab order.": "টিক দেওয়া ফাইলগুলো জুড়ে, ট্যাবের ক্রমে, নম্বর চলে।",
   "Numbers run through this file.": "এই ফাইল জুড়ে নম্বর চলে।",
   "Numbers that follow a sheet": "একটি শিট অনুসরণ করা সংখ্যা",
@@ -5738,12 +5737,10 @@
   "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "এখন আপনার সম্পাদনা ট্র্যাক হচ্ছে: লেখা সংযোজন হিসেবে, মোছা বিলোপ হিসেবে দেখায়।",
   "The other way round": "উল্টোভাবে",
   "Reject all": "সব বাতিল",
-  "Changes": "পরিবর্তন",
   "Accept all": "সব গ্রহণ",
   "There is no change at the cursor.": "কার্সরের জায়গায় কোনো পরিবর্তন নেই।",
   "Keeps what was put in, drops what was taken out": "যা যোগ হয়েছে রাখে, যা মোছা হয়েছে বাদ দেয়",
   "Track my edits": "আমার সম্পাদনা ট্র্যাক করুন",
-  "Tracked changes: record your edits, accept or reject them": "ট্র্যাক করা পরিবর্তন: সম্পাদনা রেকর্ড করুন, গ্রহণ বা বাতিল করুন",
   "Tracked changes belong to documents: start one with New, Document.": "ট্র্যাক করা পরিবর্তন ডকুমেন্টের জন্য: নতুন, ডকুমেন্ট দিয়ে একটি শুরু করুন।",
   "Typing shows as an insertion, deleting as a deletion": "লেখা সংযোজন হিসেবে, মোছা বিলোপ হিসেবে দেখায়",
   "Edits go in as they are": "সম্পাদনা যেমন আছে তেমন যায়",
@@ -5753,5 +5750,19 @@
     "other": "{n}টি পরিবর্তনের সিদ্ধান্ত হয়েছে।"
   },
   "Click in the text where the note goes.": "লেখার যেখানে টীকা যাবে সেখানে ক্লিক করুন।",
-  "headers that differ between sections": "বিভাগ অনুযায়ী আলাদা হেডার"
+  "headers that differ between sections": "বিভাগ অনুযায়ী আলাদা হেডার",
+  "New comment on “{words}”": "“{words}”-এ নতুন মন্তব্য",
+  "Select words in the text, then press Comments to comment on them.": "লেখায় শব্দ বেছে নিন, তারপর মন্তব্য চাপুন।",
+  "Resolved": "সমাধান হয়েছে",
+  "Comments belong to documents: start one with New, Document.": "মন্তব্য ডকুমেন্টের জন্য: নতুন, ডকুমেন্ট দিয়ে একটি শুরু করুন।",
+  "Delete this comment": "এই মন্তব্য মুছুন",
+  "Reply": "উত্তর",
+  "Select words in the text first, then add a comment on them": "প্রথমে লেখায় শব্দ বেছে নিন, তারপর মন্তব্য করুন",
+  "Header, footer and page numbers": "হেডার, ফুটার ও পৃষ্ঠা নম্বর",
+  "{n} comment: reply, resolve or delete; select words to add one|{n} comments: reply, resolve or delete; select words to add one": {
+    "one": "{n}টি মন্তব্য: উত্তর দিন, সমাধান করুন বা মুছুন; নতুনের জন্য শব্দ বেছে নিন",
+    "other": "{n}টি মন্তব্য: উত্তর দিন, সমাধান করুন বা মুছুন; নতুনের জন্য শব্দ বেছে নিন"
+  },
+  "Review: comments, notes and tracked changes": "পর্যালোচনা: মন্তব্য, টীকা ও ট্র্যাক করা পরিবর্তন",
+  "Add one where the cursor is, or change the ones there are": "কার্সরের জায়গায় একটি যোগ করুন, বা যেগুলো আছে বদলান"
 }

@@ -102,7 +102,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="${esc(t('Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)'))}">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}${esc(t('Format'))}</button>
           <button class="tool press" data-cmd="picture" title="${esc(t('Insert a picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}${esc(t('Picture'))}</button>
           <button class="tool press" data-cmd="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
-          <button class="tool press" data-cmd="notes" title="${esc(t('Footnotes and endnotes'))}">${ic('<path d="M5 5h14M5 9h14M5 13h9"/><path d="M5 18h6"/><path d="M15 15.5h3v4"/>')}${esc(t('Note'))}</button>
+          <button class="tool press" data-cmd="review" aria-haspopup="menu" title="${esc(t('Review: comments, notes and tracked changes'))}">${ic('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>')}${esc(t('Review'))}</button>
           <button class="tool press" data-cmd="mark" aria-haspopup="menu" title="${esc(t('Confidential, Internal only, Draft and more across every page; or a watermark, stamp, header or footer'))}">${ic('<path d="M5 19 19 5"/><path d="M4 9V5h4M20 15v4h-4"/>')}${esc(t('Mark'))}</button>
           <button class="tool press" data-cmd="pagecolor" aria-haspopup="menu" title="${esc(t('A soft colour on every page; Print can leave it out'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M5 15h14"/>')}${esc(t('Colour'))}</button>
           <button class="tool press" data-cmd="pdftext" data-state="pick" title="${esc(t('Click text on the page to change it'))}">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}${esc(t('Edit PDF text'))}</button>
@@ -141,12 +141,10 @@ export function mountEdit(el: HTMLElement) {
       <div class="rgroup ctx" data-g="page" hidden>
         <div class="rrow">
           <button class="rb wide press" data-pop="paper" title="${esc(t('Paper size'))}">${ic('<path d="M6 3h9l4 4v14H6z"/>')}${esc(t('Size'))}</button>
-          <button class="rb wide press" data-cmd="changes" aria-haspopup="menu" title="${esc(t('Tracked changes: record your edits, accept or reject them'))}">${ic('<path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M14 20h6"/>')}${esc(t('Changes'))}</button>
           <button class="rb wide press" data-pop="margins" title="${esc(t('Margins'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="1"/><rect x="8" y="7" width="8" height="10" stroke-dasharray="2 2"/>')}${esc(t('Margins'))}</button>
         </div>
         <div class="rrow">
-          <button class="rb wide press" data-cmd="pnum" data-state="pnum" title="${esc(t('Page numbers at the bottom'))}">${ic('<path d="M6 3h12v18H6z"/><path d="M11 17h2"/>')}${esc(t('Numbers'))}</button>
-          <button class="rb wide press" data-cmd="hdrftr" title="${esc(t('Header and footer'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 6.5h8M8 17.5h8"/>')}${esc(t('Header'))}</button>
+          <button class="rb wide press" data-cmd="hdrftr" title="${esc(t('Header, footer and page numbers'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 6.5h8M8 17.5h8"/>')}${esc(t('Header'))}</button>
           <button class="rb wide press" data-cmd="pbreak" title="${esc(t('Page break (Ctrl+Enter)'))}">${ic('<path d="M5 4v5h14V4M5 20v-5h14v5"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>')}${esc(t('Break'))}</button>
         </div>
         <span class="rlabel">${esc(t('Page'))}</span>
@@ -489,19 +487,24 @@ function run(cmd: string) {
     if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
     return;
   }
-  if (cmd === 'changes') {
-    const b = root.querySelector<HTMLElement>('[data-cmd="changes"]')!, f0 = flowFrame(drawings.allPages(docId()).get(0));
+  if (cmd === 'review') {
+    const b = root.querySelector<HTMLElement>('[data-cmd="review"]')!, f0 = flowFrame(drawings.allPages(docId()).get(0));
     if (!f0) { toast(t('Tracked changes belong to documents: start one with New, Document.')); return; }
     W.saveSel();
     void Promise.all([import('../office/finish'), import('../office/track')]).then(([F, T]) => {
       const ed = layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f0.id)}"] .ork-frame`);
       const on = !!f0.flow!.track, n = ed ? T.count(ed) : (f0.html.match(/<(ins|del)\b[^>]*data-rev/g) ?? []).length;
       const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
+      const nc = (f0.flow!.comments ?? []).filter(c => !c.parent).length;
       F.menu(b, [
+        item('comment', t('Comments'), nc ? tn(nc, '{n} comment: reply, resolve or delete; select words to add one', '{n} comments: reply, resolve or delete; select words to add one') : t('Select words in the text first, then add a comment on them')),
+        item('notes', t('Footnotes and endnotes'), t('Add one where the cursor is, or change the ones there are')),
         item('track', on ? t('Stop tracking my edits') : t('Track my edits'), on ? t('Edits go in as they are') : t('Typing shows as an insertion, deleting as a deletion')),
         ...(n ? [item('accept', t('Accept at the cursor'), t('Keeps what was put in, drops what was taken out')), item('reject', t('Reject at the cursor'), t('The other way round')),
           item('acceptall', t('Accept all'), tn(n, '{n} change', '{n} changes')), item('rejectall', t('Reject all'), tn(n, '{n} change', '{n} changes'))] : []),
       ].join(''), k => {
+        if (k === 'comment') { W.restoreSel(); run('comments'); return; }
+        if (k === 'notes') { W.restoreSel(); run('notes'); return; }
         if (k === 'track') { drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.track = !on || undefined; }); toast(on ? t('Edits are no longer tracked.') : t('Your edits are tracked now: typing shows as an insertion, deleting as a deletion.')); return; }
         if (!ed) { toast(t('Click in the text first.')); return; }
         W.restoreSel();
@@ -509,6 +512,36 @@ function run(cmd: string) {
         toast(done ? tn(done, '{n} change decided.', '{n} changes decided.') : t('There is no change at the cursor.'));
         after();
       });
+    });
+    return;
+  }
+  if (cmd === 'comments') {
+    const f0 = flowFrame(drawings.allPages(docId()).get(0));
+    if (!f0) { toast(t('Comments belong to documents: start one with New, Document.')); return; }
+    const ed = W.activeFrame()?.closest<HTMLElement>('.ork-box')?.dataset.id === f0.id ? W.activeFrame()! : null;
+    const sel = getSelection(), range = ed && sel?.rangeCount && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : null;
+    void Promise.all([import('../office/hf-edit'), import('../office/track'), import('../office/docx-io')]).then(async ([H, T, D]) => {
+      const got = await H.editComments(f0.flow!.comments ?? [], range?.toString().trim() ?? '', T.author());
+      if (!got) return;
+      const host = ed ?? layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f0.id)}"] .ork-frame`) ?? null;
+      // a deleted comment's words are no longer marked
+      if (host) for (const id of got.deleted) host.querySelectorAll<HTMLElement>(`span[data-c="${CSS.escape(id)}"]`).forEach(e => e.replaceWith(...e.childNodes));
+      // a new comment marks the selected words, paragraph by paragraph
+      if (got.added && range && host) {
+        const blocks = [...host.querySelectorAll('p,h1,h2,h3,li,td,th')].filter(b => range.intersectsNode(b) && !b.querySelector('p,h1,h2,h3,li,td,th'));
+        for (const b of blocks.length ? blocks : [host]) {
+          const r = document.createRange(); r.selectNodeContents(b);
+          if (b.contains(range.startContainer)) r.setStart(range.startContainer, range.startOffset);
+          if (b.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
+          if (r.collapsed) continue;
+          const span = document.createElement('span'); span.dataset.c = got.added.id; span.setAttribute('style', D.COMMENT_BG);
+          span.append(r.extractContents()); r.insertNode(span);
+        }
+      }
+      host?.dispatchEvent(new Event('input', { bubbles: true }));
+      const keep = got.comments.filter(c => !got.deleted.includes(c.parent ?? ''));
+      drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.comments = [...keep, ...(got.added ? [got.added] : [])]; });
+      after();
     });
     return;
   }
@@ -542,9 +575,9 @@ function run(cmd: string) {
     const f0 = flowFrame(drawings.allPages(docId()).get(0));
     if (!f0) { toast(t('Headers and footers belong to documents: start one with New, Document.')); return; }
     void import('../office/hf-edit').then(async m => {
-      const got = await m.editHeaders(f0.flow!.hf);
+      const got = await m.editHeaders(f0.flow!.hf, !!f0.flow!.numbers);
       if (got === null) return;
-      drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) { if (got) f.flow!.hf = got; else delete f.flow!.hf; } });
+      drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) { if (got.hf) f.flow!.hf = got.hf; else delete f.flow!.hf; f.flow!.numbers = got.numbers || undefined; } });
       after();
     });
     return;
@@ -593,7 +626,6 @@ function updateRibbon() {
   $('[data-g="box"]', root)!.hidden = !box;
   const fl = docMode() ? flowFrame(page()) : undefined;
   $('[data-g="page"]', root)!.hidden = !fl;
-  set('pnum', !!fl?.flow?.numbers);
   set('lock', !!box?.lock);
   root.querySelectorAll<HTMLElement>('[data-mode]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
 }

@@ -179,6 +179,22 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     set(out, oPart, `${XML_DECL}${rootWith(root, new RegExp(`<w:${kind}s\\b[^>]*>`).exec(fresh)?.[0] ?? '')}${seps.join('')}${items.join('')}</w:${kind}s>`);
     if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
   };
+  /* a part of the new file put in place of the original's part of the same kind (its root's namespaces kept and
+     added to, its pictures and links added to the original part's relationships) */
+  const replaceInto = (oPart: string, fPart: string) => {
+    const have = txt(O, oPart), fresh = txt(F, fPart), root = /^(?:<\?xml[^>]*\?>\s*)?(<[\w:.-]+\b[^>]*>)/.exec(have)?.[1], froot = /^(?:<\?xml[^>]*\?>\s*)?(<([\w:.-]+)\b[^>]*>)/.exec(fresh);
+    if (!root || !froot) { out[oPart] = F[fPart]; return; }
+    const oR = rels(txt(O, relsOf(oPart))), fR = rels(txt(F, relsOf(fPart))), rn = new Map<string, string>(), taken = new Set(oR.map(x => x.id)), add: Rel[] = [];
+    for (const x of fR) {
+      let id: string, k = 0; do id = `rIdPBc${++k}`; while (taken.has(id)); taken.add(id); rn.set(x.id, id);
+      if (x.mode === 'External') add.push({ ...x, id, xml: relXml(id, x.type, x.target, x.mode) });
+      else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
+    }
+    const inner = shiftIds(fresh.slice(fresh.indexOf(froot[1]) + froot[1].length).replace(new RegExp(`</${froot[2]}>\\s*$`), '')).replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
+    set(out, oPart, `${XML_DECL}${rootWith(root, froot[1])}${inner}</${froot[2]}>`);
+    notesParts.push(oPart); freshNoteXml.add(inner);
+    if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
+  };
   const rename = new Map<string, string>();
   const oByPart = (part: string) => oRels.find(r => r.mode !== 'External' && resolve(main, r.target) === part);
   for (const r of fRels) {
@@ -191,6 +207,10 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const noteKind = ofType(r, 'footnotes') ? 'footnote' : ofType(r, 'endnotes') ? 'endnote' : '';
     const oNotes = noteKind ? oRels.find(x => ofType(x, `${noteKind}s`)) : undefined;
     if (noteKind && oNotes) { notesInto(noteKind, resolve(main, oNotes.target), src); continue; }
+    // comments and their replies' links: one part each per document, so the new ones replace the original's
+    const single = ofType(r, 'comments') ? 'comments' : ofType(r, 'commentsExtended') ? 'commentsExtended' : '';
+    const oSingle = single ? oRels.find(x => ofType(x, single)) : undefined;
+    if (single && oSingle) { replaceInto(resolve(main, oSingle.target), src); continue; }
     const id = nextId(); rename.set(r.id, id);
     if (r.mode === 'External') { keepRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
     const name = copy(src, resolve(main, r.target));
@@ -199,6 +219,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     keepRels.push({ ...r, id, target: relative(main, name), xml: relXml(id, r.type, relative(main, name)) });
   }
   body = body.replace(/\b(r:(?:id|embed|link|pict))="([^"]+)"/g, (m, a, id) => (rename.has(id) ? `${a}="${rename.get(id)}"` : m));
+  // the original's newer comment parts (ids for co-authoring) point at its old comments: they go when comments are replaced
+  if (fRels.some(r => ofType(r, 'comments'))) for (let i = keepRels.length - 1; i >= 0; i--) if (/\/(commentsIds|commentsExtensible|people)$/.test(keepRels[i].type)) keepRels.splice(i, 1);
   body = body.replace(/(<w:(footnote|endnote)Reference\b[^>]*\bw:id=")([^"]*)(")/g, (w, a, k: 'footnote' | 'endnote', id, b) => (noteIds[k].has(id) ? `${a}${noteIds[k].get(id)}${b}` : w));
   // drawing ids are unique across the document's parts (Word repairs a file where two are the same)
   /* the parts the new file brought (headers, footers) and the notes laid into the original's notes part: their

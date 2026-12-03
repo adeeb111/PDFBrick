@@ -2052,7 +2052,6 @@
   },
   "Numbering": "编号",
   "Numbering format": "编号格式",
-  "Numbers": "数字",
   "Numbers run across the ticked files, in tab order.": "编号按标签页顺序在勾选的文件中连续排列。",
   "Numbers run through this file.": "编号在此文件内连续排列。",
   "Numbers that follow a sheet": "随工作表更新的数字",
@@ -5358,12 +5357,10 @@
   "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "现在会跟踪您的编辑：输入显示为插入，删除显示为删除。",
   "The other way round": "反之",
   "Reject all": "全部拒绝",
-  "Changes": "修订",
   "Accept all": "全部接受",
   "There is no change at the cursor.": "光标处没有修订。",
   "Keeps what was put in, drops what was taken out": "保留插入的内容，去掉删除的内容",
   "Track my edits": "跟踪我的编辑",
-  "Tracked changes: record your edits, accept or reject them": "修订：记录您的编辑，接受或拒绝",
   "Tracked changes belong to documents: start one with New, Document.": "修订属于文档：请通过“新建 > 文档”创建一个。",
   "Typing shows as an insertion, deleting as a deletion": "输入显示为插入，删除显示为删除",
   "Edits go in as they are": "编辑直接生效",
@@ -5372,5 +5369,18 @@
     "other": "已处理 {n} 处修订。"
   },
   "Click in the text where the note goes.": "请在文本中单击要放注释的位置。",
-  "headers that differ between sections": "各节不同的页眉"
+  "headers that differ between sections": "各节不同的页眉",
+  "New comment on “{words}”": "对“{words}”的新批注",
+  "Select words in the text, then press Comments to comment on them.": "在文本中选中文字，然后按“批注”添加批注。",
+  "Resolved": "已解决",
+  "Comments belong to documents: start one with New, Document.": "批注属于文档：请通过“新建 > 文档”创建一个。",
+  "Delete this comment": "删除此批注",
+  "Reply": "回复",
+  "Select words in the text first, then add a comment on them": "先在文本中选中文字，再添加批注",
+  "Header, footer and page numbers": "页眉、页脚和页码",
+  "{n} comment: reply, resolve or delete; select words to add one|{n} comments: reply, resolve or delete; select words to add one": {
+    "other": "{n} 条批注：可回复、解决或删除；选中文字可新增"
+  },
+  "Review: comments, notes and tracked changes": "审阅：批注、注释和修订",
+  "Add one where the cursor is, or change the ones there are": "在光标处添加，或修改已有的注释"
 }

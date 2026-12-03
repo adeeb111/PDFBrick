@@ -2156,7 +2156,6 @@
   },
   "Numbering": "Numeración",
   "Numbering format": "Formato de numeración",
-  "Numbers": "Números",
   "Numbers run across the ticked files, in tab order.": "Los números siguen de un archivo marcado a otro, en el orden de las pestañas.",
   "Numbers run through this file.": "Los números siguen a lo largo de este archivo.",
   "Numbers that follow a sheet": "Números que siguen una hoja",
@@ -6118,12 +6117,10 @@
   "Your edits are tracked now: typing shows as an insertion, deleting as a deletion.": "Tus cambios se registran ahora: lo que escribes aparece como inserción y lo que borras, como eliminación.",
   "The other way round": "Al revés",
   "Reject all": "Rechazar todo",
-  "Changes": "Cambios",
   "Accept all": "Aceptar todo",
   "There is no change at the cursor.": "No hay ningún cambio en el cursor.",
   "Keeps what was put in, drops what was taken out": "Conserva lo añadido y quita lo eliminado",
   "Track my edits": "Registrar mis cambios",
-  "Tracked changes: record your edits, accept or reject them": "Control de cambios: registra tus cambios, acéptalos o recházalos",
   "Tracked changes belong to documents: start one with New, Document.": "El control de cambios es de los documentos: crea uno con Nuevo, Documento.",
   "Typing shows as an insertion, deleting as a deletion": "Lo que escribes aparece como inserción y lo que borras, como eliminación",
   "Edits go in as they are": "Los cambios se aplican tal cual",
@@ -6134,5 +6131,20 @@
     "other": "{n} cambios resueltos."
   },
   "Click in the text where the note goes.": "Haz clic en el texto donde va la nota.",
-  "headers that differ between sections": "encabezados distintos según la sección"
+  "headers that differ between sections": "encabezados distintos según la sección",
+  "New comment on “{words}”": "Nuevo comentario sobre «{words}»",
+  "Select words in the text, then press Comments to comment on them.": "Selecciona palabras en el texto y pulsa Comentario para comentarlas.",
+  "Resolved": "Resuelto",
+  "Comments belong to documents: start one with New, Document.": "Los comentarios son de los documentos: crea uno con Nuevo, Documento.",
+  "Delete this comment": "Eliminar este comentario",
+  "Reply": "Responder",
+  "Select words in the text first, then add a comment on them": "Selecciona primero palabras en el texto y luego coméntalas",
+  "Header, footer and page numbers": "Encabezado, pie de página y números de página",
+  "{n} comment: reply, resolve or delete; select words to add one|{n} comments: reply, resolve or delete; select words to add one": {
+    "one": "{n} comentario: responde, resuelve o elimina; selecciona palabras para añadir uno",
+    "many": "{n} comentarios: responde, resuelve o elimina; selecciona palabras para añadir uno",
+    "other": "{n} comentarios: responde, resuelve o elimina; selecciona palabras para añadir uno"
+  },
+  "Review: comments, notes and tracked changes": "Revisar: comentarios, notas y control de cambios",
+  "Add one where the cursor is, or change the ones there are": "Añadir una donde está el cursor o cambiar las que hay"
 }
