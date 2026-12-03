@@ -775,7 +775,6 @@
     "one": "{n}টি ফাইল রূপান্তর করা হয়েছে। প্রতিটি PDF হিসেবে খুলেছে; Ctrl+S দিয়ে সংরক্ষণ করুন।",
     "other": "{n}টি ফাইল রূপান্তর করা হয়েছে। প্রতিটি PDF হিসেবে খুলেছে; Ctrl+S দিয়ে সংরক্ষণ করুন।"
   },
-  "Converting Word, PowerPoint, Excel and web pages to PDF needs the PDFBrick desktop app, which uses the Office or LibreOffice on your PC.": "Word, PowerPoint, Excel ও ওয়েব পেজ PDF-এ রূপান্তর করতে PDFBrick ডেস্কটপ অ্যাপ লাগে, যা আপনার পিসির Office বা LibreOffice ব্যবহার করে।",
   "Converting {name}…": "{name} রূপান্তর করা হচ্ছে…",
   "Copied the packet headers.": "প্যাকেটের হেডার কপি করা হয়েছে।",
   "Copied the text of page {n}.": "পৃষ্ঠা {n}-এর টেক্সট কপি করা হয়েছে।",
@@ -3799,7 +3798,6 @@
   "Tunnel over the path": "পথের ওপর টানেল",
   "Turkish": "তুর্কি",
   "Turn": "ঘোরান",
-  "Turn Word and PowerPoint files into PDFs. Windows app only: uses Microsoft Office or LibreOffice on the PC.": "Word ও PowerPoint ফাইলকে PDF-এ রূপান্তর করুন। শুধু Windows অ্যাপে: পিসির Microsoft Office বা LibreOffice ব্যবহার করে।",
   "Turn a saved web page (.html) into a PDF. Windows app only.": "সংরক্ষিত ওয়েব পৃষ্ঠাকে (.html) PDF-এ রূপান্তর করুন। শুধু Windows অ্যাপে।",
   "Turn all pages {deg}°": "সব পৃষ্ঠা {deg}° ঘোরান",
   "Turn blank lines (____) and boxes (☐) into fields": "ফাঁকা লাইন (____) ও বক্স (☐)-কে ঘরে রূপান্তর করুন",
@@ -5706,5 +5704,12 @@
   "The Detective found nothing else to report in the copy.": "ডিটেকটিভ কপিতে জানানোর মতো আর কিছু পায়নি।",
   "The points marked \"Still in the copy\" were not part of what you chose to remove.": "\"এখনও কপিতে\" চিহ্নিত বিষয়গুলো আপনি যা সরাতে বেছে নিয়েছিলেন তার অংশ ছিল না।",
   "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: এটি PDF রিডারে খোলে, কিন্তু PDFBrick এটি সম্পাদনা করতে পারে না।",
-  "{what} (not shown here, kept when saved)": "{what} (এখানে দেখানো হয় না, সংরক্ষণের সময় রাখা হয়)"
+  "{what} (not shown here, kept when saved)": "{what} (এখানে দেখানো হয় না, সংরক্ষণের সময় রাখা হয়)",
+  "PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed": "PDFBrick নিজে এই ধরনের ফাইল সাজাতে পারে না; Microsoft Office বা LibreOffice দরকার",
+  "{name} was laid out by PDFBrick itself, so it can look a little different from Office.": "{name} PDFBrick নিজে সাজিয়েছে, তাই Office-এর থেকে একটু আলাদা দেখাতে পারে।",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses Office on your PC when it is there; PDFBrick lays them out itself when it is not.": "Word, PowerPoint ও Excel ফাইলকে PDF বানান। PC-তে Office থাকলে সেটি ব্যবহার করে; না থাকলে PDFBrick নিজেই সাজায়।",
+  "{name} is protected with a password. Open it in Office, remove the password, and convert it again.": "{name} পাসওয়ার্ড দিয়ে সুরক্ষিত। Office-এ খুলে পাসওয়ার্ড সরান, তারপর আবার রূপান্তর করুন।",
+  "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.": "এই ধরনের ফাইলের জন্য PC-তে Microsoft Office বা LibreOffice সহ PDFBrick ডেস্কটপ অ্যাপ দরকার: PDFBrick নিজে .docx, .pptx, .xlsx ও .csv সাজায়, কিন্তু এই ধরন নয়।",
+  "neither was found on this PC": "এই PC-তে কোনোটিই পাওয়া যায়নি",
+  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office {name} রূপান্তর করতে পারেনি ({why}), তাই PDFBrick নিজে সাজিয়েছে; একটু আলাদা দেখাতে পারে।"
 }

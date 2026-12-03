@@ -750,7 +750,6 @@
   "Converted {n} file. Each opened as a PDF; save with Ctrl+S.|Converted {n} files. Each opened as a PDF; save with Ctrl+S.": {
     "other": "已转换 {n} 个文件。每个都已作为 PDF 打开；按 Ctrl+S 保存。"
   },
-  "Converting Word, PowerPoint, Excel and web pages to PDF needs the PDFBrick desktop app, which uses the Office or LibreOffice on your PC.": "将 Word、PowerPoint、Excel 和网页转换为 PDF 需要 PDFBrick 桌面应用，它会使用你电脑上的 Office 或 LibreOffice。",
   "Converting {name}…": "正在转换 {name}…",
   "Copied the packet headers.": "已复制数据包报头。",
   "Copied the text of page {n}.": "已复制第 {n} 页的文字。",
@@ -3690,7 +3689,6 @@
   "Tunnel over the path": "沿路径建立隧道",
   "Turkish": "土耳其语",
   "Turn": "旋转",
-  "Turn Word and PowerPoint files into PDFs. Windows app only: uses Microsoft Office or LibreOffice on the PC.": "将 Word 和 PowerPoint 文件转为 PDF。仅限 Windows 应用：使用电脑上的 Microsoft Office 或 LibreOffice。",
   "Turn a saved web page (.html) into a PDF. Windows app only.": "将保存的网页（.html）转为 PDF。仅限 Windows 应用。",
   "Turn all pages {deg}°": "将所有页面旋转 {deg}°",
   "Turn blank lines (____) and boxes (☐) into fields": "将空白线（____）和方框（☐）转为字段",
@@ -5328,5 +5326,12 @@
   "The Detective found nothing else to report in the copy.": "侦探在副本中没有发现其他需要报告的内容。",
   "The points marked \"Still in the copy\" were not part of what you chose to remove.": "标为“仍在副本中”的项目不在你选择删除的范围内。",
   "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}：可在 PDF 阅读器中打开，但 PDFBrick 无法编辑它。",
-  "{what} (not shown here, kept when saved)": "{what}（此处不显示，保存时保留）"
+  "{what} (not shown here, kept when saved)": "{what}（此处不显示，保存时保留）",
+  "PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed": "PDFBrick 无法自行排版此类文件；需要 Microsoft Office 或 LibreOffice",
+  "{name} was laid out by PDFBrick itself, so it can look a little different from Office.": "{name} 由 PDFBrick 自行排版，因此看起来可能与 Office 中略有不同。",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses Office on your PC when it is there; PDFBrick lays them out itself when it is not.": "将 Word、PowerPoint 和 Excel 文件转换为 PDF。电脑上装有 Office 时使用 Office；没有时由 PDFBrick 自行排版。",
+  "{name} is protected with a password. Open it in Office, remove the password, and convert it again.": "{name} 受密码保护。请在 Office 中打开并移除密码，然后再次转换。",
+  "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.": "此类文件需要 PDFBrick 桌面应用以及电脑上的 Microsoft Office 或 LibreOffice：PDFBrick 可自行排版 .docx、.pptx、.xlsx 和 .csv，但不支持此类文件。",
+  "neither was found on this PC": "此电脑上未找到其中任何一个",
+  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office 无法转换 {name}（{why}），因此改由 PDFBrick 排版；看起来可能略有不同。"
 }

@@ -1219,7 +1219,7 @@ export const HOW: Record<string, How> = {
   ]
  },
  "office-to-pdf": {
-  "q": "Why does this tool need Word or LibreOffice?",
+  "q": "Who draws the PDF: Office or PDFBrick?",
   "figs": [
    [
     "<svg class=\"how-fig\" viewBox=\"0 0 360 122\" role=\"img\" aria-label=\"Your own Word or LibreOffice makes the PDF, offline, on your PC.\" font-family=\"inherit\"><path d=\"M22 14 H68 L80 26 V90 H22 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M68 14 V26 H80\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"51\" y=\"60\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">DOCX</text><text x=\"51\" y=\"112\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">your file</text><path d=\"M90 52 L116 52 M110.7 54.9 L116 52 L110.7 49.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"124\" y=\"22\" width=\"104\" height=\"60\" rx=\"8\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\"/><text x=\"176\" y=\"46\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">Word or</text><text x=\"176\" y=\"62\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">LibreOffice</text><text x=\"176\" y=\"112\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">already on your PC</text><path d=\"M236 52 L262 52 M256.7 54.9 L262 52 L256.7 49.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M272 14 H318 L330 26 V90 H272 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M318 14 V26 H330\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"301\" y=\"60\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">PDF</text><text x=\"301\" y=\"112\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">opens here</text></svg>",
@@ -1230,8 +1230,8 @@ export const HOW: Record<string, How> = {
     "Outside links are cut first: nothing is fetched."
    ]
   ],
-  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Cut outside links → Office makes the PDF → Open it here\" font-family=\"inherit\"><circle cx=\"60.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"60.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"60.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Cut outside</text><text x=\"60.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">links</text><path d=\"M80.0 22 L160.0 22 M154.7 24.9 L160.0 22 L154.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"180.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"180.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"180.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Office makes</text><text x=\"180.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">the PDF</text><path d=\"M200.0 22 L280.0 22 M274.7 24.9 L280.0 22 L274.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"300.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"300.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"300.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Open</text><text x=\"300.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">it here</text></svg>",
-  "note": "Windows app only. Word, PowerPoint, Excel, RTF and more.",
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Cut outside links → Office or PDFBrick draws it → Open it here\" font-family=\"inherit\"><circle cx=\"60.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"60.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"60.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Cut outside</text><text x=\"60.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">links</text><path d=\"M80.0 22 L160.0 22 M154.7 24.9 L160.0 22 L154.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"180.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"180.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"180.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Office or</text><text x=\"180.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">PDFBrick draws it</text><path d=\"M200.0 22 L280.0 22 M274.7 24.9 L280.0 22 L274.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"300.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"300.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"300.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Open</text><text x=\"300.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">it here</text></svg>",
+  "note": "Office first, when it is on the PC. Without it, PDFBrick lays out Word, PowerPoint and Excel itself.",
   "more": [
    [
     "The best renderer is the original",
@@ -1246,14 +1246,18 @@ export const HOW: Record<string, How> = {
     "Word, PowerPoint and Excel files (old and new), OpenDocument, RTF, text and CSV."
    ],
    [
-    "On your PC",
-    "This needs the PDFBrick Windows app and Office or LibreOffice installed. Both run offline; nothing is uploaded."
+    "Without Office",
+    "With no Office or LibreOffice on the PC, and in the web and phone apps, PDFBrick lays out .docx, .pptx, .xlsx and .csv files itself, with the same engines as Write, Slides and Sheets. It says so, since the layout can differ a little. Older formats (.doc, .ppt, .xls, OpenDocument, RTF) still need Office or LibreOffice."
+   ],
+   [
+    "On your device",
+    "Office, LibreOffice and PDFBrick all run offline; nothing is uploaded."
    ]
   ],
   "run": [
    [
     "bg",
-    "Office or LibreOffice works in the background, offline."
+    "Office works in the background, offline. Without it, PDFBrick lays the file out."
    ],
    [
     "file",
@@ -1263,15 +1267,16 @@ export const HOW: Record<string, How> = {
   "fail": [
    [
     "\"Was not converted\"",
-    "Microsoft Office or LibreOffice must be installed on the PC."
+    "Old .doc, .ppt and .xls files need Office or LibreOffice on the PC."
    ],
    [
-    "Not on the website",
-    "It needs the PDFBrick Windows app, which uses Office on your PC."
+    "Looks a little different",
+    "PDFBrick laid it out. Office or LibreOffice gives an exact match."
    ]
   ],
   "code": [
-   "src/tools/convert/office-to-pdf.ts"
+   "src/tools/convert/office-to-pdf.ts",
+   "src/office/own-pdf.ts"
   ]
  },
  "extract-pages": {

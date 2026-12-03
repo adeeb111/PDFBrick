@@ -20,18 +20,32 @@ describe('which engine makes the PDF', () => {
     desktop(); office = async () => new Uint8Array([9]);
     expect(await toPdf('a.csv', new Uint8Array())).toEqual({ bytes: new Uint8Array([9]), engine: 'office' });
   });
-  it('desktop without Office: PDFBrick, for the kinds it lays out', async () => {
-    desktop(); office = async () => { throw new Error('no Office'); };
-    expect((await toPdf('a.csv', new Uint8Array())).engine).toBe('pdfbrick');
+  it('desktop, Office fails on this file: PDFBrick, and the reason is said', async () => {
+    desktop(); office = async () => { throw new Error('the conversion took too long and was stopped'); };
+    const out = await toPdf('a.csv', new TextEncoder().encode('a,b\n1,2\n'));
+    expect(out.engine).toBe('pdfbrick');
+    expect(out.note).toMatch(/took too long/);
   });
   it('desktop without Office: an old .doc still says Office is needed', async () => {
     desktop(); office = async () => { throw new Error('Microsoft Office or LibreOffice must be installed.'); };
     await expect(toPdf('a.doc', new Uint8Array())).rejects.toThrow(/LibreOffice/);
   });
   it('web and phone: PDFBrick, never Office', async () => {
-    expect((await toPdf('a.xlsx', new Uint8Array())).engine).toBe('pdfbrick');
+    expect((await toPdf('a.csv', new TextEncoder().encode('a,b\n'))).engine).toBe('pdfbrick');
     expect(calls).toBe(0);
     await expect(toPdf('a.ppt', new Uint8Array())).rejects.toThrow(/desktop app/);
+  });
+  it('desktop without Office: PDFBrick, and Office is not asked again', async () => {
+    desktop(); office = async () => { throw new Error('a.csv was not converted: neither Microsoft Office nor LibreOffice was found on this PC.'); };
+    const out = await toPdf('a.csv', new TextEncoder().encode('a,b\n1,2\n'));
+    expect(out.engine).toBe('pdfbrick');
+    expect(out.note).toMatch(/laid out by PDFBrick itself/);
+    await toPdf('b.csv', new TextEncoder().encode('a,b\n'));
+    expect(calls).toBe(1);
+    await expect(toPdf('c.doc', new Uint8Array())).rejects.toThrow(/neither was found/);
+  });
+  it('a password-protected .docx is said to be one', async () => {
+    await expect(toPdf('a.docx', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))).rejects.toThrow(/password/);
   });
   it('the kinds PDFBrick lays out', () => {
     for (const n of ['a.docx', 'b.PPTX', 'c.xlsx', 'd.xlsm', 'e.csv', 'f.tsv']) expect(OWN.test(n), n).toBe(true);

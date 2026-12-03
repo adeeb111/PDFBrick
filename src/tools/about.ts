@@ -42,7 +42,7 @@ export const ABOUT: Record<string, string> = {
   get metadata() { return t('Change the title, author, subject and keywords stored in the file.'); },
   get bates() { return t('Number every page of one or many files in sequence, with a prefix, for legal and audit work.'); },
   get qr() { return t('Put a QR code with a link or text on a page, with an optional caption.'); },
-  get 'office-to-pdf'() { return t('Turn Word and PowerPoint files into PDFs. Windows app only: uses Microsoft Office or LibreOffice on the PC.'); },
+  get 'office-to-pdf'() { return t('Turn Word, PowerPoint and Excel files into PDFs. Uses Office on your PC when it is there; PDFBrick lays them out itself when it is not.'); },
   get 'pdf-to-word'() { return t('Make an editable Word file from a PDF.'); },
   get 'pdf-to-ppt'() { return t('Make a PowerPoint file from a PDF, one slide per page.'); },
   get 'paper-to-data'() { return t('A scanned receipt, statement or printed table becomes a spreadsheet. Unsure values are marked to check.'); },

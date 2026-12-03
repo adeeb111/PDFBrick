@@ -800,7 +800,6 @@
     "many": "{n} de archivos convertidos. Cada uno se abrió como PDF; guarda con Ctrl+S.",
     "other": "{n} archivos convertidos. Cada uno se abrió como PDF; guarda con Ctrl+S."
   },
-  "Converting Word, PowerPoint, Excel and web pages to PDF needs the PDFBrick desktop app, which uses the Office or LibreOffice on your PC.": "Para convertir Word, PowerPoint, Excel y páginas web a PDF se necesita la aplicación de escritorio de PDFBrick, que usa el Office o LibreOffice de tu PC.",
   "Converting {name}…": "Convirtiendo {name}…",
   "Copied the packet headers.": "Cabeceras del paquete copiadas.",
   "Copied the text of page {n}.": "Texto de la página {n} copiado.",
@@ -3908,7 +3907,6 @@
   "Tunnel over the path": "Túnel sobre la ruta",
   "Turkish": "Turco",
   "Turn": "Girar",
-  "Turn Word and PowerPoint files into PDFs. Windows app only: uses Microsoft Office or LibreOffice on the PC.": "Convierte archivos de Word y PowerPoint en PDF. Solo en la aplicación de Windows: usa Microsoft Office o LibreOffice en el PC.",
   "Turn a saved web page (.html) into a PDF. Windows app only.": "Convierte una página web guardada (.html) en PDF. Solo en la aplicación de Windows.",
   "Turn all pages {deg}°": "Girar todas las páginas {deg}°",
   "Turn blank lines (____) and boxes (☐) into fields": "Convertir líneas en blanco (____) y recuadros (☐) en campos",
@@ -6084,5 +6082,12 @@
   "The Detective found nothing else to report in the copy.": "El Detective no encontró nada más que señalar en la copia.",
   "The points marked \"Still in the copy\" were not part of what you chose to remove.": "Los puntos marcados «Todavía en la copia» no formaban parte de lo que eligió quitar.",
   "{name}: it opens in PDF readers, but PDFBrick cannot edit it.": "{name}: se abre en lectores de PDF, pero PDFBrick no puede editarlo.",
-  "{what} (not shown here, kept when saved)": "{what} (no se muestra aquí, se conserva al guardar)"
+  "{what} (not shown here, kept when saved)": "{what} (no se muestra aquí, se conserva al guardar)",
+  "PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed": "PDFBrick no puede maquetar este tipo de archivo por sí mismo; se necesita Microsoft Office o LibreOffice",
+  "{name} was laid out by PDFBrick itself, so it can look a little different from Office.": "{name} lo ha maquetado PDFBrick por sí mismo, así que puede verse un poco distinto que en Office.",
+  "Turn Word, PowerPoint and Excel files into PDFs. Uses Office on your PC when it is there; PDFBrick lays them out itself when it is not.": "Convierte archivos de Word, PowerPoint y Excel en PDF. Usa Office en tu PC si está instalado; si no, PDFBrick los maqueta por sí mismo.",
+  "{name} is protected with a password. Open it in Office, remove the password, and convert it again.": "{name} está protegido con contraseña. Ábrelo en Office, quita la contraseña y vuelve a convertirlo.",
+  "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.": "Este tipo de archivo necesita la aplicación de escritorio de PDFBrick con Microsoft Office o LibreOffice en el PC: PDFBrick maqueta por sí mismo .docx, .pptx, .xlsx y .csv, pero no este tipo.",
+  "neither was found on this PC": "no se encontró ninguno en este PC",
+  "Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.": "Office no pudo convertir {name} ({why}), así que PDFBrick lo maquetó en su lugar; puede verse un poco distinto."
 }
