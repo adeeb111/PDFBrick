@@ -6302,5 +6302,15 @@
     "one": "{name} : {n} image dans un format que ce PDF ne peut pas contenir (comme EMF) est laissée de côté.",
     "many": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme EMF) sont laissées de côté.",
     "other": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme EMF) sont laissées de côté."
-  }
+  },
+  "Across the top": "En haut",
+  "Average": "Moyenne",
+  "Down the side": "Sur le côté",
+  "Largest": "Le plus grand",
+  "New pivot table": "Nouveau tableau croisé dynamique",
+  "Nothing": "Rien",
+  "Put the cursor in a table whose first row names each column (each name different), then try again.": "Placez le curseur dans un tableau dont la première ligne nomme chaque colonne (chaque nom différent), puis réessayez.",
+  "Smallest": "Le plus petit",
+  "Sum up the table round the cursor on a sheet of its own": "Résumer le tableau autour du curseur sur une feuille à part",
+  "Values": "Valeurs"
 }
