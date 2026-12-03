@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { contentDate, normalizeContent } from './seo-dates.mjs';
+import { parseCsv, releaseProblems } from './discovery-audit.mjs';
+
+test('unchanged content keeps its date when another release is reviewed', () => {
+  const previous = {};
+  contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-02', {}, previous);
+  const next = {};
+  assert.equal(contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-09', previous, next), '2026-12-02');
+});
+test('a substantive tool-method change gets the provided review date', () => {
+  const previous = {};
+  contentDate('ocr', 'One OCR language.', '2026-12-02', {}, previous);
+  assert.equal(contentDate('ocr', 'Two OCR languages.', '2026-12-09', previous, {}), '2026-12-09');
+});
+test('review labels, release labels and Windows newlines are not content changes', () => {
+  const before = 'PDFBrick 1.0.0\r\nReviewed <time datetime="2026-12-02">2 December 2026</time>';
+  const after = 'PDFBrick 1.0.1\nReviewed <time datetime="2026-12-09">9 December 2026</time>';
+  assert.equal(normalizeContent(before), normalizeContent(after));
+});
+const facts = { released_version: '1.0.0', release_status: 'stable release' };
+const release = { tag_name: 'v1.0.0', draft: false, prerelease: false, published_at: '2026-12-02T23:59:09Z', assets: [{ name: 'PDFBrick-Setup.exe', state: 'uploaded', browser_download_url: 'https://github.com/adeeb111/PDFBrick/releases/download/v1.0.0/PDFBrick-Setup.exe' }] };
+test('stable release facts require a published uploaded installer', () => {
+  assert.deepEqual(releaseProblems(facts, release), []);
+  assert.ok(releaseProblems(facts, { ...release, draft: true }).length);
+  assert.ok(releaseProblems(facts, { ...release, assets: [] }).length);
+  assert.ok(releaseProblems(facts, { ...release, prerelease: true }).length);
+  assert.ok(releaseProblems(facts, { ...release, tag_name: 'v1.1.0' }).length);
+});
+test('question/evidence CSV preserves quoted commas and Windows line endings', () => {
+  assert.deepEqual(parseCsv('id,question\r\nPB01,"Merge, then save"\r\n'), [{ id: 'PB01', question: 'Merge, then save' }]);
+  assert.throws(() => parseCsv('id,question\na,"unfinished'));
+  assert.throws(() => parseCsv('id,question\na,b,c\n'));
+});

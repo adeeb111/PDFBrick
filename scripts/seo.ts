@@ -12,10 +12,15 @@ import { join, dirname } from 'node:path';
 import { ABOUT } from '../src/tools/about.ts';
 import { LEARN, SOURCE } from '../src/tools/learn.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
+import { contentDate } from './seo-dates.mjs';
 
 const SITE = 'https://pdfbrick.com/';
 const CHECK = process.argv.includes('--check');
-const F = JSON.parse(readFileSync('geo/products/pdfbrick.json', 'utf8')) as {
+const readText = (path: string) => readFileSync(path, 'utf8').replace(/\r\n?/g, '\n');
+const DATE_PATH = 'geo/page-dates.json';
+const previousDates = existsSync(DATE_PATH) ? JSON.parse(readText(DATE_PATH)) : {};
+const nextDates: Record<string, { hash: string; lastmod: string }> = {};
+const F = JSON.parse(readText('geo/products/pdfbrick.json')) as {
   name: string; released_version: string; release_status: string; reviewed: string; release_url: string; slogan: string;
   description: string; requirements: string; languages: string[]; license: string; license_url: string;
   features: { text: string; url: string; link?: string }[]; limitations: string[]; privacy: string; sources: string[];
@@ -28,7 +33,7 @@ const THEME = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="1
 
 // ---------------------------------------------------------------- the tools, as the app lists them
 const GROUP_NAMES: Record<string, string> = { automate: 'Automate', organize: 'Organize', edit: 'Edit', convert: 'Convert', optimize: 'Optimize and extract', protect: 'Protect and share' };
-const reg = readFileSync('src/tools/registry.ts', 'utf8');
+const reg = readText('src/tools/registry.ts');
 const TOOLS = [...reg.matchAll(/t\(\{ id: '([^']+)', label: '([^']+)', group: '([^']+)', icon: '([^']+)'([^\n]*)/g)].map(m => ({
   id: m[1], label: m[2], group: m[3], icon: m[4],
   keywords: [...(m[5].match(/keywords: \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(k => k[1]),
@@ -36,7 +41,7 @@ const TOOLS = [...reg.matchAll(/t\(\{ id: '([^']+)', label: '([^']+)', group: '(
   pack: m[5].match(/pack: '([^']+)'/)?.[1],
 }));
 /** Tools the browser can't run (they use Word or LibreOffice on the PC); keep in step with src/app/solo.ts. */
-const DESKTOP_ONLY = new Set([...readFileSync('src/app/solo.ts', 'utf8').match(/DESKTOP_ONLY = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]));
+const DESKTOP_ONLY = new Set([...readText('src/app/solo.ts').match(/DESKTOP_ONLY = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]));
 /** Addresses people search for; the rest come from the tool's name. Changing one breaks links: add, don't rename. */
 const SLUG: Record<string, string> = {
   rotate: 'rotate-pdf', sign: 'sign-pdf', protect: 'password-protect-pdf', unlock: 'remove-pdf-password', ocr: 'ocr-pdf',
@@ -45,7 +50,7 @@ const SLUG: Record<string, string> = {
   crop: 'crop-pdf', 'header-footer': 'add-header-and-footer-to-pdf', 'remove-blank': 'remove-blank-pages-from-pdf',
 };
 const slugOf = (t: { id: string; label: string }) => SLUG[t.id] ?? t.label.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const ROW_ICONS = Object.fromEntries([...readFileSync('src/ui/rows.ts', 'utf8').matchAll(/^\s+([a-zA-Z]+): '(<[^']*)',?$/gm)].map(m => [m[1], m[2]]));
+const ROW_ICONS = Object.fromEntries([...readText('src/ui/rows.ts').matchAll(/^\s+([a-zA-Z]+): '(<[^']*)',?$/gm)].map(m => [m[1], m[2]]));
 
 // ---------------------------------------------------------------- a small Markdown reader (what our docs use, no more)
 function inline(s: string): string {
@@ -152,7 +157,12 @@ ${p.body}
 
 const files = new Map<string, string>();
 const sitemap: { loc: string; lastmod: string }[] = [];
-const add = (p: Page) => { files.set('site/' + p.path, page(p)); sitemap.push({ loc: SITE + p.path.replace(/index\.html$/, ''), lastmod: p.lastmod }); };
+const add = (p: Page) => {
+  const stamp = contentDate(p.path, [p.title, p.description, p.body].join('\n\0\n'), p.lastmod, previousDates, nextDates);
+  const dated = { ...p, lastmod: stamp, jsonld: p.jsonld?.map(ld => 'dateModified' in ld ? { ...ld, dateModified: stamp } : ld) };
+  files.set('site/' + p.path, page(dated));
+  sitemap.push({ loc: SITE + p.path.replace(/index\.html$/, ''), lastmod: stamp });
+};
 const crumbs = (items: [string, string?][]) => `<p class="crumbs">${items.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`).join(' / ')}</p>`;
 const crumbLd = (items: [string, string][]) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) });
 const faqLd = (qa: [string, string][]) => ({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: qa.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
@@ -180,7 +190,7 @@ for (const t of TOOLS) {
   const related = TOOLS.filter(x => x.group === t.group && x.id !== t.id).slice(0, 6);
   const words = [t.label, ...t.keywords.filter(k => k.toLowerCase() !== t.label.toLowerCase()).slice(0, 4)].join(', ');
   const title = `${t.label}: free, on your own device | PDFBrick`;
-  const description = `${about} Free, in your browser or on Windows, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
+  const description = `${about} Free, ${desktop ? "in the Windows app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
   const howTo = learn ? `<h2 id="how">How it works</h2>
 <ol class="steps">${steps.map(([ic, s, line]) => `<li><span class="si">${svg(ROW_ICONS[ic] ?? toolIcons[t.icon] ?? '')}</span><span><b>${esc(s)}</b><span>${esc(line)}</span></span></li>`).join('')}</ol>
 <h3>The method</h3>${learn.method.map(m => `<p>${esc(m)}</p>`).join('')}
@@ -216,14 +226,14 @@ add({
     { '@context': 'https://schema.org', '@type': 'ItemList', name: 'PDFBrick tools', numberOfItems: TOOLS.length, itemListElement: TOOLS.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.label, url: SITE + `tools/${slugOf(t)}.html` })) }],
   body: `${crumbs([['PDFBrick', '/'], ['Tools']])}
 <h1>All ${TOOLS.length} tools</h1>
-<p class="dek">Each one runs on your own device: in your browser with PDFBrick Web, or in the Windows app. Free, no account, nothing uploaded.</p>
+<p class="dek">Each one runs on your own device. Use PDFBrick Web in your browser or the Windows app; Office and HTML conversion require Windows. Free, no account, nothing uploaded.</p>
 ${Object.entries(GROUP_NAMES).map(([g, name]) => { const list = TOOLS.filter(t => t.group === g); return list.length ? `<h2 class="group-h" id="${g}">${esc(name)}</h2><ul class="grid">${list.map(toolCard).join('')}</ul>` : ''; }).join('\n')}`,
 });
 
 // ---------------------------------------------------------------- the blog
 type Post = { slug: string; title: string; headline: string; description: string; published: string; reviewed: string; minutes: number; tools: string[]; body: string };
 const posts: Post[] = existsSync('content/blog') ? readdirSync('content/blog').filter(f => f.endsWith('.md')).sort().map(f => {
-  const text = readFileSync(join('content/blog', f), 'utf8'), m = text.match(/^---json\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  const text = readText(join('content/blog', f)), m = text.match(/^---json\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!m) throw new Error(`content/blog/${f}: starts with ---json ... ---`);
   return { slug: f.replace(/\.md$/, ''), ...JSON.parse(m[1]), body: m[2] };
 }) : [];
@@ -260,7 +270,7 @@ if (posts.length) add({
 // ---------------------------------------------------------------- How to use and the Theory of Everything
 for (const [src, path, nav] of [['HOW-TO-USE.md', 'how-to-use.html', '/how-to-use.html'], ['docs/THEORY-OF-EVERYTHING.md', 'theory-of-everything.html', '']] as const) {
   if (!existsSync(src)) continue;
-  const md = readFileSync(src, 'utf8'), title = md.match(/^# (.*)$/m)![1], dek = md.match(/^\*(.+)\*$/m)?.[1] ?? '';
+  const md = readText(src), title = md.match(/^# (.*)$/m)![1], dek = md.match(/^\*(.+)\*$/m)?.[1] ?? '';
   const { html, toc } = markdown(md.replace(/^# .*\n+(\*.+\*\n+)?/, ''));
   const plain = title.replace(/^PDFBrick: /, '');
   add({
@@ -328,7 +338,7 @@ PDFBrick Web and the Windows app open and change files on the user's own device.
 
 // ---------------------------------------------------------------- the home page's structured data (between markers)
 const homeQa: [string, string][] = [];
-const home = readFileSync('site/index.html', 'utf8');
+const home = readText('site/index.html');
 // the questions the home page shows, word for word, so the FAQ data says only what a visitor can read
 const faqBlock = home.match(/<h2>Questions<\/h2>([\s\S]*?)<\/section>/)?.[1] ?? '';
 for (const m of faqBlock.matchAll(/<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) {
@@ -347,7 +357,14 @@ files.set('site/index.html', homeNew);
 
 // ---------------------------------------------------------------- the sitemap: the hand-made pages, then the made ones
 const fixed = [['', F.reviewed], ['app/', F.reviewed], ['get', F.reviewed], ['privacy.html', F.reviewed]] as const;
-const all = [...fixed.map(([p, d]) => ({ loc: SITE + p, lastmod: d })), ...sitemap];
+const all = [...fixed.map(([p, d]) => {
+  const path = p === '' ? 'site/index.html' : p === 'get' ? 'site/get.html' : 'site/' + p;
+  // The browser app is generated in CI; its released functionality is reviewed in the fact sheet.
+  const { reviewed: _reviewed, ...appFacts } = F;
+  const content = p === 'app/' ? JSON.stringify(appFacts) : readText(path).match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? readText(path);
+  return { loc: SITE + p, lastmod: contentDate(p || 'index.html', content, d, previousDates, nextDates) };
+}), ...sitemap];
+files.set(DATE_PATH, JSON.stringify(nextDates, null, 2) + '\n');
 files.set('site/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${all.map(u => `  <url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod></url>`).join('\n')}
@@ -371,13 +388,13 @@ for (const [path, text] of files) {
     }
   }
 }
-if (!/User-agent:\s*\*\s+Allow:\s*\//i.test(readFileSync('site/robots.txt', 'utf8'))) problems.push('robots.txt no longer lets every crawler in: the owner decides that');
+if (!/User-agent:\s*\*\s+Allow:\s*\//i.test(readText('site/robots.txt'))) problems.push('robots.txt no longer lets every crawler in: the owner decides that');
 // a page the generator used to make but no longer does (a renamed tool) is removed, so no stale page stays findable
 const made = new Set([...files.keys()]);
 const stale = ['site/tools', 'site/blog'].flatMap(d => existsSync(d) ? readdirSync(d).map(f => `${d}/${f}`) : []).filter(f => !made.has(f));
 
 if (CHECK) {
-  for (const [path, text] of files) if (!existsSync(path) || readFileSync(path, 'utf8') !== text) problems.push(`${path} is out of date: run npm run seo`);
+  for (const [path, text] of files) if (!existsSync(path) || readText(path) !== text) problems.push(`${path} is out of date: run npm run seo`);
   for (const f of stale) problems.push(`${f} is no longer made: run npm run seo`);
 } else {
   for (const f of stale) rmSync(f);

@@ -4,7 +4,7 @@
 
 ## Rules (do not break)
 
-- Every claim must be true of the **released** app (0.8.0, tester pre-release). Facts live in
+- Every claim must be true of the **released** app (1.0.0, stable release). Facts live in
   `geo/products/pdfbrick.json`; review them on every release.
 - The website never names or compares other products.
 - No analytics, cookies or tracking on the website.
