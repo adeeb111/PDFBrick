@@ -6148,5 +6148,8 @@
   "Add one where the cursor is, or change the ones there are": "Añadir una donde está el cursor o cambiar las que hay",
   "From the headings, with their page numbers; made again each time the document is saved": "A partir de los títulos, con sus números de página; se rehace cada vez que se guarda el documento",
   "Click in the text where the contents go.": "Haz clic en el texto donde va el índice.",
-  "The table of contents is made when the document is saved.": "El índice se crea al guardar el documento."
+  "The table of contents is made when the document is saved.": "El índice se crea al guardar el documento.",
+  "Merge the selected cells into one, or unmerge them": "Combinar las celdas seleccionadas en una o separarlas",
+  "Select two or more cells to merge them.": "Selecciona dos o más celdas para combinarlas.",
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "Combinado. Solo se muestra el valor de la celda superior izquierda; los demás se conservan y vuelven al separar."
 }

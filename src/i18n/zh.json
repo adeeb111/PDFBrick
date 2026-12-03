@@ -5384,5 +5384,8 @@
   "Add one where the cursor is, or change the ones there are": "在光标处添加，或修改已有的注释",
   "From the headings, with their page numbers; made again each time the document is saved": "根据标题生成，带页码；每次保存文档时重新生成",
   "Click in the text where the contents go.": "请在文本中单击要放目录的位置。",
-  "The table of contents is made when the document is saved.": "保存文档时会生成目录。"
+  "The table of contents is made when the document is saved.": "保存文档时会生成目录。",
+  "Merge the selected cells into one, or unmerge them": "将所选单元格合并为一个，或取消合并",
+  "Select two or more cells to merge them.": "请选择两个或更多单元格进行合并。",
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "已合并。只显示左上角单元格的值；其他值会保留，取消合并后恢复。"
 }

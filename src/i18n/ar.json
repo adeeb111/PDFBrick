@@ -7294,5 +7294,8 @@
   "Add one where the cursor is, or change the ones there are": "أضف واحدة عند المؤشر أو غيّر الموجودة",
   "From the headings, with their page numbers; made again each time the document is saved": "من العناوين مع أرقام صفحاتها؛ يُعاد إنشاؤه عند كل حفظ للمستند",
   "Click in the text where the contents go.": "انقر في النص حيث يوضع جدول المحتويات.",
-  "The table of contents is made when the document is saved.": "يُنشأ جدول المحتويات عند حفظ المستند."
+  "The table of contents is made when the document is saved.": "يُنشأ جدول المحتويات عند حفظ المستند.",
+  "Merge the selected cells into one, or unmerge them": "دمج الخلايا المحددة في خلية واحدة أو فصلها",
+  "Select two or more cells to merge them.": "حدّد خليتين أو أكثر لدمجها.",
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "تم الدمج. تظهر قيمة الخلية العلوية اليسرى فقط؛ تُحفظ القيم الأخرى وتعود عند فك الدمج."
 }

@@ -428,7 +428,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
   if (unchanged) return original;
 
   // which original sheet each sheet came from
@@ -722,6 +722,17 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   }).join('')}</sheetData>`;
   let xml = O.block ? oXml.replace(O.block, data) : oXml.replace(/<\/worksheet>\s*$/, `${data}</worksheet>`);
   xml = moveSheetRanges(xml, moves, ch, home);
+  // merged cells merged or unmerged in PDFBrick: the new file's list (the original's otherwise, moved above)
+  const movedMerges = (before.merges ?? []).map(m => moveRef(m, moves)).filter(m => m.includes(':')).sort();
+  if (stable(movedMerges) !== stable([...(now.merges ?? [])].sort())) {
+    const made = /<mergeCells\b[\s\S]*?<\/mergeCells>/.exec(fXml)?.[0] ?? '';
+    if (/<mergeCells\b[\s\S]*?<\/mergeCells>/.test(xml)) xml = xml.replace(/<mergeCells\b[\s\S]*?<\/mergeCells>/, made);
+    else if (made) {
+      // in the schema's place: after sheetData and what may follow it, before conditional formatting and the rest
+      const at = xml.search(/<(?:phoneticPr|conditionalFormatting|dataValidations|hyperlinks|printOptions|pageMargins|pageSetup|headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/);
+      xml = at < 0 ? xml.replace(/<\/worksheet>\s*$/, `${made}</worksheet>`) : `${xml.slice(0, at)}${made}${xml.slice(at)}`;
+    }
+  }
   // the used range
   const dim = maxR ? `<dimension ref="A1${maxR > 1 || maxC > 0 ? `:${colName(maxC)}${maxR}` : ''}"/>` : '<dimension ref="A1"/>';
   xml = /<dimension\b[^>]*\/>/.test(xml) ? xml.replace(/<dimension\b[^>]*\/>/, dim) : xml;

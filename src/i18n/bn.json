@@ -5766,5 +5766,8 @@
   "Add one where the cursor is, or change the ones there are": "কার্সরের জায়গায় একটি যোগ করুন, বা যেগুলো আছে বদলান",
   "From the headings, with their page numbers; made again each time the document is saved": "শিরোনাম থেকে, পৃষ্ঠা নম্বরসহ; ডকুমেন্ট সংরক্ষণের সময় প্রতিবার নতুন করে তৈরি হয়",
   "Click in the text where the contents go.": "লেখার যেখানে সূচিপত্র যাবে সেখানে ক্লিক করুন।",
-  "The table of contents is made when the document is saved.": "ডকুমেন্ট সংরক্ষণের সময় সূচিপত্র তৈরি হয়।"
+  "The table of contents is made when the document is saved.": "ডকুমেন্ট সংরক্ষণের সময় সূচিপত্র তৈরি হয়।",
+  "Merge the selected cells into one, or unmerge them": "বাছাই করা ঘরগুলো একটিতে একত্র করুন, বা আলাদা করুন",
+  "Select two or more cells to merge them.": "একত্র করতে দুই বা তার বেশি ঘর বাছুন।",
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "একত্র হয়েছে। শুধু উপরের বাঁ ঘরের মান দেখায়; বাকিগুলো রাখা থাকে, আলাদা করলে ফিরে আসে।"
 }
