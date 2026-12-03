@@ -7401,7 +7401,6 @@
   "Make PDFBrick my Office app": "اجعل PDFBrick تطبيق Office الخاص بي",
   "Presentation": "عرض تقديمي",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "غلاف وجدول أعمال ونقاط وأرقام وجدول خطة وشريحة ختامية",
-  "Presentation: click any text to change it; Save as › PowerPoint keeps it as slides.": "عرض تقديمي: انقر أي نص لتغييره؛ «حفظ باسم ‹ PowerPoint» يبقيه شرائح.",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "الحفظ في الملف يُبقي ما لا يُحرَّر هنا: التغييرات المتعقَّبة والتعليقات والمخططات والجداول المحورية والحركات ووحدات الماكرو. يُعرض SmartArt ولا يُحرَّر، وتُحدَّث الجداول المحورية ولا تُنشأ هنا، ولا تُشغَّل وحدات الماكرو أبدًا.",
   "Uses Office or LibreOffice when the PC has them; otherwise PDFBrick lays out .docx, .pptx and .xlsx itself. Older formats (.doc, .ppt, .xls) still need Office.": "يستخدم Office أو LibreOffice إن وُجدا على الجهاز؛ وإلا يُخرج PDFBrick ملفات ‎.docx و‎.pptx و‎.xlsx بنفسه. الصيغ الأقدم (‎.doc و‎.ppt و‎.xls) ما زالت تحتاج Office.",
   "Change a Word, Excel or PowerPoint file": "غيّر ملف Word أو Excel أو PowerPoint",
@@ -7413,5 +7412,6 @@
   "Present your slides": "اعرض شرائحك",
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "تحتفظ شرائح PowerPoint بانتقالاتها وظهور عناصرها نقرة بنقرة عند العرض.",
   "Work on a file in a shared folder": "اعمل على ملف في مجلد مشترك",
-  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "في OneDrive أو Dropbox أو Google Drive: يخبرك PDFBrick بمن فتح الملف أيضًا ومتى تغيّر. إذا تقاطع حفظان، يُحتفظ بكليهما."
+  "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "في OneDrive أو Dropbox أو Google Drive: يخبرك PDFBrick بمن فتح الملف أيضًا ومتى تغيّر. إذا تقاطع حفظان، يُحتفظ بكليهما.",
+  "{name} has charts or pictures; this PDF has its cells only.": "يحتوي {name} على مخططات أو صور؛ هذا الملف PDF فيه خلاياه فقط."
 }

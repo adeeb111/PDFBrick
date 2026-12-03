@@ -306,7 +306,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   const relMap = (doc: Document) => new Map([...doc.getElementsByTagName('Relationship')].map(r => [r.getAttribute('Id')!, r.getAttribute('Target')!]));
   const pr = relMap(prels);
   /* the slides in order: sldIdLst's own (a section list names them too, by id only) */
-  const ids = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId' && e.parentElement?.localName === 'sldIdLst').map(e => e.getAttributeNS(R, 'id') || e.getAttribute('r:id'));
+  const ids = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId' && e.parentElement?.localName === 'sldIdLst' && e.parentElement.parentElement?.localName === 'presentation').map(e => e.getAttributeNS(R, 'id') || e.getAttribute('r:id'));
   // the slide order straight from the text too: some XML parsers drop prefixed attributes such as r:id
   if (!ids.some(Boolean)) ids.splice(0, ids.length, ...[...(/<(?:\w+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sldIdLst>/.exec(read('ppt/presentation.xml'))?.[1] ?? '').matchAll(/<(?:\w+:)?sldId\b[^>]*?\br:id="([^"]+)"/g)].map(m => m[1]));
   /* the slide parts in the order they are shown (for links between slides) */

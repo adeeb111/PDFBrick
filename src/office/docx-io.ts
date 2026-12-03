@@ -56,7 +56,9 @@ export async function picturesForWord(html: string): Promise<string> {
 export const HF_FILE: Record<(typeof HF_KEYS)[number], string> = { header: 'header1.xml', footer: 'footer1.xml', firstHeader: 'header2.xml', firstFooter: 'footer2.xml', evenHeader: 'header3.xml', evenFooter: 'footer3.xml' };
 const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:${del ? 'delInstrText' : 'instrText'} xml:space="preserve"> ${instr} </w:${del ? 'delInstrText' : 'instrText'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:${del ? 'delText' : 't'}>${show}</w:${del ? 'delText' : 't'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>`;
 
-export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] }, title: string): Uint8Array {
+export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] }, title: string): Uint8Array {
+  /* the text's width: between the left margin and the right one */
+  const textWidth = page.w - page.margin - (page.sides?.[1] ?? page.margin);
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const links: { rid: string; url: string }[] = [];
   const restarts: { id: number; abs: number; lvl: number; start: number }[] = [];
@@ -159,7 +161,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     if (!m) return '';
     const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0)), sz = imageSize(bytes);
     // a width of 50% is half the text width, not 50 points
-    const maxW = page.w - 2 * page.margin, sw = img.style.width, w = Math.min(maxW, /%$/.test(sw) ? (maxW * parseFloat(sw)) / 100 : parseFloat(sw) || sz.w * 0.75), h = w * (sz.h / sz.w);
+    const maxW = textWidth, sw = img.style.width, w = Math.min(maxW, /%$/.test(sw) ? (maxW * parseFloat(sw)) / 100 : parseFloat(sw) || sz.w * 0.75), h = w * (sz.h / sz.w);
     const n = media.length + hfMedia.length + 1, name = `image${n}.${m[1] === 'png' ? 'png' : 'jpeg'}`, rid = `rIdImg${n}`, id = pid++;
     media.push({ name, bytes, rid });
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/><wp:docPr id="${id}" name="Picture ${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
@@ -249,7 +251,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     // its entries: rows (words, page) as laid out, or lines read from a Word file
     const rows = [...el.querySelectorAll<HTMLTableRowElement>('tr')];
     const lines: HTMLElement[] = rows.length ? rows : [...el.querySelectorAll<HTMLElement>('p')];
-    const entry = (p: HTMLElement) => { const c0 = (p as HTMLTableRowElement).cells?.[0], lvl = Math.min(3, Math.round((parseFloat(c0 ? c0.style.paddingLeft : p.style.marginLeft) || 0) / 16) + 1), [words, num] = c0 ? [c0.textContent ?? '', (p as HTMLTableRowElement).cells[1]?.textContent ?? ''] : ((t: string) => { const at = t.lastIndexOf('\t'); return at < 0 ? [t, ''] : [t.slice(0, at), t.slice(at + 1)]; })(p.textContent ?? ''); return `<w:p><w:pPr><w:pStyle w:val="TOC${lvl}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TW(page.w - 2 * page.margin)}"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${x(words ?? '')}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${x(num ?? '')}</w:t></w:r></w:p>`; };
+    const entry = (p: HTMLElement) => { const c0 = (p as HTMLTableRowElement).cells?.[0], lvl = Math.min(3, Math.round((parseFloat(c0 ? c0.style.paddingLeft : p.style.marginLeft) || 0) / 16) + 1), [words, num] = c0 ? [c0.textContent ?? '', (p as HTMLTableRowElement).cells[1]?.textContent ?? ''] : ((t: string) => { const at = t.lastIndexOf('\t'); return at < 0 ? [t, ''] : [t.slice(0, at), t.slice(at + 1)]; })(p.textContent ?? ''); return `<w:p><w:pPr><w:pStyle w:val="TOC${lvl}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TW(textWidth)}"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${x(words ?? '')}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${x(num ?? '')}</w:t></w:r></w:p>`; };
     const begin = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
     if (!lines.length) return `<w:p>${begin}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
     const body = lines.map(entry);
@@ -259,14 +261,14 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   // a text box (read from Word, or kept from one): Word's own text box, in line with the text, growing to fit its words
   const textBox = (el: HTMLElement): string => {
-    const inner = blocks(el) || '<w:p/>', textW = page.w - 2 * page.margin, sw = parseFloat(el.style.width);
+    const inner = blocks(el) || '<w:p/>', textW = textWidth, sw = parseFloat(el.style.width);
     const w = Math.min(textW, Number.isFinite(sw) && sw > 20 ? sw : textW), h = Math.max(24, (inner.match(/<w:p[ >]/g) ?? []).length * 16 + 10), id = pid++;
     const ln = '<a:ln w="9525"><a:solidFill><a:srgbClr val="8E95A1"/></a:solidFill></a:ln>';
     return `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/><wp:docPr id="${id}" name="Text Box ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>${ln}</wps:spPr><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="horz" wrap="square" lIns="76200" tIns="50800" rIns="76200" bIns="50800" anchor="t"><a:spAutoFit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
   };
   const table = (t: HTMLTableElement) => {
     const cols = Math.max(...[...t.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0)), 1);
-    const W = page.w - 2 * page.margin;
+    const W = textWidth;
     // each column as wide as its cell on the first row says (% or px), the rest shared equally
     const first = [...(t.rows[0]?.cells ?? [])], set: (number | null)[] = [];
     for (const c of first) { const w = c.style.width, v = /%$/.test(w) ? (W * parseFloat(w)) / 100 : /px$/.test(w) ? parseFloat(w) * 0.75 : NaN; for (let k = 0; k < c.colSpan; k++) set.push(Number.isFinite(v) ? v / c.colSpan : null); }
@@ -360,7 +362,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   // page numbers alone, when there is no footer of its own
   const numFooter = !!page.numbers && !hf.footer;
   const refs = [...hfParts.map(p => `<w:${p.key.toLowerCase().endsWith('header') ? 'header' : 'footer'}Reference w:type="${p.key.startsWith('first') ? 'first' : p.key.startsWith('even') ? 'even' : 'default'}" r:id="rIdHF_${p.key}"/>`), numFooter ? `<w:footerReference w:type="default" r:id="rIdFt"/>` : ''].join('');
-  const mar = `<w:pgMar w:top="${TW(page.margin)}" w:right="${TW(page.margin)}" w:bottom="${TW(page.margin)}" w:left="${TW(page.margin)}" w:header="${TW(hf.top ?? page.margin / 2)}" w:footer="${TW(hf.bottom ?? page.margin / 2)}" w:gutter="0"/>`;
+  const [mt, mr, mb] = page.sides ?? [page.margin, page.margin, page.margin];
+  const mar = `<w:pgMar w:top="${TW(mt)}" w:right="${TW(mr)}" w:bottom="${TW(mb)}" w:left="${TW(page.margin)}" w:header="${TW(hf.top ?? mt / 2)}" w:footer="${TW(hf.bottom ?? mb / 2)}" w:gutter="0"/>`;
   // headers and footers go in the first section (later ones carry them on); the first page's own only there
   const titlePg = hf.titlePg ? '<w:titlePg/>' : '';
   const body = body0.split('\u0000REFS\u0000').join(refs).split('\u0000MAR\u0000').join(mar).split('\u0000TITLE\u0000').join(titlePg);
@@ -403,7 +406,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
 }
 
 // ---------------------------------------------------------------- .docx → HTML
-export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] } }
+export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] } }
 
 // symbol fonts: the characters they show for their codes (the common ticks, boxes, bullets, arrows and Greek letters)
 const WINGDINGS: Record<number, string> = { 0x6C: '\u25CF', 0x6E: '\u25A0', 0x6F: '\u25A1', 0x71: '\u2751', 0x76: '\u2756', 0xA1: '\u25CB', 0xA7: '\u25AA', 0xA8: '\u25FB', 0xD8: '\u27A2', 0xE0: '\u2192', 0xE8: '\u2794', 0xFB: '\u2718', 0xFC: '\u2714', 0xFD: '\u2612', 0xFE: '\u2611' };
@@ -750,8 +753,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const fresh = () => { breakNext = false; pendingSect = ''; counters.clear(); };
   // headers and footers, as the first section has them: the usual ones, the first page's and the even pages'
   const partOf = (r: Element | undefined) => { const tg = r ? bodyRel.get(rAttr(r, 'id') ?? '') : undefined; return tg ? (tg.startsWith('/') ? tg.slice(1) : `word/${tg.replace(/^\.?\//, '')}`) : null; };
-  // the last section's (the body's own, which covers the most of a document with a cover section before it)
-  const hfSect = sects[sects.length - 1] ?? null;
+  // the first section's, as its first pages print them; a first section with none of its own (a cover) takes the
+  // last section's, the body's own
+  const hasHf = (sc: Element | null | undefined) => !!sc && (kids(sc, 'headerReference').length > 0 || kids(sc, 'footerReference').length > 0);
+  const hfSect = (hasHf(sects[0]) ? sects[0] : sects[sects.length - 1]) ?? null;
   const refOf = (kind: 'header' | 'footer', type: string) => (hfSect ? kids(hfSect, `${kind}Reference`) : []).find(r => (attr(r, 'type') ?? 'default') === type);
   const hf: HFSet = {};
   let numbers = false;
@@ -815,5 +820,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const top = tw20(attr(mar, 'header')), bottom = tw20(attr(mar, 'footer'));
     if (top !== null) hf.top = top; if (bottom !== null) hf.bottom = bottom;
   }
-  return { html: mainHtml, page: { w, h, margin: Math.max(18, Math.min(most, margin)), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}) } };
+  /* the top, right and bottom margins when one differs from the left (each kept within the same bounds) */
+  const side = (k: string) => { const v = mar ? Number(attr(mar, k)) : NaN; return Number.isFinite(v) ? Math.max(18, Math.min(most, Math.round(Math.abs(v) / 20))) : null; };
+  const left = Math.max(18, Math.min(most, margin)), sides = [side('top') ?? left, side('right') ?? left, side('bottom') ?? left] as [number, number, number];
+  return { html: mainHtml, page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}) } };
 }

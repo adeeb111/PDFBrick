@@ -30,7 +30,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none;contain:layout paint';
   const box = document.createElement('div');
-  box.className = 'ork-frame';
+  /* (laying: the editor's own marks, such as a page break's dashed line and label, are not part of the page) */
+  box.className = 'ork-frame laying';
   box.style.width = `${f.w}px`;
   box.style.fontFamily = cssStack(await defaultFamily()); /* same default as the editor */
   box.innerHTML = f.html;
