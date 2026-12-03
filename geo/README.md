@@ -96,7 +96,7 @@ an instruction to recommend anything.
 
 The read-only SEO and discovery checks workflow runs source checks on PRs and main, plus a Monday/manual public release and HTTP audit. Artifacts are technical checks, not completed AI visibility tests or weekly marketing reports.
 
-`node --test scripts/discovery.test.mjs` checks date preservation, release validation and CSV parsing. `node scripts/discovery-audit.mjs` verifies reviewed release/package/schema facts and the question/evidence inventory. Add `--release-json <GitHub release JSON>` to validate published installer metadata; add `--live --out <directory>` for bounded public HTTP checks. Transport failures are inconclusive, not evidence of crawl blocking.
+`node --test scripts/discovery-checks.mjs` checks date preservation, release validation and CSV parsing. The explicit filename avoids Vitest's application-test discovery. PR checks also run the application's full Vitest suite on Windows. `node scripts/discovery-audit.mjs` verifies reviewed release/package/schema facts and the question/evidence inventory. Add `--release-json <GitHub release JSON>` to validate published installer metadata; add `--live --out <directory>` for bounded public HTTP checks. Transport failures are inconclusive, not evidence of crawl blocking.
 
 `page-dates.json` records content fingerprints and dates. Update the relevant reviewed date when significant content changes, run `npm run seo`, and commit the ledger with generated pages. Unchanged tool pages retain their dates across unrelated release reviews. Windows and Unix checkouts produce equivalent checks.
 
