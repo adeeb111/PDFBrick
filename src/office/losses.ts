@@ -12,7 +12,7 @@ export const UNCHECKED = 'parts PDFBrick could not check';
 const PEEK_PART = 16 * 1024 * 1024, PEEK_ALL = 96 * 1024 * 1024, MAX_PARTS = 5000;
 
 export function officeLosses(name: string, bytes: Uint8Array): string[] {
-  const names: string[] = [], peek = /^(word\/document\.xml|word\/(header|footer)\d*\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml)$/;
+  const names: string[] = [], peek = /^(word\/document\.xml|word\/(header|footer)\d*\.xml|word\/(footnotes|endnotes)\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml)$/;
   let files: Record<string, Uint8Array>, budget = PEEK_ALL, over = false;
   try {
     files = unzipSync(bytes, { filter: f => {
@@ -39,6 +39,11 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (refSets.some(Boolean) && new Set(refSets).size > 1) out.push(t('headers that differ between sections'));
     // hidden text is not shown (as in Word), so a copy saved here does not have it
     if (inside(/^word\/document\.xml$/, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
+    // tracked changes PDFBrick does not show: they are not in a copy saved here (inserted and deleted words are)
+    if (inside(/^word\/document\.xml$/, /<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|trPrChange|tcPrChange|numberingChange)\b/)) out.push(t('tracked formatting changes'));
+    if (inside(/^word\/document\.xml$/, /<w:trPr\b[^>]*>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b|<w:(cellIns|cellDel|cellMerge)\b|<w:pPr\b[^>]*>(?:(?!<\/w:pPr>)[\s\S])*<w:rPr\b[^>]*>(?:(?!<\/w:rPr>)[\s\S])*<w:(ins|del)\b/)) out.push(t('tracked table rows and paragraph breaks'));
+    if (inside(/^word\/(footnotes|endnotes)\.xml$/, /<w:commentRangeStart\b|<w:commentReference\b/)) out.push(t('the places of comments on footnotes'));
+    if (inside(/^word\/document\.xml$/, /<wp:anchor\b(?:(?!<\/wp:anchor>)[\s\S])*txbxContent/)) out.push(t('text box positions (shown in line with the text)'));
   }
   if (/\.pptx$/i.test(name)) {
     if (inside(/^ppt\/slides\//, /<p:timing\b/)) out.push(t('animations'));

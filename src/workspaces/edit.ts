@@ -169,7 +169,7 @@ export function mountEdit(el: HTMLElement) {
   layer = $('.frames', root)!;
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
   // with Track my edits on, typing and deleting in the document's text go in as tracked changes
-  { const l = layer; void import('../office/track').then(T => T.trackEdits(l, () => !!state.activeDoc && !!flowFrame(drawings.page(docId(), 0))?.flow?.track)); }
+  { const l = layer; void import('../office/track').then(m => { T = m; m.trackEdits(l, () => !!state.activeDoc && !!flowFrame(drawings.page(docId(), 0))?.flow?.track); }); }
   wireRibbon();
   wirePhoneTop(root, ((d) => d ? shownName(d) : t('Document'))(controller.list().find(d => d.id === docId())), p => {
     if (p === 'undo' || p === 'redo') { run(p); return; }
@@ -299,7 +299,7 @@ function renderFrames() {
     ed.style.outline = f.border ? `0.75px solid ${f.border}` : '';
     // only replace the content when the stored text changed elsewhere (undo, another view), never
     // because of our own save, so the caret and any saved selection stay valid
-    if (ed.dataset.src !== f.html && !ed.contains(document.activeElement)) { ed.innerHTML = f.html; ed.dataset.src = f.html; }
+    if (ed.dataset.src !== f.html && !ed.contains(document.activeElement)) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); }
   }
   layer.querySelectorAll<HTMLElement>('.ork-box').forEach(b => { if (!seen.has(b.dataset.id!)) b.remove(); });
 }
@@ -342,6 +342,10 @@ function wireFrame(box: HTMLElement, id: string) {
   drag(box.querySelector('.wgrip')!, 'width');
 }
 
+/* a table of contents is made from the headings each time: words typed into it would be lost, so it is not typed in */
+const lockToc = (ed: HTMLElement) => ed.querySelectorAll<HTMLElement>('div[data-toc]').forEach(b => { b.contentEditable = 'false'; });
+/* the tracked-changes module, once loaded */
+let T: typeof import('../office/track') | undefined;
 /** Typing is saved to the drawing (one undo step) after a short pause, and when the box loses focus. */
 function schedule(id: string) {
   clearTimeout(commitTimers.get(id));
@@ -484,7 +488,8 @@ function run(cmd: string) {
   if (cmd === 'fmtcode') { void formatBlock(); return; }
   if (cmd === 'pdftext') { pickText = !pickText; setPressed('pdftext', pickText); if (pickText) void showPickable(); else $('.picklayer', root)!.hidden = true; return; }
   if (cmd === 'undo' || cmd === 'redo') {
-    if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
+    /* while tracking, the steps tracked here are undone here (the browser's undo does not know them) */
+    if (W.activeFrame()) { if (!(T && T.undoTracked(layer, cmd === 'redo'))) document.execCommand(cmd); } else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
     return;
   }
   if (cmd === 'review') {
@@ -511,7 +516,7 @@ function run(cmd: string) {
           const fr = W.restoreSel() ?? W.activeFrame(), sel = getSelection();
           if (!fr || fr.closest<HTMLElement>('.ork-box')?.dataset.id !== f0.id || !sel?.rangeCount) { toast(t('Click in the text where the contents go.')); return; }
           const block = (sel.anchorNode?.nodeType === 1 ? sel.anchorNode as Element : sel.anchorNode?.parentElement)?.closest('p,h1,h2,h3,ul,ol,table,div[data-toc]');
-          const box = document.createElement('div'); box.dataset.toc = '1'; box.innerHTML = `<p>${esc(t('The table of contents is made when the document is saved.'))}</p>`;
+          const box = document.createElement('div'); box.dataset.toc = '1'; box.contentEditable = 'false'; box.innerHTML = `<p>${esc(t('The table of contents is made when the document is saved.'))}</p>`;
           if (block && fr.contains(block)) block.after(box); else fr.prepend(box);
           fr.dispatchEvent(new Event('input', { bubbles: true })); after();
           return;
@@ -550,7 +555,9 @@ function run(cmd: string) {
         }
       }
       host?.dispatchEvent(new Event('input', { bubbles: true }));
-      const keep = got.comments.filter(c => !got.deleted.includes(c.parent ?? ''));
+      /* a deleted comment's replies go with it, and replies to them */
+      const gone = new Set(got.deleted); for (let more = true; more;) { more = false; for (const c of got.comments) if (c.parent && gone.has(c.parent) && !gone.has(c.id)) { gone.add(c.id); more = true; } }
+      const keep = got.comments.filter(c => !gone.has(c.id));
       drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.comments = [...keep, ...(got.added ? [got.added] : [])]; });
       after();
     });
@@ -907,7 +914,11 @@ function onKey(e: KeyboardEvent) {
   if (!e.shiftKey && (k === '1' || k === '2' || k === '5')) { e.preventDefault(); e.stopImmediatePropagation(); W.lineSpacing(k === '1' ? 1 : k === '2' ? 2 : 1.5); after(); return; }
   if (cmd) { e.preventDefault(); e.stopImmediatePropagation(); run(cmd); return; }
   // Ctrl+Z / Y stay with the text box's own undo while typing
-  if (k === 'z' || k === 'y') e.stopImmediatePropagation();
+  if (k === 'z' || k === 'y') {
+    e.stopImmediatePropagation();
+    /* steps tracked as changes are undone here: the browser's own undo does not know them */
+    if (T && T.undoTracked(layer, k === 'y' || e.shiftKey)) e.preventDefault();
+  }
 }
 
 /** Adds HTML at the end of the open Word-style document and shows it in Edit; false when no such document is open. */

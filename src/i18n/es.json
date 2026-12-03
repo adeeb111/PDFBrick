@@ -6150,5 +6150,9 @@
   "The table of contents is made when the document is saved.": "El índice se crea al guardar el documento.",
   "Merge the selected cells into one, or unmerge them": "Combinar las celdas seleccionadas en una o separarlas",
   "Select two or more cells to merge them.": "Selecciona dos o más celdas para combinarlas.",
-  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "Combinado. Solo se muestra el valor de la celda superior izquierda; los demás se conservan y vuelven al separar."
+  "Merged. Only the top-left cell's value shows; the others are kept and come back when unmerged.": "Combinado. Solo se muestra el valor de la celda superior izquierda; los demás se conservan y vuelven al separar.",
+  "tracked formatting changes": "cambios de formato con seguimiento",
+  "tracked table rows and paragraph breaks": "filas de tabla y saltos de párrafo con seguimiento",
+  "the places of comments on footnotes": "la posición de los comentarios en las notas al pie",
+  "text box positions (shown in line with the text)": "la posición de los cuadros de texto (se muestran en línea con el texto)"
 }
