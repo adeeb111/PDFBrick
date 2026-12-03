@@ -5473,5 +5473,20 @@
   "Grand Total": "总计",
   "Refresh pivot tables": "刷新数据透视表",
   "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "已刷新 {n} 个数据透视表。|已刷新 {n} 个数据透视表。",
-  "Work them out again from their source cells": "根据源单元格重新计算"
+  "Work them out again from their source cells": "根据源单元格重新计算",
+  "All of them": "全部",
+  "As for my region": "按我所在地区",
+  "Cells to print": "要打印的单元格",
+  "Centre on the page": "在页面上居中",
+  "Fit on one page": "缩放到一页",
+  "Fit to the page width": "适应页面宽度",
+  "Page setup": "页面设置",
+  "Paper, way up, size, the cells printed and the rows on every page": "纸张、方向、大小、打印的单元格和每页重复的行",
+  "Print the gridlines": "打印网格线",
+  "Rows on every page": "每页重复的行",
+  "Turned when the columns are wide": "列较宽时横向",
+  "Type the cells as a range, such as A1:F40.": "请以区域形式输入单元格，例如 A1:F40。",
+  "Type the rows as a number, or two numbers such as 1:2.": "请将行输入为一个数字，或两个数字如 1:2。",
+  "Way up": "方向",
+  "{n}%": "{n}%"
 }

@@ -7373,5 +7373,20 @@
   "Grand Total": "الإجمالي الكلي",
   "Refresh pivot tables": "تحديث الجداول المحورية",
   "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "تم تحديث {n} جدول محوري.|تم تحديث {n} جداول محورية.",
-  "Work them out again from their source cells": "إعادة حسابها من خلايا مصدرها"
+  "Work them out again from their source cells": "إعادة حسابها من خلايا مصدرها",
+  "All of them": "كلها",
+  "As for my region": "حسب منطقتي",
+  "Cells to print": "الخلايا المراد طباعتها",
+  "Centre on the page": "توسيط في الصفحة",
+  "Fit on one page": "احتواء في صفحة واحدة",
+  "Fit to the page width": "احتواء في عرض الصفحة",
+  "Page setup": "إعداد الصفحة",
+  "Paper, way up, size, the cells printed and the rows on every page": "الورق والاتجاه والحجم والخلايا المطبوعة والصفوف في كل صفحة",
+  "Print the gridlines": "طباعة خطوط الشبكة",
+  "Rows on every page": "صفوف في كل صفحة",
+  "Turned when the columns are wide": "تُدار عندما تكون الأعمدة عريضة",
+  "Type the cells as a range, such as A1:F40.": "اكتب الخلايا كنطاق، مثل A1:F40.",
+  "Type the rows as a number, or two numbers such as 1:2.": "اكتب الصفوف كرقم، أو رقمين مثل 1:2.",
+  "Way up": "الاتجاه",
+  "{n}%": "{n}٪"
 }

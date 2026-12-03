@@ -5853,5 +5853,20 @@
   "Grand Total": "সর্বমোট",
   "Refresh pivot tables": "পিভট টেবিল রিফ্রেশ করুন",
   "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।|{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।",
-  "Work them out again from their source cells": "উৎস ঘর থেকে আবার হিসাব করুন"
+  "Work them out again from their source cells": "উৎস ঘর থেকে আবার হিসাব করুন",
+  "All of them": "সবগুলো",
+  "As for my region": "আমার অঞ্চলের মতো",
+  "Cells to print": "যে ঘরগুলো প্রিন্ট হবে",
+  "Centre on the page": "পৃষ্ঠার মাঝখানে",
+  "Fit on one page": "এক পৃষ্ঠায় ধরান",
+  "Fit to the page width": "পৃষ্ঠার প্রস্থে ধরান",
+  "Page setup": "পৃষ্ঠা সেটআপ",
+  "Paper, way up, size, the cells printed and the rows on every page": "কাগজ, দিক, আকার, প্রিন্ট হওয়া ঘর ও প্রতি পৃষ্ঠার সারি",
+  "Print the gridlines": "গ্রিডলাইন প্রিন্ট করুন",
+  "Rows on every page": "প্রতি পৃষ্ঠার সারি",
+  "Turned when the columns are wide": "কলাম চওড়া হলে ঘোরানো",
+  "Type the cells as a range, such as A1:F40.": "ঘরগুলো একটি পরিসর হিসেবে লিখুন, যেমন A1:F40।",
+  "Type the rows as a number, or two numbers such as 1:2.": "সারিগুলো একটি সংখ্যা, বা 1:2-এর মতো দুটি সংখ্যা হিসেবে লিখুন।",
+  "Way up": "দিক",
+  "{n}%": "{n}%"
 }

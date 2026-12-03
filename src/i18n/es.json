@@ -6233,5 +6233,20 @@
   "Grand Total": "Total general",
   "Refresh pivot tables": "Actualizar las tablas dinámicas",
   "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "Se actualizó {n} tabla dinámica.|Se actualizaron {n} tablas dinámicas.",
-  "Work them out again from their source cells": "Volver a calcularlas a partir de sus celdas de origen"
+  "Work them out again from their source cells": "Volver a calcularlas a partir de sus celdas de origen",
+  "All of them": "Todas",
+  "As for my region": "Según mi región",
+  "Cells to print": "Celdas que imprimir",
+  "Centre on the page": "Centrar en la página",
+  "Fit on one page": "Ajustar a una página",
+  "Fit to the page width": "Ajustar al ancho de la página",
+  "Page setup": "Configurar página",
+  "Paper, way up, size, the cells printed and the rows on every page": "Papel, orientación, tamaño, celdas impresas y filas en cada página",
+  "Print the gridlines": "Imprimir las líneas de cuadrícula",
+  "Rows on every page": "Filas en cada página",
+  "Turned when the columns are wide": "Girada cuando las columnas son anchas",
+  "Type the cells as a range, such as A1:F40.": "Escribe las celdas como un rango, por ejemplo A1:F40.",
+  "Type the rows as a number, or two numbers such as 1:2.": "Escribe las filas como un número, o dos números como 1:2.",
+  "Way up": "Orientación",
+  "{n}%": "{n} %"
 }

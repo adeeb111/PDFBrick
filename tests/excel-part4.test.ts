@@ -325,3 +325,25 @@ describe('4g pivot tables', () => {
     expect(mergeXlsx(o, writeXlsx(same, 'x'), same)).toBe(o);
   });
 });
+
+describe('4h print area and page setup', () => {
+  it('reads the print area, the rows on every page and the page', () => {
+    const s = readXlsx(load('print-setup.xlsx'))[0];
+    expect(s.print).toEqual({ area: 'A1:C100', titles: [0, 0], land: true, paper: 'a4', fitW: 1, fitH: 0, grid: true, margins: [0.75, 0.75, 1, 1] });
+  });
+  it('writes them as Excel does, and lays a change into the original', () => {
+    const o = load('print-setup.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    const fx = sheet1(writeXlsx(book, 'x'));
+    expect(fx).toMatch(/<worksheet [^>]*><sheetPr><pageSetUpPr fitToPage="1"\/><\/sheetPr>/);
+    expect(fx).toContain('<printOptions gridLines="1"/><pageMargins left="0.75" right="0.75" top="1" bottom="1" header="0.3" footer="0.3"/><pageSetup paperSize="9" fitToWidth="1" fitToHeight="0" orientation="landscape"/>');
+    book[0].print = { area: 'A1:C50', titles: [0, 1], paper: 'letter' };
+    const m = mergeXlsx(o, writeXlsx(book, 'x'), book), x = sheet1(m), wb = strFromU8(safeUnzip(m)['xl/workbook.xml']);
+    expect(x).toContain('<pageSetup paperSize="1"/>'); expect(x).not.toContain('gridLines'); expect(x).not.toContain('fitToPage="1"');
+    expect((wb.match(/_xlnm\.Print_Area/g) ?? []).length).toBe(1);
+    expect(wb).toContain("Ledger!$A$1:$C$50"); expect(wb).toContain('Ledger!$1:$2');
+    expect(readXlsx(m)[0].print).toMatchObject({ area: 'A1:C50', titles: [0, 1], paper: 'letter' });
+    // a print area set on a workbook with no names
+    const o2 = load('budget.xlsx'), b2 = readXlsx(o2); b2.forEach((b, i) => { b.from = i; }); b2[0].print = { area: 'A1:B3' };
+    expect(strFromU8(safeUnzip(mergeXlsx(o2, writeXlsx(b2, 'x'), b2))['xl/workbook.xml'])).toMatch(/<\/sheets><definedNames><definedName name="_xlnm\.Print_Area" localSheetId="0">Budget!\$A\$1:\$B\$3<\/definedName><\/definedNames>/);
+  });
+});
