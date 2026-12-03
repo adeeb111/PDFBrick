@@ -28,8 +28,7 @@ export default defineConfig({
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 6000 },
   optimizeDeps: { exclude: ['@embedpdf/pdfium'] },
   // the benchmarks (bench/) run on their own with npm run bench, not with every test run
-  // scripts/*.test.mjs use Node's own test runner (node --test, in .github/workflows/discovery.yml), not vitest
-  test: { environment: 'node', exclude: ['node_modules/**', 'dist/**', 'bench/**', 'src-tauri/**', '.claude/**', 'scripts/**/*.test.mjs'] },
+  test: { environment: 'node', exclude: ['node_modules/**', 'dist/**', 'bench/**', 'src-tauri/**', '.claude/**'] },
 } as never);
 
 function build(): string {
