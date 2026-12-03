@@ -6289,8 +6289,18 @@
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "Les diapositives PowerPoint gardent leurs transitions et leurs apparitions clic par clic quand vous présentez.",
   "Work on a file in a shared folder": "Travailler sur un fichier d'un dossier partagé",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "Dans OneDrive, Dropbox ou Google Drive : PDFBrick indique qui d'autre a ouvert le fichier et quand il a changé. Si deux enregistrements se croisent, les deux sont gardés.",
-  "{name} has charts or pictures; this PDF has its cells only.": "{name} contient des graphiques ou des images ; ce PDF n'en a que les cellules.",
   "Condition": "Condition",
   "This text is on the slide master. Change it in PowerPoint.": "Ce texte est sur le masque des diapositives. Modifiez-le dans PowerPoint.",
-  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint garde ceci tel quel. Modifiez-le dans PowerPoint."
+  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint garde ceci tel quel. Modifiez-le dans PowerPoint.",
+  "All borders": "Toutes les bordures",
+  "Outside borders": "Bordures extérieures",
+  "Thick outside border": "Bordure extérieure épaisse",
+  "Bottom border": "Bordure inférieure",
+  "No border": "Aucune bordure",
+  "From the file: kept as Excel has it": "Du fichier : gardé tel qu'Excel l'a",
+  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
+    "one": "{name} : {n} image dans un format que ce PDF ne peut pas contenir (comme EMF) est laissée de côté.",
+    "many": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme EMF) sont laissées de côté.",
+    "other": "{name} : {n} images dans un format que ce PDF ne peut pas contenir (comme EMF) sont laissées de côté."
+  }
 }

@@ -5,7 +5,7 @@ import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, EMU, XML, zip, coreProps } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
 import { linkRoute } from '../draw/display';
-import { chartSvg } from './chart';
+import { chartFromXml } from './chart';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
 import { t } from '../i18n/i18n';
@@ -604,23 +604,6 @@ export function keptWhole(el: Element, rels: Map<string, string>): boolean {
   return false;
 }
 
-/** A PowerPoint chart (its part's XML) drawn by Sheets' chart engine: bar, line or pie, from the categories and
- *  numbers saved in it. Null when it holds nothing to draw. */
-function chartFromXml(src: string, W: number, H: number): string | null {
-  let d: Document; try { d = parseSafeXml(src); } catch { return null; }
-  const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
-  const kindEl = [...plot.children].find(e => /Chart$/.test(e.localName)); if (!kindEl) return null;
-  const type = /^(pie|doughnut|pie3D)Chart$/.test(kindEl.localName) ? 'pie' : /^(line|line3D|area|area3D|scatter|radar)Chart$/.test(kindEl.localName) ? 'line' : 'bar';
-  const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out; /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */
-    for (const p of byLocal(e, 'pt')) { const i = Number(p.getAttribute('idx') ?? out.length); if (Number.isInteger(i) && i >= 0 && i < 10000) out[i] = byLocal(p, 'v')[0]?.textContent ?? ''; } return out; };
-  const sers = byLocal(kindEl, 'ser');
-  const labels = pts(sers[0] ? (byLocal(sers[0], 'cat')[0] ?? byLocal(sers[0], 'xVal')[0]) : undefined);
-  const series = sers.map((sr, i) => ({ name: byLocal(byLocal(sr, 'tx')[0] ?? sr, 'v')[0]?.textContent ?? `Series ${i + 1}`, values: pts(byLocal(sr, 'val')[0] ?? byLocal(sr, 'yVal')[0]).map(v => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))) }));
-  if (!series.some(x => x.values.some(v => v !== null))) return null;
-  const n = Math.max(labels.length, ...series.map(x => x.values.length));
-  const title = byLocal(byLocal(d, 'title')[0] ?? d.createElement('x'), 't').map(e => e.textContent ?? '').join('');
-  return chartSvg(type, { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) }, title, Math.max(80, W), Math.max(60, H));
-}
 
 /** The theme's colours of the presentation being read (set by pptxToSlides). */
 let scheme = new Map<string, string>();

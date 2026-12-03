@@ -129,6 +129,27 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
 
 /** Ctrl+S on a Word or PowerPoint file opened from disk: saves the work back into that file, in its own format
  *  (office/origin.ts decides over it or a copy). True when saved; the document is then marked saved. */
+/** Ctrl+S on a Write document that came from no file (new, or from a template): it is saved as Word. The desktop
+ *  asks where the first time and then saves back into that .docx; the browser downloads it. */
+export async function saveNewWord(id: string): Promise<boolean> {
+  const { okToSave } = await import('./losses');
+  if (!(await okToSave(id, controller.get(id).name))) return false;
+  const version = drawings.version(id), rev = controller.current(id), bytes = await wordBytes(id);
+  const { isTauri, saveAsPath } = await import('../app/native');
+  if (!isTauri()) { said(await keepFile(`${nameOf(id)}.docx`, bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.')); return true; }
+  const got: { stamp?: string } = {};
+  const path = await saveAsPath(`${nameOf(id)}.docx`, bytes, undefined, 'docx', got);
+  if (!path) return false;
+  const shown = path.split(/[\\/]/).pop() ?? path;
+  /* from now on it is a Word file opened from disk: Ctrl+S saves back into it */
+  (await import('./origin')).rememberOrigin(id, { path, stamp: got.stamp, kind: 'docx', shown });
+  const { shownNames } = await import('../app/state'); shownNames.set(id, shown);
+  drawings.markSaved(id, version);
+  if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
+  toast(t('Saved to {path}.', { path }));
+  return true;
+}
+
 export async function saveBack(id: string): Promise<boolean> {
   const { originOf, saveOffice, forgetOrigin } = await import('./origin');
   const { docLosses } = await import('./losses');

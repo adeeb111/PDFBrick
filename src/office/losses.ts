@@ -27,13 +27,14 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   const inside = (re: RegExp, tag: RegExp) => Object.entries(files).some(([n, b]) => re.test(n) && tag.test(strFromU8(b)));
   const out: string[] = [];
   if (has(/vbaProject\.bin$/)) out.push(t('macros'));
-  if (has(/\/charts\//)) out.push(t('charts'));
+  /* an Excel workbook's charts are shown, printed and kept as they are (Sheets); Word's are not drawn */
+  if (has(/\/charts\//) && !/\.xls[xm]$/i.test(name)) out.push(t('charts'));
   if (has(/\/diagrams\//)) out.push('SmartArt');
   // Word's comments are read and written back (1.1); PowerPoint's are not
   if (!/\.docx$/i.test(name) && has(/comments\d*\.xml$|\/comments\//)) out.push(t('comments'));
   if (has(/\/embeddings\//)) out.push(t('embedded files'));
   if (/\.docx$/i.test(name)) {
-    // sections with headers of their own: PDFBrick keeps one set, the last section's
+    // sections with headers of their own: PDFBrick keeps one set, the first section's (or the last's when the first has none)
     const docXml = files['word/document.xml'] ? strFromU8(files['word/document.xml']) : '';
     const refSets = [...docXml.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].map(m => (m[0].match(/<w:(?:header|footer)Reference\b[^>]*>/g) ?? []).join(''));
     if (refSets.some(Boolean) && new Set(refSets).size > 1) out.push(t('headers that differ between sections'));

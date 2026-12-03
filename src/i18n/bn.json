@@ -5905,8 +5905,17 @@
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "প্রেজেন্ট করুন চাপলে PowerPoint-এর স্লাইড তাদের ট্রানজিশন আর ক্লিকে-ক্লিকে আসা অংশ ধরে রাখে।",
   "Work on a file in a shared folder": "শেয়ার করা ফোল্ডারের ফাইলে কাজ করুন",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "OneDrive, Dropbox বা Google Drive-এ: আর কে ফাইলটি খুলে রেখেছে ও কখন বদলেছে PDFBrick তা জানায়। দুটি সেভ একসাথে হলে দুটোই রাখা হয়।",
-  "{name} has charts or pictures; this PDF has its cells only.": "{name}-এ চার্ট বা ছবি আছে; এই PDF-এ শুধু এর ঘরগুলো আছে।",
   "Condition": "শর্ত",
   "This text is on the slide master. Change it in PowerPoint.": "এই লেখাটি স্লাইড মাস্টারে আছে। PowerPoint-এ বদলান।",
-  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint এটি যেমন আছে তেমন রাখে। PowerPoint-এ বদলান।"
+  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint এটি যেমন আছে তেমন রাখে। PowerPoint-এ বদলান।",
+  "All borders": "সব বর্ডার",
+  "Outside borders": "বাইরের বর্ডার",
+  "Thick outside border": "মোটা বাইরের বর্ডার",
+  "Bottom border": "নিচের বর্ডার",
+  "No border": "কোনো বর্ডার নেই",
+  "From the file: kept as Excel has it": "ফাইল থেকে: Excel-এ যেমন আছে তেমনই রাখা হয়",
+  "{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.|{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.": {
+    "one": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন EMF) {n}টি ছবি বাদ পড়েছে।",
+    "other": "{name}: এই PDF রাখতে পারে না এমন ফরম্যাটের (যেমন EMF) {n}টি ছবি বাদ পড়েছে।"
+  }
 }

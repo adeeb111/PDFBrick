@@ -53,9 +53,9 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
     return layOut(new Map(shown.map((s, i) => [i, { ...s, notes: [] }])), await doc.save(), 'flatten');
   }
   if (/\.(xlsx|xlsm)$/i.test(name)) {
-    /* charts and pictures drawn in the workbook are not laid out here: said, not left out quietly */
-    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(bytes), drawn = Object.keys(z).filter(k => /^xl\/(charts\/chart|media\/)[^/]+$/i.test(k)).length;
-    if (drawn) notes.push(t('{name} has charts or pictures; this PDF has its cells only.', { name }));
+    /* charts and pictures print where Excel puts them; a picture in a format a PDF cannot hold (EMF, WMF) is said */
+    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(bytes), odd = Object.keys(z).filter(k => /^xl\/media\/[^/]+$/i.test(k) && !/\.(png|jpe?g)$/i.test(k)).length;
+    if (odd) notes.push(tn(odd, '{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.', '{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.', { name }));
   }
   if (/\.(xlsx|xlsm|csv|tsv)$/i.test(name)) return (await import('./sheet')).spreadsheetToPdf({ name, bytes });
   throw new Error(t('PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed'));

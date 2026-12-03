@@ -4,7 +4,8 @@ import { readFileSync, readdirSync } from 'fs';
 
 const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string;
 /** Fonts PDFBrick Web fetches only when text needs them: not in the first-visit offline download. */
-const LAZY_FONT = /^NotoSans(SC|KR|Symbols2)_/;
+/* fetched only when text needs them (a Word file in Calibri or Cambria on a PC without them: Carlito, Caladea) */
+const LAZY_FONT = /^(NotoSans(SC|KR|Symbols2)_|Carlito-|Caladea-)/;
 
 // Tauri expects a fixed dev port and a relative base for the packaged app.
 export default defineConfig({
