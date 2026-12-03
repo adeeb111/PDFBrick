@@ -10,7 +10,7 @@ version, loads once from pdfbrick.com and then also works offline; the desktop a
 
 Website: https://pdfbrick.com
 
-Status: **tester pre-releases.** Windows installer, with its SHA-256 checksum beside it:
+Status: **1.0.0 stable release.** Windows installer, with its SHA-256 checksum beside it:
 [Releases](https://github.com/adeeb111/PDFBrick/releases). Report problems in
 [Issues](https://github.com/adeeb111/PDFBrick/issues). Plan and decisions: `docs/plan.md`.
 
