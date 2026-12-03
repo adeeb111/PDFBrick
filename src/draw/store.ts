@@ -86,6 +86,17 @@ export class DrawStore {
     this.emit();
   }
 
+  /** Changes several pages as one undo step (Line up on a deck, rehearsed times). */
+  changeMany(docId: string, indexes: number[], fn: (p: DPage, index: number) => void) {
+    if (!indexes.length) return;
+    const d = this.doc(docId);
+    this.newStep(d); d.undo.push(this.snapshot(d)); this.trimUndo(d);
+    d.redo = []; d.wasDirty = d.dirty;
+    for (const i of indexes) { const p = normalizePage(structuredClone(d.pages.get(i) ?? emptyPage())); fn(p, i); d.pages.set(i, p); }
+    d.dirty = true; d.gen++;
+    this.emit();
+  }
+
   /** At most 100 steps, and no more than about 50 MB of them (a drawing with pictures makes large steps). */
   private trimUndo(d: DocDrawings) {
     let size = d.undo.reduce((n, u) => n + u.length, 0);

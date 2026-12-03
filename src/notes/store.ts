@@ -13,9 +13,9 @@ export interface NSection { id: string; name: string; pages: NPage[] }
 export interface Notebook { id: string; name: string; at: number; sections: NSection[] }
 
 export const MARK = 'PDFBrickNotebook';
-export const LIMITS = { sections: 500, pages: 5000, files: 2000, fileBytes: 256 * 1024 * 1024, html: 200_000_000, ink: 5000, name: 200 };
+export const LIMITS = { sections: 500, pages: 5000, files: 2000, fileBytes: 256 * 1024 * 1024, html: 100_000_000, ink: 5000, name: 200 };
 /** What one .bricknote file may hold when read back: as much as a notebook can (its files, and the notebook itself). */
-const UNPACK = { maxFiles: LIMITS.files + 2, maxEntry: LIMITS.fileBytes, maxTotal: 2 * 1024 * 1024 * 1024 };
+const UNPACK = { maxFiles: LIMITS.files + 2, maxEntry: LIMITS.fileBytes, maxTotal: 1024 * 1024 * 1024 };
 
 export const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -127,15 +127,20 @@ export async function packNotebook(nb: Notebook, file: (id: string) => Promise<U
 /** A .bricknote file read back: the notebook (with new ids, so it never replaces one already here) and its files.
  *  A string says why it could not be read. */
 export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: Map<string, Uint8Array>; missing: number } | string {
-  let parts: Record<string, Uint8Array>;
-  try { parts = safeUnzip(bytes, { ...UNPACK, want: n => /^(bricknote\.json|files\/[A-Za-z0-9_-]{1,40})$/.test(n) }); }
+  /* the notebook first, then only the files its pages name (nothing else in the zip is unpacked) */
+  let meta: Uint8Array | undefined;
+  try { meta = safeUnzip(bytes, { ...UNPACK, maxEntry: LIMITS.html, want: n => n === 'bricknote.json' })['bricknote.json']; }
   catch (e) { return String((e as Error)?.message ?? e); }
-  const meta = parts['bricknote.json']; if (!meta) return 'not a notebook';
+  if (!meta) return 'not a notebook';
   let raw: unknown;
   try { raw = JSON.parse(strFromU8(meta)); } catch { return 'damaged'; }
   const r = raw as Record<string, unknown> | null;
   if (!r || r.mark !== MARK) return 'not a notebook';
   const nb = cleanNotebook(r.notebook); if (!nb) return 'damaged';
+  const named = new Set(filesOf(nb).map(f => `files/${f.id}`));
+  let parts: Record<string, Uint8Array>;
+  try { parts = named.size ? safeUnzip(bytes, { ...UNPACK, want: n => named.has(n) }) : {}; }
+  catch (e) { return String((e as Error)?.message ?? e); }
   /* fresh ids for the notebook and its files, so importing twice gives two notebooks */
   const files = new Map<string, Uint8Array>(); let missing = 0;
   nb.id = uid('nb');

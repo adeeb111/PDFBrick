@@ -42,6 +42,18 @@ describe('Check slides', () => {
   });
 });
 
+describe('Line up', () => {
+  it('three nearly lined up end on one edge', () => {
+    const p = { ...emptyPage(), frames: [{ id: 'a', x: 500, y: 10, w: 50, h: 20, html: '<p>a</p>' }, { id: 'b', x: 503, y: 60, w: 50, h: 20, html: '<p>b</p>' }], boxes: [{ id: 'c', text: 'c', shape: 'rect', x: 527.5, y: 120, w: 50, h: 20 }] } as never;
+    const is = checkSlides([p], () => ({ w: 960, h: 540 }));
+    lineUp(p, is);
+    const P = p as { frames: { x: number }[]; boxes: { x: number; w: number }[] };
+    const ls = [P.frames[0].x, P.frames[1].x, P.boxes[0].x - P.boxes[0].w / 2];
+    expect(new Set(ls).size).toBe(1);
+    expect(checkSlides([p], () => ({ w: 960, h: 540 })).filter(x => x.kind === 'align')).toEqual([]);
+  });
+});
+
 describe('the audience\'s window', () => {
   it('shows the slide it is sent, cleaned, and black when asked', async () => {
     mountAudience();

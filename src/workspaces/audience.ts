@@ -25,7 +25,10 @@ export function mountAudience() {
     stage.hidden = false; wait.hidden = true;
     document.body.classList.toggle('black', !!m.black);
   };
-  ch.postMessage({ type: 'hello' });
-  addEventListener('resize', fit);
+  /* its size (in device pixels) goes to the presenter, which draws the slide sharp for it */
+  const size = () => ({ w: Math.round(innerWidth * (devicePixelRatio || 1)), h: Math.round(innerHeight * (devicePixelRatio || 1)) });
+  ch.postMessage({ type: 'hello', ...size() });
+  let sent = 0;
+  addEventListener('resize', () => { fit(); clearTimeout(sent); sent = window.setTimeout(() => ch.postMessage({ type: 'size', ...size() }), 300); });
   addEventListener('dblclick', () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void document.documentElement.requestFullscreen?.().catch(() => {}); });
 }
