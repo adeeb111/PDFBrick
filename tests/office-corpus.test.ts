@@ -42,7 +42,8 @@ const same = (a: Uint8Array | undefined, b: Uint8Array | undefined) => !!a && !!
 const measure: string[] = [];
 
 describe('Word: saving back keeps every part PDFBrick does not edit', () => {
-  const EDITED = /^(word\/document\.xml|word\/_rels\/document\.xml\.rels|word\/styles\.xml|word\/numbering\.xml|\[Content_Types\]\.xml|word\/media\/.*-pb\d+\..*)$/;
+  /* the parts Write edits: the body, its lists and styles, and the footnotes and endnotes (their separators kept) */
+  const EDITED = /^(word\/document\.xml|word\/_rels\/document\.xml\.rels|word\/styles\.xml|word\/numbering\.xml|word\/(footnotes|endnotes)\.xml|word\/_rels\/(footnotes|endnotes)\.xml\.rels|\[Content_Types\]\.xml|word\/media\/.*-pb\d+\..*)$/;
   for (const f of files(/\.docx$/)) {
     it(f, () => {
       const orig = load(f);

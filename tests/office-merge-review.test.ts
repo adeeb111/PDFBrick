@@ -185,3 +185,34 @@ describe('Excel merge: the review', () => {
     expect(part(m, '[Content_Types].xml')).toMatch(/styles/);
   });
 });
+
+describe('Word footnotes and endnotes (1.1 Part 3b)', () => {
+  const html = '<p>One<sup data-fn="fa">1</sup> two<sup data-fn="eb">1</sup> three<sup data-fn="fc">2</sup>.</p>';
+  const notes = [{ id: 'fa', html: '<p>Note A</p>' }, { id: 'eb', html: '<p>End B</p>', end: true }, { id: 'fc', html: '<p>Note C</p>' }];
+  it('written as Word notes and read back in order', () => {
+    const b = htmlToDocx(html, { w: 612, h: 792, margin: 72, notes }, 'x');
+    wellFormed(b);
+    expect(part(b, 'word/footnotes.xml')).toMatch(/w:type="separator"[\s\S]*Note A[\s\S]*Note C/);
+    expect(part(b, 'word/endnotes.xml')).toContain('End B');
+    const d = docxToHtml(b);
+    expect(d.page.notes!.map(n => [n.end ?? false, /Note A|End B|Note C/.exec(n.html)![0]])).toEqual([[false, 'Note A'], [false, 'Note C'], [true, 'End B']]);
+    expect((d.html.match(/data-fn=/g) ?? []).length).toBe(3);
+  });
+  it('a note whose mark was deleted is not written', () => {
+    const b = htmlToDocx('<p>One<sup data-fn="fa">1</sup></p>', { w: 612, h: 792, margin: 72, notes }, 'x');
+    expect(part(b, 'word/footnotes.xml')).not.toContain('Note C');
+    expect(safeUnzip(b)['word/endnotes.xml']).toBeUndefined();
+  });
+  it('saving back into a file with footnotes keeps one footnotes part, its separators, and the marks pointing at notes', () => {
+    const o = load('report-headers-footnotes.docx');
+    const m = saveWord(o, h => `${h}<p>More<sup data-fn="fnew">*</sup></p>`, p => { p.notes = [...(p.notes ?? []), { id: 'fnew', html: '<p>Added here</p>' }]; });
+    wellFormed(m);
+    const rels = part(m, 'word/_rels/document.xml.rels');
+    expect((rels.match(/\/footnotes"/g) ?? []).length).toBe(1);
+    const fn = part(m, 'word/footnotes.xml'), doc = part(m, 'word/document.xml');
+    expect(fn).toMatch(/w:type="separator"/);
+    expect(fn).toContain('Added here');
+    const ids = new Set([...fn.matchAll(/<w:footnote\b[^>]*w:id="(-?\d+)"/g)].map(x => x[1]));
+    for (const r of doc.matchAll(/<w:footnoteReference\b[^>]*w:id="(-?\d+)"/g)) expect(ids.has(r[1])).toBe(true);
+  });
+});

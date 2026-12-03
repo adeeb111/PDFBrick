@@ -5,7 +5,7 @@ import { askForm } from '../app/form';
 import { esc } from '../app/dom';
 import { STYLES } from '../text/word';
 import { t } from '../i18n/i18n';
-import type { HFPart, HFSet } from '../draw/model';
+import type { HFPart, HFSet, DNoteText } from '../draw/model';
 
 const FIELD = /<span\b[^>]*data-field="(page|pages)"[^>]*>[\s\S]*?<\/span>/g;
 /** A header's words, a line per paragraph, its fields as {page} and {pages}. */
@@ -52,4 +52,34 @@ export async function editHeaders(hf: HFSet | undefined): Promise<HFSet | undefi
   else if (hf?.titlePg && !hf.firstHeader && !hf.firstFooter) delete out.titlePg;
   const any = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter'].some(k => (out as Record<string, unknown>)[k]);
   return any ? out : undefined;
+}
+
+/** The notes as they are numbered in the text (footnotes and endnotes each from 1). */
+export function notesInOrder(html: string, notes: DNoteText[]) {
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html'), byId = new Map(notes.map(n => [n.id, n]));
+  const out: { note: DNoteText; n: number }[] = [], count = { f: 0, e: 0 };
+  for (const sup of d.body.querySelectorAll<HTMLElement>('sup[data-fn]')) {
+    const note = byId.get(sup.dataset.fn ?? '');
+    if (note && !out.some(o => o.note === note)) out.push({ note, n: ++count[note.end ? 'e' : 'f'] });
+  }
+  return out;
+}
+/** Asks for the document's notes: each one's words, and a new one to put at the cursor. Null when cancelled; else the
+ *  notes (each changed note's text replaced, its formatting kept while unchanged) and the new one, if any. */
+export async function editNotes(html: string, notes: DNoteText[]): Promise<{ notes: DNoteText[]; added?: DNoteText } | null> {
+  const list = notesInOrder(html, notes);
+  const v = await askForm(t('Footnotes and endnotes'), [
+    ...list.map(({ note, n }, i) => ({ k: 'area' as const, id: `n${i}`, label: note.end ? t('Endnote {n}', { n }) : t('Footnote {n}', { n }), value: hfText(note.html), rows: 2, raw: true })),
+    { k: 'area', id: 'add', label: t('New note at the cursor'), value: '', rows: 2, raw: true },
+    { k: 'check', id: 'end', label: t('Put it at the end of the document (endnote)'), value: false, raw: true },
+  ], t('Apply'), list.length ? '' : t('A footnote is printed at the foot of its page, an endnote after the text. Deleting its number from the text deletes the note.'));
+  if (!v) return null;
+  const para = (text: string) => text.split('\n').map(l => `<p data-style="normal" style="${STYLES[0].css};margin:0">${esc(l) || '<br>'}</p>`).join('');
+  const out = notes.map(n => {
+    const i = list.findIndex(o => o.note === n); if (i < 0) return n;
+    const now = String(v[`n${i}`] ?? '').replace(/\r/g, '').trimEnd();
+    return now === hfText(n.html) ? n : { ...n, html: para(now) };
+  });
+  const add = String(v.add ?? '').replace(/\r/g, '').trim();
+  return { notes: out, ...(add ? { added: { id: `${v.end ? 'e' : 'f'}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, html: para(add), ...(v.end ? { end: true } : {}) } } : {}) };
 }
