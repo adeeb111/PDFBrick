@@ -289,6 +289,9 @@ function renderFrames() {
       box.innerHTML = `<div class="grip" title="${esc(t('Drag to move. Click to select the box.'))}"></div><div class="ork-frame" contenteditable="true" spellcheck="true" lang="${currentLang()}"></div><div class="wgrip" title="${esc(t('Drag to change the width'))}"></div>`;
       layer.append(box);
       wireFrame(box, f.id);
+      /* text from the slide master or layout (LY), or kept as PowerPoint wrote it (KP), is shown, never typed into: a
+         change there could not be saved back */
+      if (/^(LY|KP)/.test(f.id)) { const fr = box.querySelector<HTMLElement>('.ork-frame')!; fr.contentEditable = 'false'; fr.title = /^LY/.test(f.id) ? t('This text is on the slide master. Change it in PowerPoint.') : t('PowerPoint keeps this as it is. Change it in PowerPoint.'); }
     }
     Object.assign(box.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px` });
     box.classList.toggle('locked', !!f.lock);

@@ -5522,5 +5522,7 @@
   "Work on a file in a shared folder": "处理共享文件夹中的文件",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "在 OneDrive、Dropbox 或 Google Drive 中：PDFBrick 会显示还有谁打开了文件以及文件何时更改。如果两次保存冲突，两份都会保留。",
   "{name} has charts or pictures; this PDF has its cells only.": "{name} 含有图表或图片；此 PDF 只包含其单元格。",
-  "Condition": "条件"
+  "Condition": "条件",
+  "This text is on the slide master. Change it in PowerPoint.": "此文字在幻灯片母版上。请在 PowerPoint 中修改。",
+  "PowerPoint keeps this as it is. Change it in PowerPoint.": "PowerPoint 会原样保留此内容。请在 PowerPoint 中修改。"
 }

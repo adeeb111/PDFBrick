@@ -438,6 +438,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   grid.addEventListener('keydown', e => {
     /* Ctrl+S on a workbook opened from an .xlsx saves back into that file (as Excel), not a PDF of the page behind */
     if (opts.origin && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); void saveBackXlsx(); return; }
+    /* a workbook with no file to save back into (new, or an .xlsm, never written over): Ctrl+S opens Save as */
+    if (!opts.origin && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveMenu(); return; }
     if (editing) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key;
     const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -1122,12 +1124,16 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const syncHeads = () => { for (const sh of book) for (const tb of sh.tables ?? []) { if (tb.noHeader) continue; const b = tBox(tb.ref); if (!b) continue; tCols(tb, (r, c) => sh.cells.get(key(r, c)) ?? '').forEach((n, k) => { const kk = key(b.r1, b.c1 + k); if (sh.cells.get(kk) !== n) sh.cells.set(kk, n); }); } };
   const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
 
+  /* the bytes last saved (or the file as opened): Ctrl+S with nothing changed since writes them again at once, instead
+     of working out a large workbook again (seconds for 30,000 rows) */
+  let savedBytes: Uint8Array | null = pkg ?? null;
   async function saveBackXlsx() {
     const o = opts.origin!;
-    calc.reset();
-    const bytes = xlsxBytes();
+    let bytes: Uint8Array;
+    if (!dirty && savedBytes) bytes = savedBytes;
+    else { calc.reset(); bytes = xlsxBytes(); }
     if (!(await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost))) return;
-    dirty = false;
+    dirty = false; savedBytes = bytes;
     if (writeNotes.length) toast(writeNotes.join(' '), 'bad');
   }
 
@@ -1146,7 +1152,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
       calc.reset();
       if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
-      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
+      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; savedBytes = null; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
       // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
       let where: string | null = null;
       const keep = async (n: string, b: Uint8Array, mime: string) => { where = await (await import('../app/native')).keepFile(n, b, mime); };
@@ -1163,7 +1169,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         if (k === 'pdf') await keep(`${name}.pdf`, pdf, 'application/pdf');
         else { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: pdf }]); }
       }
-      if (k !== 'open' && where) { dirty = false; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
+      if (k !== 'open' && where) { dirty = false; savedBytes = null; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
     });
   }
   draw(); grid.focus();
