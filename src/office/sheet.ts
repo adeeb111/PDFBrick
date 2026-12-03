@@ -90,7 +90,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const notes: string[] = [];
       // the old binary Excel format is not read: said plainly, rather than shown as garbled text
       if (/\.xls$/i.test(file.name) || (file.bytes[0] === 0xd0 && file.bytes[1] === 0xcf && file.bytes[2] === 0x11 && file.bytes[3] === 0xe0)) throw new Error(t('it is an old Excel file (.xls). Open it in Excel or LibreOffice and save it as .xlsx, then open that'));
-      if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); }
+      if (/\.(xlsx|xlsm)$/i.test(file.name)) { book = readXlsx(file.bytes); notes.push(...readNotes); if (opts.repack) book.forEach((s, i) => { s.from = i; }); }
       else { const tb = opts.table ?? readTable(file.bytes, file.name); notes.push(...tb.notes); book = [tableSheet(tb, name.slice(0, 28) || sheetName(1))]; }
       if (!book.length) book = [newSheet(sheetName(1))];
       // what the file had that is not kept goes with the workbook, so saving it as .xlsx asks first, even later
@@ -531,6 +531,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     /* kept on the sheet (so Undo takes it back): saving into the Excel file moves its merged cells, notes and pictures */
     s.moves = [...(s.moves ?? []), { row: isRow, at, d: d as 1 | -1 }];
     if (!isRow) { const w = new Map<number, number>(); for (const [col, v] of s.colW) { if (d < 0 && col === at) continue; w.set(col >= at + (d < 0 ? 1 : 0) ? col + d : col, v); } s.colW = w; }
+    // hidden rows and columns move with the rest (a hidden row that was removed is gone)
+    const line = (n: number) => (d < 0 && n === at ? -1 : n >= at + (d < 0 ? 1 : 0) ? n + d : n);
+    if (isRow && s.hiddenRows?.length) s.hiddenRows = s.hiddenRows.map(line).filter(n => n >= 0);
+    if (!isRow && s.hiddenCols?.length) s.hiddenCols = s.hiddenCols.map(line).filter(n => n >= 0);
   }
   void import('../onboard/next').then(m => m.mountWorkbookNext(el.querySelector<HTMLElement>('.snext')!, wbId, name, c => act(c)));
   if (opts.usedIn) requestAnimationFrame(() => void usedInMenu());

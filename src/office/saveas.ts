@@ -56,10 +56,14 @@ async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
   const { htmlToDocx, picturesForWord } = await import('./docx-io');
   const [w, h] = flowSize(flow.flow);
-  const fresh = htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers }, nameOf(id));
+  const fresh = htmlToDocx(await picturesForWord(flow.html), { w, h, margin: flow.flow!.margin, numbers: flow.flow!.numbers, hf: flow.flow!.hf }, nameOf(id));
   /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit */
   const orig = (await import('./origin')).packageOf(id);
-  return orig ? (await import('./package')).mergeDocx(orig, fresh) : fresh;
+  if (!orig) return fresh;
+  /* headers and footers not changed here stay the original file's own parts */
+  const { HF_FILE } = await import('./docx-io'), { HF_KEYS } = await import('../draw/model'), hf = flow.flow!.hf, keep: Record<string, string> = {};
+  if (hf) for (const k of HF_KEYS) { const p = hf[k]?.part; if (p) keep[`word/${HF_FILE[k]}`] = p; }
+  return (await import('./package')).mergeDocx(orig, fresh, keep);
 }
 
 /** Slides as a PowerPoint file, with what the person should know about it (`notes`). */

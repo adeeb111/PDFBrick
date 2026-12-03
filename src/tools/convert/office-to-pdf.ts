@@ -41,8 +41,8 @@ export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,
     try {
       const out = await toPdf(f.name, f.bytes);
       await ctx.openAsNew(f.name.replace(/\.[^.]+$/, '.pdf'), out.bytes);
-      if (out.note) ctx.toast(out.note, /could not|cannot|missing/.test(out.note) ? 'bad' : undefined);
-    } catch (e) { ctx.toast((e as Error).message, 'bad'); }
+      if (out.note) ctx.toast(out.note, out.warn ? 'bad' : undefined);
+    } catch (e) { ctx.toast(t('{name} could not be converted: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }
   }
 }
 

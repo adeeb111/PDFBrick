@@ -6,20 +6,21 @@ import { PDFDocument } from 'pdf-lib';
 import { t, tn } from '../i18n/i18n';
 
 /** The kinds PDFBrick can turn into a PDF itself. */
-export const OWN = /\.(docx|pptx|xlsx|xlsm|csv|tsv)$/i;
+export const OWN = /\.(docx|pptx|ppsx|xlsx|xlsm|csv|tsv)$/i;
 export type Engine = 'office' | 'pdfbrick';
 
 /** A Word, PowerPoint or Excel file (or CSV) as a PDF, made by PDFBrick, with what it could not put in (`notes`, said
  *  to the person as opening the file says them). */
 export async function ownPdf(name: string, bytes: Uint8Array): Promise<{ bytes: Uint8Array; notes: string[] }> {
   // a file protected with a password is an encrypted container, not a zip: said plainly, never "damaged"
-  if (/\.(docx|pptx|xlsx|xlsm)$/i.test(name) && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error(t('{name} is protected with a password. Open it in Office, remove the password, and convert it again.', { name }));
-  (await import('../formats/open')).checkContents({ name, bytes });
+  if (!bytes.length) throw new Error(t('{name} could not be opened: the file is empty.', { name }));
+  if (/\.(docx|pptx|ppsx|xlsx|xlsm)$/i.test(name) && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new Error(t('{name} is protected with a password. Open it in Office, remove the password, and convert it again.', { name }));
+  (await import('../formats/open')).checkContents({ name: name.replace(/\.ppsx$/i, '.pptx'), bytes });
   const notes: string[] = [];
-  if (/\.(docx|pptx)$/i.test(name)) {
-    const { officeLosses, lossNote } = await import('./losses');
-    const lost = officeLosses(name, bytes);
-    if (lost.length) notes.push(lossNote(name, lost));
+  if (/\.(docx|pptx|ppsx)$/i.test(name)) {
+    const { officeLosses, pdfLossNote } = await import('./losses');
+    const lost = officeLosses(name.replace(/\.ppsx$/i, '.pptx'), bytes);
+    if (lost.length) notes.push(pdfLossNote(name, lost));
   }
   return { bytes: await draw(name, bytes, notes), notes };
 }
@@ -29,19 +30,25 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
     const { wordPages, layOut } = await import('./newfile');
     const d = docxToHtml(bytes);
     const w = await wordPages(d.html, d.page);
-    return layOut(new Map([[0, w.page]]), w.pdf);
+    // PDFBrick lays documents out on A4 or Letter: another paper is said
+    const short = Math.min(d.page.w, d.page.h), long = Math.max(d.page.w, d.page.h);
+    if (!(Math.abs(short - 612) < 6 && Math.abs(long - 792) < 6) && !(Math.abs(short - 595.28) < 6 && Math.abs(long - 841.89) < 6)) notes.push(t('{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.', { name, w: Math.round(d.page.w / 72 * 25.4), h: Math.round(d.page.h / 72 * 25.4), paper: w.paper === 'letter' ? 'Letter' : 'A4' }));
+    return layOut(new Map([[0, w.page]]), w.pdf, 'flatten');
   }
-  if (/\.pptx$/i.test(name)) {
+  if (/\.(pptx|ppsx)$/i.test(name)) {
     const { pptxToSlides, picturesToPng } = await import('./pptx-io');
     const { layOut } = await import('./newfile');
     const p = pptxToSlides(bytes);
     if (!p.slides.length) throw new Error(p.missing ? t('none of its slides could be read (the file is damaged)') : t('there are no slides in it (the file may be damaged)'));
     const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
     if (lostPics) notes.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)', '{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)'));
-    if (p.missing) notes.push(tn(p.missing, '{name}: {n} slide is missing from the file (it may be damaged); the rest opened.', '{name}: {n} slides are missing from the file (it may be damaged); the rest opened.', { name }));
+    if (p.missing) notes.push(tn(p.missing, '{n} slide is missing from {name} (it may be damaged); the PDF has the rest.', '{n} slides are missing from {name} (it may be damaged); the PDF has the rest.', { name }));
+    // hidden slides are left out, as PowerPoint leaves them out of its PDF (unless every slide is hidden)
+    const shown = p.hiddenAt.length < p.slides.length ? p.slides.filter((_, i) => !p.hiddenAt.includes(i)) : p.slides;
+    if (shown.length < p.slides.length) notes.push(tn(p.slides.length - shown.length, '{n} hidden slide was left out, as PowerPoint does.', '{n} hidden slides were left out, as PowerPoint does.'));
     const doc = await PDFDocument.create();
-    p.slides.forEach(() => doc.addPage([p.size.w, p.size.h]));
-    return layOut(new Map(p.slides.map((s, i) => [i, s])), await doc.save());
+    shown.forEach(() => doc.addPage([p.size.w, p.size.h]));
+    return layOut(new Map(shown.map((s, i) => [i, s])), await doc.save(), 'flatten');
   }
   if (/\.(xlsx|xlsm|csv|tsv)$/i.test(name)) return (await import('./sheet')).spreadsheetToPdf({ name, bytes });
   throw new Error(t('PDFBrick cannot lay out this kind of file itself; Microsoft Office or LibreOffice is needed'));
@@ -49,7 +56,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
 
 /** Office or LibreOffice on the PC first (desktop app); PDFBrick itself when neither is there, in the web and phone
  *  apps, and for the kinds it reads anyway when Office fails. `note`: what to say about how it was made. */
-export async function toPdf(name: string, bytes: Uint8Array): Promise<{ bytes: Uint8Array; engine: Engine; note?: string }> {
+export async function toPdf(name: string, bytes: Uint8Array): Promise<{ bytes: Uint8Array; engine: Engine; note?: string; /** the note names something wrong or left out */ warn?: boolean }> {
   const desktop = '__TAURI_INTERNALS__' in window;
   let failed = '';
   if (desktop && !noOffice) {
@@ -57,13 +64,16 @@ export async function toPdf(name: string, bytes: Uint8Array): Promise<{ bytes: U
     catch (e) {
       if (!OWN.test(name)) throw e;
       // Office missing is remembered (no more waiting on it this session); Office failing on this file is said
-      if (NOT_FOUND.test(String((e as Error)?.message ?? e))) noOffice = true; else failed = String((e as Error)?.message ?? e);
+      const msg = String((e as Error)?.message ?? e), word = msg.includes(';') ? msg.slice(0, msg.indexOf(';')) : '';
+      // missing: LibreOffice was not found, and Office either is not on a PC that is not Windows or could not even
+      // be started (its COM class is not registered); any other Office error is about this file
+      if (NOT_FOUND.test(msg) && (!word || /80040154|class not registered|REGDB_E_CLASSNOTREG|COM class factory|cannot create/i.test(word))) noOffice = true; else failed = msg;
     }
   } else if (!desktop && !OWN.test(name)) throw new Error(t('This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.'));
   else if (desktop && !OWN.test(name)) throw new Error(t('{name} was not converted: {why}. Microsoft Office or LibreOffice must be installed.', { name, why: t('neither was found on this PC') }));
   const own = await ownPdf(name, bytes);
   const said = failed ? t('Office could not convert {name} ({why}), so PDFBrick laid it out instead; it can look a little different.', { name, why: failed.replace(/[.\s]+$/, '') }) : ownNote(name);
-  return { bytes: own.bytes, engine: 'pdfbrick', note: [said, ...own.notes].join(' ') };
+  return { bytes: own.bytes, engine: 'pdfbrick', note: [said, ...own.notes].join(' '), warn: !!failed || own.notes.length > 0 };
 }
 /* Rust's message when neither Office nor LibreOffice is installed (src-tauri/src/office.rs) */
 const NOT_FOUND = /neither Microsoft Office nor LibreOffice was found/i;

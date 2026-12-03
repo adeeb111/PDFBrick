@@ -144,6 +144,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <div class="rrow">
           <button class="rb wide press" data-cmd="pnum" data-state="pnum" title="${esc(t('Page numbers at the bottom'))}">${ic('<path d="M6 3h12v18H6z"/><path d="M11 17h2"/>')}${esc(t('Numbers'))}</button>
+          <button class="rb wide press" data-cmd="hdrftr" title="${esc(t('Header and footer'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 6.5h8M8 17.5h8"/>')}${esc(t('Header'))}</button>
           <button class="rb wide press" data-cmd="pbreak" title="${esc(t('Page break (Ctrl+Enter)'))}">${ic('<path d="M5 4v5h14V4M5 20v-5h14v5"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>')}${esc(t('Break'))}</button>
         </div>
         <span class="rlabel">${esc(t('Page'))}</span>
@@ -482,6 +483,17 @@ function run(cmd: string) {
   if (cmd === 'pdftext') { pickText = !pickText; setPressed('pdftext', pickText); if (pickText) void showPickable(); else $('.picklayer', root)!.hidden = true; return; }
   if (cmd === 'undo' || cmd === 'redo') {
     if (W.activeFrame()) document.execCommand(cmd); else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
+    return;
+  }
+  if (cmd === 'hdrftr') {
+    const f0 = flowFrame(drawings.allPages(docId()).get(0));
+    if (!f0) { toast(t('Headers and footers belong to documents: start one with New, Document.')); return; }
+    void import('../office/hf-edit').then(async m => {
+      const got = await m.editHeaders(f0.flow!.hf);
+      if (got === null) return;
+      drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) { if (got) f.flow!.hf = got; else delete f.flow!.hf; } });
+      after();
+    });
     return;
   }
   if (cmd === 'pnum') { change(q => { const f = flowFrame(q); if (f) f.flow!.numbers = !f.flow!.numbers; }); return; }

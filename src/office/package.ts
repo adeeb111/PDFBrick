@@ -7,18 +7,22 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
-import { readXlsx, key, type Sheet } from './sheet-io';
+import { readXlsx, key, shiftFormula, shiftRefs, type Sheet } from './sheet-io';
+import { mapRefs, renameRefs } from './formula';
 
 type Parts = Record<string, Uint8Array>;
 const txt = (p: Parts, n: string) => (p[n] ? strFromU8(p[n]) : '');
 const set = (p: Parts, n: string, s: string) => { p[n] = strToU8(s); };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+const unesc = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' } as Record<string, string>)[e.toLowerCase()] ?? (e[1] === 'x' || e[1] === 'X' ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(Number(e.slice(1)))));
+/** An attribute's value from a tag, in either kind of quotes, with its character references read. */
+const attr = (tag: string, name: string) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag); return m ? unesc(m[1] ?? m[2]) : undefined; };
 
 /** The relationships of a part, in order. */
 type Rel = { id: string; type: string; target: string; mode?: string; xml: string };
 function rels(xml: string): Rel[] {
-  return [...xml.matchAll(/<Relationship\b[^>]*\/>/g)].map(m => ({ id: attr(m[0], 'Id') ?? '', type: attr(m[0], 'Type') ?? '', target: attr(m[0], 'Target') ?? '', mode: attr(m[0], 'TargetMode'), xml: m[0] }));
+  /* written either way: <Relationship …/> or <Relationship …></Relationship> */
+  return [...xml.matchAll(/<Relationship\b[^>]*?(?:\/>|>[\s\S]*?<\/Relationship>)/g)].map(m => ({ id: attr(m[0], 'Id') ?? '', type: attr(m[0], 'Type') ?? '', target: attr(m[0], 'Target') ?? '', mode: attr(m[0], 'TargetMode'), xml: m[0] }));
 }
 const relsXml = (list: Rel[]) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(r => r.xml).join('')}</Relationships>`;
 const relXml = (id: string, type: string, target: string, mode?: string) => `<Relationship Id="${esc(id)}" Type="${esc(type)}" Target="${esc(target)}"${mode ? ` TargetMode="${esc(mode)}"` : ''}/>`;
@@ -29,6 +33,12 @@ function resolve(from: string, target: string) {
   const out = from.split('/').slice(0, -1);
   for (const s of target.split('/')) { if (s === '..') out.pop(); else if (s !== '.') out.push(s); }
   return out.join('/');
+}
+/** A relationship target from the part `from` to the part `to` (both full names in the package). */
+function relative(from: string, to: string) {
+  const a = from.split('/').slice(0, -1), b = to.split('/');
+  let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
+  return [...a.slice(i).map(() => '..'), ...b.slice(i)].join('/');
 }
 const relsOf = (part: string) => { const i = part.lastIndexOf('/'); return `${part.slice(0, i + 1)}_rels/${part.slice(i + 1)}.rels`; };
 
@@ -48,86 +58,161 @@ function pack(parts: Parts): Uint8Array {
 }
 
 // ================================================================ Word
-/** The new Word file (from htmlToDocx) laid into the original one: its body, list numbering, new styles and pictures
- *  go in; headers, footers, footnotes, comments, settings, the theme and every other part stay. */
-export function mergeDocx(original: Uint8Array, fresh: Uint8Array): Uint8Array {
+const NS_ATTR = /\sxmlns(?::[\w.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/g;
+/** The original's root element, with any namespace the new body uses that it does not declare added. */
+function rootWith(orig: string, fresh: string) {
+  const have = new Set([...orig.matchAll(NS_ATTR)].map(m => m[0].trim().split('=')[0].trim()));
+  const add = [...fresh.matchAll(NS_ATTR)].map(m => m[0]).filter(d => !have.has(d.trim().split('=')[0].trim()));
+  return add.length ? orig.replace(/\s*(\/?)>$/, `${add.join('')}$1>`) : orig;
+}
+/** The body's own last section (the one after the last paragraph), never an earlier section inside a paragraph. */
+const LAST_SECT = /<w:sectPr\b(?:[^>]*\/>|[^>]*>(?:(?!<w:sectPr\b)[\s\S])*?<\/w:sectPr>)(?=\s*<\/w:body>)/;
+const tag = (xml: string, name: string) => new RegExp(`<w:${name}\\b(?:[^>]*\\/>|[^>]*>[\\s\\S]*?<\\/w:${name}>)`).exec(xml)?.[0];
+/** The two papers PDFBrick lays out on: a page that reads as the same paper and way up was not changed here. */
+const paperOf = (w: number, h: number) => `${Math.abs(Math.min(w, h) - 12240) < 120 ? 'letter' : 'a4'}${w > h ? '-land' : ''}`;
+
+/** The last section as saved: the original's (columns, page numbering, borders, footnote settings… stay), with the
+ *  page size and margins as edited here, and the headers, footers and first-page setting PDFBrick wrote. */
+function lastSection(orig: string | undefined, fresh: string): string {
+  if (!orig || /^<w:sectPr\b[^>]*\/>$/.test(orig)) return fresh;
+  const refs = [...fresh.matchAll(/<w:(?:header|footer)Reference\b[^>]*\/>/g)].map(m => m[0]).join('');
+  let inner = orig.replace(/^<w:sectPr\b[^>]*>|<\/w:sectPr>$/g, '').replace(/<w:(?:header|footer)Reference\b[^>]*\/>/g, '').replace(/<w:titlePg\b[^>]*\/>/g, '');
+  const oSz = tag(orig, 'pgSz'), fSz = tag(fresh, 'pgSz'), oMar = tag(orig, 'pgMar'), fMar = tag(fresh, 'pgMar');
+  const n = (t: string | undefined, a: string) => Number(t ? attr(t, `w:${a}`) : NaN);
+  // the page: kept as it was unless its paper, way up or margin was changed here
+  if (fSz && (!oSz || paperOf(n(oSz, 'w'), n(oSz, 'h')) !== paperOf(n(fSz, 'w'), n(fSz, 'h')))) inner = oSz ? inner.replace(oSz, fSz) : `${fSz}${inner}`;
+  const mar = (t: string | undefined) => Math.round(n(t, 'left') / 20);
+  if (fMar && (!oMar || mar(oMar) !== mar(fMar))) {
+    const merged = oMar ? ['top', 'right', 'bottom', 'left'].reduce((t, a) => t.replace(new RegExp(`\\sw:${a}="[^"]*"`), ` w:${a}="${attr(fMar, `w:${a}`)}"`), oMar) : fMar;
+    inner = oMar ? inner.replace(oMar, merged) : inner.replace(/(<w:pgSz\b[^>]*\/>)/, `$1${merged}`);
+  }
+  // header and footer distances: the original's (PDFBrick does not change them), PDFBrick's when it had none
+  if (fMar && /<w:pgMar\b/.test(inner)) for (const a of ['header', 'footer']) { const v = attr(fMar, `w:${a}`); if (v) inner = inner.replace(/<w:pgMar\b[^>]*\/>/, m => (new RegExp(`\\sw:${a}=`).test(m) ? m : m.replace(/\/>$/, ` w:${a}="${v}"/>`))); }
+  // the first page's own header: in the schema's place, before what comes after it
+  if (/<w:titlePg\b/.test(fresh)) { const at = inner.search(/<w:(?:textDirection|bidi|rtlGutter|docGrid|printerSettings|sectPrChange)\b/); inner = at < 0 ? `${inner}<w:titlePg/>` : `${inner.slice(0, at)}<w:titlePg/>${inner.slice(at)}`; }
+  return `${/^<w:sectPr\b[^>]*>/.exec(orig)![0]}${refs}${inner}</w:sectPr>`;
+}
+
+/** The new Word file (from htmlToDocx) laid into the original one: its body, list numbering, new styles, pictures,
+ *  headers and footers go in; footnotes, comments, settings, the theme and every other part stay. `keep`: headers and
+ *  footers not changed here (the new file's part name → the original's), which stay exactly as they were. */
+export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<string, string> = {}): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
-  const main = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'))?.target.replace(/^\//, '') ?? 'word/document.xml';
+  const mainRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
+  const main = mainRel ? resolve('', mainRel.target) : 'word/document.xml';
   if (!O[main] || !F['word/document.xml']) return fresh;
   const out: Parts = { ...O };
+  const lower = new Set(Object.keys(out).map(n => n.toLowerCase()));
   const relPart = relsOf(main), oRels = rels(txt(O, relPart)), fRels = rels(txt(F, 'word/_rels/document.xml.rels'));
   let body = txt(F, 'word/document.xml'), ct = txt(O, '[Content_Types].xml');
-  const keep = [...oRels], newTypes: [string, string][] = [], newDefaults: [string, string][] = [];
+  const keepRels = [...oRels], newTypes: [string, string][] = [], newDefaults: [string, string][] = [];
   let n = 0;
-  const fresh_id = () => { let id: string; do id = `rIdPB${++n}`; while (keep.some(r => r.id === id)); return id; };
-  const rename = new Map<string, string>();
-  const oHas = (end: string) => oRels.find(r => ofType(r, end));
-  for (const r of fRels) {
-    if (ofType(r, 'styles') || ofType(r, 'numbering')) continue;
-    // the new file's page-number footer is used only when the original has no headers or footers of its own
-    if (ofType(r, 'footer') && (oHas('footer') || oHas('header'))) continue;
-    const id = fresh_id(); rename.set(r.id, id);
-    if (r.mode === 'External') { keep.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
-    const src = resolve('word/document.xml', r.target);
-    let target = r.target, part = resolve(main, target);
-    if (out[part]) { const dot = target.lastIndexOf('.'); target = `${target.slice(0, dot)}-pb${n}${target.slice(dot)}`; part = resolve(main, target); }
-    out[part] = F[src];
-    const ext = part.split('.').pop()!.toLowerCase();
+  const ids = new Set(oRels.map(r => r.id));
+  const nextId = () => { let id: string; do id = `rIdPB${++n}`; while (ids.has(id)); ids.add(id); return id; };
+  /* a part of the new file put into the package under a name not taken (whatever its letter case), with the parts it
+     points at (a header's pictures) copied the same way; returns its name */
+  const copied = new Map<string, string>();
+  const copy = (src: string, wanted: string): string => {
+    if (copied.has(src)) return copied.get(src)!;
+    let name = wanted;
+    for (let k = 1; lower.has(name.toLowerCase()); k++) { const dot = wanted.lastIndexOf('.'); name = `${wanted.slice(0, dot)}-pb${k}${wanted.slice(dot)}`; }
+    lower.add(name.toLowerCase()); copied.set(src, name);
+    out[name] = F[src];
+    const ext = name.split('.').pop()!.toLowerCase();
     if (IMAGE_TYPES[ext]) newDefaults.push([ext, IMAGE_TYPES[ext]]);
-    if (ofType(r, 'footer')) newTypes.push([part, 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml']);
-    keep.push({ ...r, id, target, xml: relXml(id, r.type, target, r.mode) });
+    const own = rels(txt(F, relsOf(src)));
+    if (own.length) set(out, relsOf(name), relsXml(own.map(r => {
+      if (r.mode === 'External') return { ...r, xml: relXml(r.id, r.type, r.target, r.mode) };
+      const to = copy(resolve(src, r.target), resolve(name, r.target));
+      return { ...r, xml: relXml(r.id, r.type, relative(name, to)) };
+    })));
+    return name;
+  };
+  const rename = new Map<string, string>();
+  const oByPart = (part: string) => oRels.find(r => r.mode !== 'External' && resolve(main, r.target) === part);
+  for (const r of fRels) {
+    if (ofType(r, 'styles') || ofType(r, 'numbering') || ofType(r, 'settings')) continue;
+    const src = r.mode === 'External' ? '' : resolve('word/document.xml', r.target);
+    // a header or footer not changed here: the original's part, as it was
+    const kept = src && keep[src] && O[keep[src]] ? oByPart(keep[src]) : undefined;
+    if (kept) { rename.set(r.id, kept.id); continue; }
+    const id = nextId(); rename.set(r.id, id);
+    if (r.mode === 'External') { keepRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
+    const name = copy(src, resolve(main, r.target));
+    if (ofType(r, 'header') || ofType(r, 'footer')) newTypes.push([name, `application/vnd.openxmlformats-officedocument.wordprocessingml.${ofType(r, 'header') ? 'header' : 'footer'}+xml`]);
+    keepRels.push({ ...r, id, target: relative(main, name), xml: relXml(id, r.type, relative(main, name)) });
   }
   body = body.replace(/\b(r:(?:id|embed|link|pict))="([^"]+)"/g, (m, a, id) => (rename.has(id) ? `${a}="${rename.get(id)}"` : m));
+  // drawing ids are unique across the document's parts (Word repairs a file where two are the same)
+  const maxDoc = Math.max(0, ...Object.entries(O).filter(([k]) => /^word\/.*\.xml$/.test(k) && k !== main).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
+  if (maxDoc) body = body.replace(/(<(?:wp:docPr|pic:cNvPr)\b[^>]*\bid=")(\d+)"/g, (_, a, i) => `${a}${Number(i) + maxDoc}"`);
 
-  // styles: the original's stay as they are (its headers and footnotes use them); styles only the new body uses are added
-  const oStylesRel = oHas('styles'), fStyles = txt(F, 'word/styles.xml');
+  // styles: the original's stay as they are; styles only the new body uses are added, based on the original's own
+  // default paragraph style (Normal in English Word, Standard in German…)
+  const oStylesRel = oRels.find(r => ofType(r, 'styles')), fStyles = txt(F, 'word/styles.xml');
   if (oStylesRel) {
     const part = resolve(main, oStylesRel.target), have = txt(O, part);
-    const ids = new Set([...have.matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"/g)].map(m => m[1]));
-    const add = [...fStyles.matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"[\s\S]*?<\/w:style>/g)].filter(m => !ids.has(m[1])).map(m => m[0]).join('');
+    const sids = new Set([...have.matchAll(/<w:style\b[^>]*\bw:styleId="([^"]+)"/g)].map(m => m[1]));
+    const dflt = /<w:style\b(?=[^>]*\bw:type="paragraph")(?=[^>]*\bw:default="(?:1|true|on)")[^>]*\bw:styleId="([^"]+)"/.exec(have)?.[1] ?? 'Normal';
+    const add = [...fStyles.matchAll(/<w:style\b[^>]*\bw:styleId="([^"]+)"[\s\S]*?<\/w:style>/g)]
+      .filter(m => !sids.has(m[1]) && !/\bw:default="1"/.test(m[0].slice(0, m[0].indexOf('>'))))
+      .map(m => m[0].replace(/(<w:(?:basedOn|next) w:val=")Normal(")/g, `$1${dflt}$2`)).join('');
     if (add) set(out, part, have.replace('</w:styles>', `${add}</w:styles>`));
+    if (dflt !== 'Normal') body = body.replace(/(<w:pStyle w:val=")Normal(")/g, `$1${dflt}$2`);
   } else if (fStyles) {
-    out['word/styles.xml'] = F['word/styles.xml'];
-    const id = fresh_id(); keep.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles', target: 'styles.xml', xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles', 'styles.xml') });
-    newTypes.push(['word/styles.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml']);
+    const name = copy('word/styles.xml', 'word/styles.xml'), id = nextId();
+    keepRels.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles', target: relative(main, name), xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles', relative(main, name)) });
+    newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml']);
   }
 
   // list numbering: the new body's lists are added after the original's, with numbers of their own
-  const fNum = txt(F, 'word/numbering.xml'), oNumRel = oHas('numbering');
-  if (fNum && /<w:num\b/.test(body.includes('w:numId') ? fNum : '')) {
+  const fNum = txt(F, 'word/numbering.xml'), oNumRel = oRels.find(r => ofType(r, 'numbering'));
+  if (fNum && /<w:numId\b/.test(body)) {
     if (oNumRel) {
       const part = resolve(main, oNumRel.target); let have = txt(O, part);
       const maxOf = (s: string, re: RegExp) => Math.max(0, ...[...s.matchAll(re)].map(m => Number(m[1])));
       const aOff = maxOf(have, /w:abstractNumId="(\d+)"/g) + 1, nOff = maxOf(have, /<w:num\b[^>]*w:numId="(\d+)"/g);
       const abs = [...fNum.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => m[0].replace(/w:abstractNumId="(\d+)"/, (_, i) => `w:abstractNumId="${Number(i) + aOff}"`)).join('');
       const nums = [...fNum.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0].replace(/w:numId="(\d+)"/, (_, i) => `w:numId="${Number(i) + nOff}"`).replace(/<w:abstractNumId w:val="(\d+)"/, (_, i) => `<w:abstractNumId w:val="${Number(i) + aOff}"`)).join('');
-      // the schema wants every abstractNum before the first num
+      // the schema's order: every abstractNum, then every num, then numIdMacAtCleanup
       const firstNum = have.search(/<w:num\b/);
-      have = firstNum < 0 ? have.replace('</w:numbering>', `${abs}${nums}</w:numbering>`) : `${have.slice(0, firstNum)}${abs}${have.slice(firstNum).replace('</w:numbering>', `${nums}</w:numbering>`)}`;
+      if (firstNum >= 0) have = `${have.slice(0, firstNum)}${abs}${have.slice(firstNum)}`;
+      else have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, `${abs}$1`);
+      have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, `${nums}$1`);
       set(out, part, have);
       body = body.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${Number(i) + nOff}${b}`);
     } else {
-      out['word/numbering.xml'] = F['word/numbering.xml'];
-      const id = fresh_id(); keep.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', target: 'numbering.xml', xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', 'numbering.xml') });
-      newTypes.push(['word/numbering.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml']);
+      const name = copy('word/numbering.xml', 'word/numbering.xml'), id = nextId();
+      keepRels.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', target: relative(main, name), xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering', relative(main, name)) });
+      newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml']);
     }
   }
 
-  // the last section: page size and margins as edited, with the original's headers, footers and first-page setting
-  const oDoc = txt(O, main), oSect = /<w:sectPr\b[\s\S]*?<\/w:sectPr>\s*<\/w:body>/.exec(oDoc)?.[0] ?? '';
-  const refs = [...oSect.matchAll(/<w:(?:header|footer)Reference\b[^>]*\/>/g)].map(m => m[0]).join('');
-  if (refs) {
-    body = body.replace(/(<w:sectPr\b[^>]*>)([\s\S]*?)(<\/w:sectPr>\s*<\/w:body>)/, (_, open, inner, close) => {
-      let i = inner.replace(/<w:(?:header|footer)Reference\b[^>]*\/>/g, '');
-      if (/<w:titlePg\b/.test(oSect) && !/<w:titlePg\b/.test(i)) i = /<w:docGrid\b/.test(i) ? i.replace(/<w:docGrid\b/, '<w:titlePg/><w:docGrid') : `${i}<w:titlePg/>`;
-      return `${open}${refs}${i}${close}`;
-    });
+  // odd and even pages with headers of their own: a setting of the whole document
+  const evenOdd = /<w:evenAndOddHeaders\b/.test(txt(F, 'word/settings.xml'));
+  const oSetRel = oRels.find(r => ofType(r, 'settings'));
+  if (oSetRel) {
+    const part = resolve(main, oSetRel.target), st = txt(O, part), had = /<w:evenAndOddHeaders\b(?![^>]*w:val="(?:0|false|off)")/.test(st);
+    if (had && !evenOdd) set(out, part, st.replace(/<w:evenAndOddHeaders\b[^>]*\/>/g, ''));
+    if (!had && evenOdd) {
+      const clean = st.replace(/<w:evenAndOddHeaders\b[^>]*\/>/g, '');
+      const at = clean.search(/<w:(?:bookFold|drawingGrid|displayHorizontalDrawingGrid|displayVerticalDrawingGrid|doNotUseMarginsForDrawingGridOrigin|doNotShadeFormData|noPunctuationKerning|characterSpacingControl|printTwoOnOne|strictFirstAndLastChars|noLineBreaks|savePreviewPicture|doNotValidateAgainstSchema|saveInvalidXml|ignoreMixedContent|alwaysShowPlaceholderText|doNotDemarcateInvalidXml|saveXmlDataOnly|useXSLTWhenSaving|saveThroughXslt|showXMLTags|alwaysMergeEmptyNamespace|updateFields|hdrShapeDefaults|footnotePr|endnotePr|compat|docVars|rsids|mathPr|attachedSchema|themeFontLang|clrSchemeMapping|doNotIncludeSubdocsInStats|doNotAutoCompressPictures|forceUpgrade|captions|readModeInkLockDown|smartTagType|schemaLibrary|shapeDefaults|doNotEmbedSmartTags|decimalSymbol|listSeparator)\b/);
+      set(out, part, at < 0 ? clean.replace('</w:settings>', '<w:evenAndOddHeaders/></w:settings>') : `${clean.slice(0, at)}<w:evenAndOddHeaders/>${clean.slice(at)}`);
+    }
+  } else if (evenOdd) {
+    const name = copy('word/settings.xml', 'word/settings.xml'), id = nextId();
+    keepRels.push({ id, type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings', target: relative(main, name), xml: relXml(id, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings', relative(main, name)) });
+    newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml']);
   }
-  // the original's document element keeps its namespace declarations (for parts of the body that need them)
-  const oRoot = /<w:document\b[^>]*>/.exec(oDoc)?.[0];
-  if (oRoot) body = body.replace(/<w:document\b[^>]*>/, oRoot);
+
+  // the last section: the original's settings, with the page, headers and footers as saved here
+  const oDoc = txt(O, main), fSect = LAST_SECT.exec(body)?.[0];
+  if (fSect) body = body.replace(LAST_SECT, lastSection(LAST_SECT.exec(oDoc)?.[0], fSect));
+  // the original's document element keeps its namespace declarations, with those the new body needs added
+  const oRoot = /<w:document\b[^>]*>/.exec(oDoc)?.[0], fRoot = /<w:document\b[^>]*>/.exec(body)?.[0];
+  if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
   set(out, main, body);
-  set(out, relPart, relsXml(keep));
+  set(out, relPart, relsXml(keepRels));
   set(out, '[Content_Types].xml', addTypes(ct, newTypes, newDefaults));
   return pack(out);
 }
@@ -141,205 +226,263 @@ const sameMap = <V>(a: Map<string | number, V> | undefined, b: Map<string | numb
   for (const [k, v] of A) if (stable(v) !== stable(B.get(k))) return false;
   return true;
 };
+const MAIN_NS = /^(?:http:\/\/schemas\.openxmlformats\.org\/spreadsheetml\/2006\/main|http:\/\/purl\.oclc\.org\/ooxml\/spreadsheetml\/main)$/;
+/** A part written with a prefix for Excel's own namespace (<x:worksheet>, as .NET tools write) as the same part
+ *  without it, so it reads as Excel writes it. Anything else is returned as it was. */
+function unprefix(xml: string): string {
+  const root = /<([\w.-]+):(worksheet|workbook)\b[^>]*>/.exec(xml);
+  if (!root || /\sxmlns\s*=/.test(root[0])) return xml;
+  const p = root[1], ns = attr(root[0], `xmlns:${p}`);
+  if (!ns || !MAIN_NS.test(ns)) return xml;
+  return xml.replace(new RegExp(`<(/?)${p}:`, 'g'), '<$1').replace(new RegExp(`\\sxmlns:${p}\\s*=\\s*("[^"]*"|'[^']*')`), ' xmlns=$1');
+}
 
 /** Cells of a sheet's XML by reference, with their rows' opening tags. */
 function cellsOf(sheet: string) {
   const data = /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(sheet);
   const rows = new Map<number, string>(), cells = new Map<string, { xml: string; row: number; col: number }>();
+  let rn = 0;
   for (const r of (data?.[1] ?? '').matchAll(/<row\b([^>]*?)(\/>|>([\s\S]*?)<\/row>)/g)) {
-    const rn = Number(attr(r[0], 'r'));
-    rows.set(rn, `<row${r[1].replace(/\sspans="[^"]*"/, '')}>`);
+    rn = Number(attr(r[0], 'r')) || rn + 1;
+    rows.set(rn, `<row${r[1].replace(/\sspans="[^"]*"/, '').replace(/\sr="[^"]*"/, '')} r="${rn}">`);
     for (const c of (r[3] ?? '').matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)) {
-      const ref = attr(c[0], 'r') ?? '';
-      const m = /^([A-Z]+)(\d+)$/.exec(ref); if (!m) continue;
-      const col = [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const m = /^([A-Z]+)(\d+)$/.exec(attr(c[0], 'r') ?? ''); if (!m) continue;
+      const col = colNum(m[1]);
       cells.set(`${Number(m[2]) - 1},${col}`, { xml: c[0], row: Number(m[2]), col });
     }
   }
   return { rows, cells, block: data?.[0] ?? '' };
 }
 
-/** The new workbook's styles added after the original's: returns the styles part and the new index of each of the
- *  new file's cell formats. */
+/** The new workbook's styles laid into the original's: each font, fill, border, number format and cell format the
+ *  original already has is used as it is, so saving again and again does not make the list grow. Returns the styles
+ *  part and the index each of the new file's cell formats has in it. */
 function mergeStyles(oStyles: string, fStyles: string): { xml: string; xf: number[] } {
   const items = (s: string, box: string, item: string) => {
     const m = new RegExp(`<${box}\\b[^>]*?(?:/>|>([\\s\\S]*?)</${box}>)`).exec(s);
     return { whole: m?.[0], list: m?.[1] ? [...m[1].matchAll(new RegExp(`<${item}\\b[^>]*?(?:/>|>[\\s\\S]*?</${item}>)`, 'g'))].map(x => x[0]) : [] };
   };
+  const norm = (e: string) => e.replace(/\s+/g, ' ').replace(/\s*\/>/g, '/>');
   let xml = oStyles;
-  const offsets: Record<string, number> = {};
+  const maps: Record<string, number[]> = {};
   for (const [box, item] of [['fonts', 'font'], ['fills', 'fill'], ['borders', 'border']] as const) {
-    const o = items(xml, box, item), f = items(fStyles, box, item);
-    offsets[box] = o.list.length;
-    if (!f.list.length) continue;
-    const all = [...o.list, ...f.list];
+    const o = items(xml, box, item), f = items(fStyles, box, item), all = [...o.list];
+    maps[box] = f.list.map(e => { const i = all.findIndex(x => norm(x) === norm(e)); if (i >= 0) return i; all.push(e); return all.length - 1; });
+    if (all.length === o.list.length) continue;
     const made = `<${box} count="${all.length}">${all.join('')}</${box}>`;
     xml = o.whole ? xml.replace(o.whole, made) : xml.replace(/<cellStyleXfs\b|<cellXfs\b/, m => `${made}${m}`);
   }
-  // number formats of its own (164 and up) get numbers the original does not use
-  const oF = items(xml, 'numFmts', 'numFmt'), fF = items(fStyles, 'numFmts', 'numFmt');
-  const used = Math.max(163, ...oF.list.map(e => Number(attr(e, 'numFmtId')))), fmtMap = new Map<number, number>();
-  const addF = fF.list.map((e, i) => { const old = Number(attr(e, 'numFmtId')), now = used + 1 + i; fmtMap.set(old, now); return e.replace(/numFmtId="\d+"/, `numFmtId="${now}"`); });
+  // number formats of its own (164 and up): the original's when it has the same code, else a number it does not use
+  const oF = items(xml, 'numFmts', 'numFmt'), fF = items(fStyles, 'numFmts', 'numFmt'), fmtMap = new Map<number, number>();
+  let top = Math.max(163, ...oF.list.map(e => Number(attr(e, 'numFmtId')) || 0));
+  const addF: string[] = [];
+  for (const e of fF.list) {
+    const id = Number(attr(e, 'numFmtId')), code = attr(e, 'formatCode'), had = oF.list.find(x => attr(x, 'formatCode') === code);
+    if (had) { fmtMap.set(id, Number(attr(had, 'numFmtId'))); continue; }
+    fmtMap.set(id, ++top); addF.push(e.replace(/numFmtId="\d+"/, `numFmtId="${top}"`));
+  }
   if (addF.length) {
     const made = `<numFmts count="${oF.list.length + addF.length}">${[...oF.list, ...addF].join('')}</numFmts>`;
     xml = oF.whole ? xml.replace(oF.whole, made) : xml.replace(/<styleSheet\b[^>]*>/, m => `${m}${made}`);
   }
-  const oX = items(xml, 'cellXfs', 'xf'), fX = items(fStyles, 'cellXfs', 'xf');
-  const moved = fX.list.map(e => e
-    .replace(/fontId="(\d+)"/, (_, i) => `fontId="${Number(i) + offsets.fonts}"`)
-    .replace(/fillId="(\d+)"/, (_, i) => `fillId="${Number(i) + offsets.fills}"`)
-    .replace(/borderId="(\d+)"/, (_, i) => `borderId="${Number(i) + offsets.borders}"`)
-    .replace(/numFmtId="(\d+)"/, (_, i) => `numFmtId="${fmtMap.get(Number(i)) ?? i}"`)
-    .replace(/xfId="\d+"/, 'xfId="0"'));
-  const made = `<cellXfs count="${oX.list.length + moved.length}">${[...oX.list, ...moved].join('')}</cellXfs>`;
-  xml = oX.whole ? xml.replace(oX.whole, made) : xml.replace('</styleSheet>', `${made}</styleSheet>`);
-  return { xml, xf: moved.map((_, i) => oX.list.length + i) };
+  const oX = items(xml, 'cellXfs', 'xf'), fX = items(fStyles, 'cellXfs', 'xf'), all = [...oX.list];
+  const xf = fX.list.map(e => {
+    const moved = e.replace(/fontId="(\d+)"/, (_, i) => `fontId="${maps.fonts?.[Number(i)] ?? i}"`).replace(/fillId="(\d+)"/, (_, i) => `fillId="${maps.fills?.[Number(i)] ?? i}"`)
+      .replace(/borderId="(\d+)"/, (_, i) => `borderId="${maps.borders?.[Number(i)] ?? i}"`).replace(/numFmtId="(\d+)"/, (_, i) => `numFmtId="${fmtMap.get(Number(i)) ?? i}"`).replace(/xfId="\d+"/, 'xfId="0"');
+    const i = all.findIndex(x => norm(x) === norm(moved)); if (i >= 0) return i;
+    all.push(moved); return all.length - 1;
+  });
+  if (all.length !== oX.list.length) {
+    const made = `<cellXfs count="${all.length}">${all.join('')}</cellXfs>`;
+    xml = oX.whole ? xml.replace(oX.whole, made) : xml.replace('</styleSheet>', `${made}</styleSheet>`);
+  }
+  return { xml, xf };
 }
 
 const SHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
 const SHEET_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet';
+const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+/** How the workbook's sheets changed: renamed (old name → new), removed (old names), rows and columns moved (by the
+ *  new name). Used to keep every formula and reference PDFBrick does not edit pointing at the same cells. */
+type Changes = { rename: Map<string, string>; removed: Set<string>; moves: Map<string, Move[]>; names: string[]; any: boolean };
+/** A formula from the file (no "="), its references to sheets and cells kept on the same cells. `home`: the sheet the
+ *  formula is on (its new name), for references with no sheet named. */
+function fixRefs(f: string, home: string | undefined, ch: Changes): string {
+  if (!ch.any || !f) return f;
+  let x = `=${f}`;
+  if (ch.rename.size) x = renameRefs(x, n => ch.rename.get(n.toLowerCase()));
+  if (ch.removed.size) x = mapRefs(x, r => (r.sheet !== undefined && ch.removed.has(r.sheet.toLowerCase()) ? '#REF!' : undefined));
+  for (const [sheet, moves] of ch.moves) for (const m of moves) x = shiftRefs(x, { target: sheet, home: home ?? '\u0000', row: m.row, at: m.at, d: m.d, sheets: ch.names });
+  return x.slice(1);
+}
+/** fixRefs on formula text inside XML (escaped). */
+const fixXml = (t: string, home: string | undefined, ch: Changes) => (ch.any ? esc(fixRefs(unesc(t), home, ch)).replace(/"/g, '&quot;') : t);
 
 /** The workbook as edited (`book`, written as `fresh` by writeXlsx) laid into its original file. Cells not changed
  *  keep their original XML; changed and new cells come from the new file; sheets added, renamed or removed in
- *  PDFBrick are added, renamed or removed. Returns the original bytes when nothing changed. */
+ *  PDFBrick are added, renamed or removed. A sheet is matched to the original by Sheet.from (set when the file was
+ *  opened), else by its name. Returns the original bytes when nothing changed. */
 export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
-  if (!O['xl/workbook.xml'] || !F['xl/workbook.xml']) return fresh;
+  const wbRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
+  const wbPart = wbRel ? resolve('', wbRel.target) : 'xl/workbook.xml';
+  if (!O[wbPart] || !F['xl/workbook.xml']) return fresh;
   const was = readXlsx(original);
   const out: Parts = { ...O };
-  let ct = txt(O, '[Content_Types].xml'), wb = txt(O, 'xl/workbook.xml');
-  const wbRelPart = 'xl/_rels/workbook.xml.rels', oRels = rels(txt(O, wbRelPart));
-  const entry = (w: string) => [...w.matchAll(/<sheet\b[^>]*\/>/g)].map(m => ({ xml: m[0], name: (attr(m[0], 'name') ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'"), rid: attr(m[0], 'r:id') ?? '', id: Number(attr(m[0], 'sheetId')) }));
-  const oSheets = entry(wb), fSheets = entry(txt(F, 'xl/workbook.xml')), fRels = rels(txt(F, wbRelPart));
-  const partOf = (list: Rel[], rid: string) => resolve('xl/workbook.xml', list.find(r => r.id === rid)?.target ?? '');
+  let ct = txt(O, '[Content_Types].xml'), wb = unprefix(txt(O, wbPart));
+  const wbRelPart = relsOf(wbPart), oRels = rels(txt(O, wbRelPart));
+  const entry = (w: string) => [...w.matchAll(/<sheet\b[^>]*\/>/g)].map(m => ({ xml: m[0], name: attr(m[0], 'name') ?? '', rid: attr(m[0], 'r:id') ?? '', id: Number(attr(m[0], 'sheetId')) || 0 }));
+  const oSheets = entry(wb), fSheets = entry(txt(F, 'xl/workbook.xml')), fRels = rels(txt(F, 'xl/_rels/workbook.xml.rels'));
+  const oPartOf = (rid: string) => resolve(wbPart, oRels.find(r => r.id === rid)?.target ?? '');
+  const fPartOf = (rid: string) => resolve('xl/workbook.xml', fRels.find(r => r.id === rid)?.target ?? '');
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
   if (unchanged) return original;
 
-  const styles = O['xl/styles.xml'] ? mergeStyles(txt(O, 'xl/styles.xml'), txt(F, 'xl/styles.xml')) : null;
-  if (styles) set(out, 'xl/styles.xml', styles.xml);
-  else { out['xl/styles.xml'] = F['xl/styles.xml']; }
+  // which original sheet each sheet came from
+  const usedO = new Set<number>(), fromOf: number[] = [];
+  const byFrom = book.some(s => s.from !== undefined);
+  book.forEach((sh, i) => {
+    let oi = byFrom ? (sh.from !== undefined && sh.from < oSheets.length && !usedO.has(sh.from) ? sh.from : -1) : oSheets.findIndex((o, j) => !usedO.has(j) && same(o.name, sh.name));
+    // without Sheet.from: a renamed sheet at the same place, when no other sheet has its name
+    if (oi < 0 && !byFrom && i < oSheets.length && !usedO.has(i) && !book.some(b => same(b.name, oSheets[i].name))) oi = i;
+    fromOf[i] = oi; if (oi >= 0) usedO.add(oi);
+  });
+  const ch: Changes = { rename: new Map(), removed: new Set(), moves: new Map(), names: book.map(s => s.name), any: false };
+  book.forEach((sh, i) => { const oi = fromOf[i]; if (oi >= 0 && oSheets[oi].name !== sh.name) ch.rename.set(oSheets[oi].name.toLowerCase(), sh.name); if (oi >= 0 && sh.moves?.length) ch.moves.set(sh.name, sh.moves); });
+  oSheets.forEach((o, j) => { if (!usedO.has(j)) ch.removed.add(o.name.toLowerCase()); });
+  ch.any = !!(ch.rename.size || ch.removed.size || ch.moves.size);
+
+  // styles: the original's, with what the new cells need added; a workbook without any gets PDFBrick's
+  const stRel = oRels.find(r => ofType(r, 'styles')), stPart = stRel ? resolve(wbPart, stRel.target) : '';
+  const styles = stPart && O[stPart] ? mergeStyles(txt(O, stPart), txt(F, 'xl/styles.xml')) : null;
+  const keptRels = [...oRels], ids = new Set(oRels.map(r => r.id));
+  const newId = () => { let n = 0, id: string; do id = `rIdPB${++n}`; while (ids.has(id)); ids.add(id); return id; };
+  if (styles) set(out, stPart, styles.xml);
+  else if (F['xl/styles.xml']) {
+    let name = 'xl/styles.xml'; for (let n = 1; out[name]; n++) name = `xl/stylesPB${n}.xml`;
+    out[name] = F['xl/styles.xml']; const id = newId();
+    keptRels.push({ id, type: `${R_NS}/styles`, target: relative(wbPart, name), xml: relXml(id, `${R_NS}/styles`, relative(wbPart, name)) });
+    ct = addTypes(ct, [[name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml']], []);
+  }
   const restyle = (c: string) => (styles ? c.replace(/\ss="(\d+)"/, (_, i) => ` s="${styles.xf[Number(i)] ?? 0}"`) : c);
 
-  const keptRels = [...oRels], order: string[] = [];
-  let nextId = Math.max(0, ...oSheets.map(s => s.id)), k = 0;
-  const usedO = new Set<number>(), position = new Map<number, number>();
+  const order: string[] = [], position = new Map<number, number>();
+  let nextSheetId = Math.max(0, ...oSheets.map(s => s.id));
+  const rNs = /\sxmlns:r\s*=/.test(/<workbook\b[^>]*>/.exec(wb)?.[0] ?? '') ? '' : ` xmlns:r="${R_NS}"`;
   book.forEach((sh, i) => {
     const f = fSheets[i]; if (!f) return;
-    const fPart = partOf(fRels, f.rid), fXml = txt(F, fPart);
-    // the original sheet this one came from: by name, else (renamed) at the same place when the counts match
-    let oi = oSheets.findIndex((o, j) => !usedO.has(j) && same(o.name, f.name));
-    if (oi < 0 && book.length === oSheets.length && !usedO.has(i)) oi = i;
+    const fXml = txt(F, fPartOf(f.rid)), oi = fromOf[i];
     if (oi < 0) {
-      // a sheet made in PDFBrick: its part as written, with its styles moved
-      const part = `xl/worksheets/sheetPB${++k}.xml`, rid = `rIdPB${k}`;
+      // a sheet made in PDFBrick: its part as written, with its styles moved, under a name and id not taken
+      let k = 0, part: string; do part = `xl/worksheets/sheetPB${++k}.xml`; while (out[part]);
+      const rid = newId();
       set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, restyle));
-      keptRels.push({ id: rid, type: SHEET_REL, target: `worksheets/sheetPB${k}.xml`, xml: relXml(rid, SHEET_REL, `worksheets/sheetPB${k}.xml`) });
+      keptRels.push({ id: rid, type: SHEET_REL, target: relative(wbPart, part), xml: relXml(rid, SHEET_REL, relative(wbPart, part)) });
       ct = addTypes(ct, [[part, SHEET_TYPE]], []);
-      order.push(`<sheet name="${esc(f.name)}" sheetId="${++nextId}" r:id="${rid}"/>`);
+      order.push(`<sheet name="${esc(f.name)}" sheetId="${++nextSheetId}"${sh.hidden ? ' state="hidden"' : ''}${rNs} r:id="${rid}"/>`);
       return;
     }
-    usedO.add(oi);
-    const o = oSheets[oi], oPart = partOf(oRels, o.rid), before = was[oi];
-    set(out, oPart, mergeSheet(txt(O, oPart), fXml, before, sh, restyle));
-    moveAround(out, oPart, sh.moves ?? [], o.name);
-    fixTables(out, oPart, sh);
-    let e = o.name === f.name ? o.xml : o.xml.replace(/\sname="[^"]*"/, ` name="${esc(f.name)}"`);
-    if (!!sh.hidden !== !!before.hidden) e = sh.hidden ? e.replace(/\/>$/, ' state="hidden"/>') : e.replace(/\sstate="[^"]*"/, '');
+    const o = oSheets[oi], oPart = oPartOf(o.rid), before = was[oi];
+    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fXml, before, sh, restyle, ch));
+    moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
+    fixTables(out, oPart, sh, sh.moves ?? []);
+    let e = o.name === f.name ? o.xml : o.xml.replace(/\sname\s*=\s*("[^"]*"|'[^']*')/, ` name="${esc(f.name)}"`);
+    if (!!sh.hidden !== !!before.hidden) e = e.replace(/\sstate\s*=\s*("[^"]*"|'[^']*')/, '').replace(/\s*\/>$/, sh.hidden ? ' state="hidden"/>' : '/>');
     position.set(oi, order.length);
     order.push(e);
   });
-  // sheets removed in PDFBrick: their parts and what only they used go
+  // sheets removed in PDFBrick: their parts go
   oSheets.forEach((o, j) => {
     if (usedO.has(j)) return;
-    const part = partOf(oRels, o.rid);
+    const part = oPartOf(o.rid);
     delete out[part]; delete out[relsOf(part)];
     ct = dropType(ct, part);
     const at = keptRels.findIndex(r => r.id === o.rid); if (at >= 0) keptRels.splice(at, 1);
   });
+  // charts anywhere in the workbook (on any sheet, or on a chart sheet) follow the cells they are drawn from
+  if (ch.any) for (const name of Object.keys(out)) if (/^xl\/charts\/chart[^/]*\.xml$/i.test(name)) {
+    const x = txt(out, name), y = x.replace(/(<(?:[\w-]+:)?f>)([^<]*)(<\/(?:[\w-]+:)?f>)/g, (_w, a, f, b) => `${a}${fixXml(f, undefined, ch)}${b}`);
+    if (y !== x) set(out, name, y);
+  }
   // the workbook: its sheet list in the new order; defined names of a sheet follow it (or go with it)
   wb = wb.replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, `<sheets>${order.join('')}</sheets>`);
-  wb = mergeNames(wb, txt(F, 'xl/workbook.xml'), oSheets.map(o => o.name), position, book, fSheets.map(f => f.name), was);
+  wb = mergeNames(wb, txt(F, 'xl/workbook.xml'), position, book, was, ch);
   wb = wb.replace(/<definedNames>\s*<\/definedNames>/, '');
   if (position.size !== oSheets.length || [...position].some(([a, b]) => a !== b)) wb = wb.replace(/\sactiveTab="\d+"/, '').replace(/\sfirstSheet="\d+"/, '');
   // formulas are worked out again when Excel opens it, and the old calculation chain (a list Excel checks) goes
   const calc = keptRels.findIndex(r => ofType(r, 'calcChain'));
-  if (calc >= 0) { const part = resolve('xl/workbook.xml', keptRels[calc].target); delete out[part]; ct = dropType(ct, part); keptRels.splice(calc, 1); }
+  if (calc >= 0) { const part = resolve(wbPart, keptRels[calc].target); delete out[part]; ct = dropType(ct, part); keptRels.splice(calc, 1); }
   if (/<calcPr\b/.test(wb)) wb = wb.replace(/<calcPr\b([^>]*?)(\/?)>/, (_, a, sl) => `<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"${sl}>`);
   else {
     const ends = ['</sheets>', '</functionGroups>', '</externalReferences>', '</definedNames>'].map(e => { const i = wb.lastIndexOf(e); return i < 0 ? -1 : i + e.length; });
     const at = Math.max(...ends);
     if (at > 0) wb = `${wb.slice(0, at)}<calcPr fullCalcOnLoad="1"/>${wb.slice(at)}`;
   }
-  set(out, 'xl/workbook.xml', wb);
+  set(out, wbPart, wb);
   set(out, wbRelPart, relsXml(keptRels));
   set(out, '[Content_Types].xml', ct);
   return pack(out);
 }
 
 /** Excel's defined names after sheets were renamed, moved, added or removed, or rows and columns moved. Names
- *  PDFBrick reads (its own model keeps them right) are written as PDFBrick has them; the ones it does not read (print
- *  areas, print titles, a filter's range: _xlnm.*) follow their sheet: renamed, moved with its rows and columns, or
- *  gone with it. Nothing changed of that kind: the original's names stay exactly. */
-function mergeNames(wb: string, fresh: string, oNames: string[], position: Map<number, number>, book: Sheet[], newNames: string[], was: Sheet[]): string {
+ *  PDFBrick reads (its own model keeps them right) are written as PDFBrick has them, under the name as the file wrote
+ *  it; the ones it does not read (print areas, print titles, a filter's range: _xlnm.*) follow their sheet: renamed,
+ *  moved with its rows and columns, or gone with it. Nothing changed of that kind: the original's names stay exactly. */
+function mergeNames(wb: string, fresh: string, position: Map<number, number>, book: Sheet[], was: Sheet[], ch: Changes): string {
   const block = /<definedNames>[\s\S]*?<\/definedNames>/.exec(wb)?.[0];
   if (!block) return wb;
-  const ident = [...position].every(([a, b]) => a === b) && position.size === oNames.length && book.length === oNames.length;
-  const structural = !ident || oNames.some((n, i) => position.has(i) && newNames[position.get(i)!] !== n) || book.some(s => s.moves?.length) || book.some((s, i) => stable(s.names ?? {}) !== stable(was[i]?.names ?? {}));
-  if (!structural) return wb;
-  const q = (n: string) => (/^[A-Za-z_][\w.]*$/.test(n) ? n : `'${n.replace(/'/g, "''")}'`);
+  const ident = [...position].every(([a, b]) => a === b) && position.size === was.length && book.length === was.length;
+  const namesChanged = book.some(s => { const i = s.from ?? book.indexOf(s); return stable(s.names ?? {}) !== stable(was[i]?.names ?? {}); });
+  if (ident && !ch.any && !namesChanged) return wb;
   const items = (x: string) => [...x.matchAll(/<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g)].map(m => ({ attrs: m[1], name: attr(m[0], 'name') ?? '', local: attr(m[0], 'localSheetId'), text: m[2] }));
-  const out: string[] = [];
-  const orig = items(block);
+  const out: string[] = [], orig = items(block);
   for (const d of orig) {
     if (!/^_xlnm\./i.test(d.name)) continue;
     let local = d.local;
     if (local !== undefined) { const p = position.get(Number(local)); if (p === undefined) continue; local = String(p); }
-    // references to sheets: renamed or (removed) the name goes; rows and columns moved on the sheet move it
-    let gone = false;
-    const text = d.text.replace(/(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)?/g, (m, qn: string | undefined, bare: string | undefined, ref: string | undefined) => {
-      const name = (qn ?? bare ?? '').replace(/''/g, "'"), i = oNames.findIndex(n => n.toLowerCase() === name.toLowerCase());
-      if (i < 0) return m;
-      const p = position.get(i); if (p === undefined) { gone = true; return m; }
-      const r = ref ? moveRef(ref, book[p].moves ?? []) : '';
-      if (ref && !r) { gone = true; return m; }
-      return `${q(newNames[p])}!${r}`;
-    });
-    if (gone) continue;
+    const home = local !== undefined ? book[Number(local)]?.name : undefined;
+    const text = fixXml(d.text, home, ch);
+    // a print area or title whose cells are all gone goes too
+    if (/#REF!/.test(text) && !/#REF!/.test(d.text)) continue;
     out.push(`<definedName${d.attrs.replace(/\slocalSheetId="\d+"/, local !== undefined ? ` localSheetId="${local}"` : '')}>${text}</definedName>`);
   }
   for (const d of items(/<definedNames>[\s\S]*?<\/definedNames>/.exec(fresh)?.[0] ?? '')) {
-    // the original's own attributes (hidden, a comment) are kept for a name that is still there
-    const o = orig.find(x => x.name === d.name && (x.local === undefined ? d.local === undefined : position.get(Number(x.local)) === Number(d.local)));
+    // the original's own name and attributes (its letter case, hidden, a comment) for a name that is still there
+    const o = orig.find(x => same(x.name, d.name) && (x.local === undefined ? d.local === undefined : position.get(Number(x.local)) === Number(d.local)));
     const attrs = o ? o.attrs.replace(/\slocalSheetId="\d+"/, d.local !== undefined ? ` localSheetId="${d.local}"` : '') : d.attrs;
     out.push(`<definedName${attrs}>${d.text}</definedName>`);
   }
   return wb.replace(block, out.length ? `<definedNames>${out.join('')}</definedNames>` : '');
 }
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 // ---------------------------------------------------------------- rows and columns inserted or removed in PDFBrick
 /** A row or column inserted (d 1) or removed (d -1) at `at` (0-based), in the order they were made. Kept on the sheet
  *  (Sheet.moves) so Undo takes them back with the cells. */
 export type Move = { row: boolean; at: number; d: 1 | -1 };
-/** Where row or column n is after the moves: -1 when it was removed (or, with `edge`, the line that took its place,
- *  for things such as a picture's corner that must stay somewhere). */
+const LAST = (row: boolean) => (row ? 1_048_575 : 16_383);
+/** Where row or column n is after the moves: -1 when it was removed or pushed off the sheet (or, with `edge`, the
+ *  line that took its place, for things such as a picture's corner that must stay somewhere). */
 function moveLine(n: number, row: boolean, moves: Move[], edge = false): number {
   for (const m of moves) {
     if (m.row !== row) continue;
     if (m.d > 0) { if (n >= m.at) n++; } else if (n === m.at) { if (!edge) return -1; } else if (n > m.at) n--;
   }
-  return n;
+  return n > LAST(row) ? (edge ? LAST(row) : -1) : n;
 }
-/** A span of rows or columns after the moves: it grows or shrinks with lines inserted or removed inside it; null
- *  when every line of it was removed. */
+/** A span of rows or columns after the moves: it grows or shrinks with lines inserted or removed inside it, and stops
+ *  at the sheet's edge; null when every line of it was removed. */
 function moveSpan(lo: number, hi: number, row: boolean, moves: Move[]): [number, number] | null {
   for (const m of moves) {
     if (m.row !== row) continue;
     if (m.d > 0) { if (lo >= m.at) lo++; if (hi >= m.at) hi++; } else { const nl = lo > m.at ? lo - 1 : lo, nh = hi >= m.at ? hi - 1 : hi; if (nh < nl) return null; lo = nl; hi = nh; }
   }
-  return [lo, hi];
+  if (lo > LAST(row)) return null;
+  return [lo, Math.min(hi, LAST(row))];
 }
 const colNum = (s: string) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
 const colName = (n: number) => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
@@ -351,58 +494,59 @@ export function moveRef(ref: string, moves: Move[]): string {
   const rows = moveSpan(Number(m[4]) - 1, Number(m[8] ?? m[4]) - 1, true, moves), cols = moveSpan(colNum(m[2]), colNum(m[6] ?? m[2]), false, moves);
   if (!rows || !cols) return '';
   const one = `${m[1]}${colName(cols[0])}${m[3]}${rows[0] + 1}`;
-  return m[5] === undefined && rows[0] === rows[1] && cols[0] === cols[1] ? one : `${one}:${m[5] ?? ''}${colName(cols[1])}${m[7] ?? ''}${rows[1] + 1}`;
-}
-/** References to sheet `name` inside a formula (Sheet1!$B$2:$B$9, 'My sheet'!A1), moved with its rows and columns.
- *  A reference whose cells were all removed becomes #REF!, as in Excel. */
-function moveFormula(f: string, name: string, moves: Move[]): string {
-  if (!moves.length) return f;
-  return f.replace(/(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)/g, (m, qn: string | undefined, bare: string | undefined, ref: string) => {
-    if ((qn ?? bare ?? '').replace(/''/g, "'").toLowerCase() !== name.toLowerCase()) return m;
-    const n = moveRef(ref.replace(/&apos;/g, "'"), moves);
-    return n ? m.slice(0, m.length - ref.length) + n : '#REF!';
-  });
+  return rows[0] === rows[1] && cols[0] === cols[1] ? one : `${one}:${m[5] ?? ''}${colName(cols[1])}${m[7] ?? ''}${rows[1] + 1}`;
 }
 const moveSqref = (sq: string, moves: Move[]) => sq.split(/\s+/).filter(Boolean).map(r => moveRef(r, moves)).filter(Boolean).join(' ');
 
-/** The parts of a sheet's XML outside its cells that name cells: merged cells, links, conditional formatting,
- *  validation, the selection, a filter. Items whose cells were all removed go. */
-function moveSheetRanges(xml: string, moves: Move[]): string {
-  if (!moves.length) return xml;
-  xml = xml.replace(/<(mergeCell|hyperlink)\b[^>]*?\sref="([^"]*)"[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g, (whole, _t, ref) => { const n = moveRef(ref, moves); return n ? whole.replace(`ref="${ref}"`, `ref="${n}"`) : ''; });
-  xml = xml.replace(/<autoFilter\b([^>]*?)\sref="([^"]*)"/g, (whole, _a, ref) => { const n = moveRef(ref, moves); return n ? whole.replace(`ref="${ref}"`, `ref="${n}"`) : whole; });
-  xml = xml.replace(/<(conditionalFormatting|dataValidation)\b[^>]*?\ssqref="([^"]*)"[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g, (whole, _t, sq) => { const n = moveSqref(sq, moves); return n ? whole.replace(`sqref="${sq}"`, `sqref="${n}"`) : ''; });
-  xml = xml.replace(/<selection\b[^>]*\/>/g, sel => sel.replace(/\s(activeCell|sqref)="([^"]*)"/g, (_w, a, v) => { const n = a === 'sqref' ? moveSqref(v, moves) : moveRef(v, moves); return n ? ` ${a}="${n}"` : ''; }));
-  // containers left empty go, and the counts Excel reads are made right
-  for (const [box, item] of [['mergeCells', 'mergeCell'], ['hyperlinks', 'hyperlink'], ['dataValidations', 'dataValidation']] as const) {
-    xml = xml.replace(new RegExp(`<${box}\\b[^>]*>([\\s\\S]*?)</${box}>`), (whole, inner) => {
-      const n = (inner.match(new RegExp(`<${item}\\b`, 'g')) ?? []).length;
-      return n ? whole.replace(/\scount="\d+"/, ` count="${n}"`) : '';
+/** The parts of a sheet's XML outside its cells that name cells: merged cells, links, conditional formatting and its
+ *  rules, validation and its lists, the selection, a filter, Excel 2010's extra formatting. Items whose cells were all
+ *  removed go; formulas in them follow renamed sheets and moved cells. */
+function moveSheetRanges(xml: string, moves: Move[], ch: Changes, home: string): string {
+  if (moves.length) {
+    xml = xml.replace(/<(mergeCell|hyperlink)\b[^>]*?\sref="([^"]*)"[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g, (whole, t, ref) => {
+      const n = moveRef(ref, moves);
+      // a merge left with one cell is no merge (Excel repairs one)
+      if (!n || (t === 'mergeCell' && !n.includes(':'))) return '';
+      return whole.replace(`ref="${ref}"`, `ref="${n}"`);
     });
+    xml = xml.replace(/<autoFilter\b([^>]*?)\sref="([^"]*)"/g, (whole, _a, ref) => { const n = moveRef(ref, moves); return n ? whole.replace(`ref="${ref}"`, `ref="${n}"`) : whole; });
+    xml = xml.replace(/<(conditionalFormatting|dataValidation)\b[^>]*?\ssqref="([^"]*)"[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g, (whole, _t, sq) => { const n = moveSqref(sq, moves); return n ? whole.replace(`sqref="${sq}"`, `sqref="${n}"`) : ''; });
+    xml = xml.replace(/<selection\b[^>]*\/>/g, sel => sel.replace(/\s(activeCell|sqref)="([^"]*)"/g, (_w, a, v) => { const n = a === 'sqref' ? moveSqref(v, moves) : moveRef(v, moves); return n ? ` ${a}="${n}"` : ''; }));
+    // Excel 2010's formatting (data bars, icon sets) and validation, kept in extLst
+    xml = xml.replace(/<((?:[\w-]+:)?conditionalFormatting|(?:[\w-]+:)?dataValidation)\b[^>]*>[\s\S]*?<\/\1>/g, block => {
+      const sq = /<((?:[\w-]+:)?sqref)>([^<]*)<\/\1>/.exec(block); if (!sq || !/:/.test(block.slice(1, block.indexOf(' ')))) return block;
+      const n = moveSqref(sq[2], moves); return n ? block.replace(sq[0], `<${sq[1]}>${n}</${sq[1]}>`) : '';
+    });
+    for (const [box, item] of [['mergeCells', 'mergeCell'], ['hyperlinks', 'hyperlink'], ['dataValidations', 'dataValidation']] as const) {
+      xml = xml.replace(new RegExp(`<${box}\\b[^>]*>([\\s\\S]*?)</${box}>`), (whole, inner) => {
+        const n = (inner.match(new RegExp(`<${item}\\b`, 'g')) ?? []).length;
+        return n ? whole.replace(/\scount="\d+"/, ` count="${n}"`) : '';
+      });
+    }
+  }
+  if (ch.any) {
+    // rules and lists are formulas: they follow their sheet's moved cells and renamed or removed sheets
+    xml = xml.replace(/(<((?:[\w-]+:)?(?:formula|formula1|formula2|f))>)([^<]*)(<\/\2>)/g, (_w, a, _t, f, b) => `${a}${fixXml(f, home, ch)}${b}`);
+    xml = xml.replace(/(<hyperlink\b[^>]*\slocation=")([^"]*)(")/g, (_w, a, l, b) => `${a}${fixXml(l, home, ch)}${b}`);
   }
   return xml;
 }
 
-/** The parts beside a sheet that name its cells or rows: tables, pictures and charts placed on it, and cell notes. */
-function moveAround(out: Parts, sheetPart: string, moves: Move[], sheetName: string) {
+/** The parts beside a sheet that name its cells or rows: tables, pictures and charts placed on it, cell notes and
+ *  threaded comments. */
+function moveAround(out: Parts, sheetPart: string, moves: Move[], ch: Changes, home: string) {
   if (!moves.length) return;
   for (const r of rels(txt(out, relsOf(sheetPart)))) {
     if (r.mode === 'External') continue;
     const part = resolve(sheetPart, r.target); let x = txt(out, part); if (!x) continue;
-    if (ofType(r, 'table')) {
-      x = x.replace(/(<(?:table|autoFilter|sortState)\b[^>]*?\sref=")([^"]*)"/g, (w, a, ref) => { const n = moveRef(ref, moves); return n ? `${a}${n}"` : w; });
-    } else if (ofType(r, 'drawing')) {
-      // charts on it that are drawn from this sheet's cells follow them
-      for (const c of rels(txt(out, relsOf(part)))) {
-        if (!ofType(c, 'chart')) continue;
-        const cp = resolve(part, c.target), cx = txt(out, cp);
-        if (cx) set(out, cp, cx.replace(/(<c:f>)([^<]*)(<\/c:f>)/g, (_w, a, f, b) => `${a}${moveFormula(f, sheetName, moves)}${b}`));
-      }
+    if (ofType(r, 'drawing')) {
       x = x.replace(/<xdr:(from|to)>([\s\S]*?)<\/xdr:\1>/g, (_w, side, inner) => `<xdr:${side}>${inner
         .replace(/<xdr:col>(\d+)<\/xdr:col>/, (_: string, n: string) => `<xdr:col>${moveLine(Number(n), false, moves, true)}</xdr:col>`)
         .replace(/<xdr:row>(\d+)<\/xdr:row>/, (_: string, n: string) => `<xdr:row>${moveLine(Number(n), true, moves, true)}</xdr:row>`)}</xdr:${side}>`);
     } else if (ofType(r, 'comments')) {
       x = x.replace(/<comment\b[^>]*?\sref="([^"]*)"[\s\S]*?<\/comment>/g, (w, ref) => { const n = moveRef(ref, moves); return n ? w.replace(`ref="${ref}"`, `ref="${n}"`) : ''; });
+    } else if (ofType(r, 'threadedComment')) {
+      x = x.replace(/<threadedComment\b[^>]*?\sref="([^"]*)"[\s\S]*?<\/threadedComment>/g, (w, ref) => { const n = moveRef(ref, moves); return n ? w.replace(`ref="${ref}"`, `ref="${n}"`) : ''; });
     } else if (ofType(r, 'vmlDrawing')) {
       // a note's box: its cell (Row, Column) and its corners (Anchor: column, offset, row, offset, twice)
       x = x.replace(/<([\w-]+:)?shape\b[\s\S]*?<\/\1shape>/g, shape => {
@@ -413,88 +557,173 @@ function moveAround(out: Parts, sheetPart: string, moves: Move[], sheetName: str
         return shape.replace(row[0], `<${row[1] ?? ''}Row>${nr}</${row[1] ?? ''}Row>`).replace(col[0], `<${col[1] ?? ''}Column>${nc}</${col[1] ?? ''}Column>`)
           .replace(/(<([\w-]+:)?Anchor>)([^<]*)(<\/\2Anchor>)/, (_w, open: string, _p, a: string, close: string) => `${open}${a.split(',').map((v, i) => (i % 2 ? v : String(moveLine(Number(v.trim()), i % 4 === 2, moves, true)))).join(', ')}${close}`);
       });
+    } else if (ofType(r, 'pivotTable')) {
+      x = x.replace(/(<location\b[^>]*\sref=")([^"]*)(")/, (w, a, ref, b) => { const n = moveRef(ref, moves); return n ? `${a}${n}${b}` : w; });
     } else continue;
     set(out, part, x);
   }
+  void ch; void home;
 }
 
 /** One sheet: unchanged cells keep their original XML, everything else in the sheet (merged cells, conditional
  *  formatting, validation, drawings, tables, page setup) stays; changed and new cells come from the new file. */
-function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string): string {
-  const moves = now.moves ?? [];
+function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes): string {
+  const moves = now.moves ?? [], home = now.name;
   const O = cellsOf(oXml), F = cellsOf(fXml);
-  const SHARED = /<f\b[^>]*\bt="shared"[^>]*\bsi="(\d+)"/;
+  const SHARED = /<f\b(?=[^>]*\bt="shared")[^>]*\bsi="(\d+)"/;
   // the original's cells where they are now (after rows and columns inserted or removed), and what they held
-  const was = new Map<string, string>(), wasStyle = new Map<string, unknown>(), moved = new Set<string>();
-  const groups = new Map<string, string[]>(), broken = new Set<string>();
+  const was = new Map<string, string>(), wasStyle = new Map<string, unknown>(), origAt = new Map<string, [number, number]>();
+  const groups = new Map<string, string[]>(), masters = new Map<string, { text: string; r: number; c: number }>(), broken = new Set<string>();
   for (const [k, c] of O.cells) {
     const r = moveLine(c.row - 1, true, moves), col = moveLine(c.col, false, moves), si = SHARED.exec(c.xml)?.[1];
+    if (si !== undefined) { const m = /<f\b[^>]*\bref="[^"]*"[^>]*>([^<]+)<\/f>/.exec(c.xml); if (m) masters.set(si, { text: unesc(m[1]), r: c.row - 1, c: c.col }); }
     if (r < 0 || col < 0) { if (si !== undefined) broken.add(si); continue; }
     const nk = `${r},${col}`;
-    if (nk !== k) { moved.add(nk); if (si !== undefined) broken.add(si); }
-    was.set(nk, nk === k ? c.xml : c.xml.replace(/\sr="[A-Z]+\d+"/, ` r="${colName(col)}${r + 1}"`));
-    if (si !== undefined) groups.set(si, [...(groups.get(si) ?? []), nk]);
+    if (nk !== k && si !== undefined) broken.add(si);
+    let x = nk === k ? c.xml : c.xml.replace(/\sr="[A-Z]+\d+"/, ` r="${colName(col)}${r + 1}"`);
+    // a formula kept as it was (one PDFBrick shows only the value of) follows moved cells and renamed sheets
+    if (ch.any && si === undefined) x = x.replace(/(<f\b[^>]*?)(?:\sref="([^"]*)")?([^>]*>)([^<]*)(<\/f>)/, (_w, a, ref, b, f, e) => `${a}${ref ? ` ref="${moveRef(ref, moves) || ref}"` : ''}${b}${fixXml(f, home, ch)}${e}`);
+    was.set(nk, x); origAt.set(nk, [c.row - 1, c.col]);
+    if (si !== undefined) { const g = groups.get(si); if (g) g.push(nk); else groups.set(si, [nk]); }
   }
   const before2 = new Map<string, string>();
   for (const [k, v] of before.cells) { const [r, c] = k.split(',').map(Number), nr = moveLine(r, true, moves), nc = moveLine(c, false, moves); if (nr >= 0 && nc >= 0) before2.set(`${nr},${nc}`, v); }
   for (const [k, v] of before.styles) { const [r, c] = k.split(',').map(Number), nr = moveLine(r, true, moves), nc = moveLine(c, false, moves); if (nr >= 0 && nc >= 0) wasStyle.set(`${nr},${nc}`, v); }
   const siOf = (k: string) => { const x = was.get(k); return x ? SHARED.exec(x)?.[1] : undefined; };
-  const pick = new Map<string, string>();
+  const pick = new Map<string, string>(), sameAt = new Set<string>();
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
-    // a moved formula keeps its original text only when it still says the same (its references did not move)
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
+    if (same) sameAt.add(k);
     if (same && was.has(k)) { pick.set(k, was.get(k)!); continue; }
     if (same && !F.cells.has(k)) continue;
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
   }
-  // a shared formula is one group: if one cell of it changed or moved, every cell of it is written out in full
-  for (const si of broken) for (const k of groups.get(si) ?? []) { const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k); }
-  // rows keep their own settings (height, style), at their new numbers
+  // a shared formula is one group: if one cell of it changed or moved, every cell of it is written out in full. A cell
+  // PDFBrick has only the value of (a formula it does not work out, such as Table1[Price]*2) gets its formula from the
+  // group's first cell, moved to its place, so it stays a formula
+  for (const si of broken) for (const k of groups.get(si) ?? []) {
+    const f = F.cells.get(k), m = masters.get(si), at = origAt.get(k);
+    if (!f) { pick.delete(k); continue; }
+    let x = restyle(f.xml);
+    if (!/<f\b/.test(x) && sameAt.has(k) && m && at) {
+      const text = fixRefs(shiftFormula(`=${m.text}`, at[0] - m.r, at[1] - m.c).slice(1), home, ch);
+      x = /\/>$/.test(x) ? x.replace(/\s*\/>$/, `><f>${esc(text)}</f></c>`) : x.replace(/(<c\b[^>]*>)/, `$1<f>${esc(text)}</f>`);
+    }
+    pick.set(k, x);
+  }
+  // rows keep their own settings (height, style), at their new numbers; hidden rows follow PDFBrick's
   const rowOpen = new Map<number, string>();
   for (const [rn, open] of O.rows) { const nr = moveLine(rn - 1, true, moves); if (nr >= 0) rowOpen.set(nr + 1, nr + 1 === rn ? open : open.replace(/\sr="\d+"/, ` r="${nr + 1}"`)); }
-  const hidChanged = stable(before.hiddenRows ?? []) !== stable(now.hiddenRows ?? []) || moves.some(m => m.row);
+  const movedHidden = (before.hiddenRows ?? []).map(r => moveLine(r, true, moves)).filter(r => r >= 0).sort((a, b) => a - b);
+  const hidChanged = stable(movedHidden) !== stable([...(now.hiddenRows ?? [])].sort((a, b) => a - b));
   const hid = new Set((now.hiddenRows ?? []).map(r => r + 1));
   const byRow = new Map<number, [number, string][]>();
-  for (const [k, xml] of pick) { const [r, c] = k.split(',').map(Number); byRow.set(r + 1, [...(byRow.get(r + 1) ?? []), [c, xml]]); }
+  for (const [k, xml] of pick) { const i = k.indexOf(','), r = Number(k.slice(0, i)) + 1, c = Number(k.slice(i + 1)); const l = byRow.get(r); if (l) l.push([c, xml]); else byRow.set(r, [[c, xml]]); }
   const rowNums = [...new Set([...byRow.keys(), ...rowOpen.keys(), ...(hidChanged ? hid : [])])].sort((a, b) => a - b);
+  let maxR = 0, maxC = 0;
   const data = `<sheetData>${rowNums.map(r => {
-    const cells = (byRow.get(r) ?? []).sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
+    const list = (byRow.get(r) ?? []).sort((a, b) => a[0] - b[0]);
+    if (list.length) { maxR = Math.max(maxR, r); maxC = Math.max(maxC, list[list.length - 1][0]); }
     let open = rowOpen.get(r) ?? F.rows.get(r) ?? `<row r="${r}">`;
     if (hidChanged) open = open.replace(/\shidden="[^"]*"/, '').replace(/>$/, hid.has(r) ? ' hidden="1">' : '>');
-    return cells || rowOpen.has(r) || (hidChanged && hid.has(r)) ? `${open}${cells}</row>` : '';
+    // an empty row with nothing of its own (no height, style or hiding) is left out
+    if (!list.length && !/\s(ht|s|hidden|customHeight|customFormat|outlineLevel)="/.test(open)) return '';
+    return `${open}${list.map(x => x[1]).join('')}</row>`;
   }).join('')}</sheetData>`;
-  let xml = O.block ? oXml.replace(O.block, data) : oXml.replace('</worksheet>', `${data}</worksheet>`);
-  xml = moveSheetRanges(xml, moves);
-  const dim = /<dimension\b[^>]*\/>/.exec(fXml)?.[0];
-  if (dim) xml = /<dimension\b[^>]*\/>/.test(xml) ? xml.replace(/<dimension\b[^>]*\/>/, dim) : xml;
-  // column widths, hidden columns and frozen panes changed in PDFBrick are taken from the new file; otherwise the
-  // original's stay
-  if (!sameMap(before.colW as Map<number, unknown>, now.colW as Map<number, unknown>) || stable(before.hiddenCols ?? []) !== stable(now.hiddenCols ?? []) || moves.some(m => !m.row)) {
-    const cols = /<cols\b[\s\S]*?<\/cols>/.exec(fXml)?.[0] ?? '';
-    xml = /<cols\b[\s\S]*?<\/cols>/.test(xml) ? xml.replace(/<cols\b[\s\S]*?<\/cols>/, cols) : xml.replace('<sheetData>', `${cols}<sheetData>`);
-  }
+  let xml = O.block ? oXml.replace(O.block, data) : oXml.replace(/<\/worksheet>\s*$/, `${data}</worksheet>`);
+  xml = moveSheetRanges(xml, moves, ch, home);
+  // the used range
+  const dim = maxR ? `<dimension ref="A1${maxR > 1 || maxC > 0 ? `:${colName(maxC)}${maxR}` : ''}"/>` : '<dimension ref="A1"/>';
+  xml = /<dimension\b[^>]*\/>/.test(xml) ? xml.replace(/<dimension\b[^>]*\/>/, dim) : xml;
+  xml = mergeCols(xml, before, now, moves);
+  // freezing panes changes only the pane: the view's other settings (right to left, gridlines, zoom) stay
   if (stable(before.split) !== stable(now.split) || !!before.freeze !== !!now.freeze) {
-    const views = /<sheetViews\b[\s\S]*?<\/sheetViews>/.exec(fXml)?.[0];
-    if (views) xml = /<sheetViews\b[\s\S]*?<\/sheetViews>/.test(xml) ? xml.replace(/<sheetViews\b[\s\S]*?<\/sheetViews>/, views) : xml;
+    const pane = /<pane\b[^>]*\/>/.exec(fXml)?.[0] ?? '';
+    xml = xml.replace(/(<sheetView\b[^>]*?)(\/>|>([\s\S]*?)<\/sheetView>)/, (_w, open, _e, inner = '') => {
+      const rest = (inner as string).replace(/<pane\b[^>]*\/>/g, '').replace(/<selection\b[^>]*\bpane="[^"]*"[^>]*\/>/g, '');
+      return `${open}>${pane}${rest}</sheetView>`;
+    });
   }
   return xml;
 }
 
-/** An Excel table names its columns after its header cells, and Excel repairs a file where they differ: a header
- *  changed in PDFBrick renames its column. */
-function fixTables(out: Parts, sheetPart: string, sheet: Sheet) {
-  for (const r of rels(txt(out, relsOf(sheetPart)))) {
+/** Column widths and hidden columns: the original's <col> entries (with their styles, outline levels) kept, moved
+ *  with inserted or removed columns, and changed only where PDFBrick changed them. */
+function mergeCols(xml: string, before: Sheet, now: Sheet, moves: Move[]): string {
+  const colMoves = moves.filter(m => !m.row);
+  const bw = new Map<number, number>(), bh = new Set<number>();
+  for (const [c, w] of before.colW) { const n = moveLine(c, false, colMoves); if (n >= 0) bw.set(n, w); }
+  for (const c of before.hiddenCols ?? []) { const n = moveLine(c, false, colMoves); if (n >= 0) bh.add(n); }
+  const nh = new Set(now.hiddenCols ?? []);
+  const changed = new Set<number>();
+  for (const c of new Set([...bw.keys(), ...now.colW.keys()])) if (bw.get(c) !== now.colW.get(c)) changed.add(c);
+  for (const c of new Set([...bh, ...nh])) if (bh.has(c) !== nh.has(c)) changed.add(c);
+  if (!colMoves.length && !changed.size) return xml;
+  const block = /<cols\b[^>]*>[\s\S]*?<\/cols>/.exec(xml)?.[0];
+  // ranges [min, max] (0-based) with the rest of their attributes
+  let ranges = [...(block ?? '').matchAll(/<col\b[^>]*\/>/g)].map(m => ({ lo: Number(attr(m[0], 'min')) - 1, hi: Number(attr(m[0], 'max')) - 1, rest: m[0].replace(/^<col\b|\/>$/g, '').replace(/\s(min|max)="[^"]*"/g, '') })).filter(r => r.lo >= 0 && r.hi >= r.lo);
+  ranges = ranges.flatMap(r => { const s = moveSpan(r.lo, r.hi, false, colMoves); return s ? [{ ...r, lo: s[0], hi: s[1] }] : []; });
+  const widthXml = (px: number) => `${Math.max(2, (px - 5) / 7).toFixed(2)}`;
+  for (const c of [...changed].sort((a, b) => a - b)) {
+    // the column on its own, split out of the range it was in
+    const at = ranges.findIndex(r => r.lo <= c && c <= r.hi);
+    let rest = at >= 0 ? ranges[at].rest : '';
+    if (at >= 0) { const r = ranges[at]; ranges.splice(at, 1, ...(r.lo < c ? [{ ...r, hi: c - 1 }] : []), ...(c < r.hi ? [{ ...r, lo: c + 1 }] : [])); }
+    const w = now.colW.get(c);
+    rest = rest.replace(/\s(width|customWidth|hidden)="[^"]*"/g, '');
+    if (w !== undefined) rest += ` width="${widthXml(w)}" customWidth="1"`;
+    else if (at < 0 && !nh.has(c)) continue;
+    else if (!/\swidth=/.test(rest)) rest += ' width="9.14"';
+    if (nh.has(c)) rest += ' hidden="1"';
+    ranges.push({ lo: c, hi: c, rest });
+  }
+  ranges.sort((a, b) => a.lo - b.lo);
+  const made = ranges.length ? `<cols>${ranges.map(r => `<col min="${r.lo + 1}" max="${r.hi + 1}"${r.rest}/>`).join('')}</cols>` : '';
+  if (block) return xml.replace(block, made);
+  return made ? xml.replace(/<sheetData\b/, `${made}<sheetData`) : xml;
+}
+
+/** A table after rows and columns moved and its header cells changed: its range, a column for each of its columns
+ *  (added or taken out with columns inserted or removed inside it), and column names that match the header cells and
+ *  are all different (Excel repairs a table where they are not). A table whose cells were all removed goes. */
+function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[]) {
+  const sheetRels = rels(txt(out, relsOf(sheetPart)));
+  for (const r of sheetRels) {
     if (!ofType(r, 'table')) continue;
     const part = resolve(sheetPart, r.target); let t = txt(out, part); if (!t) continue;
-    const ref = /\sref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/.exec(t); if (!ref) continue;
-    const colOf = (s: string) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-    const row = Number(ref[2]) - 1, c0 = colOf(ref[1]);
-    let i = 0;
-    t = t.replace(/<tableColumn\b([^>]*?)\sname="([^"]*)"/g, (m, a) => {
-      const v = sheet.cells.get(key(row, c0 + i++));
-      return v === undefined || v.startsWith('=') ? m : `<tableColumn${a} name="${esc(v)}"`;
-    });
+    const ref = /<table\b[^>]*?\sref="([^"]*)"/.exec(t)?.[1]; if (!ref) continue;
+    const nref = moveRef(ref, moves);
+    if (!nref) {
+      // the table's cells are gone: so is the table
+      delete out[part];
+      set(out, relsOf(sheetPart), relsXml(rels(txt(out, relsOf(sheetPart))).filter(x => x.id !== r.id)));
+      let sx = txt(out, sheetPart).replace(new RegExp(`<tablePart\\b[^>]*r:id="${r.id}"[^>]*/>`), '');
+      sx = sx.replace(/<tableParts\b[^>]*>([\s\S]*?)<\/tableParts>/, (w, inner) => { const n = (inner.match(/<tablePart\b/g) ?? []).length; return n ? w.replace(/\scount="\d+"/, ` count="${n}"`) : ''; });
+      set(out, sheetPart, sx);
+      set(out, '[Content_Types].xml', dropType(txt(out, '[Content_Types].xml'), part));
+      continue;
+    }
+    const o = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref), n = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(nref); if (!o || !n) continue;
+    t = t.replace(/(<(?:table|autoFilter|sortState)\b[^>]*?\sref=")([^"]*)"/g, (w, a, x) => { const m = moveRef(x, moves); return m ? `${a}${m}"` : w; });
+    const oc0 = colNum(o[1]), nc0 = colNum(n[1]), nc1 = colNum(n[3]);
+    const cols = [...t.matchAll(/<tableColumn\b[^>]*?(?:\/>|>[\s\S]*?<\/tableColumn>)/g)].map(m => m[0]);
+    let maxId = Math.max(0, ...cols.map(c => Number(attr(c, 'id')) || 0));
+    const at = new Map<number, string>();
+    cols.forEach((c, i) => { const to = moveLine(oc0 + i, false, moves); if (to >= nc0 && to <= nc1) at.set(to, c); });
+    const header = /\sheaderRowCount="0"/.test(t) ? -1 : Number(n[2]) - 1, used = new Set<string>();
+    const list: string[] = [];
+    for (let c = nc0; c <= nc1; c++) {
+      let col = at.get(c) ?? `<tableColumn id="${++maxId}" name="Column${c - nc0 + 1}"/>`;
+      const v = header >= 0 ? sheet.cells.get(key(header, c)) : undefined;
+      let name = v !== undefined && v.trim() && !v.startsWith('=') ? v.trim() : attr(col, 'name') ?? `Column${c - nc0 + 1}`;
+      // every column's name its own (Excel adds a number to a repeated one)
+      for (let k = 2; used.has(name.toLowerCase()); k++) name = `${name.replace(/\d+$/, '')}${k}`;
+      used.add(name.toLowerCase());
+      col = col.replace(/\sname="[^"]*"/, ` name="${esc(name)}"`);
+      list.push(col);
+    }
+    t = t.replace(/<tableColumns\b[^>]*>[\s\S]*?<\/tableColumns>/, `<tableColumns count="${list.length}">${list.join('')}</tableColumns>`);
     set(out, part, t);
   }
 }

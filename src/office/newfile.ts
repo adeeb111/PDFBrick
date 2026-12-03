@@ -8,7 +8,7 @@ import { toast, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
-import type { DPage } from '../draw/model';
+import type { DPage, HFSet } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
 import { t, tn } from '../i18n/i18n';
 
@@ -34,13 +34,14 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
 }
 
 /** The PDF with the drawings and text put in, editable, as Save would write it (a flowing document over all its pages). */
-export async function layOut(pages: Map<number, DPage>, pdf: Uint8Array): Promise<Uint8Array> {
+/** `mode` flatten: a plain PDF with no editable copy of the pages inside (Office to PDF). */
+export async function layOut(pages: Map<number, DPage>, pdf: Uint8Array, mode: 'editable' | 'flatten' = 'editable'): Promise<Uint8Array> {
   const { flowFrame, documentOp } = await import('./flow');
   const f = flowFrame(pages.get(0));
-  if (f) { const [w, h] = flowSize(f.flow); return (await documentOp(pages, 'editable', { w, h })).run(pdf); }
+  if (f) { const [w, h] = flowSize(f.flow); return (await documentOp(pages, mode, { w, h })).run(pdf); }
   const { saveDrawingsOp } = await import('../draw/pdf');
   const { layoutPages } = await import('../text/layout');
-  return saveDrawingsOp(pages, 'editable', await layoutPages(pages)).run(pdf);
+  return saveDrawingsOp(pages, mode, await layoutPages(pages)).run(pdf);
 }
 
 /** A picture as a PNG data URL, drawn at about twice its size on the page (an empty string when it cannot be read). */
@@ -70,21 +71,22 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
 
 /** A Word file's text as Write's first page, on the file's own paper and orientation (a landscape Letter page is 792
  *  wide) with its margin and page numbers: the page and the blank PDF under it. */
-export async function wordPages(html: string, page: { w: number; h: number; margin: number; numbers?: boolean }) {
+export async function wordPages(html: string, page: { w: number; h: number; margin: number; numbers?: boolean; hf?: HFSet }) {
   const land = page.w > page.h, short = Math.min(page.w, page.h);
   const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
   const b = blankDocument(paper, html || undefined, land);
-  setUp(b.page, paper, page.margin, land, !!page.numbers);
+  setUp(b.page, paper, page.margin, land, !!page.numbers, page.hf);
   return { page: b.page, pdf: await b.pdf, paper, land };
 }
-function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean) {
+function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet) {
   if (numbers) page.frames[0].flow!.numbers = true;
+  if (hf) page.frames[0].flow!.hf = hf;
   if (margin) { const f = page.frames[0]; f.flow!.margin = margin; f.x = margin; f.y = margin; f.w = flowSize({ paper, landscape })[0] - 2 * margin; }
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string) {
+export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet) {
   const b = blankDocument(paper, html, landscape);
-  setUp(b.page, paper, margin, landscape, numbers);
+  setUp(b.page, paper, margin, landscape, numbers, hf);
   return openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
 }
 
@@ -134,7 +136,8 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   /* a .docx or .xlsx (by the name the person picked: a .docm or .xlsm is saved as a new file) is saved back into its
      own package, which keeps more of it (office/package.ts) */
   const found = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
-  const repack = /\.(docx|xlsx)$/i.test(shown) && /\.(docx|xlsx)$/i.test(f.name);
+  /* a file with macros named .docx or .xlsx (a .docm or .xlsm renamed) is not: a .docx with macros inside is refused */
+  const repack = /\.(docx|xlsx)$/i.test(shown) && /\.(docx|xlsx)$/i.test(f.name) && !found.includes(t('macros'));
   const { lost, kept } = repack ? keptOnSave(shown, found) : { lost: found, kept: [] as string[] };
   const P = await import('../formats/passport');
   const rep = P.newPassport({ ...f, name: shown }, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
@@ -156,7 +159,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown).then(keep);
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown, d.page.hf).then(keep);
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`, undefined, false, false, shown);
