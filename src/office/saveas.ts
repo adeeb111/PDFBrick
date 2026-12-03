@@ -63,9 +63,10 @@ async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
   const { htmlToDocx, picturesForWord } = await import('./docx-io');
   const [w, h] = flowSize(flow.flow);
-  /* a table of contents goes to Word filled in: the headings with the pages they are on as laid out here */
+  /* a table of contents and cross-references go to Word filled in: the headings with the pages they are on as laid
+     out here */
   let html = flow.html;
-  if (/data-toc=/.test(html)) {
+  if (/data-toc=|data-xref=/.test(html)) {
     const F = await import('./flow');
     let pages: number[] = [];
     try { pages = (await F.documentOp(drawings.allPages(id), 'flatten', { w, h })).headingPages ?? []; } catch { /* without numbers: Word fills them in */ }

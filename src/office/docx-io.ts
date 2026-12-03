@@ -82,7 +82,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   /* footnotes and endnotes by their id, and those the text refers to, in order (Word's ids 1, 2…) */
   const noteText = new Map((page.notes ?? []).map(n => [n.id, n])), usedFoot: DNoteText[] = [], usedEnd: DNoteText[] = [];
   /* revision ids start high, so they do not meet the ids of revisions kept from the original in its notes and headers */
-  let pid = 1, revId = 900_000, inBody = true;
+  let pid = 1, revId = 900_000, bmId = 1, inBody = true;
   /* tracked changes holding whole paragraphs: each run in them is marked */
   type Rev = { k: 'ins' | 'del'; who: string; when: string };
   const outerRev: Rev[] = [];
@@ -145,6 +145,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         continue;
       }
       // the page number and the number of pages: fields Word fills in
+      /* a cross-reference: Word's REF (the heading's words) or PAGEREF (its page) field to the heading's bookmark */
+      if (el.dataset.xref && /^_Ref\w{1,36}$/.test(el.dataset.xref)) { out += wrap(r, FIELD_RUN(`${el.dataset.show === 'page' ? 'PAGEREF' : 'REF'} ${el.dataset.xref} \\h`, x(el.textContent || '#'), rpr(styleOf(el, r)), isDel(r))); continue; }
       if (el.dataset.field === 'page' || el.dataset.field === 'pages') { out += wrap(r, FIELD_RUN(el.dataset.field === 'page' ? 'PAGE' : 'NUMPAGES', '1', rpr(styleOf(el, r)), isDel(r))); continue; }
       // a link stays a link in Word (styled as Word shows links): #name goes to a place in the document, anything
       // else (a web page, a mail address, a file next to the document) is an outside link; script links are dropped
@@ -245,7 +247,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       else if (t === 'LI') out += item(el, level, list ?? { num: 1 });
       else if (t === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
       else if (hasBlock(el)) out += blocks(el, level, list, t === 'BLOCKQUOTE' ? 'Quote' : dflt);
-      else out += `<w:p>${ppr(el, '', t === 'BLOCKQUOTE' ? 'Quote' : dflt)}${runs(el, styleOf(el, {}))}</w:p>`;
+      else {
+        /* a heading a cross-reference points at carries its bookmark */
+        const hid = /^H[1-3]$/.test(t) && /^_Ref\w{1,36}$/.test(el.dataset.hid ?? '') ? el.dataset.hid : '', bm = hid ? bmId++ : 0;
+        out += `<w:p>${ppr(el, '', t === 'BLOCKQUOTE' ? 'Quote' : dflt)}${hid ? `<w:bookmarkStart w:id="${bm}" w:name="${hid}"/>` : ''}${runs(el, styleOf(el, {}))}${hid ? `<w:bookmarkEnd w:id="${bm}"/>` : ''}</w:p>`;
+      }
     }
     flush();
     return out;
@@ -596,12 +602,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const noteRefs: string[] = [];
   // fields: the page number and the number of pages become fields PDFBrick fills in on each page; any other field
   // shows the result Word saved with it
-  const fieldOf = (instr: string) => (/^\s*PAGE\b/i.test(instr) ? 'page' : /^\s*(NUMPAGES|SECTIONPAGES)\b/i.test(instr) ? 'pages' : '');
-  const fieldSpan = (f: string) => `<span data-field="${f}">#</span>`;
+  /* PAGE, NUMPAGES; and a cross-reference to a heading's bookmark (REF or PAGEREF _Ref…): xref:name:text or :page */
+  const fieldOf = (instr: string) => { const ref = /^\s*(PAGEREF|REF)\s+(_Ref\w{1,36})\b/i.exec(instr); /* (a REF that shows a paragraph's number or position, \\r \\n \\w \\p, stays the text Word showed) */
+    return ref && !/\\[rnwp]\b/i.test(instr) ? `xref:${ref[2]}:${/^PAGEREF$/i.test(ref[1]) ? 'page' : 'text'}` : /^\s*PAGE\b/i.test(instr) ? 'page' : /^\s*(NUMPAGES|SECTIONPAGES)\b/i.test(instr) ? 'pages' : ''; };
+  const fieldSpan = (f: string, shown = '#') => { const x = /^xref:(_Ref\w{1,36}):(page|text)$/.exec(f); return x ? `<span data-xref="${x[1]}" data-show="${x[2]}">${esc(shown || '#')}</span>` : `<span data-field="${f}">#</span>`; };
   const inlineHtml = (parent: Element, inherited: Element[]): string => {
     let out = '';
     /* a field written over several runs: begin, its instruction, separate, the result Word showed, end */
-    let fld: { depth: number; instr: string; result: boolean; ours: string } | null = null;
+    let fld: { depth: number; instr: string; result: boolean; ours: string; shown?: string } | null = null;
     for (const c of parent.children) {
       const n = c.localName;
       // comments: the words between a comment's start and end are marked with its id (across paragraphs too)
@@ -610,8 +618,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       if (n === 'r') {
         const type = attr(kid(c, 'fldChar'), 'fldCharType');
         if (type === 'begin') { if (fld) fld.depth++; else fld = { depth: 0, instr: '', result: false, ours: '' }; continue; }
-        if (fld && fld.depth === 0 && type === 'separate') { fld.result = true; fld.ours = fieldOf(fld.instr); if (fld.ours) out += fieldSpan(fld.ours); continue; }
-        if (fld && type === 'end') { if (fld.depth) fld.depth--; else { if (!fld.result && fieldOf(fld.instr)) out += fieldSpan(fieldOf(fld.instr)); fld = null; } continue; }
+        /* a cross-reference keeps the words Word showed for it (written out at its end) */
+        if (fld && fld.depth === 0 && type === 'separate') { fld.result = true; fld.ours = fieldOf(fld.instr); if (fld.ours.startsWith('xref:')) fld.shown = ''; else if (fld.ours) out += fieldSpan(fld.ours); continue; }
+        if (fld && type === 'end') { if (fld.depth) fld.depth--; else { if (fld.shown !== undefined) out += fieldSpan(fld.ours, fld.shown); else if (!fld.result && fieldOf(fld.instr)) out += fieldSpan(fieldOf(fld.instr)); fld = null; } continue; }
+        if (fld?.shown !== undefined && fld.depth === 0) { fld.shown += byLocal(c, 't').map(e => e.textContent ?? '').join(''); continue; }
         if (fld && !fld.result) { if (fld.depth === 0) fld.instr += byLocal(c, 'instrText').map(e => e.textContent ?? '').join(''); continue; }
         if (fld?.ours) continue;
         // a comment's own mark (the run Word shows its reference in) is not text
@@ -619,7 +629,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         out += wrapComments(runHtml(c, inherited));
         continue;
       }
-      if (n === 'fldSimple' && fieldOf(attr(c, 'instr') ?? '')) { out += fieldSpan(fieldOf(attr(c, 'instr') ?? '')); continue; }
+      if (n === 'fldSimple' && fieldOf(attr(c, 'instr') ?? '')) { out += fieldSpan(fieldOf(attr(c, 'instr') ?? ''), byLocal(c, 't').map(e => e.textContent ?? '').join('')); continue; }
       if (fld && (!fld.result || fld.ours)) continue;
       else if (n === 'hyperlink') {
         // a link to a web page or mail address comes in as a link; others (inside the document) as their text
@@ -676,7 +686,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* a style of the file's own that Write shows as body text (Contents heading, a house style) is kept by name, so
        saving writes it back instead of plain body text */
     const own2 = sid === 'normal' && psid && psid !== 'Normal' && /^[\w-]{1,80}$/.test(psid) ? ` data-pstyle="${psid}"` : '';
-    const html = `<${tag} data-style="${sid}"${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
+    /* a heading a cross-reference points at: its bookmark (Word's _Ref…) */
+    const hid = tag !== 'p' ? byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').find(n => /^_Ref\w{1,36}$/.test(n)) : undefined;
+    const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
     if (!numPr || !numId || numId === '0') return { html };
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
     if (numLvls.get(numId)?.[Math.min(8, lvl)]?.fmt === 'none') return { html };
@@ -776,7 +788,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // wide margins are kept as they are, up to a third of the page on each side (2.5 inches stays 2.5 inches)
   const most = Number.isFinite(w) && Number.isFinite(h) ? Math.min(w, h) / 3 : 144;
   const tw20 = (v: string | null) => (v !== null && Number.isFinite(Number(v)) ? Math.max(0, Math.min(300, Number(v) / 20)) : null);
-  const bodyRel = rel, mainHtml = sanitizeHtml(body ? bodyHtml(body) : '', true);
+  const bodyRel = rel; let mainHtml = sanitizeHtml(body ? bodyHtml(body) : '', true);
   /* a page break at the very end of the body never carries into a header or note read after it */
   const fresh = () => { breakNext = false; pendingSect = ''; counters.clear(); };
   // headers and footers, as the first section has them: the usual ones, the first page's and the even pages'
@@ -851,5 +863,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   /* the top, right and bottom margins when one differs from the left (each kept within the same bounds) */
   const side = (k: string) => { const v = mar ? Number(attr(mar, k)) : NaN; return Number.isFinite(v) ? Math.max(18, Math.min(most, Math.round(Math.abs(v) / 20))) : null; };
   const left = Math.max(18, Math.min(most, margin)), sides = [side('top') ?? left, side('right') ?? left, side('bottom') ?? left] as [number, number, number];
+  /* a reference to a bookmark that is not on a heading (a table, a figure) stays the words Word showed: Write's
+     cross-references point at headings only */
+  if (/data-xref=/.test(mainHtml)) {
+    const hids = new Set([...mainHtml.matchAll(/<h[1-3]\b[^>]*\sdata-hid="([^"]+)"/g)].map(m => m[1]));
+    mainHtml = mainHtml.replace(/<span data-xref="([^"]+)" data-show="(?:page|text)">([^<]*)<\/span>/g, (all, id: string, shown: string) => (hids.has(id) ? all : shown));
+  }
   return { html: mainHtml, page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}) } };
 }

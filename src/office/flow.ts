@@ -76,7 +76,8 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
 /** The page map with the document's text box given other text (its contents made again, which is also what is
  *  stored, so the document keeps its up-to-date contents). */
 const withFrameHtml = (pages: Map<number, DPage>, id: string, html: string) => new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: p.frames.map(x => (x.id === id ? { ...x, html } : x)) }]));
-/** The text with each contents block made from its headings (h1 to h3 outside the block): a line per heading, set in
+/** The text with each contents block made from its headings (h1 to h3 outside the block), and each cross-reference
+ *  filled in. Contents blocks:: a line per heading, set in
  *  by its level, with its page number on the right (`pages`: each heading's, in order; none yet: blank). */
 export function contents(html: string, pages: number[] = []): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
@@ -84,6 +85,11 @@ export function contents(html: string, pages: number[] = []): string {
   const esc2 = (x: string) => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
   const rows = heads.map((h, i) => `<tr><td style="padding:1px 0 1px ${(Number(h.tagName[1]) - 1) * 16}px">${esc2((h.textContent ?? '').replace(/\s+/g, ' ').trim())}</td><td style="text-align:right;width:40px;padding:1px 0">${pages[i] ?? ''}</td></tr>`).join('');
   for (const box of d.body.querySelectorAll<HTMLElement>('div[data-toc]')) box.innerHTML = rows ? `<table style="width:100%;border-collapse:collapse"><tbody>${rows}</tbody></table>` : '<p><br></p>';
+  /* cross-references: the words of the heading they point at, or the page it is on */
+  for (const x of d.body.querySelectorAll<HTMLElement>('span[data-xref]')) {
+    const i = heads.findIndex(h => (h as HTMLElement).dataset.hid === x.dataset.xref);
+    x.textContent = i < 0 ? t('(heading not found)') : x.dataset.show === 'page' ? String(pages[i] ?? '#') : (heads[i].textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
   return d.body.innerHTML;
 }
 
@@ -119,7 +125,7 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   const p0 = pages.get(0)!, f = flowFrame(p0)!, M = marginsOf(f.flow!), m = M.l;
   // a table of contents is made from the headings; their page numbers are known once the text is laid out, so the
   // document is laid out twice when it has one (the numbers do not change the contents' height)
-  if (!tocMade && /data-toc=/.test(f.html)) {
+  if (!tocMade && /data-toc=|data-xref=/.test(f.html)) {
     const first = await documentOp(withFrameHtml(pages, f.id, contents(f.html)), mode, paper, true);
     return documentOp(withFrameHtml(pages, f.id, contents(f.html, first.headingPages ?? [])), mode, paper, true);
   }

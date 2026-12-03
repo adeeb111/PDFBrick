@@ -101,6 +101,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press" data-pack="dev" data-cmd="code" title="${esc(t('Insert a code block: paste code, it keeps its spacing and is coloured by language'))}">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>')}${esc(t('Code'))}</button>
           <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="${esc(t('Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)'))}">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}${esc(t('Format'))}</button>
           <button class="tool press" data-cmd="picture" title="${esc(t('Insert a picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}${esc(t('Picture'))}</button>
+          <button class="tool press" data-cmd="blocks" aria-haspopup="menu" title="${esc(t('Text blocks: keep text you use often (a signature, an address) and put it in any document'))}">${ic('<rect x="4" y="4" width="16" height="6" rx="1"/><rect x="4" y="14" width="10" height="6" rx="1"/><path d="M18 14v6M15 17h6"/>')}${esc(t('Blocks'))}</button>
           <button class="tool press" data-cmd="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
           <button class="tool press" data-cmd="review" aria-haspopup="menu" title="${esc(t('Review: comments, notes and tracked changes'))}">${ic('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>')}${esc(t('Review'))}</button>
           <button class="tool press" data-cmd="mark" aria-haspopup="menu" title="${esc(t('Confidential, Internal only, Draft and more across every page; or a watermark, stamp, header or footer'))}">${ic('<path d="M5 19 19 5"/><path d="M4 9V5h4M20 15v4h-4"/>')}${esc(t('Mark'))}</button>
@@ -154,6 +155,7 @@ export function mountEdit(el: HTMLElement) {
         <div class="rrow">
           <button class="rb press" data-cmd="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
           <button class="rb press" data-cmd="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
+          <button class="rb press" data-cmd="nav" title="${esc(t('Navigation: the document\'s headings at the side'))}">${ic('<path d="M4 5h16M4 5v14h16V5M9 5v14"/><path d="M11.5 9h6M11.5 12h6M11.5 15h4"/>')}</button>
           <button class="rb press" data-pop="replace" title="${esc(t('Find and replace (Ctrl+H)'))}">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/><path d="M7.5 10h5"/>')}</button>
           <div class="seg mini" role="radiogroup" aria-label="${esc(t('When saving'))}"><button role="radio" data-mode="editable" title="${esc(t('Keep editable: PDFBrick can change the text boxes later'))}">${esc(t('Editable'))}</button><button role="radio" data-mode="flatten" title="${esc(t('Flatten: text becomes part of the page for good'))}">${esc(t('Flatten'))}</button></div>
         </div>
@@ -163,7 +165,7 @@ export function mountEdit(el: HTMLElement) {
     </div>
     <div class="body">
       <div class="drawnav"><button class="iconbtn press" data-nav="-1" aria-label="${esc(t('Previous page'))}">${icd('<path d="m15 18-6-6 6-6"/>')}</button><span class="pg"></span><button class="iconbtn press" data-nav="1" aria-label="${esc(t('Next page'))}">${icd('<path d="m9 18 6-6-6-6"/>')}</button></div>
-      <main class="viewer editstage" tabindex="-1" aria-label="${esc(t('Page'))}"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div></main>
+      <aside class="wnav" hidden aria-label="${esc(t('Navigation'))}"></aside><main class="viewer editstage" tabindex="-1" aria-label="${esc(t('Page'))}"><div class="page editpage"><img alt=""><svg class="ink" xmlns="http://www.w3.org/2000/svg"></svg><div class="frames"></div><div class="picklayer" hidden></div></div></main>
     </div>
     <div class="pop" hidden></div>`;
   layer = $('.frames', root)!;
@@ -232,6 +234,8 @@ async function loadPage() {
   box.classList.toggle('docpage', docMode());
   box.style.background = docMode() ? flowFrame(page())?.flow?.bg ?? '' : '';
   $('.drawnav', root)!.toggleAttribute('hidden', docMode());
+  root.querySelector<HTMLElement>('[data-cmd="nav"]')!.hidden = !docMode();
+  paintNav();
   root.querySelector<HTMLElement>('[data-cmd="pdftext"]')!.hidden = docMode();
   // documents always stay editable; the choice only matters for text boxes on PDFs
   root.querySelector<HTMLElement>('.seg.mini')!.hidden = docMode();
@@ -347,7 +351,19 @@ function wireFrame(box: HTMLElement, id: string) {
 }
 
 /* a table of contents is made from the headings each time: words typed into it would be lost, so it is not typed in */
-const lockToc = (ed: HTMLElement) => ed.querySelectorAll<HTMLElement>('div[data-toc]').forEach(b => { b.contentEditable = 'false'; });
+const lockToc = (ed: HTMLElement) => { ed.querySelectorAll<HTMLElement>('div[data-toc]').forEach(b => { b.contentEditable = 'false'; }); ed.querySelectorAll<HTMLElement>('span[data-xref]').forEach(s => { s.contentEditable = 'false'; }); };
+/** The document's own text (a Write document's flowing text box), when the page is one. */
+const docEditor = (): HTMLElement | null => { const f0 = state.activeDoc ? flowFrame(drawings.allPages(docId()).get(0)) : undefined; return f0 ? layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f0.id)}"] .ork-frame`) ?? null : null; };
+/** The navigation pane: shown for a document when asked for, its headings kept up to date. */
+function paintNav() {
+  const pane = root?.querySelector<HTMLElement>('.wnav'); if (!pane) return;
+  void import('../office/write-nav').then(N => {
+    const on = docMode() && N.navWanted();
+    pane.hidden = !on;
+    root.querySelector('[data-cmd="nav"]')?.setAttribute('aria-pressed', String(on));
+    if (on) N.fillNav(pane, docEditor());
+  });
+}
 /* the tracked-changes module, once loaded */
 let T: typeof import('../office/track') | undefined;
 /** Typing is saved to the drawing (one undo step) after a short pause, and when the box loses focus. */
@@ -400,6 +416,8 @@ function wireStage() {
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   });
+  { const pane = root.querySelector<HTMLElement>('.wnav')!; void import('../office/write-nav').then(N => N.wireNav(pane, docEditor)); }
+  layer.addEventListener('click', e => { if ((e.target as HTMLElement).closest?.('span[data-xref]')) void import('../office/write-nav').then(N => N.followRef(e.target)); });
   root.querySelector('.drawnav')!.addEventListener('click', e => {
     const d = Number((e.target as HTMLElement).closest<HTMLElement>('[data-nav]')?.dataset.nav);
     if (!d) return;
@@ -496,6 +514,20 @@ function run(cmd: string) {
     if (W.activeFrame()) { if (!(T && T.undoTracked(layer, cmd === 'redo'))) document.execCommand(cmd); } else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
     return;
   }
+  if (cmd === 'nav') { void import('../office/write-nav').then(N => { N.setNavWanted(!N.navWanted()); paintNav(); }); return; }
+  if (cmd === 'blocks') {
+    const b = root.querySelector<HTMLElement>('[data-cmd="blocks"]')!, ed = docEditor() ?? W.activeFrame();
+    const sel = getSelection(), range = ed && sel?.rangeCount && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : null;
+    W.saveSel();
+    void Promise.all([import('../office/finish'), import('../office/write-nav')]).then(([F, N]) => F.menu(b, N.blockItems(!!range), k => {
+      if (k === 'keep') { void N.saveBlock(range); return; }
+      if (k === 'remove') { void N.askRemoveBlock(); return; }
+      const blk = N.readBlocks()[Number(k.slice(4))];
+      if (!blk || !ed) { if (!ed) toast(t('Click in the text where the block goes.')); return; }
+      W.restoreSel(); if (N.putBlock(ed, blk)) after();
+    }));
+    return;
+  }
   if (cmd === 'review') {
     const b = root.querySelector<HTMLElement>('[data-cmd="review"]')!, f0 = flowFrame(drawings.allPages(docId()).get(0));
     if (!f0) { toast(t('Tracked changes belong to documents: start one with New, Document.')); return; }
@@ -509,12 +541,14 @@ function run(cmd: string) {
         item('comment', t('Comments'), nc ? tn(nc, '{n} comment: reply, resolve or delete; select words to add one', '{n} comments: reply, resolve or delete; select words to add one') : t('Select words in the text first, then add a comment on them')),
         item('notes', t('Footnotes and endnotes'), t('Add one where the cursor is, or change the ones there are')),
         item('toc', t('Table of contents'), t('From the headings, with their page numbers; made again each time the document is saved')),
+        item('xref', t('Cross-reference'), t('Points at a heading: shows its words or its page, kept up to date')),
         item('track', on ? t('Stop tracking my edits') : t('Track my edits'), on ? t('Edits go in as they are') : t('Typing shows as an insertion, deleting as a deletion')),
         ...(n ? [item('accept', t('Accept at the cursor'), t('Keeps what was put in, drops what was taken out')), item('reject', t('Reject at the cursor'), t('The other way round')),
           item('acceptall', t('Accept all'), tn(n, '{n} change', '{n} changes')), item('rejectall', t('Reject all'), tn(n, '{n} change', '{n} changes'))] : []),
       ].join(''), k => {
         if (k === 'comment') { W.restoreSel(); run('comments'); return; }
         if (k === 'notes') { W.restoreSel(); run('notes'); return; }
+        if (k === 'xref') { const ed = docEditor(); if (!ed) return; void import('../office/write-nav').then(N => N.insertXref(ed, () => { W.restoreSel(); }).then(ok => { if (ok) after(); })); return; }
         if (k === 'toc') {
           // after the paragraph the cursor is in (the contents are filled in when the document is laid out)
           const fr = W.restoreSel() ?? W.activeFrame(), sel = getSelection();
@@ -629,6 +663,7 @@ function setPressed(cmd: string, on: boolean) { root.querySelector(`[data-cmd="$
 
 function updateRibbon() {
   if (!root?.isConnected) return;
+  if (!root.querySelector<HTMLElement>('.wnav')?.hidden) paintNav();
   const f = W.currentFormat();
   const set = (k: string, v: boolean) => root.querySelectorAll(`[data-state="${k}"]`).forEach(b => b.setAttribute('aria-pressed', String(v)));
   if (f) {

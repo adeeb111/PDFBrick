@@ -1871,3 +1871,10 @@ body.solo .resultcard { display: none; }
 
 /* Edit's Save: as small as the ribbon's other buttons (issue #1), in the accent colour as the main action */
 .wribbon .rgroup .primary.rsave { height: 24px; padding: 0 10px; font-size: 12px; }
+
+/* Write: the navigation pane (the document's headings) */
+.wnav { width: 210px; flex: none; border-inline-end: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; }
+.wnav .sheets button { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.wnav-empty { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0 4px; }
+@media (max-width: 720px) { .wnav { display: none; } }
+.ork-frame span[data-xref] { color: var(--accent-text, #0563C1); cursor: pointer; border-bottom: 1px dotted currentColor; }
