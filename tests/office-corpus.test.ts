@@ -2,6 +2,7 @@
 /* Part 1 of the 1.1 plan, "lose nothing": every file in tests/fixtures/office-corpus is opened, edited a little and
    saved back the way PDFBrick saves a file it opened from disk. What PDFBrick does not edit must come back exactly,
    and the package must stay whole (every relationship points at a part, every part has a content type). */
+import { moveRules } from '../src/office/sheet-cf';
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -78,6 +79,9 @@ function shift(book: Sheet[], s: Sheet, row: boolean, at: number, d: 1 | -1) {
   for (const o of book) if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = fix(`=${v}`, o.name).slice(1);
   if (!row) { const w = new Map<number, number>(); for (const [c, v] of s.colW) { if (d < 0 && c === at) continue; w.set(c >= at + (d < 0 ? 1 : 0) ? c + d : c, v); } s.colW = w; }
   if (s.merges?.length) s.merges = s.merges.map(m => moveRef(m, [{ row, at, d }])).filter(m => m.includes(':'));
+  /* as Sheets does: rules move with their cells */
+  if (s.cf) s.cf = moveRules(s.cf, row, at, d);
+  if (s.valid) s.valid = moveRules(s.valid, row, at, d);
   s.moves = [...(s.moves ?? []), { row, at, d }];
 }
 const sheetXml = (b: Uint8Array, n = 1) => strFromU8(safeUnzip(b)[`xl/worksheets/sheet${n}.xml`]);

@@ -17,6 +17,7 @@ import { friendly } from '../formats/open';
 import { sheetLosses, okToSaveSheet } from './losses';
 import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
+import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn } from '../i18n/i18n';
@@ -274,6 +275,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const inMerge = g.r1 === g.r2 && g.c1 === g.c2 ? (s.merges ?? []).map(mergeBox).find(b => b && g.r1 >= b.r1 && g.r1 <= b.r2 && g.c1 >= b.c1 && g.c1 <= b.c2) : null;
     const sb = inMerge ?? g;
     Object.assign(selEl.style, { insetInlineStart: `${HEAD_W + colX(sb.c1)}px`, top: `${ROW_H + rowY(sb.r1)}px`, width: `${colX(sb.c2 + 1) - colX(sb.c1)}px`, height: `${rowY(sb.r2 + 1) - rowY(sb.r1)}px` });
+    // the selected cell's list of choices (a drop-down button) and its note, from its data validation
+    el.querySelector('.vdrop')?.remove(); el.querySelector('.vprompt')?.remove();
+    const vr = g.r1 === g.r2 && g.c1 === g.c2 ? validAt(s.valid, sel.r, sel.c) : undefined;
+    if (vr?.type === 'list' && !vr.noDropdown) cellsEl.insertAdjacentHTML('beforeend', `<button class="vdrop" aria-haspopup="menu" aria-label="${esc(t('Choices'))}" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(sel.c + 1) + 1}px;top:${ROW_H + rowY(sel.r)}px"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg></button>`);
+    if (vr?.prompt) cellsEl.insertAdjacentHTML('beforeend', `<div class="vprompt" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(sel.c)}px;top:${ROW_H + rowY(sel.r + 1) + 4}px">${vr.promptTitle ? `<b>${esc(vr.promptTitle)}</b>` : ''}${esc(vr.prompt)}</div>`);
     fref.textContent = g.r1 === g.r2 && g.c1 === g.c2 ? addr(sel.r, sel.c) : `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
     if (document.activeElement !== finput) finput.value = s.cells.get(key(sel.r, sel.c)) ?? '';
     finput.dir = entryDir(finput.value);
@@ -302,6 +308,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   };
   grid.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement;
+    if (t.closest('.vdrop')) { e.preventDefault(); if (editing) finishEdit(true); listChoices(t.closest<HTMLElement>('.vdrop')!); return; }
     const fbt = t.closest<HTMLElement>('.fbtn');
     if (fbt) { e.preventDefault(); if (editing) finishEdit(true); openFilter(Number(fbt.dataset.fcol), fbt); return; }
     if (t.dataset.resize) { /* drag a column edge */
@@ -362,6 +369,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function finishEdit(save: boolean) {
     if (!editing) return;
     const v = editing.value; editing.remove(); editing = null;
+    // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
+    const r = sel.r, c = sel.c, rule = save ? validAt(sheet().valid, r, c) : undefined;
+    if (save && rule && rule.check !== false && v !== (sheet().cells.get(key(r, c)) ?? '') && !validOk(rule, v, r, c)) {
+      const msg = rule.error || t('This value is not allowed here.');
+      if (!rule.style || rule.style === 'stop') { toast(msg, 'bad'); grid.focus({ preventScroll: true }); draw(); return; }
+      if (rule.style === 'warning') { void ask(`${msg} ${t('Keep it anyway?')}`, t('Keep')).then(ok => { if (ok) { commit(); setCell(r, c, v); dirty = true; draw(); } }); grid.focus({ preventScroll: true }); draw(); return; }
+      toast(msg);
+    }
     if (save && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { commit(); setCell(sel.r, sel.c, v); }
     grid.focus({ preventScroll: true }); draw();
   }
@@ -571,7 +586,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!rule) return;
     commit();
     (s.cf ??= []).unshift(rule);
-    dirty = true; draw();
+    dirty = true; draw(); grid.focus({ preventScroll: true });
   }
   /** Takes the rules off the selected cells (the rest of each rule's cells keep it). */
   function clearHighlight() {
@@ -593,6 +608,79 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (next.length) s.cf = next; else delete s.cf;
     dirty = true; draw();
   }
+  // ---- data validation (office/sheet-valid.ts)
+  /** A list's cells, or a range a rule names (on this sheet, another one, or through a defined name). */
+  const rangeValues = (f: string): Val[] => {
+    const s = sheet(); let ref = f.replace(/^=/, '');
+    const nm = s.names?.[ref.toUpperCase()]; if (nm) ref = nm.replace(/^=/, '');
+    const m = /^(?:'((?:[^']|'')+)'!|([^!'\s]+)!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/i.exec(ref.trim());
+    if (!m) return [];
+    const name = m[1]?.replace(/''/g, "'") ?? m[2] ?? s.name, cn = (q: string) => [...q.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    const r1 = Number(m[4]) - 1, c1 = cn(m[3]), r2 = m[6] ? Number(m[6]) - 1 : r1, c2 = m[5] ? cn(m[5]) : c1, out: Val[] = [];
+    for (let r = Math.min(r1, r2); r <= Math.max(r1, r2) && out.length < 1000; r++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) out.push(calc.value(name, r, c));
+    return out;
+  };
+  const validOk = (rule: Valid, v: string, r: number, c: number) => {
+    freshValues();
+    const b = (rule.ref.split(' ')[0].match(/^([A-Z]+)(\d+)/) ?? []) as string[], r0 = Number(b[2]) - 1, c0 = [...(b[1] ?? 'A')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    return allowed(rule, v, f => calc.evaluate(sheet().name, shiftFormula(`=${f}`, r - r0, c - c0), r, c), rangeValues);
+  };
+  function listChoices(anchor: HTMLElement) {
+    freshValues();
+    const rule = validAt(sheet().valid, sel.r, sel.c); if (!rule) return;
+    const list = choices(rule, rangeValues), r = sel.r, c = sel.c;
+    if (!list.length) { toast(t('The list of choices is empty.')); return; }
+    void import('./finish').then(F => F.menu(anchor, list.map((v, i) => `<button role="menuitem" data-k="${i}" dir="auto">${esc(v)}</button>`).join(''), k => {
+      const v = list[Number(k)]; if (v === undefined) return;
+      commit(); setCell(r, c, v); dirty = true; draw(); grid.focus({ preventScroll: true });
+    }));
+  }
+  /** Asks what may be typed in the selected cells. */
+  async function allowedValues() {
+    const g = range(), s = sheet(), now = validAt(s.valid, g.r1, g.c1);
+    const kindOf = (v?: Valid) => (!v ? 'any' : v.type);
+    const opNames: [string, string][] = [['between', t('Between')], ['greaterThanOrEqual', t('At least')], ['lessThanOrEqual', t('At most')], ['equal', t('Equal to')], ['notEqual', t('Not equal to')], ['greaterThan', t('Greater than')], ['lessThan', t('Less than')]];
+    const shownF = (i: number) => { const f = now?.f?.[i]; if (!f) return ''; const q = /^"((?:[^"]|"")*)"$/.exec(f); return q ? q[1].replace(/""/g, '"') : now!.type === 'list' ? `=${f}` : f; };
+    const v = await askForm(t('Allowed values'), [
+      { k: 'select', id: 'kind', label: t('Allow'), value: kindOf(now), raw: true, options: [['any', t('Any value')], ['list', t('A list of choices')], ['whole', t('Whole numbers')], ['decimal', t('Numbers')], ['date', t('Dates')], ['textLength', t('Text of a length')], ['custom', t('A formula is true')]] },
+      { k: 'select', id: 'op', label: t('Which'), value: now?.op ?? 'between', raw: true, options: opNames },
+      { k: 'text', id: 'v1', label: t('Choices, or a value'), value: shownF(0), placeholder: t('Yes, No, Maybe  or  =A1:A9  or  1'), raw: true },
+      { k: 'text', id: 'v2', label: t('Second value (for Between)'), value: shownF(1), raw: true },
+      { k: 'text', id: 'msg', label: t('Message when something else is typed'), value: now?.error ?? '', raw: true },
+      { k: 'check', id: 'blank', label: t('Empty is allowed'), value: now ? !!now.blank : true, raw: true },
+    ], t('Apply'), t('On {range}', { range: refOf(g) }));
+    if (!v) return;
+    const kind = String(v.kind), v1 = String(v.v1 ?? '').trim(), v2 = String(v.v2 ?? '').trim(), op = String(v.op) as Valid['op'];
+    const ref = refOf(g);
+    // the selection no longer under any rule it had (a rule's other cells keep it)
+    const cut = (b: { r1: number; c1: number; r2: number; c2: number }) => {
+      if (b.r2 < g.r1 || b.r1 > g.r2 || b.c2 < g.c1 || b.c1 > g.c2) return [b];
+      const out = [];
+      if (b.r1 < g.r1) out.push({ ...b, r2: g.r1 - 1 }); if (b.r2 > g.r2) out.push({ ...b, r1: g.r2 + 1 });
+      const r1 = Math.max(b.r1, g.r1), r2 = Math.min(b.r2, g.r2);
+      if (b.c1 < g.c1) out.push({ r1, r2, c1: b.c1, c2: g.c1 - 1 }); if (b.c2 > g.c2) out.push({ r1, r2, c1: g.c2 + 1, c2: b.c2 });
+      return out;
+    };
+    const rest = (s.valid ?? []).map(x => ({ ...x, ref: boxesOf(x.ref).flatMap(cut).map(refOf).join(' ') })).filter(x => x.ref);
+    let rule: Valid | null = null;
+    const num = (x: string) => (x.startsWith('=') ? x.slice(1) : typeof literal(x) === 'number' ? String(literal(x)) : '');
+    if (kind === 'list') {
+      if (!v1) { toast(t('Type the choices, with a comma between them.')); return; }
+      rule = { ref, type: 'list', f: [v1.startsWith('=') ? v1.slice(1) : `"${v1.split(',').map(x => x.trim()).filter(Boolean).join(',').replace(/"/g, '""')}"`] };
+    } else if (kind === 'custom') {
+      if (!v1) { toast(t('Type the formula, such as =A1>100.')); return; }
+      rule = { ref, type: 'custom', f: [v1.replace(/^=/, '')] };
+    } else if (kind !== 'any') {
+      const a = num(v1), b = num(v2);
+      if (!a || ((op === 'between') && !b)) { toast(op === 'between' ? t('Type both values.') : t('Type the value to compare with.')); return; }
+      rule = { ref, type: kind as Valid['type'], op, f: op === 'between' ? [a, b] : [a] };
+    }
+    if (rule) { if (v.blank) rule.blank = true; const m = String(v.msg ?? '').trim(); if (m) rule.error = m.slice(0, 255); }
+    commit();
+    const next = rule ? [...rest, rule] : rest;
+    if (next.length) s.valid = next; else delete s.valid;
+    dirty = true; draw(); grid.focus({ preventScroll: true });
+  }
   function dataMenu() {
     const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
@@ -601,6 +689,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       item('sortaz', t('Sort A to Z'), t('Smallest first, by the column the cursor is in')),
       item('sortza', t('Sort Z to A'), t('Largest first, by the column the cursor is in')),
       item('filter', s.filter ? t('Remove the filter') : t('Filter'), s.filter ? t('Every row shows again') : t('A button on each heading to choose the rows shown')),
+      item('valid', t('Allowed values'), t('A list of choices, or numbers and dates in a range, for the selected cells')),
       item('cf', t('Highlight cells'), t('Colour the cells that meet a rule, or show colour scales and data bars')),
       ...(sheet().cf?.length ? [item('cfclear', t('Clear highlighting'), t('From the selected cells'))] : []),
       ...(filtered ? [item('clearf', t('Show all rows of the filter'), t('The filter stays on'))] : []),
@@ -609,6 +698,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'sortaz' || k === 'sortza') sortBy(k === 'sortza');
       else if (k === 'filter') toggleFilter();
       else if (k === 'cf') void highlight();
+      else if (k === 'valid') void allowedValues();
       else if (k === 'cfclear') clearHighlight();
       else if (k === 'clearf') { commit(); delete sheet().filter!.cols; applyFilter(sheet(), shownText, ROWS); dirty = true; draw(); }
       else if (k === 'unhide') { commit(); const sh = sheet(); delete sh.hiddenRows; if (sh.filter) delete sh.filter.cols; dirty = true; draw(); }
@@ -749,7 +839,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // live items in the documents follow the move once this workbook is kept in the project
     noteShift(wbId, { sheetId: s.id, sheet: s.name, row: isRow, at, d: d as 1 | -1 });
     // merged cells move with it (one left with a single cell is no merge)
-    if (s.cf?.length) { s.cf = moveRules(s.cf, isRow, at, d as 1 | -1); if (!s.cf.length) delete s.cf; }
+    // conditional formatting and data validation: their cells move, and their formulas follow the cells they name
+    const fixF = <T extends { f?: string[] }>(r: T): T => (r.f ? { ...r, f: r.f.map(f => fix(`=${f}`, s.name).slice(1)) } : r);
+    for (const o of book) {
+      if (o.cf?.length) { o.cf = (o === s ? moveRules(o.cf, isRow, at, d as 1 | -1) : o.cf).map(fixF); if (!o.cf.length) delete o.cf; }
+      if (o.valid?.length) { o.valid = (o === s ? moveRules(o.valid, isRow, at, d as 1 | -1) : o.valid).map(fixF); if (!o.valid.length) delete o.valid; }
+    }
     if (s.filter) { const n = moveRef(s.filter.ref, [{ row: isRow, at, d: d as 1 | -1 }]); if (!n) delete s.filter; else { if (!isRow && s.filter.cols) { const f0 = refBox(s.filter.ref)!; s.filter.cols = s.filter.cols.map(x => ({ ...x, c: f0.c1 + x.c >= at ? x.c + d : x.c })).filter(x => x.c >= 0 && (d > 0 || f0.c1 + x.c !== at)); } s.filter.ref = n.includes(':') ? n : `${n}:${n}`; } }
     if (s.merges?.length) { s.merges = s.merges.map(m => moveRef(m, [{ row: isRow, at, d: d as 1 | -1 }])).filter(m => m.includes(':')); if (!s.merges.length) delete s.merges; }
     /* kept on the sheet (so Undo takes it back): saving into the Excel file moves its merged cells, notes and pictures */
