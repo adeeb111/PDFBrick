@@ -5,6 +5,7 @@ import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, EMU, XML, zip, coreProps } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
 import { linkRoute } from '../draw/display';
+import { chartSvg } from './chart';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
 import { t } from '../i18n/i18n';
@@ -396,7 +397,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           // a cropped picture shows only the part kept (cut when it is made into PNG)
           const cut = blip?.parentElement ? [...blip.parentElement.children].find(c => c.localName === 'srcRect') : undefined;
           const crop = cut ? (['l', 't', 'r', 'b'] as const).map(a => Math.min(0.99, Math.max(0, Number(cut.getAttribute(a) ?? 0) / 100000))) : null;
-          if (src) { const id = uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src }); if (rot % 360) turns.set(id, rot % 360); if (crop?.some(v => v > 0)) crops.set(id, crop as [number, number, number, number]); }
+          // a video or sound shows its poster picture; PowerPoint's own is kept when saved back
+          const isMedia = /<(?:\w+:)?(videoFile|audioFile|wavAudioFile|quickTimeFile)\b|<p14:media\b/.test(new XMLSerializer().serializeToString(el));
+          if (src) { const id = isMedia ? `KP${uid('DP:')}` : uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src }); if (rot % 360) turns.set(id, rot % 360); if (crop?.some(v => v > 0)) crops.set(id, crop as [number, number, number, number]); }
         } else if (ln === 'cxnSp' || (ln === 'sp' && /^(line|straightConnector\d*)$/.test(first(el, 'prstGeom')?.getAttribute('prst') ?? ''))) {
           // a line or connector (PDFBrick writes its arrows this way): a straight line, with its arrow head
           const line = first(el, 'ln');
@@ -453,6 +456,23 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           }
           if (bgColor && !html.replace(/<[^>]+>/g, '').trim()) { page.covers.push({ id: uid('CV:'), x: px, y: py, w: W, h: H, fill: bgColor }); return; }
           if (html) page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(ph ? { ph: `${ph.type}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}) });
+        } else if (ln === 'graphicFrame' && !first(el, 'tbl')) {
+          // a chart, drawn by Sheets' chart engine from the numbers PowerPoint saved with it; SmartArt, drawn from the
+          // shapes PowerPoint saved for it. Both are shown as they are (marked, so saving back keeps PowerPoint's own)
+          const before = [page.pics.length, page.frames.length, page.covers.length, page.boxes.length, page.ink.length];
+          const chartRel = first(el, 'chart'), rid = chartRel ? (chartRel.getAttributeNS(R, 'id') || chartRel.getAttribute('r:id')) : null, target = rid ? rels.get(rid) : null;
+          if (target) {
+            const cp = target.startsWith('/') ? target.slice(1) : `ppt/${target.replace(/^\.\.\//, '')}`;
+            const svg = z[cp] ? chartFromXml(read(cp), W, H) : null;
+            if (svg) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` });
+          } else if (first(el, 'relIds')) {
+            const dp = [...rels.values()].find(tt => /diagrams\/drawing\d*\.xml$/.test(tt));
+            const dpath = dp ? (dp.startsWith('/') ? dp.slice(1) : `ppt/${dp.replace(/^\.\.\//, '')}`) : '';
+            const dtree = dpath && z[dpath] ? [...xml(dpath).getElementsByTagName('*')].find(e => e.localName === 'spTree') : undefined;
+            if (dtree) for (const sp of dtree.children) walkOne(sp, (a, b) => [px + a, py + b], k);
+          }
+          const lists = [page.pics, page.frames, page.covers, page.boxes, page.ink] as { id: string; lock?: boolean }[][];
+          lists.forEach((l, i) => { for (const it of l.slice(before[i])) { it.id = `KP${it.id}`; if (i < 2) it.lock = true; } });
         } else if (ln === 'graphicFrame') {
           const tbl = first(el, 'tbl');
           if (tbl) {
@@ -531,6 +551,23 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     slides.push(page);
   }
   return { size, slides, missing, unreadable, turns, crops, hidden, turned, hiddenAt };
+}
+
+/** A PowerPoint chart (its part's XML) drawn by Sheets' chart engine: bar, line or pie, from the categories and
+ *  numbers saved in it. Null when it holds nothing to draw. */
+function chartFromXml(src: string, W: number, H: number): string | null {
+  let d: Document; try { d = parseSafeXml(src); } catch { return null; }
+  const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
+  const kindEl = [...plot.children].find(e => /Chart$/.test(e.localName)); if (!kindEl) return null;
+  const type = /^(pie|doughnut|pie3D)Chart$/.test(kindEl.localName) ? 'pie' : /^(line|line3D|area|area3D|scatter|radar)Chart$/.test(kindEl.localName) ? 'line' : 'bar';
+  const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out; for (const p of byLocal(e, 'pt')) out[Number(p.getAttribute('idx') ?? out.length)] = byLocal(p, 'v')[0]?.textContent ?? ''; return out; };
+  const sers = byLocal(kindEl, 'ser');
+  const labels = pts(sers[0] ? (byLocal(sers[0], 'cat')[0] ?? byLocal(sers[0], 'xVal')[0]) : undefined);
+  const series = sers.map((sr, i) => ({ name: byLocal(byLocal(sr, 'tx')[0] ?? sr, 'v')[0]?.textContent ?? `Series ${i + 1}`, values: pts(byLocal(sr, 'val')[0] ?? byLocal(sr, 'yVal')[0]).map(v => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))) }));
+  if (!series.some(x => x.values.some(v => v !== null))) return null;
+  const n = Math.max(labels.length, ...series.map(x => x.values.length));
+  const title = byLocal(byLocal(d, 'title')[0] ?? d.createElement('x'), 't').map(e => e.textContent ?? '').join('');
+  return chartSvg(type, { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) }, title, Math.max(80, W), Math.max(60, H));
 }
 
 /** The theme's colours of the presentation being read (set by pptxToSlides). */

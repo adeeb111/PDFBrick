@@ -109,7 +109,8 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
   if (orig && sigs) {
     const pages = Array.from({ length: n }, (_, i) => drawings.page(id, i));
     // the background read from the slide is the slide's own (kept): not drawn again as a shape
-    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('CV:bg'));
+    /* (LY: the master's and layout's shapes; KP: what PowerPoint keeps of its own, charts, SmartArt, video) */
+    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP') && !x.id.startsWith('CV:bg'));
     const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames), boxes: own(p.boxes), ink: own(p.ink) } : p));
     const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out);
     const changed = pages.map(p => !p.slide || O.slideSig(p) !== sigs.get(p.slide));
