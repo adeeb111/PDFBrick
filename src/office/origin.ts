@@ -160,7 +160,8 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
         /* (a name Windows takes: no < > : " / \\ | ? *, no dot or space at the end, not too long) */
         const stem = Array.from(o.shown.replace(/\.[^.]+$/, '')).slice(0, 150).join(''), ext = /\.[^.]+$/.exec(o.shown)?.[0] ?? '';
         const person = who().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '') || 'PDFBrick';
-        const name = `${stem} (${t("{person}'s copy", { person })})${ext}`;
+        /* (without the marks that keep a name apart in right-to-left text: they are not for a file name) */
+        const name = `${stem} (${t("{person}'s copy", { person }).replace(/[\u2066-\u2069]/g, '')})${ext}`;
         o.saving = true;
         let got: { path: string; stamp?: string };
         try { got = await n.saveBeside(o.path, name, bytes); } finally { o.saving = false; }

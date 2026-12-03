@@ -6118,7 +6118,7 @@
   "Click in the text where the note goes.": "Haz clic en el texto donde va la nota.",
   "headers that differ between sections": "encabezados distintos según la sección",
   "New comment on “{words}”": "Nuevo comentario sobre «{words}»",
-  "Select words in the text, then press Comments to comment on them.": "Selecciona palabras en el texto y pulsa Comentario para comentarlas.",
+  "Select words in the text, then press Comments to comment on them.": "Selecciona palabras en el texto y pulsa Comentarios para comentarlas.",
   "Resolved": "Resuelto",
   "Comments belong to documents: start one with New, Document.": "Los comentarios son de los documentos: crea uno con Nuevo, Documento.",
   "Delete this comment": "Eliminar este comentario",
@@ -6159,8 +6159,16 @@
   "The filter stays on": "El filtro sigue activo",
   "Tick at least one value to show.": "Marca al menos un valor para mostrar.",
   "Unmerge the merged cells in these rows to sort them.": "Separa las celdas combinadas de estas filas para ordenarlas.",
-  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "{n} valor más no aparece en la lista; se queda como está.|{n} valores más no aparecen en la lista; se quedan como están.",
-  "{n} row hidden|{n} rows hidden": "{n} fila oculta|{n} filas ocultas",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": {
+    "one": "{n} valor más no aparece en la lista; se queda como está.",
+    "other": "{n} valores más no aparecen en la lista; se quedan como están.",
+    "many": "{n} valores más no aparecen en la lista; se quedan como están."
+  },
+  "{n} row hidden|{n} rows hidden": {
+    "one": "{n} fila oculta",
+    "other": "{n} filas ocultas",
+    "many": "{n} filas ocultas"
+  },
   "A formula is true": "Una fórmula es verdadera",
   "Above average": "Por encima del promedio",
   "Below average": "Por debajo del promedio",
@@ -6230,7 +6238,11 @@
   "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "No se pudo actualizar {names}: sus celdas de origen no están en el libro, o cambió el encabezado de un campo.",
   "Grand Total": "Total general",
   "Refresh pivot tables": "Actualizar las tablas dinámicas",
-  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "Se actualizó {n} tabla dinámica.|Se actualizaron {n} tablas dinámicas.",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": {
+    "one": "Se actualizó {n} tabla dinámica.",
+    "other": "Se actualizaron {n} tablas dinámicas.",
+    "many": "Se actualizaron {n} tablas dinámicas."
+  },
   "Work them out again from their source cells": "Volver a calcularlas a partir de sus celdas de origen",
   "All of them": "Todas",
   "As for my region": "Según mi región",
@@ -6247,7 +6259,11 @@
   "Type the rows as a number, or two numbers such as 1:2.": "Escribe las filas como un número, o dos números como 1:2.",
   "Way up": "Orientación",
   "{n}%": "{n} %",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "Se quitaron las animaciones de {n} diapositiva cambiada aquí.|Se quitaron las animaciones de {n} diapositivas cambiadas aquí.",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
+    "one": "Se quitaron las animaciones de {n} diapositiva cambiada aquí.",
+    "other": "Se quitaron las animaciones de {n} diapositivas cambiadas aquí.",
+    "many": "Se quitaron las animaciones de {n} diapositivas cambiadas aquí."
+  },
   "Row Labels": "Etiquetas de fila",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "Son demasiadas opciones para escribirlas en la regla. Escríbelas en celdas e indica el rango, por ejemplo =Lists!$A$1:$A$40.",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} necesita más espacio: hay celdas al lado con contenido. ¿Reemplazarlas?",
@@ -6266,12 +6282,13 @@
   "Change a Word, Excel or PowerPoint file": "Cambiar un archivo de Word, Excel o PowerPoint",
   "Open it, change it and press Ctrl+S: it is saved back into the same file. What PDFBrick does not edit (comments, charts, animations, macros) stays as it was.": "Ábrelo, cámbialo y pulsa Ctrl+S: se guarda en el mismo archivo. Lo que PDFBrick no edita (comentarios, gráficos, animaciones, macros) queda como estaba.",
   "Review a document": "Revisar un documento",
-  "In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.": "En Write, Revisar controla los cambios y guarda comentarios; acepta o rechaza cada cambio, como en Word.",
+  "In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.": "En Escritura, Revisar controla los cambios y guarda comentarios; acepta o rechaza cada cambio, como en Word.",
   "Sort, filter and sum up a table": "Ordenar, filtrar y resumir una tabla",
-  "In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.": "En Sheets, Datos ordena y filtra, resalta celdas según su valor, limita lo que se puede escribir, crea una tabla y actualiza tablas dinámicas.",
+  "In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.": "En Hojas, Datos ordena y filtra, resalta celdas según su valor, limita lo que se puede escribir, crea una tabla y actualiza tablas dinámicas.",
   "Present your slides": "Presenta tus diapositivas",
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "Las diapositivas de PowerPoint conservan sus transiciones y animaciones clic a clic al presentar.",
   "Work on a file in a shared folder": "Trabajar en un archivo de una carpeta compartida",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "En OneDrive, Dropbox o Google Drive: PDFBrick dice quién más tiene el archivo abierto y cuándo cambió. Si dos guardados se cruzan, se conservan ambos.",
-  "{name} has charts or pictures; this PDF has its cells only.": "{name} tiene gráficos o imágenes; este PDF solo tiene sus celdas."
+  "{name} has charts or pictures; this PDF has its cells only.": "{name} tiene gráficos o imágenes; este PDF solo tiene sus celdas.",
+  "Condition": "Condición"
 }

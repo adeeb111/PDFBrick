@@ -33,7 +33,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
     const w = await wordPages(d.html, d.page);
     // PDFBrick lays documents out on A4 or Letter: another paper is said
     const short = Math.min(d.page.w, d.page.h), long = Math.max(d.page.w, d.page.h);
-    if (!(Math.abs(short - 612) < 6 && Math.abs(long - 792) < 6) && !(Math.abs(short - 595.28) < 6 && Math.abs(long - 841.89) < 6)) notes.push(t('{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.', { name, w: Math.round(d.page.w / 72 * 25.4), h: Math.round(d.page.h / 72 * 25.4), paper: w.paper === 'letter' ? 'Letter' : 'A4' }));
+    if (!(Math.abs(short - 612) < 6 && Math.abs(long - 792) < 6) && !(Math.abs(short - 595.28) < 6 && Math.abs(long - 841.89) < 6)) notes.push(t('{name} is on paper of another size ({w} × {h} mm); this PDF is on {paper}.', { name, w: Math.round(d.page.w / 72 * 25.4), h: Math.round(d.page.h / 72 * 25.4), paper: w.paper === 'letter' ? t('Letter') : 'A4' }));
     return layOut(new Map([[0, w.page]]), w.pdf, 'flatten');
   }
   if (/\.(pptx|ppsx)$/i.test(name)) {

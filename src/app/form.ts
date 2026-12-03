@@ -42,11 +42,12 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
         /* a number without a unit is a count (pages, sheets): whole numbers only unless the field says otherwise */
         : f.k === 'number' ? `<span class="withunit"><input type="number" id="${id}" name="${f.id}" value="${f.value}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step ?? (f.unit ? 'any' : 1)}" required>${f.unit ? `<em>${esc(f.unit)}</em>` : ''}</span>`
         : f.k === 'range' ? `<span class="withunit"><input type="range" id="${id}" name="${f.id}" value="${f.value}" min="${f.min}" max="${f.max}" step="${f.step ?? 1}"><output>${f.value}${f.unit ?? ''}</output></span>`
-        : f.k === 'area' ? `<textarea id="${id}" name="${f.id}" rows="${f.rows ?? 8}" placeholder="${esc(t(f.placeholder ?? ''))}" spellcheck="false" class="${f.mono ? 'mono' : ''}">${esc(f.value ?? '')}</textarea>`
+        : f.k === 'area' ? `<textarea id="${id}" name="${f.id}"${raw ? ' dir="auto"' : ''} rows="${f.rows ?? 8}" placeholder="${esc(t(f.placeholder ?? ''))}" spellcheck="false" class="${f.mono ? 'mono' : ''}">${esc(f.value ?? '')}</textarea>`
         : f.k === 'color' ? `<input type="color" id="${id}" name="${f.id}" value="${f.value}">`
         : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="${esc(t('All pages, or e.g. 1-3, 5, 8-'))}" data-total="${f.total}">`
-        : `<input id="${id}" name="${f.id}" type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(t(f.placeholder ?? ''))}" ${f.required ? 'required' : ''} autocomplete="off">`;
-      return `<label class="lbl" for="${id}"${raw ? ' dir="auto"' : ''}>${esc(tr(f.label))}</label>${input}`;
+        : `<input id="${id}" name="${f.id}"${raw ? ' dir="auto"' : ''} type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(t(f.placeholder ?? ''))}" ${f.required ? 'required' : ''} autocomplete="off">`;
+      /* (the label stays in the page's direction; words from a file in it keep their own) */
+      return `<label class="lbl" for="${id}">${raw ? `<bdi>${esc(tr(f.label))}</bdi>` : esc(tr(f.label))}</label>${input}`;
     };
     wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t(title))}"><h2>${esc(t(title))}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(t(intro))}</p>` : ''}
       ${fields.map(row).join('')}

@@ -618,7 +618,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       ['bold', t('Bold'), { b: true }],
     ];
     const v = await askForm(t('Highlight cells'), [
-      { k: 'select', id: 'kind', label: t('When'), value: 'gt', raw: true, options: [['gt', t('Greater than')], ['lt', t('Less than')], ['between', t('Between')], ['eq', t('Equal to')], ['text', t('Text that contains')], ['dup', t('Duplicate values')], ['top', t('Top values')], ['bottom', t('Bottom values')], ['above', t('Above average')], ['below', t('Below average')], ['formula', t('A formula is true')], ['scale', t('Colour scale')], ['bar', t('Data bars')]] },
+      { k: 'select', id: 'kind', label: t('Condition'), value: 'gt', raw: true, options: [['gt', t('Greater than')], ['lt', t('Less than')], ['between', t('Between')], ['eq', t('Equal to')], ['text', t('Text that contains')], ['dup', t('Duplicate values')], ['top', t('Top values')], ['bottom', t('Bottom values')], ['above', t('Above average')], ['below', t('Below average')], ['formula', t('A formula is true')], ['scale', t('Colour scale')], ['bar', t('Data bars')]] },
       { k: 'text', id: 'v1', label: t('Value'), value: '', placeholder: t('100, words, =B2*2, or how many'), raw: true },
       { k: 'text', id: 'v2', label: t('Second value (for Between)'), value: '', raw: true },
       { k: 'select', id: 'look', label: t('Look'), value: 'red', raw: true, options: LOOKS.map(l => [l[0], l[1]] as [string, string]) },
@@ -833,7 +833,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   async function pageSetup() {
     const s = sheet(), pr = s.print ?? {}, g = range();
     const v = await askForm(t('Page setup'), [
-      { k: 'select', id: 'paper', label: t('Paper'), value: pr.paper ?? 'auto', raw: true, options: [['auto', t('As for my region')], ['a4', 'A4'], ['letter', 'Letter'], ['legal', 'Legal'], ['a3', 'A3']] },
+      { k: 'select', id: 'paper', label: t('Paper'), value: pr.paper ?? 'auto', raw: true, options: [['auto', t('As for my region')], ['a4', 'A4'], ['letter', t('Letter')], ['legal', t('Legal')], ['a3', 'A3']] },
       { k: 'select', id: 'way', label: t('Way up'), value: pr.land === undefined && !s.print ? 'auto' : pr.land ? 'land' : 'port', raw: true, options: [['auto', t('Turned when the columns are wide')], ['port', t('Portrait')], ['land', t('Landscape')]] },
       { k: 'select', id: 'fit', label: t('Size'), value: pr.fitH ? 'page' : pr.fitW ? 'width' : pr.scale ? 'scale' : 'width', raw: true, options: [['width', t('Fit to the page width')], ['page', t('Fit on one page')], ...(pr.scale ? [['scale', t('{n}%', { n: pr.scale })] as [string, string]] : [])] },
       { k: 'text', id: 'area', label: t('Cells to print'), value: pr.area ?? '', placeholder: g.r1 !== g.r2 || g.c1 !== g.c2 ? refOf(g) : t('All of them'), raw: true },
@@ -903,7 +903,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     m.className = 'menu fmenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', t('Filter {column}', { column: colName(col) }));
     m.innerHTML = `<button data-k="az">${esc(t('Sort A to Z'))}</button><button data-k="za">${esc(t('Sort Z to A'))}</button><hr>
       <label class="fall"><input type="checkbox" data-all ${!shownNow ? 'checked' : ''}> ${esc(t('Select all'))}</label>
-      <div class="flist">${list.map((v, i) => `<label dir="auto"><input type="checkbox" data-i="${i}" ${!shownNow || shownNow.includes(v) ? 'checked' : ''}> ${v === '' ? `<i>${esc(t('(Blanks)'))}</i>` : esc(v)}</label>`).join('')}</div>
+      <div class="flist">${list.map((v, i) => `<label><input type="checkbox" data-i="${i}" ${!shownNow || shownNow.includes(v) ? 'checked' : ''}> ${v === '' ? `<i>${esc(t('(Blanks)'))}</i>` : `<bdi>${esc(v)}</bdi>`}</label>`).join('')}</div>
       ${vals.length > MAX ? `<p class="fmore">${esc(tn(vals.length - MAX, '{n} more value is not listed; it stays as it is.', '{n} more values are not listed; they stay as they are.'))}</p>` : ''}
       <div class="fbtns"><button class="primary" data-k="ok">${esc(t('OK'))}</button><button class="secondary" data-k="cancel">${esc(t('Cancel'))}</button></div>`;
     const r = anchor.getBoundingClientRect();
