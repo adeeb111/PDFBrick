@@ -33,6 +33,9 @@ for (const code of ['fr', 'es', 'ar', 'bn', 'zh']) {
       const known = new Set(strings);
       expect(Object.keys(table).filter(k => !known.has(k))).toEqual([]);
     });
+    it('gives a count message its plural forms, never one string with both (tester Q)', () => {
+      expect(Object.entries(table).filter(([en, tr]) => en.includes('|') && typeof tr === 'string').map(([en]) => en)).toEqual([]);
+    });
     it('keeps every {placeholder} of the English', () => {
       const bad: string[] = [];
       for (const [en, tr] of Object.entries(table)) {

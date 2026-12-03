@@ -5779,8 +5779,14 @@
   "The filter stays on": "ফিল্টার চালু থাকে",
   "Tick at least one value to show.": "দেখানোর জন্য অন্তত একটি মান টিক দিন।",
   "Unmerge the merged cells in these rows to sort them.": "এই সারিগুলো সাজাতে এগুলোর একত্রিত ঘর আলাদা করুন।",
-  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "আরও {n}টি মান তালিকায় নেই; এটি যেমন আছে তেমনই থাকে।|আরও {n}টি মান তালিকায় নেই; সেগুলো যেমন আছে তেমনই থাকে।",
-  "{n} row hidden|{n} rows hidden": "{n}টি সারি লুকানো|{n}টি সারি লুকানো",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": {
+    "one": "আরও {n}টি মান তালিকায় নেই; এটি যেমন আছে তেমনই থাকে।",
+    "other": "আরও {n}টি মান তালিকায় নেই; সেগুলো যেমন আছে তেমনই থাকে।"
+  },
+  "{n} row hidden|{n} rows hidden": {
+    "one": "{n}টি সারি লুকানো",
+    "other": "{n}টি সারি লুকানো"
+  },
   "A formula is true": "একটি সূত্র সত্য",
   "Above average": "গড়ের বেশি",
   "Below average": "গড়ের কম",
@@ -5850,7 +5856,10 @@
   "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "{names} রিফ্রেশ করা গেল না: এর উৎস ঘরগুলো ওয়ার্কবুকে নেই, বা কোনো ফিল্ডের শিরোনাম বদলেছে।",
   "Grand Total": "সর্বমোট",
   "Refresh pivot tables": "পিভট টেবিল রিফ্রেশ করুন",
-  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।|{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": {
+    "one": "{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।",
+    "other": "{n}টি পিভট টেবিল রিফ্রেশ হয়েছে।"
+  },
   "Work them out again from their source cells": "উৎস ঘর থেকে আবার হিসাব করুন",
   "All of them": "সবগুলো",
   "As for my region": "আমার অঞ্চলের মতো",
@@ -5867,7 +5876,10 @@
   "Type the rows as a number, or two numbers such as 1:2.": "সারিগুলো একটি সংখ্যা, বা 1:2-এর মতো দুটি সংখ্যা হিসেবে লিখুন।",
   "Way up": "দিক",
   "{n}%": "{n}%",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।|এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
+    "one": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।",
+    "other": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।"
+  },
   "Row Labels": "সারির লেবেল",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "নিয়মে লেখার জন্য পছন্দ অনেক বেশি। সেগুলো ঘরে লিখে পরিসরটি দিন, যেমন =Lists!$A$1:$A$40।",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name}-এর আরও জায়গা দরকার: পাশের ঘরগুলোতে কিছু আছে। সেগুলো বদলাবেন?",
@@ -5886,12 +5898,13 @@
   "Change a Word, Excel or PowerPoint file": "Word, Excel বা PowerPoint ফাইল বদলান",
   "Open it, change it and press Ctrl+S: it is saved back into the same file. What PDFBrick does not edit (comments, charts, animations, macros) stays as it was.": "খুলুন, বদলান আর Ctrl+S চাপুন: একই ফাইলে আবার সেভ হয়। PDFBrick যা সম্পাদনা করে না (মন্তব্য, চার্ট, অ্যানিমেশন, ম্যাক্রো) তা আগের মতোই থাকে।",
   "Review a document": "একটি ডকুমেন্ট রিভিউ করুন",
-  "In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.": "Write-এ পর্যালোচনা পরিবর্তন ট্র্যাক করে ও মন্তব্য রাখে; Word-এর মতো প্রতিটি পরিবর্তন গ্রহণ বা বাতিল করুন।",
+  "In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.": "লেখায় পর্যালোচনা পরিবর্তন ট্র্যাক করে ও মন্তব্য রাখে; Word-এর মতো প্রতিটি পরিবর্তন গ্রহণ বা বাতিল করুন।",
   "Sort, filter and sum up a table": "টেবিল সাজান, ফিল্টার করুন ও সারসংক্ষেপ করুন",
-  "In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.": "Sheets-এ ডেটা সাজায় ও ফিল্টার করে, মান অনুযায়ী ঘর হাইলাইট করে, কী লেখা যাবে তা সীমিত করে, টেবিল বানায় আর পিভট টেবিল রিফ্রেশ করে।",
+  "In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.": "শিটে ডেটা সাজায় ও ফিল্টার করে, মান অনুযায়ী ঘর হাইলাইট করে, কী লেখা যাবে তা সীমিত করে, টেবিল বানায় আর পিভট টেবিল রিফ্রেশ করে।",
   "Present your slides": "আপনার স্লাইড উপস্থাপন করুন",
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "প্রেজেন্ট করুন চাপলে PowerPoint-এর স্লাইড তাদের ট্রানজিশন আর ক্লিকে-ক্লিকে আসা অংশ ধরে রাখে।",
   "Work on a file in a shared folder": "শেয়ার করা ফোল্ডারের ফাইলে কাজ করুন",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "OneDrive, Dropbox বা Google Drive-এ: আর কে ফাইলটি খুলে রেখেছে ও কখন বদলেছে PDFBrick তা জানায়। দুটি সেভ একসাথে হলে দুটোই রাখা হয়।",
-  "{name} has charts or pictures; this PDF has its cells only.": "{name}-এ চার্ট বা ছবি আছে; এই PDF-এ শুধু এর ঘরগুলো আছে।"
+  "{name} has charts or pictures; this PDF has its cells only.": "{name}-এ চার্ট বা ছবি আছে; এই PDF-এ শুধু এর ঘরগুলো আছে।",
+  "Condition": "শর্ত"
 }

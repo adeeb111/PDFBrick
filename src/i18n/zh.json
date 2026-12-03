@@ -5399,8 +5399,12 @@
   "The filter stays on": "筛选仍保留",
   "Tick at least one value to show.": "请至少勾选一个要显示的值。",
   "Unmerge the merged cells in these rows to sort them.": "请先取消这些行中的合并单元格，再排序。",
-  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": "还有 {n} 个值未列出，保持不变。|还有 {n} 个值未列出，保持不变。",
-  "{n} row hidden|{n} rows hidden": "{n} 行已隐藏|{n} 行已隐藏",
+  "{n} more value is not listed; it stays as it is.|{n} more values are not listed; they stay as they are.": {
+    "other": "还有 {n} 个值未列出，保持不变。"
+  },
+  "{n} row hidden|{n} rows hidden": {
+    "other": "{n} 行已隐藏"
+  },
   "A formula is true": "公式为真",
   "Above average": "高于平均值",
   "Below average": "低于平均值",
@@ -5470,7 +5474,9 @@
   "Could not refresh {names}: its source cells are not in the workbook, or a field's heading changed.": "无法刷新 {names}：其源单元格不在工作簿中，或某个字段的标题已更改。",
   "Grand Total": "总计",
   "Refresh pivot tables": "刷新数据透视表",
-  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "已刷新 {n} 个数据透视表。|已刷新 {n} 个数据透视表。",
+  "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": {
+    "other": "已刷新 {n} 个数据透视表。"
+  },
   "Work them out again from their source cells": "根据源单元格重新计算",
   "All of them": "全部",
   "As for my region": "按我所在地区",
@@ -5487,7 +5493,9 @@
   "Type the rows as a number, or two numbers such as 1:2.": "请将行输入为一个数字，或两个数字如 1:2。",
   "Way up": "方向",
   "{n}%": "{n}%",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "此处更改的 {n} 张幻灯片上的动画已被去掉。|此处更改的 {n} 张幻灯片上的动画已被去掉。",
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
+    "other": "此处更改的 {n} 张幻灯片上的动画已被去掉。"
+  },
   "Row Labels": "行标签",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "选项太多，无法写在规则中。请把它们输入到单元格中并给出区域，例如 =Lists!$A$1:$A$40。",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} 需要更多空间：旁边的单元格中有内容。要替换它们吗？",
@@ -5506,12 +5514,13 @@
   "Change a Word, Excel or PowerPoint file": "修改 Word、Excel 或 PowerPoint 文件",
   "Open it, change it and press Ctrl+S: it is saved back into the same file. What PDFBrick does not edit (comments, charts, animations, macros) stays as it was.": "打开、修改并按 Ctrl+S：它会保存回同一个文件。PDFBrick 不编辑的内容（批注、图表、动画、宏）保持原样。",
   "Review a document": "审阅文档",
-  "In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.": "在 Write 中，“审阅”会跟踪修订并保存批注；像在 Word 中一样逐条接受或拒绝修订。",
+  "In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.": "在“文档”中，“审阅”会跟踪修订并保存批注；像在 Word 中一样逐条接受或拒绝修订。",
   "Sort, filter and sum up a table": "排序、筛选和汇总表格",
-  "In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.": "在 Sheets 中，“数据”可排序和筛选、按值突出显示单元格、限制可输入的内容、创建表格并刷新数据透视表。",
+  "In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.": "在“表格”中，“数据”可排序和筛选、按值突出显示单元格、限制可输入的内容、创建表格并刷新数据透视表。",
   "Present your slides": "演示你的幻灯片",
   "Slides from PowerPoint keep their transitions and click-by-click builds when you Present.": "点击“演示”时，PowerPoint 幻灯片会保留切换效果和逐次单击出现的动画。",
   "Work on a file in a shared folder": "处理共享文件夹中的文件",
   "In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.": "在 OneDrive、Dropbox 或 Google Drive 中：PDFBrick 会显示还有谁打开了文件以及文件何时更改。如果两次保存冲突，两份都会保留。",
-  "{name} has charts or pictures; this PDF has its cells only.": "{name} 含有图表或图片；此 PDF 只包含其单元格。"
+  "{name} has charts or pictures; this PDF has its cells only.": "{name} 含有图表或图片；此 PDF 只包含其单元格。",
+  "Condition": "条件"
 }
