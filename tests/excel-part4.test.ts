@@ -92,3 +92,72 @@ describe('4b charts made in Sheets go into the Excel file', () => {
     expect(drRels).toContain(newCharts[0].split('/').pop());
   });
 });
+
+describe('4c sort and filter', () => {
+  const vals = (s: ReturnType<typeof readXlsx>[number]) => (r: number, c: number) => { const v = s.cells.get(`${r},${c}`); return v === undefined ? null : /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v; };
+  it('reads the AutoFilter, its filtered column and the rows it hides', () => {
+    const s = readXlsx(load('filtered.xlsx'))[0];
+    expect(s.filter).toEqual({ ref: 'A1:D6', cols: [{ c: 0, vals: ['East'] }] });
+    expect(s.hiddenRows).toEqual([2, 4, 5]);
+  });
+  it('the region around a cell, and whether it has a header', async () => {
+    const { currentRegion, hasHeader } = await import('../src/office/sheet-data');
+    const s = readXlsx(load('filtered.xlsx'))[0];
+    const b = currentRegion(s, 3, 1);
+    expect(b).toEqual({ r1: 0, c1: 0, r2: 5, c2: 4 });
+    expect(hasHeader(s, { r1: 0, c1: 0, r2: 5, c2: 2 }, vals(s))).toBe(true);
+    expect(hasHeader(s, { r1: 1, c1: 0, r2: 5, c2: 2 }, vals(s))).toBe(false);
+  });
+  it('sorts rows by a column: numbers, words, blanks last; formulas follow their row', async () => {
+    const { sortRows } = await import('../src/office/sheet-data');
+    const s = readXlsx(load('filtered.xlsx'))[0]; delete s.hiddenRows;
+    expect(sortRows(s, { r1: 0, c1: 0, r2: 5, c2: 3 }, 2, true, vals(s), true)).toBe('');
+    expect([1, 2, 3, 4, 5].map(r => s.cells.get(`${r},1`))).toEqual(['Cy', 'Ed', 'Ann', 'Bob', 'Di']);
+    expect(s.cells.get('1,3')).toBe('=C2*2');
+    expect(s.cells.get('0,1')).toBe('Rep');
+    // the total beside the block is not moved
+    expect(s.cells.get('1,4')).toBe('=SUM(C2:C6)');
+  });
+  it('hidden rows stay where they are; merged cells stop a sort', async () => {
+    const { sortRows } = await import('../src/office/sheet-data');
+    const s = readXlsx(load('filtered.xlsx'))[0];
+    sortRows(s, { r1: 0, c1: 0, r2: 5, c2: 3 }, 2, false, vals(s), true);
+    expect([1, 2, 3, 4, 5].map(r => s.cells.get(`${r},1`))).toEqual(['Ann', 'Bob', 'Cy', 'Di', 'Ed']);
+    s.merges = ['A2:B2'];
+    expect(sortRows(s, { r1: 0, c1: 0, r2: 5, c2: 3 }, 2, false, vals(s), true)).toBe('merged');
+  });
+  it('a filter hides the rows whose value is not chosen, and grows with rows typed under it', async () => {
+    const { applyFilter } = await import('../src/office/sheet-data');
+    const s = readXlsx(load('filtered.xlsx'))[0], text = (r: number, c: number) => s.cells.get(`${r},${c}`) ?? '';
+    s.filter = { ref: 'A1:D6', cols: [{ c: 0, vals: ['West'] }] };
+    s.cells.set('6,0', 'West'); s.cells.set('6,1', 'Fay');
+    expect(applyFilter(s, text)).toBe(3);
+    expect(s.filter.ref).toBe('A1:D7');
+    expect(s.hiddenRows).toEqual([1, 3, 4]);
+    s.filter.cols = [];
+    applyFilter(s, text);
+    expect(s.hiddenRows).toBeUndefined();
+  });
+  it('written and laid into the original: the filter, its name once, hidden rows', () => {
+    const o = load('filtered.xlsx'), book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    expect(sheet1(writeXlsx(book, 'x'))).toContain('<autoFilter ref="A1:D6"><filterColumn colId="0"><filters><filter val="East"/></filters></filterColumn></autoFilter>');
+    book[0].filter = { ref: 'A1:D6', cols: [{ c: 0, vals: ['West', ''] }] }; book[0].hiddenRows = [1, 3, 4];
+    const m = mergeXlsx(o, writeXlsx(book, 'x'), book), x = sheet1(m);
+    expect(x).toContain('<filterColumn colId="0"><filters blank="1"><filter val="West"/></filters></filterColumn>');
+    expect((x.match(/<autoFilter\b/g) ?? []).length).toBe(1);
+    expect(x.indexOf('<autoFilter')).toBeGreaterThan(x.indexOf('</sheetData>'));
+    const wb = strFromU8(safeUnzip(m)['xl/workbook.xml']);
+    expect((wb.match(/_xlnm\._FilterDatabase/g) ?? []).length).toBe(1);
+    expect(readXlsx(m)[0].hiddenRows).toEqual([1, 3, 4]);
+    // taken off: gone from the file
+    delete book[0].filter; delete book[0].hiddenRows;
+    expect(sheet1(mergeXlsx(o, writeXlsx(book, 'x'), book))).not.toContain('<autoFilter');
+    // put on a sheet that had none: in the schema's place
+    const o2 = load('budget.xlsx'), b2 = readXlsx(o2); b2.forEach((b, i) => { b.from = i; });
+    b2[0].filter = { ref: 'A1:E5' };
+    const x2 = sheet1(mergeXlsx(o2, writeXlsx(b2, 'x'), b2));
+    expect(x2).toContain('<autoFilter ref="A1:E5"/>');
+    const after = x2.search(/<(mergeCells|conditionalFormatting|dataValidations|pageMargins|pageSetup|drawing|tableParts)\b/);
+    if (after >= 0) expect(x2.indexOf('<autoFilter')).toBeLessThan(after);
+  });
+});

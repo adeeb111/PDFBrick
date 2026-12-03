@@ -34,7 +34,11 @@ export interface Sheet {
   /** the sheet's place in the Excel file it was read from, so saving back finds its original part even after it was
    *  renamed or other sheets were added or removed (none: a sheet made here) */
   from?: number;
+  /** Excel's AutoFilter: the range with a filter button on each column of its first row, and for a filtered column the
+   *  values still shown (its other rows are hidden: hiddenRows). c counts from the range's first column. */
+  filter?: Filter;
 }
+export interface Filter { ref: string; cols?: { c: number; vals: string[] }[] }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
 export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -292,12 +296,17 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     }
     if (hr.length) s.hiddenRows = hr;
     if (hc.length) s.hiddenCols = hc;
-    if (hr.length && hc.length) readNotes.push(t('{sheet}: {rows} and {cols} hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name, rows: tn(hr.length, '{n} row', '{n} rows'), cols: tn(hc.length, '{n} column', '{n} columns') }));
-    else if (hr.length) readNotes.push(tn(hr.length, '{sheet}: {n} row hidden in Excel shows here; saved as Excel, it stays hidden.', '{sheet}: {n} rows hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name }));
-    else if (hc.length) readNotes.push(tn(hc.length, '{sheet}: {n} column hidden in Excel shows here; saved as Excel, it stays hidden.', '{sheet}: {n} columns hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name }));
+    // hidden rows stay hidden here too (Data › Show hidden rows shows them); hidden columns show, and stay hidden in Excel
+    if (hc.length) readNotes.push(tn(hc.length, '{sheet}: {n} column hidden in Excel shows here; saved as Excel, it stays hidden.', '{sheet}: {n} columns hidden in Excel show here; saved as Excel, they stay hidden.', { sheet: s.name }));
     // merged cells (a range of at least two cells each; at most 20 000)
     const mg = each(d, 'mergeCell').map(m => m.attrs.ref ?? '').filter(r => /^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(r) && r.split(':')[0] !== r.split(':')[1]).slice(0, 20_000);
     if (mg.length) s.merges = mg;
+    // AutoFilter: its range, and the values each filtered column shows (other kinds of filter keep the range only)
+    const af = each(d, 'autoFilter')[0];
+    if (af && /^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/.test(af.attrs.ref ?? '')) {
+      const cols = kids(af, 'filterColumn').map(fc => { const fl = kids(fc, 'filters')[0]; return fl ? { c: Number(fc.attrs.colId) || 0, vals: [...kids(fl, 'filter').map(f => f.attrs.val ?? ''), ...(/^(1|true)$/.test(fl.attrs.blank ?? '') ? [''] : [])].slice(0, 10_000) } : null; }).filter((x): x is { c: number; vals: string[] } => !!x && x.c >= 0 && x.c < MAX_COLS);
+      s.filter = { ref: af.attrs.ref!, ...(cols.length ? { cols } : {}) };
+    }
     const pane = each(d, 'pane').find(p => p.attrs.state === 'frozen');
     s.freeze = !!pane;
     if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
@@ -325,10 +334,17 @@ function paneXml(split?: { rows: number; cols: number }) {
   const pane = rows && cols ? 'bottomRight' : rows ? 'bottomLeft' : 'topRight';
   return `<pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${col(cols)}${rows + 1}" activePane="${pane}" state="frozen"/>`;
 }
+/** A sheet's AutoFilter as Excel writes it. */
+export function filterXml(f: Filter): string {
+  const cols = (f.cols ?? []).filter(c => c.vals.length).sort((a, b) => a.c - b.c);
+  return `<autoFilter ref="${x(f.ref)}"${cols.length ? `>${cols.map(c => `<filterColumn colId="${c.c}"><filters${c.vals.includes('') ? ' blank="1"' : ''}>${c.vals.filter(v => v !== '').map(v => `<filter val="${x(v)}"/>`).join('')}</filters></filterColumn>`).join('')}</autoFilter>` : '/>'}`;
+}
 /** Defined names: one every sheet has the same is written once for the workbook, the rest for their own sheet. */
 function namesXml(sheets: Sheet[], fileFormula: (f: string) => string) {
   const all = new Set(sheets.flatMap(s => Object.keys(s.names ?? {})));
   const out: string[] = [];
+  // an AutoFilter's range, as Excel names it for itself (hidden)
+  sheets.forEach((s, i) => { if (s.filter) { const [a, b] = s.filter.ref.split(':'); const abs = (r: string) => r.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2'); out.push(`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${x(fileFormula(`${sheetRef(s.name)}!${abs(a)}${b ? `:${abs(b)}` : ''}`))}</definedName>`); } });
   for (const n of [...all].sort()) {
     const vals = sheets.map(s => (s.names?.[n] === undefined ? undefined : fileFormula(s.names[n].replace(/^=/, ''))));
     if (vals.every(v => v !== undefined && v === vals[0])) out.push(`<definedName name="${x(n)}">${x(vals[0]!)}</definedName>`);
@@ -386,7 +402,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}</worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}</worksheet>`;
     // the sheet's charts: a drawing holding them, each its own chart part
     if (s.charts?.length) {
       drawings.push(i);
@@ -425,7 +441,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -457,6 +473,11 @@ export function bookFromJson(raw: unknown): Sheet[] {
     const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);
     if (hr.length) s.hiddenRows = hr; if (hc.length) s.hiddenCols = hc;
     if (Array.isArray(x?.merges)) { const mg = (x.merges as unknown[]).filter((m): m is string => typeof m === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(m)).slice(0, 20_000); if (mg.length) s.merges = mg; }
+    const fl = x?.filter as { ref?: unknown; cols?: unknown } | undefined;
+    if (fl && typeof fl.ref === 'string' && /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$/.test(fl.ref)) {
+      const cols = Array.isArray(fl.cols) ? (fl.cols as { c?: unknown; vals?: unknown }[]).filter(c => c && Number.isInteger(c.c) && (c.c as number) >= 0 && (c.c as number) < MAX_COLS && Array.isArray(c.vals)).slice(0, 1000).map(c => ({ c: c.c as number, vals: (c.vals as unknown[]).filter((v): v is string => typeof v === 'string').slice(0, 10_000).map(v => v.slice(0, 255)) })) : [];
+      s.filter = { ref: fl.ref, ...(cols.length ? { cols } : {}) };
+    }
     const sp = x?.split as { rows?: unknown; cols?: unknown } | undefined;
     if (sp && typeof sp === 'object') s.split = { rows: int(sp.rows, 1000), cols: int(sp.cols, 200) };
     if (x?.names && typeof x.names === 'object' && !Array.isArray(x.names)) {
