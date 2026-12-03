@@ -49,7 +49,23 @@ export interface Sheet {
   tables?: Table[];
   /** Excel's pivot tables on the sheet (office/sheet-pivot.ts): their cells are the sheet's own */
   pivots?: Pivot[];
+  /** how the sheet prints (Excel's print area, rows repeated on each page, page setup) */
+  print?: PrintSet;
 }
+export interface PrintSet {
+  /** the cells printed (A1:F40) */
+  area?: string;
+  /** rows printed at the top of every page (0-based, first and last) */
+  titles?: [number, number];
+  land?: boolean; paper?: 'a4' | 'letter' | 'legal' | 'a3';
+  /** fit to so many pages wide and tall (0: as many as it takes), or print at a scale (%) */
+  fitW?: number; fitH?: number; scale?: number;
+  grid?: boolean; center?: boolean;
+  /** margins in inches: left, right, top, bottom */
+  margins?: [number, number, number, number];
+}
+const PAPER: Record<string, PrintSet['paper']> = { 1: 'letter', 5: 'legal', 8: 'a3', 9: 'a4' };
+const PAPER_ID: Record<string, number> = { letter: 1, legal: 5, a3: 8, a4: 9 };
 export interface Filter { ref: string; cols?: { c: number; vals: string[] }[] }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
@@ -345,6 +361,19 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         if (pv) (s.pivots ??= []).push(pv);
       }
     }
+    // how it prints: page setup, margins, gridlines (the print area and titles are workbook names, read below)
+    {
+      const ws = kids(d, 'worksheet')[0] ?? d, ps = kids(ws, 'pageSetup')[0], po = kids(ws, 'printOptions')[0], pm = kids(ws, 'pageMargins')[0], fit = /^(1|true)$/.test(kids(kids(ws, 'sheetPr')[0], 'pageSetUpPr')[0]?.attrs.fitToPage ?? '');
+      const pr: PrintSet = {};
+      if (ps?.attrs.orientation === 'landscape') pr.land = true;
+      if (ps?.attrs.paperSize && PAPER[ps.attrs.paperSize]) pr.paper = PAPER[ps.attrs.paperSize];
+      if (fit) { pr.fitW = Math.max(0, Math.min(100, Number(ps?.attrs.fitToWidth ?? 1) || 0)); pr.fitH = Math.max(0, Math.min(100, Number(ps?.attrs.fitToHeight ?? 1) || 0)); }
+      else if (ps?.attrs.scale && Number(ps.attrs.scale) !== 100) pr.scale = Math.max(10, Math.min(400, Number(ps.attrs.scale) || 100));
+      if (/^(1|true)$/.test(po?.attrs.gridLines ?? '')) pr.grid = true;
+      if (/^(1|true)$/.test(po?.attrs.horizontalCentered ?? '')) pr.center = true;
+      if (pm) { const m = ['left', 'right', 'top', 'bottom'].map(k => Number(pm.attrs[k])); if (m.every(v => Number.isFinite(v) && v >= 0 && v < 10) && !(m[0] === 0.7 && m[1] === 0.7 && m[2] === 0.75 && m[3] === 0.75)) pr.margins = m as [number, number, number, number]; }
+      if (Object.keys(pr).length) s.print = pr;
+    }
     // AutoFilter: its range, and the values each filtered column shows (other kinds of filter keep the range only)
     const af = each(d, 'autoFilter')[0];
     if (af && /^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/.test(af.attrs.ref ?? '')) {
@@ -364,6 +393,17 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const nm = n.attrs.name!.toUpperCase(), to = fromFileFormula(n.text.trim()).slice(0, 1000), only = n.attrs.localSheetId;
     for (const [i, sh] of out.entries()) if (only === undefined || Number(only) === i) (sh.names ??= {})[nm] = to;
   }
+  // the print area and the rows repeated on each page (Excel's names for them, one sheet each)
+  for (const n of each(wb, 'definedName')) {
+    const nm = (n.attrs.name ?? '').toLowerCase(), sh = out[Number(n.attrs.localSheetId)];
+    if (!sh || (nm !== '_xlnm.print_area' && nm !== '_xlnm.print_titles')) continue;
+    for (const part of n.text.split(',')) {
+      const ref = part.trim().replace(/^.*!/, '').replace(/\$/g, '');
+      if (nm === '_xlnm.print_area' && /^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(ref)) { (sh.print ??= {}).area = ref; break; }
+      const rows = /^(\d+):(\d+)$/.exec(ref);
+      if (nm === '_xlnm.print_titles' && rows) { (sh.print ??= {}).titles = [Number(rows[1]) - 1, Number(rows[2]) - 1]; break; }
+    }
+  }
   return out;
 }
 
@@ -378,6 +418,14 @@ function paneXml(split?: { rows: number; cols: number }) {
   const pane = rows && cols ? 'bottomRight' : rows ? 'bottomLeft' : 'topRight';
   return `<pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${col(cols)}${rows + 1}" activePane="${pane}" state="frozen"/>`;
 }
+/** How a sheet prints, as Excel writes it: gridlines and centring, margins, the page. */
+export function printXml(p: PrintSet): string {
+  const m = p.margins ?? [0.7, 0.7, 0.75, 0.75];
+  const opts = p.grid || p.center ? `<printOptions${p.center ? ' horizontalCentered="1"' : ''}${p.grid ? ' gridLines="1"' : ''}/>` : '';
+  const fit = p.fitW !== undefined || p.fitH !== undefined;
+  const setup = [p.paper ? `paperSize="${PAPER_ID[p.paper]}"` : '', !fit && p.scale ? `scale="${Math.round(p.scale)}"` : '', fit ? `fitToWidth="${p.fitW ?? 1}" fitToHeight="${p.fitH ?? 1}"` : '', p.land ? 'orientation="landscape"' : ''].filter(Boolean).join(' ');
+  return `${opts}<pageMargins left="${m[0]}" right="${m[1]}" top="${m[2]}" bottom="${m[3]}" header="0.3" footer="0.3"/>${setup ? `<pageSetup ${setup}/>` : ''}`;
+}
 /** Whether a range meets one of the sheet's tables (a table has its own filter; the sheet's cannot sit on it). */
 export const overlapsTable = (s: Sheet, ref: string) => { const a = tableBox(ref.includes(':') ? ref : `${ref}:${ref}`); return !!a && (s.tables ?? []).some(t => { const b = tableBox(t.ref); return !!b && a.r1 <= b.r2 && a.r2 >= b.r1 && a.c1 <= b.c2 && a.c2 >= b.c1; }); };
 /** A sheet's AutoFilter as Excel writes it. */
@@ -389,6 +437,12 @@ export function filterXml(f: Filter): string {
 function namesXml(sheets: Sheet[], fileFormula: (f: string) => string) {
   const all = new Set(sheets.flatMap(s => Object.keys(s.names ?? {})));
   const out: string[] = [];
+  // the print area and the rows repeated on each page, as Excel names them
+  sheets.forEach((s, i) => {
+    const abs = (r: string) => r.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2');
+    if (s.print?.area) { const [a, b] = s.print.area.split(':'); out.push(`<definedName name="_xlnm.Print_Area" localSheetId="${i}">${x(fileFormula(`${sheetRef(s.name)}!${abs(a)}:${abs(b)}`))}</definedName>`); }
+    if (s.print?.titles) out.push(`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${x(fileFormula(`${sheetRef(s.name)}!$${s.print.titles[0] + 1}:$${s.print.titles[1] + 1}`))}</definedName>`);
+  });
   // an AutoFilter's range, as Excel names it for itself (hidden)
   sheets.forEach((s, i) => { if (s.filter) { const [a, b] = s.filter.ref.split(':'); const abs = (r: string) => r.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2'); out.push(`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${x(fileFormula(`${sheetRef(s.name)}!${abs(a)}${b ? `:${abs(b)}` : ''}`))}</definedName>`); } });
   for (const n of [...all].sort()) {
@@ -453,7 +507,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}</worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}</worksheet>`;
     // the sheet's charts: a drawing holding them, each its own chart part; its tables, each its own part
     const sheetRels: string[] = [];
     if (s.charts?.length) {
@@ -499,7 +553,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.print ? { print: s.print } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -531,6 +585,17 @@ export function bookFromJson(raw: unknown): Sheet[] {
     const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);
     if (hr.length) s.hiddenRows = hr; if (hc.length) s.hiddenCols = hc;
     if (Array.isArray(x?.merges)) { const mg = (x.merges as unknown[]).filter((m): m is string => typeof m === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(m)).slice(0, 20_000); if (mg.length) s.merges = mg; }
+    if (x?.print && typeof x.print === 'object') {
+      const q = x.print as Record<string, unknown>, pr: PrintSet = {};
+      if (typeof q.area === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(q.area)) pr.area = q.area;
+      if (Array.isArray(q.titles) && q.titles.length === 2 && q.titles.every(n => Number.isInteger(n) && n >= 0 && n < MAX_ROWS)) pr.titles = [Math.min(q.titles[0], q.titles[1]), Math.max(q.titles[0], q.titles[1])];
+      if (q.land === true) pr.land = true; if (q.grid === true) pr.grid = true; if (q.center === true) pr.center = true;
+      if (q.paper === 'a4' || q.paper === 'letter' || q.paper === 'legal' || q.paper === 'a3') pr.paper = q.paper;
+      for (const k of ['fitW', 'fitH'] as const) if (Number.isInteger(q[k]) && (q[k] as number) >= 0 && (q[k] as number) <= 100) pr[k] = q[k] as number;
+      if (typeof q.scale === 'number' && q.scale >= 10 && q.scale <= 400) pr.scale = q.scale;
+      if (Array.isArray(q.margins) && q.margins.length === 4 && q.margins.every(v => typeof v === 'number' && v >= 0 && v < 10)) pr.margins = q.margins as [number, number, number, number];
+      if (Object.keys(pr).length) s.print = pr;
+    }
     if (Array.isArray(x?.pivots)) { const ok = (x.pivots as unknown[]).slice(0, 200).map(cleanPivot).filter((v): v is Pivot => !!v); if (ok.length) s.pivots = ok; }
     if (Array.isArray(x?.tables)) {
       const ok = (x.tables as Record<string, unknown>[]).slice(0, 500).filter(t => t && typeof t.name === 'string' && validName(t.name) && typeof t.ref === 'string' && !!tableBox(t.ref)).map(t => {

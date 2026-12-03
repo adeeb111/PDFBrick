@@ -446,7 +446,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable(s.pivots ?? null) === stable(was[i].pivots ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable(s.pivots ?? null) === stable(was[i].pivots ?? null) && stable(s.print ?? null) === stable(was[i].print ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
   if (unchanged && !book.some(b => b.charts?.length)) return original;
 
   // which original sheet each sheet came from
@@ -623,17 +623,26 @@ const XDR_NS = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDraw
  *  it; the ones it does not read (print areas, print titles, a filter's range: _xlnm.*) follow their sheet: renamed,
  *  moved with its rows and columns, or gone with it. Nothing changed of that kind: the original's names stay exactly. */
 function mergeNames(wb: string, fresh: string, position: Map<number, number>, book: Sheet[], was: Sheet[], ch: Changes): string {
+  // sheets whose print area or repeated rows were changed here (by their place now): Excel's names for those come
+  // from the new file
+  const printed = new Set(book.map((s, i) => { const o = s.from ?? i; return stable([s.print?.area, s.print?.titles]) !== stable([was[o]?.print?.area, was[o]?.print?.titles]) ? i : -1; }).filter(i => i >= 0));
+  const isPrint = (n: string) => /^_xlnm\.print_(area|titles)$/i.test(n);
+  if (!/<definedNames>/.test(wb) && printed.size) {
+    const add = [...fresh.matchAll(/<definedName\b[^>]*>[\s\S]*?<\/definedName>/g)].map(m => m[0]).filter(d => isPrint(attr(d, 'name') ?? '') && printed.has(Number(attr(d, 'localSheetId'))));
+    if (add.length) { const at = Math.max(...['</sheets>', '</functionGroups>', '</externalReferences>'].map(e => { const i = wb.lastIndexOf(e); return i < 0 ? -1 : i + e.length; })); if (at > 0) wb = `${wb.slice(0, at)}<definedNames>${add.join('')}</definedNames>${wb.slice(at)}`; }
+  }
   const block = /<definedNames>[\s\S]*?<\/definedNames>/.exec(wb)?.[0];
   if (!block) return wb;
   const ident = [...position].every(([a, b]) => a === b) && position.size === was.length && book.length === was.length;
   const namesChanged = book.some(s => { const i = s.from ?? book.indexOf(s); return stable(s.names ?? {}) !== stable(was[i]?.names ?? {}); });
-  if (ident && !ch.any && !namesChanged) return wb;
+  if (ident && !ch.any && !namesChanged && !printed.size) return wb;
   const items = (x: string) => [...x.matchAll(/<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g)].map(m => ({ attrs: m[1], name: attr(m[0], 'name') ?? '', local: attr(m[0], 'localSheetId'), text: m[2] }));
   const out: string[] = [], orig = items(block);
   for (const d of orig) {
     if (!/^_xlnm\./i.test(d.name)) continue;
     let local = d.local;
     if (local !== undefined) { const p = position.get(Number(local)); if (p === undefined) continue; local = String(p); }
+    if (isPrint(d.name) && local !== undefined && printed.has(Number(local))) continue;
     const home = local !== undefined ? book[Number(local)]?.name : undefined;
     const text = fixXml(d.text, home, ch);
     // a print area or title whose cells are all gone goes too
@@ -832,6 +841,17 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   const movedFilter = before.filter ? { ...before.filter, ref: moveRef(before.filter.ref, moves) } : undefined;
   if (stable(movedFilter ?? null) !== stable(now.filter ?? null)) xml = swapPart(xml, fXml, 'autoFilter');
   if (cfChanged) xml = mergeCf(xml, fXml);
+  // how it prints, changed here: the page, margins and gridlines as set now (the rest of sheetPr stays)
+  if (stable(before.print ?? null) !== stable(now.print ?? null)) {
+    for (const tag of ['printOptions', 'pageMargins', 'pageSetup']) xml = swapPart(xml, fXml, tag);
+    const fit = /<pageSetUpPr\b[^>]*fitToPage="1"/.test(fXml);
+    xml = xml.replace(/<pageSetUpPr\b([^>]*?)\/>/, (_w, a) => `<pageSetUpPr${a.replace(/\sfitToPage="[^"]*"/, '')}${fit ? ' fitToPage="1"' : ''}/>`);
+    if (fit && !/<pageSetUpPr\b/.test(xml)) {
+      if (/<sheetPr\b[^>]*\/>/.test(xml)) xml = xml.replace(/<sheetPr\b([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>');
+      else if (/<sheetPr\b/.test(xml)) xml = xml.replace(/<\/sheetPr>/, '<pageSetUpPr fitToPage="1"/></sheetPr>');
+      else xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+    }
+  }
   // data validation changed here: the new file's list
   if (stable(moves.reduce((v, m) => moveRules(v, m.row, m.at, m.d), before.valid ?? [])) !== stable(now.valid ?? [])) xml = swapPart(xml, fXml, 'dataValidations');
   // the used range

@@ -6233,5 +6233,20 @@
   "Grand Total": "Total général",
   "Refresh pivot tables": "Actualiser les tableaux croisés dynamiques",
   "Refreshed {n} pivot table.|Refreshed {n} pivot tables.": "{n} tableau croisé dynamique actualisé.|{n} tableaux croisés dynamiques actualisés.",
-  "Work them out again from their source cells": "Les recalculer à partir de leurs cellules sources"
+  "Work them out again from their source cells": "Les recalculer à partir de leurs cellules sources",
+  "All of them": "Toutes",
+  "As for my region": "Selon ma région",
+  "Cells to print": "Cellules à imprimer",
+  "Centre on the page": "Centrer sur la page",
+  "Fit on one page": "Tenir sur une page",
+  "Fit to the page width": "Ajuster à la largeur de la page",
+  "Page setup": "Mise en page",
+  "Paper, way up, size, the cells printed and the rows on every page": "Papier, orientation, taille, cellules imprimées et lignes sur chaque page",
+  "Print the gridlines": "Imprimer le quadrillage",
+  "Rows on every page": "Lignes sur chaque page",
+  "Turned when the columns are wide": "Tourné quand les colonnes sont larges",
+  "Type the cells as a range, such as A1:F40.": "Saisissez les cellules sous forme de plage, par exemple A1:F40.",
+  "Type the rows as a number, or two numbers such as 1:2.": "Saisissez les lignes sous forme d’un nombre, ou de deux nombres comme 1:2.",
+  "Way up": "Orientation",
+  "{n}%": "{n} %"
 }

@@ -781,6 +781,35 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else toast(tn(n, 'Refreshed {n} pivot table.', 'Refreshed {n} pivot tables.'));
     if (n) { dirty = true; draw(); }
   }
+  /** Asks how the sheet prints (and is made into a PDF). */
+  async function pageSetup() {
+    const s = sheet(), pr = s.print ?? {}, g = range();
+    const v = await askForm(t('Page setup'), [
+      { k: 'select', id: 'paper', label: t('Paper'), value: pr.paper ?? 'auto', raw: true, options: [['auto', t('As for my region')], ['a4', 'A4'], ['letter', 'Letter'], ['legal', 'Legal'], ['a3', 'A3']] },
+      { k: 'select', id: 'way', label: t('Way up'), value: pr.land === undefined && !s.print ? 'auto' : pr.land ? 'land' : 'port', raw: true, options: [['auto', t('Turned when the columns are wide')], ['port', t('Portrait')], ['land', t('Landscape')]] },
+      { k: 'select', id: 'fit', label: t('Size'), value: pr.fitH ? 'page' : pr.fitW ? 'width' : pr.scale ? 'scale' : 'width', raw: true, options: [['width', t('Fit to the page width')], ['page', t('Fit on one page')], ...(pr.scale ? [['scale', t('{n}%', { n: pr.scale })] as [string, string]] : [])] },
+      { k: 'text', id: 'area', label: t('Cells to print'), value: pr.area ?? '', placeholder: g.r1 !== g.r2 || g.c1 !== g.c2 ? refOf(g) : t('All of them'), raw: true },
+      { k: 'text', id: 'titles', label: t('Rows on every page'), value: pr.titles ? (pr.titles[0] === pr.titles[1] ? String(pr.titles[0] + 1) : `${pr.titles[0] + 1}:${pr.titles[1] + 1}`) : '', placeholder: '1', raw: true },
+      { k: 'check', id: 'grid', label: t('Print the gridlines'), value: s.print ? !!pr.grid : true, raw: true },
+      { k: 'check', id: 'center', label: t('Centre on the page'), value: !!pr.center, raw: true },
+    ], t('Apply'));
+    if (!v) return;
+    const area = String(v.area ?? '').trim().toUpperCase().replace(/\$/g, ''), titles = String(v.titles ?? '').trim();
+    if (area && !refBox(area.includes(':') ? area : `${area}:${area}`)) { toast(t('Type the cells as a range, such as A1:F40.')); return; }
+    const tm = /^(\d+)(?::(\d+))?$/.exec(titles);
+    if (titles && !tm) { toast(t('Type the rows as a number, or two numbers such as 1:2.')); return; }
+    const next: NonNullable<Sheet['print']> = { ...(pr.margins ? { margins: pr.margins } : {}) };
+    if (v.paper !== 'auto') next.paper = v.paper as 'a4';
+    if (v.way !== 'auto') next.land = v.way === 'land';
+    if (v.fit === 'page') { next.fitW = 1; next.fitH = 1; } else if (v.fit === 'scale' && pr.scale) next.scale = pr.scale; else if (s.print && (pr.fitW !== undefined || v.fit === 'width')) { next.fitW = 1; next.fitH = 0; }
+    if (area) next.area = area.includes(':') ? area : `${area}:${area}`;
+    if (tm) { const a = Number(tm[1]) - 1, b = Number(tm[2] ?? tm[1]) - 1; next.titles = [Math.max(0, Math.min(a, b)), Math.max(0, a, b)]; }
+    if (v.grid) next.grid = true; if (v.center) next.center = true;
+    commit();
+    // a sheet printed as PDFBrick prints it by default (gridlines, fitted to the width) keeps no settings
+    if (Object.keys(next).length === 2 && next.grid && next.fitW === 1 && next.fitH === 0 && !s.print) delete s.print; else s.print = next;
+    dirty = true; draw(); grid.focus({ preventScroll: true });
+  }
   function dataMenu() {
     const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
@@ -792,6 +821,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       ...(tableAt(sel.r, sel.c) ? [item('total', tableAt(sel.r, sel.c)!.totals ? t('Remove the total row') : t('Total row'), tableAt(sel.r, sel.c)!.totals ? t('The table ends with its data') : t('Sums under the table\'s number columns')), item('untable', t('Convert to a range'), t('The cells stay as they are; formulas keep their values'))]
         : [item('table', t('Format as table'), t('A named table with headings and banded rows; formulas can use its columns'))]),
       ...(book.some(b => b.pivots?.length) ? [item('pivot', t('Refresh pivot tables'), t('Work them out again from their source cells'))] : []),
+      item('print', t('Page setup'), t('Paper, way up, size, the cells printed and the rows on every page')),
       item('valid', t('Allowed values'), t('A list of choices, or numbers and dates in a range, for the selected cells')),
       item('cf', t('Highlight cells'), t('Colour the cells that meet a rule, or show colour scales and data bars')),
       ...(sheet().cf?.length ? [item('cfclear', t('Clear highlighting'), t('From the selected cells'))] : []),
@@ -803,6 +833,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       else if (k === 'cf') void highlight();
       else if (k === 'valid') void allowedValues();
       else if (k === 'pivot') refreshPivots();
+      else if (k === 'print') void pageSetup();
       else if (k === 'table') makeTable();
       else if (k === 'total') { const tb = tableAt(sel.r, sel.c); if (tb) totalRow(tb); }
       else if (k === 'untable') { const tb = tableAt(sel.r, sel.c); if (tb) unTable(tb); }
@@ -1098,25 +1129,44 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
   const doc = await PDFDocument.create(), st = new Stamper(doc);
   for (const s of book) {
     const { rows, cols } = used(s); if (!rows) continue;
-    const widths = Array.from({ length: cols }, (_, c) => (s.colW.get(c) ?? DEF_W) * 0.75), total = widths.reduce((a, b) => a + b, 0);
-    // on the paper of the person's region (Letter in the Americas, A4 elsewhere)
-    const [pw, ph] = paperSize(), land = total > pw - 72;
-    const [PW, PH] = land ? [ph, pw] : [pw, ph], m = 36;
-    const k = Math.min(1, (PW - 2 * m) / total), rh = 18 * k, size = 9 * k;
-    const perPage = Math.floor((PH - 2 * m - 20) / rh);
-    const head = frozenRow(s) ? 1 : 0;
-    for (let start = 0; start < rows; start += head && start ? perPage - head : perPage) {
+    // what prints: the print area (or every used cell), without hidden rows and columns
+    const pr = s.print, area = pr?.area ? refBox(pr.area) : null;
+    const R0 = area?.r1 ?? 0, R1 = area ? area.r2 : rows - 1, C0 = area?.c1 ?? 0, C1 = area ? area.c2 : cols - 1;
+    const hidR = new Set(s.hiddenRows ?? []), hidC = new Set(s.hiddenCols ?? []);
+    const rowList: number[] = []; for (let r = R0; r <= R1; r++) if (!hidR.has(r)) rowList.push(r);
+    const colList: number[] = []; for (let c = C0; c <= C1; c++) if (!hidC.has(c)) colList.push(c);
+    if (!rowList.length || !colList.length) continue;
+    const widths = colList.map(c => (s.colW.get(c) ?? DEF_W) * 0.75), total = widths.reduce((a, b) => a + b, 0);
+    // the page: as set for the sheet, else the paper of the person's region (Letter in the Americas, A4 elsewhere),
+    // turned when the columns are wider than it
+    const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008], a3: [841.89, 1190.55] };
+    const [pw, ph] = pr?.paper ? PAPERS[pr.paper] : paperSize(), land = pr?.land ?? (pr ? false : total > pw - 72);
+    const [PW, PH] = land ? [ph, pw] : [pw, ph];
+    const mm = pr?.margins ? pr.margins.map(v => v * 72) : [36, 36, 36, 36], m = mm[0], top = mm[2], bottom = mm[3];
+    const usableW = PW - mm[0] - mm[1], usableH = PH - top - bottom - 20;
+    // the scale: as set (a percentage), fitted to so many pages, or shrunk to the page's width
+    let k = pr?.scale ? pr.scale / 100 : 1;
+    if (!pr?.scale || pr.fitW) k = Math.min(k, usableW / total);
+    if (pr?.fitH) k = Math.min(k, (usableH * pr.fitH) / (rowList.length * 18));
+    k = Math.min(k, usableW / total);
+    const rh = 18 * k, size = 9 * k, grid = pr ? !!pr.grid : true;
+    // rows printed at the top of every page: Excel's print titles, or the frozen first row
+    const titles = pr?.titles ? rowList.filter(r => r >= pr.titles![0] && r <= pr.titles![1]) : frozenRow(s) ? rowList.filter(r => r === 0) : [];
+    const body = rowList.filter(r => !titles.includes(r)), perPage = Math.max(1, Math.floor(usableH / rh));
+    const left = m + (pr?.center ? Math.max(0, (usableW - total * k) / 2) : 0);
+    const pages: number[][] = [];
+    for (let i = 0; i < body.length || !pages.length;) { const room = Math.max(1, perPage - titles.length); pages.push([...titles, ...body.slice(i, i + room)]); i += room; }
+    for (const list of pages) {
       const page = doc.addPage([PW, PH]);
       // the standard font has no Chinese, Cyrillic or Arabic: a name it cannot write is left off, not the whole export
-      try { page.drawText(s.name, { x: m, y: PH - m + 8, size: 9, color: rgb(0.36, 0.38, 0.44) }); } catch { /* name not drawable in the standard font */ }
-      const list = [...(head && start ? [0] : []), ...Array.from({ length: Math.min(perPage - (head && start ? 1 : 0), rows - start) }, (_, i) => start + i)];
+      try { page.drawText(s.name, { x: m, y: PH - top + 8, size: 9, color: rgb(0.36, 0.38, 0.44) }); } catch { /* name not drawable in the standard font */ }
       const stamps = [];
       for (const [i, r] of list.entries()) {
-        let x = m; const yTop = m + 20 + i * rh;
-        for (let c = 0; c < cols; c++) {
-          const w = widths[c] * k, kk = key(r, c), sty = s.styles.get(kk), raw = s.cells.get(kk);
+        let x = left; const yTop = top + 20 + i * rh;
+        for (const [ci, c] of colList.entries()) {
+          const w = widths[ci] * k, kk = key(r, c), sty = s.styles.get(kk), raw = s.cells.get(kk);
           if (sty?.fill) { const n = parseInt(sty.fill.slice(1), 16); page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); }
-          page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
+          if (grid) page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
           if (raw) {
             const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
             const max = Math.floor((w - 4) / (size * 0.55));
@@ -1126,7 +1176,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
             if (txt.length > max && typeof v === 'number') { cs = size * Math.max(1, max) / txt.length; if (cs < size * 0.55) { txt = '#'.repeat(Math.max(1, max)); cs = size; } }
             else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
             const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
-            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size: cs, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'start', bold: !!sty?.b });
+            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size: cs, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold: !!sty?.b, italic: !!sty?.i });
           }
           x += w;
         }
