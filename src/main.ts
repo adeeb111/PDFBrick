@@ -35,6 +35,8 @@ async function startApp() {
   // the language is loaded before anything is shown (English needs no file); the command line stays English
   const L = await import('./i18n/i18n');
   await L.setLang(L.pickLang(state.prefs.lang));
+  /* the audience's window of presenter view: only the slide, nothing else of the app */
+  if (new URLSearchParams(location.search).get('audience') === '1') { (await import('./workspaces/audience')).mountAudience(); return; }
   // started with a file (double-click, Open with): show that it is opening instead of the start screen
   const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
   if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));

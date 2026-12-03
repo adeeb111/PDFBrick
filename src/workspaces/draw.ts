@@ -124,7 +124,7 @@ export function mountDraw(el: HTMLElement) {
           <button role="menuitem" data-export="png">${row('picture', t('PNG picture'), t('For chat and email'))}</button>
           <button role="menuitem" data-export="drawio">${row('project', t('draw.io file'), t('Opens in diagrams.net'))}</button>
           <button role="menuitem" data-look>${row('draw', t('Picture in a look…'), t('Pencil, whiteboard, blueprint'))}</button></div></div>
-      <button class="tool press" data-act="present" title="${esc(t('Present this page (Tab hides notes, arrows change page, Esc ends)'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>${esc(t('Present'))}</button>
+      <button class="tool press" data-act="present" aria-haspopup="menu" title="${esc(t('Present: full screen, presenter view with notes and timer, rehearse, check slides'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/><circle cx="14" cy="10" r="1.6" fill="currentColor"/></svg>${esc(t('Present'))}</button>
     </div>
     <div class="body">
       <div class="drawnav"><div class="dn-head"><button class="iconbtn press" data-act="prev" aria-label="${esc(t('Previous page'))}">${icons.back}</button><span class="pg"></span><button class="iconbtn press" data-act="next" aria-label="${esc(t('Next page'))}">${icons.forward}</button></div>
@@ -184,7 +184,7 @@ export function mountDraw(el: HTMLElement) {
     closeMenus();
     if (a === 'picture') void pickPicture();
     if (a === 'chart') void insertChart();
-    if (a === 'present') present({ docId: docId(), page: pageIndex(), notes: ui.showNotes });
+    if (a === 'present') { void presentMenu(b); return; }
     if (a === 'undo') drawings.undo(docId());
     if (a === 'redo') drawings.redo(docId());
     if (a === 'blank') void addBlankPage();
@@ -1260,3 +1260,40 @@ export async function newBlankDrawing(name = 'Drawing') {
   refresh('chrome', 'workspace', 'status');
 }
 
+/** Present: full screen, presenter view (slide, next, notes and time; the audience's own window), rehearse, or check
+ *  the slides first. */
+async function presentMenu(b: HTMLElement) {
+  const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
+  const F = await import('../office/finish');
+  F.menu(b, [
+    item('full', t('From this page'), t('Full screen; Tab hides notes, arrows change page, Esc ends')),
+    item('presenter', t('Presenter view'), t('You see the next page, your notes and the time; the audience sees only the slide')),
+    item('rehearse', t('Rehearse'), t('Presenter view that keeps how long each page took')),
+    item('check', t('Check slides'), t('Text off the slide or too small, items nearly lined up, colours hard to read')),
+  ].join(''), k => {
+    if (k === 'full') present({ docId: docId(), page: pageIndex(), notes: ui.showNotes });
+    else if (k === 'presenter' || k === 'rehearse') present({ docId: docId(), page: k === 'rehearse' ? 0 : pageIndex(), notes: false, presenter: true, rehearse: k === 'rehearse' });
+    else void checkDeck();
+  });
+}
+
+async function checkDeck() {
+  const id = docId(), rev = controller.current(id);
+  const base = await withoutArt(rev.bytes), key = base === rev.bytes ? id : `${id}#base`;
+  const l = await renderer.sync(key, rev.id, base);
+  const C = await import('./slide-check');
+  const pages = Array.from({ length: rev.pageCount }, (_, i) => drawings.page(id, i));
+  const issues = C.checkSlides(pages, i => ({ w: l.doc.pages[i]?.size.width ?? pageW, h: l.doc.pages[i]?.size.height ?? pageH }));
+  const { askForm } = await import('../app/form');
+  if (!issues.length) { await askForm(t('Check slides'), [{ k: 'note', text: t('Nothing to fix: no text off a slide or too small, nothing nearly lined up, every text easy to read.') }], t('Close')); return; }
+  const say = (x: (typeof issues)[number]) => x.kind === 'off' ? t('Page {n}: an item runs off the slide.', { n: x.page + 1 })
+    : x.kind === 'small' ? t('Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).', { n: x.page + 1, size: x.detail ?? 0 })
+    : x.kind === 'contrast' ? t('Page {n}: text with too little contrast ({ratio} to 1; 3 or more reads well).', { n: x.page + 1, ratio: x.detail ?? 0 })
+    : t('Page {n}: an item is nearly, not quite, lined up with another.', { n: x.page + 1 });
+  const align = issues.filter(x => x.kind === 'align');
+  const v = await askForm(t('Check slides'), [...issues.slice(0, 60).map(x => ({ k: 'note' as const, text: say(x) })), ...(issues.length > 60 ? [{ k: 'note' as const, text: tn(issues.length - 60, 'And {n} more.', 'And {n} more.') }] : [])],
+    align.length ? tn(align.length, 'Line up {n} item', 'Line up {n} items') : t('Close'));
+  if (!v || !align.length) return;
+  for (const i of new Set(align.map(x => x.page))) drawings.change(id, i, p => { C.lineUp(p, align.filter(x => x.page === i)); });
+  toast(tn(align.length, '{n} item lined up.', '{n} items lined up.'));
+}
