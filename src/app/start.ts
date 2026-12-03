@@ -19,6 +19,7 @@ export const TILES: { id: string; label: string; hint: string; icon: string }[] 
   { id: 'write', label: 'Write', hint: 'A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
   { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas and charts. Saves as Excel, CSV or PDF.', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
   { id: 'slides', label: 'Slides', hint: 'A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
+  { id: 'notes', label: 'Notes', hint: 'Notebooks for everyday notes: checklists, tables, pictures, drawing and files kept with each page. Kept on this computer.', icon: svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M11 8h5M11 12h5"/>') },
   { id: 'templates', label: 'Templates', hint: 'Ready-made letters, invoices, reports, tests and more, for Word, Excel and PowerPoint.', icon: svg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13 16.5h7M16.5 13v7"/>') },
   { id: 'draw', label: 'Draw', hint: 'A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
   { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
@@ -35,6 +36,7 @@ export async function runTile(id: string) {
   if (id === 'write') return nf.newDocument();
   if (id === 'sheets') return nf.newSpreadsheet();
   if (id === 'slides') return nf.newPresentation();
+  if (id === 'notes') return (await import('../notes/notebook')).openNotes();
   // the start screen's own page only while that screen is in the window; from anywhere else (What's new, Learn) the
   // picker opens as a window, since the last start screen may have been taken out of the page
   if (id === 'templates') return startHost?.isConnected && startHost.querySelector('.start') ? showTemplates(startHost) : (await import('../office/templates')).pickTemplate();

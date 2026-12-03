@@ -44,6 +44,8 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
   // only the files that opened go into Recent (in the order given), not one refused or broken
   const failed = new Set<object>();
   for (const given of list) {
+    /* a BrickNote notebook goes into Notes (kept on this computer from then on) */
+    if (/\.bricknote$/i.test(given.name)) { if (!(await (await import('../notes/notebook')).importNotebook(given.name, given.bytes))) failed.add(given); continue; }
     const found = await trueName(given);
     if (!found) { failed.add(given); continue; }
     let f = found;
