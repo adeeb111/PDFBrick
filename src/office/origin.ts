@@ -8,6 +8,8 @@ import { t } from '../i18n/i18n';
 
 export type OfficeKind = 'docx' | 'pptx' | 'xlsx';
 export type Origin = { path: string; stamp?: string; kind: OfficeKind; shown: string;
+  /* shared through a cloud folder: a change elsewhere already said (its stamp), and whether PDFBrick's owner file is there */
+  seen?: string; claimed?: boolean;
   /* the answer to "save over it?" for a file PDFBrick does not keep everything of: asked once per open file */
   over?: boolean };
 
@@ -15,9 +17,49 @@ export type Origin = { path: string; stamp?: string; kind: OfficeKind; shown: st
 const at = new Map<string, Origin>();
 
 export const kindOf = (name: string): OfficeKind | null => (/\.docx$/i.test(name) ? 'docx' : /\.pptx$/i.test(name) ? 'pptx' : /\.xlsx$/i.test(name) ? 'xlsx' : null);
-export function rememberOrigin(key: string, o: Origin) { at.set(key, o); }
+export function rememberOrigin(key: string, o: Origin) { at.set(key, o); share(key, o); }
 export const originOf = (key: string) => at.get(key);
-export function forgetOrigin(key: string) { at.delete(key); packages.delete(key); slideSigs.delete(key); }
+export function forgetOrigin(key: string) { const o = at.get(key); if (o) unshare(key, o); at.delete(key); packages.delete(key); slideSigs.delete(key); }
+
+// ---------------------------------------------------------------- shared through a cloud folder (OneDrive, Dropbox…)
+/* the files open here from disk, watched while they are open: `alive` says whether the window holding one is still
+   open (Sheets' windows), `reload` opens the file again as it is now */
+const watched = new Map<string, { o: Origin; alive?: () => boolean }>();
+let timer = 0;
+const who = () => { try { return localStorage.getItem('pdfbrick.author')?.trim().slice(0, 53) || 'PDFBrick'; } catch { return 'PDFBrick'; } };
+/** Starts watching a file opened from disk: says who else has it open (their Office program's owner file), leaves
+ *  PDFBrick's own beside it, and says when it changes on disk (someone's save, synced by the cloud folder). */
+export function share(key: string, o: Origin, alive?: () => boolean) {
+  watched.set(key, { o, alive });
+  void (async () => {
+    const n = await import('../app/native'); if (!n.isTauri()) return;
+    const other = await n.fileOwner(o.path);
+    if (other && other !== who()) toast(t('{name} is open in Office by {person}. Saves can cross: if they do, both are kept.', { name: o.shown, person: other }));
+    else o.claimed = await n.claimFile(o.path, who());
+    if (!timer) timer = window.setInterval(() => void check(), 5000);
+  })();
+}
+function unshare(key: string, o: Origin) {
+  watched.delete(key);
+  if (o.claimed) void import('../app/native').then(n => n.releaseFile(o.path, who()));
+  if (!watched.size && timer) { clearInterval(timer); timer = 0; }
+}
+if (typeof addEventListener === 'function') addEventListener('beforeunload', () => { for (const [k, w] of watched) unshare(k, w.o); });
+async function check() {
+  if (document.visibilityState !== 'visible') return;
+  const n = await import('../app/native');
+  for (const [key, w] of [...watched]) {
+    if (w.alive && !w.alive()) { unshare(key, w.o); continue; }
+    const now = await n.fileStamp(w.o.path);
+    if (!now || !w.o.stamp || now === w.o.stamp || now === w.o.seen) continue;
+    w.o.seen = now;
+    toast(t('{name} was changed on disk (someone saved it, or another program did).', { name: w.o.shown }), 'ok', { label: t('Open it as it is now'), run: () => void reopen(w.o.path) });
+  }
+}
+async function reopen(path: string) {
+  const n = await import('../app/native'), files = await n.readPaths([path]);
+  if (files.length) await (await import('../app/actions')).openFiles(files);
+}
 
 /* the Word file a document was opened from, as it was read: saving lays the edited body back into it, so the parts
    PDFBrick does not edit (headers, footers, settings, the theme…) come back as they were (office/package.ts).
@@ -63,6 +105,17 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
     toast(t('Saved to {path}.', { path: o.path }));
     return true;
   } catch (e) {
+    // both kept: someone's save is left as it is, this work goes beside it under the person's name, and Save goes on
+    // writing there
+    if (n.changedElsewhere(e)) {
+      try {
+        const name = o.shown.replace(/(\.[^.]+)?$/, ` (${t("{person}'s copy", { person: who() })})$1`);
+        const got = await n.saveBeside(o.path, name, bytes), theirs = o.path;
+        Object.assign(o, { path: got.path, stamp: got.stamp, shown: got.path.split(/[\\/]/).pop() ?? name, over: true });
+        toast(t('Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.', { theirs: theirs.split(/[\\/]/).pop() ?? '', yours: o.shown }), 'ok', { label: t('Open theirs'), run: () => void reopen(theirs) });
+        return true;
+      } catch { /* not possible here: Save as below */ }
+    }
     toast(n.changedElsewhere(e) ? t('{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.', { name: o.shown })
       : n.missingFile(e) ? t('{name} is no longer where it was opened from. Choose where to save.', { name: o.shown })
       : t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad');

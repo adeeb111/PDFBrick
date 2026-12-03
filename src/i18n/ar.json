@@ -7392,5 +7392,11 @@
   "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "أُزيلت الحركات من {n} شريحة غُيّرت هنا.|أُزيلت الحركات من {n} شرائح غُيّرت هنا.",
   "Row Labels": "تسميات الصفوف",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "الخيارات كثيرة جدًا لكتابتها في القاعدة. اكتبها في خلايا واذكر النطاق، مثل ‎=Lists!$A$1:$A$40.",
-  "{name} needs more room: cells next to it have something in them. Replace them?": "يحتاج {name} إلى مساحة أكبر: في الخلايا المجاورة محتوى. هل تستبدلها؟"
+  "{name} needs more room: cells next to it have something in them. Replace them?": "يحتاج {name} إلى مساحة أكبر: في الخلايا المجاورة محتوى. هل تستبدلها؟",
+  "Open it as it is now": "افتحه كما هو الآن",
+  "Open theirs": "افتح نسختهم",
+  "Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.": "حفظ شخص ما {theirs} بينما كان مفتوحًا هنا. تبقى نسخته كما هي؛ وحُفظت نسختك بجانبها باسم {yours}.",
+  "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{name} مفتوح في Office لدى {person}. قد تتقاطع عمليات الحفظ: وإن حدث ذلك تُحفظ النسختان.",
+  "{name} was changed on disk (someone saved it, or another program did).": "تغيّر {name} على القرص (حفظه شخص ما أو برنامج آخر).",
+  "{person}'s copy": "نسخة {person}"
 }
