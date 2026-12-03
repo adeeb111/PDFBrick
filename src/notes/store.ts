@@ -1,0 +1,169 @@
+// BrickNote's notebooks: sections of pages, each page Write-style text with ink and attached files. Kept on this
+// computer as they are typed (IndexedDB; nothing is uploaded), and moved or backed up as one .bricknote file (a zip:
+// bricknote.json and the attached files). Everything read back in is checked and cleaned: a notebook file is
+// untrusted input like any other.
+import { zipSync, strToU8, strFromU8 } from 'fflate';
+import { checkArchive, unzipParts } from '../project/manifest';
+import { sanitizeHtml } from '../text/sanitize';
+
+export interface NFile { id: string; name: string; size: number }
+export interface NInk { d: string; c: string; w: number }
+export interface NPage { id: string; title: string; html: string; at: number; ink?: NInk[]; files?: NFile[] }
+export interface NSection { id: string; name: string; pages: NPage[] }
+export interface Notebook { id: string; name: string; at: number; sections: NSection[] }
+
+export const MARK = 'PDFBrickNotebook';
+export const LIMITS = { sections: 500, pages: 5000, files: 2000, fileBytes: 256 * 1024 * 1024, html: 20_000_000, ink: 5000, name: 200 };
+
+export const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+export function newPage(title = ''): NPage { return { id: uid('pg'), title, html: '<p><br></p>', at: Date.now() }; }
+export function newSection(name: string): NSection { return { id: uid('sc'), name, pages: [newPage()] }; }
+export function newNotebook(name: string, section: string): Notebook { return { id: uid('nb'), name, at: Date.now(), sections: [newSection(section)] }; }
+
+// ---------------------------------------------------------------- where they are kept
+/** Where notebooks and their files are kept: IndexedDB in the app, memory in tests. */
+export interface Backend {
+  books(): Promise<Notebook[]>;
+  putBook(b: Notebook): Promise<void>;
+  delBook(id: string): Promise<void>;
+  file(id: string): Promise<Uint8Array | null>;
+  putFile(id: string, bytes: Uint8Array): Promise<void>;
+  delFile(id: string): Promise<void>;
+}
+
+export function memoryBackend(): Backend {
+  const books = new Map<string, string>(), files = new Map<string, Uint8Array>();
+  return {
+    async books() { return [...books.values()].map(s => JSON.parse(s) as Notebook); },
+    async putBook(b) { books.set(b.id, JSON.stringify(b)); },
+    async delBook(id) { books.delete(id); },
+    async file(id) { return files.get(id) ?? null; },
+    async putFile(id, bytes) { files.set(id, bytes.slice()); },
+    async delFile(id) { files.delete(id); },
+  };
+}
+
+export function idbBackend(): Backend {
+  let db: Promise<IDBDatabase> | null = null;
+  const open = () => db ??= new Promise((res, rej) => {
+    const r = indexedDB.open('pdfbrick-notes', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('books'); r.result.createObjectStore('files'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => { db = null; rej(r.error); };
+  });
+  const run = async <T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+    const d = await open();
+    return new Promise((res, rej) => { const tx = d.transaction(store, mode), q = fn(tx.objectStore(store)); tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
+  };
+  return {
+    async books() { return ((await run('books', 'readonly', s => s.getAll())) as unknown[]).map(x => (typeof x === 'string' ? JSON.parse(x) : x) as Notebook); },
+    async putBook(b) { await run('books', 'readwrite', s => s.put(JSON.stringify(b), b.id)); },
+    async delBook(id) { await run('books', 'readwrite', s => s.delete(id)); },
+    async file(id) { const v = await run('files', 'readonly', s => s.get(id)); return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : null; },
+    async putFile(id, bytes) { await run('files', 'readwrite', s => s.put(bytes, id)); },
+    async delFile(id) { await run('files', 'readwrite', s => s.delete(id)); },
+  };
+}
+
+// ---------------------------------------------------------------- checking what comes in
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max) : '');
+const COLOR = /^#[0-9a-fA-F]{3,8}$/;
+/* an ink stroke's path: moves and lines only, numbers with at most 2 decimals */
+const PATH = /^(?:[ML]\s?-?\d{1,6}(?:\.\d{1,2})?[ ,]-?\d{1,6}(?:\.\d{1,2})?\s?){1,4000}$/;
+
+/** A notebook as it should be: known fields only, text cleaned, sizes capped, ids that are only letters and digits.
+ *  Null when it is not a notebook at all. */
+export function cleanNotebook(raw: unknown): Notebook | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.sections)) return null;
+  let pages = 0, files = 0;
+  const seen = new Set<string>();
+  const idOf = (v: unknown, p: string) => { const s = typeof v === 'string' && ID.test(v) && !seen.has(v) ? v : uid(p); seen.add(s); return s; };
+  const sections: NSection[] = [];
+  for (const sx of r.sections.slice(0, LIMITS.sections)) {
+    if (!sx || typeof sx !== 'object') continue;
+    const s = sx as Record<string, unknown>;
+    const ps: NPage[] = [];
+    for (const px of Array.isArray(s.pages) ? s.pages : []) {
+      if (!px || typeof px !== 'object' || pages >= LIMITS.pages) continue;
+      const p = px as Record<string, unknown>;
+      const html = typeof p.html === 'string' && p.html.length <= LIMITS.html ? sanitizeHtml(p.html, true) : '';
+      const ink = (Array.isArray(p.ink) ? p.ink : []).slice(0, LIMITS.ink).flatMap(k => {
+        const o = k as Record<string, unknown>;
+        return o && typeof o.d === 'string' && PATH.test(o.d) && typeof o.c === 'string' && COLOR.test(o.c) && typeof o.w === 'number' && o.w > 0 && o.w <= 40 ? [{ d: o.d, c: o.c, w: o.w }] : [];
+      });
+      const fl = (Array.isArray(p.files) ? p.files : []).flatMap(f => {
+        const o = f as Record<string, unknown>;
+        if (!o || typeof o.id !== 'string' || !ID.test(o.id) || files >= LIMITS.files) return [];
+        files++;
+        return [{ id: o.id, name: str(o.name, LIMITS.name).replace(/[\\/]/g, '_') || 'file', size: typeof o.size === 'number' && o.size >= 0 ? o.size : 0 }];
+      });
+      pages++;
+      ps.push({ id: idOf(p.id, 'pg'), title: str(p.title, LIMITS.name), html: html || '<p><br></p>', at: typeof p.at === 'number' && Number.isFinite(p.at) ? p.at : Date.now(), ...(ink.length ? { ink } : {}), ...(fl.length ? { files: fl } : {}) });
+    }
+    sections.push({ id: idOf(s.id, 'sc'), name: str(s.name, LIMITS.name) || 'Section', pages: ps.length ? ps : [newPage()] });
+  }
+  if (!sections.length) return null;
+  return { id: idOf(r.id, 'nb'), name: str(r.name, LIMITS.name) || 'Notebook', at: typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : Date.now(), sections };
+}
+
+/** Every attached file a notebook names. */
+export const filesOf = (nb: Notebook) => nb.sections.flatMap(s => s.pages.flatMap(p => p.files ?? []));
+
+// ---------------------------------------------------------------- .bricknote files
+/** A notebook and its files as one .bricknote file. */
+export async function packNotebook(nb: Notebook, file: (id: string) => Promise<Uint8Array | null>): Promise<Uint8Array> {
+  const parts: Record<string, Uint8Array> = { 'bricknote.json': strToU8(JSON.stringify({ mark: MARK, version: 1, notebook: nb })) };
+  for (const f of filesOf(nb)) { const b = await file(f.id); if (b) parts[`files/${f.id}`] = b; }
+  /* the attached files are often already packed (PDF, Office, pictures): stored, not packed again */
+  return zipSync(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, [v, { level: k.startsWith('files/') ? 0 : 6 }]])) as never);
+}
+
+/** A .bricknote file read back: the notebook (with new ids, so it never replaces one already here) and its files.
+ *  A string says why it could not be read. */
+export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: Map<string, Uint8Array>; missing: number } | string {
+  const bad = checkArchive(bytes); if (bad) return bad;
+  const { parts } = unzipParts(bytes, /^(bricknote\.json|files\/[A-Za-z0-9_-]{1,40})$/);
+  const meta = parts['bricknote.json']; if (!meta) return 'not a notebook';
+  let raw: unknown;
+  try { raw = JSON.parse(strFromU8(meta)); } catch { return 'damaged'; }
+  const r = raw as Record<string, unknown> | null;
+  if (!r || r.mark !== MARK) return 'not a notebook';
+  const nb = cleanNotebook(r.notebook); if (!nb) return 'damaged';
+  /* fresh ids for the notebook and its files, so importing twice gives two notebooks */
+  const files = new Map<string, Uint8Array>(); let missing = 0;
+  nb.id = uid('nb');
+  for (const s of nb.sections) for (const p of s.pages) {
+    if (!p.files) continue;
+    p.files = p.files.flatMap(f => {
+      const b = parts[`files/${f.id}`];
+      if (!b || b.length > LIMITS.fileBytes) { missing++; return []; }
+      const id = uid('nf'); files.set(id, b);
+      return [{ ...f, id, size: b.length }];
+    });
+    if (!p.files.length) delete p.files;
+  }
+  return { notebook: nb, files, missing };
+}
+
+// ---------------------------------------------------------------- search
+/** Pages whose title or text has every word asked for (letter case and accents aside), with a few words round the
+ *  first match. */
+export function searchNotebook(nb: Notebook, query: string, max = 100): { section: NSection; page: NPage; snippet: string }[] {
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const out: { section: NSection; page: NPage; snippet: string }[] = [];
+  for (const s of nb.sections) for (const p of s.pages) {
+    const text = (p.html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')).replace(/\s+/g, ' ').trim();
+    const all = `${p.title} ${text} ${(p.files ?? []).map(f => f.name).join(' ')}`, folded = fold(all);
+    if (!words.every(w => folded.includes(w))) continue;
+    const i = fold(text).indexOf(words[0]);
+    const snippet = i < 0 ? text.slice(0, 80) : `${i > 30 ? '…' : ''}${text.slice(Math.max(0, i - 30), i + 60)}${i + 60 < text.length ? '…' : ''}`;
+    out.push({ section: s, page: p, snippet });
+    if (out.length >= max) return out;
+  }
+  return out;
+}
