@@ -89,9 +89,12 @@ async function check() {
 }
 /** Both kept: their file and this copy side by side in Compare files, theirs as the base. */
 async function compareBoth(theirs: string, yours: string) {
-  const n = await import('../app/native'), files = await n.readPaths([theirs, yours]);
-  if (files.length < 2) { toast(t('{name} could not be read.', { name: theirs.split(/[\\/]/).pop() ?? theirs }), 'bad'); return; }
-  await (await import('../workspaces/compare-files')).compareThese(files);
+  const n = await import('../app/native'), files = await n.readPaths([theirs, yours], true), short = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  const gone = [theirs, yours].find(p => !files.some(f => f.path === p));
+  if (gone) { toast(t('{name} could not be read.', { name: short(gone) }), 'bad'); return; }
+  /* a damaged file is said, never left as an error nobody sees */
+  try { await (await import('../workspaces/compare-files')).compareThese(files); }
+  catch (e) { toast((e as Error).message, 'bad'); return; }
   (await import('../workspaces/inspect')).openTab('files');
 }
 async function reopen(path: string) {
@@ -155,7 +158,7 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
     if (n.changedElsewhere(e)) {
       try {
         /* (a name Windows takes: no < > : " / \\ | ? *, no dot or space at the end, not too long) */
-        const stem = o.shown.replace(/\.[^.]+$/, '').slice(0, 150), ext = /\.[^.]+$/.exec(o.shown)?.[0] ?? '';
+        const stem = Array.from(o.shown.replace(/\.[^.]+$/, '')).slice(0, 150).join(''), ext = /\.[^.]+$/.exec(o.shown)?.[0] ?? '';
         const person = who().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '') || 'PDFBrick';
         const name = `${stem} (${t("{person}'s copy", { person })})${ext}`;
         o.saving = true;
