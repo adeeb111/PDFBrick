@@ -1,8 +1,8 @@
 // Save as: PDF, Word, PowerPoint or Excel from whatever is open. Documents and presentations
 // made in PDFBrick export natively (fully editable); other PDFs go through Rebuild.
-import { state, controller, renderer } from '../app/state';
+import { state, controller, renderer, refresh } from '../app/state';
 import { toast } from '../app/dom';
-import { keepFile } from '../app/native';
+import { keepFile, type Place } from '../app/native';
 import { drawings } from '../draw/store';
 import { withoutArt } from '../draw/pdf';
 import { flowFrame, flowSize } from './flow';
@@ -25,6 +25,13 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   const { saveActive, runTool } = await import('../app/actions');
   const pages = drawings.allPages(id), flow = flowFrame(pages.get(0));
   if (kind === 'pdf') return void saveActive(true);
+  /* in the desktop app a Write document or a deck is saved as Word or PowerPoint the way Save as does: PDF offered in the
+     same dialog, and the tab then belongs to the file written */
+  const { isTauri } = await import('../app/native');
+  if (isTauri() && ((kind === 'word' && flow) || (kind === 'ppt' && !flow && (await (await import('../app/actions')).officeKindOf(id)) === 'pptx'))) {
+    if (await saveChoosing(id, kind === 'word' ? 'docx' : 'pptx')) refresh('chrome', 'status');
+    return;
+  }
   if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, controller.get(id).name))) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
@@ -130,23 +137,55 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
 /** Ctrl+S on a Word or PowerPoint file opened from disk: saves the work back into that file, in its own format
  *  (office/origin.ts decides over it or a copy). True when saved; the document is then marked saved. */
 /** Ctrl+S on a Write document that came from no file (new, or from a template): it is saved as Word. The desktop
- *  asks where the first time and then saves back into that .docx; the browser downloads it. */
+ *  asks where the first time (Word or PDF, picked in the same dialog) and then saves back into that .docx; the
+ *  browser downloads it. */
 export async function saveNewWord(id: string): Promise<boolean> {
+  const { isTauri } = await import('../app/native');
+  if (!isTauri()) {
+    const { okToSave } = await import('./losses');
+    if (!(await okToSave(id, controller.get(id).name))) return false;
+    said(await keepFile(`${nameOf(id)}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
+    return true;
+  }
+  return saveChoosing(id, 'docx');
+}
+
+/** The desktop Save as for a Write document or a deck: Word (or PowerPoint) suggested, PDF offered in the same dialog. */
+async function saveChoosing(id: string, kind: 'docx' | 'pptx'): Promise<boolean> {
+  const { pickSave } = await import('../app/native');
+  const { originOf } = await import('./origin');
+  const from = originOf(id)?.path;
+  let place: Place | null;
+  try { place = await pickSave(`${nameOf(id)}.${kind}`, [kind, 'pdf'], from ? from.replace(/[\\/][^\\/]*$/, '') : undefined); }
+  catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
+  if (!place) return false;
+  if (place.kind === 'pdf') return (await import('../app/actions')).savePdf(id, true, place);
+  return saveOfficeAt(id, place);
+}
+
+/** Saves a Write document as Word, or a deck as PowerPoint, at a place picked in Save as. From then on the tab is that
+ *  file: Ctrl+S saves back into it, as Word does after Save as. True when saved. */
+export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
+  const kind = place.kind === 'pptx' ? 'pptx' : 'docx';
   const { okToSave } = await import('./losses');
   if (!(await okToSave(id, controller.get(id).name))) return false;
-  const version = drawings.version(id), rev = controller.current(id), bytes = await wordBytes(id);
-  const { isTauri, saveAsPath } = await import('../app/native');
-  if (!isTauri()) { said(await keepFile(`${nameOf(id)}.docx`, bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.')); return true; }
+  const version = drawings.version(id), rev = controller.current(id);
+  let bytes: Uint8Array, notes: string[] = [];
+  if (kind === 'docx') bytes = await wordBytes(id); else ({ bytes, notes } = await pptBytes(id));
+  const { writePlace } = await import('../app/native');
   const got: { stamp?: string } = {};
-  const path = await saveAsPath(`${nameOf(id)}.docx`, bytes, undefined, 'docx', got);
-  if (!path) return false;
+  let path: string;
+  try { path = await writePlace(place, bytes, got); }
+  catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
   const shown = path.split(/[\\/]/).pop() ?? path;
-  /* from now on it is a Word file opened from disk: Ctrl+S saves back into it */
-  (await import('./origin')).rememberOrigin(id, { path, stamp: got.stamp, kind: 'docx', shown });
+  const O = await import('./origin'), o = O.originOf(id);
+  /* the work now belongs to the file just written: an opened file's tab moves to it, a new one starts belonging to it */
+  if (o && o.kind === kind) Object.assign(o, { path, stamp: got.stamp, shown, over: true });
+  else O.rememberOrigin(id, { path, stamp: got.stamp, kind, shown });
   const { shownNames } = await import('../app/state'); shownNames.set(id, shown);
   drawings.markSaved(id, version);
   if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
-  toast(t('Saved to {path}.', { path }));
+  toast([t('Saved to {path}.', { path }), ...notes].join(' '), notes.length ? 'bad' : undefined);
   return true;
 }
 

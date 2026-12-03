@@ -15,6 +15,8 @@ const H = vi.hoisted(() => ({
   listFails: 0,
   saveError: null as null | string,
   stamps: [] as (string | undefined)[],
+  picks: [] as { name: string; kinds: string[] }[],
+  pickAnswer: null as null | string,
 }));
 vi.mock('../src/core/recovery', () => ({
   MAX_RECOVERY_BYTES: 200 * 1024 * 1024,
@@ -35,6 +37,9 @@ vi.mock('../src/app/native', async orig => ({
   fileKey: async () => null,
   saveToPath: async (path: string, bytes: Uint8Array, _over?: boolean, stamp?: string) => { H.stamps.push(stamp); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); H.disk.set(path.toLowerCase(), bytes.slice()); return `written-${H.stamps.length}`; },
   saveAsPath: async (name: string, bytes: Uint8Array, dir?: string, kind?: string) => { H.saveAsCalls.push({ name, dir, kind }); if (H.gate) await H.gate; if (H.saveError) throw new Error(H.saveError); const p = H.saveAsAnswer; if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
+  /* the dialog that offers more than one type: the type is the chosen name's ending */
+  pickSave: async (name: string, kinds: string[]) => { H.picks.push({ name, kinds }); const p = H.pickAnswer; return p ? { token: 't', path: p, kind: p.split('.').pop()!.toLowerCase() } : null; },
+  writePlace: async (place: { path: string }, bytes: Uint8Array) => { H.disk.set(place.path.toLowerCase(), bytes.slice()); return place.path; },
 }));
 // a file whose name starts with "locked" needed a password to open
 vi.mock('../src/app/unlock', async orig => {
@@ -63,8 +68,10 @@ const copyOf = (id: string) => [...H.store.keys()].find(k => k.endsWith(`:${id}`
 const unsaved = (id: string) => controller.isDirty(id) || drawings.isDirty(id);
 
 state.prefs.openPdf = 'edit' as never;
+/* happy-dom has no font loading: laying out a Write document waits on it */
+(document as unknown as { fonts?: unknown }).fonts ??= { ready: Promise.resolve(), load: async () => [], check: () => true, add() {}, addEventListener() {}, [Symbol.iterator]: function* () {} };
 wireController();
-beforeEach(() => { H.toasts.length = 0; H.asked.length = 0; H.gate = null; H.answer = true; H.saveAsAnswer = 'C:\\Docs\\chosen.pdf'; H.saveAsCalls.length = 0; H.saveError = null; H.listFails = 0; });
+beforeEach(() => { H.toasts.length = 0; H.asked.length = 0; H.gate = null; H.answer = true; H.saveAsAnswer = 'C:\\Docs\\chosen.pdf'; H.saveAsCalls.length = 0; H.saveError = null; H.listFails = 0; H.picks.length = 0; H.pickAnswer = null; });
 
 describe('flatten and undo (PT-015, PT-016)', () => {
   it('undoing a flatten brings the drawing back still unsaved, so Close asks', async () => {
@@ -79,19 +86,55 @@ describe('flatten and undo (PT-015, PT-016)', () => {
     expect(controller.list().some(d => d.id === id)).toBe(true);
   });
 
-  it('a Write document from no file: Ctrl+S saves it as Word, then back into that .docx', async () => {
-    const id = await openAt('C:\\Docs\\Letter.pdf');
+  const writeDoc = async (path?: string) => {
+    await openFiles([{ name: path ? path.split('\\').pop()! : 'Letter.pdf', bytes: await pdf(), ...(path ? { path } : {}) }]);
+    const id = state.activeDoc!;
     drawings.change(id, 0, p => { p.frames.push({ id: 'TF:letter', x: 72, y: 72, w: 468, h: 600, html: '<p>Dear Sam,</p>', flow: { margin: 72 } } as never); });
-    H.saveAsCalls.length = 0; H.saveAsAnswer = 'C:\\Docs\\Letter.docx';
+    return id;
+  };
+  it('a Write document from no file: Ctrl+S offers Word and PDF in one dialog, then saves back into the .docx', async () => {
+    const id = await writeDoc();
+    H.pickAnswer = 'C:\\Docs\\Letter.docx';
     expect(await saveActive()).toBe(true);
-    expect(H.saveAsCalls.map(c => [c.name, c.kind])).toEqual([['Letter.docx', 'docx']]);
+    expect(H.picks).toEqual([{ name: 'Letter.docx', kinds: ['docx', 'pdf'] }]);
     const first = H.disk.get('c:\\docs\\letter.docx')!;
     expect(first[0]).toBe(0x50);
     drawings.change(id, 0, p => { p.frames[0].html = '<p>Dear Sam, again.</p>'; });
     expect(await saveActive()).toBe(true);
-    expect(H.saveAsCalls).toHaveLength(1);
+    expect(H.picks).toHaveLength(1);
+    expect(H.saveAsCalls).toHaveLength(0);
     expect(H.disk.get('c:\\docs\\letter.docx')).not.toEqual(first);
-    H.saveAsAnswer = 'C:\\Docs\\chosen.pdf';
+  });
+  it('PDF picked in that dialog: a PDF is written there, and Ctrl+S then saves back into it', async () => {
+    const id = await writeDoc();
+    H.pickAnswer = 'C:\\Docs\\Letter.pdf';
+    expect(await saveActive()).toBe(true);
+    expect(new TextDecoder().decode(H.disk.get('c:\\docs\\letter.pdf')!.subarray(0, 5))).toBe('%PDF-');
+    H.stamps.length = 0;
+    drawings.change(id, 0, p => { p.frames[0].html = '<p>Dear Sam, again.</p>'; });
+    expect(await saveActive()).toBe(true);
+    expect(H.picks).toHaveLength(1);
+    expect(H.stamps).toHaveLength(1);
+  });
+  it('a Write document opened from its own PDF: Ctrl+S saves back into that PDF; Save as offers PDF and Word', async () => {
+    const id = await writeDoc('C:\\Docs\\Kept.pdf');
+    H.stamps.length = 0;
+    expect(await saveActive()).toBe(true);
+    expect(H.picks).toHaveLength(0);
+    expect(H.stamps).toHaveLength(1);
+    H.pickAnswer = 'C:\\Docs\\Kept.docx';
+    expect(await saveActive(true)).toBe(true);
+    expect(H.picks).toEqual([{ name: 'Kept.pdf', kinds: ['pdf', 'docx'] }]);
+    expect(H.disk.get('c:\\docs\\kept.docx')![0]).toBe(0x50);
+    /* the tab now belongs to the Word file, as after Word's Save as */
+    const { originOf } = await import('../src/office/origin');
+    expect(originOf(id)?.path).toBe('C:\\Docs\\Kept.docx');
+  });
+  it('a plain PDF: Save as offers PDF only, through the one-type dialog', async () => {
+    await openAt('C:\\Docs\\plain.pdf');
+    expect(await saveActive(true)).toBe(true);
+    expect(H.picks).toHaveLength(0);
+    expect(H.saveAsCalls.map(c => c.kind)).toEqual(['pdf']);
   });
   it('pages removed or reordered: drawings go with their pages, and come back with Undo', async () => {
     const id = await openAt('C:\\Docs\\moved.pdf', 3);

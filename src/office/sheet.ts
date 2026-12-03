@@ -1228,19 +1228,31 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; savedBytes = null; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
       // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
       let where: string | null = null;
-      const keep = async (n: string, b: Uint8Array, mime: string) => { where = await (await import('../app/native')).keepFile(n, b, mime); };
-      if (k === 'xlsx') await keep(`${name}.xlsx`, xlsxBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
-      if (k === 'csv') { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
+      const csvBytes = () => { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
         let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
         if (typeof v === 'string') t = csvSafe(t);
-        row.push(t); } out.push(row); } await keep(`${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv`, new TextEncoder().encode('﻿' + toDelimited(out)), 'text/csv'); }
-      if (k === 'pdf' || k === 'open') {
-        const pdf = await sheetsToPdf(book, calc);
-        if (k === 'pdf') await keep(`${name}.pdf`, pdf, 'application/pdf');
-        else { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: pdf }]); }
+        row.push(t); } out.push(row); } return new TextEncoder().encode('\ufeff' + toDelimited(out)); };
+      const nameFor = (x: string) => x === 'csv' ? `${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv` : `${name}.${x}`;
+      const N = await import('../app/native');
+      if (k === 'open') { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: await sheetsToPdf(book, calc) }]); }
+      else if (N.isTauri()) {
+        /* one dialog offers Excel, PDF and CSV, the one chosen in the menu first: the file is made for the type picked */
+        const kinds = [k, ...(['xlsx', 'pdf', 'csv'] as const).filter(x => x !== k)] as ('xlsx' | 'pdf' | 'csv')[];
+        let place: import('../app/native').Place | null = null;
+        try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return; }
+        if (!place) return;
+        if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
+        const bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc);
+        try { where = await N.writePlace(place, bytes); } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return; }
+        if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
+      } else {
+        const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };
+        if (k === 'xlsx') await keep(nameFor('xlsx'), xlsxBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
+        if (k === 'csv') await keep(nameFor('csv'), csvBytes(), 'text/csv');
+        if (k === 'pdf') await keep(nameFor('pdf'), await sheetsToPdf(book, calc), 'application/pdf');
       }
       if (k !== 'open' && where) { dirty = false; savedBytes = null; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
     });
