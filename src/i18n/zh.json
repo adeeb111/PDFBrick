@@ -5489,5 +5489,8 @@
   "Type the rows as a number, or two numbers such as 1:2.": "请将行输入为一个数字，或两个数字如 1:2。",
   "Way up": "方向",
   "{n}%": "{n}%",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "此处更改的 {n} 张幻灯片上的动画已被去掉。|此处更改的 {n} 张幻灯片上的动画已被去掉。"
+  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": "此处更改的 {n} 张幻灯片上的动画已被去掉。|此处更改的 {n} 张幻灯片上的动画已被去掉。",
+  "Row Labels": "行标签",
+  "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "选项太多，无法写在规则中。请把它们输入到单元格中并给出区域，例如 =Lists!$A$1:$A$40。",
+  "{name} needs more room: cells next to it have something in them. Replace them?": "{name} 需要更多空间：旁边的单元格中有内容。要替换它们吗？"
 }

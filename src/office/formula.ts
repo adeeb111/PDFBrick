@@ -309,11 +309,18 @@ export class Calc {
     let n = this.parsed.get(f);
     if (!n) { try { n = parse(f.replace(/^=/, '')); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(f, n); }
     if (n instanceof Err) return n;
-    try {
-      let v = this.eval(n, sheet);
-      if (Array.isArray(v)) v = this.one(v as Val[][], n, sheet, r, c);
-      return v === null ? 0 : v;
-    } catch (e) { return e instanceof Err ? e : ERR.val; }
+    // a long chain the formula reaches is worked out first, a part at a time (as value() does), then the formula
+    for (let tries = 0; tries < 100; tries++) {
+      try {
+        let v = this.eval(n, sheet);
+        if (Array.isArray(v)) v = this.one(v as Val[][], n, sheet, r, c);
+        return v === null ? 0 : v;
+      } catch (e) {
+        if (e instanceof Deep) { this.value(e.sheet, e.r, e.c); continue; }
+        return e instanceof Err ? e : ERR.val;
+      }
+    }
+    return ERR.val;
   }
 
   value(sheet: string, r: number, c: number): Val {

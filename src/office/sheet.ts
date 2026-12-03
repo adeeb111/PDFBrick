@@ -19,7 +19,7 @@ import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
 import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor } from './sheet-pivot';
-import { structured, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
+import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn } from '../i18n/i18n';
@@ -377,6 +377,34 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   let catcher = newCatcher();
   grid.addEventListener('focus', () => { if (!editing) { Object.assign(catcher.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + rowY(sel.r)}px` }); catcher.focus({ preventScroll: true }); } });
+  /** A value typed into a cell, with what Excel does around a table: a heading typed over renames its column in the
+   *  formulas that name it; a row typed under the table, or a column typed beside it, joins it (a row brings the
+   *  formulas of the column above it down). */
+  function typedIn(r: number, c: number, v: string) {
+    const s = sheet();
+    const tb = (s.tables ?? []).find(x => { const b = tBox(x.ref); return !!b && !x.noHeader && r === b.r1 && c >= b.c1 && c <= b.c2; });
+    const oldName = tb ? tCols(tb, (rr, cc) => s.cells.get(key(rr, cc)) ?? '')[c - tBox(tb.ref)!.c1] : '';
+    setCell(r, c, v);
+    if (tb && oldName) {
+      const now = tCols(tb, (rr, cc) => s.cells.get(key(rr, cc)) ?? '')[c - tBox(tb.ref)!.c1];
+      if (now && now !== oldName) { const all = book.flatMap(b => (b.tables ?? []).map(t2 => ({ sheet: b.name, t: t2 }))), me = all.find(w => w.t === tb)!; for (const o of book) for (const [k, f] of o.cells) if (f.startsWith('=') && f.includes('[')) { const [rr, cc] = unkey(k); const g = renameColumn(f, me, oldName, now, all, { sheet: o.name, r: rr, c: cc }); if (g !== f) o.cells.set(k, g); } }
+    }
+    if (v === '') return;
+    for (const t2 of s.tables ?? []) {
+      const b = tBox(t2.ref); if (!b) continue;
+      if (!t2.totals && r === b.r2 + 1 && c >= b.c1 && c <= b.c2) {
+        t2.ref = boxRef({ ...b, r2: b.r2 + 1 });
+        // a column whose rows above all hold the same formula (moved down a row each time) gets it in the new row
+        for (let cc = b.c1; cc <= b.c2; cc++) {
+          if (cc === c || s.cells.get(key(r, cc))) continue;
+          const up = s.cells.get(key(b.r2, cc)); if (!up?.startsWith('=')) continue;
+          const first = b.r1 + (t2.noHeader ? 0 : 1);
+          let same = true; for (let rr = first; rr < b.r2 && same; rr++) same = shiftFormula(s.cells.get(key(rr, cc)) ?? '', b.r2 - rr, 0) === up;
+          if (same) s.cells.set(key(r, cc), shiftFormula(up, 1, 0));
+        }
+      } else if (c === b.c2 + 1 && r >= b.r1 && r <= b.r2) t2.ref = boxRef({ ...b, c2: b.c2 + 1 });
+    }
+  }
   function finishEdit(save: boolean) {
     if (!editing) return;
     const v = editing.value; editing.remove(); editing = null;
@@ -385,14 +413,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (save && rule && rule.check !== false && v !== (sheet().cells.get(key(r, c)) ?? '') && !validOk(rule, v, r, c)) {
       const msg = rule.error || t('This value is not allowed here.');
       if (!rule.style || rule.style === 'stop') { toast(msg, 'bad'); grid.focus({ preventScroll: true }); draw(); return; }
-      if (rule.style === 'warning') { void ask(`${msg} ${t('Keep it anyway?')}`, t('Keep')).then(ok => { if (ok) { commit(); setCell(r, c, v); dirty = true; draw(); } }); grid.focus({ preventScroll: true }); draw(); return; }
+      if (rule.style === 'warning') { void ask(`${msg} ${t('Keep it anyway?')}`, t('Keep')).then(ok => { if (ok) { commit(); typedIn(r, c, v); dirty = true; draw(); } }); grid.focus({ preventScroll: true }); draw(); return; }
       toast(msg);
     }
-    if (save && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) {
-      commit(); setCell(sel.r, sel.c, v);
-      // typed in the row just under a table (without a total row): the table takes the row in, as in Excel
-      if (v !== '') for (const tb of sheet().tables ?? []) { const b = tBox(tb.ref); if (b && !tb.totals && sel.r === b.r2 + 1 && sel.c >= b.c1 && sel.c <= b.c2) tb.ref = boxRef({ ...b, r2: b.r2 + 1 }); }
-    }
+    if (save && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { commit(); typedIn(sel.r, sel.c, v); }
     grid.focus({ preventScroll: true }); draw();
   }
   function move(dr: number, dc: number, extend = false) {
@@ -530,6 +554,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const block = (): { b: Box; header: boolean } => {
     const s = sheet(), g = range(), f = s.filter && refBox(s.filter.ref);
     if (f && sel.r >= f.r1 && sel.r <= f.r2 && sel.c >= f.c1 && sel.c <= f.c2) return { b: f, header: true };
+    // in a table: its rows, its total row left where it is
+    const tb = tableAt(sel.r, sel.c), tbb = tb && tBox(tb.ref);
+    if (tb && tbb) return { b: { ...tbb, r2: tbb.r2 - (tb.totals ? 1 : 0) }, header: !tb.noHeader };
     const b = g.r1 === g.r2 && g.c1 === g.c2 ? currentRegion(s, sel.r, sel.c, ROWS, COLS) : g;
     return { b, header: hasHeader(s, b, cellValue) };
   };
@@ -557,6 +584,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     dirty = true; draw();
   }
+  /** A rule's first cell (its formula is written for it). */
+  const anchorOf = (ref: string) => { const b = boxesOf(ref)[0]; return b ? { r: b.r1, c: b.c1 } : { r: 0, c: 0 }; };
+  /** A rule's formula read at another first cell (its relative references moved there, as Excel keeps them). */
+  const reanchor = <T extends { ref: string; f?: string[] }>(was: string, r: T): T => {
+    if (!r.f || !r.ref) return r;
+    const a = anchorOf(was), b = anchorOf(r.ref);
+    return a.r === b.r && a.c === b.c ? r : { ...r, f: r.f.map(f => shiftFormula(`=${f}`, b.r - a.r, b.c - a.c).slice(1)) };
+  };
   // conditional formatting: worked out once for each change to the cells or the rules
   let cfSig = '', cfMap: Map<string, CfShown> | undefined;
   function cfFor(s: Sheet): Map<string, CfShown> | undefined {
@@ -617,7 +652,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (b.c2 > g.c2) out.push({ r1, r2, c1: g.c2 + 1, c2: b.c2 });
       return out;
     };
-    const next = s.cf.map(r => ({ ...r, ref: boxesOf(r.ref).flatMap(cut).map(refOf).join(' ') })).filter(r => r.ref);
+    const next = s.cf.map(r => reanchor(r.ref, { ...r, ref: boxesOf(r.ref).flatMap(cut).map(refOf).join(' ') })).filter(r => r.ref);
     if (stableJson(next) === stableJson(s.cf)) { toast(t('No highlighting on the selected cells.')); return; }
     commit();
     if (next.length) s.cf = next; else delete s.cf;
@@ -638,12 +673,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const validOk = (rule: Valid, v: string, r: number, c: number) => {
     freshValues();
     const b = (rule.ref.split(' ')[0].match(/^([A-Z]+)(\d+)/) ?? []) as string[], r0 = Number(b[2]) - 1, c0 = [...(b[1] ?? 'A')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-    return allowed(rule, v, f => calc.evaluate(sheet().name, shiftFormula(`=${f}`, r - r0, c - c0), r, c), rangeValues);
+    return allowed(rule, v, f => calc.evaluate(sheet().name, shiftFormula(`=${f}`, r - r0, c - c0), r, c), listAt(rule, r, c));
   };
+  /** A list's cells as seen from a cell: a range written without $ moves with the cell, as in Excel. */
+  const listAt = (rule: Valid, r: number, c: number) => (f: string) => { const a = anchorOf(rule.ref); return rangeValues(shiftFormula(`=${f}`, r - a.r, c - a.c).slice(1)); };
   function listChoices(anchor: HTMLElement) {
     freshValues();
     const rule = validAt(sheet().valid, sel.r, sel.c); if (!rule) return;
-    const list = choices(rule, rangeValues), r = sel.r, c = sel.c;
+    const r = sel.r, c = sel.c, list = choices(rule, listAt(rule, r, c));
     if (!list.length) { toast(t('The list of choices is empty.')); return; }
     void import('./finish').then(F => F.menu(anchor, list.map((v, i) => `<button role="menuitem" data-k="${i}" dir="auto">${esc(v)}</button>`).join(''), k => {
       const v = list[Number(k)]; if (v === undefined) return;
@@ -676,12 +713,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (b.c1 < g.c1) out.push({ r1, r2, c1: b.c1, c2: g.c1 - 1 }); if (b.c2 > g.c2) out.push({ r1, r2, c1: g.c2 + 1, c2: b.c2 });
       return out;
     };
-    const rest = (s.valid ?? []).map(x => ({ ...x, ref: boxesOf(x.ref).flatMap(cut).map(refOf).join(' ') })).filter(x => x.ref);
+    const rest = (s.valid ?? []).map(x => reanchor(x.ref, { ...x, ref: boxesOf(x.ref).flatMap(cut).map(refOf).join(' ') })).filter(x => x.ref);
     let rule: Valid | null = null;
     const num = (x: string) => (x.startsWith('=') ? x.slice(1) : typeof literal(x) === 'number' ? String(literal(x)) : '');
     if (kind === 'list') {
       if (!v1) { toast(t('Type the choices, with a comma between them.')); return; }
-      rule = { ref, type: 'list', f: [v1.startsWith('=') ? v1.slice(1) : `"${v1.split(',').map(x => x.trim()).filter(Boolean).join(',').replace(/"/g, '""')}"`] };
+      const typed = v1.split(',').map(x => x.trim()).filter(Boolean).join(',');
+      // Excel takes at most 255 characters of choices written in the rule; more go in cells, named by a range
+      if (!v1.startsWith('=') && typed.length > 255) { toast(t('That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.')); return; }
+      rule = { ref, type: 'list', f: [v1.startsWith('=') ? v1.slice(1) : `"${typed.replace(/"/g, '""')}"`] };
     } else if (kind === 'custom') {
       if (!v1) { toast(t('Type the formula, such as =A1>100.')); return; }
       rule = { ref, type: 'custom', f: [v1.replace(/^=/, '')] };
@@ -749,7 +789,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     dirty = true; draw();
   }
   // ---- pivot tables (office/sheet-pivot.ts): worked out again from their source cells
-  function refreshPivots() {
+  async function refreshPivots() {
     freshValues();
     const problems: string[] = []; let n = 0;
     commit();
@@ -763,11 +803,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       }
       const b = ref && refBox(ref.includes(':') ? ref : `${ref}:${ref}`), src = book.find(x => x.name === sn);
       if (!b || !src) { problems.push(pv.name); continue; }
+      if ((Math.min(b.r2, b.r1 + 200_000) - b.r1 + 1) * (b.c2 - b.c1 + 1) > 5_000_000) { problems.push(pv.name); continue; }
       const rows = []; for (let r = b.r1; r <= Math.min(b.r2, b.r1 + 200_000); r++) { const row = []; for (let c = b.c1; c <= b.c2; c++) row.push(src.cells.get(key(r, c)) ? calc.value(sn, r, c) : null); rows.push(row); }
-      const grid = pivotGrid(pv, rows, { total: t('Grand Total'), blank: t('(blank)') });
+      const grid = pivotGrid(pv, rows, { total: t('Grand Total'), blank: t('(blank)'), rowLabels: t('Row Labels') });
       if (typeof grid === 'string') { problems.push(pv.name); continue; }
-      // the old cells go, the new ones from the same top-left cell
+      // the old cells go, the new ones from the same top-left cell (cells in the way are asked about first)
       const old = refBox(pv.ref.includes(':') ? pv.ref : `${pv.ref}:${pv.ref}`)!;
+      const room = refBox(placeFor(pv.ref, grid.length, grid[0]?.length ?? 1))!;
+      let busy = false; for (let r = room.r1; r <= room.r2 && !busy; r++) for (let c = room.c1; c <= room.c2; c++) if ((r > old.r2 || c > old.c2) && s.cells.get(key(r, c))) { busy = true; break; }
+      if (busy && !(await ask(t('{name} needs more room: cells next to it have something in them. Replace them?', { name: pv.name }), t('Replace')))) { problems.push(pv.name); continue; }
       for (let r = old.r1; r <= old.r2; r++) for (let c = old.c1; c <= old.c2; c++) s.cells.delete(key(r, c));
       grid.forEach((row, i) => row.forEach((v, j) => {
         if (v === null || v === undefined || v === '') return;
@@ -828,11 +872,13 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       ...(filtered ? [item('clearf', t('Show all rows of the filter'), t('The filter stays on'))] : []),
       ...(hidden ? [item('unhide', t('Show hidden rows'), tn(hidden, '{n} row hidden', '{n} rows hidden'))] : []),
     ].join(''), k => {
+      // the keyboard goes back to the cells (forms put it back themselves when they close)
+      setTimeout(() => { if (!document.querySelector('dialog[open]')) grid.focus({ preventScroll: true }); });
       if (k === 'sortaz' || k === 'sortza') sortBy(k === 'sortza');
       else if (k === 'filter') toggleFilter();
       else if (k === 'cf') void highlight();
       else if (k === 'valid') void allowedValues();
-      else if (k === 'pivot') refreshPivots();
+      else if (k === 'pivot') void refreshPivots();
       else if (k === 'print') void pageSetup();
       else if (k === 'table') makeTable();
       else if (k === 'total') { const tb = tableAt(sel.r, sel.c); if (tb) totalRow(tb); }
@@ -861,6 +907,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     document.body.append(m);
     const mh = m.getBoundingClientRect().height;
     if (r.bottom + 4 + mh > innerHeight - 8) m.style.top = `${Math.max(8, innerHeight - 8 - mh)}px`;
+    if (document.documentElement.dir === 'rtl') m.style.left = `${Math.max(8, r.right - m.offsetWidth)}px`;
     const boxes = [...m.querySelectorAll<HTMLInputElement>('input[data-i]')], all = m.querySelector<HTMLInputElement>('input[data-all]')!;
     all.addEventListener('change', () => boxes.forEach(x => { x.checked = all.checked; }));
     boxes.forEach(x => x.addEventListener('change', () => { all.checked = boxes.every(y => y.checked); }));
@@ -979,13 +1026,26 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // merged cells move with it (one left with a single cell is no merge)
     // conditional formatting and data validation: their cells move, and their formulas follow the cells they name
     const fixF = <T extends { f?: string[] }>(r: T): T => (r.f ? { ...r, f: r.f.map(f => fix(`=${f}`, s.name).slice(1)) } : r);
+    /* a rule on this sheet: its cells move, and its formula, written for the rule's first cell, is read at the cell
+       that is first after the move (where that cell was before it), then fixed for the move */
+    const moveAnchored = <T extends { ref: string; f?: string[] }>(list: T[]): T[] => list.flatMap(r => {
+      const moved = moveRules([r], isRow, at, d as 1 | -1)[0]; if (!moved) return [];
+      if (!r.f) return [moved];
+      const a0 = anchorOf(r.ref), a1 = anchorOf(moved.ref), back = (n: number) => (d > 0 ? (n > at ? n - 1 : n) : n >= at ? n + 1 : n);
+      const pr = isRow ? back(a1.r) : a1.r, pc = isRow ? a1.c : back(a1.c);
+      return [{ ...moved, f: r.f.map(f => fix(shiftFormula(`=${f}`, pr - a0.r, pc - a0.c), s.name).slice(1)) }];
+    });
     for (const o of book) {
-      if (o.cf?.length) { o.cf = (o === s ? moveRules(o.cf, isRow, at, d as 1 | -1) : o.cf).map(fixF); if (!o.cf.length) delete o.cf; }
-      if (o.valid?.length) { o.valid = (o === s ? moveRules(o.valid, isRow, at, d as 1 | -1) : o.valid).map(fixF); if (!o.valid.length) delete o.valid; }
+      if (o.cf?.length) { o.cf = o === s ? moveAnchored(o.cf) : o.cf.map(fixF); if (!o.cf.length) delete o.cf; }
+      if (o.valid?.length) { o.valid = o === s ? moveAnchored(o.valid) : o.valid.map(fixF); if (!o.valid.length) delete o.valid; }
     }
-    if (s.pivots?.length) s.pivots = s.pivots.map(pv => { const n = moveRef(pv.ref, [{ row: isRow, at, d: d as 1 | -1 }]); return n ? { ...pv, ref: n } : pv; });
+    const mv = [{ row: isRow, at, d: d as 1 | -1 }];
+    if (s.pivots?.length) { s.pivots = s.pivots.flatMap(pv => { const n = moveRef(pv.ref, mv); return n ? [{ ...pv, ref: n }] : []; }); if (!s.pivots.length) delete s.pivots; }
+    for (const o of book) for (const pv of o.pivots ?? []) if (pv.source?.ref && (pv.source.sheet ?? o.name) === s.name) { const n = moveRef(pv.source.ref, mv); if (n) pv.source.ref = n; }
+    if (s.print?.area) { const n = moveRef(s.print.area, mv); if (n && n.includes(':')) s.print.area = n; else delete s.print.area; }
+    if (s.print?.titles && isRow) { const [a, b] = s.print.titles, f = (n: number) => (d > 0 ? (n >= at ? n + 1 : n) : n > at ? n - 1 : n); const na = f(a), nb = d < 0 && a === b && a === at ? -1 : f(b); if (nb < na) delete s.print.titles; else s.print.titles = [na, nb]; }
     if (s.tables?.length) { s.tables = s.tables.map(tb => ({ ...tb, ref: moveRef(tb.ref, [{ row: isRow, at, d: d as 1 | -1 }]) })).filter(tb => tb.ref.includes(':')); if (!s.tables.length) delete s.tables; }
-    if (s.filter) { const n = moveRef(s.filter.ref, [{ row: isRow, at, d: d as 1 | -1 }]); if (!n) delete s.filter; else { if (!isRow && s.filter.cols) { const f0 = refBox(s.filter.ref)!; s.filter.cols = s.filter.cols.map(x => ({ ...x, c: f0.c1 + x.c >= at ? x.c + d : x.c })).filter(x => x.c >= 0 && (d > 0 || f0.c1 + x.c !== at)); } s.filter.ref = n.includes(':') ? n : `${n}:${n}`; } }
+    if (s.filter) { const n = moveRef(s.filter.ref, [{ row: isRow, at, d: d as 1 | -1 }]); if (!n) delete s.filter; else { if (!isRow && s.filter.cols) { const f0 = refBox(s.filter.ref)!; s.filter.cols = at > f0.c1 && at <= f0.c2 + (d > 0 ? 1 : 0) ? s.filter.cols.filter(x => d > 0 || f0.c1 + x.c !== at).map(x => ({ ...x, c: f0.c1 + x.c >= at ? x.c + d : x.c })).filter(x => x.c >= 0) : d < 0 && at === f0.c1 ? s.filter.cols.filter(x => x.c !== 0).map(x => ({ ...x, c: x.c - 1 })) : s.filter.cols; } s.filter.ref = n.includes(':') ? n : `${n}:${n}`; } }
     if (s.merges?.length) { s.merges = s.merges.map(m => moveRef(m, [{ row: isRow, at, d: d as 1 | -1 }])).filter(m => m.includes(':')); if (!s.merges.length) delete s.merges; }
     /* kept on the sheet (so Undo takes it back): saving into the Excel file moves its merged cells, notes and pictures */
     s.moves = [...(s.moves ?? []), { row: isRow, at, d: d as 1 | -1 }];
@@ -1045,7 +1105,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* a workbook opened from an .xlsx is laid back into that file: cells not changed keep their exact XML, and what
      PDFBrick does not edit (charts, pivot tables, comments, macros…) comes back as it was */
   const pkg = opts.repack && file ? file.bytes : undefined;
-  const xlsxBytes = () => { const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
+  /* a table's headings are its columns' names in Excel: each heading cell gets its column's name (made one of its own,
+     a formula's place taken by the name), as Excel does when it saves */
+  const syncHeads = () => { for (const sh of book) for (const tb of sh.tables ?? []) { if (tb.noHeader) continue; const b = tBox(tb.ref); if (!b) continue; tCols(tb, (r, c) => sh.cells.get(key(r, c)) ?? '').forEach((n, k) => { const kk = key(b.r1, b.c1 + k); if (sh.cells.get(kk) !== n) sh.cells.set(kk, n); }); } };
+  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
 
   async function saveBackXlsx() {
     const o = opts.origin!;
@@ -1131,7 +1194,8 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
     const { rows, cols } = used(s); if (!rows) continue;
     // what prints: the print area (or every used cell), without hidden rows and columns
     const pr = s.print, area = pr?.area ? refBox(pr.area) : null;
-    const R0 = area?.r1 ?? 0, R1 = area ? area.r2 : rows - 1, C0 = area?.c1 ?? 0, C1 = area ? area.c2 : cols - 1;
+    // (an area past the used cells stops at them: A1:F1048576 is not a million empty rows)
+    const R0 = area?.r1 ?? 0, R1 = Math.min(area ? area.r2 : rows - 1, rows - 1), C0 = area?.c1 ?? 0, C1 = Math.min(area ? area.c2 : cols - 1, cols - 1);
     const hidR = new Set(s.hiddenRows ?? []), hidC = new Set(s.hiddenCols ?? []);
     const rowList: number[] = []; for (let r = R0; r <= R1; r++) if (!hidR.has(r)) rowList.push(r);
     const colList: number[] = []; for (let c = C0; c <= C1; c++) if (!hidC.has(c)) colList.push(c);
@@ -1151,9 +1215,20 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
     k = Math.min(k, usableW / total);
     const rh = 18 * k, size = 9 * k, grid = pr ? !!pr.grid : true;
     // rows printed at the top of every page: Excel's print titles, or the frozen first row
-    const titles = pr?.titles ? rowList.filter(r => r >= pr.titles![0] && r <= pr.titles![1]) : frozenRow(s) ? rowList.filter(r => r === 0) : [];
+    // (they print on every page even when the print area starts below them, as in Excel)
+    const titles = pr?.titles ? Array.from({ length: Math.min(50, pr.titles[1] - pr.titles[0] + 1) }, (_, i) => pr.titles![0] + i).filter(r => !hidR.has(r)) : frozenRow(s) ? rowList.filter(r => r === 0) : [];
     const body = rowList.filter(r => !titles.includes(r)), perPage = Math.max(1, Math.floor(usableH / rh));
     const left = m + (pr?.center ? Math.max(0, (usableW - total * k) / 2) : 0);
+    // conditional formatting and tables print as they show
+    const looks = s.cf?.length ? cfLooks(s.cf, s.cells.keys(), (r, c) => (s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null), (f, r, c, r0, c0) => calc.evaluate(s.name, shiftFormula(`=${f}`, r - r0, c - c0), r, c)) : undefined;
+    const tbs = (s.tables ?? []).map(tb => ({ tb, b: tBox(tb.ref)! })).filter(q => q.b);
+    const tableLook = (r: number, c: number): { fill?: string; b?: boolean } => {
+      const q = tbs.find(x => r >= x.b.r1 && r <= x.b.r2 && c >= x.b.c1 && c <= x.b.c2); if (!q) return {};
+      if (!q.tb.noHeader && r === q.b.r1) return { fill: '#E4E9F0', b: true };
+      if (q.tb.totals && r === q.b.r2) return { b: true };
+      return q.tb.stripes !== false && (r - q.b.r1 - (q.tb.noHeader ? 0 : 1)) % 2 === 0 ? { fill: '#F3F5F8' } : {};
+    };
+    const fillRect = (page: ReturnType<typeof doc.addPage>, hex: string, x: number, y: number, w: number, h: number) => { const n = parseInt(hex.slice(1, 7), 16); page.drawRectangle({ x, y, width: w, height: h, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); };
     const pages: number[][] = [];
     for (let i = 0; i < body.length || !pages.length;) { const room = Math.max(1, perPage - titles.length); pages.push([...titles, ...body.slice(i, i + room)]); i += room; }
     for (const list of pages) {
@@ -1165,7 +1240,9 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
         let x = left; const yTop = top + 20 + i * rh;
         for (const [ci, c] of colList.entries()) {
           const w = widths[ci] * k, kk = key(r, c), sty = s.styles.get(kk), raw = s.cells.get(kk);
-          if (sty?.fill) { const n = parseInt(sty.fill.slice(1), 16); page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); }
+          const cl = looks?.get(kk), tl = tableLook(r, c), fill = cl?.fill ?? sty?.fill ?? tl.fill;
+          if (fill) fillRect(page, fill, x, PH - yTop - rh, w, rh);
+          if (cl?.bar) fillRect(page, cl.barColor ?? '#638EC6', x + 1, PH - yTop - rh + 2, (w - 2) * cl.bar, rh - 4);
           if (grid) page.drawRectangle({ x, y: PH - yTop - rh, width: w, height: rh, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
           if (raw) {
             const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
@@ -1176,7 +1253,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
             if (txt.length > max && typeof v === 'number') { cs = size * Math.max(1, max) / txt.length; if (cs < size * 0.55) { txt = '#'.repeat(Math.max(1, max)); cs = size; } }
             else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
             const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
-            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size: cs, color: sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold: !!sty?.b, italic: !!sty?.i });
+            stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + rh / 2, size: cs, color: cl?.color ?? sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold: !!(sty?.b || cl?.b || tl.b), italic: !!(sty?.i || cl?.i) });
           }
           x += w;
         }

@@ -175,6 +175,11 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
   for (const s of book) {
     for (const [k, v] of s.cells) if (v.startsWith('=')) { const nv = renameRefs(v, target); if (nv !== v) s.cells.set(k, nv); }
     if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = renameRefs(v, target);
+    // conditional formatting and validation formulas, and a pivot table's source, follow the sheet's new name
+    const fix = <T extends { f?: string[] }>(r: T): T => (r.f ? { ...r, f: r.f.map(f => renameRefs(`=${f}`, target).slice(1)) } : r);
+    if (s.cf) s.cf = s.cf.map(fix);
+    if (s.valid) s.valid = s.valid.map(fix);
+    for (const p of s.pivots ?? []) if (p.source?.sheet && target(p.source.sheet)) p.source.sheet = to;
   }
   book[i].name = to;
 }
@@ -444,7 +449,7 @@ function namesXml(sheets: Sheet[], fileFormula: (f: string) => string) {
     if (s.print?.titles) out.push(`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${x(fileFormula(`${sheetRef(s.name)}!$${s.print.titles[0] + 1}:$${s.print.titles[1] + 1}`))}</definedName>`);
   });
   // an AutoFilter's range, as Excel names it for itself (hidden)
-  sheets.forEach((s, i) => { if (s.filter) { const [a, b] = s.filter.ref.split(':'); const abs = (r: string) => r.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2'); out.push(`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${x(fileFormula(`${sheetRef(s.name)}!${abs(a)}${b ? `:${abs(b)}` : ''}`))}</definedName>`); } });
+  sheets.forEach((s, i) => { if (s.filter && !overlapsTable(s, s.filter.ref)) { const [a, b] = s.filter.ref.split(':'); const abs = (r: string) => r.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2'); out.push(`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${x(fileFormula(`${sheetRef(s.name)}!${abs(a)}${b ? `:${abs(b)}` : ''}`))}</definedName>`); } });
   for (const n of [...all].sort()) {
     const vals = sheets.map(s => (s.names?.[n] === undefined ? undefined : fileFormula(s.names[n].replace(/^=/, ''))));
     if (vals.every(v => v !== undefined && v === vals[0])) out.push(`<definedName name="${x(n)}">${x(vals[0]!)}</definedName>`);
@@ -587,7 +592,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
     if (Array.isArray(x?.merges)) { const mg = (x.merges as unknown[]).filter((m): m is string => typeof m === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(m)).slice(0, 20_000); if (mg.length) s.merges = mg; }
     if (x?.print && typeof x.print === 'object') {
       const q = x.print as Record<string, unknown>, pr: PrintSet = {};
-      if (typeof q.area === 'string' && /^[A-Z]{1,3}\d{1,7}:[A-Z]{1,3}\d{1,7}$/.test(q.area)) pr.area = q.area;
+      if (typeof q.area === 'string' && tableBox(q.area)) pr.area = q.area;
       if (Array.isArray(q.titles) && q.titles.length === 2 && q.titles.every(n => Number.isInteger(n) && n >= 0 && n < MAX_ROWS)) pr.titles = [Math.min(q.titles[0], q.titles[1]), Math.max(q.titles[0], q.titles[1])];
       if (q.land === true) pr.land = true; if (q.grid === true) pr.grid = true; if (q.center === true) pr.center = true;
       if (q.paper === 'a4' || q.paper === 'letter' || q.paper === 'legal' || q.paper === 'a3') pr.paper = q.paper;
@@ -606,14 +611,14 @@ export function bookFromJson(raw: unknown): Sheet[] {
         if (Array.isArray(t.cols)) tb.cols = (t.cols as unknown[]).filter((c): c is string => typeof c === 'string').slice(0, MAX_COLS).map(c => c.slice(0, 255));
         return tb;
       });
-      if (ok.length) s.tables = ok;
+      { const seen = new Set<string>(); const uniq = ok.filter(t => !seen.has(t.name.toLowerCase()) && !!seen.add(t.name.toLowerCase())); if (uniq.length) s.tables = uniq; }
     }
     if (Array.isArray(x?.valid)) { const ok = (x.valid as unknown[]).slice(0, 2000).map(cleanValid).filter((v): v is Valid => !!v); if (ok.length) s.valid = ok; }
     if (Array.isArray(x?.cf)) { const ok = (x.cf as unknown[]).slice(0, 2000).map(cleanRule).filter((r): r is CfRule => !!r); if (ok.length) s.cf = ok; }
     const fl = x?.filter as { ref?: unknown; cols?: unknown } | undefined;
     if (fl && typeof fl.ref === 'string' && /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$/.test(fl.ref)) {
       const cols = Array.isArray(fl.cols) ? (fl.cols as { c?: unknown; vals?: unknown }[]).filter(c => c && Number.isInteger(c.c) && (c.c as number) >= 0 && (c.c as number) < MAX_COLS && Array.isArray(c.vals)).slice(0, 1000).map(c => ({ c: c.c as number, vals: (c.vals as unknown[]).filter((v): v is string => typeof v === 'string').slice(0, 10_000).map(v => v.slice(0, 255)) })) : [];
-      s.filter = { ref: fl.ref, ...(cols.length ? { cols } : {}) };
+      if (tableBox(fl.ref.includes(':') ? fl.ref : `${fl.ref}:${fl.ref}`)) s.filter = { ref: fl.ref, ...(cols.length ? { cols } : {}) };
     }
     const sp = x?.split as { rows?: unknown; cols?: unknown } | undefined;
     if (sp && typeof sp === 'object') s.split = { rows: int(sp.rows, 1000), cols: int(sp.cols, 200) };

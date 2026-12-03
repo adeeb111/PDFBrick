@@ -22,11 +22,14 @@ export interface Table {
   part?: string;
 }
 export type Box = { r1: number; c1: number; r2: number; c2: number };
+/* (a range past Excel's last cell, XFD1048576, or written backwards is no table's) */
 export const boxOf = (ref: string): Box | null => {
-  const m = /^([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)$/.exec(ref); if (!m) return null;
-  return { r1: Number(m[2]) - 1, c1: colIndex(m[1]), r2: Number(m[4]) - 1, c2: colIndex(m[3]) };
+  const m = /^([A-Z]{1,3})(\d{1,7}):([A-Z]{1,3})(\d{1,7})$/.exec(ref); if (!m) return null;
+  const b = { r1: Number(m[2]) - 1, c1: colIndex(m[1]), r2: Number(m[4]) - 1, c2: colIndex(m[3]) };
+  return b.r1 >= 0 && b.r1 <= b.r2 && b.c1 <= b.c2 && b.r2 < 1_048_576 && b.c2 < 16_384 ? b : null;
 };
-const NAME = /^[A-Za-z_\\][A-Za-z0-9_.\\]{0,254}$/;
+/* Excel's names: letters of any language, digits, _ . and \ (Chinese Excel names a table 表1) */
+const NAME = /^[\p{L}_\\][\p{L}\p{N}_.\\]{0,254}$/u;
 export const validName = (n: string) => NAME.test(n) && !/^[A-Za-z]{1,3}\d+$/.test(n) && !/^[rc]$/i.test(n);
 
 /** The columns' names: the heading cells' text (each one its own, as Excel makes them), or the names it was given. */
@@ -34,8 +37,11 @@ export function columns(t: Table, cell: (r: number, c: number) => string): strin
   const b = boxOf(t.ref); if (!b) return [];
   const used = new Set<string>(), out: string[] = [];
   for (let c = b.c1; c <= b.c2; c++) {
-    let n = (t.noHeader ? t.cols?.[c - b.c1] : cell(b.r1, c))?.trim() || t.cols?.[c - b.c1] || `Column${c - b.c1 + 1}`;
-    for (let k = 2; used.has(n.toLowerCase()); k++) n = `${n.replace(/\d+$/, '')}${k}`;
+    // (a heading that is a formula names nothing: the name the file gave the column, or Column1…)
+    const head = t.noHeader ? undefined : cell(b.r1, c);
+    const base = (head && !head.startsWith('=') ? head.replace(/^'/, '') : t.cols?.[c - b.c1])?.trim() || t.cols?.[c - b.c1]?.trim() || `Column${c - b.c1 + 1}`;
+    let n = base;
+    for (let k = 2; used.has(n.toLowerCase()); k++) n = `${base}${k}`;
     used.add(n.toLowerCase()); out.push(n);
   }
   return out;
@@ -112,10 +118,37 @@ function walk(f: string, tables: Where[], here: { sheet: string; r: number; c: n
   return out;
 }
 
-/** A formula with its structured references turned into the cells they stand for. */
+/** A formula with its structured references turned into the cells they stand for. A table's name alone
+ *  (=SUM(Orders)) is its data rows. */
 export function structured(f: string, tables: Where[], here: { sheet: string; r: number; c: number }, cell: (sheet: string, r: number, c: number) => string): string {
-  if (!f.includes('[') || !tables.length) return f;
-  return walk(f, tables, here, (w, spec) => resolveRef(w, spec, here, cell));
+  if (!tables.length) return f;
+  const g = f.includes('[') ? walk(f, tables, here, (w, spec) => resolveRef(w, spec, here, cell)) : f;
+  return bare(g, tables, w => resolveRef(w, '', here, cell));
+}
+/** Each table name standing alone in a formula (not a function, a sheet or a part of a longer name). */
+function bare(f: string, tables: Where[], to: (w: Where) => string): string {
+  let out = '', i = 0;
+  while (i < f.length) {
+    const ch = f[i];
+    if (ch === '"' || ch === "'") { let j = i + 1; while (j < f.length) { if (f[j] === ch) { if (f[j + 1] === ch) { j += 2; continue; } break; } j++; } out += f.slice(i, j + 1); i = j + 1; continue; }
+    const m = /^[\p{L}_\\][\p{L}\p{N}_.\\]*/u.exec(f.slice(i));
+    if (m && !/[\p{L}\p{N}_.\\!$]$/u.test(out)) {
+      const next = f[i + m[0].length] ?? '', w = tables.find(x => x.t.name.toLowerCase() === m[0].toLowerCase());
+      out += w && !/[([!]/.test(next) ? to(w) : m[0]; i += m[0].length; continue;
+    }
+    out += ch; i++;
+  }
+  return out;
+}
+/** A formula with a table's column renamed in the references to it (the heading was typed over, as in Excel). */
+export function renameColumn(f: string, table: Where, from: string, to: string, tables: Where[], here: { sheet: string; r: number; c: number }): string {
+  if (!f.includes('[')) return f;
+  const esc = (n: string) => n.replace(/(['[\]#@])/g, "'$1");
+  return walk(f, tables, here, (w, spec, named) => {
+    let s = spec;
+    if (w === table || w.t === table.t) s = spec.replace(/(@?\[?)((?:'.|[^\]\[,:@])+)(\]?)/g, (m, a, n, z) => (unesc(n) === from || unesc(n).toLowerCase() === from.toLowerCase() ? `${a}${esc(to)}${z}` : m));
+    return `${named ? w.t.name : ''}[${s}]`;
+  });
 }
 
 /** A formula as Excel's file keeps it: every structured reference names its table, and "this row" is written
