@@ -5,7 +5,7 @@ import { chartSvg, chartData, chartPng, chartFromXml, type Chart, type ChartType
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
 import { unsavedElsewhere, studioUnsaved } from '../app/state';
-import { Calc, show, addr, colName, Err, literal, type Val } from './formula';
+import { Calc, show, addr, colName, Err, literal, parseRef, type Val } from './formula';
 import { newSheet, sheetName, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
@@ -21,6 +21,7 @@ import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor, type Pivot } from './sheet-pivot';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
+import { removeDuplicates, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf, type TextChange } from './sheet-clean';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
@@ -137,7 +138,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   };
   const restore = (j: string[]) => { book = j.map(t => JSON.parse(t) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
   let checks = 0;
+  /** The formula arrows shown: the cells a cell's formula reads ('in'), or the formulas that read it ('out'). Any change
+   *  takes them away, as in Excel. */
+  let arrows: { r: number; c: number; dir: 'in' | 'out' } | null = null;
   const commit = () => {
+    arrows = null;
     undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true;
     if (++checks % 5 === 0) while (undo.length > 2 && sizeOf(undo) > UNDO_CHARS) undo.shift();
   };
@@ -299,6 +304,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       html += `<button class="fbtn${on ? ' on' : ''}" data-fcol="${c}" aria-haspopup="menu" aria-label="${esc(t('Filter {column}', { column: colName(c) }))}" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c + 1) - 19}px;top:${ROW_H + rowY(fb.r1) + 3}px">${on ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>'}</button>`;
     }
     cellsEl.innerHTML = html;
+    if (arrows) cellsEl.insertAdjacentHTML('beforeend', arrowSvg(W, H, rtl));
     if (frozenRow(s)) {
       // frozen first row follows the scroll
       let fr = '';
@@ -916,6 +922,144 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (Object.keys(next).length === 2 && next.grid && next.fitW === 1 && next.fitH === 0 && !s.print) delete s.print; else s.print = next;
     dirty = true; draw(); grid.focus({ preventScroll: true });
   }
+  /** The formula arrows as one drawing over the grid: a box round each range read, an arrow to the formula's cell. */
+  function arrowSvg(W: number, H: number, rtl: boolean): string {
+    if (!arrows) return '';
+    const s = sheet(), tw = W + HEAD_W, X = (x: number) => (rtl ? tw - x : x);
+    const mid = (r: number, c: number) => ({ x: X(HEAD_W + colX(c) + width(c) / 2), y: ROW_H + rowY(r) + ROW_H / 2 });
+    const parts: string[] = [];
+    const line = (a: { x: number; y: number }, b: { x: number; y: number }) => parts.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" marker-end="url(#sarrow)"/><circle cx="${a.x}" cy="${a.y}" r="3"/>`);
+    const here = mid(arrows.r, arrows.c);
+    if (arrows.dir === 'in') {
+      for (const a of readsOf(s.cells.get(key(arrows.r, arrows.c)) ?? '')) {
+        if (a.sheet && a.sheet !== s.name) continue;
+        if (a.r1 !== a.r2 || a.c1 !== a.c2) { const x1 = X(HEAD_W + colX(a.c1)), x2 = X(HEAD_W + colX(a.c2 + 1)); parts.push(`<rect x="${Math.min(x1, x2)}" y="${ROW_H + rowY(a.r1)}" width="${Math.abs(x2 - x1)}" height="${rowY(a.r2 + 1) - rowY(a.r1)}"/>`); }
+        line(mid(a.r1, a.c1), here);
+      }
+    } else for (const x of readersOf(book, s.name, s.name, arrows.r, arrows.c)) line(here, mid(x.r, x.c));
+    return `<svg class="farrows" aria-hidden="true" style="width:${tw}px;height:${H + ROW_H}px"><defs><marker id="sarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>${parts.join('')}</svg>`;
+  }
+  /** Shows the cells the selected cell's formula reads, or the formulas that read it. */
+  function showArrows(dir: 'in' | 'out') {
+    const s = sheet(), raw = s.cells.get(key(sel.r, sel.c)) ?? '';
+    if (dir === 'in') {
+      if (!raw.startsWith('=')) { toast(t('The selected cell has no formula. Pick a cell with one to see the cells it uses.')); return; }
+      const reads = readsOf(raw), away = reads.filter(a => a.sheet && a.sheet !== s.name).length;
+      if (!reads.length) { toast(t('This formula uses no other cells.')); return; }
+      if (away) toast(tn(away, 'It also uses {n} cell or range on another sheet.', 'It also uses {n} cells or ranges on other sheets.'));
+    } else if (!readersOf(book, s.name, s.name, sel.r, sel.c, 1).length) { toast(t('No formula on this sheet uses the selected cell.')); return; }
+    arrows = { r: sel.r, c: sel.c, dir }; draw();
+  }
+  /** The block the cleaning works on: the selection, or the table round the cursor when one cell is selected. */
+  const workBlock = () => { const g = range(); return g.r1 === g.r2 && g.c1 === g.c2 ? currentRegion(sheet(), sel.r, sel.c, ROWS, COLS) : g; };
+  async function dedupe() {
+    const s = sheet(), b = workBlock();
+    if (b.r2 <= b.r1) { toast(t('Select the rows to check, or put the cursor in a table.')); return; }
+    const head = hasHeader(s, b, cellValue);
+    const names = Array.from({ length: b.c2 - b.c1 + 1 }, (_, k) => (head ? shownText(b.r1, b.c1 + k).trim() : '') || colName(b.c1 + k));
+    const v = await askForm(t('Remove duplicates'), [
+      { k: 'check', id: 'head', label: t('The first row names the columns'), value: head },
+      ...names.map((n, k) => ({ k: 'check' as const, id: `c${k}`, label: n, value: true, raw: true })),
+    ], t('Remove'), t('Rows whose ticked columns match an earlier row are taken out; the rows below move up. Letter case and spaces at the ends do not count.'));
+    if (!v) return;
+    const cols = names.map((_, k) => (v[`c${k}`] ? b.c1 + k : -1)).filter(c => c >= 0);
+    if (!cols.length) { toast(t('Tick at least one column.')); return; }
+    freshValues(); commit();
+    const n = removeDuplicates(s, b, !!v.head, cellValue, cols);
+    if (n === 'merged') { undo.pop(); toast(t('Merged cells are in the way. Unmerge them first.'), 'bad'); return; }
+    if (!n) { undo.pop(); toast(t('No duplicate rows were found.')); return; }
+    dirty = true; draw(); toast(tn(n, '{n} duplicate row removed.', '{n} duplicate rows removed.'));
+  }
+  async function cleanText() {
+    const v = await askForm(t('Clean text'), [{ k: 'select', id: 'how', label: t('Change'), value: 'trim', raw: true, options: [['trim', t('Remove extra spaces')], ['upper', t('UPPER CASE')], ['lower', t('lower case')], ['proper', t('Capital At The Start Of Each Word')]] }], t('Apply'), t('In the selected cells (or the table round the cursor). Formulas, numbers and dates stay as they are.'));
+    if (!v) return;
+    commit();
+    const n = changeText(sheet(), workBlock(), String(v.how) as TextChange, currentLang());
+    if (!n) { undo.pop(); toast(t('Nothing needed changing.')); return; }
+    dirty = true; draw(); toast(tn(n, '{n} cell changed.', '{n} cells changed.'));
+  }
+  async function splitCol() {
+    const g = range(), b = g.r1 === g.r2 ? currentRegion(sheet(), sel.r, sel.c, ROWS, COLS) : g, c = sel.c;
+    const v = await askForm(t('Split column'), [
+      { k: 'select', id: 'sep', label: t('Split at'), value: ',', raw: true, options: [[',', t('Comma')], [';', t('Semicolon')], [' ', t('Spaces')], ['\t', t('Tab')], ['|', '|'], ['other', t('Other…')]] },
+      { k: 'text', id: 'other', label: t('Other separator'), value: '', raw: true },
+    ], t('Split'), t('Column {col}, rows {from} to {to}: each piece goes into the next column to the right.', { col: colName(c), from: b.r1 + 1, to: b.r2 + 1 }));
+    if (!v) return;
+    const sep = v.sep === 'other' ? String(v.other ?? '') : String(v.sep);
+    if (!sep) { toast(t('Type the separator to split at.')); return; }
+    const plan = splitPlan(sheet(), c, b.r1, b.r2, sep);
+    if (plan.width < 2) { toast(t('No cell in that column has the separator.')); return; }
+    if (plan.covers && !(await ask(tn(plan.covers, '{n} filled cell to the right would be written over. Split anyway?', '{n} filled cells to the right would be written over. Split anyway?'), t('Split')))) return;
+    commit();
+    const n = splitColumn(sheet(), c, b.r1, b.r2, sep);
+    dirty = true; draw(); toast(tn(n, '{n} cell split.', '{n} cells split.'));
+  }
+  async function joinCols() {
+    const g = range();
+    if (g.c1 === g.c2) { toast(t('Select the columns to join (two or more side by side).')); return; }
+    const v = await askForm(t('Join columns'), [{ k: 'select', id: 'sep', label: t('Between the values'), value: ' ', raw: true, options: [[' ', t('A space')], [', ', t('A comma')], ['; ', t('A semicolon')], ['', t('Nothing')], ['\n', t('A new line')]] }], t('Join'), t('Each row\'s values go into column {col}, as shown; the other columns are emptied.', { col: colName(g.c1) }));
+    if (!v) return;
+    freshValues(); commit();
+    const n = joinColumns(sheet(), g, String(v.sep), (r, c) => shownText(r, c));
+    dirty = true; draw(); toast(tn(n, '{n} row joined.', '{n} rows joined.'));
+  }
+  async function combineFiles() {
+    const { pickWith } = await import('../app/dom');
+    const files = await pickWith('.csv,.tsv,.txt,.xlsx,.xlsm', true);
+    if (!files.length) return;
+    if (files.length > 200) { toast(t('Pick up to 200 files at a time.'), 'bad'); return; }
+    const v = await askForm(t('Combine files'), [{ k: 'check', id: 'head', label: t('Each file starts with a row naming its columns'), value: true }], t('Combine'), tn(files.length, 'The rows of {n} file go on a new sheet, each with the file it came from.', 'The rows of {n} files go on a new sheet, each with the file it came from.'));
+    if (!v) return;
+    const tables: { name: string; rows: string[][] }[] = [], bad: string[] = [];
+    for (const f of files) {
+      try {
+        if (/\.xls[xm]$/i.test(f.name)) {
+          const sh = readXlsx(f.bytes)[0]; if (!sh) continue;
+          const c2 = new Calc({ raw: (_n, r, c) => sh.cells.get(key(r, c)) ?? '', sheets: () => [sh.name], text: () => false });
+          const u = used(sh), rows: string[][] = [];
+          for (let r = 0; r < Math.min(u.rows, 200_000); r++) { const row: string[] = []; for (let c = 0; c < u.cols; c++) { const val = sh.cells.has(key(r, c)) ? c2.value(sh.name, r, c) : ''; row.push(val instanceof Err ? '' : show(val as Val, sh.styles.get(key(r, c))?.fmt === 'date' ? 'date' : 'general')); } rows.push(row); }
+          tables.push({ name: f.name, rows });
+        } else tables.push({ name: f.name, rows: readTable(f.bytes, f.name).rows });
+      } catch { bad.push(f.name); }
+    }
+    const { rows, odd } = combineTables(tables, !!v.head, t('File'));
+    if (!rows.length) { toast(t('Those files have no rows.')); return; }
+    if (rows.length > 1_048_576) { toast(t('Together those files have more rows than a sheet can hold.'), 'bad'); return; }
+    if (book.length >= MAX_SHEETS) { toast(t('A workbook can have up to {n} sheets.', { n: MAX_SHEETS }), 'bad'); return; }
+    commit();
+    let k = 1; while (book.some(x => x.name.toLowerCase() === (k === 1 ? 'combined' : `combined${k}`))) k++;
+    const ns = newSheet(k === 1 ? 'Combined' : `Combined${k}`);
+    rows.forEach((row, r) => row.forEach((x, c) => { if (x !== '') ns.cells.set(key(r, c), x); }));
+    book.splice(cur + 1, 0, ns); cur += 1; sel = { r: 0, c: 0, r2: 0, c2: 0 };
+    dirty = true; draw(); grid.focus({ preventScroll: true });
+    const notes = [tn(rows.length - (v.head ? 1 : 0), '{n} row combined.', '{n} rows combined.')];
+    if (odd.length) notes.push(t('These files name their columns differently, so their first row was kept as a row: {files}.', { files: odd.join(', ') }));
+    if (bad.length) notes.push(t('These files could not be read: {files}.', { files: bad.join(', ') }));
+    toast(notes.join(' '), odd.length || bad.length ? 'bad' : undefined);
+  }
+  async function seekGoal() {
+    const s = sheet(), here = s.cells.get(key(sel.r, sel.c)) ?? '';
+    const v = await askForm(t('Goal Seek'), [
+      { k: 'text', id: 'set', label: t('Cell with the formula'), value: here.startsWith('=') ? addr(sel.r, sel.c) : '', raw: true, required: true },
+      { k: 'text', id: 'to', label: t('Result wanted'), value: '', raw: true, required: true },
+      { k: 'text', id: 'by', label: t('By changing cell'), value: '', raw: true, required: true },
+    ], t('Find'), t('PDFBrick tries values in the changing cell until the formula gives the result wanted.'));
+    if (!v) return;
+    const set = parseRef(String(v.set).trim().replace(/\$/g, '').toUpperCase()), by = parseRef(String(v.by).trim().replace(/\$/g, '').toUpperCase()), target = literal(String(v.to).trim());
+    if (!set || !(s.cells.get(key(set.r, set.c)) ?? '').startsWith('=')) { toast(t('The first cell must hold a formula.'), 'bad'); return; }
+    if (!by || (s.cells.get(key(by.r, by.c)) ?? '').startsWith('=')) { toast(t('The changing cell must hold a number, not a formula.'), 'bad'); return; }
+    if (typeof target !== 'number') { toast(t('The result wanted must be a number.'), 'bad'); return; }
+    const k = key(by.r, by.c), was = s.cells.get(k);
+    const start = typeof literal(was ?? '') === 'number' ? (literal(was ?? '') as number) : 0;
+    const tryX = (x: number) => { s.cells.set(k, String(x)); calc.reset(); return calc.value(s.name, set.r, set.c); };
+    let found: number | null = null;
+    try { found = goalSeek(tryX, target, start); }
+    finally { if (was === undefined) s.cells.delete(k); else s.cells.set(k, was); calc.reset(); }
+    if (found === null) { draw(); toast(t('No value was found that gives {target}.', { target: show(target) }), 'bad'); return; }
+    const nice = Number(found.toPrecision(12));
+    if (!(await ask(t('{cell} = {value} gives {target}. Put it in?', { cell: addr(by.r, by.c), value: show(nice), target: show(target) }), t('Put it in')))) { draw(); return; }
+    commit(); s.cells.set(k, String(nice)); dirty = true; draw();
+  }
   function dataMenu() {
     const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
@@ -928,6 +1072,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         : [item('table', t('Format as table'), t('A named table with headings and banded rows; formulas can use its columns'))]),
       item('newpivot', t('New pivot table'), t('Sum up the table round the cursor on a sheet of its own')),
       ...(book.some(b => b.pivots?.length) ? [item('pivot', t('Refresh pivot tables'), t('Work them out again from their source cells'))] : []),
+      item('dedupe', t('Remove duplicates'), t('Rows that repeat an earlier row, in the selection or the table')),
+      item('cleantext', t('Clean text'), t('Extra spaces out, or UPPER, lower or Capital case')),
+      item('split', t('Split column'), t('At a comma, space or other separator, into the columns to the right')),
+      item('join', t('Join columns'), t('The selected columns\' values into one, with a separator')),
+      item('combine', t('Combine files'), t('Rows from several CSV or Excel files on one new sheet')),
+      item('goal', t('Goal Seek'), t('The value a cell needs for a formula to give the result you want')),
+      arrows ? item('noarrows', t('Hide formula arrows'), t('Take the arrows off the grid')) : item('arrowsin', t('Cells this formula uses'), t('Arrows from each cell the selected formula reads')),
+      ...(arrows ? [] : [item('arrowsout', t('Formulas using this cell'), t('Arrows to each formula on this sheet that reads the selected cell'))]),
       item('print', t('Page setup'), t('Paper, way up, size, the cells printed and the rows on every page')),
       item('valid', t('Allowed values'), t('A list of choices, or numbers and dates in a range, for the selected cells')),
       item('cf', t('Highlight cells'), t('Colour the cells that meet a rule, or show colour scales and data bars')),
@@ -944,6 +1096,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       else if (k === 'pivot') void refreshPivots();
       else if (k === 'newpivot') void newPivot();
       else if (k === 'print') void pageSetup();
+      else if (k === 'dedupe') void dedupe();
+      else if (k === 'cleantext') void cleanText();
+      else if (k === 'split') void splitCol();
+      else if (k === 'join') void joinCols();
+      else if (k === 'combine') void combineFiles();
+      else if (k === 'goal') void seekGoal();
+      else if (k === 'arrowsin' || k === 'arrowsout') showArrows(k === 'arrowsin' ? 'in' : 'out');
+      else if (k === 'noarrows') { arrows = null; draw(); }
       else if (k === 'table') makeTable();
       else if (k === 'total') { const tb = tableAt(sel.r, sel.c); if (tb) totalRow(tb); }
       else if (k === 'untable') { const tb = tableAt(sel.r, sel.c); if (tb) unTable(tb); }
@@ -1227,7 +1387,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; savedBytes = null; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
       // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
-      let where: string | null = null;
+      let where: string | null = null, savedKind: string = k;
       const csvBytes = () => { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
@@ -1241,11 +1401,13 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         /* one dialog offers Excel, PDF and CSV, the one chosen in the menu first: the file is made for the type picked */
         const kinds = [k, ...(['xlsx', 'pdf', 'csv'] as const).filter(x => x !== k)] as ('xlsx' | 'pdf' | 'csv')[];
         let place: import('../app/native').Place | null = null;
-        try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return; }
+        const why = (e: unknown) => t('Not saved: {reason}', { reason: t(String((e as Error)?.message ?? e)) });
+        try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(why(e), 'bad'); return; }
         if (!place) return;
-        if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
+        if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) { void N.forgetPlace(place); return; }
         const bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc);
-        try { where = await N.writePlace(place, bytes); } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return; }
+        savedKind = place.kind;
+        try { where = await N.writePlace(place, bytes); } catch (e) { void N.forgetPlace(place); toast(why(e), 'bad'); return; }
         if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
       } else {
         const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };
@@ -1254,7 +1416,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         if (k === 'csv') await keep(nameFor('csv'), csvBytes(), 'text/csv');
         if (k === 'pdf') await keep(nameFor('pdf'), await sheetsToPdf(book, calc), 'application/pdf');
       }
-      if (k !== 'open' && where) { dirty = false; savedBytes = null; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
+      /* only an Excel file holds the whole workbook: after a PDF or CSV the window still has unsaved work */
+      if (k !== 'open' && where) { if (savedKind === 'xlsx') dirty = false; savedBytes = null; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
     });
   }
   draw(); grid.focus();

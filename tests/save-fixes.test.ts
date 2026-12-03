@@ -130,6 +130,20 @@ describe('flatten and undo (PT-015, PT-016)', () => {
     const { originOf } = await import('../src/office/origin');
     expect(originOf(id)?.path).toBe('C:\\Docs\\Kept.docx');
   });
+  it('a Word file saved as a PDF in Save as: the tab is that PDF from then on', async () => {
+    const id = await writeDoc('C:\\Docs\\Kept.pdf');
+    H.pickAnswer = 'C:\\Docs\\Kept.docx';
+    expect(await saveActive(true)).toBe(true);
+    const { originOf } = await import('../src/office/origin');
+    expect(originOf(id)).toBeTruthy();
+    H.pickAnswer = 'C:\\Docs\\Again.pdf';
+    expect(await saveActive(true)).toBe(true);
+    expect(originOf(id)).toBeUndefined();
+    H.stamps.length = 0; H.picks.length = 0;
+    expect(await saveActive()).toBe(true);
+    expect(H.picks).toHaveLength(0);
+    expect(H.stamps).toHaveLength(1);
+  });
   it('a plain PDF: Save as offers PDF only, through the one-type dialog', async () => {
     await openAt('C:\\Docs\\plain.pdf');
     expect(await saveActive(true)).toBe(true);

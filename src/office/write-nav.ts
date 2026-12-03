@@ -7,7 +7,24 @@ import { toast } from '../app/dom';
 import { sanitizeHtml } from '../text/sanitize';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const words = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+/** An element's words, a block's after a space, leaving out cross-references (a heading that refers to itself would
+ *  otherwise repeat its words each time). */
+const words = (el: Element) => {
+  let out = '';
+  const walk = (n: Node) => {
+    if (n.nodeType === 3) { out += n.textContent; return; }
+    if (n.nodeType !== 1) return;
+    const e = n as HTMLElement;
+    if (e.dataset?.xref) return;
+    const block = /^(P|H[1-6]|LI|TD|TH|DIV|TR|BR)$/.test(e.tagName);
+    if (block) out += ' ';
+    for (const c of e.childNodes) walk(c);
+    if (block) out += ' ';
+  };
+  walk(el);
+  return out.replace(/\s+/g, ' ').trim();
+};
+export const headingWords = words;
 
 /** The headings a reader moves between (h1 to h3 with words, not those inside a table of contents). */
 export function headingsIn(ed: HTMLElement): HTMLElement[] {
@@ -54,29 +71,61 @@ export function wireNav(pane: HTMLElement, ed: () => HTMLElement | null) {
 const newHid = () => `_Ref${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`;
 
 /** Asks which heading and what to show, then puts the cross-reference at the caret. False when nothing was put in. */
-export async function insertXref(ed: HTMLElement, restore: () => void): Promise<boolean> {
+export async function insertXref(ed: HTMLElement, restore: () => void, tracked = false): Promise<boolean> {
   const heads = headingsIn(ed);
+  /* the list opens at the heading the caret is under */
+  const s0 = getSelection(), at = s0?.rangeCount && ed.contains(s0.anchorNode) ? s0.anchorNode : null;
+  let near = 0; if (at) heads.forEach((h, i) => { if (h.contains(at) || (h.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING)) near = i; });
   if (!heads.length) { toast(t('There are no headings to point at yet. Pick a heading style (Heading 1, 2 or 3) for a line first.')); return false; }
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Cross-reference'), [
-    { k: 'select', id: 'to', label: t('Heading'), value: '0', raw: true, options: heads.map((h, i) => [String(i), `${'  '.repeat(Number(h.tagName[1]) - 1)}${words(h).slice(0, 80)}`]) },
+    { k: 'select', id: 'to', label: t('Heading'), value: String(near), raw: true, options: heads.map((h, i) => [String(i), `${'\u00a0\u00a0\u00a0\u00a0'.repeat(Number(h.tagName[1]) - 1)}${words(h).slice(0, 80)}`]) },
     { k: 'select', id: 'show', label: t('Show'), value: 'text', raw: true, options: [['text', t('The heading\'s words')], ['page', t('The page it is on')]] },
   ], t('Insert'), t('Kept up to date: when the heading or its page changes, so does the reference.'));
   if (!v) return false;
   const h = heads[Number(v.to)]; if (!h) return false;
-  if (!/^_Ref\w{1,36}$/.test(h.dataset.hid ?? '')) h.dataset.hid = newHid();
+  /* a heading with no name yet, or one it shares with another heading (copied), gets a name of its own */
+  if (!/^_Ref\w{1,36}$/.test(h.dataset.hid ?? '') || heads.some(o => o !== h && o.dataset.hid === h.dataset.hid)) { let n = newHid(); while (heads.some(o => o.dataset.hid === n)) n = newHid(); h.dataset.hid = n; }
   restore();
   const sel = getSelection();
   if (!sel?.rangeCount || !ed.contains(sel.anchorNode)) { toast(t('Click in the text where the reference goes.')); return false; }
   const span = document.createElement('span');
   span.dataset.xref = h.dataset.hid!; span.dataset.show = String(v.show) === 'page' ? 'page' : 'text';
   span.contentEditable = 'false';
-  /* the page is known once the document is laid out (at the next save or print); until then a # stands in */
-  span.textContent = span.dataset.show === 'page' ? '#' : words(h);
-  const r = sel.getRangeAt(0); r.deleteContents(); r.insertNode(span);
-  r.setStartAfter(span); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+  /* the page is known once the document is laid out (at the next save or print); until then the last one known */
+  span.textContent = span.dataset.show === 'page' ? String(lastPages.get(h.dataset.hid!) ?? '#') : words(h);
+  /* put in as the editor's own step, so Undo takes it out; with Track my edits on, as a tracked insertion */
+  let html = span.outerHTML;
+  if (tracked) { const ins = (await import('./track')).insertionMark(); ins.innerHTML = html; html = ins.outerHTML; }
+  document.execCommand('insertHTML', false, html);
+  lockRefs(ed);
   ed.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
+}
+
+/** Each heading's page as last laid out (by its bookmark name), so references show their page before the next save. */
+const lastPages = new Map<string, number>();
+export function notePages(ed: HTMLElement, pages: number[]) { headingsIn(ed).forEach((h, i) => { if (h.dataset.hid && pages[i]) lastPages.set(h.dataset.hid, pages[i]); }); }
+
+/** Brings the references shown in the editor up to date (the heading's words, its last known page), and keeps each
+ *  bookmark name on one heading: a heading split with Enter copies it, and the name stays with the part with words. */
+export function freshenRefs(ed: HTMLElement): boolean {
+  let changed = false;
+  const heads = headingsIn(ed), seen = new Map<string, HTMLElement>();
+  for (const h of ed.querySelectorAll<HTMLElement>('h1[data-hid],h2[data-hid],h3[data-hid]')) {
+    const id = h.dataset.hid!, first = seen.get(id);
+    if (!first) { seen.set(id, h); continue; }
+    /* the copy without words lets go; of two with words, the later one does */
+    const drop = !words(first) && words(h) ? first : h;
+    drop.removeAttribute('data-hid'); changed = true;
+    if (drop === first) seen.set(id, h);
+  }
+  for (const x of ed.querySelectorAll<HTMLElement>('span[data-xref]')) {
+    const h = heads.find(y => y.dataset.hid === x.dataset.xref);
+    const want = !h ? t('(heading not found)') : x.dataset.show === 'page' ? String(lastPages.get(h.dataset.hid!) ?? (x.textContent || '#')) : words(h);
+    if (x.textContent !== want) { x.textContent = want; changed = true; }
+  }
+  return changed;
 }
 
 /** Cross-references are one piece each: typing never goes inside one. */
@@ -94,7 +143,7 @@ export function followRef(target: EventTarget | null): boolean {
 // ---------------------------------------------------------------- text blocks
 const BLOCKS_KEY = 'pdfbrick.textBlocks';
 export type TextBlock = { name: string; html: string };
-const MAX_BLOCKS = 100, MAX_BLOCK = 200_000;
+const MAX_BLOCKS = 100, MAX_BLOCK = 3_000_000;
 
 export function readBlocks(): TextBlock[] {
   try {
@@ -113,10 +162,11 @@ export async function saveBlock(range: Range | null): Promise<void> {
   const box = document.createElement('div'); box.append(range.cloneContents());
   /* cross-references point into this document only: in a block they are their words */
   box.querySelectorAll('span[data-xref]').forEach(s => s.replaceWith(s.textContent ?? ''));
+  box.querySelectorAll('[data-hid]').forEach(h => h.removeAttribute('data-hid'));
   const html = sanitizeHtml(box.innerHTML, true);
-  if (html.length > MAX_BLOCK) { toast(t('That is too much text for one block. Select less.')); return; }
+  if (html.length > MAX_BLOCK) { toast(t('That is too much for one block (pictures count too). Select less.')); return; }
   const { askForm } = await import('../app/form');
-  const first = words(box).slice(0, 40);
+  const first = words(box).slice(0, 40) || t('Block');
   const v = await askForm(t('Keep as a text block'), [{ k: 'text', id: 'name', label: t('Name'), value: first, raw: true, required: true }], t('Keep'), t('Put it in any document later from Text blocks. Kept on this computer.'));
   const name = String(v?.name ?? '').trim().slice(0, 80);
   if (!v || !name) return;

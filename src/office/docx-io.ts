@@ -82,7 +82,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   /* footnotes and endnotes by their id, and those the text refers to, in order (Word's ids 1, 2…) */
   const noteText = new Map((page.notes ?? []).map(n => [n.id, n])), usedFoot: DNoteText[] = [], usedEnd: DNoteText[] = [];
   /* revision ids start high, so they do not meet the ids of revisions kept from the original in its notes and headers */
-  let pid = 1, revId = 900_000, bmId = 1, inBody = true;
+  let pid = 1, revId = 900_000, bmId = 800_000, inBody = true;
   /* tracked changes holding whole paragraphs: each run in them is marked */
   type Rev = { k: 'ins' | 'del'; who: string; when: string };
   const outerRev: Rev[] = [];
@@ -202,6 +202,15 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   // a list item: its first paragraph carries the number; paragraphs, tables and lists after it in the same item stay
   // in the item (indented under it, no number of their own)
+  /* a heading a cross-reference points at carries its bookmark (each name once in the document; ids above the range
+     Word's own bookmarks and comments use in the parts kept from an original file) */
+  const marked = new Set<string>();
+  const mark = (el: HTMLElement, content: string) => {
+    const hid = /^H[1-3]$/.test(el.tagName) && /^_Ref\w{1,36}$/.test(el.dataset.hid ?? '') ? el.dataset.hid! : '';
+    if (!hid || marked.has(hid)) return content;
+    marked.add(hid); const id = bmId++;
+    return `<w:bookmarkStart w:id="${id}" w:name="${hid}"/>${content}<w:bookmarkEnd w:id="${id}"/>`;
+  };
   const item = (li: HTMLElement, level: number, list: { num: number }): string => {
     let out = '', first = true, pend: Node[] = [];
     const numPr = `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${list.num}"/></w:numPr>`;
@@ -214,7 +223,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (el.tagName === 'UL' || el.tagName === 'OL') { if (first) para(li, ''); out += listOf(el, level, list); }
       else if (el.tagName === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
       else if (hasBlock(el)) { if (first) para(li, ''); out += blocks(el); }
-      else para(el, runs(el, styleOf(el, styleOf(li, {}))));
+      else para(el, mark(el, runs(el, styleOf(el, styleOf(li, {})))));
     }
     flush(true);
     return out;
@@ -247,11 +256,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       else if (t === 'LI') out += item(el, level, list ?? { num: 1 });
       else if (t === 'TABLE') out += table(el as HTMLTableElement) + sep(el);
       else if (hasBlock(el)) out += blocks(el, level, list, t === 'BLOCKQUOTE' ? 'Quote' : dflt);
-      else {
-        /* a heading a cross-reference points at carries its bookmark */
-        const hid = /^H[1-3]$/.test(t) && /^_Ref\w{1,36}$/.test(el.dataset.hid ?? '') ? el.dataset.hid : '', bm = hid ? bmId++ : 0;
-        out += `<w:p>${ppr(el, '', t === 'BLOCKQUOTE' ? 'Quote' : dflt)}${hid ? `<w:bookmarkStart w:id="${bm}" w:name="${hid}"/>` : ''}${runs(el, styleOf(el, {}))}${hid ? `<w:bookmarkEnd w:id="${bm}"/>` : ''}</w:p>`;
-      }
+      else out += `<w:p>${ppr(el, '', t === 'BLOCKQUOTE' ? 'Quote' : dflt)}${mark(el, runs(el, styleOf(el, {})))}</w:p>`;
     }
     flush();
     return out;
@@ -437,6 +442,8 @@ function symChar(font: string, hex: string): string {
 
 export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const z = safeUnzip(bytes);
+  /** Other _Ref bookmarks on a heading, to the one Write keeps for it. */
+  const refAlias = new Map<string, string>();
   // the body is the document: without it this is not a Word file (or it is damaged), never a blank page
   if (!z['word/document.xml']) throw new Error(t('it has no document body (word/document.xml): it is damaged or not a Word file'));
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
@@ -687,7 +694,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
        saving writes it back instead of plain body text */
     const own2 = sid === 'normal' && psid && psid !== 'Normal' && /^[\w-]{1,80}$/.test(psid) ? ` data-pstyle="${psid}"` : '';
     /* a heading a cross-reference points at: its bookmark (Word's _Ref…) */
-    const hid = tag !== 'p' ? byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').find(n => /^_Ref\w{1,36}$/.test(n)) : undefined;
+    const refs = tag !== 'p' ? byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => /^_Ref\w{1,36}$/.test(n)) : [], hid = refs[0];
+    /* a heading Word gave more than one (one for its words, one for its page): references to the others point at the first */
+    for (const other of refs.slice(1)) refAlias.set(other, hid!);
     const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
     if (!numPr || !numId || numId === '0') return { html };
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
@@ -865,6 +874,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const left = Math.max(18, Math.min(most, margin)), sides = [side('top') ?? left, side('right') ?? left, side('bottom') ?? left] as [number, number, number];
   /* a reference to a bookmark that is not on a heading (a table, a figure) stays the words Word showed: Write's
      cross-references point at headings only */
+  if (refAlias.size) mainHtml = mainHtml.replace(/(<span data-xref=")([^"]+)(")/g, (all, a: string, id: string, z: string) => (refAlias.has(id) ? a + refAlias.get(id)! + z : all));
   if (/data-xref=/.test(mainHtml)) {
     const hids = new Set([...mainHtml.matchAll(/<h[1-3]\b[^>]*\sdata-hid="([^"]+)"/g)].map(m => m[1]));
     mainHtml = mainHtml.replace(/<span data-xref="([^"]+)" data-show="(?:page|text)">([^<]*)<\/span>/g, (all, id: string, shown: string) => (hids.has(id) ? all : shown));

@@ -13,7 +13,7 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, pickSave, writePlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
+import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { t, tn } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
@@ -24,6 +24,12 @@ const rkey = (docId: string) => `${SESSION}:${docId}`;
 const copied = new Map<string, string>();
 /** Removes a document's crash copy. */
 const removeCopy = (docId: string) => { copied.delete(docId); return recovery.remove(rkey(docId)); };
+/** After the work was saved elsewhere (Save as Word or PowerPoint): its crash copy goes when nothing is left unsaved. */
+export async function savedElsewhere(docId: string) { if (!controller.isDirty(docId) && !drawings.isDirty(docId)) await removeCopy(docId); }
+/** The PDF the tab was opened from or saved to, or the file a restored crash copy came from. */
+export const fileOf = (docId: string) => savedAt.get(docId) ?? recoveredFrom.get(docId);
+/** The tab no longer belongs to the PDF it was opened from or saved to (it was saved as another file). */
+export function leaveFile(docId: string) { savedAt.delete(docId); fileKeys.delete(docId); stamps.delete(docId); recoveredFrom.delete(docId); }
 
 const PICTURE = /\.(png|jpe?g)$/i;
 
@@ -347,7 +353,7 @@ export async function saveActive(as = false): Promise<boolean> {
   }
   /* a Write document from no file (new, or a letter or report template) is a Word document: Ctrl+S saves it as one */
   /* (one opened from a PDF of its own is saved back into that PDF) */
-  if (!as && !originOf(id) && !savedAt.has(id)) {
+  if (!as && !originOf(id) && !savedAt.has(id) && !recoveredFrom.has(id)) {
     const { flowFrame } = await import('../office/flow');
     if (flowFrame(drawings.allPages(id).get(0))) { const { saveNewWord } = await import('../office/saveas'); const ok = await saveNewWord(id); if (ok) refresh('chrome', 'status'); return ok; }
   }
@@ -381,7 +387,7 @@ export async function officeKindOf(id: string): Promise<'docx' | 'pptx' | null> 
 /** Saves the tab as a PDF: over its own file, or where the person picks (`place`: picked already). */
 export async function savePdf(id: string, as: boolean, place?: Place): Promise<boolean> {
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
-  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) return false; }
+  if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) { if (place) void forgetPlace(place); return false; } }
   // there is an original file only when saving back to the file it came from
   const original = !as && !place && isTauri() && savedAt.has(id), wrote: { path?: string } = {};
   const writer = isTauri() ? desktopWriter(id, as, wrote, place) : downloadWriter;
@@ -393,10 +399,13 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     if (!open || (!controller.isDirty(id) && !drawings.isDirty(id))) await removeCopy(id); else copySoon(id);
     /* once saved as a PDF of its own, the tab is named for that file, not the Office file it came from (final review P2-2) */
     if (wrote.path) shownNames.delete(id);
+    /* a Word or PowerPoint file saved as a PDF in Save as: the tab is now that PDF, and Ctrl+S saves into it */
+    if (place && wrote.path && originOf(id)) forgetOrigin(id);
     toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
     refresh('chrome', 'status');
     return true;
   } catch (e) {
+    if (place && !wrote.path) void forgetPlace(place);
     if (e instanceof SaveCancelled) return false;
     toast(saveFailed(e, original), 'bad');
     return false;

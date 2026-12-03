@@ -891,6 +891,8 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
 /// Places picked in a Save as dialog that offered more than one type, waiting for their file: by the one-time token
 /// handed to the page. The page never names a path; it can only fill the place the person chose.
 struct Pick { path: PathBuf, ext: String, at: std::time::Instant }
+/// How long a picked place waits for its file.
+const PICK_LIFE: std::time::Duration = std::time::Duration::from_secs(600);
 static PICKS: Mutex<Option<HashMap<String, Pick>>> = Mutex::new(None);
 
 /// The type a chosen name is saved as: its own ending when that is one of the types offered, else the first offered.
@@ -912,8 +914,11 @@ pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Op
     let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{first}"));
     let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
     let mut dialog = app.dialog().file().set_file_name(&name);
-    // the suggested type first: Windows shows the first filter and adds its ending; changing the type changes the ending
-    for k in &kinds { let (e, l) = kind_label(k); dialog = dialog.add_filter(l, &[e]); }
+    // the suggested type first: Windows shows the first filter and adds its ending; changing the type changes the ending.
+    // Linux's dialog does not say which type was chosen, so it shows the suggested one; a name typed with another
+    // offered ending (Report.pdf) is saved as that type
+    let shown: &[String] = if cfg!(target_os = "linux") { &kinds[..1] } else { &kinds };
+    for k in shown { let (e, l) = kind_label(k); dialog = dialog.add_filter(l, &[e]); }
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
     let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let chosen = chosen.into_path().map_err(|e| e.to_string())?;
@@ -926,11 +931,17 @@ pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Op
     {
         let mut g = PICKS.lock().unwrap_or_else(|e| e.into_inner());
         let m = g.get_or_insert_with(HashMap::new);
-        /* a place picked and never filled (the file could not be made) is forgotten after an hour */
-        m.retain(|_, p| p.at.elapsed() < std::time::Duration::from_secs(3600));
+        /* a place picked and never filled (the file could not be made) is forgotten after ten minutes */
+        m.retain(|_, p| p.at.elapsed() < PICK_LIFE);
         m.insert(tok.clone(), Pick { path: path.clone(), ext, at: std::time::Instant::now() });
     }
     Ok(Some(serde_json::json!({ "token": tok, "kind": kind, "path": path.to_string_lossy() })))
+}
+
+/// A place picked with pick_save that the page will not fill (the person stopped, or the file could not be made).
+#[tauri::command]
+pub fn forget_pick(token: String) {
+    if let Some(m) = PICKS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { m.remove(&token); }
 }
 
 /// Writes the file for a place picked with pick_save (x-pick: its token, used once). The bytes must be the type chosen.
@@ -938,6 +949,7 @@ pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Op
 pub async fn save_picked(app: tauri::AppHandle, request: Request<'_>) -> Result<String, String> {
     let tok = header(&request, "x-pick").ok_or("Nothing was picked, so nothing was saved.")?;
     let pick = PICKS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(tok))
+        .filter(|p| p.at.elapsed() < PICK_LIFE)
         .ok_or("That place was already used or has expired. Use Save as again.")?;
     let bytes = body_for(&pick.ext, &request)?;
     let ticket = header(&request, "x-ticket").map(str::to_string);
