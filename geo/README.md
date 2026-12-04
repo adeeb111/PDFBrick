@@ -9,7 +9,7 @@ AI answers, the results, weekly reports and drafts for listings. The owner merge
   source. Never advertise what is only on a dev branch.
 - The website never names or compares against other products, not even generically. Competitor research lives here
   only (observations, notes) and is used silently.
-- No tracking: no analytics, cookies or identity collection on the website. The privacy page promises this.
+- The owner authorized cookie-free Cloudflare Web Analytics on public website pages on 3 December 2026. It is excluded from the document editor and Windows app. No additional analytics, advertising pixels, cookies or identity collection.
 - Never invent reviews, ratings, backlinks, users, audits or endorsements. No paid placements dressed as editorial.
 - FAQ markup only for questions visible on the same page. No promised rich results.
 - Do not change the robots crawler policy without the owner.
@@ -81,7 +81,7 @@ Do not create accounts, accept terms, buy listings or submit anything for the ow
 
 ## Weekly reporting
 
-Use `weekly-report-template.md`. Measures come only from sources that need no tracking on the site: Search Console,
+Use `weekly-report-template.md`. Measures come from Search Console,
 Bing Webmaster Tools, GitHub release download counts and the AI tests above. No measurements means no claimed
 improvement.
 
@@ -105,3 +105,9 @@ Publishing now fails if the selected available installer differs from reviewed r
 ## Illustrated tool lessons
 
 The 79 shared lessons in `content/how-it-works/` feed the same canonical tool pages, not a duplicate content directory. `geo/lesson-review.json` records the reviewed public release and date. After authored lesson changes, review functionality against that release, regenerate with `python -X utf8 tools/how-it-works/build.py`, run SEO generation/checks, and commit the changed pages/date ledger. Illustrated explanations and expandable troubleshooting are ordinary HTML available to visitors and crawlers alike. Size examples in drawings are not benchmarks.
+
+## Public website analytics connection — 3 December 2026
+
+`geo/web-analytics.json` contains the public Cloudflare beacon token for pdfbrick.com (not a secret API credential). `scripts/site-analytics.mjs` injects the approved snippet and narrow script/connect CSP entries into the publish artifact after SEO consistency checks. It covers nested tools/blog pages, skips /app and exact ownership-verification files, and refuses an already instrumented editor. Source pages remain uninstrumented so app packaging and generated-source consistency stay separate. PR checks test idempotence, invalid configuration, CSP, duplicates, nested coverage and editor exclusion.
+
+Cloudflare's property alone does not collect views: this deployment step must run. After owner merge, verify the live snippet/CSP, open a real public page and leave it, and check the dashboard after processing. Do not call zero counts proof of zero visitors before connection is verified. Historical visits cannot be recovered; blocking extensions may exclude some visits. Keep test visits separate when reporting growth.

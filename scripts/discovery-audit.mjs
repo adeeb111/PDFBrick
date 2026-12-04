@@ -59,8 +59,9 @@ export async function audit(args = process.argv.slice(2)) {
     const evidence = o.evidence_path ?? '';
     require(/^geo\/evidence\/[A-Za-z0-9_./-]+$/.test(evidence) && !evidence.split('/').includes('..') && existsSync(evidence), 'missing/invalid observation evidence');
   }
-  // Preserve PDFBrick's policy. This is a bounded signature check, not an exhaustive privacy/security audit.
-  for (const path of ['site/index.html', 'site/privacy.html']) {
+  // Public source pages stay free of direct pixels; deployment adds only the approved Cloudflare beacon.
+  // Editor source must remain analytics-free. This is a bounded check, not a privacy/security audit.
+  for (const path of ['site/index.html', 'site/privacy.html', 'index.html']) {
     require(!/(?:static\.cloudflareinsights\.com|googletagmanager\.com|google-analytics\.com|connect\.facebook\.net)/i.test(read(path)), `${path}: unexpected analytics/pixel provider`);
   }
   if (args.includes('--release-json')) {

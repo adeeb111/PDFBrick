@@ -86,6 +86,10 @@ jobs:
           rm -rf site/app
           cp -r dist site/app
           find site/app -name '*.map' -delete
+      - name: Connect public website analytics (editor excluded)
+        run: |
+          node scripts/site-analytics.mjs --dir site
+          node scripts/site-analytics.mjs --dir site --check
       - name: Publish to gh-pages
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
